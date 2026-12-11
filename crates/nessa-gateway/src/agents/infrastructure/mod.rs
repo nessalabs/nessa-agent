@@ -49,5 +49,7 @@ pub use local::{AgentLaunchFiles, LocalAgentProbe};
 pub use native_hooks::NativeHooksPreferences;
 #[cfg(unix)]
 pub use runtime_probe::LocalRuntimeProbe;
-pub use vendors::{account_folder, account_settings, provider_credentials, UserSettings};
+pub use vendors::{
+    account_folder, account_settings, provider_credentials, sign_in_provider, UserSettings,
+};
 pub use vendors::{own_sign_in, OwnSignIn};

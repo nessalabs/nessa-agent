@@ -2,6 +2,11 @@ import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
 import { NessaClient } from "@nessa/client"
+import {
+  gatewaySignIn,
+  type SignInAccounts,
+  type TerminalSignIn,
+} from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
 import {
@@ -313,8 +318,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
 export function createDesktopDependencies(
   options: {
     workspace?: WorkspaceSource
-    signInToProvider?: WorkspaceDependencies["signInToProvider"]
-    providerLoginAvailable?: WorkspaceDependencies["providerLoginAvailable"]
+    terminalSignIn?: TerminalSignIn
     /**
      * Connects to the gateway whose conversations the window shows, and whose
      * servers' apps it draws where `apps` are; ignored beside `workspace`.
@@ -404,11 +408,13 @@ export function createDesktopDependencies(
         )
       : undefined
   if (source) learnAgentsFrom((listener) => source.followClient(listener))
-  let readinessClient: ReadinessRefreshClient | undefined
+  let readinessClient: WindowGatewayClient | undefined
   if (source)
     source.followClient((client) => {
       readinessClient = client
     })
+  const terminalSignIn =
+    options.terminalSignIn && gatewaySignIn(() => readinessClient, options.terminalSignIn)
   const localChannels = source
     ? channelGateway({
         connected: () => source.connected(),
@@ -593,8 +599,8 @@ export function createDesktopDependencies(
     ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,
     readinessClient: () => readinessClient,
-    signInToProvider: options.signInToProvider,
-    providerLoginAvailable: options.providerLoginAvailable,
+    signInToProvider: terminalSignIn?.signIn,
+    providerLoginAvailable: terminalSignIn?.available,
     mcpServers: source
       ? mcpServersGateway({ connected: () => source.connected(), after })
       : undefined,
@@ -851,7 +857,8 @@ type WindowGatewayClient = {
   TerminalClient &
   TeamsClient &
   UsageClient &
-  SharesClient & {
+  SharesClient &
+  SignInAccounts & {
     readonly org: OrgApi
   } & {
     readonly agents: AgentsApi

@@ -1,4 +1,5 @@
 import type { SignInAgent } from "../provider-authentication/model/recovery"
+import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
 /**
  * The desktop window controls, guarded so the same UI also runs in a plain
  * browser (`pnpm dev`) where there is no Tauri host to talk to.
@@ -1490,10 +1491,13 @@ function invokeFailure(error: unknown, fallback: string): Error {
 }
 
 /** Opens the provider CLI login; launch acknowledgement is not authentication. */
-export async function signInToProvider(provider: SignInAgent): Promise<void> {
+export async function signInToProvider(
+  provider: SignInAgent,
+  command: SignInCommand,
+): Promise<void> {
   if (!inTauri) throw new Error("Provider sign-in requires the native desktop host.")
   const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("sign_in_to_provider", { provider })
+  await invoke("sign_in_to_provider", { provider, command })
 }
 
 /** Native composition owns login availability; unreachable hosts offer no action. */

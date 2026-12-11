@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::local::AgentLaunchFiles;
-use crate::agents::application::ProbeFailure;
+use crate::agents::application::{ProbeFailure, SignInProvider};
 use nessa_protocol::agents::AgentId;
 
 pub(crate) mod antigravity;
@@ -33,6 +33,25 @@ pub fn account_settings(
             account_folder(agent, process).map(|folder| claude::settings::user_settings(&folder))
         }
         _ => None,
+    }
+}
+
+pub fn sign_in_provider(
+    agent: AgentId,
+    program: Option<&Path>,
+    launch: &BTreeMap<OsString, OsString>,
+) -> SignInProvider {
+    let third_party = match agent {
+        AgentId::CLAUDE => program.map_or(Err(ProbeFailure::NothingToAsk), |program| {
+            claude::auth_status::third_party(program, launch)
+        }),
+        AgentId::CODEX => codex::provider::selected(launch).map(|selected| selected.is_some()),
+        _ => Ok(false),
+    };
+    match third_party {
+        Ok(true) => SignInProvider::ThirdParty,
+        Ok(false) => SignInProvider::Own,
+        Err(_) => SignInProvider::Unknown,
     }
 }
 

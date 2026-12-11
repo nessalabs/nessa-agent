@@ -579,3 +579,52 @@ fn a_direct_admission_released_before_spawn_lets_a_publish_land() {
     guard.release().unwrap();
     assert_eq!(publish(&catalog), SnapshotId::FIRST.next());
 }
+
+fn codex_account(
+    kind: nessa_types::agents::AccountKind,
+    home: Option<PathBuf>,
+) -> nessa_gateway::agents::application::AccountLaunch {
+    nessa_gateway::agents::application::AccountLaunch {
+        agent: AgentId::CODEX,
+        id: nessa_types::agents::accounts::AgentAccountId::default_account(),
+        kind,
+        home,
+        key: None,
+    }
+}
+
+#[test]
+fn spec_hostrt_010_an_account_is_asked_about_in_its_own_launch_environment() {
+    use nessa_gateway::agents::application::{AgentPrograms, SignInProvider};
+    let launch = HostLaunch::new(
+        FakeRuntimes::ready(AgentId::CODEX, "/cli"),
+        Arc::new(baseline().unwrap()),
+        Recapturing::new(),
+    );
+    let folder = tempfile::tempdir().unwrap();
+    let account = codex_account(
+        nessa_types::agents::AccountKind::Folder,
+        Some(folder.path().to_owned()),
+    );
+    let own = launch.account_sign_in(&account);
+    assert_eq!(own.provider, SignInProvider::Own);
+    assert_eq!(own.home.as_deref(), Some(folder.path()));
+    std::fs::write(
+        folder.path().join("config.toml"),
+        "model_provider = \"corp\"\n[model_providers.corp]\nname = \"Corp\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        launch.account_sign_in(&account).provider,
+        SignInProvider::ThirdParty
+    );
+    let default = launch.account_sign_in(&codex_account(
+        nessa_types::agents::AccountKind::Default,
+        None,
+    ));
+    assert_eq!(
+        default.home,
+        std::env::var_os("CODEX_HOME").map(PathBuf::from),
+        "the default account signs in where its launch keeps the login"
+    );
+}

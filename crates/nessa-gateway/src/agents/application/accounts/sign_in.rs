@@ -1,22 +1,6 @@
-//! The command that signs a folder account in (docs/design/agent-accounts.md,
-//! "Signing in").
-//!
-//! ```text
-//! agentAccount.signInCommand ──▶ AgentAccounts::sign_in_command
-//!   ──▶ the caller may sign it in? (policy `signIn`)
-//!   ──▶ a folder account, active?
-//!   ──▶ the agent's own program, as this gateway runs it
-//!   ──▶ program + its sign-in words + home variable = the account's folder
-//! ```
-//!
-//! Nessa never sees the login: the person runs the agent's own sign-in in a
-//! terminal, and the agent writes its login into the account's folder. The
-//! folder is spelled exactly as a launch on the account spells it, so the
-//! agent finds the login the next chat starts with.
-
 use std::path::PathBuf;
 
-use super::{AccountCommandError, AgentAccounts};
+use super::{AccountCommandError, AccountLaunch, AgentAccounts};
 use crate::agents::application::account_policy::{AccountCaller, AccountManagement};
 use nessa_types::agents::accounts::{AccountPresence, AgentAccountId};
 use nessa_types::agents::{AccountKind, AgentId};
@@ -36,6 +20,26 @@ pub trait AgentPrograms: Send + Sync {
     /// # Errors
     /// `ProgramUnknown` when the install record cannot be read.
     fn program(&self, agent: AgentId) -> Result<Option<PathBuf>, ProgramUnknown>;
+
+    fn account_sign_in(&self, account: &AccountLaunch) -> AccountSignIn {
+        AccountSignIn {
+            provider: SignInProvider::Unknown,
+            home: account.home.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInProvider {
+    Own,
+    ThirdParty,
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountSignIn {
+    pub provider: SignInProvider,
+    pub home: Option<PathBuf>,
 }
 
 /// The install record could not be read.
@@ -61,14 +65,6 @@ pub struct SignInCommand {
 }
 
 impl AgentAccounts {
-    /// The command that signs `caller`'s folder account `id` in.
-    ///
-    /// # Errors
-    /// `NotFound` for no row, `Forbidden` when the policy refuses,
-    /// `KindNotOffered` for an account that is not a folder account (or an
-    /// agent with no home variable), `NotActive` for one being removed,
-    /// `NotInstalled` when this gateway has no program for the agent, and
-    /// `Unavailable` when the store or the install record cannot answer.
     pub fn sign_in_command(
         &self,
         caller: &AccountCaller,
@@ -76,34 +72,56 @@ impl AgentAccounts {
         id: &AgentAccountId,
     ) -> Result<SignInCommand, AccountCommandError> {
         let row = self.admitted(caller, AccountManagement::SignIn, agent, id)?;
-        if row.kind() != AccountKind::Folder {
-            return Err(AccountCommandError::KindNotOffered);
-        }
         if row.presence() != AccountPresence::Active {
             return Err(AccountCommandError::NotActive);
         }
         let descriptor = agent.descriptor();
-        let variable = descriptor
-            .launch
-            .account_home
-            .ok_or(AccountCommandError::KindNotOffered)?;
+        let home_variable = descriptor.launch.account_home;
+        let home = match row.kind() {
+            AccountKind::Default => None,
+            AccountKind::Folder if home_variable.is_some() => Some(self.folders.path(agent, id)),
+            AccountKind::Folder | AccountKind::ApiKey => {
+                return Err(AccountCommandError::KindNotOffered)
+            }
+        };
         let mut words = descriptor.terminal_sign_in.split_whitespace();
         words.next();
         let args: Vec<String> = words.map(str::to_owned).collect();
         if args.len() > MAX_SIGN_IN_ARGS {
             return Err(AccountCommandError::KindNotOffered);
         }
+        let seen = self.programs.account_sign_in(&AccountLaunch {
+            agent,
+            id: id.clone(),
+            kind: row.kind(),
+            home: home.clone(),
+            key: None,
+        });
+        if seen.provider == SignInProvider::ThirdParty {
+            return Err(AccountCommandError::SignsInWithItsProvider);
+        }
         let program = self
             .programs
             .program(agent)
             .map_err(|ProgramUnknown| AccountCommandError::Unavailable)?
             .ok_or(AccountCommandError::NotInstalled)?;
-        let environment: [(String, PathBuf); SIGN_IN_VARIABLES] =
-            [(variable.to_owned(), self.folders.path(agent, id))];
+        if seen.provider == SignInProvider::Unknown {
+            return Err(AccountCommandError::ProviderUnanswered);
+        }
+        let account_home = match row.kind() {
+            AccountKind::Folder => home,
+            AccountKind::Default | AccountKind::ApiKey => seen.home,
+        };
+        let environment = home_variable
+            .zip(account_home)
+            .map(|(variable, home)| (variable.to_owned(), home))
+            .into_iter()
+            .take(SIGN_IN_VARIABLES)
+            .collect();
         Ok(SignInCommand {
             program,
             args,
-            environment: environment.into(),
+            environment,
         })
     }
 }

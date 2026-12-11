@@ -845,6 +845,7 @@ export const signInToProvider =
 
 /** Read the injected host's login capability without attempting a launch. */
 export const providerLoginAvailable =
-  (): WorkspaceCommand<Promise<boolean>> => async (_dispatch, _getState, dependencies) =>
+  (provider: SignInAgent): WorkspaceCommand<Promise<boolean>> =>
+  async (_dispatch, _getState, dependencies) =>
     !!dependencies.signInToProvider &&
-    (await (dependencies.providerLoginAvailable?.() ?? true))
+    (await (dependencies.providerLoginAvailable?.(provider) ?? true))

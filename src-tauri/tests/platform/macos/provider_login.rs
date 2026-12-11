@@ -1,13 +1,23 @@
 use super::*;
 #[test]
-fn each_provider_opens_its_own_login_without_external_command_text() {
+fn spec_hostrt_010_the_shell_line_is_escaped_for_the_applescript_string() {
+    let sign_in = crate::provider_authentication::checked(
+        crate::provider_authentication::Provider(nessa_types::agents::AgentId::CLAUDE),
+        &crate::provider_authentication::SignInCommand {
+            program: r#"/Users/me/a "b" it's/claude"#.to_owned(),
+            args: vec!["auth".to_owned(), "login".to_owned()],
+            environment: Vec::new(),
+        },
+    )
+    .unwrap();
     assert!(MacosProviderLogin.available());
-    assert!(script(Provider(nessa_types::agents::AgentId::CLAUDE)).contains("claude auth login"));
-    assert!(script(Provider(nessa_types::agents::AgentId::CODEX)).contains("codex login"));
-    assert!(
-        script(Provider(nessa_types::agents::AgentId::OPENCODE)).contains("opencode auth login")
+    assert_eq!(
+        script(&sign_in),
+        r#"tell application "Terminal"
+activate
+do script "'/Users/me/a \"b\" it'\\''s/claude' 'auth' 'login'"
+end tell"#
     );
-    assert!(script(Provider(nessa_types::agents::AgentId::KIRO)).contains("kiro-cli login"));
 }
 
 #[test]
