@@ -254,8 +254,6 @@ impl ExecutableUse for HostExecutableUse {
     }
 }
 
-const AGENT_UNAVAILABLE: &str = "agent_unavailable";
-
 fn listed(
     agent: AgentId,
     digest: Option<&str>,
@@ -268,7 +266,7 @@ fn listed(
     match (listed, digest, enabled) {
         (Some(_), None, None) => Ok(()),
         (Some(_), Some(built), Some(enabled)) if built == enabled.launch_digest => Ok(()),
-        _ => Err(ExecutableUseError::new(AGENT_UNAVAILABLE)),
+        _ => Err(ExecutableUseError::agent_unavailable()),
     }
 }
 

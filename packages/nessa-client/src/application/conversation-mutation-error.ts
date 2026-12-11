@@ -37,6 +37,8 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
     'This gateway is not set up for the agent this conversation asked for: its config.json names no runtime under that name. Add one under "agents.runtimes" and restart the gateway \u2014 from a Nessa checkout, `just server` writes one.',
   agent_unsupported:
     "This conversation runs on an agent this version of Nessa cannot open.",
+  agent_unavailable:
+    "This conversation's agent is no longer offered on this gateway: it was disabled, or its launch changed since it was enabled. Nothing was sent; it runs again once an admin enables it.",
   conversation_deleted:
     "This conversation was deleted. Its identity is never used again, so start a new conversation.",
   // Not a guarantee: a launch whose process could not be confirmed stopped
@@ -117,6 +119,7 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
   switch (code) {
     case ConversationErrorCode.AgentNotConfigured:
     case ConversationErrorCode.AgentUnsupported:
+    case ConversationErrorCode.AgentUnavailable:
     case ConversationErrorCode.ConversationsNotConfigured:
     case ConversationErrorCode.InvalidRequest:
     case ConversationErrorCode.AgentStartupDeadline:

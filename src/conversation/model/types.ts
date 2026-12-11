@@ -143,6 +143,7 @@ export type CommandFailure =
   | "app-limit-reached"
   | "agent-not-configured"
   | "agent-unsupported"
+  | "agent-unavailable"
   | "model-unavailable"
   | "approval-mode-unavailable"
   | "approval-mode-not-applied"

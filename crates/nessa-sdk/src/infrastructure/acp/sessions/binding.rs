@@ -255,8 +255,10 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                     elapsed_ms = self.config.clock.now().saturating_duration_since(started).as_secs_f64() * 1000.0,
                     "agent process startup failed");
                 let (error, owner) = failure.into_parts();
-                let cause =
-                    crate::infrastructure::acp::executions::worker::admission_refused(error);
+                let cause = crate::infrastructure::acp::executions::worker::executable_refused(
+                    "use admission",
+                    &error,
+                );
                 return Err(match owner {
                     Some(owner) => ProviderOpenError::with_cleanup(
                         cause,

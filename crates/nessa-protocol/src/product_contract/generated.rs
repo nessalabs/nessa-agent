@@ -115,6 +115,8 @@ pub enum ConversationErrorCode {
     ModelChangeUncertain,
     #[serde(rename = "agent_sign_in_required")]
     AgentSignInRequired,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
     #[serde(rename = "approval_request_conflict")]
     ApprovalRequestConflict,
     #[serde(rename = "turn_running")]
@@ -281,6 +283,7 @@ impl ConversationErrorCode {
             Self::ModelChangeNotApplied => "model_change_not_applied",
             Self::ModelChangeUncertain => "model_change_uncertain",
             Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentUnavailable => "agent_unavailable",
             Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::TurnRunning => "turn_running",
             Self::ConversationsNotConfigured => "conversations_not_configured",

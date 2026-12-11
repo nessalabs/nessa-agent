@@ -116,6 +116,9 @@ pub enum ConversationError {
     ModelAccountMissing,
     OwnerRequired,
     AgentUnsupported,
+    /// The conversation's agent is a catalog agent this gateway no longer
+    /// offers: unlisted, disabled, or enabled for another launch. Nothing ran.
+    AgentUnavailable,
     /// No lease could be granted to run this conversation's agent: here, the
     /// sandbox profile it asks for is not one both its binding and the
     /// environment can hold (row L2). Nothing ran, and the refusal is in the

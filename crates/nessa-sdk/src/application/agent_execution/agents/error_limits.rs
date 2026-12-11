@@ -105,6 +105,7 @@ impl AgentError {
                 | Self::Busy
                 | Self::SteeringUnconfirmed
                 | Self::ApprovalModeChanged
+                | Self::AgentUnavailable
                 | Self::Closed
                 | Self::StalePermission
                 | Self::Deadline

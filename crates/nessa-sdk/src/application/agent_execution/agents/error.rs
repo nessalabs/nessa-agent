@@ -304,6 +304,10 @@ pub enum AgentError {
     StalePermission,
     /// The adapter received a representation inconsistent with its protocol contract.
     Protocol(String),
+    /// The agent is no longer offered where the conversation runs: the
+    /// catalog stopped listing it, or stopped listing the launch it was built
+    /// with. Nothing was sent to it.
+    AgentUnavailable,
     /// The adapter confirmed authentication is required under its provider protocol.
     AuthenticationRequired {
         /// Bounded provider context, without lifecycle or cleanup authority.
@@ -451,6 +455,7 @@ impl AgentError {
             | Self::ApprovalModeChanged
             | Self::StalePermission
             | Self::AuthenticationRequired { .. }
+            | Self::AgentUnavailable
             | Self::UsageLimitReached(_)
             | Self::CleanupUncertain
             | Self::AuditFailure

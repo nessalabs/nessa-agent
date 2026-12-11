@@ -156,8 +156,14 @@ turn ends, the harness stays warm only if its agent is still listed.
 As built in P2a, a turn on a warm harness is checked by
 `ExecutableUse::check_turn`, which takes the read guard and checks the
 registry right before `session/prompt` is sent; an unlisted agent's turn is
-refused there with `agent_unavailable`, which reaches the person as
-`agent_operation_failed`, as every executable-use refusal does today. One
+refused there with `agent_unavailable`. That refusal is typed end to end
+(P2b part 2a): `ExecutableUseError::agent_unavailable` becomes
+`AgentError::AgentUnavailable` at the spawn admission, the session check and
+the turn check, and the conversation code `agent_unavailable`. An open of a
+conversation whose agent is not offered answers the same code when the agent
+is not a compiled one (a catalog agent unlisted, disabled or enabled for
+another launch); a compiled agent with no runtime keeps
+`agent_not_configured`. One
 catalog-listing use wraps every agent's program in composition
 (`listed_program_use`, `direct_program_use`): it checks the registry under
 the same read guard that is held until the spawn returns, or leaves the check

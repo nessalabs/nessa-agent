@@ -2282,3 +2282,33 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     drop(source);
     retire(service, storage, metadata).await;
 }
+
+#[tokio::test]
+async fn spec_agent_031_a_catalog_agent_not_offered_is_unavailable_and_a_compiled_one_unconfigured() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider);
+    let quokka = AgentId::parse("quokka").unwrap();
+    for (agent, refused) in [
+        (quokka, "AgentUnavailable"),
+        (AgentId::CODEX, "AgentNotConfigured"),
+    ] {
+        let created = service
+            .create(
+                id(),
+                caller("request"),
+                RequestedConversation {
+                    agent: Some(crate::application::RequestedAgent::Known(agent)),
+                    ..Default::default()
+                },
+            )
+            .await;
+        assert_eq!(
+            created.err().map(|error| format!("{error:?}")).as_deref(),
+            Some(refused),
+            "{}",
+            agent.name()
+        );
+    }
+    retire(service, storage, metadata).await;
+}

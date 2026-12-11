@@ -1266,7 +1266,7 @@ impl ExecutableUse for TurnGate {
         if self.listed.load(std::sync::atomic::Ordering::SeqCst) {
             Ok(())
         } else {
-            Err(ExecutableUseError::new("agent_unavailable"))
+            Err(ExecutableUseError::agent_unavailable())
         }
     }
 }
@@ -1319,10 +1319,7 @@ async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unliste
         .execute(prompt("second"), Arc::new(|| Ok(())))
         .await
         .into_result();
-    assert!(
-        format!("{refused:?}").contains("agent_unavailable"),
-        "{refused:?}"
-    );
+    assert_eq!(refused, Err(AgentError::AgentUnavailable));
     assert!(
         timeout(Duration::from_millis(300), opened.events.next())
             .await

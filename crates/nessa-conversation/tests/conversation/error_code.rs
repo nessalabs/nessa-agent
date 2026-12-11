@@ -473,3 +473,17 @@ fn a_message_naming_an_app_the_session_never_saw_is_an_invalid_request() {
         );
     }
 }
+
+#[test]
+fn spec_agent_031_an_agent_no_longer_offered_is_agent_unavailable_wherever_it_was_noticed() {
+    for error in [
+        ConversationError::AgentUnavailable,
+        ConversationError::Agent(AgentError::AgentUnavailable),
+    ] {
+        assert_eq!(error_code(&error), ConversationErrorCode::AgentUnavailable);
+    }
+    assert_eq!(
+        error_code(&ConversationError::AgentNotConfigured),
+        ConversationErrorCode::AgentNotConfigured
+    );
+}

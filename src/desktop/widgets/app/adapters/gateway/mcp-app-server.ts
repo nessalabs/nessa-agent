@@ -95,6 +95,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   // Nothing an app's call is answered with; failed if a gateway ever does.
   [ConversationErrorCode.AgentNotConfigured]: "failed",
   [ConversationErrorCode.AgentUnsupported]: "failed",
+  [ConversationErrorCode.AgentUnavailable]: "failed",
   [ConversationErrorCode.ModelUnavailable]: "failed",
   [ConversationErrorCode.ApprovalModeUnavailable]: "failed",
   [ConversationErrorCode.ApprovalModeNotApplied]: "failed",

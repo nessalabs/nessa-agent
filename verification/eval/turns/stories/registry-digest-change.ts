@@ -119,6 +119,11 @@ export default story(
     assert.equal(await listed(), false, "a retired catalog agent stays listed")
     await assert.rejects(
       client.conversation.create({ agent: QUOKKA }),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        Object.hasOwn(error, "code") &&
+        (error as { readonly code: unknown }).code === "agent_unavailable",
       "a chat opened on a retired catalog agent",
     )
   },

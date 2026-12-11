@@ -115,6 +115,8 @@ function nothingWasDone(
     // says the same thing whether you typed or clicked.
     case "agent-unsupported":
       return "This conversation runs on an agent this version of Nessa cannot open, so nothing was done."
+    case "agent-unavailable":
+      return "This conversation's agent is no longer offered on this gateway: it was disabled, or its launch changed since it was enabled. Nothing was done; it runs again once an admin enables it."
     // The gateway-wide fact, and the only arm here that is about the gateway
     // having no agent rather than about this conversation's.
     case "conversations-not-configured":

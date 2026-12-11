@@ -72,6 +72,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::ModelAccountMissing => ConversationErrorCode::ModelAccountMissing,
         ConversationError::OwnerRequired => ConversationErrorCode::OwnerRequired,
         ConversationError::AgentUnsupported => ConversationErrorCode::AgentUnsupported,
+        ConversationError::AgentUnavailable => ConversationErrorCode::AgentUnavailable,
         ConversationError::LeaseRefused(LeaseRefusal::SandboxUnavailable) => {
             ConversationErrorCode::SandboxUnavailable
         }
@@ -192,6 +193,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             // The provider answered that it needs signing in where the
             // conversation runs: no retry differs until someone signs it in.
             AgentError::AuthenticationRequired { .. } => ConversationErrorCode::AgentSignInRequired,
+            AgentError::AgentUnavailable => ConversationErrorCode::AgentUnavailable,
             // Saved state this gateway cannot read, which it will not be able
             // to read later either: the failure is cached and every later
             // command is answered from it without touching the provider again.

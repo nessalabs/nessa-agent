@@ -627,7 +627,7 @@ impl ConversationAgents {
         let agent = requested.unwrap_or(self.default_agent);
         self.offers(agent)
             .then_some(agent)
-            .ok_or(ConversationError::AgentNotConfigured)
+            .ok_or_else(|| unresolved(agent))
     }
 
     pub(crate) fn offers(&self, agent: AgentId) -> bool {
@@ -639,7 +639,7 @@ impl ConversationAgents {
             .source
             .resolve(agent)
             .await?
-            .ok_or(ConversationError::AgentNotConfigured)?;
+            .ok_or_else(|| unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -668,13 +668,13 @@ impl ConversationAgents {
         brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
         if !self.offers(agent) {
-            return Err(ConversationError::AgentNotConfigured);
+            return Err(unresolved(agent));
         }
         let resolved = self
             .source
             .resolve_briefed(agent, model, mode, brief)
             .await?;
-        let configured = resolved.ok_or(ConversationError::AgentNotConfigured)?;
+        let configured = resolved.ok_or_else(|| unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -9456,4 +9456,11 @@ mod shared_reads_tests;
 pub struct ObservationPage {
     pub cursor: Option<ConversationObservationCursor>,
     pub max_entries: usize,
+}
+
+fn unresolved(agent: AgentId) -> ConversationError {
+    match nessa_types::agents::vendors::compiled(agent) {
+        Some(_) => ConversationError::AgentNotConfigured,
+        None => ConversationError::AgentUnavailable,
+    }
 }

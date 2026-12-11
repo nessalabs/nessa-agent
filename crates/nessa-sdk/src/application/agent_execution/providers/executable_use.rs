@@ -15,14 +15,32 @@ use std::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutableUseError {
     message: String,
+    agent_unavailable: bool,
 }
+
+const AGENT_UNAVAILABLE: &str = "agent_unavailable";
 
 impl ExecutableUseError {
     /// Creates a diagnostic for a failed durable use operation.
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            agent_unavailable: false,
         }
+    }
+
+    /// The agent is no longer offered where it would run: the catalog no
+    /// longer lists it, or no longer lists the launch it was built with.
+    pub fn agent_unavailable() -> Self {
+        Self {
+            message: AGENT_UNAVAILABLE.to_owned(),
+            agent_unavailable: true,
+        }
+    }
+
+    /// Whether this refusal is [`Self::agent_unavailable`].
+    pub fn is_agent_unavailable(&self) -> bool {
+        self.agent_unavailable
     }
 }
 

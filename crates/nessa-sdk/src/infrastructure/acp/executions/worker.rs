@@ -144,6 +144,17 @@ pub(in crate::infrastructure::acp) fn admission_refused(
     AgentError::Configuration(format!("executable use admission failed: {code}"))
 }
 
+pub(in crate::infrastructure::acp) fn executable_refused(
+    check: &str,
+    error: &crate::application::agent_execution::providers::ExecutableUseError,
+) -> AgentError {
+    if error.is_agent_unavailable() {
+        AgentError::AgentUnavailable
+    } else {
+        AgentError::Configuration(format!("executable {check} failed: {error}"))
+    }
+}
+
 /// Turn a provider's error response into this adapter's error, reporting what
 /// the provider said on the way past.
 ///
@@ -1363,9 +1374,10 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             "session/new"
         };
-        self.config.executable.check_session().map_err(|error| {
-            AgentError::Configuration(format!("executable session check failed: {error}"))
-        })?;
+        self.config
+            .executable
+            .check_session()
+            .map_err(|error| executable_refused("session check", &error))?;
         let result = self
             .rpc(method, params, deadline, None)
             .await
@@ -2205,8 +2217,9 @@ impl<P: AcpProfile> Worker<P> {
             return Ok(());
         }
         if let Err(error) = self.config.executable.check_turn() {
-            let _ = reply.send(ProviderExecutionReply::Rejected(AgentError::Configuration(
-                format!("executable turn check failed: {error}"),
+            let _ = reply.send(ProviderExecutionReply::Rejected(executable_refused(
+                "turn check",
+                &error,
             )));
             self.traces.release_usage_before_turn();
             return Ok(());
