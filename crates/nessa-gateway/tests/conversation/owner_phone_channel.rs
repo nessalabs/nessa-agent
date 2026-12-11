@@ -30,7 +30,7 @@ impl nessa_protocol::clock::Clock for FixedClock {
     }
 }
 
-fn bind_command_store(service: &crate::conversation::application::ConversationService) {
+pub(super) fn bind_command_store(service: &crate::conversation::application::ConversationService) {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
         nessa_sdk::infrastructure::session_storage::RecordStorage::new(
@@ -68,7 +68,7 @@ async fn call(
 }
 
 /// Accepts any folder as named and makes one under `/data/channels`.
-struct AnyFolder;
+pub(super) struct AnyFolder;
 impl crate::conversation::application::ChannelFolders for AnyFolder {
     fn accept_folder(
         &self,

@@ -1,5 +1,3 @@
-//! An owner phone's task requests pass its method policy, then the issues
-//! handler's own checks, which read the phone as its owner.
 use super::{fixture, ActualHolding};
 use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::ConversationLimits;
@@ -205,5 +203,127 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             .await
             .err(),
         Some("forbidden")
+    );
+}
+
+#[tokio::test]
+async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_checks() {
+    use crate::conversation::domain::{
+        ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+    };
+    use nessa_protocol::conversation::domain::ConversationApprovalMode::{Ask, Auto};
+
+    let phone = fixture().await;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let issues = Arc::new(IssuesService::new(
+        Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap()),
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(SystemWallClock),
+    ));
+    let (service, _, repository, _) =
+        conversation_test_support::fixture(ConversationLimits::default());
+    super::channel::bind_command_store(&service);
+    let root = directory.path().join("gateway");
+    nessa_local_storage::create_directory(&root).unwrap();
+    service.bind_channels(
+        Arc::new(
+            crate::conversation::infrastructure::LocalChannelStore::open(
+                &root.join("channels.sqlite3"),
+            )
+            .unwrap(),
+        ),
+        Arc::new(super::channel::AnyFolder),
+    );
+    let context = phone.session.context();
+    let owner = crate::conversation::application::ConversationCaller {
+        organization_id: context.organization_id().clone(),
+        principal_id: context.principal_id().clone(),
+        surface_id: "desktop".into(),
+        action_id: "make".into(),
+        person: None,
+    };
+    let channel = |name: &str, mode| ChannelRequest {
+        name: ChannelName::new(name).unwrap(),
+        folder: None,
+        defaults: ChannelDefaults {
+            agent: nessa_protocol::agents::AgentId::CLAUDE,
+            model: nessa_protocol::conversation::domain::ConversationModelId::new("test").unwrap(),
+            mode,
+        },
+        notes: ChannelNotes::new("").unwrap(),
+        resources: ChannelResources::new(vec![]).unwrap(),
+        coordinator_on: true,
+        twin_of: None,
+    };
+    let auto = service
+        .create_channel(
+            owner.clone(),
+            owner.owner(),
+            "auto".into(),
+            channel("auto-project", Auto),
+        )
+        .await
+        .unwrap();
+    let ask = service
+        .create_channel(
+            owner.clone(),
+            owner.owner(),
+            "ask".into(),
+            channel("ask-project", Ask),
+        )
+        .await
+        .unwrap();
+    let clock = Arc::new(FixedClock);
+    let state = ProductRouteState::new(
+        ResourceId::new("gateway").unwrap(),
+        OrganizationId::new("org").unwrap(),
+        AudienceId::new("gateway").unwrap(),
+        ProductDependencies {
+            verifier: phone.registry.clone(),
+            access: phone.registry.clone(),
+            clock: clock.clone(),
+            policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_policy: Arc::new(
+                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+            ),
+            owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
+            uptime_clock: clock,
+            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+        },
+    )
+    .with_conversations(Arc::new(service))
+    .with_passive_read(
+        phone.receivers.clone(),
+        repository,
+        Arc::new(EveryConversationGranted),
+        conversation_test_support::access_policy(),
+    )
+    .with_issues(issues);
+    let session = &phone.session;
+    let start = |project: &str| json!({"projectId": project, "title": "Start it from the phone", "startLead": {}});
+
+    assert_eq!(
+        request(&state, session, "issue.create", start(auto.id().as_str())).await,
+        Err("issue_not_permitted".to_owned())
+    );
+    let in_ask = request(&state, session, "issue.create", start(ask.id().as_str())).await;
+    assert_ne!(in_ask, Err("issue_not_permitted".to_owned()));
+    assert_ne!(in_ask, Err("forbidden".to_owned()));
+    assert_eq!(
+        request(
+            &state,
+            session,
+            "issue.create",
+            json!({
+                "projectId": "default",
+                "title": "Named lead",
+                "leadThreadId": "00000000-0000-4000-8000-0000000000aa",
+            }),
+        )
+        .await,
+        Err("issue_thread_not_found".to_owned())
     );
 }

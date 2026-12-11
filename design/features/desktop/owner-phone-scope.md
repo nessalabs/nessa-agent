@@ -9,7 +9,8 @@ membership, gateway and receiver, and only inside that organization. It may
 list, read, start and drive chats, see which agents are configured, and
 follow, open, create, move, hand off, edit and comment on the owner's tasks;
 it may not run the gateway's administration or a task board's (its source,
-sync, external links and helpers), link files from the owner's computer,
+sync, GitHub reads and helpers, or linking an existing task to an outside
+issue), link files from the owner's computer,
 start a chat in a looser mode than Ask, or remember a permission answer.
 
 Sources, each quoted where a rule below rests on it:
@@ -86,6 +87,13 @@ Sources, each quoted where a rule below rests on it:
 - The phone reaches every board its owner reaches, the owner's group boards
   included: the issues handler admits a board for the person the phone acts
   as, and this policy does not name boards.
+- A task the phone creates may carry the outside references
+  (`external`) that `issue.create` takes, as a task the owner's desktop
+  creates may. That is part of creating a task, not the board administration
+  `issue.linkExternal` stands for, which links a task that already exists;
+  the phone does not call it, so it stays refused.
+- What the phone changes is recorded as its owner's, as on the desktop;
+  only a comment names the credential that wrote it.
 
 ## Requirements
 
@@ -117,3 +125,10 @@ Saurav's sign-off.
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/owner_phone_table.rs`.
+- `crates/nessa-gateway/tests/conversation/owner_phone_tasks.rs`: a paired
+  phone's task requests through the request admission and the issues
+  handler, on its owner's board, refused on another person's board, and
+  refused for the methods it is not listed for.
+- `crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs`: a
+  phone's live feed carries its owner's task changes and neither the
+  project's source nor its GitHub changes, which the owner's feed carries.

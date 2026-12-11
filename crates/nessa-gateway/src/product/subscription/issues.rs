@@ -270,7 +270,14 @@ impl Feed {
 
     async fn reads_as_owner(&self, request: &str, method: &str) -> Result<bool, Stop> {
         let (current, access) = self.admitted(request).await?;
-        Ok(access == BoardAccess::Owner && admit_now(&self.state, &current, method).await.is_ok())
+        if access != BoardAccess::Owner {
+            return Ok(false);
+        }
+        match admit_now(&self.state, &current, method).await {
+            Ok(_) => Ok(true),
+            Err("forbidden") => Ok(false),
+            Err(code) => Err(Stop::Refused(code.to_owned())),
+        }
     }
 
     async fn allowed(

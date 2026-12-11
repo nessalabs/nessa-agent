@@ -476,7 +476,30 @@ async fn a_feed_of_every_project_never_resumes() {
     client.close().await;
 }
 
-fn issues_with_source(path: &std::path::Path) -> Arc<IssuesService> {
+struct SignedIn;
+
+impl nessa_issues::application::LinkedWorkSource for SignedIn {
+    fn generation(&self) -> Option<nessa_issues::application::SignInMark> {
+        Some((1, 1))
+    }
+
+    fn read<'a>(
+        &'a self,
+        _: &'a [nessa_issues::domain::GithubIssueRef],
+    ) -> nessa_issues::application::SourceFuture<'a, nessa_issues::domain::LinkedWork> {
+        Box::pin(async { Ok(nessa_issues::domain::LinkedWork::default()) })
+    }
+}
+
+struct Unheard;
+
+impl nessa_issues::application::LinkedWorkNotifier for Unheard {
+    fn changed(&self, _: &Owner, _: &ProjectId) {}
+}
+
+fn issues_with_source(
+    path: &std::path::Path,
+) -> (Arc<IssuesService>, Arc<nessa_issues::application::LinkedWorkReads>) {
     let store = Arc::new(LocalIssueStore::open(path).unwrap());
     let sources = nessa_issues::application::IssueSources::new(
         store.clone(),
@@ -485,49 +508,107 @@ fn issues_with_source(path: &std::path::Path) -> Arc<IssuesService> {
         Arc::new(SystemWallClock),
         Arc::new(nessa_issues::application::Quiet),
     );
-    Arc::new(
-        IssuesService::new(
-            store,
-            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
-            Arc::new(SystemWallClock),
-        )
-        .with_sources(sources),
+    let linked = Arc::new(nessa_issues::application::LinkedWorkReads::new(
+        Arc::new(SignedIn),
+        Arc::new(SystemWallClock),
+        Arc::new(Unheard),
+    ));
+    let service = IssuesService::new(
+        store,
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(SystemWallClock),
     )
+    .with_sources(sources)
+    .with_linked(linked.clone());
+    (Arc::new(service), linked)
 }
 
-async fn frames_until_titled(client: &mut Client, id: &str, title: &str) -> Vec<Value> {
+fn task(title: &str) -> CreateIssue {
+    CreateIssue {
+        project: ProjectId::new("default").unwrap(),
+        title: Title::new(title).unwrap(),
+        description: Description::default(),
+        priority: Priority::None,
+        labels: Labels::default(),
+        parent: None,
+        external: Vec::new(),
+        lead: None,
+    }
+}
+
+async fn github_moves(
+    issues: &IssuesService,
+    linked: &nessa_issues::application::LinkedWorkReads,
+    board: &Owner,
+    author: &Actor,
+    title: &str,
+) -> nessa_issues::domain::Issue {
+    let linked_issue = issues
+        .create(
+            board.clone(),
+            author.clone(),
+            task(title),
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    linked
+        .read(
+            board,
+            &linked_issue.project,
+            &linked_issue.id,
+            &[nessa_issues::domain::GithubIssueRef::parse("nessalabs/nessa-agent#7").unwrap()],
+            nessa_issues::application::Refresh::Now,
+        )
+        .await
+        .unwrap();
+    linked.github_event("nessalabs", "nessa-agent");
+    linked_issue
+}
+
+async fn frames_until(client: &mut Client, id: &str, event: &str, title: &str) -> Vec<Value> {
     client
         .until(id, |frame| {
-            frame["event"] == "issue.changed"
-                && frame["payload"]["issues"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|issue| issue["title"] == title)
+            frame["event"] == event
+                && (event != "issue.changed"
+                    || frame["payload"]["issues"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|issue| issue["title"] == title))
         })
         .await
 }
 
 #[tokio::test]
-async fn the_owners_feed_tells_it_the_projects_source() {
+async fn the_owners_feed_tells_it_the_projects_source_and_its_github_changes() {
     let mut fixture = IssueFixture::new().await;
-    fixture.service = issues_with_source(&fixture.path);
+    let (service, linked) = issues_with_source(&fixture.path);
+    fixture.service = service;
     fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
-    fixture.open("Mine").await;
     let mut client = fixture.connect();
     let (id, _) = subscribe(&mut client, None).await;
-    let frames = client
-        .until(&id, |frame| frame["event"] == "issue.sourceChanged")
-        .await;
+    let frames = frames_until(&mut client, &id, "issue.sourceChanged", "").await;
+    assert_eq!(frames.last().unwrap()["payload"]["source"]["kind"], "nessa");
+    let linked_issue = github_moves(
+        &fixture.service,
+        &linked,
+        &fixture.owner(),
+        &fixture.author(),
+        "Linked",
+    )
+    .await;
+    fixture.open("Wake").await;
+    let frames = frames_until(&mut client, &id, "issue.githubChanged", "").await;
     assert_eq!(
-        frames.last().unwrap()["payload"]["source"]["kind"],
-        "nessa"
+        frames.last().unwrap()["payload"]["issueId"],
+        linked_issue.id.as_str()
     );
     client.close().await;
 }
 
 #[tokio::test]
-async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_source() {
+async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_source_or_github() {
     use crate::agents_test_support::StubAgentProbe;
     use crate::conversation::application::ConversationLimits;
     use crate::conversation_test_support::{self, EveryConversationGranted};
@@ -549,7 +630,7 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let issues = issues_with_source(&private.join("issues.sqlite3"));
+    let (issues, linked) = issues_with_source(&private.join("issues.sqlite3"));
     let (_, _, repository, _) = conversation_test_support::fixture(ConversationLimits::default());
     let clock = Arc::new(FixedClock);
     let state = crate::product::ProductRouteState::new(
@@ -581,37 +662,29 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
         phone.purpose.organization().clone(),
         phone.purpose.owner().clone(),
     );
-    let create = |title: &str| CreateIssue {
-        project: ProjectId::new("default").unwrap(),
-        title: Title::new(title).unwrap(),
-        description: Description::default(),
-        priority: Priority::None,
-        labels: Labels::default(),
-        parent: None,
-        external: Vec::new(),
-        lead: None,
-    };
     let author = Actor::Person(phone.purpose.owner().clone());
-    issues
-        .create(board.clone(), author.clone(), create("Mine"), &OwnerMoves::default().steady().await)
-        .await
-        .unwrap();
     let mut client = connect(state, &phone.session);
     let (id, _) = subscribe(&mut client, None).await;
+    github_moves(&issues, &linked, &board, &author, "Linked").await;
     issues
-        .create(board, author, create("Later"), &OwnerMoves::default().steady().await)
+        .create(
+            board,
+            author,
+            task("Wake"),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
-    let frames = frames_until_titled(&mut client, &id, "Later").await;
+    let frames = frames_until(&mut client, &id, "issue.changed", "Wake").await;
     assert!(
-        frames
-            .iter()
-            .all(|frame| frame["event"] == "issue.changed"),
+        frames.iter().all(|frame| frame["event"] == "issue.changed"),
         "{frames:?}"
     );
     client.quiet(&id).await;
-    client.send("source", "issue.readSource", json!({"projectId": "default"}));
-    let (refused, _) = client.reply("source").await;
-    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    for method in ["issue.readSource", "issue.readGithub"] {
+        client.send(method, method, json!({"projectId": "default"}));
+        let (refused, _) = client.reply(method).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    }
     client.close().await;
 }
