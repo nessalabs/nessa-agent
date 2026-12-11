@@ -302,3 +302,10 @@
 .agent-runtime-dialog .agent-runtime-recheck {
   margin-inline-end: auto;
 }
+
+.agent-runtime-note {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.45;
+}

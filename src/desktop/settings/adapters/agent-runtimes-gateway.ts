@@ -22,6 +22,7 @@ export type RuntimeCommandProblem =
   | { readonly kind: "no-agents" }
   | { readonly kind: "refused" }
   | { readonly kind: "unanswered" }
+  | { readonly kind: "launch-changed" }
 
 export type RecheckAnswer =
   | {

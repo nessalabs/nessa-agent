@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react"
 import type { AgentRuntimeStatus } from "@nessa/client"
 import {
+  type CatalogAgentLaunch,
   AgentRuntimesContext,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
@@ -12,7 +13,24 @@ const names = {
   opencode: "OpenCode",
   kiro: "Kiro",
   antigravity: "Antigravity",
+  quokka: "Quokka",
 }
+
+const quokkaLaunch = (catalog: string): CatalogAgentLaunch => ({
+  agent: "quokka",
+  program: "quokka",
+  arguments: ["acp"],
+  launchDigest: "a".repeat(64),
+  enabled: catalog === "enabled",
+})
+
+const quokkaFound = (catalog: string): AgentRuntimeStatus | undefined =>
+  catalog === "missing"
+    ? base("quokka", {
+        state: "missing",
+        installCommand: "npm install -g quokka-cli",
+      })
+    : base("quokka", { version: "1.4.0", path: "/Users/sam/.local/bin/quokka" })
 
 const base = (agent: string, rest: Partial<AgentRuntimeStatus>): AgentRuntimeStatus => ({
   agent,
@@ -100,14 +118,23 @@ export function AgentRuntimesFixture({
   claude,
   host,
   listed = true,
+  catalog,
   children,
 }: {
   claude: string
+  catalog?: string | null
   listed?: boolean
   host: AgentRuntimesHost
   children: ReactNode
 }) {
-  const [agents, setAgents] = useState(() => agentRuntimesFixtureStatuses(claude))
+  const [agents, setAgents] = useState(() => {
+    const found = catalog ? quokkaFound(catalog) : undefined
+    return [...agentRuntimesFixtureStatuses(claude), ...(found ? [found] : [])]
+  })
+  const [launches, setLaunches] = useState<CatalogAgentLaunch[]>(() =>
+    catalog ? [quokkaLaunch(catalog)] : [],
+  )
+  const [moved, setMoved] = useState(catalog === "changed")
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set())
   const source = useMemo<AgentRuntimesSource>(() => {
     const settle = (ids: readonly string[]) => {
@@ -151,11 +178,41 @@ export function AgentRuntimesFixture({
         })
         return undefined
       },
+      ...(catalog && {
+        catalog: launches,
+        canManage: catalog !== "member",
+        setEnabled: async (agent, enabled, launchDigest) => {
+          await new Promise((resolve) => setTimeout(resolve, 700))
+          if (moved) {
+            setMoved(false)
+            setLaunches((all) =>
+              all.map((each) =>
+                each.agent === agent
+                  ? {
+                      ...each,
+                      arguments: ["acp", "--stdio"],
+                      launchDigest: "b".repeat(64),
+                    }
+                  : each,
+              ),
+            )
+            return { kind: "launch-changed" }
+          }
+          setLaunches((all) =>
+            all.map((each) =>
+              each.agent === agent && each.launchDigest === launchDigest
+                ? { ...each, enabled }
+                : each,
+            ),
+          )
+          return undefined
+        },
+      }),
       ...(host.kind === "local" && {
         pickFile: async () => "/opt/tools/claude/bin/claude",
       }),
     }
-  }, [agents, checking, host, listed])
+  }, [agents, checking, host, listed, catalog, launches, moved])
   return (
     <AgentRuntimesContext.Provider value={source}>
       {children}

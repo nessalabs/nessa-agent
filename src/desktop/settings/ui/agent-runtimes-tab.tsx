@@ -22,6 +22,14 @@ export interface AgentRuntimesHost {
   readonly name: string
 }
 
+export interface CatalogAgentLaunch {
+  readonly agent: string
+  readonly program: string
+  readonly arguments: readonly string[]
+  readonly launchDigest: string
+  readonly enabled: boolean
+}
+
 export interface AgentRuntimesSource {
   readonly host: AgentRuntimesHost
   readonly names: Readonly<Record<string, string>>
@@ -34,6 +42,13 @@ export interface AgentRuntimesSource {
     path: string | null,
   ): Promise<RuntimeCommandProblem | undefined>
   readonly pickFile?: () => Promise<string | null>
+  readonly catalog?: readonly CatalogAgentLaunch[]
+  readonly canManage?: boolean
+  setEnabled?(
+    agent: string,
+    enabled: boolean,
+    launchDigest: string,
+  ): Promise<RuntimeCommandProblem | undefined>
 }
 
 export const AgentRuntimesContext = createContext<AgentRuntimesSource | undefined>(
@@ -101,6 +116,8 @@ export function problemText(problem: RuntimeCommandProblem, where: string): stri
       return "The gateway refused that. Check the status, then try again."
     case "unanswered":
       return "Nessa couldn't reach the gateway. Try again."
+    case "launch-changed":
+      return "The catalog changed how this agent starts. Check the new command, then enable it."
   }
 }
 
@@ -185,10 +202,13 @@ export function AgentRuntimesTab() {
   const [open, setOpen] = useState<string | undefined>(undefined)
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   useFadingProblem(refused, setRefused)
-  const current = source?.agents.find((each) => each.agent === open)
+  const current = source?.agents.find(
+    (each) => each.agent === open && !waiting(source, each.agent),
+  )
+  const offered = source?.catalog?.find((each) => each.agent === open && !each.enabled)
   useEffect(() => {
-    if (open !== undefined && source?.listed && !current) setOpen(undefined)
-  }, [open, source, current])
+    if (open !== undefined && source?.listed && !current && !offered) setOpen(undefined)
+  }, [open, source, current, offered])
   if (!source)
     return (
       <div className="settings-empty">
@@ -230,36 +250,77 @@ export function AgentRuntimesTab() {
         </div>
       )}
       <ul className="agent-runtimes-list">
-        {source.agents.map((status) => {
-          const name = nameOf(source, status.agent)
-          const checking = source.isChecking(status.agent)
-          const label = statusOf(status, checking)
-          return (
-            <li key={status.agent}>
-              <button
-                type="button"
-                className="agent-runtime-row"
-                data-state={status.state}
-                data-agent-runtime={status.agent}
-                data-generation={status.generation}
-                data-checking={checking || undefined}
-                onClick={() => setOpen(status.agent)}
-              >
-                <Mark agent={status.agent} name={name} />
-                <span className="agent-runtime-words">
-                  <span className="agent-runtime-name">{name}</span>
-                  <span className="agent-runtime-detail">
-                    {status.pinned && status.state === "ready"
-                      ? joined(status.version, "the copy you chose")
-                      : shown[status.state].line(status, where)}
+        {source.agents
+          .filter((status) => !waiting(source, status.agent))
+          .map((status) => {
+            const name = nameOf(source, status.agent)
+            const checking = source.isChecking(status.agent)
+            const label = statusOf(status, checking)
+            return (
+              <li key={status.agent}>
+                <button
+                  type="button"
+                  className="agent-runtime-row"
+                  data-state={status.state}
+                  data-agent-runtime={status.agent}
+                  data-generation={status.generation}
+                  data-checking={checking || undefined}
+                  onClick={() => setOpen(status.agent)}
+                >
+                  <Mark agent={status.agent} name={name} />
+                  <span className="agent-runtime-words">
+                    <span className="agent-runtime-name">{name}</span>
+                    <span className="agent-runtime-detail">
+                      {joined(
+                        status.pinned && status.state === "ready"
+                          ? joined(status.version, "the copy you chose")
+                          : shown[status.state].line(status, where),
+                        source.catalog?.some((each) => each.agent === status.agent)
+                          ? "from the catalog"
+                          : undefined,
+                      )}
+                    </span>
                   </span>
-                </span>
-                <StatusLabel tone={label.tone}>{label.word}</StatusLabel>
-              </button>
-            </li>
-          )
-        })}
+                  <StatusLabel tone={label.tone}>{label.word}</StatusLabel>
+                </button>
+              </li>
+            )
+          })}
+        {(source.catalog ?? [])
+          .filter((launch) => !launch.enabled)
+          .map((launch) => {
+            const name = nameOf(source, launch.agent)
+            return (
+              <li key={launch.agent}>
+                <button
+                  type="button"
+                  className="agent-runtime-row"
+                  data-state="not-enabled"
+                  data-agent-runtime={launch.agent}
+                  onClick={() => setOpen(launch.agent)}
+                >
+                  <Mark agent={launch.agent} name={name} />
+                  <span className="agent-runtime-words">
+                    <span className="agent-runtime-name">{name}</span>
+                    <span className="agent-runtime-detail">
+                      From this gateway's catalog
+                    </span>
+                  </span>
+                  <StatusLabel tone="neutral">Not enabled</StatusLabel>
+                </button>
+              </li>
+            )
+          })}
       </ul>
+      {offered ? (
+        <EnableDialog
+          launch={offered}
+          source={source}
+          onOpenChange={(next) => {
+            if (!next) setOpen(undefined)
+          }}
+        />
+      ) : null}
       {current ? (
         <AgentRuntimeDialog
           status={current}
@@ -270,6 +331,106 @@ export function AgentRuntimesTab() {
         />
       ) : null}
     </div>
+  )
+}
+
+function waiting(source: AgentRuntimesSource, agent: string): boolean {
+  return (source.catalog ?? []).some((each) => each.agent === agent && !each.enabled)
+}
+
+function launchText(launch: CatalogAgentLaunch): string {
+  return [launch.program, ...launch.arguments].join(" ")
+}
+
+function EnableDialog({
+  launch,
+  source,
+  onOpenChange,
+}: {
+  launch: CatalogAgentLaunch
+  source: AgentRuntimesSource
+  onOpenChange: (open: boolean) => void
+}) {
+  const name = nameOf(source, launch.agent)
+  const where = whereOf(source.host)
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
+  const status = source.agents.find((each) => each.agent === launch.agent)
+  const admin = source.canManage === true && source.setEnabled !== undefined
+  const enable = async () => {
+    if (!source.setEnabled) return
+    setBusy(true)
+    setRefused(undefined)
+    const answer = await source.setEnabled(launch.agent, true, launch.launchDigest)
+    setBusy(false)
+    setRefused(answer)
+    if (!answer) onOpenChange(false)
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={onOpenChange}
+      size="md"
+      className="agent-runtime-dialog"
+      title={
+        <span className="agent-runtime-title">
+          <Mark agent={launch.agent} name={name} />
+          {name}
+        </span>
+      }
+      description={`${name} comes from this gateway's catalog. Nessa starts it ${where} only after an admin enables the command below.`}
+      footer={
+        <>
+          <DialogClose asChild>
+            <Button variant={admin ? "plain" : "tinted"} size="28">
+              {admin ? "Not now" : "Done"}
+            </Button>
+          </DialogClose>
+          {admin ? (
+            <Button
+              variant="tinted"
+              size="28"
+              data-enable-agent={launch.agent}
+              disabled={busy}
+              onClick={() => void enable()}
+            >
+              {busy ? "Enabling…" : "Enable"}
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <div className="agent-runtime-body">
+        <Command caption="Starts with" text={launchText(launch)} />
+        {status?.path ? (
+          <div className="agent-runtime-facts">
+            {status.version ? (
+              <Fact label="Version">
+                <span>{status.version}</span>
+              </Fact>
+            ) : null}
+            <Fact label="Location">
+              <code className="agent-runtime-path">{shortPath(status.path)}</code>
+              <span className="agent-runtime-fact-actions">
+                <Copyable text={status.path} label="Copy path" />
+              </span>
+            </Fact>
+          </div>
+        ) : (
+          <p className="agent-runtime-note">Not installed {where} yet.</p>
+        )}
+        <p className="agent-runtime-note">
+          It asks before every tool it uses. If the catalog later changes this command,{" "}
+          {name} stops until it is enabled again.
+        </p>
+        {admin ? null : (
+          <p className="agent-runtime-note">
+            Only an admin of this gateway can enable it.
+          </p>
+        )}
+        {refused ? <Problem text={problemText(refused, where)} /> : null}
+      </div>
+    </Dialog>
   )
 }
 
@@ -422,6 +583,9 @@ function AgentRuntimeDialog({
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   useFadingProblem(refused, setRefused)
   const typed = source.pickFile === undefined
+  const enabledLaunch = source.catalog?.find(
+    (each) => each.agent === status.agent && each.enabled,
+  )
   const managed = status.state === "managed"
   const resolving = status.state === "resolving"
   const choose = async () => {
@@ -615,6 +779,21 @@ function AgentRuntimeDialog({
                 }}
               >
                 Find it automatically instead
+              </button>
+            ) : null}
+            {enabledLaunch && source.canManage && source.setEnabled ? (
+              <button
+                type="button"
+                className="agent-runtime-link"
+                disabled={checking}
+                onClick={() => {
+                  setRefused(undefined)
+                  void source
+                    .setEnabled?.(status.agent, false, enabledLaunch.launchDigest)
+                    .then(setRefused)
+                }}
+              >
+                Turn off {name} {where}
               </button>
             ) : null}
             {typing ? (
