@@ -6108,7 +6108,7 @@ async fn spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for
         let owing = owing.clone();
         erasers.register_others(move |agent| {
             made.lock().unwrap().push(agent);
-            owing.clone()
+            (agent.name() == "quokka").then(|| owing.clone() as Arc<dyn ProviderSessionEraser>)
         });
     }
     assert!(
@@ -6129,13 +6129,29 @@ async fn spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for
             ProviderSessionErasure::NotSupported
         );
     }
-    assert_eq!(made.lock().unwrap().as_slice(), &[quokka.unwrap()]);
+    assert!(matches!(
+        ask(&erasers, AgentId::parse("retired-agent"), session.clone()).await,
+        Err(ConversationError::AgentNotConfigured)
+    ));
+    assert!(matches!(
+        ask(&erasers, AgentId::parse("retired-agent"), session.clone()).await,
+        Err(ConversationError::AgentNotConfigured)
+    ));
+    let retired = AgentId::parse("retired-agent").unwrap();
+    assert_eq!(
+        made.lock().unwrap().as_slice(),
+        &[quokka.unwrap(), retired, retired],
+        "an agent the maker turns down is decided again on its next ask"
+    );
     assert_eq!(owing.0.load(Ordering::SeqCst), 2);
     assert_eq!(claude.1.load(Ordering::SeqCst), 1);
     assert!(
         erasers.clone().cleanup_outstanding(),
         "an eraser made for an agent is waited for like a registered one"
     );
+    tokio::time::timeout(std::time::Duration::from_secs(1), erasers.settled())
+        .await
+        .unwrap();
     assert!(matches!(
         ask(&erasers, None, session).await.unwrap(),
         ProviderSessionErasure::NoHandler

@@ -185,7 +185,10 @@ impl CurrentAgentResolver {
         }
         let resolver = self.clone();
         erasers.register_others(move |agent| {
-            Arc::new(CurrentAgentEraser::new(resolver.clone(), agent))
+            resolver.standard(agent).map(|_| {
+                Arc::new(CurrentAgentEraser::new(resolver.clone(), agent))
+                    as Arc<dyn ProviderSessionEraser>
+            })
         });
     }
 
@@ -915,9 +918,6 @@ impl CurrentAgentResolver {
         &self,
         facts: Arc<nessa_types::agents::StandardAcpFacts>,
     ) -> Result<Arc<dyn ProviderSessionEraser>, ConversationError> {
-        if facts.enabled().is_none() {
-            return Err(ConversationError::AgentUnavailable);
-        }
         let command = self.standard_command(&facts)?;
         agent::session_eraser_for_standard(facts, command, &self.config, &self.provider).map_err(
             |error| {
@@ -1363,13 +1363,14 @@ pub(super) fn standard_sign_in(
     }
 }
 
-/// A keyed agent's current generation, asked to delete its own record of a session.
+/// A keyed or catalog agent's current generation, asked to delete its own record of a session.
 ///
 /// Built from a fresh observation on every ask, in the resolver's one blocking
 /// lane, as a cold conversation's provider is: not installed, or with no
-/// credential now, is [`ConversationError::AgentNotConfigured`] — a known agent
-/// not built this run, whose deletion stays unfinished until it is. Every
-/// binding it launched is kept until it has settled.
+/// credential now, is [`ConversationError::AgentNotConfigured`], and a catalog
+/// agent not offered now is [`ConversationError::AgentUnavailable`] — either
+/// way the deletion stays unfinished until it is. Every binding it launched is
+/// kept until it has settled.
 pub(super) struct CurrentAgentEraser {
     agent: AgentId,
     resolver: Arc<CurrentAgentResolver>,

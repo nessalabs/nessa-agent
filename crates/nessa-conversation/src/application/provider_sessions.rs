@@ -52,15 +52,16 @@ pub trait ProviderSessionEraser: Send + Sync {
 
 /// Every agent's [`ProviderSessionEraser`], keyed by agent: the one authority
 /// a deletion asks about the agent's own record, and which decides who is
-/// asked. Composition registers one per agent it builds; nothing else names an
-/// agent here.
+/// asked. Composition registers one per agent it builds at start, and one
+/// maker for the agents it can only decide on when asked, such as a catalog
+/// agent enabled later; nothing else names an agent here.
 #[derive(Clone, Default)]
 pub struct ProviderSessionErasers {
     erasers: HashMap<AgentId, Arc<dyn ProviderSessionEraser>>,
     others: Option<OtherErasers>,
 }
 
-type MakeEraser = dyn Fn(AgentId) -> Arc<dyn ProviderSessionEraser> + Send + Sync;
+type MakeEraser = dyn Fn(AgentId) -> Option<Arc<dyn ProviderSessionEraser>> + Send + Sync;
 
 #[derive(Clone)]
 struct OtherErasers {
@@ -69,11 +70,14 @@ struct OtherErasers {
 }
 
 impl OtherErasers {
-    fn of(&self, agent: AgentId) -> Arc<dyn ProviderSessionEraser> {
+    fn of(&self, agent: AgentId) -> Option<Arc<dyn ProviderSessionEraser>> {
         let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        made.entry(agent)
-            .or_insert_with(|| (self.make)(agent))
-            .clone()
+        if let Some(eraser) = made.get(&agent) {
+            return Some(eraser.clone());
+        }
+        let eraser = (self.make)(agent)?;
+        made.insert(agent, eraser.clone());
+        Some(eraser)
     }
 
     fn made(&self) -> Vec<Arc<dyn ProviderSessionEraser>> {
@@ -94,7 +98,7 @@ impl ProviderSessionErasers {
     }
     pub fn register_others(
         &mut self,
-        make: impl Fn(AgentId) -> Arc<dyn ProviderSessionEraser> + Send + Sync + 'static,
+        make: impl Fn(AgentId) -> Option<Arc<dyn ProviderSessionEraser>> + Send + Sync + 'static,
     ) {
         self.others = Some(OtherErasers {
             make: Arc::new(make),
@@ -134,7 +138,7 @@ impl ProviderSessionErasers {
     ///
     /// # Errors
     /// [`ConversationError::AgentNotConfigured`] for an agent not built this
-    /// run.
+    /// run that the maker does not take either.
     pub fn handler(
         &self,
         agent: Option<AgentId>,
@@ -147,7 +151,8 @@ impl ProviderSessionErasers {
         }
         self.others
             .as_ref()
-            .map(|others| ProviderSessionHandler::Ask(others.of(agent)))
+            .and_then(|others| others.of(agent))
+            .map(ProviderSessionHandler::Ask)
             .ok_or(ConversationError::AgentNotConfigured)
     }
 }
