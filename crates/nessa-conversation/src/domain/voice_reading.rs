@@ -102,18 +102,22 @@ pub fn clip(text: &str, offset: usize) -> Page {
     }
 }
 
+pub fn turn_cut(turn: &str) -> String {
+    let note = "\n(This turn is longer than one answer; the rest is not shown.)";
+    let mut end = MAX_ANSWER_BYTES - note.len();
+    while !turn.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{note}", &turn[..end])
+}
+
 pub fn chat_page(view: &ConversationView, skip: usize) -> Page {
     let mut kept: Vec<String> = Vec::new();
     let mut size = 0;
     for message in view.messages.iter().rev().skip(skip).take(TURNS_PER_PAGE) {
         let turn = turn_text(message, &view.tools);
         if kept.is_empty() && turn.len() > MAX_ANSWER_BYTES {
-            let note = "\n(This turn is longer than one answer; the rest is not shown.)";
-            let mut end = MAX_ANSWER_BYTES - note.len();
-            while !turn.is_char_boundary(end) {
-                end -= 1;
-            }
-            kept.push(format!("{}{note}", &turn[..end]));
+            kept.push(turn_cut(&turn));
             break;
         }
         if size + turn.len() + 2 > MAX_ANSWER_BYTES {

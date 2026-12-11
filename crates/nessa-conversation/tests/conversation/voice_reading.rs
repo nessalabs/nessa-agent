@@ -91,3 +91,10 @@ fn a_diff_says_what_was_removed_and_added() {
         "a long file is not shown as all added"
     );
 }
+
+#[test]
+fn a_turn_longer_than_one_answer_says_the_rest_is_not_shown() {
+    let cut = turn_cut(&"é".repeat(MAX_ANSWER_BYTES));
+    assert!(cut.len() <= MAX_ANSWER_BYTES);
+    assert!(cut.ends_with("(This turn is longer than one answer; the rest is not shown.)"));
+}

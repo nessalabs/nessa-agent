@@ -59,6 +59,6 @@ Sources:
 ## Verification
 
 - TLC on `DecisionCall.cfg`, controls in `scripts/state-docs/probes`.
-- `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation voice dvoice`.
+- `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation voice`.
 - `pnpm vitest run src/desktop/voice`.
 - `pnpm eval --only decision-voice-call.ts`.

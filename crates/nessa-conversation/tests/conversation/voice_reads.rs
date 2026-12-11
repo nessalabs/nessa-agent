@@ -143,3 +143,16 @@ fn dvoice_002_a_long_file_is_read_on_from_the_offset_it_names() {
     }
     assert_eq!(read, body);
 }
+
+#[test]
+fn dvoice_002_a_search_answer_cut_for_size_says_so() {
+    let (dir, root) = folder();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let line = format!("needle {}\n", "x".repeat(600));
+    std::fs::write(base.join("wide.txt"), line.repeat(40)).unwrap();
+    let found = search(&LocalDirectoryFiles, &root, "needle");
+    assert!(found.text.len() <= MAX_ANSWER_BYTES);
+    assert!(found
+        .text
+        .ends_with("(More lines match than fit: use more words to narrow it.)"));
+}
