@@ -203,11 +203,24 @@ impl AgentAccounts {
             code: ACCOUNT_STORE_UNAVAILABLE,
         };
         let mut leases = self.leases.lock();
-        let presence = self
+        let mut presence = self
             .admission
             .records
             .presence(agent, account)
             .map_err(unavailable)?;
+        if presence == AccountPresence::Gone
+            && account.is_default()
+            && self.catalog.current().agents().get(agent).is_some()
+        {
+            self.seed_defaults(&[agent]).map_err(|_| OpeningRefusal {
+                code: ACCOUNT_STORE_UNAVAILABLE,
+            })?;
+            presence = self
+                .admission
+                .records
+                .presence(agent, account)
+                .map_err(unavailable)?;
+        }
         let busy = purpose == OpeningPurpose::Logout
             && leases.counts.contains_key(&(agent, account.clone()));
         if !admissible(presence, true, purpose)

@@ -39,6 +39,7 @@ fn request(mode: ApprovalMode) -> (tempfile::TempDir, BindingRequest) {
             state_directory,
             sign_in_folder: None,
             admission: None,
+            standard: None,
         },
     )
 }

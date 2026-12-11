@@ -1,16 +1,16 @@
 use super::socket::{failure, failure_with_details, success, LaunchSourceCaller};
 use super::state::ProductRouteState;
 use crate::agents::application::{
-    pin_executable, ExecutablePin, LaunchSourceChange, LaunchSourceSetting, PinRefusal,
-    PinStoreFailure, RecheckRefusal,
+    pin_executable, CommandInitiator, EnablementCommand, EnablementRefusal, ExecutablePin,
+    LaunchSourceChange, LaunchSourceSetting, PinRefusal, PinStoreFailure, RecheckRefusal,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AgentExecutableInvalidDetails, AgentRuntimeCommandErrorCode as Code, AgentRuntimeGeneration,
     AgentRuntimeInvalidReason, AgentRuntimeRateLimitedDetails, AgentRuntimeState,
     AgentRuntimeStatus, AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult,
-    AgentsRuntimeStatusResult, AgentsSetExecutablePathParams, AgentsSetExecutablePathResult,
-    MAX_RUNTIME_REQUEST_ID_BYTES,
+    AgentsRuntimeStatusResult, AgentsSetEnabledParams, AgentsSetEnabledResult,
+    AgentsSetExecutablePathParams, AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};
@@ -130,6 +130,16 @@ pub(super) async fn set_executable_path(
     let (true, true, Some(agent)) = (request_id_fits(&params.request_id), path_fits, agent) else {
         return failure(&frame.id, "invalid_request");
     };
+    let catalog_launch = state
+        .agents
+        .gateway_catalog
+        .current()
+        .agents()
+        .described(agent)
+        .is_some_and(|entry| entry.standard().is_some());
+    if catalog_launch && params.path.is_some() {
+        return failure(&frame.id, "invalid_request");
+    }
     let runtimes = state.agents.runtimes.0.clone();
     let Some(sources) = state.agents.launch_sources.clone() else {
         let code = if runtimes.status(agent).state == RuntimeState::Managed {
@@ -185,6 +195,66 @@ pub(super) async fn set_executable_path(
     }
 }
 
+pub(super) async fn set_enabled(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<AgentsSetEnabledParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let (true, Some(agent), true) = (
+        request_id_fits(&params.request_id),
+        AgentId::parse(&params.agent),
+        match (params.enabled, params.launch_digest.as_deref()) {
+            (true, Some(digest)) => digest_fits(digest),
+            (true, None) => false,
+            (false, digest) => digest.is_none_or(digest_fits),
+        },
+    ) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let launch_digest = params.launch_digest.filter(|_| params.enabled);
+    let Some(enablements) = state.agents.enablements.clone() else {
+        return failure(&frame.id, Code::ConversationsNotConfigured.as_str());
+    };
+    let caller = LaunchSourceCaller::of(state, session);
+    let command = EnablementCommand {
+        agent,
+        enabled: params.enabled,
+        launch_digest,
+        gateway_epoch: state.agents.gateway_catalog.wire().gateway_epoch,
+        request_id: params.request_id,
+        initiator: CommandInitiator {
+            organization_id: caller.organization_id,
+            principal_id: caller.principal_id,
+            surface_id: caller.surface_id,
+            caller_kind: caller.caller_kind,
+        },
+    };
+    let answered = tokio::task::spawn_blocking(move || enablements.set(&command)).await;
+    let code = match answered {
+        Ok(Ok(outcome)) => {
+            return success(
+                &frame.id,
+                &AgentsSetEnabledResult {
+                    agent: outcome.agent.name().into(),
+                    enabled: outcome.enabled,
+                    snapshot_id: outcome.snapshot,
+                    gateway_epoch: outcome.gateway_epoch,
+                },
+            )
+        }
+        Ok(Err(EnablementRefusal::NotCatalogAgent)) => Code::NotACatalogAgent,
+        Ok(Err(EnablementRefusal::LaunchChanged)) => Code::LaunchChanged,
+        Ok(Err(EnablementRefusal::RequestReused)) => Code::RequestReused,
+        Ok(Err(EnablementRefusal::Storage)) => Code::AgentRuntimeStorageFailed,
+        Ok(Err(EnablementRefusal::Audit)) => Code::AgentRuntimeAuditFailed,
+        Ok(Err(EnablementRefusal::Unavailable)) | Err(_) => Code::TemporarilyUnavailable,
+    };
+    failure(&frame.id, code.as_str())
+}
+
 fn pin_code(refusal: PinRefusal) -> Code {
     match refusal {
         PinRefusal::Invalid(_) => Code::AgentExecutableInvalid,
@@ -201,6 +271,13 @@ fn refused(request_id: &str, code: Code, details: &impl serde::Serialize) -> Out
         Ok(details) => failure_with_details(request_id, code.as_str(), details),
         Err(_) => failure(request_id, code.as_str()),
     }
+}
+
+fn digest_fits(digest: &str) -> bool {
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn request_id_fits(request_id: &str) -> bool {

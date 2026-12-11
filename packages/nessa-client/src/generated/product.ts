@@ -3625,7 +3625,7 @@ export interface AgentsRecheckRuntimesResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. Refusals carry an AgentRuntimeCommandErrorCode. */
+/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. A standard-acp agent runs only the program its catalog entry names, so pinning one is invalid_request (clearing is allowed). Refusals carry an AgentRuntimeCommandErrorCode. */
 export interface AgentsSetExecutablePathParams {
   /** The agent's wire name. */
   agent: string
@@ -3643,7 +3643,29 @@ export interface AgentsSetExecutablePathResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
+/** Enable or disable a standard-acp agent on this gateway. Enabling names the launch the admin approved (the launchDigest agents.describe showed) and records it with the catalog's default model and limits; the agent runs only while that launch is unchanged. Disabling also withdraws the enablement of an agent the catalog no longer lists. Refusals carry an AgentRuntimeCommandErrorCode. */
+export interface AgentsSetEnabledParams {
+  /** The agent's wire name. */
+  agent: string
+  /** true to enable the launch named by launchDigest; false to stop running the agent. */
+  enabled: boolean
+  /** Required when enabled is true (without it the request is invalid_request): the launch digest the admin approved, as agents.describe gave it. The gateway refuses with launch_changed when the catalog's launch is no longer this one. Ignored when enabled is false. */
+  launchDigest?: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** The agent's enablement after the command. */
+export interface AgentsSetEnabledResult {
+  /** The agent's wire name. */
+  agent: string
+  /** Whether the agent runs on this gateway now. */
+  enabled: boolean
+  /** The catalog snapshot this enablement was applied in (on a retry, the one the first attempt applied it in). agents.listed reaches every window with it. */
+  snapshotId: CatalogSnapshotId
+  /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.describe for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
+  gatewayEpoch: GatewayEpoch
+}
+/** Why the gateway refused agents.recheckRuntimes, agents.setExecutablePath or agents.setEnabled. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.describe, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one launchDigest names, and nothing was stored (enabled true without a launchDigest is invalid_request), so read agents.describe and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",
@@ -3653,6 +3675,8 @@ export const AgentRuntimeCommandErrorCode = {
   AgentRuntimeAuditFailed: "agent_runtime_audit_failed",
   ConversationsNotConfigured: "conversations_not_configured",
   TemporarilyUnavailable: "temporarily_unavailable",
+  NotACatalogAgent: "not_a_catalog_agent",
+  LaunchChanged: "launch_changed",
 } as const
 export type AgentRuntimeCommandErrorCode =
   (typeof AgentRuntimeCommandErrorCode)[keyof typeof AgentRuntimeCommandErrorCode]
@@ -3681,6 +3705,15 @@ export interface AgentsDescribeResult {
   snapshotId: CatalogSnapshotId
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
+}
+/** How this gateway starts a standard-acp agent, as the catalog lists it now. */
+export interface AgentLaunch {
+  /** The program's name, looked for on this host the way the catalog's runtime rules say. */
+  program: string
+  /** The arguments the program is started with. */
+  arguments: string[]
+  /** The digest of the program, its arguments and the runtime rules that find it. agents.setEnabled names it to enable this launch. */
+  launchDigest: string
 }
 /** One agent's facts, as its descriptor states them. */
 export interface AgentDescription {
@@ -3732,6 +3765,10 @@ export interface AgentDescription {
   folderVariable?: string
   /** The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model. */
   composerDefaultModel?: string
+  /** Whether this gateway runs it. Always true for a compiled agent. For a standard-acp agent, true only while an admin's agents.setEnabled covers the launch the catalog lists now; a change to the program, its arguments or how it is found makes it false until it is enabled again. */
+  enabled: boolean
+  /** For a standard-acp agent, the launch an admin approves by enabling it. Absent for a compiled agent. */
+  launch?: AgentLaunch
 }
 /** Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps. */
 export const AgentAccountKind = {
@@ -8477,7 +8514,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 303,
+  maxReadyMethods: 304,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8795,6 +8832,7 @@ export const ProductMethod = {
   AgentsRuntimeStatus: "agents.runtimeStatus",
   AgentsRecheckRuntimes: "agents.recheckRuntimes",
   AgentsSetExecutablePath: "agents.setExecutablePath",
+  AgentsSetEnabled: "agents.setEnabled",
   ConversationSetApprovalMode: "conversation.setApprovalMode",
   ConversationSetUsageLimitAutoContinue: "conversation.setUsageLimitAutoContinue",
   ConversationCatalogueHead: "conversation.catalogueHead",
@@ -9123,6 +9161,7 @@ export const productReadyMethods = [
   "agents.runtimeStatus",
   "agents.recheckRuntimes",
   "agents.setExecutablePath",
+  "agents.setEnabled",
   "conversation.setApprovalMode",
   "conversation.setUsageLimitAutoContinue",
   "conversation.catalogueHead",
@@ -9430,6 +9469,7 @@ export const productMethodGrants = {
   "agents.runtimeStatus": "server.read",
   "agents.recheckRuntimes": "runtime.manage",
   "agents.setExecutablePath": "runtime.manage",
+  "agents.setEnabled": "runtime.manage",
   "conversation.setApprovalMode": "conversation.write",
   "conversation.setUsageLimitAutoContinue": "credential.manage",
   "conversation.catalogueHead": "conversation.read",

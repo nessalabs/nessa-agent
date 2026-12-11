@@ -2264,6 +2264,7 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
         &crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
         ),
+        None,
     );
     let mut pending = HashMap::new();
     let answer = admitted(

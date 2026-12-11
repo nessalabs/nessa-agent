@@ -345,6 +345,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "agents.setEnabled": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.setApprovalMode": {
     "readOnly": false,
     "destructive": false

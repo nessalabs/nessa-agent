@@ -23,7 +23,8 @@
       "bundledEntry": "claude-acp/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
       "bundledModel": "claude-sonnet-5",
       "folderVariable": "CLAUDE_CONFIG_DIR",
-      "composerDefaultModel": "claude-opus-5"
+      "composerDefaultModel": "claude-opus-5",
+      "enabled": true
     },
     {
       "kind": "compiled",
@@ -47,7 +48,8 @@
       "terminalApps": ["codex", "openai-codex"],
       "bundledEntry": "codex-acp/node_modules/@agentclientprotocol/codex-acp/dist/index.js",
       "bundledModel": "gpt-5.6-terra",
-      "folderVariable": "CODEX_HOME"
+      "folderVariable": "CODEX_HOME",
+      "enabled": true
     },
     {
       "kind": "compiled",
@@ -68,7 +70,8 @@
       "mark": "opencode",
       "signInArt": "opencode",
       "keyHint": "OpenCode connects through Zen using your API key. Depending on the configured model, messages may be metered.",
-      "terminalApps": []
+      "terminalApps": [],
+      "enabled": true
     },
     {
       "kind": "compiled",
@@ -89,7 +92,8 @@
       "mark": "kiro",
       "signInArt": "kiro",
       "keyHint": "Kiro teams and pro accounts can sign in with an API key instead.",
-      "terminalApps": []
+      "terminalApps": [],
+      "enabled": true
     },
     {
       "kind": "compiled",
@@ -109,7 +113,8 @@
       "asksBeforeEveryTool": false,
       "mark": "antigravity",
       "signInArt": "antigravity",
-      "terminalApps": ["agy"]
+      "terminalApps": ["agy"],
+      "enabled": true
     }
   ],
   "snapshotId": 1,

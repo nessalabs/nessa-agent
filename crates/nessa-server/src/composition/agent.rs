@@ -544,9 +544,16 @@ pub(super) fn launch_environment(
 /// to it, so a catalog entry from another vendor is a model that agent cannot
 /// reach, and saying so at startup beats a provider refusing every prompt.
 #[cfg(unix)]
-pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
-    nessa_types::agents::vendors::compiled(agent)
-        .map_or("", |descriptor| descriptor.catalog_provider)
+pub(super) fn catalog_provider(agent: AgentId, catalog: &CatalogSnapshot) -> &'static str {
+    catalog
+        .agents()
+        .get(agent)
+        .map(|entry| entry.descriptor().catalog_provider)
+        .or_else(|| {
+            nessa_types::agents::vendors::compiled(agent)
+                .map(|descriptor| descriptor.catalog_provider)
+        })
+        .unwrap_or("")
 }
 
 #[cfg(unix)]
@@ -555,8 +562,17 @@ pub(super) fn offered_modes(
     catalog: &CatalogSnapshot,
     model_id: &str,
 ) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
-    let added = catalog.added_by_override(catalog_provider(agent), model_id);
-    nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+    let added = catalog.added_by_override(catalog_provider(agent, catalog), model_id);
+    let modes = if catalog
+        .agents()
+        .get(agent)
+        .is_some_and(|entry| entry.standard().is_some())
+    {
+        nessa_sdk::infrastructure::acp::vendors::standard_approval_modes(model_id)
+    } else {
+        nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+    };
+    modes
         .iter()
         .filter(|choice| !added || choice.id == ApprovalMode::Ask)
         .copied()
@@ -586,7 +602,7 @@ fn model_by_id(
     ModelMetadata::from_dto(
         catalog
             .models()
-            .select(catalog_provider(agent), model_id)
+            .select(catalog_provider(agent, catalog), model_id)
             .map_err(|e| RunError::Agent(e.to_string()))?,
         catalog.agents(),
     )
@@ -980,6 +996,54 @@ pub(super) fn provider_for_mocked_adapter(
         build::environment(agent, &dependencies.capture, credential_environment(agent)),
         None,
     )
+}
+
+#[cfg(unix)]
+pub(super) fn provider_for_standard(
+    facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    command: ExecutableUseSnapshot,
+    config: &AgentsConfig,
+    model: Option<&str>,
+    dependencies: &ProviderDependencies,
+) -> Result<ConversationAgent, RunError> {
+    let agent = facts.entry().name;
+    let enabled = facts
+        .enabled()
+        .ok_or_else(|| RunError::Agent(format!("{} is not enabled", agent.name())))?;
+    let runtime = AgentRuntime {
+        command,
+        staged_runtime: Vec::new(),
+        args: facts.entry().arguments.clone(),
+        model: model.unwrap_or(&enabled.model).to_owned(),
+        context_tokens: enabled.context_tokens,
+        output_tokens: enabled.output_tokens,
+        tools_enabled: true,
+        mock: false,
+    };
+    let build::ProviderComposition {
+        workspace,
+        provider,
+        execution_audit,
+        sandbox,
+        session_eraser: _,
+    } = build::provider_of(
+        agent,
+        config,
+        &runtime,
+        ApprovalMode::Ask,
+        dependencies,
+        build::environment(agent, &dependencies.capture, BTreeMap::new()),
+        None,
+        Some(facts.clone()),
+    )?;
+    Ok(ConversationAgent {
+        workspace,
+        provider,
+        execution_audit,
+        reserved_output_tokens: runtime.output_tokens,
+        readiness: None,
+        sandbox,
+    })
 }
 
 /// How one agent built from a current observation deletes its own record of a
@@ -1647,6 +1711,29 @@ pub(super) mod build {
         environment: LaunchEnvironment,
         validated_keyed: Option<&ValidatedKeyedPolicy>,
     ) -> Result<ProviderComposition, RunError> {
+        provider_of(
+            agent,
+            config,
+            runtime,
+            approval_mode,
+            dependencies,
+            environment,
+            validated_keyed,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn provider_of(
+        agent: AgentId,
+        config: &AgentsConfig,
+        runtime: &AgentRuntime,
+        approval_mode: ApprovalMode,
+        dependencies: &ProviderDependencies,
+        environment: LaunchEnvironment,
+        validated_keyed: Option<&ValidatedKeyedPolicy>,
+        standard: Option<Arc<nessa_types::agents::StandardAcpFacts>>,
+    ) -> Result<ProviderComposition, RunError> {
         let started = dependencies.started_sources.get(agent);
         let (mocked, environment) = match started {
             StartedSource::Default => (runtime.clone(), environment),
@@ -1660,6 +1747,9 @@ pub(super) mod build {
             on_account(agent, account, environment, |name: &str| {
                 std::env::var_os(name)
             });
+        let launch_digest = standard
+            .as_ref()
+            .map(|facts| facts.entry().launch_digest.clone());
         let command = match nessa_types::agents::vendors::compiled(agent)
             .and_then(|descriptor| descriptor.launch.bundled.as_ref())
         {
@@ -1672,6 +1762,7 @@ pub(super) mod build {
                 agent,
                 mocked.command.clone(),
                 dependencies.catalog.clone(),
+                launch_digest,
             ),
         };
         let mocked = AgentRuntime { command, ..mocked };
@@ -1762,6 +1853,7 @@ pub(super) mod build {
                 state_directory,
                 sign_in_folder: environment.sign_in_folder.clone(),
                 admission: None,
+                standard,
             },
             match account {
                 _ if started != StartedSource::Default => None,

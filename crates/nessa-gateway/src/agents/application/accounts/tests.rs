@@ -755,6 +755,45 @@ fn start_seeds_default_once_and_lists_it_first() {
 }
 
 #[test]
+fn an_agent_listed_after_start_has_its_default_before_it_is_read() {
+    use nessa_types::agents::launch::{LaunchIdentity, OpeningGate};
+    let shared = Shared::default();
+    let catalog = listing(&[AgentId::CLAUDE]);
+    let accounts = Arc::new(registry_on(
+        &shared,
+        &Groups::default(),
+        "7/run-1",
+        catalog.clone(),
+    ));
+    retire_all_but(&catalog, &[AgentId::CLAUDE, AgentId::CODEX]);
+    let gate = AccountGate(accounts.clone());
+    assert!(gate
+        .admit(
+            &LaunchIdentity::default_of(AgentId::CODEX),
+            OpeningPurpose::Turn
+        )
+        .is_ok());
+    retire_all_but(
+        &catalog,
+        &[AgentId::CLAUDE, AgentId::CODEX, AgentId::OPENCODE],
+    );
+    let listed: Vec<_> = accounts
+        .list(&caller("p1"))
+        .expect("list")
+        .iter()
+        .map(|view| (view.account.agent(), view.account.id().as_str().to_owned()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (AgentId::CLAUDE, "default".to_owned()),
+            (AgentId::CODEX, "default".to_owned()),
+            (AgentId::OPENCODE, "default".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn a_folder_account_has_its_folder_before_its_row_commits() {
     let shared = Shared::default();
     let accounts = registry(&shared);

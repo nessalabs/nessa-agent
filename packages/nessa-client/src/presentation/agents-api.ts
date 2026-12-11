@@ -6,6 +6,7 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
+  AgentsSetEnabledResult,
   AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
   NativeHooksAgent,
@@ -16,6 +17,7 @@ import {
   agentsDescribe,
   agentsRecheckRuntimes,
   agentsRuntimeStatus,
+  agentsSetEnabled,
   agentsSetExecutablePath,
   executablePath,
   runtimeRequestId,
@@ -27,6 +29,9 @@ import {
   nativeHooksRequestId,
 } from "../protocol/agents-validate.js"
 import { checkedRequests } from "./checked-requests.js"
+
+export type AgentEnablementChoice =
+  { readonly enabled: true; readonly launchDigest: string } | { readonly enabled: false }
 
 /** Configured agent and model choices published by the authenticated gateway. */
 export type AgentsApi = {
@@ -42,6 +47,11 @@ export type AgentsApi = {
     path: string | null,
     requestId: string,
   ): Promise<AgentsSetExecutablePathResult>
+  setEnabled(
+    agent: string,
+    choice: AgentEnablementChoice,
+    requestId: string,
+  ): Promise<AgentsSetEnabledResult>
   /**
    * Allow or restore suppression of one harness's own hooks. The next launch
    * omits Nessa's suppression request when `enabled` is true. OpenCode is not
@@ -92,6 +102,15 @@ export function createAgentsApi(port: RpcRequester): AgentsApi {
         await session.request(ProductMethod.AgentsSetExecutablePath, {
           agent,
           path: executablePath(path),
+          requestId: runtimeRequestId(requestId),
+        }),
+        { agent },
+      ),
+    setEnabled: async (agent, choice, requestId) =>
+      agentsSetEnabled(
+        await session.request(ProductMethod.AgentsSetEnabled, {
+          agent,
+          ...choice,
           requestId: runtimeRequestId(requestId),
         }),
         { agent },

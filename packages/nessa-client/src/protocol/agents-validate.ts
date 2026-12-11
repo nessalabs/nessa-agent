@@ -14,6 +14,7 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
+  AgentsSetEnabledResult,
   AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
@@ -223,11 +224,28 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
         "usageLimits",
         "offeredAtSetup",
         "asksBeforeEveryTool",
+        "enabled",
       ].some((fact) => typeof agent[fact] !== "boolean")
     )
       throw new Error("Invalid agent description")
+    if ((agent.launch !== undefined) !== (agent.kind === "standard-acp"))
+      throw new Error("Invalid agent launch")
+    if (agent.launch !== undefined) launch(agent.launch)
   }
   return value as AgentsDescribeResult
+}
+
+function launch(value: unknown): void {
+  const described = object(value)
+  if (
+    typeof described.program !== "string" ||
+    !described.program ||
+    !Array.isArray(described.arguments) ||
+    described.arguments.some((argument) => typeof argument !== "string") ||
+    typeof described.launchDigest !== "string" ||
+    !/^[0-9a-f]{64}$/.test(described.launchDigest)
+  )
+    throw new Error("Invalid agent launch")
 }
 
 function runtimeStatus(value: unknown): AgentRuntimeStatus {
@@ -274,6 +292,22 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
+}
+
+export function agentsSetEnabled(
+  value: unknown,
+  sent: { readonly agent: string },
+): AgentsSetEnabledResult {
+  const result = object(value)
+  if (result.agent !== sent.agent)
+    throw new Error("Enablement result answers a different agent")
+  if (
+    typeof result.enabled !== "boolean" ||
+    !Number.isSafeInteger(result.snapshotId) ||
+    typeof result.gatewayEpoch !== "string"
+  )
+    throw new Error("Invalid enablement result")
+  return result as unknown as AgentsSetEnabledResult
 }
 
 export function runtimeRequestId(value: string): string {

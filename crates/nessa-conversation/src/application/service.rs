@@ -535,6 +535,9 @@ pub trait ConversationAgentSource: Send + Sync {
             Some(place) => self.resolve_in(agent, model, mode, place),
         }
     }
+    fn offers(&self, _agent: AgentId) -> bool {
+        false
+    }
 }
 
 #[derive(Clone)]
@@ -622,10 +625,13 @@ impl ConversationAgents {
 
     fn select(&self, requested: Option<AgentId>) -> Result<AgentId, ConversationError> {
         let agent = requested.unwrap_or(self.default_agent);
-        self.configured
-            .contains(&agent)
+        self.offers(agent)
             .then_some(agent)
             .ok_or(ConversationError::AgentNotConfigured)
+    }
+
+    pub(crate) fn offers(&self, agent: AgentId) -> bool {
+        self.configured.contains(&agent) || self.source.offers(agent)
     }
 
     async fn resolve(&self, agent: AgentId) -> Result<ConversationAgent, ConversationError> {
@@ -661,7 +667,7 @@ impl ConversationAgents {
         mode: ConversationApprovalMode,
         brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
-        if !self.configured.contains(&agent) {
+        if !self.offers(agent) {
             return Err(ConversationError::AgentNotConfigured);
         }
         let resolved = self

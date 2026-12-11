@@ -15,6 +15,7 @@ pub mod codex;
 pub mod fixture;
 pub mod kiro;
 pub mod opencode;
+pub mod standard;
 
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionAudit;
@@ -29,7 +30,7 @@ use crate::domain::model_metadata::entities::ModelMetadata;
 use crate::infrastructure::acp::binding::{AcpBinding, VendorWire};
 use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::acp::wire::ErrorReading;
-use nessa_types::agents::{AgentDescriptor, AgentId};
+use nessa_types::agents::{AgentDescriptor, AgentId, StandardAcpFacts};
 use std::{path::PathBuf, sync::Arc};
 
 /// Everything a binding is built from. A request can be kept and bound again,
@@ -64,6 +65,9 @@ pub struct BindingRequest {
     /// Who admits each local process the binding starts; `None` starts them
     /// unadmitted, for launches that touch no account.
     pub admission: Option<Arc<dyn ProcessAdmission>>,
+    /// The catalog entry of a `standard-acp` agent, which its binding is built
+    /// from; `None` for a compiled agent.
+    pub standard: Option<Arc<StandardAcpFacts>>,
 }
 
 /// A built binding: the provider that runs the agent, the way the agent
@@ -79,7 +83,49 @@ pub struct Bound {
 
 /// Build `agent`'s binding from `request`.
 pub fn bind(agent: AgentId, request: BindingRequest) -> Result<Bound, AgentError> {
-    (vendor(agent).ok_or_else(|| no_driver(agent))?.bind)(request)
+    match request.standard.clone() {
+        Some(facts) if facts.entry().name == agent => bind_standard(facts, request),
+        Some(_) => Err(AgentError::Configuration(format!(
+            "a catalog entry for another agent was given to {}",
+            agent.name()
+        ))),
+        None => (vendor(agent).ok_or_else(|| no_driver(agent))?.bind)(request),
+    }
+}
+
+/// The approval presets a `standard-acp` agent offers for any of its models.
+pub fn standard_approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] {
+    standard::Standard::approval_modes(model_id)
+}
+
+fn bind_standard(
+    facts: Arc<StandardAcpFacts>,
+    request: BindingRequest,
+) -> Result<Bound, AgentError> {
+    let BindingRequest {
+        config,
+        model,
+        limits,
+        audit,
+        prompt: _,
+        approval_mode,
+        native_hooks: _,
+        state_directory,
+        sign_in_folder,
+        admission,
+        standard: _,
+    } = request;
+    let binding = AcpBinding::<standard::Standard>::of(facts, config, &model, limits, audit)?
+        .with_state_directory(state_directory)
+        .with_sign_in_folder(sign_in_folder)
+        .with_admission(admission)
+        .with_approval_mode(approval_mode)?;
+    let binding = Arc::new(binding);
+    Ok(Bound {
+        provider: binding.clone(),
+        deleter: binding,
+        sandbox: standard::Standard::SANDBOX_PROFILES,
+    })
 }
 
 /// The approval presets `agent`'s binding has verified for the catalog model
@@ -181,7 +227,7 @@ pub fn validate_policy(
     }
 }
 
-fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError> {
+fn bind_with<V: VendorWire<Facts = ()>>(request: BindingRequest) -> Result<Bound, AgentError> {
     let BindingRequest {
         config,
         model,
@@ -193,6 +239,7 @@ fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError
         state_directory,
         sign_in_folder,
         admission,
+        standard: _,
     } = request;
     let mut binding = AcpBinding::<V>::new(config, &model, limits, audit)?
         .with_state_directory(state_directory)
@@ -213,7 +260,7 @@ fn bind_with<V: VendorWire>(request: BindingRequest) -> Result<Bound, AgentError
     })
 }
 
-fn policy_with<V: VendorWire>(
+fn policy_with<V: VendorWire<Facts = ()>>(
     model: &ModelMetadata,
     limits: TokenLimits,
     tools_enabled: bool,
