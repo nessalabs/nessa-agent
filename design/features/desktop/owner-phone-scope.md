@@ -3,12 +3,14 @@
 ## User intent
 
 The owner pairs their own phone so it reads and drives their current and
-future chats, and nothing more. The phone is the owner only while every fact
-of its pairing still names the same person, organization, membership,
-gateway and receiver, and only inside that organization. It may list, read,
-start and drive chats and see which agents are configured; it may not run
-the gateway's administration, link files from the owner's computer, start a
-chat in a looser mode than Ask, or remember a permission answer.
+future chats and their tasks, and nothing more. The phone is the owner only
+while every fact of its pairing still names the same person, organization,
+membership, gateway and receiver, and only inside that organization. It may
+list, read, start and drive chats, see which agents are configured, and
+follow, open, create, move, hand off, edit and comment on the owner's tasks;
+it may not run the gateway's administration or a task board's (its source,
+sync, external links and helpers), link files from the owner's computer,
+start a chat in a looser mode than Ask, or remember a permission answer.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -23,6 +25,15 @@ Sources, each quoted where a rule below rests on it:
 - [Access grants](../../../docs/design/access-grants.md), "Owner phone
   (#811)": the phone reads and manages the owner's current and future
   conversations.
+- [#2161, an owner's phone can read and change its owner's tasks](https://github.com/nessalabs/nessa-agent/issues/2161):
+  "Permit, for the owner phone only and under the action each method
+  publishes (`conversation.write`), exactly the methods the app calls:
+  `issue.subscribe`, `issue.unsubscribe`, `issue.page`, `issue.read`,
+  `issue.create`, `issue.setStatus`, `issue.handOff` [...], `issue.update`,
+  `issue.comment`." "The administration of a task board (`issue.setSource`,
+  `issue.sync`, `issue.linkExternal`, `issue.readGithub`, `issue.readSource`,
+  `issue.setHelper`) and the methods the app does not call (`issue.list`,
+  `issue.readText`) stay refused."
 
 ## Observations and assumptions
 
@@ -53,10 +64,28 @@ Sources, each quoted where a rule below rests on it:
   on purpose. Every method the policy lists has a row.
 - Mutants are per policy, per `when` clause, per top-level operand and per
   string member of a set. Dropping a `context has` guard does not build
-  under strict validation; the table pins those nine as not building.
-- Which methods the phone may call beyond chats, reads, its session and the
-  agent list is not in a source above: rows D1 to D3 hold the policy's
-  answer until they are signed.
+  under strict validation; the table pins those eleven as not building.
+- Which methods the phone may call beyond chats, reads, its session, the
+  agent list and tasks is not in a source above: rows D1 to D3 hold the
+  policy's answer until they are signed.
+- Whether the phone may act on one particular task is the issues handler's,
+  not this policy's: it reads the phone as its owner (the credential's
+  principal, which OPHONE-001 holds equal to the purpose's owner) and asks
+  the issues board policy, the Ask-only creation check for a lead thread it
+  starts, and the conversation viewer check for a lead thread it names, as it
+  does for the owner's own desktop.
+- `issue.page` is answered by the feed `issue.subscribe` opened, and that
+  feed asks this policy about `issue.subscribe`, not `issue.page`, before each
+  page it reads; the rule lists `issue.page` as #2161 asks, and a phone that
+  loses `issue.subscribe` loses its pages with it. The feed sends
+  `issue.changed`, `issue.counts` and `issue.subscriptionEnded` under
+  `issue.subscribe`'s admission. It sends `issue.sourceChanged` only to a
+  session this policy (and the grant) admits to `issue.readSource`, and
+  `issue.githubChanged` only to one admitted to `issue.readGithub`, so a
+  phone's feed carries neither while those methods stay refused.
+- The phone reaches every board its owner reaches, the owner's group boards
+  included: the issues handler admits a board for the person the phone acts
+  as, and this policy does not name boards.
 
 ## Requirements
 
@@ -66,6 +95,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
+- **OPHONE-004**: A phone follows, opens, creates, moves, hands off, edits and comments on its owner's tasks (`issue.subscribe`, `issue.unsubscribe`, `issue.page`, `issue.read`, `issue.create`, `issue.setStatus`, `issue.handOff`, `issue.update`, `issue.comment`), each under the action its method publishes; every other task method, and a task method under another action, is refused.
+  Required scenarios: tasks, task-administration-refused
 
 ## Expected outcomes
 

@@ -53,6 +53,15 @@ when {
     context.publishedAction == "conversation.write" && context.method == "channel.list"
 };
 
+@id("owner-phone.tasks")
+permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
+when {
+    context has method && context has publishedAction &&
+    context.publishedAction == "conversation.write" &&
+    ["issue.subscribe", "issue.unsubscribe", "issue.page", "issue.read", "issue.create",
+     "issue.setStatus", "issue.handOff", "issue.update", "issue.comment"].contains(context.method)
+};
+
 @id("owner-phone.native-read-methods")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {

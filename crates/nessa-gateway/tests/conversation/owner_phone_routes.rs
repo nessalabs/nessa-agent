@@ -1,6 +1,6 @@
 //! Owner-phone product routes, over a paired phone from the conversation
-//! crate's owner-phone fixture: deletes, channels, remembered receipts and the
-//! receiver profile behind passive reads.
+//! crate's owner-phone fixture: deletes, channels, remembered receipts, the
+//! receiver profile behind passive reads, and the owner's tasks.
 use crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_conversation::owner_phone_test_support::{fixture, ActualHolding, Time};
@@ -17,3 +17,6 @@ mod remember;
 
 #[path = "owner_phone_profile.rs"]
 mod owner_phone_profile;
+
+#[path = "owner_phone_tasks.rs"]
+mod tasks;

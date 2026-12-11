@@ -126,6 +126,29 @@ const READ_METHODS: [&str; 6] = [
     "artifact.read",
 ];
 
+const TASK_METHODS: [&str; 9] = [
+    "issue.subscribe",
+    "issue.unsubscribe",
+    "issue.page",
+    "issue.read",
+    "issue.create",
+    "issue.setStatus",
+    "issue.handOff",
+    "issue.update",
+    "issue.comment",
+];
+
+const TASK_ADMINISTRATION: [&str; 8] = [
+    "issue.list",
+    "issue.readText",
+    "issue.setHelper",
+    "issue.linkExternal",
+    "issue.readSource",
+    "issue.setSource",
+    "issue.sync",
+    "issue.readGithub",
+];
+
 const SESSION_AND_AGENTS: [&str; 6] = [
     "auth.session",
     "server.health",
@@ -139,7 +162,8 @@ fn rows() -> Vec<Row<Ask>> {
     use Decision::{Allow, Deny};
     let context = || ask("current-linkage", OwnerPhoneOperation::Linkage);
     let send = || published("current-linkage", "conversation.send");
-    let mut rows = vec![(context(), Allow), (send(), Allow)];
+    let task = || published("current-linkage", "issue.setStatus");
+    let mut rows = vec![(context(), Allow), (send(), Allow), (task(), Allow)];
     let broken: [&[(&str, Value)]; 12] = [
         &[("owner", json!("bo"))],
         &[("organization", json!("other"))],
@@ -161,7 +185,7 @@ fn rows() -> Vec<Row<Ask>> {
         ],
     ];
     for changes in broken {
-        for each in [context(), send()] {
+        for each in [context(), send(), task()] {
             rows.push((
                 Ask {
                     scenario: "broken-linkage",
@@ -180,7 +204,7 @@ fn rows() -> Vec<Row<Ask>> {
         },
         Deny,
     ));
-    for each in [context(), send()] {
+    for each in [context(), send(), task()] {
         rows.push((
             Ask {
                 scenario: "foreign-organization",
@@ -195,6 +219,22 @@ fn rows() -> Vec<Row<Ask>> {
     }
     for name in READ_METHODS {
         rows.push((published("read-methods", name), Allow));
+    }
+    for name in TASK_METHODS {
+        rows.push((published("tasks", name), Allow));
+    }
+    for name in TASK_ADMINISTRATION {
+        rows.push((published("task-administration-refused", name), Deny));
+    }
+    for (name, published_action) in [
+        ("issue.create", Some("conversation.read")),
+        ("issue.subscribe", Some("server.read")),
+        ("issue.comment", None),
+    ] {
+        rows.push((
+            method("task-administration-refused", name, published_action),
+            Deny,
+        ));
     }
     for name in SESSION_AND_AGENTS {
         rows.push((published("session-and-agents", name), Allow));
@@ -319,6 +359,33 @@ fn spec_ophone_003_never_remembers() {
 }
 
 #[test]
+fn spec_ophone_004_tasks() {
+    holds("tasks");
+}
+
+#[test]
+fn spec_ophone_004_task_administration_refused() {
+    holds("task-administration-refused");
+}
+
+#[test]
+fn every_task_method_is_either_permitted_or_refused_by_a_row() {
+    let mut published: Vec<&str> = nessa_protocol::product::generated::PRODUCT_READY_METHODS
+        .iter()
+        .copied()
+        .filter(|name| name.starts_with("issue."))
+        .collect();
+    let mut rowed: Vec<&str> = TASK_METHODS
+        .iter()
+        .chain(TASK_ADMINISTRATION.iter())
+        .copied()
+        .collect();
+    published.sort_unstable();
+    rowed.sort_unstable();
+    assert_eq!(published, rowed);
+}
+
+#[test]
 fn every_owner_phone_mutant_but_the_standing_remember_forbid_breaks_a_row() {
     let report = check(
         POLICIES,
@@ -347,6 +414,8 @@ fn every_owner_phone_mutant_but_the_standing_remember_forbid_breaks_a_row() {
             guard("owner-phone.chat-methods", published),
             guard("owner-phone.channel-list", method),
             guard("owner-phone.channel-list", published),
+            guard("owner-phone.tasks", method),
+            guard("owner-phone.tasks", published),
             guard("owner-phone.native-read-methods", method),
             guard("owner-phone.native-read-methods", published),
             guard("owner-phone.current-session", method),

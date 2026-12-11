@@ -54,6 +54,9 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "conversation.answerQuestion",
         "conversation.questionReview",
         "channel.list",
+        "issue.subscribe",
+        "issue.setStatus",
+        "issue.handOff",
         "attachment.begin",
         "attachment.write",
         "artifact.read",
@@ -76,6 +79,8 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
     for method in [
         "agents.setExecutablePath",
         "channel.create",
+        "issue.setSource",
+        "issue.sync",
         "mcp.servers.list",
         "credential.issue",
         "conversation.share",

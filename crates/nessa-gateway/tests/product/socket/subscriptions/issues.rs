@@ -475,3 +475,143 @@ async fn a_feed_of_every_project_never_resumes() {
     assert_eq!(one["payload"]["resumed"], true, "{one}");
     client.close().await;
 }
+
+fn issues_with_source(path: &std::path::Path) -> Arc<IssuesService> {
+    let store = Arc::new(LocalIssueStore::open(path).unwrap());
+    let sources = nessa_issues::application::IssueSources::new(
+        store.clone(),
+        store.clone(),
+        None,
+        Arc::new(SystemWallClock),
+        Arc::new(nessa_issues::application::Quiet),
+    );
+    Arc::new(
+        IssuesService::new(
+            store,
+            Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+            Arc::new(SystemWallClock),
+        )
+        .with_sources(sources),
+    )
+}
+
+async fn frames_until_titled(client: &mut Client, id: &str, title: &str) -> Vec<Value> {
+    client
+        .until(id, |frame| {
+            frame["event"] == "issue.changed"
+                && frame["payload"]["issues"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|issue| issue["title"] == title)
+        })
+        .await
+}
+
+#[tokio::test]
+async fn the_owners_feed_tells_it_the_projects_source() {
+    let mut fixture = IssueFixture::new().await;
+    fixture.service = issues_with_source(&fixture.path);
+    fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
+    fixture.open("Mine").await;
+    let mut client = fixture.connect();
+    let (id, _) = subscribe(&mut client, None).await;
+    let frames = client
+        .until(&id, |frame| frame["event"] == "issue.sourceChanged")
+        .await;
+    assert_eq!(
+        frames.last().unwrap()["payload"]["source"]["kind"],
+        "nessa"
+    );
+    client.close().await;
+}
+
+#[tokio::test]
+async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_source() {
+    use crate::agents_test_support::StubAgentProbe;
+    use crate::conversation::application::ConversationLimits;
+    use crate::conversation_test_support::{self, EveryConversationGranted};
+    use nessa_conversation::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
+
+    struct FixedClock;
+    impl nessa_auth::application::ports::Clock for FixedClock {
+        fn unix_milliseconds(&self) -> u64 {
+            110_001
+        }
+    }
+    impl nessa_protocol::clock::Clock for FixedClock {
+        fn elapsed_ms(&self) -> u64 {
+            1
+        }
+    }
+
+    let phone = paired_phone().await;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let issues = issues_with_source(&private.join("issues.sqlite3"));
+    let (_, _, repository, _) = conversation_test_support::fixture(ConversationLimits::default());
+    let clock = Arc::new(FixedClock);
+    let state = crate::product::ProductRouteState::new(
+        nessa_auth::domain::ResourceId::new("gateway").unwrap(),
+        nessa_auth::domain::OrganizationId::new("org").unwrap(),
+        nessa_auth::domain::AudienceId::new("gateway").unwrap(),
+        crate::product::ProductDependencies {
+            verifier: phone.registry.clone(),
+            access: phone.registry.clone(),
+            clock: clock.clone(),
+            policy: Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_policy: Arc::new(
+                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+            ),
+            owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
+            uptime_clock: clock,
+            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+        },
+    )
+    .with_passive_read(
+        phone.receivers.clone(),
+        repository,
+        Arc::new(EveryConversationGranted),
+        conversation_test_support::access_policy(),
+    )
+    .with_issues(issues.clone());
+    let board = Owner::person(
+        phone.purpose.organization().clone(),
+        phone.purpose.owner().clone(),
+    );
+    let create = |title: &str| CreateIssue {
+        project: ProjectId::new("default").unwrap(),
+        title: Title::new(title).unwrap(),
+        description: Description::default(),
+        priority: Priority::None,
+        labels: Labels::default(),
+        parent: None,
+        external: Vec::new(),
+        lead: None,
+    };
+    let author = Actor::Person(phone.purpose.owner().clone());
+    issues
+        .create(board.clone(), author.clone(), create("Mine"), &OwnerMoves::default().steady().await)
+        .await
+        .unwrap();
+    let mut client = connect(state, &phone.session);
+    let (id, _) = subscribe(&mut client, None).await;
+    issues
+        .create(board, author, create("Later"), &OwnerMoves::default().steady().await)
+        .await
+        .unwrap();
+    let frames = frames_until_titled(&mut client, &id, "Later").await;
+    assert!(
+        frames
+            .iter()
+            .all(|frame| frame["event"] == "issue.changed"),
+        "{frames:?}"
+    );
+    client.quiet(&id).await;
+    client.send("source", "issue.readSource", json!({"projectId": "default"}));
+    let (refused, _) = client.reply("source").await;
+    assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    client.close().await;
+}

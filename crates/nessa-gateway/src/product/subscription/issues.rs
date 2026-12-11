@@ -268,6 +268,11 @@ impl Feed {
         }
     }
 
+    async fn reads_as_owner(&self, request: &str, method: &str) -> Result<bool, Stop> {
+        let (current, access) = self.admitted(request).await?;
+        Ok(access == BoardAccess::Owner && admit_now(&self.state, &current, method).await.is_ok())
+    }
+
     async fn allowed(
         &self,
         (current, access): &(AuthenticatedSession, BoardAccess),
@@ -397,7 +402,10 @@ impl Feed {
         else {
             return Ok(());
         };
-        if self.admitted(request).await?.1 != BoardAccess::Owner {
+        if !self
+            .reads_as_owner(request, product_method::ISSUE_READ_SOURCE)
+            .await?
+        {
             return Ok(());
         }
         let Ok(view) = sources.view(self.owner.clone(), project.clone()).await else {
@@ -434,7 +442,10 @@ impl Feed {
             self.github_position = head;
             return Ok(());
         }
-        if self.admitted(request).await?.1 != BoardAccess::Owner {
+        if !self
+            .reads_as_owner(request, product_method::ISSUE_READ_GITHUB)
+            .await?
+        {
             self.github_position = head;
             return Ok(());
         }
