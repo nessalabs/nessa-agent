@@ -3,7 +3,7 @@ id: desktop-workspace-decision-voice-call
 title: Talk a decision through by voice
 kind: statechart
 status: implemented
-sourceRevision: "0b70f993ab15212be4c281df93587deaf24fa4c8"
+sourceRevision: "fc38fb20fe095a99a26c12e65b37cdb32aae55fd"
 parent: desktop-workspace
 summary: A voice call about one waiting decision reads only that decision's chat
   while the decision waits, can fill in the person's answer but never send it,
