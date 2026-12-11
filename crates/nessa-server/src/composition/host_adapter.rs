@@ -1,6 +1,6 @@
 use super::agent::AgentRuntime;
 use crate::core::RunError;
-use nessa_catalog::application::{CatalogAdmission, CatalogReader};
+use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
     search_path, settled_status, AccountLaunch, AccountSignIn, AdmittedRuntime, BandVersion,
@@ -252,6 +252,14 @@ impl ExecutableUse for HostExecutableUse {
             &self.launch.catalog.admission(),
         )
     }
+
+    fn offered(&self) -> bool {
+        offered_in(
+            self.agent,
+            self.digest.as_deref(),
+            &self.launch.catalog.current(),
+        )
+    }
 }
 
 fn listed(
@@ -259,14 +267,22 @@ fn listed(
     digest: Option<&str>,
     admission: &CatalogAdmission,
 ) -> Result<(), ExecutableUseError> {
-    let listed = admission.snapshot().agents().get(agent);
+    if offered_in(agent, digest, admission.snapshot()) {
+        Ok(())
+    } else {
+        Err(ExecutableUseError::agent_unavailable())
+    }
+}
+
+fn offered_in(agent: AgentId, digest: Option<&str>, snapshot: &CatalogSnapshot) -> bool {
+    let listed = snapshot.agents().get(agent);
     let enabled = listed
         .and_then(|entry| entry.standard())
         .and_then(|facts| facts.enabled());
     match (listed, digest, enabled) {
-        (Some(_), None, None) => Ok(()),
-        (Some(_), Some(built), Some(enabled)) if built == enabled.launch_digest => Ok(()),
-        _ => Err(ExecutableUseError::agent_unavailable()),
+        (Some(_), None, None) => true,
+        (Some(_), Some(built), Some(enabled)) => built == enabled.launch_digest,
+        _ => false,
     }
 }
 
@@ -397,6 +413,11 @@ impl ExecutableUse for CatalogProgramUse {
             &self.catalog.admission(),
         )?;
         self.program.check_turn()
+    }
+
+    fn offered(&self) -> bool {
+        offered_in(self.agent, self.digest.as_deref(), &self.catalog.current())
+            && self.program.offered()
     }
 }
 

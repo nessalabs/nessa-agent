@@ -185,6 +185,7 @@ impl ConversationService {
             match self.idle_limit(&id, &slot, &live, park_after).await {
                 Idle::InUse => slot.touch(now),
                 Idle::Never => {}
+                Idle::Withdrawn => due.push((id, slot)),
                 Idle::After(limit) => {
                     if slot.untouched_for(now) >= limit {
                         due.push((id, slot));
@@ -224,7 +225,7 @@ impl ConversationService {
             .is_some_and(|tasks| tasks.running_for(id));
         if !live.agent.launch_offered() {
             return if !running && self.could_release(live).await {
-                Idle::After(Duration::ZERO)
+                Idle::Withdrawn
             } else {
                 Idle::InUse
             };
@@ -339,10 +340,15 @@ impl ConversationService {
         // Its limit is asked again, not carried from the sweep: whether it
         // is watched, busy, running something or closing may have changed
         // (a message clears a close), and with it the limit.
+        let mut withdrawn = false;
         let idle_for = match when {
             ParkWhen::IdleFor(park_after) => {
                 match self.idle_limit(id, &slot, &live, park_after).await {
                     Idle::After(limit) if slot.untouched_for(now) >= limit => Some(limit),
+                    Idle::Withdrawn => {
+                        withdrawn = true;
+                        None
+                    }
                     _ => return false,
                 }
             }
@@ -376,12 +382,20 @@ impl ConversationService {
             _ => return false,
         }
         drop(live);
+        let (operation, prefix, cause) = if withdrawn {
+            ("agent_withdrawn", "withdrawn", LeaseEndCause::Revoked)
+        } else {
+            ("agent_idle", "idle", LeaseEndCause::Idle)
+        };
         let Ok(actor) =
-            ActionContext::new("gateway", "agent_idle", format!("idle-{}", Uuid::new_v4()))
+            ActionContext::new("gateway", operation, format!("{prefix}-{}", Uuid::new_v4()))
         else {
             return false;
         };
         match (idle_for, when) {
+            _ if withdrawn => {
+                tracing::info!(conversation_id = %id, "ending an idle agent whose launch is no longer offered here")
+            }
             (Some(limit), _) => {
                 tracing::info!(conversation_id = %id, idle_seconds = limit.as_secs(), "parking an idle agent")
             }
@@ -398,7 +412,7 @@ impl ConversationService {
                 slot,
                 &actor,
                 &McpAppInitiator::System,
-                LeaseEndCause::Idle,
+                cause,
                 AgentEnd::Suspend,
             )
             .await
@@ -421,6 +435,9 @@ enum Idle {
     Never,
     /// Parked once untouched this long.
     After(Duration),
+    /// Ended now, watched or not: the launch its agent was started for is no
+    /// longer offered here, so it can take no turn.
+    Withdrawn,
 }
 
 /// How long a conversation must have gone unused for [`ConversationService::park_held`]

@@ -179,6 +179,14 @@ pub trait ExecutableUse: Send + Sync {
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
         Ok(())
     }
+
+    /// Whether the agent is still offered as [`Self::check_turn`] would
+    /// answer, read without waiting for an admission: a hint for ending an
+    /// idle process, never a fence. A turn is still checked by
+    /// [`Self::check_turn`].
+    fn offered(&self) -> bool {
+        true
+    }
 }
 
 /// One admitted executable-use generation.
@@ -305,6 +313,12 @@ impl ExecutableUseSnapshot {
     /// Checks that the agent may still take a turn before a prompt is sent.
     pub fn check_turn(&self) -> Result<(), ExecutableUseError> {
         self.authority.check_turn()
+    }
+
+    /// Whether the agent is still offered, read without waiting
+    /// ([`ExecutableUse::offered`]).
+    pub fn offered(&self) -> bool {
+        self.authority.offered()
     }
 }
 

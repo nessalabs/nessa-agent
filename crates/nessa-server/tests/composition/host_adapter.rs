@@ -684,7 +684,9 @@ fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
     .unwrap();
     hosted.runtime.command.check_session().unwrap();
     hosted.runtime.command.check_turn().unwrap();
+    assert!(hosted.runtime.command.offered());
     retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert!(!hosted.runtime.command.offered());
     let failure = hosted
         .runtime
         .command

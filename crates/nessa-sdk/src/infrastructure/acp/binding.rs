@@ -543,10 +543,7 @@ impl<V: VendorWire> AcpBinding<V> {
 #[allow(private_bounds)]
 impl<V: VendorWire> AgentProvider for AcpBinding<V> {
     fn offered(&self) -> bool {
-        self.config
-            .executable
-            .check_turn()
-            .map_or_else(|error| !error.is_agent_unavailable(), |()| true)
+        self.config.executable.offered()
     }
     fn restores_saved_context(&self, _: &ExecutionSessionId, has_invocations: bool) -> bool {
         V::restores_saved_context(has_invocations)

@@ -998,6 +998,13 @@ async fn spec_agent_031_a_harness_whose_launch_is_no_longer_offered_is_ended_onc
         .store(opens + 1, Ordering::SeqCst);
     assert_eq!(fixture.service.sweep(None).await, 1);
     assert!(fixture.slot().await.is_none());
+    assert_eq!(
+        fixture.lease().await,
+        (
+            ConversationLeaseState::Ended,
+            Some(ConversationLeaseCause::Revoked)
+        )
+    );
     fixture.turn("again").await;
     assert!(fixture.slot().await.is_some());
     drop(follower);

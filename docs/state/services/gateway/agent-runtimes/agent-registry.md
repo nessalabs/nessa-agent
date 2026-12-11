@@ -44,17 +44,21 @@ model:
       guard is dropped.
     LeaseBusy: The non-waiting account lease is refused; the open ends and the read
       guard is dropped.
-    Close: The idle harness ends.
-    Sweep: After a publish, the conversation service looks at every live
-      conversation and parks an idle harness whose launch is not the one offered
-      now.
+    Close: The idle harness, with nothing keeping it busy, ends.
+    Sweep: The periodic parking sweep looks at the harness again after a
+      publish, a turn's end or the end of what kept it busy, and ends it when
+      it is idle, not busy, and its launch is not the one offered now (lease
+      ends revoked); a busy one is looked at again on the next sweep.
+    BeginBusy: A background command starts or an app review waits on the idle
+      harness.
+    EndBusy: That command or review ends.
     Admit: The turn takes the catalog read guard and its agent is checked against
       the registry; an unlisted agent's turn is refused.
     Start: The non-waiting account lease is held, the turn starts and the read guard
       is dropped.
     StartLeaseBusy: The non-waiting account lease is refused; the turn does not
       start and the read guard is dropped.
-    Finish: The turn ends.
+    Finish: The turn ends; the harness is idle and the next sweep looks at it.
 diagramLinks: {}
 modelCheck:
   sourceRevision: "12ecc19d2f8e39e6ada7c94ddcd73f33b4f99979"
@@ -124,9 +128,8 @@ stateDiagram-v2
     Admitted --> Running: lease held, start returns / drop read guard
     Admitted --> Idle: lease busy / drop read guard
     Idle --> Closed: idle timeout
-    Idle --> Closed: sweep after a publish [its launch not offered] / park
-    Running --> Idle: turn ends [its launch offered now]
-    Running --> Closed: turn ends [its launch not offered] / park
+    Idle --> Closed: sweep [its launch not offered, not busy] / end, lease revoked
+    Running --> Idle: turn ends
     Refused --> Closed: person sees the reason
     class Closed waiting
     class Opening working
@@ -183,9 +186,10 @@ its own: the harness's process lease already covers it, so `Start` and
 launch it was opened for. Once that launch is not offered (the agent retired,
 disabled, or enabled for a new digest), it refuses every turn, and the
 conversation service's parking sweep, which looks at every live conversation
-every few seconds, parks it as soon as it is idle (`AgentProvider::offered`,
-asked of the same catalog-listing use), watched or not and whether or not its
-agent can resume its session. The next message opens the conversation on the
+every few seconds, ends it once it is idle with no app review waiting and no
+background command running (`AgentProvider::offered`, read from the current
+snapshot without waiting; the turn check stays the fence), watched or not and
+whether or not its agent can resume its session; its lease ends `revoked`. The next message opens the conversation on the
 launch enabled then (`SweptHarnessIsOffered`, control `SweepEndsStale`).
 
 As built in P2b, a standard agent's provider is built per open from the

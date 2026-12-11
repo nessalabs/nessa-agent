@@ -1277,6 +1277,10 @@ impl ExecutableUse for TurnGate {
         self.program.check_session()
     }
 
+    fn offered(&self) -> bool {
+        self.listed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
         if self.listed.load(std::sync::atomic::Ordering::SeqCst) {
             Ok(())

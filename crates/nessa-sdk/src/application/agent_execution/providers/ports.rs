@@ -320,10 +320,10 @@ pub trait AgentProvider: Send + Sync {
         None
     }
     /// Whether the launch this factory starts is still offered where it runs,
-    /// asked of its executable use's turn check: `false` once that check
-    /// refuses [`super::ExecutableUseError::agent_unavailable`], so a live
-    /// harness of it can be ended while idle. The default, for a provider
-    /// with no catalog behind it, is always offered.
+    /// asked of its executable use without waiting
+    /// ([`super::ExecutableUse::offered`]), so a live harness of it can be
+    /// ended while idle. The default, for a provider with no catalog behind
+    /// it, is always offered.
     fn offered(&self) -> bool {
         true
     }
