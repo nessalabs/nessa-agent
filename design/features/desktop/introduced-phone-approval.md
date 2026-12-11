@@ -31,7 +31,7 @@ Sources:
   Required scenarios: expired-offers-no-allow, failure-maps-through-sentence-table
 - **NINTRO-005**: The short fingerprint the dialog shows is the first 16 hex characters of the device key fingerprint, upper case, in four groups of four, matching the frozen vector in `protocol/fixtures/nessa-cloud-devices-vectors.json`.
   Required scenarios: short-fingerprint-vector
-- **NINTRO-006**: The Nessa Cloud row says one line for the directory state, from a total table keyed by reason: listed, "Your signed-in iPhone can find this Mac."; linking off or no relay, "Turn on Native linking so your iPhone can find this Mac."; failed, "Couldn’t list this Mac. Nessa will try again."; nothing while pending or when the gateway says nothing.
+- **NINTRO-006**: The Nessa Cloud row says one line for the directory state, from a total table keyed by reason: listed, nothing (the normal case needs no words); linking off or no relay, "Turn on Native linking so your iPhone can find this Mac."; failed, "Couldn’t list this Mac. Nessa will try again."; nothing while pending or when the gateway says nothing.
   Required scenarios: nessa-cloud-directory-line
 - **NINTRO-007**: A notice "“{deviceName}” wants to use this Mac" is shown once for each request not seen before; a later snapshot that still holds it shows none.
   Required scenarios: notice-only-for-new-requests

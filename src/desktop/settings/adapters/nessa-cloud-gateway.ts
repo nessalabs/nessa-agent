@@ -152,15 +152,15 @@ const notListedText: Record<
 
 /**
  * Whether a phone signed in to the same account can find this Mac, in one
- * line (ADR 2111), or `null` when there is nothing to say: not connected,
- * not listed yet, or a gateway that does not say.
+ * line (ADR 2111), or `null` when there is nothing to say: listed (the normal
+ * case needs no words), not connected, not listed yet, or a gateway that does not say.
  */
 export function nessaCloudDirectoryText(
   status: NessaCloudStatus | undefined,
 ): string | null {
   const directory = status?.state === "connected" ? status.directory : undefined
   if (directory === undefined) return null
-  if (directory.state === "listed") return "Your signed-in iPhone can find this Mac."
+  if (directory.state === "listed") return null
   const reason = directory.reason
   return reason !== undefined && Object.hasOwn(notListedText, reason)
     ? notListedText[reason]

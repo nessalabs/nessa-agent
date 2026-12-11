@@ -421,7 +421,7 @@ describe("NessaCloudRow device list line", () => {
     const cases: [NessaCloudStatus, string | null][] = [
       [
         { state: "connected", account, directory: { state: "listed", listedAtMs: 1 } },
-        "Your signed-in iPhone can find this Mac.",
+        null,
       ],
       [
         {
