@@ -514,6 +514,15 @@ against a private scripted gateway.
   browser use CSS. The shell picks via `data-host`, it does not reach for
   `backdrop-filter` on the macOS Tauri window.
 
+The state gallery is [Lightbox](https://github.com/nessalabs/lightbox), served
+only by the dev server at `/__lightbox/`. Each feature's states sit beside its
+code as `*.states.tsx`; `src/desktop/lightbox.setup.tsx` names the themes,
+layers and inventory, and `src/desktop/lightbox/` holds what the state files
+share: driving the sample window (`window.ts`, shortcuts read from
+`workspaceShortcuts`), the failure reasons split by the startup screen
+(`reasons.ts`), and the inventory the coverage report counts against
+(`inventory.ts`). `npx lightbox coverage` and `npx lightbox shoot --layers` run it.
+
 ## Dependency composition
 
 Use the [typed DI foundation](design/dependency-injection.md). TypeScript constructs

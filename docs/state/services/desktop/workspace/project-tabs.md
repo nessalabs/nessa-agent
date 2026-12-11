@@ -158,6 +158,23 @@ left, no tab is open twice, the chosen tab is in front and sits where the New
 tab was. The random runs in `project-tabs-root.test.ts` mix New tab moves
 with every other move.
 
+## Tasks lists' top row
+
+Every Tasks list (every project's, a project's Tasks tab, and a shared
+project's) starts with its tabs row: Active, Backlog, Done and All, then
+Search and, where the project keeps its own tasks, New task. Every-project
+Tasks draws no title above the row, because the sidebar row that opens it is
+already named Tasks; the page keeps "Tasks" (or "Tasks on" a computer, with a
+computer filter on) as its region name.
+
+Search in every Tasks list draws no focus ring
+(`--nessa-search-focus-outline-width: 0` on `.issues-search`). The kit keeps
+that variable for a field that takes focus as its page opens; these fields do
+not, but the ring was the only bordered thing on the row and read as an
+error state, so the decision was to drop it on every Tasks list alike. The
+field's focus fill and caret still say where typing goes, and the `/` key
+still focuses it.
+
 ## Tab keys
 
 Each tab type declares its own chords in one table

@@ -16,6 +16,7 @@ import "../../styles.css"
 import "../styles.css"
 import "../workspace/ui/panes/panes.css"
 import "../workspace/ui/panes/conversation.css"
+import { homeSetupProviders } from "./home-setup-agents"
 
 learnAgents(described as AgentsDescribeResult)
 
@@ -35,14 +36,10 @@ const apiKeys: AgentApiKeySink = {
   save: () => new Promise(() => {}),
 }
 
-const providers: Record<string, string> = {
-  claude: "anthropic",
-  codex: "openai",
-  kiro: "kiro",
-}
-
 const agent = new URLSearchParams(window.location.search).get("agent") ?? "codex"
-const provider = Object.hasOwn(providers, agent) ? providers[agent] : "openai"
+const provider = Object.hasOwn(homeSetupProviders, agent)
+  ? homeSetupProviders[agent]
+  : "openai"
 const now = 1_700_000_000_000
 
 const element = document.getElementById("root")

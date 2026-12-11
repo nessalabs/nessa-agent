@@ -94,11 +94,16 @@ export function AllIssuesView({
     if (at) onOpenPage(at.project, issueId, inTab)
   }
   const peeked = peek ? byId.get(peek) : undefined
+  const filterLabel =
+    filter === "all"
+      ? undefined
+      : computers.find((each) => each.gatewayId === filter.gatewayId)?.label
   useFollowProject(peeked?.project ?? null)
 
   return (
-    <div
+    <section
       className="issues-view"
+      aria-label={filterLabel ? `Tasks on ${filterLabel}` : "Tasks"}
       data-scope="all"
       data-showing="list"
       data-phase={phase}
@@ -110,29 +115,6 @@ export function AllIssuesView({
         event.preventDefault()
       }}
     >
-      <header className="issues-bar issues-header">
-        <h1 className="issues-title">
-          Tasks
-          {filter !== "all" ? (
-            <span className="issues-title-on">
-              on {computers.find((each) => each.gatewayId === filter.gatewayId)?.label}
-            </span>
-          ) : null}
-        </h1>
-        <span className="issues-spacer" />
-        {target ? (
-          <Button
-            variant="inverse"
-            size="30"
-            press="scale"
-            className="issues-new-button"
-            onClick={() => setCreating(true)}
-          >
-            <DesktopIcon name="add" />
-            New task
-          </Button>
-        ) : null}
-      </header>
       <div className="issues-tabs-row">
         <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
           <TabsList aria-label="Which tasks" className="issues-tabs">
@@ -160,6 +142,18 @@ export function AllIssuesView({
             }
           }}
         />
+        {target ? (
+          <Button
+            variant="inverse"
+            size="30"
+            press="scale"
+            className="issues-new-button"
+            onClick={() => setCreating(true)}
+          >
+            <DesktopIcon name="add" />
+            New task
+          </Button>
+        ) : null}
       </div>
       <div className="issues-status" aria-live="polite">
         {phaseWords[phase] ? (
@@ -210,6 +204,6 @@ export function AllIssuesView({
       {asking && target ? (
         <NewIssue project={target} onClose={() => setCreating(false)} />
       ) : null}
-    </div>
+    </section>
   )
 }

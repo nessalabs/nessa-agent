@@ -89,16 +89,6 @@
   border-bottom: 1px solid var(--issues-line);
 }
 
-.issues-title {
-  margin: 0;
-  overflow: hidden;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .issues-page-bar {
   gap: 6px;
   padding-left: 12px;
@@ -195,6 +185,7 @@
 }
 
 .issues-search {
+  --nessa-search-focus-outline-width: 0;
   width: 220px;
   height: 30px;
 }
@@ -2242,10 +2233,4 @@ button.issue-git-chip:focus-visible {
   color: var(--desktop-faint);
   font-size: 12px;
   white-space: nowrap;
-}
-
-.issues-title-on {
-  margin-inline-start: 0.5em;
-  color: var(--desktop-faint);
-  font-weight: 400;
 }

@@ -5,6 +5,7 @@ import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { loadWorkspace } from "../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../workspace/adapters/store/slice"
 import {
   fakeSource,
   settle,
@@ -16,7 +17,11 @@ import {
   inMemoryIssues,
   type InMemoryIssues,
 } from "../adapters/in-memory/in-memory-issues"
-import { issuesActions, selectIssuesShown } from "../adapters/store/issues-store"
+import {
+  issuesActions,
+  selectCreating,
+  selectIssuesShown,
+} from "../adapters/store/issues-store"
 import { tabsOf, type PlacesState } from "../adapters/store/places-slice"
 import { chooseInNewTab } from "../adapters/store/project-tabs-commands"
 import type { NewTabChoice } from "../model/project-tabs"
@@ -195,9 +200,11 @@ describe("the Issues sidebar", () => {
   it("marks the place shown, and goes to every project's tasks and to one project", async () => {
     const { store, root } = await render()
     expect(current()).toEqual(["Tasks, 3"])
-    expect(
-      host.querySelector(".issues-view[data-scope='all'] .issues-title")?.textContent,
-    ).toBe("Tasks")
+    const all = host.querySelector(".issues-view[data-scope='all']")
+    expect(all?.tagName).toBe("SECTION")
+    expect(all?.getAttribute("aria-label")).toBe("Tasks")
+    expect(all?.querySelector("h1, header")).toBeNull()
+    expect(all?.firstElementChild?.classList.contains("issues-tabs-row")).toBe(true)
     expect(host.querySelectorAll(".issues-list-row")).toHaveLength(3)
     await act(async () => row("gateway")?.click())
     expect(selectIssuesShown(store.getState())).toEqual({
@@ -245,6 +252,58 @@ describe("the Issues sidebar", () => {
     await act(async () => row("Tasks")?.click())
     await act(async () => settle(20))
     expect(newTask()).toBeDefined()
+    await act(async () => root.unmount())
+  })
+
+  it("puts a new task beside the search, and asks for one from there", async () => {
+    const { store, root } = await render()
+    const tabsRow = host.querySelector(".issues-view[data-scope='all'] .issues-tabs-row")
+    const search = tabsRow?.querySelector(".issues-search")
+    const newTask = tabsRow?.querySelector<HTMLButtonElement>(".issues-new-button")
+    expect(newTask?.textContent).toContain("New task")
+    expect(search?.nextElementSibling).toBe(newTask)
+    expect(selectCreating(store.getState())).toBe(false)
+    await act(async () => newTask?.click())
+    expect(selectCreating(store.getState())).toBe(true)
+    expect(
+      document.querySelector("[aria-label='What should be true when this is done?']"),
+    ).not.toBeNull()
+    await act(async () => root.unmount())
+  })
+
+  it("names every project's tasks for the computer it is filtered to", async () => {
+    const { store, root } = await render()
+    const gateway = (gatewayId: string, label: string, isLocal: boolean) => ({
+      gatewayId,
+      label,
+      url: `ws://${gatewayId}`,
+      isLocal,
+      status: "connected" as const,
+      updatedAtMs: 0,
+    })
+    const all = () => host.querySelector(".issues-view[data-scope='all']")
+    await act(async () => {
+      store.dispatch(
+        workspaceActions.gatewaysUpdated({
+          gateways: [
+            gateway("local", "This Mac", true),
+            gateway("desk", "dev-desktop", false),
+          ],
+        }),
+      )
+      await settle(20)
+    })
+    expect(all()?.getAttribute("aria-label")).toBe("Tasks")
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nessa:computer-filter", { detail: "desk" }))
+      await settle(20)
+    })
+    expect(all()?.getAttribute("aria-label")).toBe("Tasks on dev-desktop")
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("nessa:computer-filter", { detail: "all" }))
+      await settle(20)
+    })
+    expect(all()?.getAttribute("aria-label")).toBe("Tasks")
     await act(async () => root.unmount())
   })
 
