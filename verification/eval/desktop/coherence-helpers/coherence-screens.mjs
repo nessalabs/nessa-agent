@@ -711,7 +711,7 @@ export const screens = [
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
-      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+      await page.getByRole("region", { name: "Tasks", exact: true }).waitFor()
     },
     sources: ["src/desktop/issues/ui/issues-all.tsx"],
   },
@@ -728,7 +728,7 @@ export const screens = [
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
-      await page.locator(".issues-title", { hasText: "Tasks" }).waitFor()
+      await page.getByRole("region", { name: "Tasks", exact: true }).waitFor()
       await page.locator('[id^="issue-row-"]').first().click()
       await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
     },

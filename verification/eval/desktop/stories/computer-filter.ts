@@ -191,9 +191,9 @@ export default story(
       )
       assert.equal(await side.getByText("Conversations", { exact: true }).count(), 1)
       assert.equal((await page.locator(SWITCH).innerText()).trim(), "dev-desktop")
-      assert.match(
-        (await page.locator(".issues-title").innerText()).trim(),
-        /on dev-desktop/,
+      assert.equal(
+        await page.locator(".issues-view[data-scope='all']").getAttribute("aria-label"),
+        "Tasks on dev-desktop",
       )
       await waitFor(
         rows,
