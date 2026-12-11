@@ -16,11 +16,14 @@ mod agent_id;
 pub mod launch;
 mod registry;
 pub mod runtimes;
+/// What the catalog says about a `standard-acp` agent.
+pub mod standard;
 /// The descriptor of every agent Nessa can run, one module each.
 pub mod vendors;
 
 pub use agent_id::AgentId;
 pub use registry::{AgentKind, AgentRegistry, ListedAgents, RegistryEntry, RegistryError};
+pub use standard::{EnabledLaunch, StandardAcpEntry, StandardAcpFacts};
 
 /// One agent's facts, every one stated: a descriptor is built field by
 /// field, never from another descriptor or a default.

@@ -488,13 +488,7 @@ impl ConversationService {
         // has since changed: a file it attached may be gone, or its agent no
         // longer configured, and the channel was still made.
         let kept = store.by_request(&owner, &request_id).await?;
-        if kept.is_none()
-            && !self
-                .inner
-                .agents
-                .configured
-                .contains(&request.defaults.agent)
-        {
+        if kept.is_none() && !self.inner.agents.offers(request.defaults.agent) {
             return Err(ChannelError::InvalidInput);
         }
         // Resolved before anything is compared or kept, so a retry naming a

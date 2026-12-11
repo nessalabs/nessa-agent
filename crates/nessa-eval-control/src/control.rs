@@ -195,6 +195,21 @@ pub(crate) fn login_shell() -> Option<PathBuf> {
 }
 
 const LOGIN_SHELL: &str = "login-shell";
+const CATALOG_AGENTS: &str = "catalog-agents.json";
+const PROGRAMS: &str = "programs";
+
+pub(crate) fn catalog_agents() -> Option<PathBuf> {
+    live().map(|live| live.folder.join(CATALOG_AGENTS))
+}
+
+pub(crate) fn program(basename: &str) -> Option<PathBuf> {
+    if basename.contains('/') || basename.starts_with('.') {
+        return None;
+    }
+    live()
+        .map(|live| live.folder.join(PROGRAMS).join(basename))
+        .filter(|program| program.is_file())
+}
 
 /// Why the control reader could not start.
 #[derive(Debug)]

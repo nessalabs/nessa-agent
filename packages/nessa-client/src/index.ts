@@ -35,6 +35,7 @@ export {
   type ChannelApi,
   type AppsApi,
   channelRefusal,
+  type AgentEnablementChoice,
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,

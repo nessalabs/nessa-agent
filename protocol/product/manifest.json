@@ -533,6 +533,12 @@
       "lane": "requests",
       "result": "AgentsSetExecutablePathResult"
     },
+    "agents.setEnabled": {
+      "params": "AgentsSetEnabledParams",
+      "grant": "runtime.manage",
+      "lane": "requests",
+      "result": "AgentsSetEnabledResult"
+    },
     "conversation.setApprovalMode": {
       "params": "ConversationSetApprovalModeParams",
       "grant": "conversation.write",

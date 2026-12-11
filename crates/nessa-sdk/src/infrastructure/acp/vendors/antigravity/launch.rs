@@ -7,8 +7,10 @@ use tokio::process::Command;
 
 impl VendorWire for Antigravity {
     type Profile = AntigravityProfile;
-    const DESCRIPTOR: &'static AgentDescriptor =
-        &nessa_types::agents::vendors::antigravity::DESCRIPTOR;
+    type Facts = ();
+    fn descriptor(_: &()) -> &'static AgentDescriptor {
+        &nessa_types::agents::vendors::antigravity::DESCRIPTOR
+    }
     const LAUNCH_VARIABLES: &'static [&'static str] = &[];
     const SANDBOX_PROFILES: SandboxProfiles = SandboxProfiles::HARNESS_DEFAULT;
     const TAKES_INSTRUCTIONS: bool = false;
@@ -25,6 +27,7 @@ impl VendorWire for Antigravity {
     }
 
     fn capabilities(
+        _: &(),
         model: &ModelMetadata,
         limits: TokenLimits,
         tools_enabled: bool,
@@ -36,7 +39,7 @@ impl VendorWire for Antigravity {
                     .into(),
             ));
         }
-        if model.key().provider() != ModelProvider::of(Self::DESCRIPTOR) {
+        if model.key().provider() != ModelProvider::of(Self::descriptor(&())) {
             return Err(AgentError::Configuration(
                 "Antigravity runs only the Gemini models in the catalog".into(),
             ));

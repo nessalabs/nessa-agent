@@ -1,4 +1,4 @@
-use super::{vendors, AgentDescriptor, AgentId};
+use super::{vendors, AgentDescriptor, AgentId, StandardAcpFacts};
 
 /// What kind of agent a registry entry is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +24,7 @@ impl AgentKind {
 pub struct RegistryEntry {
     id: AgentId,
     descriptor: &'static AgentDescriptor,
+    standard: Option<StandardAcpFacts>,
 }
 
 impl RegistryEntry {
@@ -39,7 +40,24 @@ impl RegistryEntry {
 
     /// What kind of agent it is.
     pub fn kind(&self) -> AgentKind {
-        AgentKind::Compiled
+        match self.standard {
+            Some(_) => AgentKind::StandardAcp,
+            None => AgentKind::Compiled,
+        }
+    }
+
+    /// The catalog's facts and this host's enablement, for a `standard-acp`
+    /// agent.
+    pub fn standard(&self) -> Option<&StandardAcpFacts> {
+        self.standard.as_ref()
+    }
+
+    fn of_standard(facts: StandardAcpFacts) -> Self {
+        Self {
+            id: facts.entry().name,
+            descriptor: facts.descriptor(),
+            standard: Some(facts),
+        }
     }
 }
 
@@ -52,6 +70,8 @@ pub enum RegistryError {
     Duplicate(AgentId),
     /// An entry names an agent this build has no driver for.
     Unknown(AgentId),
+    /// A catalog agent takes a compiled agent's name or catalog provider.
+    Compiled(AgentId),
 }
 
 impl std::fmt::Display for RegistryError {
@@ -64,6 +84,10 @@ impl std::fmt::Display for RegistryError {
             ),
             Self::Duplicate(agent) => write!(formatter, "the registry lists {agent} twice"),
             Self::Unknown(agent) => write!(formatter, "no driver runs agent {agent}"),
+            Self::Compiled(agent) => write!(
+                formatter,
+                "catalog agent {agent} takes the name of an agent compiled into Nessa"
+            ),
         }
     }
 }
@@ -74,6 +98,7 @@ impl std::error::Error for RegistryError {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgentRegistry {
     entries: Vec<RegistryEntry>,
+    offered: Vec<RegistryEntry>,
 }
 
 impl AgentRegistry {
@@ -88,9 +113,49 @@ impl AgentRegistry {
                 .map(|descriptor| RegistryEntry {
                     id: AgentId::of(descriptor),
                     descriptor,
+                    standard: None,
                 })
                 .collect(),
+            offered: Vec::new(),
         }
+    }
+
+    /// This registry's compiled agents, then every catalog agent in
+    /// `standard`: listed when enabled on this host for its current launch
+    /// digest, otherwise only offered.
+    pub fn with_standard(&self, standard: Vec<StandardAcpFacts>) -> Result<Self, RegistryError> {
+        let compiled = Self::compiled();
+        let mut entries: Vec<RegistryEntry> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.standard.is_none())
+            .cloned()
+            .collect();
+        let mut offered = Vec::new();
+        for (at, facts) in standard.iter().enumerate() {
+            let agent = facts.entry().name;
+            if compiled.of_catalog_name(agent.name()).is_some()
+                || compiled.of_catalog_provider(agent.name()).is_some()
+            {
+                return Err(RegistryError::Compiled(agent));
+            }
+            if standard[..at]
+                .iter()
+                .any(|other| other.entry().name == agent)
+            {
+                return Err(RegistryError::Duplicate(agent));
+            }
+        }
+        if entries.len() + standard.len() > Self::MAX_AGENTS {
+            return Err(RegistryError::TooMany);
+        }
+        for facts in standard {
+            match facts.enabled() {
+                Some(_) => entries.push(RegistryEntry::of_standard(facts)),
+                None => offered.push(RegistryEntry::of_standard(facts)),
+            }
+        }
+        Ok(Self { entries, offered })
     }
 
     /// The compiled agents `agents` names, in listing order.
@@ -113,6 +178,7 @@ impl AgentRegistry {
                 .into_iter()
                 .filter(|entry| agents.contains(&entry.id))
                 .collect(),
+            offered: Vec::new(),
         })
     }
 
@@ -124,6 +190,18 @@ impl AgentRegistry {
     /// Every entry, in listing order.
     pub fn listed(&self) -> impl Iterator<Item = &RegistryEntry> {
         self.entries.iter()
+    }
+
+    /// The catalog agents this host has not enabled for their current launch
+    /// digest: described, never run.
+    pub fn offered(&self) -> impl Iterator<Item = &RegistryEntry> {
+        self.offered.iter()
+    }
+
+    /// The entry of `agent`, listed or only offered.
+    pub fn described(&self, agent: AgentId) -> Option<&RegistryEntry> {
+        self.get(agent)
+            .or_else(|| self.offered.iter().find(|entry| entry.id == agent))
     }
 
     /// Every listed agent's name, in listing order.

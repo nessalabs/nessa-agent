@@ -70,8 +70,11 @@ pub(crate) enum LaunchHooks {
 pub(crate) trait VendorWire: Clone + Send + Sync + 'static {
     /// The session strategy this agent speaks.
     type Profile: AcpProfile + Clone + Sync;
+    /// What one binding of this agent is built from beyond its config: nothing
+    /// for a compiled agent, the catalog entry for a `standard-acp` one.
+    type Facts: Clone + Send + Sync + 'static;
     /// The agent's facts.
-    const DESCRIPTOR: &'static AgentDescriptor;
+    fn descriptor(facts: &Self::Facts) -> &'static AgentDescriptor;
     /// The variables a launch of its harness sets, and the only ones a host
     /// that starts the harness for it accepts from it (`HarnessLaunch`).
     const LAUNCH_VARIABLES: &'static [&'static str];
@@ -101,6 +104,7 @@ pub(crate) trait VendorWire: Clone + Send + Sync + 'static {
     /// # Errors
     /// The agent's model, limit and tool-policy refusals.
     fn capabilities(
+        facts: &Self::Facts,
         model: &ModelMetadata,
         limits: TokenLimits,
         tools_enabled: bool,
@@ -139,6 +143,7 @@ pub(crate) trait VendorWire: Clone + Send + Sync + 'static {
 /// scopes.
 #[allow(private_bounds)]
 pub struct AcpBinding<V: VendorWire> {
+    facts: V::Facts,
     config: AcpConfig,
     capabilities: EffectiveCapabilities,
     system_prompt: Option<SystemPrompt>,
@@ -168,6 +173,7 @@ pub struct AcpBinding<V: VendorWire> {
 impl<V: VendorWire> Clone for AcpBinding<V> {
     fn clone(&self) -> Self {
         Self {
+            facts: self.facts.clone(),
             config: self.config.clone(),
             capabilities: self.capabilities.clone(),
             system_prompt: self.system_prompt.clone(),
@@ -206,8 +212,18 @@ impl<V: VendorWire> AcpBinding<V> {
         limits: TokenLimits,
         tools_enabled: bool,
         image_input: bool,
-    ) -> Result<(), AgentError> {
-        V::capabilities(model, limits, tools_enabled, image_input).map(|_| ())
+    ) -> Result<(), AgentError>
+    where
+        V::Facts: Default,
+    {
+        V::capabilities(
+            &V::Facts::default(),
+            model,
+            limits,
+            tools_enabled,
+            image_input,
+        )
+        .map(|_| ())
     }
 
     /// Configure an execution factory without starting a process.
@@ -228,8 +244,26 @@ impl<V: VendorWire> AcpBinding<V> {
         model: &ModelMetadata,
         limits: TokenLimits,
         audit: Arc<dyn ExecutionAudit>,
+    ) -> Result<Self, AgentError>
+    where
+        V::Facts: Default,
+    {
+        Self::of(V::Facts::default(), config, model, limits, audit)
+    }
+
+    /// [`Self::new`] for an agent whose binding is built from `facts`.
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    pub(crate) fn of(
+        facts: V::Facts,
+        config: AcpConfig,
+        model: &ModelMetadata,
+        limits: TokenLimits,
+        audit: Arc<dyn ExecutionAudit>,
     ) -> Result<Self, AgentError> {
         config.validate()?;
+        let descriptor = V::descriptor(&facts);
         let config = V::prepare(config);
         if config
             .permissions
@@ -239,17 +273,23 @@ impl<V: VendorWire> AcpBinding<V> {
         {
             return Err(AgentError::Unsupported(format!(
                 "{} permissions currently support exact-request scope only; session/application rule enforcement is not implemented",
-                V::DESCRIPTOR.display_name
+                descriptor.display_name
             )));
         }
-        let capabilities =
-            V::capabilities(model, limits, config.tools_enabled, config.images.is_some())?;
+        let capabilities = V::capabilities(
+            &facts,
+            model,
+            limits,
+            config.tools_enabled,
+            config.images.is_some(),
+        )?;
         ProviderIdentity::new(
-            V::DESCRIPTOR.provider_name,
+            descriptor.provider_name,
             capabilities.model().model_id(),
             "",
         )?;
         Ok(Self {
+            facts,
             config,
             capabilities,
             system_prompt: None,
@@ -301,7 +341,7 @@ impl<V: VendorWire> AcpBinding<V> {
         if !V::TAKES_INSTRUCTIONS {
             return Err(AgentError::Unsupported(format!(
                 "{} cannot be given a system prompt",
-                V::DESCRIPTOR.display_name
+                V::descriptor(&self.facts).display_name
             )));
         }
         self.system_prompt = Some(prompt);
@@ -320,7 +360,7 @@ impl<V: VendorWire> AcpBinding<V> {
         {
             return Err(AgentError::Unsupported(format!(
                 "{} approval preset is unavailable for this model",
-                V::DESCRIPTOR.display_name
+                V::descriptor(&self.facts).display_name
             )));
         }
         self.approval_mode = mode;
@@ -371,6 +411,10 @@ impl<V: VendorWire> AcpBinding<V> {
     }
 
     /// The launch configuration every connection this provider opens uses.
+    pub(crate) fn facts(&self) -> &V::Facts {
+        &self.facts
+    }
+
     pub(crate) fn config(&self) -> &AcpConfig {
         &self.config
     }
@@ -543,7 +587,7 @@ impl<V: VendorWire> AgentProvider for AcpBinding<V> {
     }
     fn identity(&self) -> ProviderIdentity {
         ProviderIdentity::new(
-            V::DESCRIPTOR.provider_name,
+            V::descriptor(&self.facts).provider_name,
             self.capabilities.model().model_id(),
             identity::fingerprint(
                 &self.config,

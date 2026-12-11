@@ -208,6 +208,7 @@ pub struct AgentRoutes {
     pub native_hooks: Option<Arc<NativeHooksPreferences>>,
     /// Which program each agent starts from at the next gateway start.
     pub launch_sources: Option<Arc<crate::agents::infrastructure::LaunchSourcePreferences>>,
+    pub enablements: Option<Arc<crate::agents::application::EnablementCommands>>,
     /// The run's own restart, which `agents.applyLaunchSources` schedules.
     /// None where the gateway cannot start itself again.
     pub restart: Option<Arc<crate::core::self_restart::SelfRestart>>,
@@ -1070,6 +1071,14 @@ impl ProductRouteState {
         launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     ) -> Self {
         self.agents.launch_sources = Some(launch_sources);
+        self
+    }
+
+    pub fn with_agent_enablements(
+        mut self,
+        enablements: Arc<crate::agents::application::EnablementCommands>,
+    ) -> Self {
+        self.agents.enablements = Some(enablements);
         self
     }
 

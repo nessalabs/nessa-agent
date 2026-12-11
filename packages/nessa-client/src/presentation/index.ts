@@ -55,7 +55,7 @@ export {
   type ThreadSubscription,
 } from "./thread-subscription.js"
 export type { RecordReadApi } from "./record-read-api.js"
-export type { AgentsApi } from "./agents-api.js"
+export type { AgentEnablementChoice, AgentsApi } from "./agents-api.js"
 export type { AgentAccountsApi } from "./agent-accounts-api.js"
 export type { ServerApi } from "./server-api.js"
 export type { WorkspaceApi } from "./workspace-api.js"

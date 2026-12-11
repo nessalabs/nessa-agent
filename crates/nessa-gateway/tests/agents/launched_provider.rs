@@ -159,6 +159,7 @@ fn request(
         state_directory: root.join("claude"),
         sign_in_folder: None,
         admission: None,
+        standard: None,
     }
 }
 

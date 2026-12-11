@@ -1177,6 +1177,18 @@ pub(super) async fn product_state(
             .with_agents_listing(agents_catalog)
             .with_native_hooks(native_hooks)
             .with_launch_sources(launch_sources)
+            .with_agent_enablements(Arc::new(
+                nessa_gateway::agents::application::EnablementCommands::new(
+                    Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
+                    Arc::new(
+                        nessa_gateway::agents::infrastructure::DurableEnablementAudit::new(
+                            super::catalog::namespace(directory)?,
+                            Arc::new(SystemClock),
+                        )
+                        .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
+                    ),
+                ),
+            ))
             .with_agent_accounts(
                 agent_accounts
                     .clone()
@@ -2468,7 +2480,7 @@ impl ComposedAgentsListing {
         start: &nessa_catalog::application::CatalogSnapshot,
     ) -> Result<Self, RunError> {
         for (agent, default_model, _) in &self.defaults {
-            let provider = super::agent::catalog_provider(*agent);
+            let provider = super::agent::catalog_provider(*agent, start);
             if start.added_by_override(provider, default_model) {
                 return Err(RunError::Agent(format!(
                     "default model {default_model} is added by override.json; a configured default must be a compiled catalog model"
@@ -2487,13 +2499,19 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
     ) -> Result<AgentsListResult, String> {
         let wire = self.gateway.wire_of(snapshot);
         let models = snapshot.models().models();
+        let standard = snapshot.agents().listed().filter_map(|entry| {
+            let enabled = entry.standard()?.enabled()?;
+            Some((entry.id(), enabled.model.clone(), false))
+        });
         let agents = self
             .defaults
             .iter()
             .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
+            .cloned()
+            .chain(standard)
             .map(|(agent, default_model, one_model)| {
-                let agent = *agent;
-                let provider = super::agent::catalog_provider(agent);
+                let default_model = &default_model;
+                let provider = super::agent::catalog_provider(agent, snapshot);
                 let options = models
                     .iter()
                     .filter(|model| {

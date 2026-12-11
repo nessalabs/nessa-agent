@@ -9,7 +9,7 @@ summary: "The gateway builds one snapshot from the compiled baseline and the
   rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
-sourceRevision: "7d0653286634459eaadfdf7ef18da4d519f4ad0d"
+sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
 sources:
   - crates/nessa-catalog/src/application/service.rs
   - crates/nessa-catalog/src/application/catalog.rs
@@ -21,6 +21,8 @@ sources:
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/product/state.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
+  - crates/nessa-catalog/src/infrastructure/catalog_agents.rs
+  - crates/nessa-gateway/src/agents/application/enablement.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/CatalogSnapshot.tla
@@ -151,6 +153,68 @@ desktop start deletes the key first.
 The fixture agent, compiled only into test builds, takes its rules and
 model from `catalog/fixture-agent.json`; other builds skip that file.
 
+## Catalog agents and enablement (P2b)
+
+Two more inputs feed the same one step that owns a change, under the same
+lock and audit: the catalog's agent layer and this host's enablements. The
+baseline `catalog/agents.json` lists no agent; the agent layer
+(`{agents, models, runtimes}`, at most 256 KiB) is where a later remote
+catalog (P1-C2) will put `standard-acp` agents. Until then only an eval build
+reads one, from `<eval control>/catalog-agents.json`, polled with
+override.json; every other build has no layer. An entry is validated as the
+[agent registry](agent-registry.md) table states, its models must belong to a
+layer agent's provider, and its runtime rules must name its program with a
+`direct` band. Anything invalid refuses the layer, audited
+(`agent_layer_changed`), and keeps the snapshot.
+
+`agents.setEnabled` (Cedar `runtime.manage`) enables one launch by name: the
+request carries the launch digest the admin saw in `agents.describe`
+(`launch.launchDigest`, with the program and arguments), and the step refuses
+`launch_changed`, storing nothing, when the snapshot's digest for that agent
+is no longer that one. The digest is the sha256 of one canonical form (keys
+sorted) of the program, its arguments and the agent's runtime rules, so any
+change to what is found and started disables the agent, and a reordered file
+does not. A catalog agent's launch has one owner, its entry: it must find
+its program by that one name, with no other names, no fallback paths and
+only `direct` bands, and the gateway refuses an executable-path pin for it
+(and a launch refuses one an older state left), so the program the admin
+sees is the one looked for. The program, arguments and version-probe
+arguments are printable ASCII only; other entry text refuses control,
+bidirectional and invisible format characters. Enabling records
+`{launch digest, default model, context and output limits}` for the agent in
+`<namespace>/agents/enablement.json` (private temp file, persisted, directory
+synced). Enabling again replaces the row with the catalog's current default model
+and limits. Disabling removes the row, also for an agent the layer no longer
+lists, so a retired agent's enablement can be withdrawn before it returns.
+
+The step runs in the override's order: build the members, write the catalog
+audit (`agent_enablement`, naming the agent, `correlationId` = the
+principal and request id), save the file,
+publish. A failed audit changes nothing; a failed save writes a `refused`
+record and changes nothing; a publish that finds the catalog moved puts the
+previous file back (or, if that fails, refuses every later enablement until
+restart). An `enablement.json` that cannot be read at start enables nothing
+and refuses every enablement until a restart reads it, so a write never
+replaces rows it could not read; a file naming an agent twice is unreadable,
+and so is a layer giving one agent's runtime rules twice.
+
+The model and limits are configured values from then on: a later catalog
+change to that model does not move them, and nothing of the catalog enters a
+conversation's fingerprint. An entry whose launch digest differs from the
+recorded one is offered (in `agents.describe`, `enabled: false`) and not
+listed, and its models and runtime rules leave the snapshot with it. The
+command's own records go to `<namespace>/audit/agent-enablement/`, keyed by
+principal, request id and attempt number, never replaced: a `requested`
+record (initiator, agent, the state observed before, choice and named
+digest) before the change, and an `outcome` record after it, for every
+attempt: `applied` (enablement before and after, the snapshot it was applied
+in) or `refused` (its code). A retry after an applied attempt is answered as
+that attempt was, naming the same snapshot and the gateway epoch it was
+applied in; after a refused one it runs as
+the next attempt; a request id reused for another command, or whose last
+attempt has no outcome (the gateway stopped mid-change), is refused
+`request_reused`, so an old attempt can never undo a later command.
+
 ## Runtime status follows the snapshot, not the revision
 
 An override that raises a minimum or blocks a version changes the snapshot
@@ -175,8 +239,10 @@ longer lists (rule `ClientFollowsRestart`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
 (`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
-`runtime_config.rs` (`spec_catalog_013`), and the eval stories
-`verification/eval/turns/stories/catalog-*.ts` against a running gateway.
+`runtime_config.rs` (`spec_catalog_013`), `crates/nessa-catalog/tests/agents.rs`
+(`spec_agent_036_*`, `spec_agent_037_*`, `spec_agent_041_*`), and the eval stories
+`verification/eval/turns/stories/catalog-*.ts` and `registry-standard-agent-runs.ts`,
+`registry-digest-change.ts` against a running gateway.
 `scripts/check-architecture.mjs` refuses a catalog file named outside
 `crates/nessa-catalog` and tests (CATALOG-001), and a change to a file under
 `catalog/` without a higher `catalog/revision.json`.
@@ -186,6 +252,8 @@ longer lists (rule `ClientFollowsRestart`).
 | Fact | Owner | Stale input dropped by |
 |---|---|---|
 | Baseline members | the program (compiled in) | — |
+| Enabled launches | catalog service (`agents/enablement.json`), changed only by `agents.setEnabled` | an entry whose digest differs is offered, not listed |
+| Agent layer | the catalog source (eval control file until P1-C2) | an invalid layer is refused; the snapshot stays |
 | Accepted override | catalog service (`accepted-override.json`) | byte compare with the last read acted on; a read that raced a write is skipped; invalid file ignored |
 | Current snapshot and `SnapshotId` | catalog service, write guard on publish | readers re-take on their next unit of work |
 | `gatewayEpoch` | the gateway process, chosen at random at start | a window resets what it holds on a new epoch |

@@ -294,6 +294,12 @@ export const TENANT_GLOBALS = {
     ),
     DRAWS: numbers("AtomicU64", "draws each sim sleep's stretch apart"),
   },
+  "crates/nessa-types/src/agents/standard.rs": {
+    INTERNED: cache(
+      "Mutex<Vec<Interned>>",
+      "one immutable descriptor per distinct catalog agent entry, keyed by the whole entry; a deployment reads back only the descriptor of an entry its own catalog holds, at most MAX_DESCRIPTORS",
+    ),
+  },
 }
 
 export function linkedPackages(packages, from = CELL_PACKAGE) {

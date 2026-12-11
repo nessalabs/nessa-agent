@@ -1,5 +1,5 @@
 use nessa_protocol::product::generated::{
-    AgentAccountKind, AgentDescription, AgentsDescribeResult,
+    AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
 };
 use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
@@ -12,7 +12,12 @@ pub(crate) fn describe(
     AgentsDescribeResult {
         snapshot_id: wire.snapshot_id,
         gateway_epoch: wire.gateway_epoch,
-        agents: snapshot.agents().listed().map(description).collect(),
+        agents: snapshot
+            .agents()
+            .listed()
+            .chain(snapshot.agents().offered())
+            .map(description)
+            .collect(),
     }
 }
 
@@ -20,6 +25,14 @@ fn description(entry: &RegistryEntry) -> AgentDescription {
     let agent = entry.descriptor();
     AgentDescription {
         kind: entry.kind().as_str().into(),
+        enabled: entry
+            .standard()
+            .is_none_or(|facts| facts.enabled().is_some()),
+        launch: entry.standard().map(|facts| AgentLaunch {
+            program: facts.entry().program.clone(),
+            arguments: facts.entry().arguments.clone(),
+            launch_digest: facts.entry().launch_digest.clone(),
+        }),
         name: agent.name.into(),
         display_name: agent.display_name.into(),
         needs_sign_in: agent.needs_sign_in,

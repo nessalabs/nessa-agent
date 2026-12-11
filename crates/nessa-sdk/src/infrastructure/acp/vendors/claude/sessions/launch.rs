@@ -23,7 +23,10 @@ use tokio::process::Command;
 
 impl VendorWire for super::super::Claude {
     type Profile = ClaudeProfile;
-    const DESCRIPTOR: &'static AgentDescriptor = &nessa_types::agents::vendors::claude::DESCRIPTOR;
+    type Facts = ();
+    fn descriptor(_: &()) -> &'static AgentDescriptor {
+        &nessa_types::agents::vendors::claude::DESCRIPTOR
+    }
     const LAUNCH_VARIABLES: &'static [&'static str] = &[
         "ANTHROPIC_MODEL",
         "ANTHROPIC_CUSTOM_MODEL_OPTION",
@@ -54,12 +57,13 @@ impl VendorWire for super::super::Claude {
     /// exclude extended context and larger output modes: they are binding
     /// ceilings, not model facts.
     fn capabilities(
+        _: &(),
         model: &ModelMetadata,
         limits: TokenLimits,
         tools_enabled: bool,
         image_input: bool,
     ) -> Result<EffectiveCapabilities, AgentError> {
-        if model.key().provider() != ModelProvider::of(Self::DESCRIPTOR) {
+        if model.key().provider() != ModelProvider::of(Self::descriptor(&())) {
             return Err(AgentError::Configuration(
                 "Claude requires an Anthropic model".into(),
             ));

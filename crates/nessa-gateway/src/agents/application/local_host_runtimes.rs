@@ -269,6 +269,13 @@ impl Shared {
         let snapshot = self.catalog.current();
         let unresolved = {
             let mut entries = self.entries();
+            for agent in snapshot.agents().ids() {
+                entries.entry(agent).or_insert_with(|| Entry {
+                    generation: 0,
+                    status: AgentRuntimeStatus::resolving(agent, 0),
+                    resolved: None,
+                });
+            }
             let mut unresolved = Vec::new();
             for (agent, entry) in entries.iter_mut() {
                 entry.generation += 1;
@@ -655,6 +662,13 @@ impl HostRuntimes for LocalHostRuntimes {
         let snapshot = admission.snapshot();
         if resolved.detection != snapshot.runtimes().agent(agent).map(DetectionKey::of) {
             return Err(RuntimeRefusal::Resolving);
+        }
+        let catalog_launch = snapshot
+            .agents()
+            .described(agent)
+            .is_some_and(|entry| entry.standard().is_some());
+        if catalog_launch && resolved.pin.is_some() {
+            return Err(RuntimeRefusal::Invalid);
         }
         let (decision, rules) = self.shared.decision(agent, &resolved, snapshot);
         if !decision.admits() {

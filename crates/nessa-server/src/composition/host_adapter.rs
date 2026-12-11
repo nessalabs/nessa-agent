@@ -136,6 +136,7 @@ impl HostLaunch {
         spawned: PathBuf,
         cli: PathBuf,
         built_with: &Capture,
+        digest: Option<String>,
     ) -> ExecutableUseSnapshot {
         ExecutableUseSnapshot::new(
             spawned.clone(),
@@ -145,6 +146,7 @@ impl HostLaunch {
                 cli,
                 built_with: built_with.clone(),
                 launch: self.clone(),
+                digest,
             }),
         )
         .expect("the use names the path it governs")
@@ -208,6 +210,7 @@ struct HostExecutableUse {
     cli: PathBuf,
     built_with: Capture,
     launch: HostLaunch,
+    digest: Option<String>,
 }
 
 impl ExecutableUse for HostExecutableUse {
@@ -217,7 +220,8 @@ impl ExecutableUse for HostExecutableUse {
 
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
         let admission = self.launch.catalog.admission();
-        listed(self.agent, &admission).map_err(ExecutableUseAdmissionFailure::without_owner)?;
+        listed(self.agent, self.digest.as_deref(), &admission)
+            .map_err(ExecutableUseAdmissionFailure::without_owner)?;
         match self
             .launch
             .check(self.agent, &self.cli, Some(&self.built_with), &admission)
@@ -234,7 +238,7 @@ impl ExecutableUse for HostExecutableUse {
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
         let admission = self.launch.catalog.admission();
-        listed(self.agent, &admission)?;
+        listed(self.agent, self.digest.as_deref(), &admission)?;
         self.launch
             .check(self.agent, &self.cli, None, &admission)
             .map(drop)
@@ -242,16 +246,29 @@ impl ExecutableUse for HostExecutableUse {
     }
 
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
-        listed(self.agent, &self.launch.catalog.admission())
+        listed(
+            self.agent,
+            self.digest.as_deref(),
+            &self.launch.catalog.admission(),
+        )
     }
 }
 
 const AGENT_UNAVAILABLE: &str = "agent_unavailable";
 
-fn listed(agent: AgentId, admission: &CatalogAdmission) -> Result<(), ExecutableUseError> {
-    match admission.snapshot().agents().get(agent) {
-        Some(_) => Ok(()),
-        None => Err(ExecutableUseError::new(AGENT_UNAVAILABLE)),
+fn listed(
+    agent: AgentId,
+    digest: Option<&str>,
+    admission: &CatalogAdmission,
+) -> Result<(), ExecutableUseError> {
+    let listed = admission.snapshot().agents().get(agent);
+    let enabled = listed
+        .and_then(|entry| entry.standard())
+        .and_then(|facts| facts.enabled());
+    match (listed, digest, enabled) {
+        (Some(_), None, None) => Ok(()),
+        (Some(_), Some(built), Some(enabled)) if built == enabled.launch_digest => Ok(()),
+        _ => Err(ExecutableUseError::new(AGENT_UNAVAILABLE)),
     }
 }
 
@@ -279,8 +296,9 @@ pub(super) fn direct_program_use(
     agent: AgentId,
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
+    digest: Option<String>,
 ) -> ExecutableUseSnapshot {
-    catalog_program_use(agent, program, catalog, true)
+    catalog_program_use(agent, program, catalog, true, digest)
 }
 
 pub(super) fn listed_program_use(
@@ -288,7 +306,7 @@ pub(super) fn listed_program_use(
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
 ) -> ExecutableUseSnapshot {
-    catalog_program_use(agent, program, catalog, false)
+    catalog_program_use(agent, program, catalog, false, None)
 }
 
 fn catalog_program_use(
@@ -296,6 +314,7 @@ fn catalog_program_use(
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
     banded: bool,
+    digest: Option<String>,
 ) -> ExecutableUseSnapshot {
     ExecutableUseSnapshot::new(
         program.executable().to_owned(),
@@ -304,6 +323,7 @@ fn catalog_program_use(
             program,
             catalog,
             banded,
+            digest,
         }),
     )
     .expect("the use names the path it governs")
@@ -314,6 +334,7 @@ struct CatalogProgramUse {
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
     banded: bool,
+    digest: Option<String>,
 }
 
 impl ExecutableUse for CatalogProgramUse {
@@ -327,7 +348,7 @@ impl ExecutableUse for CatalogProgramUse {
             return Ok(program);
         }
         let admission = self.catalog.admission();
-        if let Err(error) = listed(self.agent, &admission) {
+        if let Err(error) = listed(self.agent, self.digest.as_deref(), &admission) {
             return Err(ExecutableUseAdmissionFailure::with_confirmed_generation(
                 error, program,
             ));
@@ -363,12 +384,20 @@ impl ExecutableUse for CatalogProgramUse {
     }
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
-        listed(self.agent, &self.catalog.admission())?;
+        listed(
+            self.agent,
+            self.digest.as_deref(),
+            &self.catalog.admission(),
+        )?;
         self.program.check_session()
     }
 
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
-        listed(self.agent, &self.catalog.admission())?;
+        listed(
+            self.agent,
+            self.digest.as_deref(),
+            &self.catalog.admission(),
+        )?;
         self.program.check_turn()
     }
 }
@@ -439,6 +468,7 @@ impl HostAdapter {
             adapter.command.executable().to_owned(),
             cli,
             built_with,
+            None,
         );
         Ok(Self {
             runtime: AgentRuntime {

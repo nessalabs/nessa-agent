@@ -1,6 +1,6 @@
 use nessa_catalog::application::{
     AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, CatalogInputs,
-    CatalogOutcome, CatalogPorts, CatalogReader, CatalogService,
+    CatalogOutcome, CatalogPorts, CatalogReader, CatalogService, NoLayer,
 };
 use nessa_catalog::domain::{BandAdapter, CliVersion, OverrideState};
 use nessa_catalog::infrastructure::{
@@ -13,8 +13,11 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+#[path = "support/enablements.rs"]
+mod enablements;
 #[path = "override/prices.rs"]
 mod prices;
+use enablements::Enablements;
 
 struct Recorded {
     records: Mutex<Vec<CatalogAuditRecord>>,
@@ -44,6 +47,8 @@ fn service(namespace: &Path, audit: Arc<dyn CatalogAudit>) -> CatalogService {
         file: Arc::new(FileOverride::in_namespace(namespace)),
         accepted: Arc::new(FileAcceptedOverride::in_namespace(namespace)),
         audit,
+        layer: Arc::new(NoLayer),
+        enablements: Arc::new(Enablements::default()),
     })
     .unwrap()
 }
@@ -520,6 +525,8 @@ fn spec_catalog_012_a_failed_accepted_copy_is_withdrawn_and_published_as_invalid
         file: Arc::new(FileOverride::in_namespace(namespace.path())),
         accepted: store.clone(),
         audit: audit.clone(),
+        layer: Arc::new(NoLayer),
+        enablements: Arc::new(Enablements::default()),
     })
     .unwrap();
     write_override(namespace.path(), &adds("gpt-test-1"));
@@ -573,6 +580,8 @@ fn spec_catalog_005_a_refusal_never_touches_the_accepted_copy() {
         file: Arc::new(FileOverride::in_namespace(namespace.path())),
         accepted: store.clone(),
         audit: recorded(),
+        layer: Arc::new(NoLayer),
+        enablements: Arc::new(Enablements::default()),
     })
     .unwrap();
     assert!(matches!(

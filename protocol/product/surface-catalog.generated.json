@@ -722,6 +722,13 @@
       "destructive": false
     },
     {
+      "name": "agents.setEnabled",
+      "params": "AgentsSetEnabledParams",
+      "grant": "runtime.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "conversation.setApprovalMode",
       "params": "ConversationSetApprovalModeParams",
       "grant": "conversation.write",

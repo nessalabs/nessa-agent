@@ -160,10 +160,13 @@ struct World {
 }
 
 fn world(state: CaptureState, process_path: &[&str]) -> World {
+    world_on(baseline().unwrap(), state, process_path)
+}
+
+fn world_on(catalog: Catalog, state: CaptureState, process_path: &[&str]) -> World {
     let environment = FakeEnvironment::new(state);
     let probe = Arc::new(FakeProbe::default());
     let pins = Arc::new(FixedPins(Mutex::new(None)));
-    let catalog = baseline().unwrap();
     let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
         environment: environment.clone(),
         catalog: Arc::new(catalog.clone()),
@@ -371,6 +374,111 @@ async fn spec_hostrt_012_pinned_missing() {
         world
             .runtimes
             .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Invalid
+    );
+}
+
+fn with_quokka() -> (Catalog, nessa_catalog::application::CatalogMembers) {
+    use nessa_catalog::application::{CatalogInputs, CatalogSources};
+    let rules: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
+    let mut quokka = rules["agents"]["opencode"].clone();
+    quokka["detection"]["names"] = serde_json::json!(["quokka"]);
+    quokka["detection"]["fallbackPaths"] = serde_json::json!({ "macos": [], "linux": [] });
+    quokka["detection"]["versionArguments"] = serde_json::json!(["--version"]);
+    quokka["bands"] = serde_json::json!([{
+        "adapter": "direct",
+        "minCliVersion": "0.0.1",
+        "maxTestedCliVersion": "99.0.0",
+        "enforceMaxTested": false,
+        "blockedCliVersions": []
+    }]);
+    let layer = serde_json::json!({
+        "agents": [{
+            "name": "quokka", "kind": "standard-acp", "displayName": "Quokka",
+            "program": "quokka", "arguments": ["acp"], "harness": "Quokka ACP",
+            "catalogProvider": "quokka", "defaultModel": "quokka-one",
+            "signIn": { "terminal": "quokka sign-in" }, "offeredAtSetup": false, "mark": null
+        }],
+        "models": [{
+            "provider": "quokka", "modelId": "quokka-one", "displayName": "Quokka One",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true, "reasoning": null, "fastMode": false,
+            "maxContextWindowTokens": 400000, "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-01", "documentationUrl": "https://example.invalid/q"
+        }],
+        "runtimes": { "quokka": quokka }
+    });
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let mut sources = CatalogSources {
+        layer: Some(serde_json::to_vec(&layer).unwrap()),
+        enablements: Default::default(),
+    };
+    let offered = inputs.members_with(None, &sources).unwrap();
+    let facts = offered
+        .agents()
+        .described(AgentId::parse("quokka").unwrap())
+        .and_then(|entry| entry.standard())
+        .unwrap()
+        .clone();
+    let catalog = Catalog::start(
+        CatalogRevision::new(1).unwrap(),
+        CatalogSource::Baseline,
+        offered,
+        nessa_catalog::domain::OverrideState::None,
+    );
+    sources
+        .enablements
+        .insert(facts.entry().name, facts.enabling());
+    (catalog, inputs.members_with(None, &sources).unwrap())
+}
+
+#[tokio::test]
+async fn spec_agent_037_a_hot_enabled_catalog_agent_is_found_and_never_runs_a_pin() {
+    let quokka = AgentId::parse("quokka").unwrap();
+    let (catalog, enabled) = with_quokka();
+    let world = world_on(catalog, login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/quokka", 1, IN_BAND);
+    world.probe.install("/pinned/quokka", 2, IN_BAND);
+    assert!(world
+        .runtimes
+        .statuses()
+        .iter()
+        .all(|status| status.agent != quokka));
+    world
+        .catalog
+        .publish(
+            world.catalog.current().id().next(),
+            CatalogRevision::new(1).unwrap(),
+            CatalogSource::Baseline,
+            enabled,
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
+    let settled = || async {
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            settled_status(&world.runtimes, quokka),
+        )
+        .await
+        .unwrap()
+    };
+    let login = PathBuf::from("/login").join("quokka");
+    assert_eq!(settled().await.path.as_deref(), login.to_str());
+    assert!(world
+        .runtimes
+        .admit(quokka, &world.catalog.admission())
+        .is_ok());
+    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/quokka"));
+    world.runtimes.after_pin_change(quokka);
+    let status = settled().await;
+    assert!(status.pinned);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(quokka, &world.catalog.admission())
             .unwrap_err(),
         RuntimeRefusal::Invalid
     );

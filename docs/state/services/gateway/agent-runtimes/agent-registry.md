@@ -22,7 +22,10 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
   - crates/nessa-gateway/src/product/agents_describe.rs
   - crates/nessa-types/src/agents/launch.rs
-sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+  - crates/nessa-types/src/agents/standard.rs
+  - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
+  - crates/nessa-server/src/composition/current_agent.rs
+sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -51,7 +54,7 @@ model:
     Finish: The turn ends.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+  sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
   checker: tlc-1.7.4
   date: 2026-12-11T06:21:14.197Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -164,6 +167,31 @@ its own: the harness's process lease already covers it, so `Start` and
 `StartLeaseBusy` describe the spawn of a fresh harness. A warm harness whose
 agent was retired is not ended at once; it refuses every turn and ends with
 its normal idle close.
+
+As built in P2b, a standard agent's provider is built per open from the
+snapshot's entry: the resolver reads the entry and its enablement, resolves
+the program through `HostRuntimes` (an eval build may place a stand-in under
+its control folder), and builds the `standard` driver with the recorded model
+and limits, Ask only. The launch digest it was built from travels with the
+program's use, so open and every turn check the snapshot's enabled digest
+against it: a harness built for an earlier launch refuses every turn, even
+after an admin enables the new launch, and the next open builds the new one.
+This is stricter than the model, where a harness only keeps its driver.
+
+`HostRuntimes` starts looking for an agent's program when a publish first
+lists it, so an agent enabled after start is found like one listed at start.
+Its admission refuses a pinned program for a catalog agent (`invalid`),
+under the same catalog admission as the spawn, so no pin, old or new, ever
+runs in place of the program the entry names; the gateway also refuses to
+store such a pin.
+
+The eval stand-in is not chosen by `HostRuntimes`: the eval world's folder is
+temporary, which the host probe refuses, so the stand-in plays the part the
+fixed mock path plays for compiled agents. The digest check is the same
+wrapper either way. An agent a publish adds gets its `default` account row
+the first time anything reads accounts for it (a launch's admission or
+`agents.accounts.list`), by the same idempotent seed the gateway start runs
+for every listed agent.
 
 ## Rules
 

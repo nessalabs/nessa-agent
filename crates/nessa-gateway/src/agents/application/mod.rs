@@ -26,6 +26,12 @@ pub use accounts::{
     ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES, MAX_OWN_ACCOUNTS,
     REMOVAL_RECHECK,
 };
+mod enablement;
+pub use enablement::{
+    AgentEnabler, CommandInitiator, EnablementAttempt, EnablementAudit, EnablementAuditFailed,
+    EnablementCommand, EnablementCommands, EnablementOutcome, EnablementRefusal, EnablementState,
+    EnablerRefusal, MAX_ATTEMPTS,
+};
 mod gateway_catalog;
 pub use gateway_catalog::{CatalogWire, GatewayCatalog};
 mod host_environment;
