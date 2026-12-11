@@ -24,9 +24,6 @@ use tokio::sync::{mpsc, OwnedSemaphorePermit};
 
 pub(super) fn admitted_by(event: &str) -> Option<&'static str> {
     match event {
-        product_event::ISSUE_CHANGED
-        | product_event::ISSUE_COUNTS
-        | product_event::ISSUE_SUBSCRIPTION_ENDED => Some(product_method::ISSUE_SUBSCRIBE),
         product_event::ISSUE_SOURCE_CHANGED => Some(product_method::ISSUE_READ_SOURCE),
         product_event::ISSUE_GITHUB_CHANGED => Some(product_method::ISSUE_READ_GITHUB),
         _ => None,

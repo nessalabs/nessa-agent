@@ -84,15 +84,18 @@ Sources, each quoted where a rule below rests on it:
   session this policy (and the grant) admits to `issue.readSource`, and
   `issue.githubChanged` only to one admitted to `issue.readGithub`, so a
   phone's feed carries neither while those methods stay refused. The feed's
-  `admitted_by` table names the method each event is sent under.
+  `admitted_by` table names those two events' methods; every other event the
+  feed sends goes under the feed's own `issue.subscribe` admission.
 - A thread the phone names as a task's lead is checked by the shared
   conversation access policy for the phone's owner in the default app
   namespace, as for the desktop. An owner phone's session is always in the
   default namespace: only an app credential's session
   (`AuthenticateAppSession`) carries another.
-- The phone reaches every board its owner reaches, the owner's group boards
-  included: the issues handler admits a board for the person the phone acts
-  as, and this policy does not name boards.
+- This policy does not name boards. The issues handler admits a board for
+  the person the phone acts as, so a group board is decided for the phone
+  as it is for its owner; no phone test covers a group board.
+- A feed of every project sends the phone `issue.counts` as well, under
+  `issue.subscribe`'s admission, as it does the owner's desktop.
 - A task the phone creates may carry the outside references
   (`external`) that `issue.create` takes, as a task the owner's desktop
   creates may. That is part of creating a task, not the board administration
@@ -139,8 +142,6 @@ Saurav's sign-off.
   lead it releases is gone, and a lead it starts is refused in an Auto
   project and started in an Ask one, from `issue.create` and
   `issue.handOff` alike.
-- `crates/nessa-gateway/tests/product/issue_counts.rs`: the method each
-  feed event is sent under.
 - `crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs`: a
   phone's live feed carries its owner's task changes and neither the
   project's source nor its GitHub changes, which the owner's feed carries.

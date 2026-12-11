@@ -18,7 +18,7 @@ use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-struct FixedClock;
+pub(super) struct FixedClock;
 impl Clock for FixedClock {
     fn unix_milliseconds(&self) -> u64 {
         110_001

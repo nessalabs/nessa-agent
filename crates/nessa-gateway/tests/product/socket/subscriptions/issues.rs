@@ -607,24 +607,56 @@ async fn the_owners_feed_tells_it_the_projects_source_and_its_github_changes() {
     client.close().await;
 }
 
-#[tokio::test]
-async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_source_or_github() {
+struct PhoneFeed {
+    state: ProductRouteState,
+    phone: nessa_conversation::owner_phone_test_support::Fixture,
+    issues: Arc<IssuesService>,
+    linked: Arc<nessa_issues::application::LinkedWorkReads>,
+    _directory: TempDir,
+}
+
+struct PhoneClock;
+
+impl nessa_auth::application::ports::Clock for PhoneClock {
+    fn unix_milliseconds(&self) -> u64 {
+        110_001
+    }
+}
+
+impl nessa_protocol::clock::Clock for PhoneClock {
+    fn elapsed_ms(&self) -> u64 {
+        1
+    }
+}
+
+struct UnsureOfSources(crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator);
+
+impl crate::conversation::application::OwnerPhonePolicyEvaluator for UnsureOfSources {
+    fn evaluate(
+        &self,
+        facts: crate::conversation::application::OwnerPhonePolicyFacts<'_>,
+    ) -> Result<
+        crate::conversation::application::OwnerPhoneDecision,
+        nessa_auth::application::ports::AccessError,
+    > {
+        if let crate::conversation::application::OwnerPhoneOperation::ProductMethod {
+            method: "issue.readSource",
+            ..
+        } = facts.operation
+        {
+            return Err(nessa_auth::application::ports::AccessError::Unavailable);
+        }
+        self.0.evaluate(facts)
+    }
+}
+
+async fn phone_feed(
+    policy: Arc<dyn crate::conversation::application::OwnerPhonePolicyEvaluator>,
+) -> PhoneFeed {
     use crate::agents_test_support::StubAgentProbe;
     use crate::conversation::application::ConversationLimits;
     use crate::conversation_test_support::{self, EveryConversationGranted};
     use nessa_conversation::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
-
-    struct FixedClock;
-    impl nessa_auth::application::ports::Clock for FixedClock {
-        fn unix_milliseconds(&self) -> u64 {
-            110_001
-        }
-    }
-    impl nessa_protocol::clock::Clock for FixedClock {
-        fn elapsed_ms(&self) -> u64 {
-            1
-        }
-    }
 
     let phone = paired_phone().await;
     let directory = tempfile::tempdir().unwrap();
@@ -632,7 +664,7 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
     nessa_local_storage::create_directory(&private).unwrap();
     let (issues, linked) = issues_with_source(&private.join("issues.sqlite3"));
     let (_, _, repository, _) = conversation_test_support::fixture(ConversationLimits::default());
-    let clock = Arc::new(FixedClock);
+    let clock = Arc::new(PhoneClock);
     let state = crate::product::ProductRouteState::new(
         nessa_auth::domain::ResourceId::new("gateway").unwrap(),
         nessa_auth::domain::OrganizationId::new("org").unwrap(),
@@ -643,9 +675,7 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
             clock: clock.clone(),
             policy: Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
             owner_phone_purpose: phone.registry.clone(),
-            owner_phone_policy: Arc::new(
-                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
-            ),
+            owner_phone_policy: policy,
             owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
             uptime_clock: clock,
             agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
@@ -658,6 +688,27 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
         conversation_test_support::access_policy(),
     )
     .with_issues(issues.clone());
+    PhoneFeed {
+        state,
+        phone,
+        issues,
+        linked,
+        _directory: directory,
+    }
+}
+
+#[tokio::test]
+async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_source_or_github() {
+    let PhoneFeed {
+        state,
+        phone,
+        issues,
+        linked,
+        _directory,
+    } = phone_feed(Arc::new(
+        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+    ))
+    .await;
     let board = Owner::person(
         phone.purpose.organization().clone(),
         phone.purpose.owner().clone(),
@@ -686,5 +737,30 @@ async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_sour
         let (refused, _) = client.reply(method).await;
         assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     }
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_feed_that_cannot_learn_whether_it_may_send_the_source_ends_rather_than_skip_it() {
+    let PhoneFeed {
+        state,
+        phone,
+        _directory,
+        ..
+    } = phone_feed(Arc::new(UnsureOfSources(
+        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+    )))
+    .await;
+    let mut client = connect(state, &phone.session);
+    let (id, _) = subscribe(&mut client, None).await;
+    let frames = frames_until(&mut client, &id, "issue.subscriptionEnded", "").await;
+    let ended = frames.last().unwrap();
+    assert_eq!(ended["payload"]["code"], "temporarily_unavailable", "{ended}");
+    assert!(
+        frames
+            .iter()
+            .all(|frame| frame["event"] != "issue.sourceChanged"),
+        "{frames:?}"
+    );
     client.close().await;
 }
