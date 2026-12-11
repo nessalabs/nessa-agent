@@ -83,8 +83,8 @@ Sources, each quoted where a rule below rests on it:
   `issue.subscribe`'s admission. It sends `issue.sourceChanged` only to a
   session this policy (and the grant) admits to `issue.readSource`, and
   `issue.githubChanged` only to one admitted to `issue.readGithub`, so a
-  phone's feed carries neither while those methods stay refused. The feed's
-  `admitted_by` table names those two events' methods; every other event the
+  phone's feed carries neither while those methods stay refused. Each of the
+  two events asks its method's admission directly; every other event the
   feed sends goes under the feed's own `issue.subscribe` admission.
 - A thread the phone names as a task's lead is checked by the shared
   conversation access policy for the phone's owner in the default app
@@ -93,7 +93,12 @@ Sources, each quoted where a rule below rests on it:
   (`AuthenticateAppSession`) carries another.
 - This policy does not name boards. The issues handler admits a board for
   the person the phone acts as, so a group board is decided for the phone
-  as it is for its owner; no phone test covers a group board.
+  as it is for its owner; no phone test covers a group board. A project
+  another person shares with the owner is reached by the phone as by the
+  owner's desktop: read under a Read share, commented on under a Comment
+  share, and never sent that project's source or GitHub changes, which go
+  only to a session on its own board. The feed half is tested for a
+  desktop session; no phone test covers a shared project.
 - A feed of every project sends the phone `issue.counts` as well, under
   `issue.subscribe`'s admission, as it does the owner's desktop.
 - A task the phone creates may carry the outside references
@@ -108,7 +113,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **OPHONE-001**: A phone acts only while its credential and its signed purpose agree on owner, organization, membership, gateway and credential, its remembered receiver is the purpose's and agrees on owner, organization and credential and is active, the purpose names this gateway, and the gateway is in the purpose's organization.
   Required scenarios: current-linkage, broken-linkage, inactive-receiver, foreign-organization
-- **OPHONE-002**: A phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, listing and making projects follow rows D1 and D2, and the gateway's health and reach and the agent list's subscription follow D3.
+- **OPHONE-002**: Besides the task methods OPHONE-004 lists, a phone calls only the chat, chat-reading, session and agent list methods, each under the action its method publishes; administration and a method under another action are refused, listing and making projects follow rows D1 and D2, and the gateway's health and reach and the agent list's subscription follow D3.
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
@@ -144,4 +149,8 @@ Saurav's sign-off.
   `issue.handOff` alike.
 - `crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs`: a
   phone's live feed carries its owner's task changes and neither the
-  project's source nor its GitHub changes, which the owner's feed carries.
+  project's source nor its GitHub changes, which the owner's feed carries; a
+  feed of a project shared by someone else carries neither; a phone's
+  feed ends `forbidden` once this policy stops admitting `issue.subscribe`,
+  and ends `temporarily_unavailable` when it cannot learn whether it may send
+  the source.

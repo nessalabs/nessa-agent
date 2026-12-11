@@ -22,14 +22,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, OwnedSemaphorePermit};
 
-pub(super) fn admitted_by(event: &str) -> Option<&'static str> {
-    match event {
-        product_event::ISSUE_SOURCE_CHANGED => Some(product_method::ISSUE_READ_SOURCE),
-        product_event::ISSUE_GITHUB_CHANGED => Some(product_method::ISSUE_READ_GITHUB),
-        _ => None,
-    }
-}
-
 pub(super) const FRAME_ISSUES: usize = 64;
 pub(super) const COUNTS_EVERY: Duration = Duration::from_secs(60);
 
@@ -276,11 +268,8 @@ impl Feed {
         }
     }
 
-    async fn sends(&self, request: &str, event: &str) -> Result<bool, Stop> {
+    async fn sends(&self, request: &str, method: &str) -> Result<bool, Stop> {
         let (current, access) = self.admitted(request).await?;
-        let Some(method) = admitted_by(event) else {
-            return Ok(false);
-        };
         if access != BoardAccess::Owner {
             return Ok(false);
         }
@@ -421,7 +410,7 @@ impl Feed {
             return Ok(());
         };
         if !self
-            .sends(request, product_event::ISSUE_SOURCE_CHANGED)
+            .sends(request, product_method::ISSUE_READ_SOURCE)
             .await?
         {
             return Ok(());
@@ -461,7 +450,7 @@ impl Feed {
             return Ok(());
         }
         if !self
-            .sends(request, product_event::ISSUE_GITHUB_CHANGED)
+            .sends(request, product_method::ISSUE_READ_GITHUB)
             .await?
         {
             self.github_position = head;
