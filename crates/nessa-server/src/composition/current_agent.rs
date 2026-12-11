@@ -1253,11 +1253,9 @@ async fn opened_sign_in(
                 StandardSignIn::Undetermined
             };
             if let Some(cleanup) = refused.cleanup() {
-                let _ = nessa_timer::clock::timeout(
-                    STANDARD_SESSION_DEADLINE,
-                    cleanup.retry_cleanup(),
-                )
-                .await;
+                let _ =
+                    nessa_timer::clock::timeout(STANDARD_SESSION_DEADLINE, cleanup.retry_cleanup())
+                        .await;
             }
             sign_in
         }

@@ -4,8 +4,8 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 use crate::agents::application::ports::AgentProbe;
-use crate::agents::application::GatewayCatalog;
 use crate::agents::application::readiness::ReadAgentReadiness;
+use crate::agents::application::GatewayCatalog;
 use crate::agents::domain::Readiness;
 use nessa_protocol::agents::{AgentId, AgentRegistry};
 
@@ -152,9 +152,11 @@ async fn probe_until_settled(
 ) {
     loop {
         let reading = probe.clone();
-        let agents = listing.get().map_or_else(AgentRegistry::compiled, |catalog| {
-            catalog.current().agents().clone()
-        });
+        let agents = listing
+            .get()
+            .map_or_else(AgentRegistry::compiled, |catalog| {
+                catalog.current().agents().clone()
+            });
         let answers = tokio::task::spawn_blocking(move || {
             ReadAgentReadiness {
                 probe: reading.as_ref(),

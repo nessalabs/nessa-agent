@@ -8,8 +8,8 @@ summary: A catalog (standard-acp) agent has no sign-in file Nessa knows how to
   read, so the gateway asks the agent itself. It opens one empty session in a
   scratch folder through the normal launch, and keeps the answer for the launch
   it ran. Setup shows the agent ready only while that answer says signed in for
-  the launch the gateway would run now. Only an authenticated Re-check or
-  status read starts a probe, one at a time per agent.
+  the launch the gateway would run now. Only an authenticated Re-check or status
+  read starts a probe, one at a time per agent.
 sources:
   - docs/state/tla/services/gateway/StandardSignInProbe.tla
   - crates/nessa-gateway/src/agents/application/standard_sign_ins.rs
@@ -18,19 +18,39 @@ sources:
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - verification/eval/turns/stories/registry-standard-agent-sign-in.ts
+sourceRevision: "e8ae3e5dd2b70899f4d10df41563112131c286e4"
 model:
   spec: tla/services/gateway/StandardSignInProbe.tla
   config: tla/services/gateway/StandardSignInProbe.cfg
   steps:
-    Recheck: An authenticated Re-check asks about the agent. With no probe running one starts; with one running, another is owed after it.
-    StatusRead: An authenticated status read asks the same, unless the kept answer already says signed in for the current launch.
+    Recheck: An authenticated Re-check asks about the agent. With no probe running
+      one starts; with one running, another is owed after it.
+    StatusRead: An authenticated status read asks the same, unless the kept answer
+      already says signed in for the current launch.
     Observe: The probe opens its session, and the agent answers whether it is signed in.
-    Land: The probe keeps its answer for the launch it ran, and starts the owed probe if there is one.
-    LandUndetermined: The probe ends without an answer (refused, timed out, or the agent failed), and keeps that.
-    LaunchChange: The launch the gateway would run changes, such as a new digest or another program found.
+    Land: The probe keeps its answer for the launch it ran, and starts the owed
+      probe if there is one.
+    LandUndetermined: The probe ends without an answer (refused, timed out, or the
+      agent failed), and keeps that.
+    LaunchChange: The launch the gateway would run changes, such as a new digest or
+      another program found.
     WorldChange: The person signs in or out outside Nessa.
     RouteRead: The unauthenticated setup route reads readiness and starts nothing.
 diagramLinks: {}
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-11T20:02:31.486Z
+  config: tla/services/gateway/StandardSignInProbe.cfg
+  modelDigest: 700900ec60271ca3eb11395f9b2b476f3117d48e7c55f18b40889932c28b079d
+  states: 474
+  held:
+    - TypeOK
+    - ReadyMeansProbedSignedIn
+    - RecheckSettlesFresh
+    - AtMostOneProbe
+    - RouteNeverProbes
+  broke: []
+  unchecked: []
 ---
 # Learn whether a catalog agent is signed in
 
