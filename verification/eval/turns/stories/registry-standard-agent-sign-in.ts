@@ -1,8 +1,7 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
-import { execFileSync } from "node:child_process"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { dirname, join } from "node:path"
+import { gateway, mock, story, systemProcesses, waitFor } from "../../src/index.ts"
 import { QUOKKA, publishCatalogAgents, standInProgram } from "../catalog-agents.ts"
 
 type Readiness = { readonly id: string; readonly readiness: string }
@@ -31,8 +30,11 @@ export default story(
             .filter((line) => line.trim() !== "").length
         : 0
     }
+    const processes = systemProcesses()
     const checking = () =>
-      execFileSync("ps", ["-eo", "args"], { encoding: "utf8" }).includes(quokka.control)
+      processes
+        .left({ tag: `standard-sign-in-${world.id}`, root: dirname(quokka.control) })
+        .some((found) => found.command.includes(quokka.control))
     const checked = async (what: string) => {
       await waitFor(
         async () => checking(),
