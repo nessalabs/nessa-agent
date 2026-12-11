@@ -1,36 +1,22 @@
 .decision-call-toggle {
-  --voice-light: 150 150 160;
   position: relative;
   display: inline-flex;
 }
 
-.decision-call-toggle[data-agent="claude"] {
-  --voice-light: 217 119 87;
-}
-
-.decision-call-toggle[data-agent="codex"] {
-  --voice-light: 88 132 255;
-}
-
-.decision-call-toggle[data-agent="opencode"] {
-  --voice-light: 96 200 160;
-}
-
-.decision-call-toggle .desktop-icon-button {
+.decision-call-toggle > button {
   transition:
     background-color var(--desktop-fast) ease,
     color var(--desktop-fast) ease,
-    box-shadow 200ms ease;
+    box-shadow var(--desktop-medium) ease;
 }
 
-.decision-call-toggle .desktop-icon-button[aria-pressed="true"] {
-  background: var(--decisions-ask, rgb(var(--voice-light)));
-  color: var(--decisions-on-ask, white);
-  box-shadow: 0 0 12px 1px
-    color-mix(in oklab, var(--decisions-ask, rgb(var(--voice-light))) 45%, transparent);
+.decision-call-toggle > button[aria-pressed="true"] {
+  background: var(--decisions-ask);
+  color: var(--decisions-on-ask);
+  box-shadow: 0 0 12px 1px color-mix(in oklab, var(--decisions-ask) 45%, transparent);
 }
 
-.decision-call-toggle[data-phase="connecting"] .icon-button {
+.decision-call-toggle[data-phase="connecting"] > button {
   animation: decision-call-connecting 1.2s ease-in-out infinite;
 }
 
@@ -43,27 +29,18 @@
 .decision-call-toggle[data-phase="dropped"]::after {
   content: "";
   position: absolute;
-  top: 1px;
-  right: 1px;
+  top: 5px;
+  right: 5px;
   width: 6px;
   height: 6px;
   box-shadow: 0 0 0 2px var(--decisions-fill, var(--background));
   border-radius: 50%;
-  background: var(--destructive, #e5484d);
+  background: var(--destructive);
   pointer-events: none;
 }
 
-.decision-call-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .decision-call-toggle[data-phase="connecting"] .icon-button {
+  .decision-call-toggle[data-phase="connecting"] > button {
     animation: none;
   }
 }
@@ -71,5 +48,5 @@
 .decisions-view-from-call {
   margin-left: 10px;
   color: var(--decisions-faint);
-  font-size: 12px;
+  font-size: var(--desktop-text-caption);
 }

@@ -6,16 +6,9 @@
  * answer stays the Decisions viewer's, which a pick on the call only fills.
  */
 import { useCallback, useEffect } from "react"
-import {
-  useWorkspaceSelector,
-  useWorkspaceStore,
-} from "../../workspace/adapters/store/hooks"
-import {
-  selectSession,
-  selectWaitingDecisions,
-} from "../../workspace/adapters/store/selectors"
+import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
+import { selectWaitingDecisions } from "../../workspace/adapters/store/selectors"
 import { entryOf } from "../../workspace/model/decisions-viewer"
-import { agentOf } from "../../workspace/model/workspace-index"
 import {
   useDecisions,
   useDecisionSource,
@@ -24,10 +17,12 @@ import {
   useDecisionAnswersIfAny,
   type DecisionAnswers,
 } from "../../workspace/ui/decisions/decision-answers"
-import { IconButton } from "../../ui/icon-button"
+import { Button } from "@nessa-ui/react/button"
+import { DesktopIcon } from "../../ui/icons"
 import type { PickOutcome, VoiceDecision, VoicePick } from "../application/ports"
 import type { VoiceSnapshot } from "../application/voice-controller"
 import { useVoiceController, useVoiceSnapshot, useVoiceStart } from "./voice-context"
+import "../../workspace/ui/decisions/decisions-accent.css"
 import "./decision-call.css"
 
 export type DecisionCallPhase =
@@ -146,7 +141,6 @@ function CallToggle({
   className: string
 }) {
   const call = useDecisionCall(sessionId, askId)
-  const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
   if (!call) return null
   const { view, live, toggle } = call
   const label = live
@@ -155,21 +149,19 @@ function CallToggle({
       ? `${view.status} Call again`
       : "Talk it through"
   return (
-    <span
-      className={`decision-call-toggle ${className}`}
-      data-phase={view.phase}
-      data-agent={model ? agentOf(model) : "none"}
-    >
-      <IconButton
-        icon="voice"
-        label={label}
-        size="md"
-        shape="pill"
+    <span className={`decision-call-toggle ${className}`} data-phase={view.phase}>
+      <Button
+        variant="plain"
+        size="icon-sm"
+        aria-label={label}
+        title={label}
         aria-pressed={live}
         data-decision-talk=""
         onClick={toggle}
-      />
-      <span className="decision-call-status" role="status">
+      >
+        <DesktopIcon name="voice" />
+      </Button>
+      <span className="sr-only" role="status">
         {view.status}
       </span>
     </span>

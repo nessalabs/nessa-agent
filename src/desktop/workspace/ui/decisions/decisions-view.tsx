@@ -38,6 +38,7 @@ import {
   type WaitingDecision,
 } from "../../model/waiting-decisions"
 import type { OwnerAskChoice } from "../../model/workspace-index"
+import "./decisions-accent.css"
 import "./decisions-view.css"
 import { DecisionTalkButton, useChosenOnCall } from "../../../voice/ui/decision-call"
 

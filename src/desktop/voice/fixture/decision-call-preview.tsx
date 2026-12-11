@@ -278,19 +278,21 @@ function Preview() {
           {() => (
             <DecisionsProvider source={undefined}>
               <DecisionAnswersProvider>
-                <Played>
-                  {state === "card" ? (
-                    <div style={{ maxWidth: 680, margin: "48px auto", padding: 16 }}>
-                      <OwnerAsk sessionId={firstId()} />
-                    </div>
-                  ) : (
-                    <DecisionsHost
-                      open
-                      on={{ sessionId: firstId() }}
-                      onClose={() => {}}
-                    />
-                  )}
-                </Played>
+                <div data-surface="window" style={{ minHeight: "100svh" }}>
+                  <Played>
+                    {state === "card" ? (
+                      <div style={{ maxWidth: 680, margin: "48px auto", padding: 16 }}>
+                        <OwnerAsk sessionId={firstId()} />
+                      </div>
+                    ) : (
+                      <DecisionsHost
+                        open
+                        on={{ sessionId: firstId() }}
+                        onClose={() => {}}
+                      />
+                    )}
+                  </Played>
+                </div>
               </DecisionAnswersProvider>
             </DecisionsProvider>
           )}

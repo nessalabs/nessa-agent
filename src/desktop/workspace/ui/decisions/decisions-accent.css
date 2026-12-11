@@ -1,0 +1,13 @@
+/*
+ * The Decisions accent: the colour of a choice picked, of the answer card's
+ * edge and of a decision call that is on, wherever a decision is shown.
+ */
+:root {
+  --decisions-ask: oklch(0.52 0.09 228);
+  --decisions-on-ask: #ffffff;
+}
+
+:root.dark {
+  --decisions-ask: oklch(0.84 0.08 215);
+  --decisions-on-ask: oklch(0.2 0.02 230);
+}
