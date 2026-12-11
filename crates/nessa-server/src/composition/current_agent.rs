@@ -914,13 +914,6 @@ impl CurrentAgentResolver {
                 let command = match stand_in {
                     Some(program) => ExecutableUseSnapshot::unmanaged(program),
                     None => {
-                        if source.host.runtimes().status(agent).pinned {
-                            tracing::info!(
-                                agent = agent.name(),
-                                "a catalog agent runs only the program its entry names, never a pin"
-                            );
-                            return Err(ConversationError::Unavailable);
-                        }
                         let Some(program) = source.host_program(agent)? else {
                             return Ok(None);
                         };

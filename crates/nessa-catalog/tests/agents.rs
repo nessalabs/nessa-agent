@@ -695,3 +695,21 @@ fn spec_agent_037_the_enablement_file_keeps_each_agent_once_within_the_caps() {
     std::fs::write(&path, json!({ "agents": [over] }).to_string()).unwrap();
     assert!(store.load().unwrap_err().contains("cap"));
 }
+
+#[test]
+fn spec_agent_037_disabling_names_the_launch_it_withdraws() {
+    let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
+    let (_directory, service) = started(layer.clone(), Arc::default(), Arc::default());
+    let enabled = enable(&service, quokka()).unwrap();
+    *layer.0.lock().unwrap() = OverrideRead::Present(layer_with(with(
+        "arguments",
+        json!(["serve-acp", "--quiet"]),
+    )));
+    service.refresh().unwrap();
+    let withdrawn = disable(&service, quokka()).unwrap();
+    assert_eq!(withdrawn.launch_digest, enabled.launch_digest);
+    assert_ne!(
+        withdrawn.launch_digest,
+        service.enablement(quokka()).unwrap().launch_digest.unwrap()
+    );
+}

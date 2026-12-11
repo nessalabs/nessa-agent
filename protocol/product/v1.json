@@ -9489,7 +9489,7 @@
         },
         "gatewayEpoch": {
           "$ref": "#/$defs/GatewayEpoch",
-          "description": "The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId), and drops everything it held when the epoch changes."
+          "description": "The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.describe for this process's state). A client orders answers by (gatewayEpoch, snapshotId)."
         }
       },
       "required": ["agent", "enabled", "snapshotId", "gatewayEpoch"]

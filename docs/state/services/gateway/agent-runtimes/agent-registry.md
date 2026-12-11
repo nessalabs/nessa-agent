@@ -178,6 +178,13 @@ against it: a harness built for an earlier launch refuses every turn, even
 after an admin enables the new launch, and the next open builds the new one.
 This is stricter than the model, where a harness only keeps its driver.
 
+`HostRuntimes` starts looking for an agent's program when a publish first
+lists it, so an agent enabled after start is found like one listed at start.
+Its admission refuses a pinned program for a catalog agent (`invalid`),
+under the same catalog admission as the spawn, so no pin, old or new, ever
+runs in place of the program the entry names; the gateway also refuses to
+store such a pin.
+
 The eval stand-in is not chosen by `HostRuntimes`: the eval world's folder is
 temporary, which the host probe refuses, so the stand-in plays the part the
 fixed mock path plays for compiled agents. The digest check is the same
