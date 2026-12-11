@@ -39,6 +39,11 @@ import {
 } from "../../model/waiting-decisions"
 import type { OwnerAskChoice } from "../../model/workspace-index"
 import "./decisions-view.css"
+import {
+  DecisionCallDock,
+  DecisionTalkButton,
+  useChosenOnCall,
+} from "../../../voice/ui/decision-call"
 
 import type { DecisionTarget, IssueLink } from "./decisions-opening"
 
@@ -203,6 +208,9 @@ export default function DecisionsSurface({
               </span>
             </p>
             <div className="decisions-view-step">
+              {decision && !accepting ? (
+                <DecisionTalkButton askId={decision.ask.askId} />
+              ) : null}
               {suggestible > 1 || accepting ? (
                 <Button
                   variant="plain"
@@ -295,6 +303,9 @@ export default function DecisionsSurface({
               <AllDone answered={viewer.answered} onClose={onClose} />
             )}
           </div>
+          {decision && !accepting ? (
+            <DecisionCallDock askId={decision.ask.askId} />
+          ) : null}
         </section>
       </div>
     </Dialog>
@@ -485,6 +496,7 @@ function DecisionPage({
   }
   keys.current = onKeyDown
   const recommended = suggested(ask)
+  const fromCall = useChosenOnCall(askId)
 
   return (
     <Questionnaire
@@ -564,7 +576,17 @@ function DecisionPage({
                       className="decisions-view-choice"
                       data-decisions-choice={choice.label}
                     >
-                      <span className="decisions-view-choice-label">{choice.label}</span>
+                      <span className="decisions-view-choice-label">
+                        {choice.label}
+                        {at === fromCall ? (
+                          <span
+                            className="decisions-view-from-call"
+                            data-decisions-from-call=""
+                          >
+                            Picked on the call
+                          </span>
+                        ) : null}
+                      </span>
                       {at === ask.recommended ? (
                         <span
                           className="decisions-view-suggested"

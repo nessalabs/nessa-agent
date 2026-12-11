@@ -1,0 +1,84 @@
+/*
+ * MOCK: the call about a decision floats at the foot of the decision page.
+ * It is the composer's call tab, rounded all round and raised, since no
+ * composer sits under it here. The agent's light rises faintly behind it.
+ */
+/* The page scrolls above the call, so the call never covers a choice. */
+.decision-call-dock {
+  position: relative;
+  flex: none;
+  margin: 0;
+  padding: 4px 0 20px;
+}
+
+.decision-call-dock::before {
+  content: "";
+  position: absolute;
+  top: -32px;
+  right: 0;
+  left: 0;
+  height: 32px;
+  pointer-events: none;
+  background: linear-gradient(transparent, var(--decisions-fill));
+}
+
+.decision-call-tab {
+  position: relative;
+  width: min(600px, calc(100% - 64px));
+  border-radius: 12px;
+  background: var(--decisions-raised);
+  box-shadow:
+    0 0 0 0.5px var(--decisions-line-2),
+    0 12px 32px -12px rgb(0 0 0 / 0.28);
+  transition: transform 200ms var(--decisions-ease);
+  @starting-style {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+.decision-call-glow {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  width: 760px;
+  height: 260px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  opacity: 0.32;
+  background: radial-gradient(
+    50% 60% at 50% 100%,
+    rgb(var(--voice-light) / 0.55) 0%,
+    transparent 70%
+  );
+}
+
+.decision-call-dock[data-phase="settled"] .decision-call-glow {
+  opacity: 0.12;
+  filter: grayscale(1);
+}
+
+.decision-call-tab[data-ended] {
+  width: min(420px, calc(100% - 64px));
+}
+
+.decision-talk {
+  gap: 6px;
+}
+
+.decision-talk svg,
+.decision-card-talk svg {
+  width: 15px;
+  height: 15px;
+}
+
+.decision-card-talk {
+  gap: 6px;
+  color: var(--muted-foreground);
+}
+
+.decisions-view-from-call {
+  margin-left: 10px;
+  color: var(--decisions-faint);
+  font-size: 12px;
+}
