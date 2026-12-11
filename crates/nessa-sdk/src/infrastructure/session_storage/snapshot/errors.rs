@@ -33,10 +33,7 @@ impl Serialize for SavedUsageLimitProvider {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match nessa_types::agents::vendors::compiled(self.0.agent()) {
             Some(descriptor) => serializer.serialize_str(descriptor.display_name),
-            None => Err(serde::ser::Error::custom(format_args!(
-                "no compiled agent {} reports usage limits",
-                self.0.agent()
-            ))),
+            None => serializer.serialize_str(self.0.agent().name()),
         }
     }
 }
@@ -48,6 +45,7 @@ impl<'de> Deserialize<'de> for SavedUsageLimitProvider {
                 nessa_types::agents::vendors::compiled(*agent)
                     .is_some_and(|descriptor| descriptor.display_name == saved)
             })
+            .or_else(|| nessa_types::agents::AgentId::parse(&saved))
             .map(|agent| Self(UsageLimitProvider::of(agent)))
             .ok_or_else(|| de::Error::custom(format_args!("unknown usage limit agent `{saved}`")))
     }

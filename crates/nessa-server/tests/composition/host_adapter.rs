@@ -671,6 +671,7 @@ fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
     )
     .unwrap();
     hosted.runtime.command.check_session().unwrap();
+    hosted.runtime.command.check_turn().unwrap();
     retire_all_but(&catalog, &[AgentId::CODEX]);
     let failure = hosted
         .runtime
@@ -688,6 +689,10 @@ fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
             .check_session()
             .unwrap_err()
             .to_string(),
+        "agent_unavailable"
+    );
+    assert_eq!(
+        hosted.runtime.command.check_turn().unwrap_err().to_string(),
         "agent_unavailable"
     );
 }
@@ -725,9 +730,19 @@ fn spec_agent_033_change_reaches_next_open() {
     );
     let mut running = command.admit().unwrap();
     running.spawned();
+    command.check_turn().unwrap();
     retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert_eq!(
+        command.check_turn().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
     running.release().unwrap();
-    assert!(command.admit().is_err());
+    let (error, _) = command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted")
+        .into_parts();
+    assert_eq!(error.to_string(), "agent_unavailable");
     catalog
         .publish(
             catalog.current().id().next(),
@@ -738,4 +753,5 @@ fn spec_agent_033_change_reaches_next_open() {
         )
         .unwrap();
     command.admit().unwrap().release().unwrap();
+    command.check_turn().unwrap();
 }

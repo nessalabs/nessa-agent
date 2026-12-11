@@ -846,7 +846,12 @@ fn a_refused_add_deletes_only_its_own_folder() {
 #[test]
 fn a_kind_the_agent_does_not_offer_makes_no_folder() {
     let shared = Shared::default();
-    let accounts = registry(&shared);
+    let accounts = registry_on(
+        &shared,
+        &Groups::default(),
+        "7/run-1",
+        listing(&[AgentId::CLAUDE, AgentId::CODEX, AgentId::KIRO]),
+    );
     for kind in [AccountKind::ApiKey, AccountKind::Default] {
         assert_eq!(
             accounts.add(add("p1", AgentId::CODEX, "Key", kind, "r1")),
@@ -855,7 +860,7 @@ fn a_kind_the_agent_does_not_offer_makes_no_folder() {
     }
     assert_eq!(
         accounts.add(add("p1", AgentId::KIRO, "Work", AccountKind::Folder, "r2")),
-        Err(AccountCommandError::AgentUnavailable)
+        Err(AccountCommandError::KindNotOffered)
     );
     assert_eq!(
         accounts.add(add("p1", AgentId::CLAUDE, " ", AccountKind::Folder, "r3")),
@@ -2567,13 +2572,26 @@ fn spec_agent_040_sign_in_across_retire() {
     let shared = Shared::default();
     let catalog = listing(&[AgentId::CLAUDE, AgentId::CODEX]);
     let accounts = registry_on(&shared, &Groups::default(), "7/run-1", catalog.clone());
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r0"))
+        .expect("a listed agent signs in");
+    let folders = shared.world().folders.len();
     retire_all_but(&catalog, &[AgentId::CLAUDE]);
     assert_eq!(
-        accounts.add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1")),
+        accounts.add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r0")),
+        Ok(made.clone())
+    );
+    assert_eq!(
+        accounts.add(add("p1", AgentId::CODEX, "Home", AccountKind::Folder, "r1")),
         Err(AccountCommandError::AgentUnavailable)
     );
-    assert!(shared.world().folders.is_empty());
-    assert!(shared.world().folder_at_insert.is_empty());
+    assert_eq!(shared.world().folders.len(), folders);
+    assert_eq!(
+        accounts
+            .sign_in_command(&caller("p1"), AgentId::CODEX, made.id())
+            .map(drop),
+        Err(AccountCommandError::AgentUnavailable)
+    );
     accounts
         .add(add(
             "p1",

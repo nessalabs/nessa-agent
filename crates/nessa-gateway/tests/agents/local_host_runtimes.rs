@@ -547,6 +547,12 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
     world.probe.install("/login/opencode", 1, IN_BAND);
     world.probe.install("/login/kiro-cli", 2, "kiro-cli 3.8.1");
     settle(&world).await;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        settled_status(&world.runtimes, AgentId::KIRO),
+    )
+    .await
+    .unwrap();
     let admission = world.catalog.admission();
     let opencode = world
         .runtimes

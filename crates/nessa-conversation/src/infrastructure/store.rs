@@ -703,10 +703,6 @@ impl StoredConversation {
             creation_owner: row.get(13)?,
         })
     }
-    /// A record naming an agent this server has no adapter for is read with
-    /// no agent rather than reopened on some other one: its transcript belongs
-    /// to the agent named, and opening it is refused as `AgentUnsupported`. It
-    /// is still its owner's to see in a list and to delete.
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
         let creation = Creation::new(

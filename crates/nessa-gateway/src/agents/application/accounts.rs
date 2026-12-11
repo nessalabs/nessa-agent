@@ -496,6 +496,11 @@ impl AgentAccounts {
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<AgentAccount, AccountCommandError> {
+        if matches!(what, AccountManagement::SignIn)
+            && self.catalog.current().agents().get(agent).is_none()
+        {
+            return Err(AccountCommandError::AgentUnavailable);
+        }
         let row = self
             .store
             .row(&caller.principal, agent, id)?
@@ -520,9 +525,6 @@ impl AgentAccounts {
     /// the first attempt made, checked against what that attempt asked for.
     pub fn add(&self, add: AddAccount) -> Result<AgentAccount, AccountCommandError> {
         let admission = self.catalog.admission();
-        if admission.snapshot().agents().get(add.agent).is_none() {
-            return Err(AccountCommandError::AgentUnavailable);
-        }
         let label = AccountLabel::parse(&add.label)?;
         let caller = &add.caller;
         let answer_retry = |made: AddedRequest| {
@@ -538,6 +540,9 @@ impl AgentAccounts {
         };
         if let Some(made) = self.store.added_by(&caller.principal, &add.request_id)? {
             return answer_retry(made);
+        }
+        if admission.snapshot().agents().get(add.agent).is_none() {
+            return Err(AccountCommandError::AgentUnavailable);
         }
         let account = AgentAccount::added(
             self.ids.next(),

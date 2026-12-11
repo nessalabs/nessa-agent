@@ -137,3 +137,7 @@ impl AgentDescriptor {
             .chain(self.launch.ambient_credential.iter().copied())
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/agents/descriptors.rs"]
+mod tests;

@@ -240,6 +240,10 @@ impl ExecutableUse for HostExecutableUse {
             .map(drop)
             .map_err(|refusal| ExecutableUseError::new(refusal.code()))
     }
+
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        listed(self.agent, &self.launch.catalog.admission())
+    }
 }
 
 const AGENT_UNAVAILABLE: &str = "agent_unavailable";
@@ -332,6 +336,11 @@ impl ExecutableUse for DirectProgramUse {
     fn check_session(&self) -> Result<(), ExecutableUseError> {
         listed(self.agent, &self.catalog.admission())?;
         self.program.check_session()
+    }
+
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        listed(self.agent, &self.catalog.admission())?;
+        self.program.check_turn()
     }
 }
 

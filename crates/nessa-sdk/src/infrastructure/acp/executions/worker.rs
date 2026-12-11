@@ -2204,6 +2204,13 @@ impl<P: AcpProfile> Worker<P> {
             self.traces.release_usage_before_turn();
             return Ok(());
         }
+        if let Err(error) = self.config.executable.check_turn() {
+            let _ = reply.send(ProviderExecutionReply::Rejected(AgentError::Configuration(
+                format!("executable turn check failed: {error}"),
+            )));
+            self.traces.release_usage_before_turn();
+            return Ok(());
+        }
         let blocks = match self.prompt_blocks(&input.user_message, images) {
             Ok(blocks) => blocks,
             Err(error) => {
