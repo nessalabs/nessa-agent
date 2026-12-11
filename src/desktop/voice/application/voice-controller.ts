@@ -8,8 +8,13 @@
  * transcribed words, tidied, as the composer would. When the agent's turn
  * ends, its reply is handed to the voice to talk about. The voice never
  * writes the message itself, so the agent reads what was said.
+ *
+ * A decision call is about one waiting decision (`VoiceDecision`): the
+ * voice helps the person think, reads through the call's grant, and may
+ * fill in the person's answer, but never messages the agent
+ * (`design/features/desktop/decision-voice-call.md`).
  */
-import { VoiceToolName } from "@nessa/client"
+import { VoiceReadTool, VoiceToolName, type VoiceReadArguments } from "@nessa/client"
 import type { VoicePhase } from "../model/phase"
 import { tidy } from "../model/tidy"
 import {
@@ -23,7 +28,9 @@ import {
   type RealtimeTransports,
   type VoiceConversation,
   type VoiceConversations,
+  type VoiceDecision,
   type VoiceGateway,
+  type VoicePick,
   type VoiceTimers,
 } from "./ports"
 
@@ -38,6 +45,8 @@ export const RECAP_LINE_CHARS = 600
 /** How many lines of what was said the call's transcript keeps for the person. */
 export const TRANSCRIPT_LINES = 200
 /** How a resumed call's recap begins, so the voice carries on, not starts over. */
+/** How long a decision call that was told the decision waits for the voice to say so before it ends. */
+export const DECIDED_GRACE_MS = 8_000
 export const RESUMED =
   "The person paused this call and has now resumed it. Carry on from where it was; do not greet them again. What was said in the call before the pause:"
 
@@ -53,6 +62,10 @@ export interface VoiceSnapshot {
   readonly phase: VoicePhase
   /** The conversation the call talks to, or failed or dropped on; null when idle. */
   readonly sessionId: string | null
+  /** The decision a decision call is about; null for a call about a chat. */
+  readonly askId: string | null
+  /** What a decision call last filled in for the person, if anything. */
+  readonly picked: VoicePick | null
   /** The person's words as they are heard, until their turn is written down. */
   readonly hearing: string
   /** What the voice is saying now. */
@@ -87,6 +100,8 @@ export type ToolOutcome =
 const idle: VoiceSnapshot = {
   phase: "idle",
   sessionId: null,
+  askId: null,
+  picked: null,
   hearing: "",
   saying: "",
   transcript: [],
@@ -133,6 +148,13 @@ interface Call {
   readonly generation: number
   readonly sessionId: string
   readonly conversation: VoiceConversation
+  /** The decision a decision call is about, and the grant its reads name. */
+  readonly decision: VoiceDecision | null
+  grantId: string | null
+  /** A decision call was told the decision, once, and ends when the voice has said so. */
+  toldDecided: boolean
+  /** Reads on their way for the voice (shown as working). */
+  reading: number
   connection: RealtimeConnection | null
   stopWatching: (() => void) | null
   /** User items in the order the provider committed them. */
@@ -237,14 +259,21 @@ export class VoiceController {
     return this.call?.connection?.levels() ?? silent
   }
 
-  /** V1: start a call about `sessionId`, ending any other first. */
-  async start(sessionId: string): Promise<void> {
+  /**
+   * V1: start a call about `sessionId`, ending any other first; given
+   * `decision`, a decision call about that one waiting decision.
+   */
+  async start(sessionId: string, decision?: VoiceDecision): Promise<void> {
     if (this.call) this.end()
     const generation = ++this.generation
     const call: Call = {
       generation,
       sessionId,
       conversation: this.dependencies.conversations(sessionId),
+      decision: decision ?? null,
+      grantId: null,
+      toldDecided: false,
+      reading: 0,
       connection: null,
       stopWatching: null,
       order: [],
@@ -272,7 +301,7 @@ export class VoiceController {
       mutes: 0,
     }
     this.call = call
-    this.set({ ...idle, phase: "connecting", sessionId })
+    this.set({ ...idle, phase: "connecting", sessionId, askId: decision?.askId ?? null })
     await this.connect(call, false)
   }
 
@@ -329,7 +358,10 @@ export class VoiceController {
     if (resumed) this.update(call)
     let grant
     try {
-      grant = await this.dependencies.gateway.startCall(call.sessionId)
+      const gateway = this.dependencies.gateway
+      grant = await (call.decision
+        ? gateway.startCall(call.sessionId, call.decision.askId)
+        : gateway.startCall(call.sessionId))
     } catch (error) {
       // V2
       if (live())
@@ -344,6 +376,11 @@ export class VoiceController {
       return
     }
     if (!live()) return // V5
+    if (call.decision && grant.grantId === undefined) {
+      this.fail(resumed ? "Couldn’t resume the call." : "Couldn’t start the call.")
+      return
+    }
+    call.grantId = grant.grantId ?? null
     let connection: RealtimeConnection
     try {
       connection = await this.dependencies.transports[grant.transport].connect(
@@ -383,22 +420,53 @@ export class VoiceController {
         phase: "dropped",
         notice: "The call dropped.",
         sessionId: call.sessionId,
+        askId: call.decision?.askId ?? null,
       })
     })
     connection.setMicrophone(this.state.microphoneOn)
     connection.setSpeaker(this.state.speakerOn)
     if (resumed) this.update(call, { hint: null })
-    const context = call.conversation.recentTurns().trim()
+    // A decision call's brief, the chat's turns included, was fixed when the gateway minted it.
+    const context = call.decision ? "" : call.conversation.recentTurns().trim()
     if (context) this.tell(call, `Chat so far:\n${context}`)
     if (resumed && call.recap.length > 0)
       this.tell(call, `${RESUMED}\n${call.recap.join("\n")}`)
-    call.stopWatching ??= call.conversation.onChange(() => {
-      if (this.current(call)) this.replied(call)
-    })
+    const decision = call.decision
+    call.stopWatching ??= decision
+      ? decision.onChange(() => {
+          if (this.current(call)) this.decisionChanged(call)
+        })
+      : call.conversation.onChange(() => {
+          if (this.current(call)) this.replied(call)
+        })
     this.update(call)
     this.scheduleHearingCheck(call)
     // What ended while the call was paused is handed over now.
     if (resumed) this.replied(call)
+    // Decided before the call opened, or while it was paused.
+    if (decision) this.decisionChanged(call)
+  }
+
+  /**
+   * DVOICE-005: the decision stopped waiting, answered here or anywhere
+   * else. The voice is told once and says so; then the call ends.
+   */
+  private decisionChanged(call: Call): void {
+    if (!call.decision || call.toldDecided) return
+    const decided = call.decision.decided()
+    if (decided === null) return
+    call.toldDecided = true
+    if (call.paused || !call.connection) {
+      this.end()
+      return
+    }
+    this.tell(call, `Decided: ${decided}`)
+    this.respond(call)
+    const handle = this.dependencies.timers.setTimeout(() => {
+      call.timers.delete(handle)
+      if (this.current(call)) this.end()
+    }, DECIDED_GRACE_MS)
+    call.timers.add(handle)
   }
 
   /**
@@ -559,6 +627,7 @@ export class VoiceController {
       notice,
       fix,
       sessionId: call?.sessionId ?? null,
+      askId: call?.decision?.askId ?? null,
     })
   }
 
@@ -577,7 +646,7 @@ export class VoiceController {
         ? "connecting"
         : call.responding
           ? "speaking"
-          : call.sending > 0 || call.waiting.length > 0
+          : call.sending > 0 || call.waiting.length > 0 || call.reading > 0
             ? "working"
             : "listening"
     this.set({ ...this.state, ...change, phase, sessionId: call.sessionId })
@@ -624,10 +693,15 @@ export class VoiceController {
         this.remember(call, "Voice", this.state.saying)
         call.responding = false
         call.awaitingCreated = null
+        // Told the decision, the voice has now said so: the call is over.
+        if (call.toldDecided && !call.responseQueued) {
+          this.end()
+          return
+        }
         // A tool is called only by a response that completed: one the
         // person talked over is cancelled, and so is what it asked for.
         for (const tool of completedCalls(event))
-          void this.toolCalled(call, tool.name, tool.callId)
+          void this.toolCalled(call, tool.name, tool.callId, tool.arguments)
         this.next(call)
         return
       case "error":
@@ -662,33 +736,77 @@ export class VoiceController {
     return heard
   }
 
-  private async toolCalled(call: Call, name: string, callId: string): Promise<void> {
+  private async toolCalled(
+    call: Call,
+    name: string,
+    callId: string,
+    given: Record<string, unknown>,
+  ): Promise<void> {
     // The connection that asked: its call id means nothing to a later one.
     const asked = call.connection
-    let outcome: ToolOutcome
-    switch (name) {
-      case VoiceToolName.SendToAgent:
-        outcome = await this.sendHeard(call)
-        break
-      case VoiceToolName.StopAgent:
-        // V13: what is still queued is withdrawn; what is already on its
-        // way is waited out, so the stop lands after it.
-        call.stops++
-        await call.dispatching
-        if (!this.current(call)) return
-        outcome = (await call.conversation.stop()) ? "stopped" : "nothing_running"
-        break
-      default:
-        outcome = "unknown_tool"
-    }
-    // Ended, or paused since: the answer has no one to go to. What the tool
-    // did stands, and a resume hands over what it led to.
+    let outcome: string
+    if (call.decision) outcome = await this.decisionTool(call, call.decision, name, given)
+    else
+      switch (name) {
+        case VoiceToolName.SendToAgent:
+          outcome = await this.sendHeard(call)
+          break
+        case VoiceToolName.StopAgent:
+          // V13: what is still queued is withdrawn; what is already on its
+          // way is waited out, so the stop lands after it.
+          call.stops++
+          await call.dispatching
+          if (!this.current(call)) return
+          outcome = (await call.conversation.stop()) ? "stopped" : "nothing_running"
+          break
+        default:
+          outcome = "unknown_tool"
+      }
+    // DVOICE-004: ended, or paused since: the answer has no one to go to.
+    // What the tool did stands, and a resume hands over what it led to.
     if (!this.current(call) || call.connection !== asked) return
     call.connection?.send({
       type: "conversation.item.create",
       item: { type: "function_call_output", call_id: callId, output: outcome },
     })
     this.respond(call)
+  }
+
+  /**
+   * A decision call's tools: a read through the call's grant, or a pick
+   * that fills the person's answer. Neither reaches the agent.
+   */
+  private async decisionTool(
+    call: Call,
+    decision: VoiceDecision,
+    name: string,
+    given: Record<string, unknown>,
+  ): Promise<string> {
+    if (name === VoiceToolName.PickChoice) {
+      const pick = pickOf(given)
+      if (!pick) return "no_such_choice"
+      const outcome = decision.pick(pick)
+      if (outcome === "filled") this.update(call, { picked: pick })
+      return outcome
+    }
+    const tool = readToolOf(name)
+    if (!tool || call.grantId === null) return "unknown_tool"
+    call.reading++
+    this.update(call)
+    try {
+      const answer = await this.dependencies.gateway.read(
+        call.grantId,
+        tool,
+        readArgumentsOf(given),
+      )
+      if (answer.kind === "refused") return answer.sentence
+      return answer.more
+        ? `${answer.text}\n(More follows: read again with a larger offset.)`
+        : answer.text
+    } finally {
+      call.reading--
+      this.update(call)
+    }
   }
 
   /** V8–V10: send what was heard and not yet sent, in the person's words. */
@@ -861,14 +979,72 @@ export class VoiceController {
   }
 }
 
+/** One function call a completed response asked for, with its arguments as an object. */
+interface FunctionCall {
+  readonly name: string
+  readonly callId: string
+  readonly arguments: Record<string, unknown>
+}
+
 /** The function calls a `response.done` carries, when the response completed. */
-function completedCalls(event: RealtimeEvent): { name: string; callId: string }[] {
+function completedCalls(event: RealtimeEvent): FunctionCall[] {
   const response = event.response as { status?: unknown; output?: unknown } | undefined
   if (response?.status !== "completed" || !Array.isArray(response.output)) return []
   return response.output.flatMap((item: unknown) => {
-    const call = item as { type?: unknown; name?: unknown; call_id?: unknown }
+    const call = item as {
+      type?: unknown
+      name?: unknown
+      call_id?: unknown
+      arguments?: unknown
+    }
     return call.type === "function_call" && typeof call.call_id === "string"
-      ? [{ name: typeof call.name === "string" ? call.name : "", callId: call.call_id }]
+      ? [
+          {
+            name: typeof call.name === "string" ? call.name : "",
+            callId: call.call_id,
+            arguments: argumentsOf(call.arguments),
+          },
+        ]
       : []
   })
+}
+
+/** A function call's arguments, which the provider sends as JSON text; {} when they are not an object. */
+function argumentsOf(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== "string" || raw === "") return {}
+  try {
+    const value: unknown = JSON.parse(raw)
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+const readTools = new Set<string>(Object.values(VoiceReadTool))
+
+function readToolOf(name: string): VoiceReadTool | null {
+  return readTools.has(name) ? (name as VoiceReadTool) : null
+}
+
+/** The fields a read names, each kept only in the shape the gateway takes. */
+function readArgumentsOf(given: Record<string, unknown>): VoiceReadArguments {
+  const { path, offset, query } = given
+  return {
+    ...(typeof path === "string" ? { path } : {}),
+    ...(typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0
+      ? { offset }
+      : {}),
+    ...(typeof query === "string" ? { query } : {}),
+  }
+}
+
+/** What `pick_choice` asked to fill in: a choice's number from 1, or the person's own words. */
+function pickOf(given: Record<string, unknown>): VoicePick | null {
+  const { choice, text } = given
+  if (typeof choice === "number" && Number.isSafeInteger(choice) && choice >= 1)
+    return { choice }
+  if (typeof text === "string" && text.trim() !== "") return { own: text.trim() }
+  return null
 }

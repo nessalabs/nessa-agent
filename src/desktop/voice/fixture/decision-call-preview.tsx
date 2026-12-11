@@ -26,8 +26,10 @@ import { DecisionsProvider } from "../../workspace/ui/chrome/decisions-source"
 import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import { DecisionsHost } from "../../workspace/ui/decisions/decisions-opening"
 import { OwnerAsk } from "../../workspace/ui/transcript/owner-ask"
-import { VoiceKeyDialog } from "../../settings/ui/voice-key-row"
-import { DecisionCallMock, type DecisionCallView } from "../ui/decision-call"
+import type { WatchedVoiceKey } from "../adapters/watched-voice-key"
+import type { RealtimeConnection, RealtimeEvent } from "../application/ports"
+import { VoiceController } from "../application/voice-controller"
+import { VoiceProvider } from "../ui/voice-context"
 
 learnAgents(described as AgentsDescribeResult)
 
@@ -87,31 +89,116 @@ const other: Ask = {
   reason: "one layout is less to test.",
 }
 
-const calls: Record<string, DecisionCallView | undefined> = {
-  idle: undefined,
-  key: undefined,
-  connecting: {
-    askId: ask.askId,
-    phase: "connecting",
-    status: "Connecting…",
+/** A call that connects at once and does what the page asks of it. */
+class PreviewConnection implements RealtimeConnection {
+  private listen: (event: RealtimeEvent) => void = () => {}
+  private closed: () => void = () => {}
+  send(): void {}
+  onEvent(listener: (event: RealtimeEvent) => void): void {
+    this.listen = listener
+  }
+  onClosed(listener: () => void): void {
+    this.closed = listener
+  }
+  levels() {
+    return { input: 0, output: 0 }
+  }
+  setMicrophone(): void {}
+  setSpeaker(): void {}
+  check() {
+    return Promise.resolve({
+      answered: true,
+      microphoneLive: true,
+      audioSent: true,
+      microphoneSound: true,
+    })
+  }
+  close(): void {}
+  /** The voice calls one of its tools. */
+  calls(name: string, given: Record<string, unknown>): void {
+    this.listen({
+      type: "response.done",
+      response: {
+        status: "completed",
+        output: [
+          {
+            type: "function_call",
+            name,
+            call_id: `call-${name}`,
+            arguments: JSON.stringify(given),
+          },
+        ],
+      },
+    })
+  }
+  drop(): void {
+    this.closed()
+  }
+}
+
+const connection = new PreviewConnection()
+const transport = { connect: () => Promise.resolve(connection) }
+const never = <T,>() => new Promise<T>(() => {})
+
+const controller = new VoiceController({
+  gateway: {
+    startCall: () =>
+      state === "connecting"
+        ? never()
+        : Promise.resolve({
+            transport: "scripted",
+            callUrl: "ws://preview.invalid",
+            clientSecret: "preview",
+            expiresAt: 0,
+            model: "preview",
+            grantId: "00000000-0000-4000-8000-000000000000",
+          }),
+    read: () => never(),
   },
-  listening: {
-    askId: ask.askId,
-    phase: "listening",
-    status: "Listening",
+  transports: { webrtc: transport, scripted: transport },
+  conversations: () => ({
+    send: () => never(),
+    stop: () => Promise.resolve(false),
+    recentTurns: () => "",
+    turnState: () => ({ kind: "absent" }),
+    onChange: () => () => {},
+  }),
+  timers: {
+    setTimeout: (run, ms) => window.setTimeout(run, ms),
+    clearTimeout: (handle) => window.clearTimeout(handle as number),
   },
-  picked: {
-    askId: ask.askId,
-    phase: "speaking",
-    status: "Speaking",
-    selected: 1,
-  },
-  dropped: {
-    askId: ask.askId,
-    phase: "dropped",
-    status: "The call dropped.",
-    fix: "Call again",
-  },
+})
+
+const noKey: WatchedVoiceKey = {
+  read: () => Promise.resolve({ kind: "read", keySaved: false }),
+  save: () => Promise.resolve({ kind: "read", keySaved: true }),
+  forget: () => Promise.resolve({ kind: "read", keySaved: false }),
+  known: () => false,
+  missing: () => {},
+}
+
+/** Presses the call toggle as the person would, once it shows, then plays the state's part of the call. */
+function usePlayed() {
+  useEffect(() => {
+    if (state === "idle" || state === "card") return
+    let timer = 0
+    const press = () => {
+      const toggle = document.querySelector<HTMLButtonElement>("[data-decision-talk]")
+      if (!toggle) {
+        timer = window.setTimeout(press, 50)
+        return
+      }
+      toggle.click()
+      timer = window.setTimeout(() => {
+        if (state === "reading")
+          connection.calls("read_file", { path: "billing/webhook.rs" })
+        if (state === "picked") connection.calls("pick_choice", { choice: 2 })
+        if (state === "dropped") connection.drop()
+      }, 50)
+    }
+    press()
+    return () => window.clearTimeout(timer)
+  }, [])
 }
 
 type Store = ReturnType<typeof makeDesktopStore>
@@ -178,37 +265,37 @@ function Frame({ children }: { children: (store: Store) => ReactNode }) {
   return store ? <Provider store={store}>{children(store)}</Provider> : null
 }
 
-function LateKeyDialog() {
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(true), 600)
-    return () => clearTimeout(timer)
-  }, [])
-  return shown ? <VoiceKeyDialog forCall onClose={() => {}} /> : null
+function Played({ children }: { children: ReactNode }) {
+  usePlayed()
+  return children
 }
 
 function Preview() {
-  const call = calls[state]
   return (
     <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
-      <DecisionCallMock call={call}>
+      <VoiceProvider controller={controller} keys={state === "key" ? noKey : undefined}>
         <Frame>
-          {() =>
-            state === "card" ? (
-              <div style={{ maxWidth: 680, margin: "48px auto", padding: 16 }}>
-                <OwnerAsk sessionId={firstId()} />
-              </div>
-            ) : (
-              <DecisionsProvider source={undefined}>
-                <DecisionAnswersProvider>
-                  <DecisionsHost open on={{ sessionId: firstId() }} onClose={() => {}} />
-                  {state === "key" ? <LateKeyDialog /> : null}
-                </DecisionAnswersProvider>
-              </DecisionsProvider>
-            )
-          }
+          {() => (
+            <DecisionsProvider source={undefined}>
+              <DecisionAnswersProvider>
+                <Played>
+                  {state === "card" ? (
+                    <div style={{ maxWidth: 680, margin: "48px auto", padding: 16 }}>
+                      <OwnerAsk sessionId={firstId()} />
+                    </div>
+                  ) : (
+                    <DecisionsHost
+                      open
+                      on={{ sessionId: firstId() }}
+                      onClose={() => {}}
+                    />
+                  )}
+                </Played>
+              </DecisionAnswersProvider>
+            </DecisionsProvider>
+          )}
         </Frame>
-      </DecisionCallMock>
+      </VoiceProvider>
     </ClockProvider>
   )
 }

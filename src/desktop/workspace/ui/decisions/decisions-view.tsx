@@ -204,8 +204,11 @@ export default function DecisionsSurface({
               </span>
             </p>
             <div className="decisions-view-step">
-              {decision && !accepting ? (
-                <DecisionTalkButton askId={decision.ask.askId} />
+              {decision && !decision.page && !accepting ? (
+                <DecisionTalkButton
+                  sessionId={decision.sessionId}
+                  askId={decision.ask.askId}
+                />
               ) : null}
               {suggestible > 1 || accepting ? (
                 <Button

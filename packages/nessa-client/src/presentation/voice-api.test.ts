@@ -32,11 +32,30 @@ describe("client.voice", () => {
     expect((await api.saveKey("sk-1")).keySaved).toBe(true)
     expect((await api.forgetKey()).keySaved).toBe(false)
     expect(await api.startCall("c-1")).toEqual(call)
+    expect(await api.startCall("c-1", "a".repeat(32))).toEqual(call)
     expect(calls).toEqual([
       { method: "voice.status", params: {} },
       { method: "voice.saveKey", params: { key: "sk-1" } },
       { method: "voice.forgetKey", params: {} },
       { method: "voice.startCall", params: { conversationId: "c-1" } },
+      {
+        method: "voice.startCall",
+        params: { conversationId: "c-1", askId: "a".repeat(32) },
+      },
+    ])
+  })
+
+  it("asks a decision call's read through its grant", async () => {
+    const { api, calls } = session(() => ({ text: "notes.md", more: false }))
+    expect(await api.read("g-1", "list_files", { path: "" })).toEqual({
+      text: "notes.md",
+      more: false,
+    })
+    expect(calls).toEqual([
+      {
+        method: "voice.read",
+        params: { grantId: "g-1", tool: "list_files", arguments: { path: "" } },
+      },
     ])
   })
 

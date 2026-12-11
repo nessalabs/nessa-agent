@@ -1,6 +1,6 @@
 import { NessaRpcError, NessaVoiceError, type VoiceApi } from "@nessa/client"
 import { expect, it } from "vitest"
-import { voiceKeyGateway } from "./voice-gateway"
+import { voiceGateway, voiceKeyGateway } from "./voice-gateway"
 
 const refusing = (code: string) =>
   voiceKeyGateway(async () => ({
@@ -22,4 +22,28 @@ it("says a locked vault is fixed by unlocking", async () => {
 
 it("offers no fix for a refusal the person cannot clear in place", async () => {
   expect(await refusing("forbidden").read()).toMatchObject({ kind: "refused", fix: null })
+})
+
+it("answers a decision call's read, or says why it was refused", async () => {
+  const reading = (answer: () => Promise<unknown>) =>
+    voiceGateway(async () => ({
+      voice: { read: () => answer() } as unknown as VoiceApi,
+    }))
+  expect(
+    await reading(async () => ({ text: "notes.md", more: true })).read(
+      "g",
+      "list_files",
+      {},
+    ),
+  ).toEqual({ kind: "read", text: "notes.md", more: true })
+  expect(
+    await reading(() =>
+      Promise.reject(
+        new NessaVoiceError(
+          "voice.read",
+          new NessaRpcError("voice_grant_unknown", "voice_grant_unknown"),
+        ),
+      ),
+    ).read("g", "list_files", {}),
+  ).toEqual({ kind: "refused", sentence: "This call can’t read anymore." })
 })
