@@ -13,22 +13,38 @@ use std::{
 /// The message is diagnostic only. Callers must use the failed operation and
 /// the still-owned guard to decide whether another release attempt is needed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExecutableUseError {
-    message: String,
+pub struct ExecutableUseError(Refusal);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Refusal {
+    AgentUnavailable,
+    Other(String),
 }
 
 impl ExecutableUseError {
     /// Creates a diagnostic for a failed durable use operation.
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
+        Self(Refusal::Other(message.into()))
+    }
+
+    /// The agent is not offered where it would run right now: the catalog
+    /// does not list it, or does not list the launch it was built with.
+    pub fn agent_unavailable() -> Self {
+        Self(Refusal::AgentUnavailable)
+    }
+
+    /// Whether this refusal is [`Self::agent_unavailable`].
+    pub fn is_agent_unavailable(&self) -> bool {
+        self.0 == Refusal::AgentUnavailable
     }
 }
 
 impl fmt::Display for ExecutableUseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+        match &self.0 {
+            Refusal::AgentUnavailable => formatter.write_str("agent_unavailable"),
+            Refusal::Other(message) => formatter.write_str(message),
+        }
     }
 }
 
@@ -163,6 +179,14 @@ pub trait ExecutableUse: Send + Sync {
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
         Ok(())
     }
+
+    /// Whether the agent is still offered as [`Self::check_turn`] would
+    /// answer, read without waiting for an admission: a hint for ending an
+    /// idle process, never a fence. A turn is still checked by
+    /// [`Self::check_turn`].
+    fn offered(&self) -> bool {
+        true
+    }
 }
 
 /// One admitted executable-use generation.
@@ -289,6 +313,12 @@ impl ExecutableUseSnapshot {
     /// Checks that the agent may still take a turn before a prompt is sent.
     pub fn check_turn(&self) -> Result<(), ExecutableUseError> {
         self.authority.check_turn()
+    }
+
+    /// Whether the agent is still offered, read without waiting
+    /// ([`ExecutableUse::offered`]).
+    pub fn offered(&self) -> bool {
+        self.authority.offered()
     }
 }
 

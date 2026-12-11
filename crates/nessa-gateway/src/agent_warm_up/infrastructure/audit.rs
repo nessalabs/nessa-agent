@@ -54,6 +54,7 @@ fn error(failure: &AgentError) -> Value {
                 AttachmentFailureCode::Provider => "provider",
                 AttachmentFailureCode::Storage => "storage",
                 AttachmentFailureCode::Cleanup => "cleanup",
+                AttachmentFailureCode::AgentUnavailable => "agent_unavailable",
             },
         }),
         AgentError::AttachmentUnavailable(phase) => json!({
@@ -76,6 +77,7 @@ fn error(failure: &AgentError) -> Value {
         }),
         AgentError::Deadline => json!({"kind": "deadline"}),
         AgentError::Closed => json!({"kind": "closed"}),
+        AgentError::AgentUnavailable => json!({"kind": "agent_unavailable"}),
         AgentError::SteeringUnconfirmed => json!({"kind": "steering_unconfirmed"}),
         AgentError::CleanupUncertain => json!({"kind": "cleanup_uncertain"}),
         AgentError::AuditFailure => json!({"kind": "audit_failure"}),

@@ -27,6 +27,9 @@ pub enum AttachmentFailureCode {
     Storage,
     /// Provider resource release could not be confirmed.
     Cleanup,
+    /// The agent is not offered where the conversation runs, so it was never
+    /// started (see [`AgentError::AgentUnavailable`]).
+    AgentUnavailable,
 }
 
 /// Current provider attachment phase. This grants no operation authority.

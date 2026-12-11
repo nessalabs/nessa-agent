@@ -1730,6 +1730,7 @@ pub struct ProviderFactory {
     pub native_steering: AtomicBool,
     /// Whether the agent can resume a recorded provider session.
     pub session_resume: AtomicBool,
+    pub offered_from_open: AtomicUsize,
     /// Whether a steer is taken into the running turn; otherwise steering
     /// is refused as unsupported.
     pub inject_steers: AtomicBool,
@@ -2395,6 +2396,10 @@ impl Provider {
     }
 }
 impl AgentProvider for Provider {
+    fn offered(&self) -> bool {
+        self.factory.open_calls.load(Ordering::SeqCst)
+            >= self.factory.offered_from_open.load(Ordering::SeqCst)
+    }
     fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
         HarnessHostIdentity::local()
     }

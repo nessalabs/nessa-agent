@@ -25,7 +25,8 @@ sources:
   - crates/nessa-types/src/agents/standard.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
-sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
+  - crates/nessa-conversation/src/application/service/parking.rs
+sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -43,29 +44,33 @@ model:
       guard is dropped.
     LeaseBusy: The non-waiting account lease is refused; the open ends and the read
       guard is dropped.
-    Close: The idle harness ends.
-    EndUnlistedIdle: The gateway ends an idle harness whose agent is no longer listed.
+    Close: The idle harness, with nothing keeping it busy, ends.
+    Sweep: The periodic sweep ends an idle, unbusy harness whose launch is not
+      offered now (lease revoked).
+    BeginBusy: A background command starts or an app review waits on the idle harness.
+    EndBusy: That command or review ends.
     Admit: The turn takes the catalog read guard and its agent is checked against
       the registry; an unlisted agent's turn is refused.
     Start: The non-waiting account lease is held, the turn starts and the read guard
       is dropped.
     StartLeaseBusy: The non-waiting account lease is refused; the turn does not
       start and the read guard is dropped.
-    Finish: The turn ends.
+    Finish: The turn ends; the harness is idle and the next sweep looks at it.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
+  sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
   checker: tlc-1.7.4
-  date: 2026-12-11T06:21:14.197Z
+  date: 2026-12-11T19:30:55.985Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
-  modelDigest: 38f75bd8cd7fa41e09ca85b9e593bb0f0e5c0787b5613c1d356eaf3e698658ac
-  states: 330
+  modelDigest: f5271fdacc1fac6bf89c7b12d1d7cb74b1dc9b66512b2c064ff2fe0400666329
+  states: 604
   held:
     - TypeOK
     - NoOpenForUnlisted
     - RetiredGetsNothingNew
     - LiveTurnKeepsItsDriver
     - GuardOnlyAroundSpawn
+    - SweptHarnessIsOffered
   broke: []
   unchecked: []
 ---
@@ -115,14 +120,13 @@ stateDiagram-v2
     Closed --> Refused: open [agent not listed] / agent_unavailable
     Opening --> Idle: lease held, spawn returns / drop read guard
     Opening --> Closed: lease busy / drop read guard
-    Idle --> Admitted: turn [agent listed now] / take read guard
-    Idle --> Refused: turn [agent not listed] / agent_unavailable
+    Idle --> Admitted: turn [its launch offered now] / take read guard
+    Idle --> Refused: turn [its launch not offered] / agent_unavailable
     Admitted --> Running: lease held, start returns / drop read guard
     Admitted --> Idle: lease busy / drop read guard
     Idle --> Closed: idle timeout
-    Idle --> Closed: agent no longer listed / end idle harness (asynchronous)
-    Running --> Idle: turn ends [agent listed now]
-    Running --> Closed: turn ends [agent not listed] / end harness
+    Idle --> Closed: sweep [its launch not offered, not busy] / end, lease revoked
+    Running --> Idle: turn ends
     Refused --> Closed: person sees the reason
     class Closed waiting
     class Opening working
@@ -156,17 +160,34 @@ turn ends, the harness stays warm only if its agent is still listed.
 As built in P2a, a turn on a warm harness is checked by
 `ExecutableUse::check_turn`, which takes the read guard and checks the
 registry right before `session/prompt` is sent; an unlisted agent's turn is
-refused there with `agent_unavailable`, which reaches the person as
-`agent_operation_failed`, as every executable-use refusal does today. One
+refused there with `agent_unavailable`. That refusal is typed end to end
+(P2b part 2a): `ExecutableUseError::agent_unavailable` becomes
+`AgentError::AgentUnavailable` at the spawn admission, the session check and
+the turn check, and the conversation code `agent_unavailable`. An opening
+refused that way fails its attachment with `AttachmentFailureCode::AgentUnavailable`
+(startup failure `agent_unavailable` on the wire), so later commands on that
+conversation answer `agent_unavailable` too. Which refusal a create or open
+gets is decided by the catalog-owning source, never by the conversation
+service: `CurrentAgentResolver::resolve` refuses an agent the snapshot it read
+does not list, and a listed catalog agent whose program is not installed, with
+`agent_unavailable`; `ConversationAgentSource::unresolved` answers
+`agent_not_configured` only for a compiled agent the snapshot lists. Session
+deletion keeps its untyped refusal until standard session erasure (P2b part 2b). One
 catalog-listing use wraps every agent's program in composition
 (`listed_program_use`, `direct_program_use`): it checks the registry under
 the same read guard that is held until the spawn returns, or leaves the check
 to a host-resolved program that already makes it under its own guard, so an
 open never takes two read guards at once. The turn start holds no account lease of
 its own: the harness's process lease already covers it, so `Start` and
-`StartLeaseBusy` describe the spawn of a fresh harness. A warm harness whose
-agent was retired is not ended at once; it refuses every turn and ends with
-its normal idle close.
+`StartLeaseBusy` describe the spawn of a fresh harness. A warm harness keeps the
+launch it was opened for. Once that launch is not offered (the agent retired,
+disabled, or enabled for a new digest), it refuses every turn, and the
+conversation service's parking sweep, which looks at every live conversation
+every few seconds, ends it once it is idle with no app review waiting and no
+background command running (`AgentProvider::offered`, read from the current
+snapshot without waiting; the turn check stays the fence), watched or not and
+whether or not its agent can resume its session; its lease ends `revoked`. The next message opens the conversation on the
+launch enabled then (`SweptHarnessIsOffered`, control `SweepEndsStale`).
 
 As built in P2b, a standard agent's provider is built per open from the
 snapshot's entry: the resolver reads the entry and its enablement, resolves

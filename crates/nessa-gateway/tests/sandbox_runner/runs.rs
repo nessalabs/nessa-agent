@@ -345,6 +345,24 @@ async fn an_agent_the_sandbox_cannot_launch_is_refused_before_waking() {
 }
 
 #[tokio::test]
+async fn spec_agent_039_a_standard_catalog_agent_is_never_placed_in_a_team_sandbox() {
+    let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
+    let lease = lease();
+    let refused = world
+        .service()
+        .open(SandboxOpen {
+            conversation: CHAT,
+            lease: &lease,
+            initiator: Some("user:ana"),
+            agent: "quokka",
+        })
+        .await
+        .err();
+    assert_eq!(refused, Some(LeaseRefusal::AgentUnavailable));
+    assert_eq!(world.service().view(CHAT), None);
+}
+
+#[tokio::test]
 async fn a_reset_waits_for_a_turn_let_go_to_end_and_then_resets() {
     let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
     let (run, _key, mut client) = opened(&world).await;

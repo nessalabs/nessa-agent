@@ -116,6 +116,7 @@ pub enum ConversationError {
     ModelAccountMissing,
     OwnerRequired,
     AgentUnsupported,
+    AgentUnavailable,
     /// No lease could be granted to run this conversation's agent: here, the
     /// sandbox profile it asks for is not one both its binding and the
     /// environment can hold (row L2). Nothing ran, and the refusal is in the

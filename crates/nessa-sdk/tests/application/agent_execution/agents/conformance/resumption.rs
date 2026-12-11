@@ -919,7 +919,11 @@ fn a_failure_that_lost_its_evidence_is_not_retried() {
         AttachmentFailureCode::Provider
     ))
     .leaves_work_owed());
-    for code in [AttachmentFailureCode::Audit, AttachmentFailureCode::Cleanup] {
+    for code in [
+        AttachmentFailureCode::Audit,
+        AttachmentFailureCode::Cleanup,
+        AttachmentFailureCode::AgentUnavailable,
+    ] {
         assert!(
             !AgentError::AttachmentUnavailable(AttachmentPhase::Failed(code)).leaves_work_owed()
         );

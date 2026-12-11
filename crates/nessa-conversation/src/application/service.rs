@@ -538,6 +538,9 @@ pub trait ConversationAgentSource: Send + Sync {
     fn offers(&self, _agent: AgentId) -> bool {
         false
     }
+    fn unresolved(&self, _agent: AgentId) -> ConversationError {
+        ConversationError::AgentNotConfigured
+    }
 }
 
 #[derive(Clone)]
@@ -627,7 +630,7 @@ impl ConversationAgents {
         let agent = requested.unwrap_or(self.default_agent);
         self.offers(agent)
             .then_some(agent)
-            .ok_or(ConversationError::AgentNotConfigured)
+            .ok_or_else(|| self.source.unresolved(agent))
     }
 
     pub(crate) fn offers(&self, agent: AgentId) -> bool {
@@ -639,7 +642,7 @@ impl ConversationAgents {
             .source
             .resolve(agent)
             .await?
-            .ok_or(ConversationError::AgentNotConfigured)?;
+            .ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -668,13 +671,13 @@ impl ConversationAgents {
         brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
         if !self.offers(agent) {
-            return Err(ConversationError::AgentNotConfigured);
+            return Err(self.source.unresolved(agent));
         }
         let resolved = self
             .source
             .resolve_briefed(agent, model, mode, brief)
             .await?;
-        let configured = resolved.ok_or(ConversationError::AgentNotConfigured)?;
+        let configured = resolved.ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -1536,6 +1539,9 @@ pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> &'stati
         AttachmentFailureCode::Provider => "The agent provider could not attach.",
         AttachmentFailureCode::Storage => "Attachment state could not be saved.",
         AttachmentFailureCode::Cleanup => "Attachment cleanup could not be confirmed.",
+        AttachmentFailureCode::AgentUnavailable => {
+            "This gateway does not offer the conversation's agent right now."
+        }
     }
 }
 /// Whether `live`'s agent runs at its conversation's approval mode. Attached,
@@ -1582,6 +1588,9 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
                 AttachmentFailureCode::Provider => ConversationStartupFailureCode::Provider,
                 AttachmentFailureCode::Storage => ConversationStartupFailureCode::Storage,
                 AttachmentFailureCode::Cleanup => ConversationStartupFailureCode::Cleanup,
+                AttachmentFailureCode::AgentUnavailable => {
+                    ConversationStartupFailureCode::AgentUnavailable
+                }
             },
             message: attachment_failure_message(code).into(),
         }

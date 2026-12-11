@@ -684,7 +684,9 @@ fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
     .unwrap();
     hosted.runtime.command.check_session().unwrap();
     hosted.runtime.command.check_turn().unwrap();
+    assert!(hosted.runtime.command.offered());
     retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert!(!hosted.runtime.command.offered());
     let failure = hosted
         .runtime
         .command
@@ -692,6 +694,7 @@ fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
         .err()
         .expect("a retired agent is not admitted");
     let (error, owner) = failure.into_parts();
+    assert!(error.is_agent_unavailable());
     assert_eq!(error.to_string(), "agent_unavailable");
     assert!(owner.is_none());
     assert_eq!(
@@ -704,8 +707,8 @@ fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
         "agent_unavailable"
     );
     assert_eq!(
-        hosted.runtime.command.check_turn().unwrap_err().to_string(),
-        "agent_unavailable"
+        hosted.runtime.command.check_turn().unwrap_err(),
+        ExecutableUseError::agent_unavailable()
     );
 }
 
@@ -725,7 +728,7 @@ fn spec_agent_031_an_unlisted_agent_gets_no_direct_open() {
         .err()
         .expect("a retired agent is not admitted");
     let (error, owner) = failure.into_parts();
-    assert_eq!(error.to_string(), "agent_unavailable");
+    assert!(error.is_agent_unavailable());
     owner
         .expect("the unspawned generation is handed back")
         .into_guard()

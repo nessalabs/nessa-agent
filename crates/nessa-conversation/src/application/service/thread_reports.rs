@@ -1136,6 +1136,7 @@ impl ConversationService {
                         | ConversationError::LeaseUnreadable
                         | ConversationError::PlacementUnreadable
                         | ConversationError::AgentNotConfigured
+                        | ConversationError::AgentUnavailable
                         | ConversationError::EnvironmentNotConfigured
                         | ConversationError::ModelUnavailable
                         | ConversationError::ApprovalModeUnavailable

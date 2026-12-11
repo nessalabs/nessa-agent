@@ -1273,6 +1273,11 @@ impl Agent {
             .expect("current model binding")
             .clone()
     }
+    /// Whether the launch this agent's current provider starts is still
+    /// offered where it runs ([`AgentProvider::offered`]).
+    pub fn launch_offered(&self) -> bool {
+        self.current_provider().offered()
+    }
     /// The exact acknowledged provider/model/context identity used for subsequent work.
     pub fn provider_identity(&self) -> ProviderIdentity {
         self.current_provider().identity()
@@ -1434,6 +1439,7 @@ impl Agent {
                         | AgentError::OperationAndCleanupFailure { .. } => {
                             AttachmentFailureCode::Cleanup
                         }
+                        AgentError::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
                         _ => AttachmentFailureCode::Provider,
                     }
                 };

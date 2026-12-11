@@ -259,6 +259,7 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
     case "agent-not-configured":
     case "agent-unsupported":
+    case "agent-unavailable":
     case "conversations-not-configured":
     case "agent-startup-deadline":
     case "agent-sign-in-required":

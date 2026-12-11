@@ -458,3 +458,18 @@ fn each_sandbox_launch_is_served_by_the_egress_its_descriptor_names() {
         assert_eq!(launched, named.map(Value::from), "{}", agent.name());
     }
 }
+
+#[test]
+fn spec_agent_039_only_compiled_agents_have_a_sandbox_launch() {
+    let compiled: Vec<_> = nessa_types::agents::vendors::ids().collect();
+    for agent in agents() {
+        assert!(
+            compiled.contains(&agent.agent()),
+            "{}",
+            agent.agent().name()
+        );
+    }
+    for name in ["quokka", "stand-in", "acme-agent"] {
+        assert!(LaunchAgent::named(name).is_none(), "{name}");
+    }
+}

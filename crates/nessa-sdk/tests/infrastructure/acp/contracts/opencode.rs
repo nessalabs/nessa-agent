@@ -1247,6 +1247,13 @@ async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
 struct TurnGate {
     program: ExecutableUseSnapshot,
     listed: Arc<std::sync::atomic::AtomicBool>,
+    refused_at: Option<GateCheck>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum GateCheck {
+    Admission,
+    Session,
 }
 
 impl ExecutableUse for TurnGate {
@@ -1255,18 +1262,30 @@ impl ExecutableUse for TurnGate {
     }
 
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        if matches!(self.refused_at, Some(GateCheck::Admission)) {
+            return Err(ExecutableUseAdmissionFailure::without_owner(
+                ExecutableUseError::agent_unavailable(),
+            ));
+        }
         self.program.admit()
     }
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
+        if matches!(self.refused_at, Some(GateCheck::Session)) {
+            return Err(ExecutableUseError::agent_unavailable());
+        }
         self.program.check_session()
+    }
+
+    fn offered(&self) -> bool {
+        self.listed.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
         if self.listed.load(std::sync::atomic::Ordering::SeqCst) {
             Ok(())
         } else {
-            Err(ExecutableUseError::new("agent_unavailable"))
+            Err(ExecutableUseError::agent_unavailable())
         }
     }
 }
@@ -1281,6 +1300,7 @@ async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unliste
         Arc::new(TurnGate {
             program: config.executable.clone(),
             listed: listed.clone(),
+            refused_at: None,
         }),
     )
     .unwrap();
@@ -1313,16 +1333,15 @@ async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unliste
         next(&mut opened).await,
         ExecutionUpdate::Finished(ExecutionOutcome::Completed)
     );
+    assert!(AgentProvider::offered(&binding));
     listed.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(!AgentProvider::offered(&binding));
     let refused = opened
         .session
         .execute(prompt("second"), Arc::new(|| Ok(())))
         .await
         .into_result();
-    assert!(
-        format!("{refused:?}").contains("agent_unavailable"),
-        "{refused:?}"
-    );
+    assert_eq!(refused, Err(AgentError::AgentUnavailable));
     assert!(
         timeout(Duration::from_millis(300), opened.events.next())
             .await
@@ -1336,4 +1355,38 @@ async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unliste
         .into_result()
         .unwrap();
     assert_gone(&root, "pid");
+}
+
+#[tokio::test]
+async fn spec_agent_031_an_unlisted_agent_opens_no_session_whichever_check_notices() {
+    for check in [GateCheck::Admission, GateCheck::Session] {
+        let _process_slot = process_test_slot().await;
+        let (root, mut config, model) = opencode_configuration("echo", 16);
+        config.executable = ExecutableUseSnapshot::new(
+            config.executable.executable().to_owned(),
+            Arc::new(TurnGate {
+                program: config.executable.clone(),
+                listed: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                refused_at: Some(check),
+            }),
+        )
+        .unwrap();
+        let binding = AcpBinding::<Opencode>::new(
+            config,
+            &model,
+            TokenLimits::new(900, 100).unwrap(),
+            Arc::new(RecordingAudit::default()),
+        )
+        .unwrap()
+        .with_state_directory(root.path().join("opencode-state"));
+        let refused = binding
+            .open(ProviderOpenRequest::without_startup_control(None))
+            .await
+            .err()
+            .expect("an unlisted agent opens no session");
+        assert!(
+            matches!(refused.cause(), AgentError::AgentUnavailable),
+            "{check:?}: {refused:?}"
+        );
+    }
 }

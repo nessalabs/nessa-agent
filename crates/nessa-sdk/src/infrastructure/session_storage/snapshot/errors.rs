@@ -389,6 +389,7 @@ pub(super) enum SavedError {
         delivery_error: Box<SavedError>,
         cleanup_error: Option<Box<SavedError>>,
     },
+    AgentUnavailable,
     AuthenticationRequired {
         diagnostic: Option<SavedProviderDiagnostic>,
     },
@@ -427,6 +428,7 @@ pub(super) enum AttachmentFailure {
     Provider,
     Storage,
     Cleanup,
+    AgentUnavailable,
 }
 impl From<AttachmentPhase> for AttachmentState {
     fn from(value: AttachmentPhase) -> Self {
@@ -440,6 +442,7 @@ impl From<AttachmentPhase> for AttachmentState {
                 AttachmentFailureCode::Provider => AttachmentFailure::Provider,
                 AttachmentFailureCode::Storage => AttachmentFailure::Storage,
                 AttachmentFailureCode::Cleanup => AttachmentFailure::Cleanup,
+                AttachmentFailureCode::AgentUnavailable => AttachmentFailure::AgentUnavailable,
             }),
         }
     }
@@ -456,6 +459,7 @@ impl From<AttachmentState> for AttachmentPhase {
                 AttachmentFailure::Provider => AttachmentFailureCode::Provider,
                 AttachmentFailure::Storage => AttachmentFailureCode::Storage,
                 AttachmentFailure::Cleanup => AttachmentFailureCode::Cleanup,
+                AttachmentFailure::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
             }),
         }
     }
@@ -623,6 +627,7 @@ impl TryFrom<SavedError> for AgentError {
             SavedError::Busy => Self::Busy,
             SavedError::ApprovalModeChanged => Self::ApprovalModeChanged,
             SavedError::Closed => Self::Closed,
+            SavedError::AgentUnavailable => Self::AgentUnavailable,
             SavedError::SteeringUnconfirmed => Self::SteeringUnconfirmed,
             SavedError::RefusedAfterSave => Self::RefusedAfterSave,
             SavedError::AfterSaveUnavailable => Self::AfterSaveUnavailable,
@@ -777,6 +782,7 @@ impl From<AgentError> for SavedError {
             AgentError::Busy => Self::Busy,
             AgentError::ApprovalModeChanged => Self::ApprovalModeChanged,
             AgentError::Closed => Self::Closed,
+            AgentError::AgentUnavailable => Self::AgentUnavailable,
             AgentError::SteeringUnconfirmed => Self::SteeringUnconfirmed,
             AgentError::RefusedAfterSave => Self::RefusedAfterSave,
             AgentError::AfterSaveUnavailable => Self::AfterSaveUnavailable,
