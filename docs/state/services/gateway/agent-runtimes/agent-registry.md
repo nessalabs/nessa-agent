@@ -26,7 +26,7 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/application/service/parking.rs
-sourceRevision: "9255bb50f56d4a76082ac01fb8ba5f6c82b11d75"
+sourceRevision: "12ecc19d2f8e39e6ada7c94ddcd73f33b4f99979"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -46,8 +46,8 @@ model:
       guard is dropped.
     Close: The idle harness ends.
     Sweep: After a publish, the conversation service looks at every live
-      conversation and parks an idle harness whose launch is not the one
-      offered now.
+      conversation and parks an idle harness whose launch is not the one offered
+      now.
     Admit: The turn takes the catalog read guard and its agent is checked against
       the registry; an unlisted agent's turn is refused.
     Start: The non-waiting account lease is held, the turn starts and the read guard
@@ -57,18 +57,19 @@ model:
     Finish: The turn ends.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
+  sourceRevision: "12ecc19d2f8e39e6ada7c94ddcd73f33b4f99979"
   checker: tlc-1.7.4
-  date: 2026-12-11T06:21:14.197Z
+  date: 2026-12-11T18:57:42.856Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
-  modelDigest: 38f75bd8cd7fa41e09ca85b9e593bb0f0e5c0787b5613c1d356eaf3e698658ac
-  states: 330
+  modelDigest: d9c0fc23c06260c51b2bac9406bfe1b5506d76ee6b9a830fff868df5ac99e15b
+  states: 599
   held:
     - TypeOK
     - NoOpenForUnlisted
     - RetiredGetsNothingNew
     - LiveTurnKeepsItsDriver
     - GuardOnlyAroundSpawn
+    - SweptHarnessIsOffered
   broke: []
   unchecked: []
 ---
