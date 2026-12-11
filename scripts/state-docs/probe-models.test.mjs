@@ -72,24 +72,24 @@ test("isTransientTlcFailure matches only failed runs with TLC exit code 150 or a
   assert.equal(isTransientTlcFailure({ state: "passed" }), false)
 })
 
-test("runWithTransientRetry retries once on transient TLC failure and stops on abort or second failure", async () => {
+test("runWithTransientRetry retries up to three times on transient TLC failure and stops on abort or fourth failure", async () => {
   let attempts = 0
   const recovered = await runWithTransientRetry(async () => {
     attempts += 1
-    return attempts === 1
+    return attempts < 4
       ? { state: "failed", message: "exit code 150" }
       : { state: "broke", result: { broke: [{ rule: "R1" }], unchecked: [] } }
   }, new AbortController().signal)
-  assert.equal(attempts, 2)
+  assert.equal(attempts, 4)
   assert.equal(recovered.state, "broke")
 
   let capped = 0
-  const failedTwice = await runWithTransientRetry(async () => {
+  const failedFourTimes = await runWithTransientRetry(async () => {
     capped += 1
     return { state: "failed", message: "*** Abort messages: 1" }
   }, new AbortController().signal)
-  assert.equal(capped, 2)
-  assert.equal(failedTwice.state, "failed")
+  assert.equal(capped, 4)
+  assert.equal(failedFourTimes.state, "failed")
 
   let nonTransient = 0
   await runWithTransientRetry(async () => {

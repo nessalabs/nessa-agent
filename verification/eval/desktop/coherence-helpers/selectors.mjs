@@ -229,7 +229,8 @@ export const css = {
   overview: ".agents-overview",
   overviewLayer: ".workspace-overview-layer",
   workspaceContent: ".workspace-content",
-  issuesProjectRow: ".issues-side [aria-labelledby='issues-side-projects'] [data-row]",
+  issuesProjectRow:
+    ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]",
   projectPage: ".project-page",
   projectTab: ".project-tabs [role='tab']",
   overviewItem: "[data-overview-item]",

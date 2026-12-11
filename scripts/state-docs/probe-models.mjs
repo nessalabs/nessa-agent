@@ -264,12 +264,15 @@ export function isTransientTlcFailure(run) {
   return message.includes("exit code 150") || message.includes("*** Abort messages:")
 }
 
+const TRANSIENT_TLC_RETRIES = 3
+
 export async function runWithTransientRetry(check, signal) {
-  const first = await check(signal)
-  if (!signal.aborted && isTransientTlcFailure(first)) {
-    return check(signal)
+  let run = await check(signal)
+  for (let attempt = 0; attempt < TRANSIENT_TLC_RETRIES; attempt += 1) {
+    if (signal.aborted || !isTransientTlcFailure(run)) break
+    run = await check(signal)
   }
-  return first
+  return run
 }
 
 export function parseProbeArgs(argv, fallbackJobs = defaultConcurrency()) {
