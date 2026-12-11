@@ -179,7 +179,6 @@ export function pairingOwnerStatus(value: unknown): PairingOwnerStatus {
   return status
 }
 
-/** The payload of `pairing.waiting`: every introduced enrollment still waiting for the owner. */
 export function pairingWaiting(value: unknown): PairingWaiting {
   const item = record(checkedEvent(ProductEvent.PairingWaiting, value))
   const items = own(item, "items")

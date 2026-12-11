@@ -897,7 +897,6 @@ enum WireResponse {
         payload: PermissionReviewWaiting,
         generation: u64,
     },
-    /// The introduced pairings waiting for the owner, numbered the same way.
     PairingWaiting {
         payload: Box<PairingWaiting>,
         generation: u64,
@@ -1867,10 +1866,6 @@ async fn forward_window_commands(
 
 const PAIRING_WAITING_EXPIRY_FLOOR_MS: u64 = 1_000;
 
-/// Send the introduced pairings waiting for the owner at session start and
-/// again whenever they may have changed: a new introduction, an owner
-/// decision, or the earliest one expiring. A session that may not answer
-/// pairings (an owner-phone purpose, or no `credential.manage`) is sent none.
 async fn forward_pairing_waiting(
     mut changes: watch::Receiver<u64>,
     send: mpsc::Sender<QueuedResponse>,

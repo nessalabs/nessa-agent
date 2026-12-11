@@ -3,12 +3,6 @@
  * and the linked devices, read into the view's words. Every gateway runs
  * only its own agents (ADR 1417): another computer runs a gateway of its
  * own, so there are no workers here to pair or list.
- *
- * Phones introduced through Nessa Cloud (ADR 2111) are read from
- * `pairing.pending` and followed live on `pairing.waiting`, which this
- * module is the window's one reader of (`stream-owners.mjs`). Allow and
- * Decline go through Settings' pairing gateway, the one owner of
- * `pairing.approve` and `pairing.deny` and of their refusal sentences.
  */
 import {
   pairingWaiting,
@@ -43,7 +37,6 @@ export interface DevicesClient {
   /** Absent from a client that does not carry the AWS setup methods. */
   readonly awsSetup?: AwsSetupApi
   readonly pairing: Pick<PairingApi, "pending">
-  /** The gateway's push of the phones waiting for the owner: `NessaClient.on`. */
   on(event: "pairing.waiting", handler: (payload: PairingWaiting) => void): () => void
 }
 
@@ -71,17 +64,9 @@ export interface DevicesGateway {
   cloud(): Promise<Outcome<CloudState>>
   /** Phones and apps linked to the hub (Settings › Linked devices). */
   linked(): Promise<Outcome<readonly LinkedDevice[]>>
-  /** Phones signed in to the owner's Nessa Cloud account waiting for Allow. */
   introduced(): Promise<Outcome<readonly IntroducedPhone[]>>
-  /** Approves the key the phone claimed (`[NINTRO-002|test|allow-approves-claimed-key]`). */
   allow(phone: IntroducedPhone): Promise<PairingOutcome<Approval>>
   decline(phone: IntroducedPhone): Promise<PairingOutcome<Enrollment>>
-  /**
-   * Hears each snapshot of the waiting phones the gateway pushes, on each
-   * client the window connects, and at once the latest one already heard.
-   * Every listener shares one subscription. Returns a function that stops
-   * listening.
-   */
   onWaiting(listener: (phones: readonly IntroducedPhone[]) => void): () => void
 }
 
@@ -90,9 +75,7 @@ export function devicesGateway(options: {
   readonly pollMs?: number
   readonly gatewayPairing?: GatewayPairing
   readonly awsSetup?: AwsSetupGateway
-  /** Settings' pairing gateway, which approves and denies. */
   readonly pairing: Pick<LinkedDevicesGateway, "approve" | "deny">
-  /** Each client the window connects, as it connects; absent, nothing is pushed. */
   readonly followClient?: (listener: (client: DevicesClient) => void) => () => void
 }): DevicesGateway {
   async function answer<T>(
@@ -104,9 +87,6 @@ export function devicesGateway(options: {
       return { ok: false }
     }
   }
-  // One reader of `pairing.waiting` for the whole window, fanned out to every
-  // listener — the Devices page, the window's notice and the sidebar's badge —
-  // and the latest snapshot handed to one that comes late.
   const listeners = new Set<(phones: readonly IntroducedPhone[]) => void>()
   let latest: readonly IntroducedPhone[] | undefined
   let following: (() => void) | undefined

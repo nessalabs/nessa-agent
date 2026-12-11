@@ -107,15 +107,10 @@ pub struct PairingRuntimeDependencies {
     pub identity: NativeIdentity,
     /// Tunnel secrets issued when a device becomes active and revoked with it.
     pub tunnel_secrets: std::sync::Arc<dyn crate::tunnel::application::DeviceTunnelSecrets>,
-    /// Auth's account-introduction port (the credential registry).
     pub introductions: Arc<dyn IntroductionStore>,
 }
-/// The account check and audit for introductions, bound once composition
-/// has the Nessa Cloud owner. Unbound, every introduction is `Unavailable`.
 pub struct IntroductionWiring {
-    /// Checks the phone's token against the gateway's account.
     pub verifier: Arc<dyn IntroductionVerifier>,
-    /// Records each committed or refused introduction.
     pub audit: Arc<dyn IntroductionAudit>,
 }
 /// One-time protected local result; code is neither cloned nor serializable.
@@ -238,13 +233,9 @@ impl GatewayPairing {
     pub fn bind_fence_capture(&self, capture: Arc<dyn FenceCapture>) {
         let _ = self.inventory.set(capture);
     }
-    /// Bind the introduction verifier and audit. A second bind is ignored.
     pub fn bind_introductions(&self, wiring: IntroductionWiring) {
         let _ = self.introduction.set(wiring);
     }
-    /// A generation that advances whenever introduced records may have
-    /// changed: a new introduction, or an owner decision on one. Expiry is
-    /// not announced; a reader wakes at the earliest `expires_at_ms` itself.
     pub fn introductions_changed(&self) -> watch::Receiver<u64> {
         self.introductions_changed.subscribe()
     }
@@ -254,11 +245,6 @@ impl GatewayPairing {
                 .send_modify(|generation| *generation += 1);
         }
     }
-    /// Admit an account introduction on this pinned connection: the proved
-    /// key is the claim, the phone is answered with the record's status.
-    ///
-    /// Blocking: the store calls are synchronous. Drive it from a blocking
-    /// worker with `Handle::block_on`, as the native exchange does.
     pub async fn introduce<S: Read + Write>(
         &self,
         channel: &NativeTransport<S>,

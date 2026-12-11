@@ -1,9 +1,3 @@
-/**
- * A phone signed in to the owner's Nessa Cloud account that asked to use
- * this Mac (ADR 2111), as the Devices list draws it first: the phone, its
- * name, the attention dot, and that it wants to connect. Selecting it opens
- * the Allow dialog.
- */
 import { useNow } from "../../../clock"
 import { ago } from "../../workspace/model/decisions"
 import { allowPhoneText, type IntroducedPhone } from "../model/introduced-phones"

@@ -67,7 +67,6 @@ function WindowProviders({ children }: { children: ReactNode }) {
 /** The rows features add to the top of the Tasks sidebar. */
 const sidebarRows = <SharedWithYouRow />
 
-/** What waits in each place: phones asking to connect, in Devices. */
 function PlacesAttention({ children }: { children: ReactNode }) {
   const devices = useWaitingPhoneCount()
   const attention = useMemo(() => (devices > 0 ? { devices } : {}), [devices])
@@ -149,7 +148,6 @@ export function DesktopWindow({
         title={issues ? "Needs you" : "Decisions"}
         issueLink={issues ? needsYouLink : undefined}
       />
-      {/* A phone asking to connect is said over whatever page is in front. */}
       {startup === null && !connecting ? (
         <PhoneRequestNotices
           host={props.hostKind}

@@ -1,8 +1,5 @@
-//! The machine's own name: the host name on Unix, `COMPUTERNAME` on Windows.
 use crate::application::MachineName;
 
-/// This machine's name as the operating system reports it, for what a phone
-/// lists. `None` when it cannot be read; callers name the gateway instead.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HostMachineName;
 
@@ -11,8 +8,7 @@ impl MachineName for HostMachineName {
         #[cfg(unix)]
         {
             let mut buffer = [0u8; 256];
-            // SAFETY: the buffer is valid for its whole length, and gethostname
-            // writes at most that many bytes.
+            // SAFETY: gethostname writes at most the buffer's length into it.
             let read = unsafe { libc::gethostname(buffer.as_mut_ptr().cast(), buffer.len()) };
             if read != 0 {
                 return None;

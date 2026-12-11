@@ -1,6 +1,5 @@
 //! Infrastructure adapters for Nessa Cloud configuration, Ed25519 identity,
-//! offline token verification, vault persistence, loopback callback, audit, and
-//! the phone introduction verifier and audit the native pairing runtime asks.
+//! offline token verification, vault persistence, loopback callback, and audit.
 mod audit;
 mod callback;
 mod config;

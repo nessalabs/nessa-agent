@@ -43,7 +43,6 @@ export interface WaitingDevice {
   readonly credentialId?: string
   /** Set when approval committed and activation stopped. */
   readonly activation?: "retryable" | "permanent"
-  /** A phone signed in to the owner's Nessa Cloud account that asked, still waiting (ADR 2111). */
   readonly introduced?: IntroducedPhone
 }
 
@@ -72,7 +71,6 @@ export interface Enrollment {
   readonly deviceKey?: string
   readonly credentialId?: string
   readonly terminal?: TerminalCause
-  /** Present for a phone's introduction still waiting for the owner. */
   readonly introduced?: IntroducedPhone
 }
 

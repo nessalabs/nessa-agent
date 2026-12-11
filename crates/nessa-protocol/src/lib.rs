@@ -17,8 +17,6 @@
 //! - `lease`: the lease frames a gateway and an environment (`nessa env serve`) exchange.
 //! - `build_update`: the frames, never changed, that bring a paired environment its gateway's build.
 //! - `clock`: the monotonic clock port the pairing socket's deadlines read.
-//! - `nessa_cloud`: Nessa Cloud defaults, issuer tokens, device directory records and
-//!   the account introduction bytes the gateway, the phone and the Worker share.
 //! - `relay`: the preamble a gateway and a reader speak to a relay before it joins them.
 //! - `sandbox_runner`: the frames an org sandbox's runner and the leader exchange.
 //!

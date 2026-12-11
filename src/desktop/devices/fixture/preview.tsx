@@ -57,7 +57,6 @@ const gateway: DevicesGateway = {
       ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
       : pending(),
   decline: pending,
-  // `?notice`: the phone is pushed, so the window's notice shows it.
   onWaiting: (listener) => {
     if (params.has("notice")) listener([phone])
     return () => {}

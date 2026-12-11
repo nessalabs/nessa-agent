@@ -1,10 +1,3 @@
-/*
- * The window's notice for a phone asking to connect (`phone-request-notices.tsx`):
- * a card of the pickers' frosted glass (`.desktop-popover`), at the window's
- * top end under the title bar, over every page — Settings (z-index 1000)
- * too — and under the splash that covers a window still connecting (1090).
- * The layer itself takes no pointer; only its cards and dialog do.
- */
 .phone-requests {
   position: fixed;
   inset: 0;
@@ -63,7 +56,6 @@
   line-height: 1.4;
 }
 
-/* The Allow dialog opened from a card lands here, and takes the pointer. */
 .phone-requests-layer {
   pointer-events: auto;
 }

@@ -28,7 +28,6 @@ export interface DeviceDisk {
   readonly usedBytes: number
 }
 
-/** How a device stands, as its dot and word say it. `waiting`: it asks the owner to allow it. */
 export type DeviceStatus = "online" | "offline" | "ready" | "waiting"
 
 /** The hub: the machine this gateway runs on. */

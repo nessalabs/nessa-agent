@@ -43,8 +43,6 @@ pub(crate) struct StoredPairing {
     history: Vec<StoredStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     owner_phone_original: Option<StoredOwnerPhoneOriginal>,
-    /// Made for an account introduction. Absent means it was not: every
-    /// enrollment before introductions was a code or a signed original.
     #[serde(default, skip_serializing_if = "is_false")]
     introduced: bool,
     /// Discovery key agreement for this peer enrollment. Absent means `none`.
@@ -372,9 +370,6 @@ impl StoredPairing {
             self.class.domain(),
         )?
         .with_same_person(self.same_person)?;
-        // A stored original request is what makes an enrollment a signed one;
-        // the stored marker, an introduced one, whose first step is its
-        // introduction.
         let constructor = match (self.owner_phone_original.is_some(), self.introduced) {
             (false, false) => PairingRecord::new,
             (true, false) => PairingRecord::new_owner_phone,

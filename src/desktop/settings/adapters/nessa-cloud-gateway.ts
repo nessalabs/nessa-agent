@@ -139,7 +139,6 @@ export function nessaCloudDetail(
 
 const turnOnLinking = "Turn on Native linking so your iPhone can find this Mac."
 
-/** Why the Mac is not on the account's device list, in one line; `null` says nothing yet. */
 const notListedText: Record<
   NonNullable<NessaCloudDirectoryState["reason"]>,
   string | null
@@ -150,11 +149,6 @@ const notListedText: Record<
   pending: null,
 }
 
-/**
- * Whether a phone signed in to the same account can find this Mac, in one
- * line (ADR 2111), or `null` when there is nothing to say: listed (the normal
- * case needs no words), not connected, not listed yet, or a gateway that does not say.
- */
 export function nessaCloudDirectoryText(
   status: NessaCloudStatus | undefined,
 ): string | null {

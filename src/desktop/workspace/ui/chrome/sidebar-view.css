@@ -73,7 +73,6 @@
   margin-left: var(--desktop-gutter);
 }
 
-/* Something waits in a place while Tasks shows: a dot at the mark's corner. */
 .sidebar-view-toggle[data-attention] {
   position: relative;
 }

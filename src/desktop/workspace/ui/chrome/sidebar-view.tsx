@@ -92,16 +92,10 @@ export type PageId = SidebarPlaceId | "shared"
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const TopRows = createContext<ReactNode>(null)
 
-/** How many things in each place wait for the person: a phone asking to connect. */
 export type PlaceAttention = Readonly<Partial<Record<SidebarPlaceId, number>>>
 
 const Attention = createContext<PlaceAttention>({})
 
-/**
- * What waits in each place, from the window that composes the features: the
- * place's row counts it, and nessa's mark shows a dot while Tasks shows
- * (`[NINTRO-010|test|devices-row-badge]`).
- */
 export function PlaceAttentionProvider({
   attention,
   children,
@@ -112,7 +106,6 @@ export function PlaceAttentionProvider({
   return <Attention.Provider value={attention}>{children}</Attention.Provider>
 }
 
-/** What the Places view would show waiting, and in words. */
 function useAttention(): { readonly waiting: boolean; readonly label: string } {
   const attention = useContext(Attention)
   const named = sidebarPlaces.filter((place) => (attention[place.id] ?? 0) > 0)

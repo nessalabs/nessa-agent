@@ -152,14 +152,12 @@ impl PreparedNative {
         self.relay.clone()
     }
 
-    /// The native key that cross-signs this gateway's Nessa Cloud directory record.
     pub(super) fn record_signer(
         &self,
     ) -> Arc<dyn nessa_gateway::nessa_cloud::directory::application::NativeRecordSigner> {
         Arc::new(GatewaySigner(self.gateway.clone()))
     }
 
-    /// Admit account introductions through Nessa Cloud's verifier and audit.
     pub(super) fn bind_introductions(
         &self,
         wiring: nessa_device_pairing::infrastructure::IntroductionWiring,

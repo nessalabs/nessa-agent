@@ -8,9 +8,7 @@
  * it shows, and another computer runs a gateway of its own.
  *
  * Everything shown is what the gateway last answered, read again every
- * `pollMs` while the page is open; nothing is kept once it closes. Phones
- * waiting for the owner's Allow (ADR 2111) also follow each snapshot the
- * gateway pushes, so one appears, and goes, without a read.
+ * `pollMs` while the page is open; nothing is kept once it closes.
  */
 import { useFeature } from "../../app-mode"
 import { Button } from "@nessa-ui/react/button"
@@ -60,7 +58,6 @@ interface Read {
   readonly hub?: HubCard | null
   readonly cloud?: CloudState | null
   readonly linked?: readonly LinkedDevice[] | null
-  /** Phones waiting for the owner's Allow, as last read or pushed. */
   readonly introduced?: readonly IntroducedPhone[]
   /** Where the hub last said it listens; a gateway invitation names its port. */
   readonly listening?: string

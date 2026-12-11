@@ -6,7 +6,6 @@
 //!                       ──► CloudCallbackListener (ephemeral loopback listener)
 //!                       ──► CloudTokenVerifier (offline Ed25519 + claim checks)
 //!                       ──► CloudAudit (durable private audit sink)
-//!                       ──► CloudDeparture (directory removal before the vault entry is deleted)
 //! ```
 //! Arrows point from the application coordinator to the ports it owns.
 mod connections;

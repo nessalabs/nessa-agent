@@ -1,6 +1,3 @@
-//! A phone signed in to the gateway's Nessa Cloud account, end to end: real
-//! native TLS, the real Nessa Cloud verifier and audit, the real registry, and
-//! the owner's answer over the real `/session` route.
 use super::introduction::{introduce_on, phone};
 use super::owner_routes::{blocking, serve};
 use super::product_client::ProductClient;

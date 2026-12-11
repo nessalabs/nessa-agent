@@ -579,7 +579,6 @@ function WaitingGroup({
   )
 }
 
-/** A phone that asked through Nessa Cloud: Review opens the Allow dialog Devices opens too. */
 function ReviewRow({
   phone,
   state,

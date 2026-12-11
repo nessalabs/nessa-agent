@@ -1,4 +1,3 @@
-//! Real registry tests for account-introduced records; ADR 2111 lifecycle rows.
 use super::*;
 use crate::{
     application::pairing::{

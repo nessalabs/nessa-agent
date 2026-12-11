@@ -126,7 +126,6 @@ it("[NINTRO-009|test|notice-opens-review] a new request is said in the window, a
   expect(notice()?.textContent).toContain(allowPhoneText.noticeBody)
   expect(noticeAction("review")?.textContent).toBe(allowPhoneText.review)
   expect(noticeAction("dismiss")?.getAttribute("aria-label")).toBe(allowPhoneText.dismiss)
-  // Over every page: the layer carries the window's scale, outside any surface.
   expect(
     document.querySelector("[data-phone-requests]")?.getAttribute("data-surface"),
   ).toBe("window")
@@ -139,7 +138,6 @@ it("[NINTRO-009|test|notice-opens-review] a new request is said in the window, a
   await click(dialogAction("allow"))
   expect(fake.asked).toEqual([`allow ${phone.invitationId} ${phone.deviceKey}`])
   expect(dialog()).toBeNull()
-  // Allowed: the card goes before the gateway's next snapshot says so.
   expect(notice()).toBeNull()
   await act(async () => root.unmount())
 })
@@ -162,7 +160,6 @@ it("[NINTRO-009|test|notice-goes-when-closed] a card goes when its request is de
 
   await click(noticeAction("dismiss", "cc"))
   expect(notice("cc")).toBeNull()
-  // Dismissed stays dismissed while the gateway still holds the request.
   await act(async () => fake.push([dismissed, expiring, withdrawn]))
   expect(notice("cc")).toBeNull()
 

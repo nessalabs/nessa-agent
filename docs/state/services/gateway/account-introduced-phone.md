@@ -57,6 +57,13 @@ changed signal, and every product socket admitted to `pairing.pending` receives 
 forwarder wakes at the earliest open expiry instead. An owner-phone session is
 refused `pairing.pending` by the default Cedar deny and so never receives it.
 
+Every refusal is worded so it says nothing about whether, or to whom, the Mac
+is signed in. `IntroducePhone` is synchronous against the registry, so the
+connection drives it from a blocking worker, as the native exchange does. The
+registry marks an introduced enrollment with a stored `introduced` marker whose
+first history step must be its `Introduce`; enrollments made before
+introductions carry no marker and are code or signed-original pairings.
+
 ## Directory listing
 
 ```mermaid

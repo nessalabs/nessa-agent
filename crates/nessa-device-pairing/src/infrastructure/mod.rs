@@ -14,12 +14,9 @@
 //! runtime  --> registration (one code registration at a time)
 //! linking_audit --> application's LinkingAudit (pairing.setLinking's records)
 //! announcer --> application's LinkingAnnouncer (multicast DNS-SD while listening on the network)
-//! announcer, Nessa Cloud directory --> machine_name (application's MachineName)
 //! announcer_macos --> application's LinkingAnnouncer (the system Bonjour responder, on macOS)
 //! owner_commands --> runtime (owner side only; the product socket's handle)
 //! runtime --> FenceCapture (after pairing.cancel commits; a failure leaves it)
-//! connection --> runtime.introduce --> application's IntroducePhone (first envelope `introduce`; not through the tunnel)
-//! runtime --> introductions_changed (watch generation the product's `pairing.waiting` reads)
 //! receivers --> conversation receiver authority (application's PairingReceivers)
 //! runtime  --> owner_admission (every owner command's lease; drained at shutdown)
 //! ```

@@ -1,12 +1,8 @@
-//! Nessa Cloud account enrollment, encrypted connection ownership, the
-//! account's device directory listing and phone introductions.
+//! Nessa Cloud account enrollment and encrypted connection ownership.
 //!
 //! ```text
 //! composition -> config / gateway Ed25519 key / vault store / loopback callback / durable audit
 //! product::nessa_cloud -> application::NessaCloudConnections -> domain value objects
-//! product::nessa_cloud -> directory::NessaCloudDirectory (state) -> NessaCloudConnections
-//! NessaCloudConnections::disconnect -> CloudDeparture (directory removal first)
-//! native pairing runtime -> infrastructure::CloudIntroductionVerifier -> NessaCloudConnections
 //! ```
 //! Arrows represent construction or inward calls. Domain types hold no I/O,
 //! clock, or transport dependencies.

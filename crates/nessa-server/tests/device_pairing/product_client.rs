@@ -91,7 +91,6 @@ impl ProductClient {
 }
 
 impl ProductClient {
-    /// The next `name` event's payload, buffered or read now.
     pub fn event(&mut self, name: &str) -> Value {
         if let Some(index) = self.events.iter().position(|event| event["event"] == name) {
             return self.events.remove(index)["payload"].clone();
@@ -103,7 +102,6 @@ impl ProductClient {
             }
         }
     }
-    /// Every `name` event that arrives within `wait`, buffered ones first.
     pub fn events_within(&mut self, name: &str, wait: std::time::Duration) -> Vec<Value> {
         if let MaybeTlsStream::Plain(stream) = self.socket.get_mut() {
             stream.set_read_timeout(Some(wait)).unwrap();

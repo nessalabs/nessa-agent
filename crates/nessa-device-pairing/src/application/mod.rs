@@ -10,7 +10,6 @@
 //! linking (on / off)    --> NativeLinking: config.json, then the gateway starts again; LinkingAudit
 //! tunnel (on / off)     --> NativeLinking: the same, for `native.tunnel` and its token file
 //! announcement          --> LinkingAnnouncer: the gateway found on the local network while it listens there
-//! introduction (phone)  --> IntroductionVerifier, Auth AccountIntroductions, IntroductionAudit
 //! nessa_protocol::pairing::DevicePairingStatus <-- read_status (projection it returns)
 //! ```
 //! Arrows point from a use case to the owner it asks. Auth decides every

@@ -44,6 +44,15 @@ Sources:
 - **NINTRO-010**: While any phone's request is still open, Places › Devices carries a count in the needs tone ("1 phone wants to connect" to a screen reader), and nessa's mark carries an attention dot while Tasks shows; neither shows once none is waiting.
   Required scenarios: devices-row-badge
 
+## Design notes
+
+- `model/introduced-phones.ts` holds the window's words for a waiting phone and what the Allow dialog says; `adapters/introduced-phones.ts` reads `pairing.pending` and `pairing.waiting` into it, total over the owner status, so a record that is not a waiting introduction (a code pairing, one already allowed or ended, or one missing its claimed key) is none.
+- `adapters/devices-gateway.ts` is the window's one reader of `pairing.waiting` (`scripts/architecture/stream-owners.mjs`). Its one subscription fans each snapshot out to the Devices page, the window's notice and the sidebar's count, and hands the latest snapshot to a listener that subscribes late. Allow and Decline go through Settings' pairing gateway, the one owner of `pairing.approve`, `pairing.deny` and their refusal sentences.
+- `ui/allow-phone-dialog.tsx` is the one Allow dialog; the Devices tile and Settings › Linked devices' Review row both open it with their gateway's Allow and Decline. A request in flight is shown until it is answered; after that the window's clock decides whether it has expired.
+- `adapters/phone-notices.ts` announces each request the first time it is seen. The browser notification is shown only when permission is already granted; like review notices it never asks. The host's system notices (`src-tauri/src/review_notices`) show only waiting reviews, so a phone's system notice appears only where the webview has notifications of its own, the browser preview.
+- The window's notice layer (`ui/phone-request-notices.css`) sits at the window's top end under the title bar, above every page including Settings (z-index 1000) and below the splash that covers a window still connecting (1090). The layer takes no pointer; only its cards and the Allow dialog opened from a card do, and that dialog is portalled into the layer so it stands over Settings too.
+- `ui/waiting-phones.ts` counts the latest pushed snapshot less the requests past their deadline on the window's clock; `workspace/adapters/open-place.ts` is the window event a notice's click uses to ask the sidebar to show Devices.
+
 ## Plan
 
 - [x] `client` Read `introduction` on every owner status, check the `pairing.waiting` payload against the schema, and hand a late subscriber the latest snapshot as `permission.reviewWaiting` is.

@@ -869,14 +869,12 @@ describe("what waits in a place", () => {
       )
     const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
     const row = () => host.querySelector<HTMLElement>(".sidebar-place")
-    // The kit lays the count beside the row's control, in its item.
     const badge = () => row()?.closest("li")?.querySelector(".workspace-badge")
     await draw({ devices: 1 })
     expect(mark()?.dataset.view).toBe("tasks")
     expect(mark()?.hasAttribute("data-attention")).toBe(true)
     expect(mark()?.getAttribute("aria-label")).toBe("Show Places (Devices needs you)")
     await act(async () => mark()?.click())
-    // Places shows the row itself, so the mark says nothing more.
     expect(mark()?.hasAttribute("data-attention")).toBe(false)
     expect(row()?.getAttribute("aria-label")).toBe("Devices 1 phone wants to connect")
     expect(badge()?.textContent).toBe("1")

@@ -230,9 +230,6 @@ pub(super) fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
     }
 }
 
-/// The introduced records waiting for the owner's answer, oldest first, and
-/// the earliest time one of them expires. `None` when this session may not
-/// answer pairings or the runtime cannot say.
 pub(super) async fn waiting(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

@@ -1,5 +1,3 @@
-//! Account introductions on real native TLS and the real registry; the
-//! account check and audit are injected doubles.
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
 use nessa_auth::{
     adapters::pairing::{GatewayTrust, NativeIdentity, NativeTransport, OsEntropy},

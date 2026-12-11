@@ -1,5 +1,4 @@
-//! Nessa Cloud account sign-in, encrypted incoming webhooks, this gateway's
-//! device directory listing and phone introductions, composed once per run.
+//! Nessa Cloud account sign-in and encrypted incoming webhooks, composed once per run.
 use std::{path::Path, sync::Arc};
 
 use nessa_auth::{

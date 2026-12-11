@@ -1,16 +1,3 @@
-/**
- * Allow a phone signed in to the owner's Nessa Cloud account to use this Mac
- * (ADR 2111): who asked, when, and the short fingerprint to compare with the
- * one the iPhone shows. Allow approves the key the phone claimed
- * (`[NINTRO-002|test|allow-approves-claimed-key]`);
- * Decline denies the request. Opened from the phone's tile in Devices and from
- * its Review row in Settings › Linked devices, which hand it their gateway's
- * Allow and Decline.
- *
- * The request's deadline is read on the window's injected clock: once it has
- * passed, the dialog says so and offers no Allow. A refusal is said with the
- * pairing sentences Settings owns (`noticeText`).
- */
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { KeyFingerprint } from "@nessa-ui/react/key-fingerprint"
@@ -39,11 +26,9 @@ export function AllowPhoneDialog({
   phone,
   ...props
 }: {
-  /** The phone asked about; null: no dialog. */
   phone: IntroducedPhone | null
   actions: AllowPhoneActions
   onClose: () => void
-  /** An Allow or a Decline was answered: the list reads again. */
   onSettled?: () => void
 }) {
   return phone ? <AllowPhone key={phone.invitationId} phone={phone} {...props} /> : null

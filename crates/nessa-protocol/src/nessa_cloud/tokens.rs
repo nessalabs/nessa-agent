@@ -72,10 +72,6 @@ pub struct PhoneCallbackBundleWire {
     pub phone_token: String,
 }
 
-/// The phone callback bundle in `bytes`, only in its exact wire shape.
-///
-/// # Errors
-/// [`TokenProblem::MalformedJson`] when `bytes` is not that shape.
 pub fn decode_phone_callback_bundle(bytes: &[u8]) -> Result<PhoneCallbackBundleWire, TokenProblem> {
     serde_json::from_slice(bytes).map_err(|_| TokenProblem::MalformedJson)
 }

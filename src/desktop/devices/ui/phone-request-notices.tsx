@@ -1,17 +1,3 @@
-/**
- * The window's own notice for a phone that asks to use this Mac (ADR 2111):
- * one card per request not seen before, over whatever page is in front —
- * Settings and Decisions too — saying which phone wants to connect, with
- * Review, which opens the one Allow dialog for that phone (its fingerprint
- * shown there), and Dismiss (`[NINTRO-009|test|notice-opens-review]`). A
- * card goes once its request is allowed, declined, past its deadline,
- * dismissed, or gone from the gateway's snapshot
- * (`[NINTRO-009|test|notice-goes-when-closed]`).
- *
- * It hears the same snapshots as the Devices page and the sidebar's badge,
- * from `DevicesGateway.onWaiting`; which requests are new is
- * `waitingPhoneNotices`' call, as for the browser's notification.
- */
 import { Button } from "@nessa-ui/react/button"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
 import { useContext, useEffect, useState } from "react"
@@ -35,7 +21,6 @@ export function PhoneRequestNotices({
   host,
   surface,
 }: {
-  /** The window's host and surface, which carry the window's scale to this layer. */
   host?: string
   surface: "window" | "browser"
 }) {
@@ -44,7 +29,6 @@ export function PhoneRequestNotices({
   const [announced, setAnnounced] = useState<ReadonlySet<string>>(() => new Set())
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set())
   const [reviewing, setReviewing] = useState<IntroducedPhone | null>(null)
-  // Where the Allow dialog lands: in this layer, so it stands over Settings too.
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const now = useNow(1_000)
   useEffect(() => {

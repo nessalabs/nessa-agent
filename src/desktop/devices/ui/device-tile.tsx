@@ -1,8 +1,3 @@
-/**
- * One device in the Devices list: its figure, its name with a dot and a word
- * for how it stands, and what it is underneath. A tile that opens something
- * is a button.
- */
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import type { ReactNode } from "react"
 import { statusWord, type DeviceStatus } from "../model/devices"
@@ -24,14 +19,11 @@ export function Tile({
   ...data
 }: {
   art?: DeviceFigureKind
-  /** Drawn in place of `art`: a picture of its own, such as a cloud's mark. */
   figure?: ReactNode
-  /** A boat bobs on its water while it is not dimmed. */
   afloat?: boolean
   name: string
   kind: string
   status: DeviceStatus
-  /** The status in words, when the device's own word says more than `status`'s. */
   said?: string
   footer?: ReactNode
   onClick?: () => void

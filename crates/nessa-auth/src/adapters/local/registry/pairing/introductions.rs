@@ -1,4 +1,3 @@
-//! One registry commit owns an account introduction's record and its claim.
 use super::super::{LocalCredentialStore, Registry};
 use super::{super::windows::catalogue_membership, projection::StoredPairing};
 use crate::{
