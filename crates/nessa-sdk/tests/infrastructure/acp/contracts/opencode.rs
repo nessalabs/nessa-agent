@@ -1323,6 +1323,12 @@ async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unliste
         format!("{refused:?}").contains("agent_unavailable"),
         "{refused:?}"
     );
+    assert!(
+        timeout(Duration::from_millis(300), opened.events.next())
+            .await
+            .is_err(),
+        "the agent answered a prompt it was never sent"
+    );
     opened
         .session
         .shutdown(SessionCloseRequest::Explicit(close_action()))
