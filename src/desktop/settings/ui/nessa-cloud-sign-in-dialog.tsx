@@ -6,6 +6,7 @@ import {
   providerShortLabel,
 } from "../adapters/nessa-cloud-gateway"
 import "./nessa-cloud-row.css"
+import { DialogAlert } from "../../ui/dialog-alert"
 
 function ProviderGlyph({ provider }: { provider: NessaCloudProvider }) {
   switch (provider) {
@@ -98,9 +99,7 @@ export function NessaCloudSignInDialog({
     >
       <div className="nessa-cloud-dialog">
         {error ? (
-          <p role="alert" className="nessa-cloud-error" data-nessa-cloud="dialog-error">
-            {error}
-          </p>
+          <DialogAlert data-nessa-cloud="dialog-error">{error}</DialogAlert>
         ) : null}
 
         {waiting ? (

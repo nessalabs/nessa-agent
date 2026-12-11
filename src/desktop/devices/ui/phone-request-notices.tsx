@@ -110,7 +110,7 @@ function PhoneRequestNotice({
       role="status"
     >
       <span className="phone-request-icon" aria-hidden="true">
-        <DesktopIcon name="device" />
+        <DesktopIcon name="phone" />
       </span>
       <div className="phone-request-words">
         <p className="phone-request-title">{allowPhoneText.notice(phone.deviceName)}</p>

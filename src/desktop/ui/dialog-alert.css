@@ -1,0 +1,10 @@
+.desktop-dialog-alert {
+  margin: 0;
+  padding: var(--desktop-row-pad) calc(var(--desktop-row-pad) + var(--desktop-gutter) / 2);
+  border-radius: var(--desktop-radius-sm);
+  border: 1px solid color-mix(in oklab, var(--destructive) 32%, transparent);
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  color: var(--foreground);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.4;
+}

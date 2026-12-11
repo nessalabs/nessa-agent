@@ -49,6 +49,7 @@ const desktopRoles = [
   "refresh",
   // Where a chat's agent runs
   "device",
+  "phone",
   "cloudDevice",
   "server",
   "update",

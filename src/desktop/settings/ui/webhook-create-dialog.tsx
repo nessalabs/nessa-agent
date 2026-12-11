@@ -22,6 +22,7 @@ import {
 } from "../adapters/nessa-cloud-webhooks-gateway"
 import "./settings.css"
 import "./webhooks-tab.css"
+import { DialogAlert } from "../../ui/dialog-alert"
 
 const MAX_HOOK_LABEL_UTF8_BYTES = 80
 const utf8Encoder = new TextEncoder()
@@ -265,9 +266,7 @@ export function WebhookCreateDialog({
       ) : (
         <form className="webhooks-dialog" onSubmit={handleSubmit}>
           {problemText ? (
-            <p role="alert" className="webhooks-error" data-webhooks="dialog-error">
-              {problemText}
-            </p>
+            <DialogAlert data-webhooks="dialog-error">{problemText}</DialogAlert>
           ) : null}
 
           <fieldset className="settings-form" disabled={busy}>

@@ -15,6 +15,7 @@ import {
   type AllowStep,
   type IntroducedPhone,
 } from "../model/introduced-phones"
+import { DialogAlert } from "../../ui/dialog-alert"
 import "./allow-phone-dialog.css"
 
 export interface AllowPhoneActions {
@@ -69,9 +70,7 @@ function AllowPhone({
         ? allowPhoneText.declining
         : shown.kind === "expired"
           ? allowPhoneText.expired
-          : shown.kind === "failed"
-            ? shown.sentence
-            : null
+          : null
   return (
     <Dialog
       open
@@ -128,7 +127,9 @@ function AllowPhone({
           <p>{allowPhoneText.check}</p>
           <KeyFingerprint value={phone.shortFingerprint} />
         </div>
-        {said !== null ? (
+        {shown.kind === "failed" ? (
+          <DialogAlert data-allow-phone-said="">{shown.sentence}</DialogAlert>
+        ) : said !== null ? (
           <p className="allow-phone-said" role="status" data-allow-phone-said>
             {said}
           </p>

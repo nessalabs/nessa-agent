@@ -63,6 +63,7 @@ body {
    */
   --desktop-page-top: 24px;
   --desktop-page-width: 720px;
+  --desktop-notice-width: 400px;
   /*
    * Corner controls sit the same distance from a pane's top and side edges,
    * and their corners are concentric with the pane's: inner radius is the

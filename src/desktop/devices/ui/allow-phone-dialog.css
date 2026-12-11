@@ -1,8 +1,12 @@
 .allow-phone {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: calc(var(--desktop-row-gap) + var(--desktop-gutter) / 2);
   color: var(--foreground);
+}
+
+.allow-phone [data-slot="settings-row"] {
+  padding-inline: 0;
 }
 
 .allow-phone-value {
@@ -15,7 +19,7 @@
 .allow-phone-fingerprint {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: calc(var(--desktop-gutter) * 3 / 4);
 }
 
 .allow-phone-fingerprint p,
