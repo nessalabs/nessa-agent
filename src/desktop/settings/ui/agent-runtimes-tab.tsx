@@ -94,7 +94,7 @@ export function noteText(note: AgentRuntimeNote, name: string): NoteText {
         said: `Your ${name} settings set ${listed(note.names)}, which Nessa doesn't use: each chat picks its own model.`,
         remedy:
           "To send a model to your provider under another name, map it in modelOverrides in ~/.claude/settings.json.",
-        example: '"modelOverrides": { "<model>": "<provider id>" }',
+        example: '"modelOverrides": { "<model>": "<id>" }',
       }
     case "provider_credentials_in_shell":
       return {
