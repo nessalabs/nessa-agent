@@ -1135,8 +1135,8 @@ fn spec_kirosi_007_billed() {
 #[test]
 fn spec_agent_002_fixture_agent_listed() {
     let agent = AgentId::FIXTURE;
-    let model = agent
-        .descriptor()
+    let model = nessa_types::agents::vendors::compiled(agent)
+        .unwrap()
         .launch
         .bundled
         .as_ref()

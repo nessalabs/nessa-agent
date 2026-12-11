@@ -3,17 +3,17 @@
 (* Both agents are standard-acp catalog agents: listed only while present in  *)
 (* the snapshot and enabled on this host for their current launch digest      *)
 (* (ver). Every swap (add, retire, digest change, enablement) is one publish  *)
-(* under the catalog write guard. The turn's AccountGate lease is taken first, *)
-(* outside the catalog lock. A harness open and a turn's start check the      *)
-(* registry under a synchronous catalog read guard, which is dropped as soon  *)
-(* as the spawn returns and is never kept by the running process.            *)
+(* under the catalog write guard. A harness open and a turn's start take a   *)
+(* synchronous catalog read guard, check the registry, then try the turn's    *)
+(* AccountGate lease without waiting, then spawn or start; the guard is       *)
+(* dropped as soon as that returns and is never kept by the running process.  *)
 EXTENDS Naturals
 
 CONSTANTS A, B, NoAgent
 
 OpenChecksRegistry == TRUE  \* FALSE: a harness opens without asking the current snapshot
 AdmitChecksRegistry == TRUE \* FALSE: a turn is admitted on a warm harness without asking the current snapshot
-GuardedStart == TRUE        \* FALSE: the registry check and the turn's start are two steps a swap can come between
+GuardedStart == TRUE        \* FALSE: the registry check is made without the read guard, so a swap can come between it and the start
 DropGuardAfterSpawn == TRUE \* FALSE: the catalog read guard is kept for the life of the spawned process
 HoldDriver == TRUE          \* FALSE: a running turn reads its agent's descriptor from the snapshot on each step
 DigestGatesListing == TRUE  \* FALSE: an agent stays listed after a digest change because it was enabled once
@@ -26,7 +26,7 @@ VARIABLES present, ver, enabled, rev, st, ag, hv, tv, openUnlisted, newOnRetired
 
 vars == <<present, ver, enabled, rev, st, ag, hv, tv, openUnlisted, newOnRetired, driftTurn, guard>>
 
-States == {"None", "Closed", "Opening", "Idle", "Leased", "Admitting", "Running"}
+States == {"None", "Closed", "Opening", "Idle", "Admitted", "Running"}
 
 Truly(x) == present[x] /\ enabled[x] = ver[x]
 Listed(x) == present[x] /\ (IF DigestGatesListing THEN enabled[x] = ver[x] ELSE enabled[x] # 0)
@@ -119,26 +119,28 @@ Close ==
   /\ st' = "Closed" /\ hv' = 0 /\ guard' = FALSE
   /\ UNCHANGED <<present, ver, enabled, rev, ag, tv, openUnlisted, newOnRetired, driftTurn>>
 
-Lease ==
-  /\ st = "Idle"
-  /\ st' = "Leased"
-  /\ UNCHANGED <<present, ver, enabled, rev, ag, hv, tv, openUnlisted, newOnRetired, driftTurn, guard>>
+LeaseBusy ==
+  /\ st = "Opening"
+  /\ st' = "Closed" /\ hv' = 0 /\ guard' = FALSE
+  /\ UNCHANGED <<present, ver, enabled, rev, ag, tv, openUnlisted, newOnRetired, driftTurn>>
 
 Admit ==
-  /\ st = "Leased"
+  /\ st = "Idle"
   /\ IF AdmitChecksRegistry /\ ~Listed(ag)
-       THEN /\ st' = "Idle" /\ UNCHANGED <<tv, newOnRetired>>
-       ELSE IF GuardedStart
-         THEN /\ st' = "Running" /\ tv' = hv
-              /\ newOnRetired' = (newOnRetired \/ ~Truly(ag))
-         ELSE /\ st' = "Admitting" /\ UNCHANGED <<tv, newOnRetired>>
-  /\ UNCHANGED <<present, ver, enabled, rev, ag, hv, openUnlisted, driftTurn, guard>>
+       THEN UNCHANGED <<st, guard>>
+       ELSE /\ st' = "Admitted" /\ guard' = GuardedStart
+  /\ UNCHANGED <<present, ver, enabled, rev, ag, hv, tv, openUnlisted, newOnRetired, driftTurn>>
 
 Start ==
-  /\ st = "Admitting"
-  /\ st' = "Running" /\ tv' = hv
+  /\ st = "Admitted"
+  /\ st' = "Running" /\ tv' = hv /\ guard' = FALSE
   /\ newOnRetired' = (newOnRetired \/ ~Truly(ag))
-  /\ UNCHANGED <<present, ver, enabled, rev, ag, hv, openUnlisted, driftTurn, guard>>
+  /\ UNCHANGED <<present, ver, enabled, rev, ag, hv, openUnlisted, driftTurn>>
+
+StartLeaseBusy ==
+  /\ st = "Admitted"
+  /\ st' = "Idle" /\ guard' = FALSE
+  /\ UNCHANGED <<present, ver, enabled, rev, ag, hv, tv, openUnlisted, newOnRetired, driftTurn>>
 
 Finish ==
   /\ st = "Running"
@@ -148,12 +150,12 @@ Finish ==
 
 Next ==
   \/ \E x \in Agents : AddAgent(x) \/ Retire(x) \/ ChangeDigest(x) \/ Enable(x) \/ Create(x)
-  \/ Open \/ Spawned \/ Close \/ EndUnlistedIdle \/ Lease \/ Admit \/ Start \/ Finish
+  \/ Open \/ Spawned \/ LeaseBusy \/ Close \/ EndUnlistedIdle \/ Admit \/ Start \/ StartLeaseBusy \/ Finish
 
 Spec == Init /\ [][Next]_vars
 
 NoOpenForUnlisted == ~openUnlisted
 RetiredGetsNothingNew == ~newOnRetired
 LiveTurnKeepsItsDriver == st = "Running" => (tv = hv /\ ~driftTurn)
-GuardOnlyAroundSpawn == guard => st = "Opening"
+GuardOnlyAroundSpawn == guard => st \in {"Opening", "Admitted"}
 =============================================================================

@@ -11,7 +11,7 @@
 //! running gateway started with and the choice stored now.
 
 use nessa_protocol::agents::MAX_EXECUTABLE_PATH_BYTES;
-use nessa_types::agents::AgentId;
+use nessa_types::agents::{vendors, AgentId, AgentRegistry};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -87,7 +87,9 @@ impl LaunchSourceChoice {
     pub fn offered_for(self, agent: AgentId) -> bool {
         match self {
             Self::Default => true,
-            Self::Mock => agent.descriptor().mock_command.is_some(),
+            Self::Mock => {
+                vendors::compiled(agent).is_some_and(|descriptor| descriptor.mock_command.is_some())
+            }
         }
     }
 }
@@ -112,16 +114,19 @@ impl LaunchSourceSelection {
     /// This selection with `agent` set to `choice`, or nothing when the agent
     /// is not offered that choice.
     pub fn with(&self, agent: AgentId, choice: LaunchSourceChoice) -> Option<Self> {
-        if !choice.offered_for(agent) {
-            return None;
-        }
+        choice
+            .offered_for(agent)
+            .then(|| self.with_stored(agent, choice))
+    }
+
+    pub fn with_stored(&self, agent: AgentId, choice: LaunchSourceChoice) -> Self {
         let mut next = self.clone();
         if choice == LaunchSourceChoice::Mock {
             next.mocked.insert(agent);
         } else {
             next.mocked.remove(&agent);
         }
-        Some(next)
+        next
     }
 
     pub fn pin(&self, agent: AgentId) -> Option<&ExecutablePin> {
@@ -154,9 +159,20 @@ impl LaunchSourceSelection {
         !self.owed(started).is_empty()
     }
 
-    /// Every agent and its choice, in listing order.
     pub fn choices(&self) -> impl Iterator<Item = (AgentId, LaunchSourceChoice)> + '_ {
-        AgentId::ALL.iter().map(|agent| (*agent, self.get(*agent)))
+        let compiled = AgentRegistry::compiled();
+        let stored: Vec<AgentId> = self
+            .mocked
+            .iter()
+            .copied()
+            .filter(|agent| compiled.get(*agent).is_none())
+            .collect();
+        compiled
+            .ids()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .chain(stored)
+            .map(|agent| (agent, self.get(agent)))
     }
 }
 
@@ -382,9 +398,7 @@ mod tests {
 
     #[test]
     fn a_restart_is_owed_only_when_one_started_agent_disagrees_with_its_choice() {
-        let agents: Vec<AgentId> = AgentId::ALL
-            .iter()
-            .copied()
+        let agents: Vec<AgentId> = nessa_types::agents::vendors::ids()
             .filter(|agent| LaunchSourceChoice::Mock.offered_for(*agent))
             .take(2)
             .collect();
@@ -408,11 +422,14 @@ mod tests {
 
     #[test]
     fn every_agent_has_its_own_program_and_only_agents_with_a_mock_have_a_mock() {
-        for &agent in AgentId::ALL {
+        for agent in nessa_types::agents::vendors::ids() {
             assert!(LaunchSourceChoice::Default.offered_for(agent));
             assert_eq!(
                 LaunchSourceChoice::Mock.offered_for(agent),
-                agent.descriptor().mock_command.is_some(),
+                nessa_types::agents::vendors::compiled(agent)
+                    .expect("compiled")
+                    .mock_command
+                    .is_some(),
                 "{}",
                 agent.name()
             );
@@ -422,7 +439,7 @@ mod tests {
     #[test]
     fn setting_one_agent_changes_only_that_agent_for_every_start_and_choice() {
         let mut selections = vec![LaunchSourceSelection::default()];
-        for &agent in AgentId::ALL {
+        for agent in nessa_types::agents::vendors::ids() {
             let mut next = Vec::new();
             for selection in &selections {
                 for choice in CHOICES {
@@ -434,7 +451,7 @@ mod tests {
             selections.extend(next);
         }
         for selection in &selections {
-            for &agent in AgentId::ALL {
+            for agent in nessa_types::agents::vendors::ids() {
                 for choice in CHOICES {
                     let Some(changed) = selection.with(agent, choice) else {
                         assert!(!choice.offered_for(agent));
@@ -442,7 +459,8 @@ mod tests {
                         continue;
                     };
                     assert_eq!(changed.get(agent), choice);
-                    for &other in AgentId::ALL.iter().filter(|other| **other != agent) {
+                    for other in nessa_types::agents::vendors::ids().filter(|other| *other != agent)
+                    {
                         assert_eq!(changed.get(other), selection.get(other));
                     }
                 }
@@ -485,10 +503,7 @@ mod tests {
         let pinned = mocked.with_pin(AgentId::CLAUDE, Some(pin.clone()));
         assert_eq!(pinned.pin(AgentId::CLAUDE), Some(&pin));
         assert_eq!(pinned.get(AgentId::CLAUDE), LaunchSourceChoice::Mock);
-        for &other in AgentId::ALL
-            .iter()
-            .filter(|other| **other != AgentId::CLAUDE)
-        {
+        for other in nessa_types::agents::vendors::ids().filter(|other| *other != AgentId::CLAUDE) {
             assert_eq!(pinned.pin(other), None);
         }
         assert_eq!(pinned.with_pin(AgentId::CLAUDE, None), mocked);

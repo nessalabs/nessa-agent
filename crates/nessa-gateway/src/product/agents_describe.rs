@@ -1,29 +1,25 @@
-//! `agents.describe`: every agent's descriptor facts, built from
-//! `nessa_types::agents::all()` and from nothing else, so a client never keeps
-//! its own list of agents.
-
 use nessa_protocol::product::generated::{
     AgentAccountKind, AgentDescription, AgentsDescribeResult,
 };
-use nessa_types::agents::{self, AccountKind, AgentDescriptor, Credential};
+use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
 /// The answer, in descriptor order.
 pub(crate) fn describe(
     catalog: &crate::agents::application::GatewayCatalog,
 ) -> AgentsDescribeResult {
-    let wire = catalog.wire();
+    let snapshot = catalog.current();
+    let wire = catalog.wire_of(&snapshot);
     AgentsDescribeResult {
         snapshot_id: wire.snapshot_id,
         gateway_epoch: wire.gateway_epoch,
-        agents: agents::all()
-            .iter()
-            .map(|agent| description(agent))
-            .collect(),
+        agents: snapshot.agents().listed().map(description).collect(),
     }
 }
 
-fn description(agent: &AgentDescriptor) -> AgentDescription {
+fn description(entry: &RegistryEntry) -> AgentDescription {
+    let agent = entry.descriptor();
     AgentDescription {
+        kind: entry.kind().as_str().into(),
         name: agent.name.into(),
         display_name: agent.display_name.into(),
         needs_sign_in: agent.needs_sign_in,
@@ -89,6 +85,31 @@ fn account_kind(kind: AccountKind) -> AgentAccountKind {
 
 #[cfg(test)]
 mod tests {
+    use nessa_types::agents::{AgentId, AgentRegistry};
+
+    #[test]
+    fn spec_agent_030_one_snapshot() {
+        let catalog = std::sync::Arc::new(
+            nessa_catalog::infrastructure::baseline_listing(
+                AgentRegistry::of_compiled(&[AgentId::CODEX, AgentId::CLAUDE]).unwrap(),
+            )
+            .unwrap(),
+        );
+        let gateway = crate::agents::application::GatewayCatalog::start(catalog.clone());
+        let described = super::describe(&gateway);
+        let snapshot = gateway.current();
+        assert_eq!(
+            described.snapshot_id,
+            gateway.wire_of(&snapshot).snapshot_id
+        );
+        let names: Vec<(&str, &str)> = described
+            .agents
+            .iter()
+            .map(|agent| (agent.name.as_str(), agent.kind.as_str()))
+            .collect();
+        assert_eq!(names, [("claude", "compiled"), ("codex", "compiled")]);
+    }
+
     fn described_back() -> serde_json::Value {
         let mut described = super::describe(&Default::default());
         described.gateway_epoch = "0123456789abcdef0123456789abcdef".to_owned();
@@ -118,7 +139,7 @@ mod tests {
     #[cfg(feature = "fixture-agent")]
     #[test]
     fn spec_agent_002_fixture_agent_listed() {
-        let descriptor = nessa_types::agents::AgentId::FIXTURE.descriptor();
+        let descriptor = nessa_types::agents::vendors::fixture::DESCRIPTOR;
         let described = fixture();
         assert_eq!(described.display_name, descriptor.display_name);
         assert_eq!(described.catalog_provider, descriptor.catalog_provider);
@@ -139,12 +160,16 @@ mod tests {
     #[cfg(feature = "fixture-agent")]
     #[test]
     fn spec_agent_002_fixture_sign_in_command() {
-        let descriptor = nessa_types::agents::AgentId::FIXTURE.descriptor();
+        let descriptor = nessa_types::agents::vendors::fixture::DESCRIPTOR;
         assert_eq!(fixture().terminal_sign_in, descriptor.terminal_sign_in);
-        assert!(nessa_types::agents::AgentId::ALL
-            .iter()
-            .filter(|agent| **agent != nessa_types::agents::AgentId::FIXTURE)
-            .all(|agent| agent.descriptor().terminal_sign_in != descriptor.terminal_sign_in));
+        assert!(nessa_types::agents::vendors::ids()
+            .filter(|agent| *agent != nessa_types::agents::AgentId::FIXTURE)
+            .all(|agent| {
+                nessa_types::agents::vendors::compiled(agent)
+                    .expect("compiled")
+                    .terminal_sign_in
+                    != descriptor.terminal_sign_in
+            }));
     }
 
     #[cfg(feature = "fixture-agent")]

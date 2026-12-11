@@ -27,7 +27,9 @@ async fn claude_verified_presets_are_selected_on_open_and_resume() {
         let (root, config, fixture_model) = test_acp_configuration(fixture, 16);
         let mut metadata = ModelMetadataDto::from(&fixture_model);
         metadata.model_id = model_id.into();
-        let model = ModelMetadata::try_from(metadata).unwrap();
+        let model =
+            ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled())
+                .unwrap();
         let binding = AcpBinding::<Claude>::new(
             config,
             &model,
@@ -153,7 +155,9 @@ fn unverified_claude_models_cannot_select_elevated_presets() {
             let (_root, config, fixture_model) = test_acp_configuration("echo", 16);
             let mut metadata = ModelMetadataDto::from(&fixture_model);
             metadata.model_id = model_id.into();
-            let model = ModelMetadata::try_from(metadata).unwrap();
+            let model =
+                ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled())
+                    .unwrap();
             let binding = AcpBinding::<Claude>::new(
                 config,
                 &model,
@@ -180,7 +184,8 @@ async fn claude_auto_fallback_is_a_failed_open() {
     let (root, config, fixture_model) = test_acp_configuration("approval-auto-fallback", 16);
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "claude-sonnet-5".into();
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let binding = AcpBinding::<Claude>::new(
         config,
         &model,
@@ -477,7 +482,9 @@ fn native_configuration_cannot_enable_model_false_tools_or_extended_limits() {
     let (_root, config, model) = test_acp_configuration("echo", 16);
     let mut dto = ModelMetadataDto::from(&model);
     dto.tool_use = false;
-    let no_tools = ModelMetadata::try_from(dto.clone()).unwrap();
+    let no_tools =
+        ModelMetadata::from_dto(dto.clone(), &nessa_types::agents::AgentRegistry::compiled())
+            .unwrap();
     assert!(matches!(
         AcpBinding::<Claude>::new(
             config.clone(),
@@ -502,7 +509,8 @@ fn native_configuration_cannot_enable_model_false_tools_or_extended_limits() {
     dto.tool_use = true;
     dto.max_context_window_tokens = 1_000_000;
     dto.max_output_tokens = 128_000;
-    let model = ModelMetadata::try_from(dto).unwrap();
+    let model =
+        ModelMetadata::from_dto(dto, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     for limits in [
         TokenLimits::new(200_001, 64_000).unwrap(),
         TokenLimits::new(200_000, 64_001).unwrap(),
@@ -1371,7 +1379,8 @@ fn provider_identity_model_bound_is_checked_before_process_launch() {
     for extra in [false, true] {
         let mut dto = ModelMetadataDto::from(&model);
         dto.model_id = format!("{}{}", "é".repeat(128), if extra { "x" } else { "" });
-        let model = ModelMetadata::try_from(dto).unwrap();
+        let model =
+            ModelMetadata::from_dto(dto, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
         let result = AcpBinding::<Claude>::new(
             config.clone(),
             &model,
@@ -1534,7 +1543,8 @@ fn claude_haiku_does_not_offer_auto_that_the_adapter_applies_as_accept_edits() {
     let (_root, config, fixture_model) = test_acp_configuration("echo", 16);
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "claude-haiku-4-5-20251001".into();
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let binding = AcpBinding::<Claude>::new(
         config,
         &model,

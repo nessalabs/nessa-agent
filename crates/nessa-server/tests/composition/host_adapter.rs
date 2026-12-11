@@ -628,3 +628,114 @@ fn spec_hostrt_010_an_account_is_asked_about_in_its_own_launch_environment() {
         "the default account signs in where its launch keeps the login"
     );
 }
+
+fn listing(agents: &[AgentId]) -> Catalog {
+    nessa_catalog::infrastructure::baseline_listing(
+        nessa_types::agents::AgentRegistry::of_compiled(agents).unwrap(),
+    )
+    .unwrap()
+}
+
+fn retire_all_but(catalog: &Catalog, kept: &[AgentId]) -> SnapshotId {
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            listing(kept).current().members().clone(),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap()
+}
+
+#[test]
+fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
+    let catalog = listing(&[AgentId::CLAUDE]);
+    let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/home/person/.local/bin/cli");
+    let launch = HostLaunch::new(
+        runtimes,
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
+    let HostProgram::Ready(program) = launch.program(AgentId::CLAUDE) else {
+        panic!("not ready");
+    };
+    let hosted = HostAdapter::new(
+        AgentId::CLAUDE,
+        &adapter(),
+        program,
+        &launch,
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
+    )
+    .unwrap();
+    hosted.runtime.command.check_session().unwrap();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    let failure = hosted
+        .runtime
+        .command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted");
+    let (error, owner) = failure.into_parts();
+    assert_eq!(error.to_string(), "agent_unavailable");
+    assert!(owner.is_none());
+    assert_eq!(
+        hosted
+            .runtime
+            .command
+            .check_session()
+            .unwrap_err()
+            .to_string(),
+        "agent_unavailable"
+    );
+}
+
+#[test]
+fn spec_agent_031_an_unlisted_agent_gets_no_direct_open() {
+    let catalog = listing(&[AgentId::OPENCODE]);
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+    );
+    command.admit().unwrap().release().unwrap();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    let failure = command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted");
+    let (error, owner) = failure.into_parts();
+    assert_eq!(error.to_string(), "agent_unavailable");
+    assert!(owner.is_none());
+    assert_eq!(
+        command.check_session().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+}
+
+#[test]
+fn spec_agent_033_change_reaches_next_open() {
+    let catalog = listing(&[AgentId::OPENCODE]);
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+    );
+    let mut running = command.admit().unwrap();
+    running.spawned();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    running.release().unwrap();
+    assert!(command.admit().is_err());
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(3).unwrap(),
+            CatalogSource::Baseline,
+            listing(&[AgentId::OPENCODE]).current().members().clone(),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
+    command.admit().unwrap().release().unwrap();
+}

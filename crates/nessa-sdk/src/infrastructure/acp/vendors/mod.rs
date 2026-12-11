@@ -79,13 +79,13 @@ pub struct Bound {
 
 /// Build `agent`'s binding from `request`.
 pub fn bind(agent: AgentId, request: BindingRequest) -> Result<Bound, AgentError> {
-    (vendor(agent).bind)(request)
+    (vendor(agent).ok_or_else(|| no_driver(agent))?.bind)(request)
 }
 
 /// The approval presets `agent`'s binding has verified for the catalog model
 /// `model_id`, in the order a person is offered them.
 pub fn approval_modes(agent: AgentId, model_id: &str) -> &'static [ApprovalModeChoice] {
-    (vendor(agent).approval_modes)(model_id)
+    vendor(agent).map_or(&[], |vendor| (vendor.approval_modes)(model_id))
 }
 
 /// One agent's descriptor, its error reading and how its binding is built.
@@ -153,12 +153,14 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
 ];
 
-fn vendor(agent: AgentId) -> &'static Vendor {
-    let name = agent.descriptor().name;
+fn vendor(agent: AgentId) -> Option<&'static Vendor> {
     VENDORS
         .iter()
-        .find(|vendor| vendor.descriptor.name == name)
-        .expect("every descriptor has a vendor entry")
+        .find(|vendor| vendor.descriptor.name == agent.name())
+}
+
+fn no_driver(agent: AgentId) -> AgentError {
+    AgentError::Configuration(format!("no driver runs agent {}", agent.name()))
 }
 
 /// Check, without effects, that `agent`'s binding can run `model` within
@@ -170,7 +172,7 @@ pub fn validate_policy(
     limits: TokenLimits,
     tools_enabled: bool,
 ) -> Result<(), AgentError> {
-    match vendor(agent).validate_policy {
+    match vendor(agent).and_then(|vendor| vendor.validate_policy) {
         Some(check) => check(model, limits, tools_enabled),
         None => Err(AgentError::Configuration(format!(
             "{} is not an API-key agent",

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
-use nessa_protocol::agents::AgentId;
+use nessa_protocol::agents::AgentRegistry;
 use toml_edit::{DocumentMut, Item};
 
 use crate::agents::application::ProbeFailure;
@@ -35,7 +35,9 @@ impl CustomProvider {
 }
 
 pub(crate) fn account_folder(process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
-    let variable = AgentId::CODEX.descriptor().launch.account_home?;
+    let variable = nessa_types::agents::vendors::codex::DESCRIPTOR
+        .launch
+        .account_home?;
     credentials::config_directory_in(
         |name| process.get(OsStr::new(name)).cloned(),
         variable,
@@ -70,16 +72,15 @@ pub(crate) fn credentials(
 }
 
 fn is_own_credential(key: &str) -> bool {
-    AgentId::CODEX
-        .descriptor()
+    nessa_types::agents::vendors::codex::DESCRIPTOR
         .credential_variables()
         .any(|name| name == key)
 }
 
 fn reserved(key: &str) -> bool {
     key.starts_with(NESSA_PREFIX)
-        || AgentId::ALL.iter().any(|agent| {
-            let descriptor = agent.descriptor();
+        || AgentRegistry::compiled().listed().any(|entry| {
+            let descriptor = entry.descriptor();
             let launch = &descriptor.launch;
             descriptor.credential_variables().any(|name| name == key)
                 || launch.inherited_environment.contains(&key)

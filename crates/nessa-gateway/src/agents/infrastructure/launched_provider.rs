@@ -110,8 +110,7 @@ impl LaunchedProvider {
             identity.agent,
             &request.config.credential_environment,
         ));
-        let credentials =
-            credentials.filter(|_| !identity.agent.descriptor().kept_environment().is_empty());
+        let credentials = credentials.filter(|_| !kept_environment(identity.agent).is_empty());
         let Bound {
             provider,
             deleter,
@@ -362,7 +361,7 @@ pub(crate) fn credential_environment(
     mut environment: BTreeMap<OsString, OsString>,
     source: &dyn AgentCredentialSource,
 ) -> Result<BTreeMap<OsString, OsString>, AgentCredentialFailure> {
-    let kept = agent.descriptor().kept_environment();
+    let kept = kept_environment(agent);
     for (variable, _) in kept {
         environment.remove(OsStr::new(variable));
     }
@@ -383,7 +382,7 @@ fn keyed_kind(
     agent: AgentId,
     environment: &BTreeMap<OsString, OsString>,
 ) -> Option<Option<AgentCredentialKind>> {
-    let descriptor = agent.descriptor();
+    let descriptor = nessa_types::agents::vendors::compiled(agent)?;
     let launch = descriptor
         .launch
         .api_key
@@ -402,16 +401,15 @@ fn launched_kind(
     agent: AgentId,
     environment: &BTreeMap<OsString, OsString>,
 ) -> Option<AgentCredentialKind> {
-    agent
-        .descriptor()
-        .kept_environment()
+    kept_environment(agent)
         .iter()
         .find(|(variable, _)| environment.contains_key(OsStr::new(variable)))
         .map(|(_, kind)| *kind)
 }
 
 fn credential_open_failure(agent: AgentId, failure: AgentCredentialFailure) -> ProviderOpenError {
-    let name = agent.descriptor().display_name;
+    let name = nessa_types::agents::vendors::compiled(agent)
+        .map_or(agent.name(), |descriptor| descriptor.display_name);
     let detail = match failure {
         AgentCredentialFailure::Unavailable => format!("{name} credential store is unavailable"),
         AgentCredentialFailure::Invalid => {
@@ -436,3 +434,8 @@ impl ExecutionEventStream for LeasedEvents {
 #[cfg(test)]
 #[path = "../../../tests/agents/launched_provider.rs"]
 mod tests;
+
+fn kept_environment(agent: AgentId) -> &'static [(&'static str, AgentCredentialKind)] {
+    nessa_types::agents::vendors::compiled(agent)
+        .map_or(&[], |descriptor| descriptor.kept_environment())
+}

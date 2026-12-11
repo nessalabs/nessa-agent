@@ -1,6 +1,7 @@
 use super::{CatalogMembers, CatalogSnapshot};
 use crate::domain::{CatalogSource, OverrideState};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
+use nessa_types::agents::{AgentRegistry, ListedAgents};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
@@ -154,6 +155,14 @@ impl CatalogReader for Catalog {
             shared: self.shared.clone(),
             snapshot,
         }
+    }
+}
+
+pub struct CatalogAgents(pub Arc<dyn CatalogReader>);
+
+impl ListedAgents for CatalogAgents {
+    fn listed(&self) -> Arc<AgentRegistry> {
+        self.0.current().members().agents().clone()
     }
 }
 

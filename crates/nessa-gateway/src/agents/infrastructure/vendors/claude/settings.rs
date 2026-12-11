@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use nessa_protocol::agents::AgentId;
-
 use serde_json::{Map, Value};
 
 const SETTINGS_FILE: &str = "settings.json";
@@ -26,7 +24,9 @@ impl std::fmt::Debug for UserSettings {
 }
 
 pub(crate) fn account_folder(process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
-    let variable = AgentId::CLAUDE.descriptor().launch.account_home?;
+    let variable = nessa_types::agents::vendors::claude::DESCRIPTOR
+        .launch
+        .account_home?;
     crate::agents::infrastructure::credentials::config_directory_in(
         |name| process.get(OsStr::new(name)).cloned(),
         variable,

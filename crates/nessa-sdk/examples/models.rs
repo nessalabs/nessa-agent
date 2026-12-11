@@ -19,7 +19,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     if args.len() != 1 && args.len() != 3 {
         return Err("usage: models <catalog.json> [<provider> <model-id>]".into());
     }
-    let catalog = load_catalog(File::open(&args[0])?)?;
+    let catalog = load_catalog(
+        File::open(&args[0])?,
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    )?;
     let data = if args.len() == 3 {
         serde_json::to_string_pretty(&catalog.select(&args[1], &args[2])?)?
     } else {

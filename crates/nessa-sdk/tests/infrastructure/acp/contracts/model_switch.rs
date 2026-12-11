@@ -41,7 +41,8 @@ async fn switching_keeping(claude: bool, adjustment: bool, hosted: bool, keeps_m
         initial.reasoning = Some(ReasoningDto {
             effort_levels: vec!["medium".into(), "high".into()],
         });
-        model = ModelMetadata::try_from(initial).unwrap();
+        model = ModelMetadata::from_dto(initial, &nessa_types::agents::AgentRegistry::compiled())
+            .unwrap();
         config.arguments.push("adjust".into());
     }
     if keeps_mode {
@@ -68,7 +69,8 @@ async fn switching_keeping(claude: bool, adjustment: bool, hosted: bool, keeps_m
         };
     }
     metadata.max_context_window_tokens = 700;
-    let selected = ModelMetadata::try_from(metadata).unwrap();
+    let selected =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let limits = TokenLimits::new(600, 100).unwrap();
     let audit = Arc::new(RecordingAudit::default());
     let prior: Arc<dyn AgentProvider> = if claude {
@@ -339,7 +341,8 @@ fn claude_model_change_proof_preserves_its_native_launch_output_ceiling() {
     let (_root, config, model) = test_acp_configuration("model-switch", 64);
     let mut metadata = ModelMetadataDto::from(&model);
     metadata.model_id = "other-model".into();
-    let target = ModelMetadata::try_from(metadata).unwrap();
+    let target =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let audit = Arc::new(RecordingAudit::default());
     let prior = AcpBinding::<Claude>::new(
         config.clone(),
@@ -412,7 +415,9 @@ fn model_choices_require_the_same_captured_host_owner() {
         let config = config.on_host(workspace.clone(), None);
         let mut selected = ModelMetadataDto::from(&model);
         selected.model_id = "selected-model".into();
-        let selected = ModelMetadata::try_from(selected).unwrap();
+        let selected =
+            ModelMetadata::from_dto(selected, &nessa_types::agents::AgentRegistry::compiled())
+                .unwrap();
         let audit = Arc::new(RecordingAudit::default());
         let limits = TokenLimits::new(600, 100).unwrap();
         let make = |model: &ModelMetadata| -> Arc<dyn AgentProvider> {

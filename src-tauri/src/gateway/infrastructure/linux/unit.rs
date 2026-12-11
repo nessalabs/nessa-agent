@@ -380,7 +380,7 @@ mod tests {
     #[cfg(feature = "fixture-agent")]
     #[test]
     fn spec_agent_002_fixture_service_variables() {
-        let descriptor = nessa_types::agents::AgentId::FIXTURE.descriptor();
+        let descriptor = nessa_types::agents::vendors::fixture::DESCRIPTOR;
         let [variable] = descriptor.launch.inherited_environment else {
             panic!("the fixture agent inherits one directory variable");
         };

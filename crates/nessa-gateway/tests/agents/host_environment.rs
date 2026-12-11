@@ -201,17 +201,25 @@ fn spec_hostrt_014_rapid_rechecks_run_one_shell_at_a_time() {
 
 #[test]
 fn the_request_keeps_the_most_guarded_role_for_a_shared_name() {
-    let request = CaptureRequest::for_agents(AgentId::ALL.iter().copied());
+    let request = CaptureRequest::for_agents(nessa_types::agents::vendors::ids());
     let valued: BTreeSet<&str> = request.valued().collect();
     let credentials: BTreeSet<&str> = request.credentials().collect();
     assert!(valued.is_disjoint(&credentials));
-    for agent in AgentId::ALL {
-        for variable in agent.descriptor().launch.shell_environment {
+    for agent in nessa_types::agents::vendors::ids() {
+        for variable in nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .launch
+            .shell_environment
+        {
             if variable.role == nessa_types::agents::launch::ShellVariableRole::Credential {
                 assert!(credentials.contains(variable.name), "{}", variable.name);
             }
         }
-        for name in agent.descriptor().launch.login_variables {
+        for name in nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .launch
+            .login_variables
+        {
             assert!(credentials.contains(name), "{name} signs an agent in");
         }
     }

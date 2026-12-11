@@ -68,23 +68,26 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: provider.into(),
-        model_id: model_id.into(),
-        display_name: "Sonnet 5".into(),
-        input: text,
-        image_input: None,
-        output: text,
-        tool_use: true,
-        reasoning: Some(ReasoningDto {
-            effort_levels: vec![],
-        }),
-        fast_mode: false,
-        max_context_window_tokens: 1_000_000,
-        max_output_tokens: 32_000,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: provider.into(),
+            model_id: model_id.into(),
+            display_name: "Sonnet 5".into(),
+            input: text,
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: Some(ReasoningDto {
+                effort_levels: vec![],
+            }),
+            fast_mode: false,
+            max_context_window_tokens: 1_000_000,
+            max_output_tokens: 32_000,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+        },
+        &nessa_protocol::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let config = AcpConfig {
         executable: ExecutableUseSnapshot::unmanaged("/bin/true".into()),

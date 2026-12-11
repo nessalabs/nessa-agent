@@ -125,7 +125,7 @@ impl AccountPlan {
 /// One usage-limit failure. `resets_at_ms` is set only for [`UsageLimitRecovery::TimedReset`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageLimit {
-    provider: UsageLimitProvider,
+    provider: Box<UsageLimitProvider>,
     kind: UsageLimitKind,
     recovery: UsageLimitRecovery,
     resets_at_ms: Option<u64>,
@@ -143,7 +143,7 @@ impl UsageLimit {
         diagnostic: Option<ProviderDiagnostic>,
     ) -> Self {
         Self {
-            provider,
+            provider: Box::new(provider),
             kind,
             recovery: UsageLimitRecovery::TimedReset,
             resets_at_ms: Some(resets_at_ms),
@@ -159,7 +159,7 @@ impl UsageLimit {
         diagnostic: Option<ProviderDiagnostic>,
     ) -> Self {
         Self {
-            provider,
+            provider: Box::new(provider),
             kind,
             recovery: UsageLimitRecovery::UserAction,
             resets_at_ms: None,
@@ -175,7 +175,7 @@ impl UsageLimit {
         diagnostic: Option<ProviderDiagnostic>,
     ) -> Self {
         Self {
-            provider,
+            provider: Box::new(provider),
             kind,
             recovery: UsageLimitRecovery::Unknown,
             resets_at_ms: None,
@@ -217,7 +217,7 @@ impl UsageLimit {
 
     /// Which harness reported it.
     pub fn provider(&self) -> UsageLimitProvider {
-        self.provider
+        *self.provider
     }
 
     /// Which window the harness named.

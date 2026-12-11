@@ -9097,8 +9097,8 @@
         "agents": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentOption" },
-          "maxItems": 5,
-          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "maxItems": 64,
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "Configured agents."
         },
         "defaultAgent": {
@@ -9115,15 +9115,15 @@
         "launchSources": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentLaunchSourceChoice" },
-          "maxItems": 5,
-          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "maxItems": 64,
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with."
         },
         "runtimes": {
           "type": "array",
           "items": { "$ref": "#/$defs/AgentRuntimeStatus" },
           "maxItems": 64,
-          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here."
         },
         "catalog": {
@@ -9312,7 +9312,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentRuntimeStatus" },
           "maxItems": 64,
-          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "One entry per agent this build knows."
         },
         "snapshotId": {
@@ -9378,7 +9378,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentRuntimeGeneration" },
           "maxItems": 64,
-          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "One entry per agent the Re-check covers."
         },
         "gatewayEpoch": {
@@ -9503,7 +9503,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AgentDescription" },
           "maxItems": 64,
-          "x-whole": "crates/nessa-types/src/agents/vendors/mod.rs#AGENT_COUNT",
+          "x-whole": "crates/nessa-types/src/agents/registry.rs#MAX_AGENTS",
           "description": "Every agent, in listing order."
         },
         "snapshotId": {
@@ -9528,6 +9528,14 @@
           "maxLength": 32,
           "x-utf8MaxBytes": 32,
           "description": "The name the agent is known by on the wire and in stored records."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "compiled",
+            "standard-acp"
+          ],
+          "description": "compiled when the agent's driver is part of this build; standard-acp when the catalog lists it as a plain ACP agent."
         },
         "displayName": {
           "type": "string",
@@ -9669,6 +9677,7 @@
       },
       "required": [
         "name",
+        "kind",
         "displayName",
         "needsSignIn",
         "accountKinds",

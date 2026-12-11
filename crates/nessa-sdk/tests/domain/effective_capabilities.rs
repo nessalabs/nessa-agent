@@ -58,7 +58,12 @@ fn model(id: &str, features: ModelFeatures) -> ModelMetadata {
 }
 fn bare_model(id: &str, features: ModelFeatures) -> ModelMetadata {
     ModelMetadata::new(
-        ModelKey::new(ModelProvider::try_from("openai").unwrap(), id.into()).unwrap(),
+        ModelKey::new(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            id.into(),
+        )
+        .unwrap(),
         ModelDescription::new(
             "Test".into(),
             Date::new("2026-01".into()).unwrap(),

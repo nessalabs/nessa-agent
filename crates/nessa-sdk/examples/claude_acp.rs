@@ -214,8 +214,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return Err("usage: claude_acp CATALOG NODE ACP_ENTRY WORKSPACE MODEL INPUT_TOKENS PROMPT MODE(text|close|close-write|deny-write|verify-write)".into());
     }
     let utf8 = |i: usize| args[i].to_str().ok_or("argument must be UTF-8");
-    let model = ModelMetadata::try_from(
-        load_catalog(File::open(&args[0])?)?.select("anthropic", utf8(4)?)?,
+    let registry = std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled());
+    let model = ModelMetadata::from_dto(
+        load_catalog(File::open(&args[0])?, registry.clone())?.select("anthropic", utf8(4)?)?,
+        &registry,
     )?;
     let mode = utf8(7)?;
     if !["text", "close", "close-write", "deny-write", "verify-write"].contains(&mode) {

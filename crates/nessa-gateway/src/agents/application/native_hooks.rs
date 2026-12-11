@@ -18,7 +18,9 @@ pub struct NativeHooksAgent(nessa_types::agents::AgentId);
 impl NativeHooksAgent {
     /// The choice for `agent`, or nothing when its hooks always stay off.
     pub fn of(agent: nessa_types::agents::AgentId) -> Option<Self> {
-        agent.descriptor().native_hooks.then_some(Self(agent))
+        nessa_types::agents::vendors::compiled(agent)?
+            .native_hooks
+            .then_some(Self(agent))
     }
 
     /// The choice for the agent known by `name`, or nothing.
@@ -28,10 +30,7 @@ impl NativeHooksAgent {
 
     /// Every agent a person may let run its own hooks, in listing order.
     pub fn all() -> impl Iterator<Item = Self> {
-        nessa_types::agents::AgentId::ALL
-            .iter()
-            .copied()
-            .filter_map(Self::of)
+        nessa_types::agents::vendors::ids().filter_map(Self::of)
     }
 
     /// The agent this choice is about.
@@ -40,14 +39,13 @@ impl NativeHooksAgent {
     }
 
     /// The agent name on the wire and in the stored file.
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &str {
         self.0.name()
     }
 
     fn bit(self) -> u32 {
-        let position = nessa_types::agents::AgentId::ALL
-            .iter()
-            .position(|agent| *agent == self.0)
+        let position = nessa_types::agents::vendors::ids()
+            .position(|agent| agent == self.0)
             .unwrap_or_default();
         1 << position
     }

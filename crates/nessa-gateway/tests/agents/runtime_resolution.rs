@@ -252,7 +252,7 @@ fn spec_hostrt_024_status_from_inputs() {
     let band = standard();
     let decision = decide(&candidates, false, CaptureView::Ready, Some(&band));
     let status = status(StatusInputs {
-        agent: AgentId::ALL[0],
+        agent: AgentId::CLAUDE,
         generation: 7,
         candidates: &candidates,
         decision: &decision,

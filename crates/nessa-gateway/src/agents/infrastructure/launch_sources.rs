@@ -332,7 +332,7 @@ fn parse(bytes: &[u8]) -> Stored {
         })
         .fold(
             LaunchSourceSelection::default(),
-            |selection, (agent, choice)| selection.with(agent, choice).unwrap_or(selection),
+            |selection, (agent, choice)| selection.with_stored(agent, choice),
         );
     let selection = members
         .get(PINS)
@@ -1246,7 +1246,14 @@ mod tests {
                 .map(ExecutablePin::as_str),
             Some("/opt/claude")
         );
-        assert_eq!(stored.selection.pins().count(), 1);
+        assert_eq!(
+            stored
+                .selection
+                .pin(AgentId::parse("nobody").unwrap())
+                .map(ExecutablePin::as_str),
+            Some("/x")
+        );
+        assert_eq!(stored.selection.pins().count(), 2);
     }
 
     #[test]
@@ -1255,10 +1262,10 @@ mod tests {
         let preferences =
             LaunchSourcePreferences::open(directory.path().join("agents"), &[], recorded())
                 .expect("open");
-        let without_mock = AgentId::ALL
-            .iter()
-            .copied()
-            .find(|agent| agent.descriptor().mock_command.is_none());
+        let without_mock = nessa_types::agents::AgentRegistry::compiled()
+            .listed()
+            .find(|agent| agent.descriptor().mock_command.is_none())
+            .map(|agent| agent.id());
         if let Some(agent) = without_mock {
             assert_eq!(
                 preferences.set(change(agent, LaunchSourceChoice::Mock)),

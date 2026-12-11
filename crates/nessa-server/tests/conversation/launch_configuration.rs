@@ -398,21 +398,24 @@ fn anthropic_model() -> ModelMetadata {
         image: false,
         audio: false,
     };
-    ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: text,
-        image_input: None,
-        output: text,
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+    ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: text,
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap()
 }
 
@@ -596,10 +599,7 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     let mut settings = RuntimeConfig::default();
     let mut identity = |release: &str| {
         let bundle = root.path().join(release).join("runtime");
-        for adapter in AgentId::ALL
-            .iter()
-            .filter_map(|agent| bundled_launch(*agent))
-        {
+        for adapter in nessa_types::agents::vendors::ids().filter_map(bundled_launch) {
             for name in [adapter.command, adapter.entry] {
                 let path = bundle.join(name);
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -609,23 +609,22 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
         std::fs::write(bundle.join("nessa-mcp"), "").unwrap();
         configure(&mut settings, &bundle, &data).unwrap();
         let agents = settings.agents.clone().unwrap();
-        AgentId::ALL
-            .iter()
-            .filter(|agent| bundled_launch(**agent).is_some())
+        nessa_types::agents::vendors::ids()
+            .filter(|agent| bundled_launch(*agent).is_some())
             .map(|agent| {
-                let runtime = agents.runtime(*agent).unwrap();
+                let runtime = agents.runtime(agent).unwrap();
                 let provider = super::build::provider(
-                    *agent,
+                    agent,
                     &agents,
                     runtime,
                     ApprovalMode::Ask,
                     &dependencies,
-                    super::build::environment(*agent, &uncaptured(), BTreeMap::new()),
+                    super::build::environment(agent, &uncaptured(), BTreeMap::new()),
                     None,
                 )
                 .unwrap_or_else(|error| panic!("{agent:?} provider: {error}"))
                 .provider;
-                (*agent, provider.identity().clone())
+                (agent, provider.identity().clone())
             })
             .collect::<Vec<_>>()
     };
@@ -779,7 +778,10 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
         (AgentId::CODEX, LaunchAgent::named("codex").unwrap()),
     ] {
         let removed = launch_spec(launched).removed_credentials;
-        for name in agent.descriptor().credential_variables() {
+        for name in nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .credential_variables()
+        {
             assert!(removed.iter().any(|kept| kept == name), "{agent:?} {name}");
         }
     }
@@ -800,12 +802,19 @@ async fn spec_agent_002_fixture_agent_runs() {
 /// kept credential in the sign-in it is handed.
 #[cfg(feature = "fixture-agent")]
 fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
-    let facts = &agent.descriptor().launch;
+    let facts = &nessa_types::agents::vendors::compiled(agent)
+        .expect("compiled")
+        .launch;
     let mut environment = super::build::environment(
         agent,
         &uncaptured(),
         BTreeMap::from([(
-            OsString::from(agent.descriptor().kept_environment()[0].0),
+            OsString::from(
+                nessa_types::agents::vendors::compiled(agent)
+                    .expect("compiled")
+                    .kept_environment()[0]
+                    .0,
+            ),
             OsString::from("gateway-token"),
         )]),
     );
@@ -847,7 +856,9 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
         let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
         events[start..start + events[start..].find(';').unwrap()].to_owned()
     };
-    let logins = AgentId::FIXTURE.descriptor().launch.login_variables;
+    let logins = nessa_types::agents::vendors::fixture::DESCRIPTOR
+        .launch
+        .login_variables;
     let leaked = |events: &str| {
         said(events, "signIns")
             .split(',')
@@ -1004,10 +1015,7 @@ async fn fixture_turn(
     let data = root.path().join("data");
     nessa_local_storage::create_directory(&data).unwrap();
     let bundle = root.path().join("runtime");
-    for other in AgentId::ALL
-        .iter()
-        .filter_map(|agent| bundled_launch(*agent))
-    {
+    for other in nessa_types::agents::vendors::ids().filter_map(bundled_launch) {
         for name in [other.command, other.entry] {
             let path = bundle.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -1,7 +1,8 @@
 //! What Nessa knows about each coding agent it can run, as plain data.
 //!
 //! ```text
-//! vendors/<agent>.rs ──DESCRIPTOR──▶ vendors/mod.rs LIST ──▶ AgentId, composition, the wire
+//! vendors/<agent>.rs ──DESCRIPTOR──▶ vendors/mod.rs LIST ──▶ AgentRegistry::compiled
+//! catalog snapshot ──holds──▶ AgentRegistry ──get(AgentId)──▶ RegistryEntry ──▶ composition, the wire
 //! ```
 //!
 //! Shared code reads an agent's facts from its descriptor and never names
@@ -13,11 +14,13 @@ pub mod accounts;
 mod agent_id;
 /// One launch's identity, program and opening gate.
 pub mod launch;
+mod registry;
 pub mod runtimes;
 /// The descriptor of every agent Nessa can run, one module each.
 pub mod vendors;
 
 pub use agent_id::AgentId;
+pub use registry::{AgentKind, AgentRegistry, ListedAgents, RegistryEntry, RegistryError};
 
 /// One agent's facts, every one stated: a descriptor is built field by
 /// field, never from another descriptor or a default.
@@ -134,28 +137,3 @@ impl AgentDescriptor {
             .chain(self.launch.ambient_credential.iter().copied())
     }
 }
-
-/// Every agent, in listing order.
-pub fn all() -> &'static [&'static AgentDescriptor] {
-    vendors::LIST
-}
-
-/// The agent known by `name`, or nothing for a name no descriptor has.
-pub fn named(name: &str) -> Option<&'static AgentDescriptor> {
-    vendors::LIST
-        .iter()
-        .copied()
-        .find(|agent| agent.name == name)
-}
-
-/// The agent whose binding records `provider`, or nothing.
-pub fn of_provider(provider: &str) -> Option<&'static AgentDescriptor> {
-    vendors::LIST
-        .iter()
-        .copied()
-        .find(|agent| agent.provider_name == provider)
-}
-
-#[cfg(test)]
-#[path = "../../tests/agents/descriptors.rs"]
-mod tests;

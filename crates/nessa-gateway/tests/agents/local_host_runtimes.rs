@@ -205,10 +205,13 @@ fn publish_blocking(catalog: &Catalog, version: &str) {
             catalog.current().id().next(),
             CatalogRevision::new(2).unwrap(),
             CatalogSource::Baseline,
-            catalog
-                .current()
-                .members()
-                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
             nessa_catalog::domain::OverrideState::None,
         )
         .unwrap();
@@ -459,7 +462,7 @@ async fn spec_hostrt_002_generation_per_agent() {
         .iter()
         .map(|status| status.agent)
         .collect();
-    assert_eq!(agents.len(), AgentId::ALL.len());
+    assert_eq!(agents.len(), nessa_types::agents::vendors::ids().count());
     let first = settle(&world).await.generation;
     let next = world.runtimes.after_pin_change(opencode());
     assert!(next > first);
@@ -518,11 +521,13 @@ async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
             world.catalog.current().id().next(),
             CatalogRevision::new(2).unwrap(),
             CatalogSource::Baseline,
-            world
-                .catalog
-                .current()
-                .members()
-                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            world.catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
             nessa_catalog::domain::OverrideState::None,
         )
         .unwrap();

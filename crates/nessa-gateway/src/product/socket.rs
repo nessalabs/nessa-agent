@@ -9986,7 +9986,16 @@ mod tests {
                 Box::new(CedarAgentAccountPolicy::new().unwrap()),
                 Box::new(DiskAccountFolders::new(directory)),
                 Box::new(RandomAccountIds),
-                vec![AgentId::CLAUDE, AgentId::CODEX],
+                std::sync::Arc::new(
+                    nessa_catalog::infrastructure::baseline_listing(
+                        nessa_types::agents::AgentRegistry::of_compiled(&[
+                            AgentId::CLAUDE,
+                            AgentId::CODEX,
+                        ])
+                        .expect("registry"),
+                    )
+                    .expect("catalog"),
+                ),
                 crate::agents::application::AdmissionParts {
                     records: Box::new(store),
                     groups: Box::new(crate::agents::infrastructure::accounts::SystemProcessGroups),

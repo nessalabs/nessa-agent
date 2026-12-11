@@ -35,11 +35,10 @@ fn bundled_runtime(bundle: &Path) {
 /// fetched onto the machine rather than shipped, so a bundle containing it
 /// would be one nobody builds.
 fn bundled_agents() -> Vec<(AgentId, [String; 2])> {
-    AgentId::ALL
-        .iter()
+    nessa_types::agents::vendors::ids()
         .filter_map(|agent| {
-            let adapter = bundled_launch(*agent)?;
-            Some((*agent, [adapter.command.into(), adapter.entry.into()]))
+            let adapter = bundled_launch(agent)?;
+            Some((agent, [adapter.command.into(), adapter.entry.into()]))
         })
         .collect()
 }

@@ -4,7 +4,9 @@ use crate::application::{
     dto::ModelMetadataDto,
     model_catalog::{CatalogError, ModelCatalog},
 };
+use nessa_types::agents::AgentRegistry;
 use serde::Deserialize;
+use std::sync::Arc;
 use std::{error::Error, fmt, io::Read};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -19,8 +21,8 @@ impl CatalogDocument {
         serde_json::from_slice(bytes).map_err(LoadCatalogError::Json)
     }
 
-    pub fn catalog(self) -> Result<ModelCatalog, LoadCatalogError> {
-        ModelCatalog::from_metadata(self.verified_on, self.models)
+    pub fn catalog(self, agents: Arc<AgentRegistry>) -> Result<ModelCatalog, LoadCatalogError> {
+        ModelCatalog::from_metadata(self.verified_on, self.models, agents)
             .map_err(LoadCatalogError::Invalid)
     }
 }
@@ -49,8 +51,11 @@ impl Error for LoadCatalogError {
     }
 }
 
-pub fn load_catalog(reader: impl Read) -> Result<ModelCatalog, LoadCatalogError> {
+pub fn load_catalog(
+    reader: impl Read,
+    agents: Arc<AgentRegistry>,
+) -> Result<ModelCatalog, LoadCatalogError> {
     let document: CatalogDocument =
         serde_json::from_reader(reader).map_err(LoadCatalogError::Json)?;
-    document.catalog()
+    document.catalog(agents)
 }

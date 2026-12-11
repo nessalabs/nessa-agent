@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn only_a_settled_ready_status_admits() {
-        let agent = AgentId::ALL[0];
+        let agent = AgentId::CLAUDE;
         for state in RuntimeState::ALL {
             let status = AgentRuntimeStatus {
                 state,

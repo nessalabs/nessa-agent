@@ -296,14 +296,14 @@ fn a_start_carries_a_login_by_value_and_never_prints_it() {
             &Login::new(value.into()).unwrap(),
         )
     };
-    assert_eq!(claude("sk-ant-oat01-x"), "CLAUDE_CODE_OAUTH_TOKEN");
-    assert_eq!(claude("sk-ant-api03-x"), "ANTHROPIC_API_KEY");
+    assert_eq!(claude("sk-ant-oat01-x"), Some("CLAUDE_CODE_OAUTH_TOKEN"));
+    assert_eq!(claude("sk-ant-api03-x"), Some("ANTHROPIC_API_KEY"));
     assert_eq!(
         login_variable(
             crate::agents::AgentId::CODEX,
             &Login::new("sk-proj-x".into()).unwrap()
         ),
-        "CODEX_API_KEY"
+        Some("CODEX_API_KEY")
     );
     // A ChatGPT access token is a JWT, which no API key is; it goes in a
     // file the lease keeps, never in a variable.

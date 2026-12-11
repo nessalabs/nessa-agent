@@ -8,11 +8,15 @@ summary: "The agent registry is part of the catalog snapshot: the compiled
   agents plus the standard-acp agents the catalog lists. A standard agent is
   listed only while an admin has enabled it on this host for its current launch
   digest. Every publish (catalog change or enablement) is a new snapshot. A
-  harness open and a turn's start check the registry under the catalog read
-  guard, after the account lease; the guard is dropped once the spawn returns,
-  and a running turn keeps the driver it started with."
+  harness open and a turn's start take the catalog read guard, check the
+  registry, then try the account lease without waiting; the guard is dropped
+  once the spawn or start returns, and a running turn keeps the driver it
+  started with."
 sources:
   - crates/nessa-types/src/agents/agent_id.rs
+  - crates/nessa-types/src/agents/registry.rs
+  - crates/nessa-catalog/src/application/snapshot.rs
+  - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-types/src/agents/vendors/mod.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/mod.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
@@ -32,22 +36,27 @@ model:
     Create: A person creates a conversation on a listed agent.
     Open: The harness open takes the catalog read guard, checks the registry and
       builds its driver from the current snapshot.
-    Spawned: The spawn returns and the read guard is dropped.
+    Spawned: The non-waiting account lease is held, the spawn returns and the read
+      guard is dropped.
+    LeaseBusy: The non-waiting account lease is refused; the open ends and the read
+      guard is dropped.
     Close: The idle harness ends.
     EndUnlistedIdle: The gateway ends an idle harness whose agent is no longer listed.
-    Lease: The turn takes its AccountGate lease, outside the catalog lock.
-    Admit: Under the read guard the turn's agent is checked against the registry and
-      the turn starts, or the lease is given back.
-    Start: (control only) the turn starts in a later step than its check.
+    Admit: The turn takes the catalog read guard and its agent is checked against
+      the registry; an unlisted agent's turn is refused.
+    Start: The non-waiting account lease is held, the turn starts and the read guard
+      is dropped.
+    StartLeaseBusy: The non-waiting account lease is refused; the turn does not
+      start and the read guard is dropped.
     Finish: The turn ends.
 diagramLinks: {}
 modelCheck:
   sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:46.290Z
+  date: 2026-12-11T05:14:06.670Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
-  modelDigest: 841794dd32faa5b9315677b6f49c18710d293755f8ad4ee00e89282d86332bbf
-  states: 367
+  modelDigest: 38f75bd8cd7fa41e09ca85b9e593bb0f0e5c0787b5613c1d356eaf3e698658ac
+  states: 330
   held:
     - TypeOK
     - NoOpenForUnlisted
@@ -101,10 +110,12 @@ stateDiagram-v2
     [*] --> Closed: create [agent listed now]
     Closed --> Opening: open [agent listed now] / take read guard, build driver from this snapshot
     Closed --> Refused: open [agent not listed] / agent_unavailable
-    Opening --> Idle: spawn returns / drop read guard
-    Idle --> Leased: turn / AccountGate lease, outside the catalog lock
-    Leased --> Running: start under the read guard [agent listed now]
-    Leased --> Refused: start [agent not listed] / give back the lease, agent_unavailable
+    Opening --> Idle: lease held, spawn returns / drop read guard
+    Opening --> Closed: lease busy / drop read guard
+    Idle --> Admitted: turn [agent listed now] / take read guard
+    Idle --> Refused: turn [agent not listed] / agent_unavailable
+    Admitted --> Running: lease held, start returns / drop read guard
+    Admitted --> Idle: lease busy / drop read guard
     Idle --> Closed: idle timeout
     Idle --> Closed: agent no longer listed / end idle harness (asynchronous)
     Running --> Idle: turn ends [agent listed now]
@@ -113,22 +124,22 @@ stateDiagram-v2
     class Closed waiting
     class Opening working
     class Idle waiting
-    class Leased working
+    class Admitted working
     class Running working
     class Refused refused
 ```
 
 ### Open and start check the registry under the read guard
 
-Admission has one shape (contract N4). The turn's `AccountGate` lease comes
-first and is taken outside any catalog lock. Then a synchronous catalog read
-guard is taken in `ExecutableUse::admit()`, the registry (and, for a spawn,
-`HostRuntimes`) is checked against the current snapshot, and the harness is
-spawned or the turn started; the guard is dropped as soon as that returns.
+Admission has one shape (contract N4, as built in HOSTRT-022). A synchronous
+catalog read guard is taken in `ExecutableUse::admit()`, the registry (and,
+for a spawn, `HostRuntimes`) is checked against the current snapshot, the
+`AccountGate` lease is tried without waiting, and the harness is spawned or
+the turn started; the guard is dropped as soon as that returns. An unlisted
+agent is refused `agent_unavailable` before any lease is taken. A busy lease
+ends the attempt and drops the guard, so a publish never waits on a lease.
 A publish takes the write guard, so it lands before or after a check and its
-start, never between (controls `OpenChecksRegistry`, `GuardedStart`). The
-lease being outside means a retire can land between the lease and the check:
-the check then refuses and the lease is given back. The guard is never kept
+start, never between (controls `OpenChecksRegistry`, `GuardedStart`). The guard is never kept
 by the running process (control `DropGuardAfterSpawn`), so a publish can
 complete while an agent runs. Ending idle harnesses of an unlisted agent is
 later cleanup that admission does not rely on (control
@@ -146,5 +157,5 @@ turn ends, the harness stays warm only if its agent is still listed.
 | NoOpenForUnlisted | invariant | No harness opens for an agent that is not in the current snapshot or not enabled for its current digest. |
 | RetiredGetsNothingNew | invariant | No turn starts for such an agent. |
 | LiveTurnKeepsItsDriver | invariant | A running turn's driver is the one its harness opened with, through any publish. |
-| GuardOnlyAroundSpawn | invariant | The catalog read guard is held only while a spawn is in progress, so a publish can complete while an admitted process runs. |
+| GuardOnlyAroundSpawn | invariant | The catalog read guard is held only while an open or a start is being admitted, so a publish can complete while an admitted process runs. |
 

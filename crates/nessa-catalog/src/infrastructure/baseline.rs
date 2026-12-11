@@ -1,5 +1,4 @@
 use super::parse_runtime_rules;
-use super::runtime_rules_json::{catalog_agent, catalog_provider};
 use crate::application::{Catalog, CatalogInputs, CatalogMembers};
 use crate::domain::{
     override_sha256, CatalogSource, CliVersion, OverrideState, PriceBook, RuntimeRules,
@@ -10,11 +9,13 @@ use nessa_model_egress::infrastructure::price_book;
 use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::infrastructure::model_metadata_json::CatalogDocument;
 use nessa_types::agents::runtimes::CatalogRevision;
-use nessa_types::agents::AgentId;
+use nessa_types::agents::vendors::named_back;
+use nessa_types::agents::{AgentId, AgentRegistry, RegistryEntry};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 const MODELS: &str = include_str!("../../../../catalog/models.json");
 const PRICES: &str = include_str!("../../../../catalog/model-prices.json");
@@ -66,16 +67,20 @@ struct BuiltAgents {
     runtimes: serde_json::Map<String, Value>,
 }
 
-fn with_built_agents(models: &str, runtimes: &str) -> Result<(Vec<u8>, Vec<u8>), BaselineError> {
+fn with_built_agents(
+    models: &str,
+    runtimes: &str,
+    agents: &AgentRegistry,
+) -> Result<(Vec<u8>, Vec<u8>), BaselineError> {
     let shape = |error: serde_json::Error| BaselineError::Members(error.to_string());
     let mut models: Value = serde_json::from_str(models).map_err(shape)?;
     let mut runtimes: Value = serde_json::from_str(runtimes).map_err(shape)?;
     let fixture: BuiltAgents = serde_json::from_str(FIXTURE_AGENT).map_err(shape)?;
     for (name, rules) in fixture.runtimes {
-        let Some(agent) = catalog_agent(&name) else {
+        let Some(agent) = agents.of_catalog_name(&name) else {
             continue;
         };
-        let provider = catalog_provider(agent);
+        let provider = named_back(agent.descriptor().catalog_provider);
         if let Some(list) = models["models"].as_array_mut() {
             list.extend(
                 fixture
@@ -88,6 +93,20 @@ fn with_built_agents(models: &str, runtimes: &str) -> Result<(Vec<u8>, Vec<u8>),
         if let Some(agents) = runtimes["agents"].as_object_mut() {
             agents.insert(name, rules);
         }
+    }
+    let compiled = AgentRegistry::compiled();
+    let unlisted_name = |name: &str| {
+        compiled.of_catalog_name(name).is_some() && agents.of_catalog_name(name).is_none()
+    };
+    let unlisted_provider = |provider: &str| {
+        compiled.of_catalog_provider(provider).is_some()
+            && agents.of_catalog_provider(provider).is_none()
+    };
+    if let Some(listed) = runtimes["agents"].as_object_mut() {
+        listed.retain(|name, _| !unlisted_name(name));
+    }
+    if let Some(list) = models["models"].as_array_mut() {
+        list.retain(|model| !model["provider"].as_str().is_some_and(unlisted_provider));
     }
     Ok((
         serde_json::to_vec(&models).map_err(shape)?,
@@ -122,6 +141,7 @@ impl std::error::Error for BaselineError {}
 
 #[derive(Clone, Debug)]
 pub struct CompiledBaseline {
+    agents: Arc<AgentRegistry>,
     revision: CatalogRevision,
     models: CatalogDocument,
     price_version: String,
@@ -131,17 +151,23 @@ pub struct CompiledBaseline {
 
 impl CompiledBaseline {
     pub fn load() -> Result<Self, BaselineError> {
+        Self::listing(AgentRegistry::compiled())
+    }
+
+    pub fn listing(agents: AgentRegistry) -> Result<Self, BaselineError> {
+        let agents = Arc::new(agents);
         let revision = serde_json::from_str::<RevisionFile>(REVISION)
             .ok()
             .and_then(|file| CatalogRevision::new(file.revision))
             .ok_or(BaselineError::Revision)?;
-        let (models, runtimes) = with_built_agents(MODELS, RUNTIMES)?;
+        let (models, runtimes) = with_built_agents(MODELS, RUNTIMES, &agents)?;
         let models = CatalogDocument::parse(&models)
             .map_err(|error| BaselineError::Models(error.to_string()))?;
         let prices: PriceDocument = serde_json::from_str(PRICES)
             .map_err(|error| BaselineError::Prices(error.to_string()))?;
-        let runtimes = parse_runtime_rules(&runtimes).map_err(BaselineError::Runtimes)?;
+        let runtimes = parse_runtime_rules(&runtimes, &agents).map_err(BaselineError::Runtimes)?;
         let baseline = Self {
+            agents,
             revision,
             models,
             price_version: prices.version,
@@ -165,10 +191,7 @@ impl CompiledBaseline {
         }
         let mut added = Vec::with_capacity(document.models.len());
         for model in &document.models {
-            if !AgentId::ALL.iter().any(|agent| {
-                agent.descriptor().catalog_provider == model.provider
-                    || catalog_provider(*agent) == model.provider
-            }) {
+            if self.agents.of_catalog_provider(&model.provider).is_none() {
                 return Err(format!(
                     "model {} names provider {}, which no agent uses",
                     model.model_id, model.provider
@@ -197,7 +220,10 @@ impl CompiledBaseline {
         }
         let mut tightenings = BTreeMap::new();
         for (name, entry) in document.runtimes {
-            let agent = catalog_agent(&name)
+            let agent = self
+                .agents
+                .of_catalog_name(&name)
+                .map(RegistryEntry::id)
                 .ok_or_else(|| format!("runtimes names unknown agent {name}"))?;
             let version = |text: &str| {
                 CliVersion::parse(text)
@@ -236,7 +262,9 @@ impl CompiledBaseline {
             .collect();
         let mut models = self.models.clone();
         models.models.extend(added_models);
-        let models = models.catalog().map_err(|error| error.to_string())?;
+        let models = models
+            .catalog(self.agents.clone())
+            .map_err(|error| error.to_string())?;
         let mut rows = self.price_rows.clone();
         rows.extend(added_prices);
         let bytes = serde_json::to_vec(&json!({ "version": price_version, "models": rows }))
@@ -310,7 +338,11 @@ impl CatalogInputs for CompiledBaseline {
 }
 
 pub fn baseline() -> Result<Catalog, BaselineError> {
-    let inputs = CompiledBaseline::load()?;
+    baseline_listing(AgentRegistry::compiled())
+}
+
+pub fn baseline_listing(agents: AgentRegistry) -> Result<Catalog, BaselineError> {
+    let inputs = CompiledBaseline::listing(agents)?;
     let members = inputs.members(None).map_err(BaselineError::Members)?;
     Ok(Catalog::start(
         inputs.revision,

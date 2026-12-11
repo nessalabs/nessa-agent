@@ -4,7 +4,6 @@ use crate::view_of::{IntoView, ViewOf};
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
 };
@@ -963,7 +962,7 @@ pub fn retained_activity(snapshot: Option<&SessionSnapshot>) -> (u64, u64) {
 /// is one this product has an agent for. A mode the fold did not record stays
 /// ask, which is the mode a new conversation is opened in.
 fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelectionView> {
-    let agent = AgentId::of_provider(snapshot.provider.name())?;
+    let agent = nessa_protocol::agents::of_session_provider(snapshot.provider.name())?;
     let approval_mode = snapshot
         .current_configuration
         .as_ref()

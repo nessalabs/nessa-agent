@@ -1,6 +1,5 @@
 use crate::agents::application::{CaptureRequest, HostEnvironment, LoginShell, ShellEnvironment};
 use crate::agents::infrastructure::AccountLoginShell;
-use nessa_protocol::agents::AgentId;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -11,7 +10,7 @@ pub(super) fn start(bundle: Option<&Path>) -> Arc<dyn HostEnvironment> {
     ));
     Arc::new(ShellEnvironment::start(
         shell,
-        CaptureRequest::for_agents(AgentId::ALL.iter().copied()),
+        CaptureRequest::for_agents(nessa_types::agents::vendors::ids()),
         staged_directories(bundle),
     ))
 }

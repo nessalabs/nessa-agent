@@ -1,6 +1,7 @@
 {
   "agents": [
     {
+      "kind": "compiled",
       "name": "claude",
       "displayName": "Claude",
       "needsSignIn": true,
@@ -25,6 +26,7 @@
       "composerDefaultModel": "claude-opus-5"
     },
     {
+      "kind": "compiled",
       "name": "codex",
       "displayName": "Codex",
       "needsSignIn": true,
@@ -48,6 +50,7 @@
       "folderVariable": "CODEX_HOME"
     },
     {
+      "kind": "compiled",
       "name": "opencode",
       "displayName": "OpenCode",
       "needsSignIn": true,
@@ -68,6 +71,7 @@
       "terminalApps": []
     },
     {
+      "kind": "compiled",
       "name": "kiro",
       "displayName": "Kiro",
       "needsSignIn": true,
@@ -88,6 +92,7 @@
       "terminalApps": []
     },
     {
+      "kind": "compiled",
       "name": "antigravity",
       "displayName": "Antigravity",
       "needsSignIn": true,

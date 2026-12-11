@@ -244,10 +244,14 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     let catalog = load_catalog(
         File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json"))
             .unwrap(),
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
     )
     .unwrap();
-    let model = ModelMetadata::try_from(catalog.select("opencode", "opencode/big-pickle").unwrap())
-        .unwrap();
+    let model = ModelMetadata::from_dto(
+        catalog.select("opencode", "opencode/big-pickle").unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap();
     let binding = AcpBinding::<Opencode>::new(
         config,
         &model,

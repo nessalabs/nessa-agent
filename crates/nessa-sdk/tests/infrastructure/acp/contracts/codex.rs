@@ -22,7 +22,9 @@ async fn codex_verified_presets_are_selected_on_open_and_resume() {
         let (root, config, fixture_model) = codex_configuration(fixture, 16);
         let mut metadata = ModelMetadataDto::from(&fixture_model);
         metadata.model_id = model_id.into();
-        let model = ModelMetadata::try_from(metadata).unwrap();
+        let model =
+            ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled())
+                .unwrap();
         let binding = AcpBinding::<Codex>::new(
             config,
             &model,
@@ -102,7 +104,9 @@ fn unverified_codex_models_cannot_select_elevated_presets() {
             let (_root, config, fixture_model) = codex_configuration("echo", 16);
             let mut metadata = ModelMetadataDto::from(&fixture_model);
             metadata.model_id = model_id.into();
-            let model = ModelMetadata::try_from(metadata).unwrap();
+            let model =
+                ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled())
+                    .unwrap();
             let binding = AcpBinding::<Codex>::new(
                 config,
                 &model,
@@ -407,23 +411,26 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
         image: false,
         audio: false,
     };
-    let anthropic = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: text,
-        output: text,
-        tool_use: true,
-        reasoning: Some(ReasoningDto {
-            effort_levels: vec![],
-        }),
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-        image_input: None,
-    })
+    let anthropic = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: text,
+            output: text,
+            tool_use: true,
+            reasoning: Some(ReasoningDto {
+                effort_levels: vec![],
+            }),
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+            image_input: None,
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     assert_eq!(
         AcpBinding::<Codex>::new(config.clone(), &anthropic, limits, audit.clone()).err(),

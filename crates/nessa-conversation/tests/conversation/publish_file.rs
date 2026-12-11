@@ -90,7 +90,9 @@ impl Tools {
 }
 
 async fn client(fixture: &Published) -> Tools {
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(fixture.service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));

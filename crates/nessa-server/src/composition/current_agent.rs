@@ -804,6 +804,9 @@ impl CurrentAgentResolver {
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
+        if !self.listed(agent) {
+            return Ok(None);
+        }
         if is_keyed(agent) {
             if self.keyed_profile(agent).is_none() {
                 return Ok(None);
@@ -868,8 +871,22 @@ impl CurrentAgentResolver {
     }
 }
 
+impl CurrentAgentResolver {
+    fn listed(&self, agent: AgentId) -> bool {
+        self.provider
+            .catalog
+            .current()
+            .agents()
+            .get(agent)
+            .is_some()
+    }
+}
+
 impl ConversationAgentSource for CurrentAgentResolver {
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
+        if !self.listed(agent) {
+            return Box::pin(async { Ok(None) });
+        }
         if self.host_adapters.contains(&agent) {
             let model = self
                 .config
@@ -906,6 +923,9 @@ impl ConversationAgentSource for CurrentAgentResolver {
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
+        if !self.listed(agent) {
+            return Box::pin(async { Ok(None) });
+        }
         if is_keyed(agent) {
             if mode != ConversationApprovalMode::Ask {
                 return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });

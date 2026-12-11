@@ -37,7 +37,7 @@ diagramLinks: {}
 modelCheck:
   sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:55.143Z
+  date: 2026-12-11T05:14:08.054Z
   config: tla/services/gateway/RetiredAgentData.cfg
   modelDigest: 9541d6387aa7af2500514dc9459a9f28aeabc4d317b9ae64036232bc999a7609
   states: 682
@@ -81,16 +81,17 @@ stateDiagram-v2
 ## Kept, not deleted
 
 Starting never fails because a row, folder, record, agent switch, profile,
-channel or saved usage limit names an unlisted agent. Latent on main today
-(reached only by a build that lacks a compiled agent a row names, such as a
-fixture dev build or a downgrade): `registry.rs:727-729` returns
-`AccountStoreFailed` and composition stops at `local_auth.rs:2730-2732`
-(control `TolerantStart`). The start sweep keeps every row (control
+channel or saved usage limit names an unlisted agent. An account row names
+its agent by slug, so a row of an agent no snapshot lists still reads; a row
+whose agent or id cannot be read at all is skipped with a warning and kept in
+the store (control `TolerantStart`; test
+`spec_agent_034_a_start_keeps_rows_and_folders_naming_an_unlisted_or_unreadable_agent`,
+eval `registry-restart-with-retired-agent`). The start seeds defaults and
+lists accounts only for listed agents. The start sweep keeps every row (control
 `KeepRetiredRows`, rule RowsSurviveStart) and deletes only folders without a
 row (control `KeepRetiredFolders`). A record keeps its agent's name as stored;
-the store reads names up to `AgentId::MAX_BYTES` (latent on main:
-`acquisition.rs:27-46` reads at most 22 bytes); checked by store tests, not
-the model.
+the store reads names up to `AgentId::MAX_BYTES` (32 bytes); checked by the
+store test `spec_agent_034_long_name_round_trips`, not the model.
 
 ## A sign-in never adds an account to an unlisted agent
 
@@ -103,9 +104,14 @@ finish as `agent_unavailable` with nothing written (control
 ## An erasure waits for the agent
 
 Deleting a conversation of an unlisted agent removes it for the person and
-records that the agent's copy is owed, unlike today's final `NoHandler`
-(`provider_sessions.rs:48-62`, latent on main), which was right only while
-"unknown" meant "this build has no adapter" (control `OweErasure`).
+records that the agent's copy is owed: a record names its agent by slug, and
+the provider-session lookup answers `AgentNotConfigured` for a named agent with
+no driver this run, which keeps the erasure pending (control `OweErasure`;
+test `spec_agent_035_erasure_of_an_unlisted_agent_stays_owed`). Only a record
+whose agent field is not a name at all is answered the final `NoHandler`: no
+snapshot can ever list it. Until standard-acp agents arrive, every listed
+agent has a compiled driver, so an owed erasure finishes once a build that
+drives the agent starts.
 
 ## Rules
 

@@ -165,7 +165,8 @@ async fn probe_presets(downgrade_boundaries: bool) {
     metadata.model_id = model_id.clone();
     metadata.max_context_window_tokens = 1_000_000;
     metadata.max_output_tokens = 8192;
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let limits = TokenLimits::new(100_000, 4096).unwrap();
     let launch_config = config.clone();
     let provider: Arc<dyn AgentProvider> = if claude {

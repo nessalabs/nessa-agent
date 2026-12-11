@@ -31,17 +31,22 @@ impl<'de> Deserialize<'de> for SavedProviderDiagnostic {
 pub(super) struct SavedUsageLimitProvider(UsageLimitProvider);
 impl Serialize for SavedUsageLimitProvider {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.0.agent().descriptor().display_name)
+        match nessa_types::agents::vendors::compiled(self.0.agent()) {
+            Some(descriptor) => serializer.serialize_str(descriptor.display_name),
+            None => Err(serde::ser::Error::custom(format_args!(
+                "no compiled agent {} reports usage limits",
+                self.0.agent()
+            ))),
+        }
     }
 }
 impl<'de> Deserialize<'de> for SavedUsageLimitProvider {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let saved = String::deserialize(deserializer)?;
-        nessa_types::agents::AgentId::ALL
-            .iter()
-            .copied()
+        nessa_types::agents::AgentRegistry::compiled()
+            .listed()
             .find(|agent| agent.descriptor().display_name == saved)
-            .map(|agent| Self(UsageLimitProvider::of(agent)))
+            .map(|agent| Self(UsageLimitProvider::of(agent.id())))
             .ok_or_else(|| de::Error::custom(format_args!("unknown usage limit agent `{saved}`")))
     }
 }

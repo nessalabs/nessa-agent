@@ -28,7 +28,7 @@ fn alignment_request(execution: &ExecutionId, from: &Conversation, to: &AgentPro
     let mut digest = Sha256::new();
     for part in [
         execution.as_str(),
-        from.agent().map_or("", AgentId::name),
+        from.agent().as_ref().map_or("", AgentId::name),
         from.model().as_str(),
         to.id.as_str(),
         to.agent.name(),

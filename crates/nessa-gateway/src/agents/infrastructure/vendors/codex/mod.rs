@@ -47,8 +47,7 @@ const CREDENTIALS_FILE: &str = "auth.json";
 /// the caller reports as a question it could not ask.
 pub(in crate::agents) fn credentials_path() -> Option<PathBuf> {
     credentials::config_directory(
-        nessa_protocol::agents::AgentId::CODEX
-            .descriptor()
+        nessa_types::agents::vendors::codex::DESCRIPTOR
             .launch
             .account_home?,
         provider::CONFIG_FOLDER,

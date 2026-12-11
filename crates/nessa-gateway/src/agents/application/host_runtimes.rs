@@ -74,9 +74,9 @@ impl HostRuntimes for UnresolvedHostRuntimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
-        AgentId::ALL
-            .iter()
-            .map(|agent| self.status(*agent))
+        nessa_types::agents::AgentRegistry::compiled()
+            .ids()
+            .map(|agent| self.status(agent))
             .collect()
     }
 
