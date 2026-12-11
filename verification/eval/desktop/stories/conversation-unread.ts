@@ -249,7 +249,10 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         return
       }
       if (frame.method === "agents.unsubscribe") {
-        send({ ok: true, payload: {} })
+        send({
+          ok: true,
+          payload: { subscriptionId: String(frame.params?.subscriptionId ?? "") },
+        })
         return
       }
       seen.unexpected.push(frame.method ?? "frame")

@@ -308,7 +308,10 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         subscriptions += 1
         return { ok: true, payload: { subscriptionId: String(subscriptions) } }
       case "agents.unsubscribe":
-        return { ok: true, payload: {} }
+        return {
+          ok: true,
+          payload: { subscriptionId: String(params.subscriptionId ?? "") },
+        }
       case "conversation.subscribeList":
         subscriptions += 1
         return { ok: true, payload: { subscriptionId: String(subscriptions) } }
