@@ -48,25 +48,30 @@ fn service(namespace: &Path, audit: Arc<dyn CatalogAudit>) -> CatalogService {
     .unwrap()
 }
 
-fn private_namespace() -> tempfile::TempDir {
-    let namespace = tempfile::tempdir().unwrap();
-    private(namespace.path());
-    namespace
+struct PrivateNamespace {
+    _temp: tempfile::TempDir,
+    root: std::path::PathBuf,
 }
 
-#[cfg(unix)]
-fn private(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+impl PrivateNamespace {
+    fn path(&self) -> &Path {
+        &self.root
+    }
 }
 
-#[cfg(not(unix))]
-fn private(_path: &Path) {}
+fn private_namespace() -> PrivateNamespace {
+    let temp = tempfile::tempdir().unwrap();
+    #[cfg(windows)]
+    let root = temp.path().join("namespace");
+    #[cfg(not(windows))]
+    let root = temp.path().canonicalize().unwrap().join("namespace");
+    nessa_local_storage::create_directory(&root).unwrap();
+    PrivateNamespace { _temp: temp, root }
+}
 
 fn write_override(namespace: &Path, value: &Value) {
     let directory = namespace.join("catalog");
-    std::fs::create_dir_all(&directory).unwrap();
-    private(&directory);
+    nessa_local_storage::create_directory(&directory).unwrap();
     let path = directory.join("override.json");
     let _ = std::fs::remove_file(&path);
     std::fs::write(path, serde_json::to_vec(value).unwrap()).unwrap();
