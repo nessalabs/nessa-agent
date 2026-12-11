@@ -10,7 +10,7 @@ use std::sync::Arc;
 mod delete;
 
 #[path = "owner_phone_channel.rs"]
-mod channel;
+pub(in crate::product) mod channel;
 
 #[path = "owner_phone_remember.rs"]
 mod remember;

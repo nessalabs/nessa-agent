@@ -84,8 +84,9 @@ Sources, each quoted where a rule below rests on it:
   session this policy (and the grant) admits to `issue.readSource`, and
   `issue.githubChanged` only to one admitted to `issue.readGithub`, so a
   phone's feed carries neither while those methods stay refused. Each of the
-  two events asks its method's admission directly; every other event the
-  feed sends goes under the feed's own `issue.subscribe` admission.
+  two events asks its method's admission and the issues handler's board
+  access for that method directly; every other event the feed sends goes
+  under the feed's own `issue.subscribe` admission.
 - A thread the phone names as a task's lead is checked by the shared
   conversation access policy for the phone's owner in the default app
   namespace, as for the desktop. An owner phone's session is always in the
@@ -96,8 +97,9 @@ Sources, each quoted where a rule below rests on it:
   as it is for its owner; no phone test covers a group board. A project
   another person shares with the owner is reached by the phone as by the
   owner's desktop: read under a Read share, commented on under a Comment
-  share, and never sent that project's source or GitHub changes, which go
-  only to a session on its own board. The feed half is tested for a
+  share, and sent that project's source or GitHub changes only if the issues
+  handler's board access for `issue.readSource` or `issue.readGithub` reaches
+  it, which a share does not. The feed half is tested for a
   desktop session; no phone test covers a shared project.
 - A feed of every project sends the phone `issue.counts` as well, under
   `issue.subscribe`'s admission, as it does the owner's desktop.

@@ -179,6 +179,12 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
             json!({"issue": id, "version": version, "threadId": "t", "helping": true}),
         ),
         ("issue.list", json!({})),
+        (
+            "issue.linkExternal",
+            json!({"issue": id, "version": version}),
+        ),
+        ("issue.readSource", json!({"projectId": "default"})),
+        ("issue.readText", json!({"issue": id})),
     ] {
         assert_eq!(
             request(&state, session, method, params).await,

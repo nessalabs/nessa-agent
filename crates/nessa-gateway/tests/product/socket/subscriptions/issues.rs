@@ -500,7 +500,10 @@ impl nessa_issues::application::LinkedWorkNotifier for Unheard {
 fn issues_with_source(
     path: &std::path::Path,
     policy: CedarIssuePolicyEvaluator,
-) -> (Arc<IssuesService>, Arc<nessa_issues::application::LinkedWorkReads>) {
+) -> (
+    Arc<IssuesService>,
+    Arc<nessa_issues::application::LinkedWorkReads>,
+) {
     let store = Arc::new(LocalIssueStore::open(path).unwrap());
     let sources = nessa_issues::application::IssueSources::new(
         store.clone(),
@@ -515,8 +518,8 @@ fn issues_with_source(
         Arc::new(Unheard),
     ));
     let service = IssuesService::new(store, Arc::new(policy), Arc::new(SystemWallClock))
-    .with_sources(sources)
-    .with_linked(linked.clone());
+        .with_sources(sources)
+        .with_linked(linked.clone());
     (Arc::new(service), linked)
 }
 
@@ -613,20 +616,6 @@ struct PhoneFeed {
     _directory: TempDir,
 }
 
-struct PhoneClock;
-
-impl nessa_auth::application::ports::Clock for PhoneClock {
-    fn unix_milliseconds(&self) -> u64 {
-        110_001
-    }
-}
-
-impl nessa_protocol::clock::Clock for PhoneClock {
-    fn elapsed_ms(&self) -> u64 {
-        1
-    }
-}
-
 struct UnsureOfSources(crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator);
 
 impl crate::conversation::application::OwnerPhonePolicyEvaluator for UnsureOfSources {
@@ -665,7 +654,7 @@ async fn phone_feed(
         CedarIssuePolicyEvaluator::new().unwrap(),
     );
     let (_, _, repository, _) = conversation_test_support::fixture(ConversationLimits::default());
-    let clock = Arc::new(PhoneClock);
+    let clock = Arc::new(crate::product::owner_phone::routes_tests::channel::FixedClock);
     let state = crate::product::ProductRouteState::new(
         nessa_auth::domain::ResourceId::new("gateway").unwrap(),
         nessa_auth::domain::OrganizationId::new("org").unwrap(),
@@ -756,7 +745,10 @@ async fn a_feed_that_cannot_learn_whether_it_may_send_the_source_ends_rather_tha
     let (id, _) = subscribe(&mut client, None).await;
     let frames = frames_until(&mut client, &id, "issue.subscriptionEnded", "").await;
     let ended = frames.last().unwrap();
-    assert_eq!(ended["payload"]["code"], "temporarily_unavailable", "{ended}");
+    assert_eq!(
+        ended["payload"]["code"], "temporarily_unavailable",
+        "{ended}"
+    );
     assert!(
         frames
             .iter()
@@ -843,7 +835,8 @@ impl nessa_auth::application::resource_shares::ShareRows for DefaultSharedWith {
         Vec<nessa_auth::application::resource_shares::ShareRow>,
         nessa_auth::application::ports::AccessError,
     > {
-        let project = resource.kind == nessa_auth::application::resource_shares::SharedKind::Channel
+        let project = resource.kind
+            == nessa_auth::application::resource_shares::SharedKind::Channel
             && resource.id == "default";
         Ok(project
             .then(|| nessa_auth::application::resource_shares::ShareRow {
@@ -889,7 +882,12 @@ async fn a_feed_of_a_project_shared_by_someone_else_tells_its_tasks_but_not_its_
     github_moves(&fixture.service, &linked, &board, &author, "Linked").await;
     fixture
         .service
-        .create(board, author, task("Wake"), &OwnerMoves::default().steady().await)
+        .create(
+            board,
+            author,
+            task("Wake"),
+            &OwnerMoves::default().steady().await,
+        )
         .await
         .unwrap();
     let frames = frames_until(&mut client, &id, "issue.changed", "Wake").await;
