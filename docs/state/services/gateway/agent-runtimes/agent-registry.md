@@ -26,7 +26,7 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/application/service/parking.rs
-sourceRevision: "12ecc19d2f8e39e6ada7c94ddcd73f33b4f99979"
+sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -45,12 +45,9 @@ model:
     LeaseBusy: The non-waiting account lease is refused; the open ends and the read
       guard is dropped.
     Close: The idle harness, with nothing keeping it busy, ends.
-    Sweep: The periodic parking sweep looks at the harness again after a
-      publish, a turn's end or the end of what kept it busy, and ends it when
-      it is idle, not busy, and its launch is not the one offered now (lease
-      ends revoked); a busy one is looked at again on the next sweep.
-    BeginBusy: A background command starts or an app review waits on the idle
-      harness.
+    Sweep: The periodic sweep ends an idle, unbusy harness whose launch is not
+      offered now (lease revoked).
+    BeginBusy: A background command starts or an app review waits on the idle harness.
     EndBusy: That command or review ends.
     Admit: The turn takes the catalog read guard and its agent is checked against
       the registry; an unlisted agent's turn is refused.
@@ -61,12 +58,12 @@ model:
     Finish: The turn ends; the harness is idle and the next sweep looks at it.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "12ecc19d2f8e39e6ada7c94ddcd73f33b4f99979"
+  sourceRevision: "eec81cfd1e1e9b174188ce0f02e7d389fb5cbc04"
   checker: tlc-1.7.4
-  date: 2026-12-11T18:57:42.856Z
+  date: 2026-12-11T19:30:55.985Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
-  modelDigest: d9c0fc23c06260c51b2bac9406bfe1b5506d76ee6b9a830fff868df5ac99e15b
-  states: 599
+  modelDigest: f5271fdacc1fac6bf89c7b12d1d7cb74b1dc9b66512b2c064ff2fe0400666329
+  states: 604
   held:
     - TypeOK
     - NoOpenForUnlisted
