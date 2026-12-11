@@ -45,13 +45,11 @@ export default story(
     const other = page.locator(ISSUES_PROJECT_ROW).filter({ hasNotText: name }).first()
     await other.click()
     await page.waitForFunction(
-      (excluded) => {
-        const current = document.querySelector(
-          '.issues-side [aria-labelledby="issues-side-projects"] [data-row][aria-current="page"]',
-        )
+      ({ excluded, rowSelector }) => {
+        const current = document.querySelector(`${rowSelector}[aria-current="page"]`)
         return current !== null && !(current.textContent ?? "").includes(excluded)
       },
-      name,
+      { excluded: name, rowSelector: ISSUES_PROJECT_ROW },
       { timeout: 10_000 },
     )
     await page

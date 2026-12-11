@@ -94,6 +94,8 @@ const SESSION_READY = {
     "channel.list",
     "auth.session",
     "agents.list",
+    "agents.subscribe",
+    "agents.unsubscribe",
     "conversation.subscribeList",
     "conversation.unsubscribe",
     "conversation.shares",
@@ -113,6 +115,41 @@ const LISTED = {
   updatedAtMs: 1_700_000_100_000,
   running: false,
   archived: false,
+}
+
+const agentsList = {
+  defaultAgent: "claude",
+  nativeHooks: { claude: "off", codex: "off" },
+  catalog: { revision: 1, source: "baseline", overrideState: "none" },
+  snapshotId: 1,
+  gatewayEpoch: "0123456789abcdef0123456789abcdef",
+  launchSources: [],
+  runtimes: [],
+  agents: [
+    {
+      agent: "claude",
+      launchSource: "default",
+      defaultModel: "claude-sonnet-5",
+      models: [
+        {
+          modelId: "claude-sonnet-5",
+          displayName: "Claude Sonnet 5",
+          maxContextWindowTokens: 200000,
+          reasoning: true,
+          imageInput: true,
+          approvalModes: [
+            {
+              id: "ask",
+              name: "Provider asks",
+              description: "The provider requests approval where required.",
+            },
+          ],
+          effortLevels: [],
+          fastMode: false,
+        },
+      ],
+    },
+  ],
 }
 
 function credential(id: string, actions: readonly string[], issuedAt = 1_700_000_000) {
@@ -266,42 +303,14 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
       case "voice.status":
         return { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
       case "agents.list":
+        return { ok: true, payload: agentsList }
+      case "agents.subscribe":
+        subscriptions += 1
+        return { ok: true, payload: { subscriptionId: String(subscriptions) } }
+      case "agents.unsubscribe":
         return {
           ok: true,
-          payload: {
-            defaultAgent: "claude",
-            nativeHooks: { claude: "off", codex: "off" },
-            catalog: { revision: 1, source: "baseline", overrideState: "none" },
-            snapshotId: 1,
-            gatewayEpoch: "0123456789abcdef0123456789abcdef",
-            launchSources: [],
-            runtimes: [],
-            agents: [
-              {
-                agent: "claude",
-                launchSource: "default",
-                defaultModel: "claude-sonnet-5",
-                models: [
-                  {
-                    modelId: "claude-sonnet-5",
-                    displayName: "Claude Sonnet 5",
-                    maxContextWindowTokens: 200000,
-                    reasoning: true,
-                    imageInput: true,
-                    approvalModes: [
-                      {
-                        id: "ask",
-                        name: "Provider asks",
-                        description: "The provider requests approval where required.",
-                      },
-                    ],
-                    effortLevels: [],
-                    fastMode: false,
-                  },
-                ],
-              },
-            ],
-          },
+          payload: { subscriptionId: String(params.subscriptionId ?? "") },
         }
       case "conversation.subscribeList":
         subscriptions += 1
@@ -417,6 +426,21 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         readonly payload?: { readonly subscriptionId?: string }
       }
       socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
+      if (frame.method === "agents.subscribe" && result.ok) {
+        seq += 1
+        socket.send(
+          JSON.stringify({
+            type: "event",
+            event: "agents.listed",
+            seq,
+            stateVersion: 0,
+            payload: {
+              subscriptionId: result.payload?.subscriptionId,
+              catalog: agentsList,
+            },
+          }),
+        )
+      }
       if (frame.method === "conversation.subscribeList" && result.ok) {
         seq += 1
         socket.send(
