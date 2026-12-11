@@ -249,4 +249,5 @@ function Preview() {
   )
 }
 
-createRoot(document.getElementById("root")!).render(<Preview />)
+const root = document.getElementById("root")
+if (root) createRoot(root).render(<Preview />)
