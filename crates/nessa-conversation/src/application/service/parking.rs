@@ -435,8 +435,6 @@ enum Idle {
     Never,
     /// Parked once untouched this long.
     After(Duration),
-    /// Ended now, watched or not: the launch its agent was started for is no
-    /// longer offered here, so it can take no turn.
     Withdrawn,
 }
 
