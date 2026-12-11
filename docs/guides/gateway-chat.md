@@ -29,8 +29,9 @@ The server does not implement another scheduler.
 provider process. The view's required `lifecycle` is `absent`, `starting`,
 `attached`, or `failed`. `starting` covers both an authorized attachment waiting
 for runtime readiness and the installed provider-start task. A failed lifecycle
-adds a stable `audit`, `provider`, `storage`, or `cleanup` code and a bounded
-display message. A phase-independent `evidenceFailure` retains a late mandatory
+adds a stable `audit`, `provider`, `storage`, `cleanup`, or `agent_unavailable`
+code and a bounded display message (`agent_unavailable`: the gateway does not
+offer the conversation's agent right now, so it was never started). A phase-independent `evidenceFailure` retains a late mandatory
 attachment-audit failure even when the current phase has moved on. These fields
 describe attachment and grant no operation authority. Input admitted while starting stays in the same SDK queue and the
 panel says “Starting the agent”; it says the model is thinking only after

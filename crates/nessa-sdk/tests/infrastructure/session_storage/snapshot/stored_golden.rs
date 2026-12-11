@@ -74,3 +74,13 @@ fn spec_agent_031_a_saved_agent_unavailable_reads_back_as_itself() {
         Ok(AgentError::AgentUnavailable)
     ));
 }
+
+#[test]
+fn spec_agent_031_a_saved_attachment_refused_as_not_offered_reads_back_as_itself() {
+    use crate::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    let phase = AttachmentPhase::Failed(AttachmentFailureCode::AgentUnavailable);
+    let saved = serde_json::to_value(super::AttachmentState::from(phase)).unwrap();
+    assert_eq!(saved, serde_json::json!({ "Failed": "AgentUnavailable" }));
+    let back: super::AttachmentState = serde_json::from_value(saved).unwrap();
+    assert_eq!(AttachmentPhase::from(back), phase);
+}

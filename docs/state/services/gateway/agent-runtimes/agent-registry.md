@@ -25,7 +25,7 @@ sources:
   - crates/nessa-types/src/agents/standard.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
-sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
+sourceRevision: "9255bb50f56d4a76082ac01fb8ba5f6c82b11d75"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg

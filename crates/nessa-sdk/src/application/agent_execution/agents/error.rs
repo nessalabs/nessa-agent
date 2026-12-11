@@ -386,14 +386,15 @@ impl AgentError {
     /// [`Resumption::MAX_RESUMES`]: crate::domain::agent_execution::executions::Resumption::MAX_RESUMES
     pub fn leaves_work_owed(&self) -> bool {
         match self {
+            Self::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::AgentUnavailable,
+            )) => false,
             // An attachment whose audit or cleanup failed lost its
             // evidence, which a retry cannot bring back.
             Self::AttachmentUnavailable(phase) => !matches!(
                 phase,
                 AttachmentPhase::Failed(
-                    AttachmentFailureCode::Audit
-                        | AttachmentFailureCode::Cleanup
-                        | AttachmentFailureCode::AgentUnavailable
+                    AttachmentFailureCode::Audit | AttachmentFailureCode::Cleanup
                 )
             ),
             Self::AttachmentAuthorizationStale
