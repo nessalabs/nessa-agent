@@ -465,7 +465,8 @@ async fn spec_agent_037_a_hot_enabled_catalog_agent_is_found_and_never_runs_a_pi
         .await
         .unwrap()
     };
-    assert_eq!(settled().await.path.as_deref(), Some("/login/quokka"));
+    let login = PathBuf::from("/login").join("quokka");
+    assert_eq!(settled().await.path.as_deref(), login.to_str());
     assert!(world
         .runtimes
         .admit(quokka, &world.catalog.admission())
