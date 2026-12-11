@@ -5,9 +5,11 @@
  * (`[NINTRO-007|test|notice-only-for-new-requests]`).
  * Selecting the notice opens Devices, where the person allows or declines.
  *
- * The desktop app's notices are the host's, which show only waiting reviews
- * (`src-tauri/src/review_notices`); a phone's notice is shown where the
- * webview has notifications of its own, the browser preview.
+ * The window says each one itself (`ui/phone-request-notices.tsx`, from the
+ * same announcement). The desktop app's system notices are the host's, which
+ * show only waiting reviews (`src-tauri/src/review_notices`); a phone's
+ * system notice is shown where the webview has notifications of its own,
+ * the browser preview.
  */
 import { newlyWaiting, type IntroducedPhone } from "../model/introduced-phones"
 

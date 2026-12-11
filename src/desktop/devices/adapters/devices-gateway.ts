@@ -78,7 +78,9 @@ export interface DevicesGateway {
   decline(phone: IntroducedPhone): Promise<PairingOutcome<Enrollment>>
   /**
    * Hears each snapshot of the waiting phones the gateway pushes, on each
-   * client the window connects. Returns a function that stops listening.
+   * client the window connects, and at once the latest one already heard.
+   * Every listener shares one subscription. Returns a function that stops
+   * listening.
    */
   onWaiting(listener: (phones: readonly IntroducedPhone[]) => void): () => void
 }
@@ -100,6 +102,40 @@ export function devicesGateway(options: {
       return { ok: true, value: await run(await options.connected()) }
     } catch {
       return { ok: false }
+    }
+  }
+  // One reader of `pairing.waiting` for the whole window, fanned out to every
+  // listener — the Devices page, the window's notice and the sidebar's badge —
+  // and the latest snapshot handed to one that comes late.
+  const listeners = new Set<(phones: readonly IntroducedPhone[]) => void>()
+  let latest: readonly IntroducedPhone[] | undefined
+  let following: (() => void) | undefined
+  function followWaiting(follow: NonNullable<typeof options.followClient>): () => void {
+    let stopped = false
+    let turn = 0
+    let off = () => {}
+    const heard = (payload: unknown) => {
+      let items: PairingWaiting["items"]
+      try {
+        items = pairingWaiting(payload).items
+      } catch {
+        return
+      }
+      const mine = ++turn
+      void introducedPhones(items).then((phones) => {
+        if (stopped || mine !== turn) return
+        latest = phones
+        for (const listener of [...listeners]) listener(phones)
+      })
+    }
+    const stopFollowing = follow((client) => {
+      off()
+      off = client.on("pairing.waiting", heard)
+    })
+    return () => {
+      stopped = true
+      stopFollowing()
+      off()
     }
   }
   return {
@@ -131,31 +167,16 @@ export function devicesGateway(options: {
     allow: (phone) => options.pairing.approve(phone.invitationId, phone.deviceKey),
     decline: (phone) => options.pairing.deny(phone.invitationId),
     onWaiting(listener) {
-      const follow = options.followClient
-      if (!follow) return () => {}
-      let stopped = false
-      let latest = 0
-      let off = () => {}
-      const heard = (payload: unknown) => {
-        let items: PairingWaiting["items"]
-        try {
-          items = pairingWaiting(payload).items
-        } catch {
-          return
-        }
-        const turn = ++latest
-        void introducedPhones(items).then((phones) => {
-          if (!stopped && turn === latest) listener(phones)
-        })
-      }
-      const stopFollowing = follow((client) => {
-        off()
-        off = client.on("pairing.waiting", heard)
-      })
+      if (!options.followClient) return () => {}
+      listeners.add(listener)
+      if (latest !== undefined) listener(latest)
+      following ??= followWaiting(options.followClient)
       return () => {
-        stopped = true
-        stopFollowing()
-        off()
+        listeners.delete(listener)
+        if (listeners.size > 0) return
+        following?.()
+        following = undefined
+        latest = undefined
       }
     },
   }

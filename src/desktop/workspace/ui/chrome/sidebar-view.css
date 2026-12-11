@@ -72,3 +72,21 @@
   left: 0;
   margin-left: var(--desktop-gutter);
 }
+
+/* Something waits in a place while Tasks shows: a dot at the mark's corner. */
+.sidebar-view-toggle[data-attention] {
+  position: relative;
+}
+
+.sidebar-view-toggle[data-attention]::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--desktop-needs);
+  box-shadow: 0 0 0 1.5px var(--desktop-sidebar-material, var(--background));
+  content: "";
+  pointer-events: none;
+}

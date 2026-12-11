@@ -212,4 +212,49 @@ describe("devicesGateway introduced phones", () => {
     stop()
     expect(listeners.size).toBe(0)
   })
+
+  it("fans one subscription out to every listener and hands a late one the latest snapshot", async () => {
+    let subscribed = 0
+    let push: (payload: PairingWaiting) => void = () => {}
+    const client = {
+      on: (_event: string, handler: (payload: PairingWaiting) => void) => {
+        subscribed += 1
+        push = handler
+        return () => {
+          subscribed -= 1
+        }
+      },
+    } as unknown as DevicesClient
+    const gateway = devicesGateway({
+      connected: async () => client,
+      pairing: unused,
+      followClient: (listener) => {
+        listener(client)
+        return () => {}
+      },
+    })
+    const page: string[][] = []
+    const notice: string[][] = []
+    const stopPage = gateway.onWaiting((phones) =>
+      page.push(phones.map((p) => p.deviceName)),
+    )
+    const stopNotice = gateway.onWaiting((phones) =>
+      notice.push(phones.map((p) => p.deviceName)),
+    )
+    expect(subscribed).toBe(1)
+    push({ items: [waitingStatus()] })
+    await vi.waitFor(() => expect(page).toEqual([["Saurav’s iPhone"]]))
+    expect(notice).toEqual([["Saurav’s iPhone"]])
+    const badge: string[][] = []
+    const stopBadge = gateway.onWaiting((phones) =>
+      badge.push(phones.map((p) => p.deviceName)),
+    )
+    expect(badge).toEqual([["Saurav’s iPhone"]])
+    expect(subscribed).toBe(1)
+    stopPage()
+    stopNotice()
+    expect(subscribed).toBe(1)
+    stopBadge()
+    expect(subscribed).toBe(0)
+  })
 })

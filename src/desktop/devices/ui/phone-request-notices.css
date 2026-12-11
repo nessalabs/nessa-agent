@@ -1,0 +1,69 @@
+/*
+ * The window's notice for a phone asking to connect (`phone-request-notices.tsx`):
+ * a card of the pickers' frosted glass (`.desktop-popover`), at the window's
+ * top end under the title bar, over every page — Settings (z-index 1000)
+ * too — and under the splash that covers a window still connecting (1090).
+ * The layer itself takes no pointer; only its cards and dialog do.
+ */
+.phone-requests {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  pointer-events: none;
+}
+
+.phone-requests-stack {
+  position: absolute;
+  top: calc(var(--desktop-titlebar-height) + var(--desktop-gutter));
+  right: calc(2 * var(--desktop-gutter));
+  display: flex;
+  width: min(400px, calc(100vw - 4 * var(--desktop-gutter)));
+  flex-direction: column;
+  gap: var(--desktop-gutter);
+}
+
+.phone-request {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  color: var(--foreground);
+  pointer-events: auto;
+}
+
+.phone-request-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--desktop-needs);
+}
+
+.phone-request-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.phone-request-title,
+.phone-request-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.phone-request-title {
+  font-size: var(--desktop-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.phone-request-body {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.4;
+}
+
+/* The Allow dialog opened from a card lands here, and takes the pointer. */
+.phone-requests-layer {
+  pointer-events: auto;
+}

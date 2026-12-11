@@ -58,6 +58,7 @@ import { workspaceShortcuts } from "./shortcuts"
 import { ThreeColumns } from "./three-columns"
 import { WorkspaceShell, type SidebarRegion } from "./workspace-shell"
 import { SidebarFrame } from "../source-list/sidebar-frame"
+import { PlaceAttentionProvider, type PlaceAttention } from "../chrome/sidebar-view"
 import { sidebarLimits } from "../../model/window-fit"
 
 let host: HTMLDivElement
@@ -842,6 +843,54 @@ describe("a widget over the panes keeps the sidebar's choice, and ⌘W closes it
       expect(store.getState().workspace.content).toBe("agents")
       await act(async () => root.unmount())
     })
+})
+
+describe("what waits in a place", () => {
+  const width = window.innerWidth
+  beforeEach(() => {
+    window.innerWidth = 2400
+  })
+  afterEach(() => {
+    window.innerWidth = width
+  })
+  it("[NINTRO-010|test|devices-row-badge] a phone waiting puts a count on the Devices row and a dot on the mark while Tasks shows", async () => {
+    const { store, root } = await render(ThreeColumns)
+    const draw = (attention: PlaceAttention) =>
+      act(async () =>
+        root.render(
+          <Provider store={store}>
+            <ClockProvider now={() => 1000} elapsed={() => 1000}>
+              <PlaceAttentionProvider attention={attention}>
+                <ThreeColumns hostKind="browser" browserSurface />
+              </PlaceAttentionProvider>
+            </ClockProvider>
+          </Provider>,
+        ),
+      )
+    const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+    const row = () => host.querySelector<HTMLElement>(".sidebar-place")
+    // The kit lays the count beside the row's control, in its item.
+    const badge = () => row()?.closest("li")?.querySelector(".workspace-badge")
+    await draw({ devices: 1 })
+    expect(mark()?.dataset.view).toBe("tasks")
+    expect(mark()?.hasAttribute("data-attention")).toBe(true)
+    expect(mark()?.getAttribute("aria-label")).toBe("Show Places (Devices needs you)")
+    await act(async () => mark()?.click())
+    // Places shows the row itself, so the mark says nothing more.
+    expect(mark()?.hasAttribute("data-attention")).toBe(false)
+    expect(row()?.getAttribute("aria-label")).toBe("Devices 1 phone wants to connect")
+    expect(badge()?.textContent).toBe("1")
+    expect(badge()?.getAttribute("data-tone")).toBe("needs")
+    await draw({ devices: 2 })
+    expect(row()?.getAttribute("aria-label")).toBe("Devices 2 phones want to connect")
+    await draw({})
+    expect(badge()).toBeFalsy()
+    expect(row()?.getAttribute("aria-label")).toBe("Devices")
+    await act(async () => mark()?.click())
+    expect(mark()?.hasAttribute("data-attention")).toBe(false)
+    expect(mark()?.getAttribute("aria-label")).toBe("Show Places")
+    await act(async () => root.unmount())
+  })
 })
 
 describe("a session's row carries its session to the panes by its pane item", () => {

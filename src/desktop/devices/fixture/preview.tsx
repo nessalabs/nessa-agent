@@ -7,6 +7,7 @@ import type { DevicesGateway } from "../adapters/devices-gateway"
 import type { IntroducedPhone } from "../model/introduced-phones"
 import { DevicesProvider } from "../ui/devices-context"
 import DevicesView from "../ui/devices-view"
+import { PhoneRequestNotices } from "../ui/phone-request-notices"
 
 const params = new URLSearchParams(window.location.search)
 const answer = params.get("answer")
@@ -56,7 +57,11 @@ const gateway: DevicesGateway = {
       ? Promise.resolve({ ok: false, failure: { kind: "ineligible" } })
       : pending(),
   decline: pending,
-  onWaiting: () => () => {},
+  // `?notice`: the phone is pushed, so the window's notice shows it.
+  onWaiting: (listener) => {
+    if (params.has("notice")) listener([phone])
+    return () => {}
+  },
 }
 
 createRoot(document.getElementById("root") as HTMLElement).render(
@@ -71,6 +76,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
           <DevicesView />
         </section>
       </div>
+      <PhoneRequestNotices surface="window" />
     </DevicesProvider>
   </ClockProvider>,
 )

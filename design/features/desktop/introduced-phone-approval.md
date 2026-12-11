@@ -11,7 +11,9 @@ the one on the iPhone. Allow pairs exactly the key the phone claimed, and the
 phone then appears as a linked device; Decline refuses it. Settings › Linked
 devices shows the same request as a Review row that opens the same dialog, and
 Settings › Accounts › Nessa Cloud says whether a signed-in iPhone can find this
-Mac. Updates are live: no manual refresh.
+Mac. Wherever the person is in the window, a notice says the phone wants to
+connect, and its Review opens the same dialog; Places › Devices carries a
+count while a phone waits. Updates are live: no manual refresh.
 
 Sources:
 
@@ -37,13 +39,18 @@ Sources:
   Required scenarios: notice-only-for-new-requests
 - **NINTRO-008**: Settings › Linked devices shows a waiting introduced phone as a Review row, not an inline Approve, and Review opens the same Allow dialog, whose Allow approves the claimed key.
   Required scenarios: linked-devices-review-row
+- **NINTRO-009**: A request not seen before is said inside the window, over whatever page is in front (Settings and Decisions too), as a notice "“{deviceName}” wants to connect" with **Review**, which opens the same Allow dialog for that phone with its fingerprint, and Dismiss. The notice goes once the request is allowed or declined, its deadline passes on the window's injected clock, it is dismissed, or the gateway's snapshot no longer holds it; a dismissed request is not said again. The notice hears the same `pairing.waiting` snapshots as the Devices page, fanned out from `devices-gateway.ts`'s one subscription, and the browser's notification is unchanged.
+  Required scenarios: notice-opens-review, notice-goes-when-closed
+- **NINTRO-010**: While any phone's request is still open, Places › Devices carries a count in the needs tone ("1 phone wants to connect" to a screen reader), and nessa's mark carries an attention dot while Tasks shows; neither shows once none is waiting.
+  Required scenarios: devices-row-badge
 
 ## Plan
 
 - [x] `client` Read `introduction` on every owner status, check the `pairing.waiting` payload against the schema, and hand a late subscriber the latest snapshot as `permission.reviewWaiting` is.
 - [x] `desktop` `devices-gateway.ts` reads introduced phones, allows and declines through the linked-devices gateway, and is the one reader of `pairing.waiting` (`scripts/architecture/stream-owners.mjs`).
 - [x] `desktop` The phone tile, the shared Allow dialog, the Linked devices Review row and the Nessa Cloud directory line.
-- [ ] `host` The desktop app's own notice for a phone. The host's notice center (`src-tauri/src/review_notices`) shows only waiting reviews and opens a conversation on a click; a phone's notice needs a notice kind there that opens Devices. Until then the notice is the browser's, where the webview has notifications.
+- [x] `desktop` The window's own notice for a new request, over every page, whose Review opens the Allow dialog (`devices/ui/phone-request-notices.tsx`), and the Devices row's count and the mark's dot while a phone waits.
+- [ ] `host` A system notice for a phone while the window is in the background. The host's notice center (`src-tauri/src/review_notices`) shows only waiting reviews and opens a conversation on a click; a phone's notice needs a notice kind there that opens Devices. Until then the system notice is the browser's, where the webview has notifications.
 - [ ] `eval` An eval story driving the tile and dialog against a scripted gateway, once the gateway pushes `pairing.waiting`.
 
 ## Verification
@@ -55,4 +62,7 @@ Sources:
 - Vitest `[NINTRO-006|test|nessa-cloud-directory-line]` in `src/desktop/settings/ui/nessa-cloud-row.test.tsx`.
 - Vitest `[NINTRO-007|test|notice-only-for-new-requests]` in `src/desktop/devices/adapters/phone-notices.test.ts`.
 - Vitest `[NINTRO-008|test|linked-devices-review-row]` in `src/desktop/settings/ui/linked-devices-tab.test.tsx`.
+- Vitest `[NINTRO-009|test|notice-opens-review]` and `[NINTRO-009|test|notice-goes-when-closed]` in `src/desktop/devices/ui/phone-request-notices.test.tsx`; the shared subscription in `src/desktop/devices/adapters/devices-gateway.test.ts`.
+- Vitest `[NINTRO-010|test|devices-row-badge]` in `src/desktop/workspace/ui/layouts/layouts.test.tsx`.
+- The notice and the dialog it opens: `devices-preview.html?notice`.
 - Screenshots of the tile, the dialog (idle, allowing, expired, failed), the Review row and the Nessa Cloud line, taken in WebKit and Chromium from `devices-preview.html` and `settings-preview.html?view=accounts&directory=…`: `verification/eval/desktop/evidence/introduced-phone-approval/`.

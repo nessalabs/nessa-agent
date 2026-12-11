@@ -92,6 +92,41 @@ export type PageId = SidebarPlaceId | "shared"
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const TopRows = createContext<ReactNode>(null)
 
+/** How many things in each place wait for the person: a phone asking to connect. */
+export type PlaceAttention = Readonly<Partial<Record<SidebarPlaceId, number>>>
+
+const Attention = createContext<PlaceAttention>({})
+
+/**
+ * What waits in each place, from the window that composes the features: the
+ * place's row counts it, and nessa's mark shows a dot while Tasks shows
+ * (`[NINTRO-010|test|devices-row-badge]`).
+ */
+export function PlaceAttentionProvider({
+  attention,
+  children,
+}: {
+  attention: PlaceAttention
+  children: ReactNode
+}) {
+  return <Attention.Provider value={attention}>{children}</Attention.Provider>
+}
+
+/** What the Places view would show waiting, and in words. */
+function useAttention(): { readonly waiting: boolean; readonly label: string } {
+  const attention = useContext(Attention)
+  const named = sidebarPlaces.filter((place) => (attention[place.id] ?? 0) > 0)
+  return {
+    waiting: named.length > 0,
+    label: named.map((place) => `${place.name} needs you`).join(", "),
+  }
+}
+
+const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
+  devices: (count) =>
+    count === 1 ? "1 phone wants to connect" : `${count} phones want to connect`,
+}
+
 /**
  * What each page over the content shows, and the rows a feature adds to the
  * top of the Tasks sidebar (Shared with you), from the window that composes
@@ -127,12 +162,21 @@ const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = { devices: "device" 
  */
 export function SidebarViewToggle({ view }: { view: SidebarView }) {
   const places = view.state.view === "places"
+  const attention = useAttention()
+  const flagged = attention.waiting && !places
   return (
     <IconButton
       className="sidebar-view-toggle"
       data-view={view.state.view}
+      data-attention={flagged || undefined}
       tooltipSide="above"
-      label={places ? "Show Tasks" : "Show Places"}
+      label={
+        places
+          ? "Show Tasks"
+          : flagged
+            ? `Show Places (${attention.label})`
+            : "Show Places"
+      }
       aria-pressed={places}
       onClick={() => view.dispatch({ type: "flip" })}
       icon={
@@ -158,6 +202,7 @@ export function SidebarViewToggle({ view }: { view: SidebarView }) {
 
 /** The sidebar's Places view: one row for each place, as many as there are. */
 export function PlacesList({ view }: { view: SidebarView }) {
+  const attention = useContext(Attention)
   return (
     <div className="workspace-sidebar-scroll sidebar-places">
       <nav aria-label="Places">
@@ -173,6 +218,9 @@ export function PlacesList({ view }: { view: SidebarView }) {
               label={place.name}
               active={view.state.place === place.id}
               current={view.state.place === place.id}
+              badge={attention[place.id] || undefined}
+              badgeTone="needs"
+              badgeLabel={attentionLabels[place.id](attention[place.id] ?? 0)}
               onClick={() => view.dispatch({ type: "pick", place: place.id })}
             />
           ))}

@@ -42,6 +42,30 @@ export function requestExpired(phone: IntroducedPhone, now: number): boolean {
   return now >= phone.expiresAtMs
 }
 
+/** The phones whose request is still open by `now`: the sidebar's badge counts them. */
+export function stillWaiting(
+  phones: readonly IntroducedPhone[],
+  now: number,
+): readonly IntroducedPhone[] {
+  return phones.filter((phone) => !requestExpired(phone, now))
+}
+
+/**
+ * The phones the window's notice shows (`[NINTRO-009|test|notice-goes-when-closed]`):
+ * each announced request still in the latest snapshot, not closed here
+ * (dismissed, allowed or declined) and not past its deadline.
+ */
+export function phonesToNotice(
+  waiting: readonly IntroducedPhone[],
+  announced: ReadonlySet<string>,
+  closed: ReadonlySet<string>,
+  now: number,
+): readonly IntroducedPhone[] {
+  return stillWaiting(waiting, now).filter(
+    (phone) => announced.has(phone.invitationId) && !closed.has(phone.invitationId),
+  )
+}
+
 /** What the Allow dialog is doing, apart from the clock. */
 export type AllowStep =
   | { readonly kind: "idle" }
@@ -94,4 +118,8 @@ export const allowPhoneText = {
   expired: "This request expired. Ask the iPhone to try again.",
   waiting: "Wants to connect",
   review: "Review",
+  dismiss: "Dismiss",
+  notice: (deviceName: string) => `“${deviceName}” wants to connect`,
+  noticeBody: "Check its code, then allow or decline.",
+  noticesLabel: "Phones asking to connect",
 } as const
