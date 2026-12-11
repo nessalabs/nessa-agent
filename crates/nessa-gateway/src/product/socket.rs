@@ -1867,7 +1867,7 @@ async fn forward_window_commands(
 const PAIRING_WAITING_EXPIRY_FLOOR_MS: u64 = 1_000;
 
 async fn forward_pairing_waiting(
-    mut changes: watch::Receiver<u64>,
+    changes: watch::Receiver<u64>,
     send: mpsc::Sender<QueuedResponse>,
     slots: Arc<Semaphore>,
     state: ProductRouteState,
