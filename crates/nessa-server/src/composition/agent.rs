@@ -1660,19 +1660,21 @@ pub(super) mod build {
             on_account(agent, account, environment, |name: &str| {
                 std::env::var_os(name)
             });
-        let mocked = match nessa_types::agents::vendors::compiled(agent)
+        let command = match nessa_types::agents::vendors::compiled(agent)
             .and_then(|descriptor| descriptor.launch.bundled.as_ref())
         {
-            Some(_) => mocked,
-            None => AgentRuntime {
-                command: crate::composition::host_adapter::direct_program_use(
-                    agent,
-                    mocked.command.clone(),
-                    dependencies.catalog.clone(),
-                ),
-                ..mocked
-            },
+            Some(_) => crate::composition::host_adapter::listed_program_use(
+                agent,
+                mocked.command.clone(),
+                dependencies.catalog.clone(),
+            ),
+            None => crate::composition::host_adapter::direct_program_use(
+                agent,
+                mocked.command.clone(),
+                dependencies.catalog.clone(),
+            ),
         };
+        let mocked = AgentRuntime { command, ..mocked };
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {

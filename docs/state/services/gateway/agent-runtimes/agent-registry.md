@@ -153,7 +153,13 @@ turn ends, the harness stays warm only if its agent is still listed.
 As built in P2a, a turn on a warm harness is checked by
 `ExecutableUse::check_turn`, which takes the read guard and checks the
 registry right before `session/prompt` is sent; an unlisted agent's turn is
-refused `agent_unavailable` there. The turn start holds no account lease of
+refused there with `agent_unavailable`, which reaches the person as
+`agent_operation_failed`, as every executable-use refusal does today. One
+catalog-listing use wraps every agent's program in composition
+(`listed_program_use`, `direct_program_use`): it checks the registry under
+the same read guard that is held until the spawn returns, or leaves the check
+to a host-resolved program that already makes it under its own guard, so an
+open never takes two read guards at once. The turn start holds no account lease of
 its own: the harness's process lease already covers it, so `Start` and
 `StartLeaseBusy` describe the spawn of a fresh harness. A warm harness whose
 agent was retired is not ended at once; it refuses every turn and ends with

@@ -1243,3 +1243,91 @@ async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
     );
     never_opened(&root);
 }
+
+struct TurnGate {
+    program: ExecutableUseSnapshot,
+    listed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl ExecutableUse for TurnGate {
+    fn executable(&self) -> &std::path::Path {
+        self.program.executable()
+    }
+
+    fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        self.program.admit()
+    }
+
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        self.program.check_session()
+    }
+
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        if self.listed.load(std::sync::atomic::Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err(ExecutableUseError::new("agent_unavailable"))
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unlisted() {
+    let _process_slot = process_test_slot().await;
+    let (root, mut config, model) = opencode_configuration("echo", 16);
+    let listed = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    config.executable = ExecutableUseSnapshot::new(
+        config.executable.executable().to_owned(),
+        Arc::new(TurnGate {
+            program: config.executable.clone(),
+            listed: listed.clone(),
+        }),
+    )
+    .unwrap();
+    let binding = AcpBinding::<Opencode>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap()
+    .with_state_directory(root.path().join("opencode-state"));
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("first"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    assert_eq!(
+        next(&mut opened).await,
+        ExecutionUpdate::Message(MessageChunk::text("first"))
+    );
+    assert_eq!(
+        next(&mut opened).await,
+        ExecutionUpdate::Finished(ExecutionOutcome::Completed)
+    );
+    listed.store(false, std::sync::atomic::Ordering::SeqCst);
+    let refused = opened
+        .session
+        .execute(prompt("second"), Arc::new(|| Ok(())))
+        .await
+        .into_result();
+    assert!(
+        format!("{refused:?}").contains("agent_unavailable"),
+        "{refused:?}"
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}

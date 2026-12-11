@@ -280,34 +280,63 @@ pub(super) fn direct_program_use(
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
 ) -> ExecutableUseSnapshot {
+    catalog_program_use(agent, program, catalog, true)
+}
+
+pub(super) fn listed_program_use(
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+) -> ExecutableUseSnapshot {
+    catalog_program_use(agent, program, catalog, false)
+}
+
+fn catalog_program_use(
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+    banded: bool,
+) -> ExecutableUseSnapshot {
     ExecutableUseSnapshot::new(
         program.executable().to_owned(),
-        Arc::new(DirectProgramUse {
+        Arc::new(CatalogProgramUse {
             agent,
             program,
             catalog,
+            banded,
         }),
     )
     .expect("the use names the path it governs")
 }
 
-struct DirectProgramUse {
+struct CatalogProgramUse {
     agent: AgentId,
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
+    banded: bool,
 }
 
-impl ExecutableUse for DirectProgramUse {
+impl ExecutableUse for CatalogProgramUse {
     fn executable(&self) -> &Path {
         self.program.executable()
     }
 
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
-        let admission = self.catalog.admission();
-        listed(self.agent, &admission).map_err(ExecutableUseAdmissionFailure::without_owner)?;
         let program = self.program.admit()?;
         if program.reported_version().is_some() {
             return Ok(program);
+        }
+        let admission = self.catalog.admission();
+        if let Err(error) = listed(self.agent, &admission) {
+            return Err(ExecutableUseAdmissionFailure::with_confirmed_generation(
+                error, program,
+            ));
+        }
+        if !self.banded {
+            return Ok(Box::new(ListedUseGuard {
+                program,
+                admission: Some(admission),
+            }));
         }
         let Some(band) = admission
             .snapshot()
@@ -341,6 +370,27 @@ impl ExecutableUse for DirectProgramUse {
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
         listed(self.agent, &self.catalog.admission())?;
         self.program.check_turn()
+    }
+}
+
+struct ListedUseGuard {
+    program: Box<dyn ExecutableUseGuard>,
+    admission: Option<CatalogAdmission>,
+}
+
+impl ExecutableUseGuard for ListedUseGuard {
+    fn release(&mut self) -> Result<(), ExecutableUseError> {
+        self.admission.take();
+        self.program.release()
+    }
+
+    fn spawned(&mut self) {
+        self.admission.take();
+        self.program.spawned();
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        self.program.reported_version()
     }
 }
 

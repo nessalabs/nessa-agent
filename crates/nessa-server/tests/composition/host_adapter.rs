@@ -713,7 +713,11 @@ fn spec_agent_031_an_unlisted_agent_gets_no_direct_open() {
         .expect("a retired agent is not admitted");
     let (error, owner) = failure.into_parts();
     assert_eq!(error.to_string(), "agent_unavailable");
-    assert!(owner.is_none());
+    owner
+        .expect("the unspawned generation is handed back")
+        .into_guard()
+        .release()
+        .unwrap();
     assert_eq!(
         command.check_session().unwrap_err().to_string(),
         "agent_unavailable"
@@ -754,4 +758,34 @@ fn spec_agent_033_change_reaches_next_open() {
         .unwrap();
     command.admit().unwrap().release().unwrap();
     command.check_turn().unwrap();
+}
+
+#[test]
+fn spec_agent_031_a_configured_bundled_program_gets_no_open_or_turn_once_unlisted() {
+    let catalog = listing(&[AgentId::CLAUDE]);
+    let command = super::listed_program_use(
+        AgentId::CLAUDE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/configured/claude-acp")),
+        Arc::new(catalog.clone()),
+    );
+    let mut running = command.admit().unwrap();
+    running.spawned();
+    command.check_turn().unwrap();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert_eq!(
+        command.check_turn().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+    assert_eq!(
+        command.check_session().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+    running.release().unwrap();
+    let (error, owner) = command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted")
+        .into_parts();
+    assert_eq!(error.to_string(), "agent_unavailable");
+    owner.unwrap().into_guard().release().unwrap();
 }
