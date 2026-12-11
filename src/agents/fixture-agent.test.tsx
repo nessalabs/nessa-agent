@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import compiled from "../../protocol/defaults/agents-described.json"
 
@@ -52,7 +52,7 @@ const quokka = {
   signInArt: "quokka",
   terminalApps: [],
   composerDefaultModel: "quokka-one",
-}
+} satisfies AgentDescription
 
 const described = { ...compiled, agents: [...compiled.agents, quokka] }
 
