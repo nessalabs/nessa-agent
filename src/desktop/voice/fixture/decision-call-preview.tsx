@@ -94,7 +94,7 @@ const nessa = (text: string) => ({ who: "voice" as const, text })
 const talk = [
   you("Why not just let Stripe retry? That costs us nothing."),
   nessa(
-    "Stripe does retry for three days, but not in order. In the chat, Claude found three refunds last week that arrived before their charge.",
+    "Stripe does retry for three days, but not in order. The agent found three refunds last week that arrived before their charge.",
   ),
 ]
 

@@ -21,7 +21,7 @@ export interface DecisionCallView {
   readonly status: string
   readonly lines: readonly DecisionCallLine[]
   readonly microphoneOn: boolean
-  readonly agent?: "claude" | "codex" | "opencode"
+  readonly agent?: string
   readonly selected?: number
   readonly fix?: string
 }
