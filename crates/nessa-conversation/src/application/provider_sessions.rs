@@ -52,9 +52,8 @@ pub trait ProviderSessionEraser: Send + Sync {
 
 /// Every agent's [`ProviderSessionEraser`], keyed by agent: the one authority
 /// a deletion asks about the agent's own record, and which decides who is
-/// asked. Composition registers one per agent it builds at start, and one
-/// maker for the agents it can only decide on when asked, such as a catalog
-/// agent enabled later; nothing else names an agent here.
+/// asked. Composition registers one per agent it builds; nothing else names an
+/// agent here.
 #[derive(Clone, Default)]
 pub struct ProviderSessionErasers {
     erasers: HashMap<AgentId, Arc<dyn ProviderSessionEraser>>,
@@ -138,7 +137,7 @@ impl ProviderSessionErasers {
     ///
     /// # Errors
     /// [`ConversationError::AgentNotConfigured`] for an agent not built this
-    /// run that the maker does not take either.
+    /// run.
     pub fn handler(
         &self,
         agent: Option<AgentId>,

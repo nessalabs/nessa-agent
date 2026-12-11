@@ -120,8 +120,10 @@ again on its next ask, with no agent slot taken (`ProviderSessionErasers::regist
 test `spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for_it`).
 That eraser reads the current catalog snapshot each time: a catalog agent that
 is listed and enabled for its current launch, with its program installed, is
-asked through the same binding a chat on it would use; one that is not answers
-`agent_unavailable`, so the erasure stays owed and finishes once the agent is
+asked through the same binding a chat on it would use. One that is listed but
+not enabled, whose launch changed, or whose program is missing answers
+`agent_unavailable` before anything is started; one no longer listed answers
+`agent_not_configured`. Either way the erasure stays owed and finishes once the agent is
 offered again (eval `registry-delete-owed`). Made erasers are waited for at
 retirement like registered ones.
 

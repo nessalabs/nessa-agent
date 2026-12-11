@@ -1363,14 +1363,13 @@ pub(super) fn standard_sign_in(
     }
 }
 
-/// A keyed or catalog agent's current generation, asked to delete its own record of a session.
+/// A keyed agent's current generation, asked to delete its own record of a session.
 ///
 /// Built from a fresh observation on every ask, in the resolver's one blocking
 /// lane, as a cold conversation's provider is: not installed, or with no
-/// credential now, is [`ConversationError::AgentNotConfigured`], and a catalog
-/// agent not offered now is [`ConversationError::AgentUnavailable`] — either
-/// way the deletion stays unfinished until it is. Every binding it launched is
-/// kept until it has settled.
+/// credential now, is [`ConversationError::AgentNotConfigured`] — a known agent
+/// not built this run, whose deletion stays unfinished until it is. Every
+/// binding it launched is kept until it has settled.
 pub(super) struct CurrentAgentEraser {
     agent: AgentId,
     resolver: Arc<CurrentAgentResolver>,
@@ -1397,6 +1396,9 @@ impl CurrentAgentEraser {
         let resolver = resolver.settled().await;
         let standard = resolver.standard(agent);
         if let Some(facts) = &standard {
+            if facts.enabled().is_none() {
+                return Err(ConversationError::AgentUnavailable);
+            }
             if nessa_eval_control::program(&facts.entry().program).is_none() {
                 resolver.host.settled(agent, RESOLUTION_DEADLINE).await;
             }
