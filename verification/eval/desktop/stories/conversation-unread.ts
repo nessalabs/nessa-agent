@@ -51,6 +51,8 @@ const SESSION_READY = {
     "voice.status",
     "agents.describe",
     "agents.list",
+    "agents.subscribe",
+    "agents.unsubscribe",
     "conversation.subscribe",
     "conversation.subscribeList",
     "conversation.unsubscribe",
@@ -65,6 +67,41 @@ const LISTED = {
   updatedAtMs: 1_700_000_100_000,
   running: true,
   archived: false,
+}
+
+const AGENTS_LIST = {
+  defaultAgent: "claude",
+  nativeHooks: { claude: "off", codex: "off" },
+  catalog: { revision: 1, source: "baseline", overrideState: "none" },
+  snapshotId: 1,
+  gatewayEpoch: "0123456789abcdef0123456789abcdef",
+  launchSources: [],
+  runtimes: [],
+  agents: [
+    {
+      agent: "claude",
+      launchSource: "default",
+      defaultModel: "claude-sonnet-5",
+      models: [
+        {
+          modelId: "claude-sonnet-5",
+          displayName: "Claude Sonnet 5",
+          maxContextWindowTokens: 200000,
+          reasoning: true,
+          imageInput: true,
+          approvalModes: [
+            {
+              id: "ask",
+              name: "Provider asks",
+              description: "The provider requests approval where required.",
+            },
+          ],
+          effortLevels: [],
+          fastMode: false,
+        },
+      ],
+    },
+  ],
 }
 
 type Rect = {
@@ -192,43 +229,27 @@ function createUnreadGateway(seen: { reads: number; unexpected: string[] }) {
         return
       }
       if (frame.method === "agents.list") {
-        send({
-          ok: true,
-          payload: {
-            defaultAgent: "claude",
-            nativeHooks: { claude: "off", codex: "off" },
-            catalog: { revision: 1, source: "baseline", overrideState: "none" },
-            snapshotId: 1,
-            gatewayEpoch: "0123456789abcdef0123456789abcdef",
-            launchSources: [],
-            runtimes: [],
-            agents: [
-              {
-                agent: "claude",
-                launchSource: "default",
-                defaultModel: "claude-sonnet-5",
-                models: [
-                  {
-                    modelId: "claude-sonnet-5",
-                    displayName: "Claude Sonnet 5",
-                    maxContextWindowTokens: 200000,
-                    reasoning: true,
-                    imageInput: true,
-                    approvalModes: [
-                      {
-                        id: "ask",
-                        name: "Provider asks",
-                        description: "The provider requests approval where required.",
-                      },
-                    ],
-                    effortLevels: [],
-                    fastMode: false,
-                  },
-                ],
-              },
-            ],
-          },
-        })
+        send({ ok: true, payload: AGENTS_LIST })
+        return
+      }
+      if (frame.method === "agents.subscribe") {
+        subscriptions += 1
+        const subscriptionId = String(subscriptions)
+        send({ ok: true, payload: { subscriptionId } })
+        seq += 1
+        socket.send(
+          JSON.stringify({
+            type: "event",
+            event: "agents.listed",
+            seq,
+            stateVersion: 0,
+            payload: { subscriptionId, catalog: AGENTS_LIST },
+          }),
+        )
+        return
+      }
+      if (frame.method === "agents.unsubscribe") {
+        send({ ok: true, payload: {} })
         return
       }
       seen.unexpected.push(frame.method ?? "frame")

@@ -5,7 +5,7 @@ import { chooseLayout } from "./issues-view.ts"
 export const PROJECT_PAGE = ".project-page"
 export const PROJECT_TAB = ".project-tabs [role='tab']"
 export const ISSUES_PROJECT_ROW =
-  ".issues-side [aria-labelledby='issues-side-projects'] [data-row]"
+  ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]"
 
 export async function openProject(page: Page, name: string): Promise<void> {
   await chooseLayout(page, "Issues")
