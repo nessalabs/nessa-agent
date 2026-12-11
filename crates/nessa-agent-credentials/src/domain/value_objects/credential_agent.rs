@@ -1,8 +1,6 @@
 use std::{error::Error, fmt};
 
-use nessa_types::agents::{
-    vendors, AgentCredentialKind, AgentDescriptor, AgentId, AgentRegistry, Credential,
-};
+use nessa_types::agents::{vendors, AgentCredentialKind, AgentDescriptor, AgentId, Credential};
 
 /// A local agent for which Nessa explicitly stores a credential: one whose
 /// descriptor says Nessa keeps it. An agent that keeps its own sign-in has
@@ -27,8 +25,7 @@ impl CredentialAgent {
 
     /// Every agent whose credential Nessa keeps, in listing order.
     pub fn all() -> impl Iterator<Item = Self> {
-        AgentRegistry::compiled()
-            .ids()
+        nessa_types::agents::vendors::ids()
             .filter_map(Self::of)
             .collect::<Vec<_>>()
             .into_iter()

@@ -11,7 +11,7 @@
 //! running gateway started with and the choice stored now.
 
 use nessa_protocol::agents::MAX_EXECUTABLE_PATH_BYTES;
-use nessa_types::agents::{vendors, AgentId, AgentRegistry};
+use nessa_types::agents::{vendors, AgentId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -160,17 +160,13 @@ impl LaunchSourceSelection {
     }
 
     pub fn choices(&self) -> impl Iterator<Item = (AgentId, LaunchSourceChoice)> + '_ {
-        let compiled = AgentRegistry::compiled();
         let stored: Vec<AgentId> = self
             .mocked
             .iter()
             .copied()
-            .filter(|agent| compiled.get(*agent).is_none())
+            .filter(|agent| vendors::compiled(*agent).is_none())
             .collect();
-        compiled
-            .ids()
-            .collect::<Vec<_>>()
-            .into_iter()
+        vendors::ids()
             .chain(stored)
             .map(|agent| (agent, self.get(agent)))
     }

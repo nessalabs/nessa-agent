@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
-use nessa_protocol::agents::AgentRegistry;
 use toml_edit::{DocumentMut, Item};
 
 use crate::agents::application::ProbeFailure;
@@ -79,8 +78,7 @@ fn is_own_credential(key: &str) -> bool {
 
 fn reserved(key: &str) -> bool {
     key.starts_with(NESSA_PREFIX)
-        || AgentRegistry::compiled().listed().any(|entry| {
-            let descriptor = entry.descriptor();
+        || nessa_types::agents::vendors::descriptors().any(|descriptor| {
             let launch = &descriptor.launch;
             descriptor.credential_variables().any(|name| name == key)
                 || launch.inherited_environment.contains(&key)

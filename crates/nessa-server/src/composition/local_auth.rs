@@ -1717,9 +1717,10 @@ async fn conversations(
         .parent()
         .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?;
     let mut agents = agents.clone();
-    let conversation_tools = crate::mcp_servers::conversation_tools::ConversationTools::new(
-        std::sync::Arc::new(nessa_protocol::agents::AgentRegistry::compiled()),
-    );
+    let conversation_tools =
+        crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+            nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
+        ));
     let background_tools = super::background_tools::BackgroundTools::new();
     let mut built_in: Vec<Arc<dyn BuiltInServer>> =
         vec![conversation_tools.clone(), background_tools.clone()];
@@ -2485,6 +2486,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
         let agents = self
             .defaults
             .iter()
+            .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
             .map(|(agent, default_model, one_model)| {
                 let agent = *agent;
                 let provider = super::agent::catalog_provider(agent);
@@ -2530,9 +2532,15 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
+        let default_agent = agents
+            .iter()
+            .find(|option| option.agent == self.selected.name())
+            .or_else(|| agents.first())
+            .map(|option| option.agent.clone())
+            .ok_or_else(|| "the catalog lists no configured agent".to_owned())?;
         Ok(AgentsListResult {
             agents,
-            default_agent: self.selected.name().into(),
+            default_agent,
             native_hooks: serde_json::from_value(
                 crate::agents::application::NativeHooksAgent::all()
                     .map(|agent| {

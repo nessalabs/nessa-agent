@@ -43,10 +43,12 @@ impl Serialize for SavedUsageLimitProvider {
 impl<'de> Deserialize<'de> for SavedUsageLimitProvider {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let saved = String::deserialize(deserializer)?;
-        nessa_types::agents::AgentRegistry::compiled()
-            .listed()
-            .find(|agent| agent.descriptor().display_name == saved)
-            .map(|agent| Self(UsageLimitProvider::of(agent.id())))
+        nessa_types::agents::vendors::ids()
+            .find(|agent| {
+                nessa_types::agents::vendors::compiled(*agent)
+                    .is_some_and(|descriptor| descriptor.display_name == saved)
+            })
+            .map(|agent| Self(UsageLimitProvider::of(agent)))
             .ok_or_else(|| de::Error::custom(format_args!("unknown usage limit agent `{saved}`")))
     }
 }

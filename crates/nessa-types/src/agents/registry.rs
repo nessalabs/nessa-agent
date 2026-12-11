@@ -145,13 +145,6 @@ impl AgentRegistry {
             .iter()
             .find(|entry| entry.id.name() == name || vendors::named_back(entry.id.name()) == name)
     }
-
-    /// The listed agent whose sessions a history records under `provider`.
-    pub fn of_session_provider(&self, provider: &str) -> Option<&RegistryEntry> {
-        self.entries
-            .iter()
-            .find(|entry| entry.descriptor.provider_name == provider)
-    }
 }
 
 /// Which agents the current catalog snapshot lists.

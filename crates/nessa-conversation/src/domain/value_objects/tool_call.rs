@@ -40,9 +40,7 @@ impl ToolSource {
     /// The first agent source in listing order, for a question about rules
     /// that does not depend on which agent asked.
     pub fn any_agent() -> Option<Self> {
-        nessa_types::agents::AgentRegistry::compiled()
-            .ids()
-            .find_map(Self::of)
+        nessa_types::agents::vendors::ids().find_map(Self::of)
     }
 
     /// The name `tools.cedar` compares.

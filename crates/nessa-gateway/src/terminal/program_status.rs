@@ -686,9 +686,8 @@ fn detect_title_app(title: &str) -> Option<String> {
         .trim_start_matches(|c: char| !c.is_ascii_alphanumeric() && !c.is_ascii_whitespace())
         .trim_start();
     let lower = stripped.to_ascii_lowercase();
-    nessa_types::agents::AgentRegistry::compiled()
-        .listed()
-        .filter_map(|agent| agent.descriptor().launch.terminal_program.as_ref())
+    nessa_types::agents::vendors::descriptors()
+        .filter_map(|descriptor| descriptor.launch.terminal_program.as_ref())
         .find(|program| {
             let name = program.name;
             program.titles.contains(&lower.as_str())

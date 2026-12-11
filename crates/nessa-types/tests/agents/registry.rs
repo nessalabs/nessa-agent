@@ -59,11 +59,6 @@ fn spec_agent_030_lookups_answer_only_for_listed_agents() {
             Some(entry.id())
         );
         assert_eq!(
-            all.of_session_provider(descriptor.provider_name)
-                .map(RegistryEntry::id),
-            Some(entry.id())
-        );
-        assert_eq!(
             all.of_catalog_name(entry.id().name())
                 .map(RegistryEntry::id),
             Some(entry.id())
@@ -72,10 +67,6 @@ fn spec_agent_030_lookups_answer_only_for_listed_agents() {
         assert_eq!(
             some.of_catalog_provider(descriptor.catalog_provider)
                 .is_some(),
-            listed_in_some
-        );
-        assert_eq!(
-            some.of_session_provider(descriptor.provider_name).is_some(),
             listed_in_some
         );
     }

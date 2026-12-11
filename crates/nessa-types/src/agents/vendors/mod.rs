@@ -34,6 +34,11 @@ pub fn compiled(agent: AgentId) -> Option<&'static AgentDescriptor> {
         .find(|descriptor| descriptor.name == agent.name())
 }
 
+/// Every driver this build compiles, in listing order.
+pub fn descriptors() -> impl Iterator<Item = &'static AgentDescriptor> {
+    LIST.iter().copied()
+}
+
 /// Every agent this build compiles a driver for, in listing order.
 pub fn ids() -> impl Iterator<Item = AgentId> {
     LIST.iter().map(|descriptor| AgentId::of(descriptor))
