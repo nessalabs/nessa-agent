@@ -113,16 +113,13 @@ impl IntroductionAudit for CloudIntroductionAudit {
         Box::pin(async move {
             let device = encode_hex(record.device.bytes());
             let (operation_id, event) = match &record.outcome {
-                IntroductionAuditOutcome::Introduced {
-                    invitation,
-                    phone_key,
-                } => {
+                IntroductionAuditOutcome::Introduced { invitation, .. } => {
                     let invitation = encode_hex(invitation.bytes());
                     (
                         format!("introduce-{invitation}"),
                         CloudAuditEvent::PhoneIntroduced {
                             invitation,
-                            short_fingerprint: short_fingerprint_of(phone_key),
+                            short_fingerprint: short_fingerprint_of(record.device.bytes()),
                         },
                     )
                 }

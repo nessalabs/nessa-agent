@@ -259,6 +259,16 @@ async fn spec_ndev_035_unbound_or_unaudited_introductions_are_unavailable() {
         introduce(&fixture, 0x51, wire(0x17, 0x55)).await.0.unwrap(),
         NativePairingReply::IntroductionRefused(IntroductionRefusal::Unavailable)
     ));
+    assert!(fixture.registry.pending_pairings().unwrap().is_empty());
+    audit.fail.store(false, Ordering::SeqCst);
+    let public = claimed(introduce(&fixture, 0x51, wire(0x17, 0x55)).await.0.unwrap());
+    assert!(matches!(
+        audit.records.lock().unwrap().as_slice(),
+        [IntroductionAuditRecord {
+            outcome: IntroductionAuditOutcome::Introduced { invitation, .. },
+            ..
+        }] if *invitation == public.invitation()
+    ));
     fixture.gateway.shutdown().await;
 }
 

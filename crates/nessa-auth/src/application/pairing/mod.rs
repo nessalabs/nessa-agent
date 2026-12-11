@@ -14,8 +14,9 @@ mod credential_device;
 pub use credential_device::{CredentialDevice, CredentialDeviceSource};
 mod introductions;
 pub use introductions::{
-    admit_introduction, AccountIntroductions, Introduced, IntroductionFailure, IntroductionOwner,
-    IntroductionStore, VerifiedIntroduction, DECLINE_COOL_DOWN_MS, MAX_OPEN_INTRODUCTIONS,
+    admit_introduction, AccountIntroductions, Introduced, IntroductionEvidence,
+    IntroductionFailure, IntroductionOwner, IntroductionStore, VerifiedIntroduction,
+    DECLINE_COOL_DOWN_MS, MAX_OPEN_INTRODUCTIONS,
 };
 mod owner_phone_adoption;
 mod owner_phone_private;

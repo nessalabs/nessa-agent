@@ -5,6 +5,7 @@
 //! Auth again for the exact consent intent (`AuthorizePairing`) and makes every
 //! enrollment decision; nothing here decides one. Design rows O1–O4, O7 and W1
 //! in `docs/design/auth/device-pairing.md` ("Owner routes and mounting").
+use super::pairing_waiting::WaitingRefusal;
 use super::{
     socket::{bounded_success, failure, served_relay, success},
     state::ProductRouteState,
@@ -233,27 +234,39 @@ pub(super) fn owner_status(record: &PairingRecord) -> PairingOwnerStatus {
 pub(super) async fn waiting(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-) -> Option<(PairingWaiting, Option<u64>)> {
-    let pairing = state.linking.commands.as_ref()?;
+) -> Result<(PairingWaiting, Option<u64>), WaitingRefusal> {
+    let pairing = state
+        .linking
+        .commands
+        .as_ref()
+        .ok_or(WaitingRefusal::Stop)?;
     super::socket::admit_action(state, session, "pairing.pending")
         .await
-        .ok()?;
+        .map_err(|_| WaitingRefusal::Stop)?;
     let mut records: Vec<_> = pairing
         .pending(session)
         .await
-        .ok()?
+        .map_err(|error| waiting_refusal(&error))?
         .into_vec()
         .into_iter()
         .filter(|record| record.account_introduced() && record.phase() == PairingPhase::Claimed)
         .collect();
     records.sort_by_key(|record| (record.created_at_ms(), *record.id().bytes()));
     let expires = records.iter().map(PairingRecord::expires_at_ms).min();
-    Some((
+    Ok((
         PairingWaiting {
             items: records.iter().map(owner_status).collect(),
         },
         expires,
     ))
+}
+
+pub(super) fn waiting_refusal(error: &PairingRuntimeError) -> WaitingRefusal {
+    match error {
+        PairingRuntimeError::Owner(OwnerError::Authorization(_))
+        | PairingRuntimeError::ShuttingDown => WaitingRefusal::Stop,
+        _ => WaitingRefusal::Retry,
+    }
 }
 
 /// `pairing.setLinking`: answered whether or not native pairing runs now,

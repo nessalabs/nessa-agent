@@ -1,13 +1,13 @@
 use nessa_auth::{
     application::{
         pairing::{
-            AccountIntroductions, Introduced, IntroductionFailure, IntroductionStore, PairingStore,
-            VerifiedIntroduction,
+            AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
+            IntroductionStore, PairingStore, VerifiedIntroduction,
         },
         ports::{Clock, PortFuture},
     },
     domain::{
-        pairing::{ConsentIntentId, DeviceKey, IntroductionRefusal, InvitationId},
+        pairing::{ConsentIntentId, DeviceKey, IntroductionRefusal, InvitationId, PairingRecord},
         Resource,
     },
 };
@@ -50,6 +50,29 @@ pub trait IntroductionAudit: Send + Sync {
 
 pub type IntroductionAnswer = Result<Introduced, IntroductionRefusal>;
 
+struct AuditedIntroduction<'a> {
+    audit: &'a dyn IntroductionAudit,
+    device: DeviceKey,
+    phone_key: [u8; 32],
+}
+
+impl IntroductionEvidence for AuditedIntroduction<'_> {
+    fn introduced<'a>(&'a self, record: &'a PairingRecord) -> PortFuture<'a, (), ()> {
+        Box::pin(async move {
+            let audited = IntroductionAuditRecord {
+                device: self.device,
+                outcome: IntroductionAuditOutcome::Introduced {
+                    invitation: record.id(),
+                    phone_key: self.phone_key,
+                },
+            };
+            self.audit.record(&audited).await.map_err(|_| {
+                tracing::warn!(outcome = ?audited.outcome, "introduction audit unavailable");
+            })
+        })
+    }
+}
+
 pub struct IntroducePhone<'a> {
     pub verifier: &'a dyn IntroductionVerifier,
     pub audit: &'a dyn IntroductionAudit,
@@ -67,33 +90,39 @@ impl IntroducePhone<'_> {
         ids: (InvitationId, ConsentIntentId),
     ) -> IntroductionAnswer {
         let now_ms = self.clock.unix_milliseconds();
-        let result = match self
+        let refusal = match self
             .verifier
             .verify(wire, gateway_key, device, now_ms)
             .await
         {
-            Ok(verified) => AccountIntroductions {
+            Ok(verified) => match (AccountIntroductions {
                 introductions: self.introductions,
                 enrollments: self.enrollments,
+                evidence: &AuditedIntroduction {
+                    audit: self.audit,
+                    device,
+                    phone_key: wire.phone_key,
+                },
                 gateway: self.gateway,
                 clock: self.clock,
-            }
+            })
             .introduce(device, &verified, ids.0, ids.1)
             .await
-            .map_err(|failure| failure_refusal(&failure)),
-            Err(refusal) => Err(refusal),
-        };
-        let outcome = match &result {
-            Ok(Introduced::Existing(_)) => return result,
-            Ok(Introduced::Created(record)) => IntroductionAuditOutcome::Introduced {
-                invitation: record.id(),
-                phone_key: wire.phone_key,
+            {
+                Ok(introduced) => return Ok(introduced),
+                Err(IntroductionFailure::Unaudited) => {
+                    return Err(IntroductionRefusal::Unavailable)
+                }
+                Err(failure) => failure_refusal(&failure),
             },
-            Err(refusal) => IntroductionAuditOutcome::Refused(*refusal),
+            Err(refusal) => refusal,
         };
-        let record = IntroductionAuditRecord { device, outcome };
+        let record = IntroductionAuditRecord {
+            device,
+            outcome: IntroductionAuditOutcome::Refused(refusal),
+        };
         match self.audit.record(&record).await {
-            Ok(()) => result,
+            Ok(()) => Err(refusal),
             Err(IntroductionAuditUnavailable) => {
                 tracing::warn!(outcome = ?record.outcome, "introduction audit unavailable");
                 Err(IntroductionRefusal::Unavailable)

@@ -589,7 +589,9 @@ conversation context's `LocalReceiverAuthority` is
 `crates/nessa-gateway/src/device_pairing/mod.rs` re-exports. The native device client is
 `crates/nessa-client-core/src/pairing/client.rs`; the gateway links it for a
 peer gateway's side, and gateway tests consume it.
-The owner product methods are `nessa-gateway/src/product/pairing.rs`, and the
+The owner product methods are `nessa-gateway/src/product/pairing.rs`, the
+`pairing.waiting` forwarder loop (retry on a passing read failure, stop on
+refusal or a closed connection) is `nessa-gateway/src/product/pairing_waiting.rs`, and the
 product session over a protected native connection is
 `nessa-gateway/src/product/native.rs`; mounting is
 `nessa-server/src/composition/native_pairing.rs`, only when `config.json` names a

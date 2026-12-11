@@ -1,17 +1,38 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::*;
 use crate::{
     application::pairing::{
-        AccountIntroductions, Introduced, IntroductionFailure, VerifiedIntroduction,
-        MAX_OPEN_INTRODUCTIONS,
+        AccountIntroductions, Introduced, IntroductionEvidence, IntroductionFailure,
+        VerifiedIntroduction, MAX_OPEN_INTRODUCTIONS,
     },
     domain::pairing::{DeviceKey, IntroductionRefusal, PairingInitiator},
 };
+
+#[derive(Default)]
+struct Evidence {
+    fail: AtomicBool,
+    introduced: std::sync::Mutex<Vec<InvitationId>>,
+}
+
+impl IntroductionEvidence for Evidence {
+    fn introduced<'a>(&'a self, record: &'a PairingRecord) -> PortFuture<'a, (), ()> {
+        Box::pin(async move {
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(());
+            }
+            self.introduced.lock().unwrap().push(record.id());
+            Ok(())
+        })
+    }
+}
 
 struct Introductions {
     directory: TempDir,
     store: Arc<LocalCredentialStore>,
     session: AuthenticatedSession,
     gateway: Resource,
+    evidence: Evidence,
 }
 
 fn introductions() -> Introductions {
@@ -40,6 +61,7 @@ fn introductions() -> Introductions {
             OrganizationId::new("org-1").unwrap(),
             ResourceId::new("gateway-1").unwrap(),
         ),
+        evidence: Evidence::default(),
     }
 }
 
@@ -64,6 +86,7 @@ fn introduce_at(
         AccountIntroductions {
             introductions: f.store.as_ref(),
             enrollments: f.store.as_ref(),
+            evidence: &f.evidence,
             gateway: &f.gateway,
             clock,
         }
@@ -351,5 +374,25 @@ fn spec_ndev_031_a_lapsed_record_ends_expired_before_the_next_introduction() {
             .terminal()
             .map(|(cause, actor)| (cause, actor.clone())),
         Some((TerminalCause::Expired, PairingInitiator::System))
+    );
+}
+
+#[test]
+fn spec_ndev_056_an_introduction_whose_evidence_fails_commits_nothing() {
+    let f = introductions();
+    let revision = f.store.revision().unwrap();
+    f.evidence.fail.store(true, Ordering::SeqCst);
+    assert_eq!(
+        introduce(&f, 0x44, &verified(0x17, 0x55), 1),
+        Err(IntroductionFailure::Unaudited)
+    );
+    assert_eq!(f.store.revision().unwrap(), revision);
+    assert!(f.store.pending_pairings().unwrap().is_empty());
+    f.evidence.fail.store(false, Ordering::SeqCst);
+    let created = introduce(&f, 0x44, &verified(0x17, 0x55), 2).unwrap();
+    assert!(matches!(created, Introduced::Created(_)));
+    assert_eq!(
+        f.evidence.introduced.lock().unwrap().as_slice(),
+        &[created.record().id()]
     );
 }

@@ -134,6 +134,9 @@ pub enum IntroductionFailure {
     Refused(IntroductionRefusal),
     /// The enrollment store failed or refused for a reason of its own.
     Store(PairingStoreError),
+    /// The introduction's evidence could not be recorded, so nothing was
+    /// committed.
+    Unaudited,
 }
 impl IntroductionFailure {
     /// The cause the phone is told. A store failure says only that the
@@ -141,9 +144,17 @@ impl IntroductionFailure {
     pub fn refusal(self) -> IntroductionRefusal {
         match self {
             Self::Refused(refusal) => refusal,
-            Self::Store(_) => IntroductionRefusal::Unavailable,
+            Self::Store(_) | Self::Unaudited => IntroductionRefusal::Unavailable,
         }
     }
+}
+
+/// Durable evidence that an introduction is about to be committed. The store
+/// asks it after every check and before the record is written, then checks
+/// again; an error, or a registry that changed meanwhile, commits nothing.
+pub trait IntroductionEvidence: Send + Sync {
+    /// Record that `record` is the introduced enrollment about to be committed.
+    fn introduced<'a>(&'a self, record: &'a PairingRecord) -> PortFuture<'a, (), ()>;
 }
 
 /// Introduced enrollments share the credential registry's transaction.
@@ -151,14 +162,17 @@ pub trait IntroductionStore: Send + Sync {
     /// The single owner of this gateway. A gateway serving more than one
     /// person refuses with `Unavailable`.
     fn introduction_owner(&self) -> Result<IntroductionOwner, IntroductionFailure>;
-    /// Under the registry's mutation lock: ask [`admit_introduction`], then
-    /// commit `initial` with its `Introduce` event by `device`, or return the
-    /// record the same phone and key already have.
+    /// Ask [`admit_introduction`] under the registry's mutation lock, record
+    /// `evidence` for the new record, then commit `initial` with its
+    /// `Introduce` event by `device` under the lock again if the same record
+    /// is still admitted, or return the record the same phone and key already
+    /// have.
     fn introduce<'a>(
         &'a self,
         initial: &'a PairingRecord,
         device: DeviceKey,
         verified: &'a VerifiedIntroduction,
+        evidence: &'a dyn IntroductionEvidence,
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, Introduced, IntroductionFailure>;
 }
@@ -225,6 +239,8 @@ pub struct AccountIntroductions<'a> {
     pub introductions: &'a dyn IntroductionStore,
     /// The registry's enrollment port, asked to settle expiry first.
     pub enrollments: &'a dyn PairingStore,
+    /// Where a new record's evidence is written before it is committed.
+    pub evidence: &'a dyn IntroductionEvidence,
     /// The gateway resource every invitation is for, from composition.
     pub gateway: &'a Resource,
     /// Injected absolute clock.
@@ -276,7 +292,7 @@ impl AccountIntroductions<'_> {
         )
         .map_err(domain)?;
         self.introductions
-            .introduce(&record, transport_key, verified, self.clock)
+            .introduce(&record, transport_key, verified, self.evidence, self.clock)
             .await
     }
 }

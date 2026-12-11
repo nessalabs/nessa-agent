@@ -48,14 +48,21 @@ stateDiagram-v2
 ```
 
 Refused leaves no record; it is answered with its cause and audited
-`phone-introduction-refused`. A committed introduction is audited
-`phone-introduced` with the device key as initiator; if that audit cannot be
-written the phone is answered `unavailable` and its retry finds the committed
-record. Each committed introduce, approve and deny bumps the introductions
+`phone-introduction-refused`. A new introduction is audited `phone-introduced`,
+with the device key as initiator and the short fingerprint the owner and the
+phone show, before the record is written; the registry then admits it again
+under its mutation lock. If that audit cannot be written, or the registry
+changed so the same record is no longer admitted, nothing is committed, the
+phone is answered `unavailable`, and a written `phone-introduced` is followed
+by `phone-introduction-refused`. Each committed introduce, approve and deny bumps the introductions
 changed signal, and every product socket admitted to `pairing.pending` receives a
 `pairing.waiting` snapshot. Expiry is not announced on that signal; each
-forwarder wakes at the earliest open expiry instead. An owner-phone session is
-refused `pairing.pending` by the default Cedar deny and so never receives it.
+forwarder wakes at the earliest open expiry instead. A snapshot read that fails
+for a passing reason (a busy registry or a stale revision while two phones ask
+at once) is read again after a second or on the next change; the forwarder
+stops only when the session is refused or the connection closes. An owner-phone
+session is refused `pairing.pending` by the default Cedar deny and so never
+receives it.
 
 Every refusal is worded so it says nothing about whether, or to whom, the Mac
 is signed in. `IntroducePhone` is synchronous against the registry, so the
@@ -84,6 +91,15 @@ tries within 10 seconds) before the vault forgets the connection; a failed
 removal is audited `directory-remove-failed` and sign-out completes. The
 [Nessa Cloud design](../../../design/nessa-cloud.md) has the full ordering
 tables.
+
+## Rollback
+
+An introduced record is stored with an `introduced` marker and an `Introduce`
+history event, and the registry's stored records deny unknown fields. A build
+from before introductions therefore refuses to load a registry that holds one,
+whatever its phase. Rolling back after any phone has been introduced on a Mac
+needs those records removed from the credential registry first, or a release
+that reads them.
 
 ## Evidence and exclusions
 

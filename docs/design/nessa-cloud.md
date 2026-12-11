@@ -72,8 +72,13 @@ Issues: `#2063`, `#2071`, `#2111`. Feature rules: `design/features/desktop/nessa
 | Native TLS connection over the tunnel | `Introduce(wire)` | Tunnel admits only `OpenProduct` | Refused at the connection |
 | Native TLS connection | `Introduce(wire)` | Verifier refuses | Audits `phone-introduction-refused{cause}`, answers the cause; no record |
 | Native TLS connection | `Introduce(wire)` | Verified; `admit_introduction` refuses (`busy`, `recentlyDeclined`, `unavailable`) | Audits `phone-introduction-refused{cause}`, answers the cause |
-| Native TLS connection | `Introduce(wire)` | Verified; registry commits a new Claimed record for the proved `D` | Audits `phone-introduced`, bumps introductions changed, answers the record's status (`Claimed`); if the audit fails, answers `unavailable` and a retry is answered with the existing record |
+| Native TLS connection | `Introduce(wire)` | Verified; admitted; `phone-introduced` audited before the record is written; admitted again under the mutation lock | Commits the Claimed record for the proved `D`, bumps introductions changed, answers the record's status (`Claimed`) |
+| Native TLS connection | `Introduce(wire)` | Verified; admitted; `phone-introduced` audit fails | Commits nothing and answers `unavailable`; a retry is decided afresh |
+| Native TLS connection | `Introduce(wire)` | Verified; `phone-introduced` audited, then the registry changed so the same record is no longer admitted, or the write fails | Commits nothing, answers `unavailable` and audits `phone-introduction-refused{unavailable}`, so the evidence shows the introduction did not commit |
 | Native TLS connection | `Introduce(wire)` | Verified; record for the same `(A_p, D)` exists | Answers its current status; no audit, no new transition |
 | Introduced record `Claimed` | `pairing.approve` / `pairing.deny` | Existing owners | Bumps introductions changed; product sockets admitted to `pairing.pending` receive `pairing.waiting` |
 | Introduced record `Claimed` | Expiry passes | No announcement on the changed signal | Each `pairing.waiting` forwarder also wakes at the earliest open `expiresAt` (at least 1 second ahead) and sends a fresh snapshot |
+| `pairing.waiting` forwarder | Snapshot read fails | Registry busy, stale revision or unavailable | Reads again after 1 second or on the next change; the stream goes on |
+| `pairing.waiting` forwarder | Snapshot read refused | Session no longer admitted to `pairing.pending`, owner authorization refused, or the runtime is shutting down | Stops; the session hears no more snapshots |
+| `pairing.waiting` forwarder | Connection closes | Send fails or the changed signal ends | Stops |
 

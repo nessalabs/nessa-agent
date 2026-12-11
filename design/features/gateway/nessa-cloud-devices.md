@@ -132,6 +132,12 @@ owns the chart. The desktop approval is
   Required scenarios: another-account-is-refused-and-only-an-owner-hears-of-waiting-phones
 - **NDEV-055**: `nessaCloud.status` names the directory listing state only while connected.
   Required scenarios: nessa-cloud-status-names-the-directory-listing-when-connected
+- **NDEV-056**: An introduction whose `phone-introduced` audit cannot be written commits no record; once the audit is available again the same introduction commits and is audited.
+  Required scenarios: an-introduction-whose-evidence-fails-commits-nothing
+- **NDEV-057**: The `pairing.waiting` forwarder reads again after a passing failure and goes on sending snapshots; it stops only when the session is refused or the connection closes.
+  Required scenarios: a-transient-read-failure-is-retried-and-the-stream-goes-on, a-permission-refusal-stops-the-stream, a-closed-connection-stops-the-stream
+- **NDEV-058**: `phone-introduced` carries the short fingerprint of the device key the owner compares, not the phone's account key.
+  Required scenarios: introductions-are-audited-with-the-device-as-initiator
 
 ## Plan
 
@@ -147,5 +153,5 @@ owns the chart. The desktop approval is
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud_vectors.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs` and `tests/product/socket/vault.rs`.
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs`, `tests/product/socket/vault.rs` and `src/product/pairing_waiting.rs` (NDEV-057).
 - End to end: `crates/nessa-server/tests/device_pairing/account_introduction.rs`.

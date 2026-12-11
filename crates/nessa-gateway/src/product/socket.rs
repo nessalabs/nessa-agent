@@ -1879,41 +1879,37 @@ async fn forward_pairing_waiting(
     ) {
         return;
     }
-    loop {
-        let generation = *changes.borrow_and_update();
-        let Some((payload, expires)) = super::pairing::waiting(&state, &session).await else {
-            return;
-        };
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            return;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::PairingWaiting {
-                payload: Box::new(payload),
-                generation,
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            return;
-        }
-        let expiry = expires.map(|at| {
+    let clock = Arc::clone(&state.clock);
+    super::pairing_waiting::forward_snapshots(
+        changes,
+        || super::pairing::waiting(&state, &session),
+        |payload, generation| {
+            let send = send.clone();
+            let slots = Arc::clone(&slots);
+            async move {
+                let Ok(permit) = slots.acquire_owned().await else {
+                    return false;
+                };
+                let queued = QueuedResponse {
+                    message: WireResponse::PairingWaiting {
+                        payload: Box::new(payload),
+                        generation,
+                    },
+                    _slot: Arc::new(permit),
+                    _record_work: None,
+                    _mount: None,
+                };
+                send.send(queued).await.is_ok()
+            }
+        },
+        |at| {
             Duration::from_millis(
-                at.saturating_sub(state.clock.unix_milliseconds())
+                at.saturating_sub(clock.unix_milliseconds())
                     .max(PAIRING_WAITING_EXPIRY_FLOOR_MS),
             )
-        });
-        tokio::select! {
-            changed = changes.changed() => {
-                if changed.is_err() {
-                    return;
-                }
-            }
-            () = nessa_timer::clock::sleep(expiry.unwrap_or(Duration::MAX)), if expiry.is_some() => {}
-        }
-    }
+        },
+    )
+    .await;
 }
 
 /// Send each terminal event for this connection, in the order its views

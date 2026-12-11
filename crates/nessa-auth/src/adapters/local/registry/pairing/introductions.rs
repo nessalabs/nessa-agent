@@ -4,8 +4,8 @@ use crate::{
     application::{
         dto::{MembershipStateDto, PrincipalKindDto},
         pairing::{
-            admit_introduction, Introduced, IntroductionFailure, IntroductionOwner,
-            IntroductionStore, PairingStoreError, VerifiedIntroduction,
+            admit_introduction, Introduced, IntroductionEvidence, IntroductionFailure,
+            IntroductionOwner, IntroductionStore, PairingStoreError, VerifiedIntroduction,
         },
         ports::{Clock, PortFuture},
     },
@@ -64,6 +64,86 @@ fn single_owner(registry: &Registry) -> Result<IntroductionOwner, IntroductionFa
     ))
 }
 
+enum Prepared {
+    Existing(PairingRecord),
+    New {
+        record: PairingRecord,
+        next: Box<Registry>,
+    },
+}
+
+impl LocalCredentialStore {
+    fn prepare_introduction(
+        &self,
+        current: &Registry,
+        initial: &PairingRecord,
+        device: DeviceKey,
+        verified: &VerifiedIntroduction,
+        now: u64,
+    ) -> Result<Prepared, IntroductionFailure> {
+        let owner = single_owner(current)?;
+        let intent = initial.intent();
+        if !initial.account_introduced()
+            || initial.phase() != PairingPhase::Available
+            || intent.owner() != owner.principal()
+            || intent.membership() != owner.membership()
+            || intent.audience().as_str() != current.gateway_id
+            || intent.resource().id().as_str() != current.gateway_id
+            || initial.created_at_ms() > now
+            || now >= initial.expires_at_ms()
+        {
+            return Err(store(PairingError::Invalid));
+        }
+        let mut records = current
+            .pairings
+            .iter()
+            .map(|entry| entry.restore(&current.transitions))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(store)?;
+        if let Some(existing) = admit_introduction(&records, verified.phone_key(), device, now)
+            .map_err(IntroductionFailure::Refused)?
+        {
+            return Ok(Prepared::Existing(existing));
+        }
+        let introduction = initial
+            .transition(
+                PairingEvent::introduce(
+                    verified.attempt(),
+                    device,
+                    verified.account_introduction(),
+                ),
+                PairingInitiator::Device(device),
+                now,
+            )
+            .map_err(store)?;
+        self.config
+            .validate_pairing_count(
+                current
+                    .pairings
+                    .len()
+                    .checked_add(1)
+                    .ok_or(store(PairingError::Capacity))?,
+            )
+            .map_err(store)?;
+        let record = introduction.after().clone();
+        records.push(record.clone());
+        validate_pairing_collection(&records).map_err(store)?;
+        let entry =
+            StoredPairing::new_account_introduced(initial, &introduction, &current.transitions)
+                .map_err(store)?;
+        let mut next = current.clone();
+        next.pairings.push(entry);
+        next.revision = next
+            .revision
+            .checked_add(1)
+            .ok_or(store(PairingError::Capacity))?;
+        Ok(Prepared::New {
+            record,
+            next: Box::new(next),
+        })
+    }
+}
+
 impl IntroductionStore for LocalCredentialStore {
     fn introduction_owner(&self) -> Result<IntroductionOwner, IntroductionFailure> {
         let slot = self
@@ -80,69 +160,42 @@ impl IntroductionStore for LocalCredentialStore {
         initial: &'a PairingRecord,
         device: DeviceKey,
         verified: &'a VerifiedIntroduction,
+        evidence: &'a dyn IntroductionEvidence,
         clock: &'a dyn Clock,
     ) -> PortFuture<'a, Introduced, IntroductionFailure> {
         Box::pin(async move {
             let failed = IntroductionFailure::Store(PairingStoreError::Unavailable);
+            let prepared = {
+                let slot = self.waited_mutation_registry().await.map_err(|_| failed)?;
+                let current = slot.as_ref().ok_or(failed)?;
+                self.prepare_introduction(
+                    current,
+                    initial,
+                    device,
+                    verified,
+                    clock.unix_milliseconds(),
+                )?
+            };
+            let audited = match prepared {
+                Prepared::Existing(existing) => return Ok(Introduced::Existing(existing)),
+                Prepared::New { record, .. } => record,
+            };
+            evidence
+                .introduced(&audited)
+                .await
+                .map_err(|()| IntroductionFailure::Unaudited)?;
             let mut slot = self.waited_mutation_registry().await.map_err(|_| failed)?;
             let current = slot.as_ref().ok_or(failed)?;
-            let now = clock.unix_milliseconds();
-            let owner = single_owner(current)?;
-            let intent = initial.intent();
-            if !initial.account_introduced()
-                || initial.phase() != PairingPhase::Available
-                || intent.owner() != owner.principal()
-                || intent.membership() != owner.membership()
-                || intent.audience().as_str() != current.gateway_id
-                || intent.resource().id().as_str() != current.gateway_id
-                || initial.created_at_ms() > now
-                || now >= initial.expires_at_ms()
-            {
-                return Err(store(PairingError::Invalid));
-            }
-            let mut records = current
-                .pairings
-                .iter()
-                .map(|entry| entry.restore(&current.transitions))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(store)?;
-            if let Some(existing) = admit_introduction(&records, verified.phone_key(), device, now)
-                .map_err(IntroductionFailure::Refused)?
-            {
-                return Ok(Introduced::Existing(existing));
-            }
-            let introduction = initial
-                .transition(
-                    PairingEvent::introduce(
-                        verified.attempt(),
-                        device,
-                        verified.account_introduction(),
-                    ),
-                    PairingInitiator::Device(device),
-                    now,
-                )
-                .map_err(store)?;
-            self.config
-                .validate_pairing_count(
-                    current
-                        .pairings
-                        .len()
-                        .checked_add(1)
-                        .ok_or(store(PairingError::Capacity))?,
-                )
-                .map_err(store)?;
-            let record = introduction.after().clone();
-            records.push(record.clone());
-            validate_pairing_collection(&records).map_err(store)?;
-            let entry =
-                StoredPairing::new_account_introduced(initial, &introduction, &current.transitions)
-                    .map_err(store)?;
-            let mut next = current.clone();
-            next.pairings.push(entry);
-            next.revision = next
-                .revision
-                .checked_add(1)
-                .ok_or(store(PairingError::Capacity))?;
+            let (record, next) = match self.prepare_introduction(
+                current,
+                initial,
+                device,
+                verified,
+                clock.unix_milliseconds(),
+            )? {
+                Prepared::New { record, next } if record.id() == audited.id() => (record, *next),
+                _ => return Err(IntroductionFailure::Store(PairingStoreError::StaleRevision)),
+            };
             self.persist(&next).map_err(|_| failed)?;
             let revision = next.revision;
             *slot = Some(next.clone());
