@@ -83,7 +83,10 @@ Sources, each quoted where a rule below rests on it:
   `issue.subscribe`'s admission. It sends `issue.sourceChanged` only to a
   session this policy (and the grant) admits to `issue.readSource`, and
   `issue.githubChanged` only to one admitted to `issue.readGithub`, so a
-  phone's feed carries neither while those methods stay refused. Each of the
+  phone's feed carries neither while those methods stay refused. Task cards
+  still carry each task's own outside references (`external`, `mirrorOf`),
+  as on the desktop; the source, its sync state and what GitHub says about a
+  linked issue are what stay with `issue.readSource` and `issue.readGithub`. Each of the
   two events asks its method's admission and the issues handler's board
   access for that method directly; every other event the feed sends goes
   under the feed's own `issue.subscribe` admission.
@@ -154,5 +157,5 @@ Saurav's sign-off.
   project's source nor its GitHub changes, which the owner's feed carries; a
   feed of a project shared by someone else carries neither; a phone's
   feed ends `forbidden` once this policy stops admitting `issue.subscribe`,
-  and ends `temporarily_unavailable` when it cannot learn whether it may send
-  the source.
+  and ends `temporarily_unavailable` when this policy cannot answer for
+  `issue.readSource`.

@@ -758,12 +758,12 @@ async fn a_feed_that_cannot_learn_whether_it_may_send_the_source_ends_rather_tha
     client.close().await;
 }
 
-struct Unpaired {
+struct Unsubscribed {
     policy: crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator,
-    unpaired: Arc<std::sync::atomic::AtomicBool>,
+    unsubscribed: Arc<std::sync::atomic::AtomicBool>,
 }
 
-impl crate::conversation::application::OwnerPhonePolicyEvaluator for Unpaired {
+impl crate::conversation::application::OwnerPhonePolicyEvaluator for Unsubscribed {
     fn evaluate(
         &self,
         facts: crate::conversation::application::OwnerPhonePolicyFacts<'_>,
@@ -771,7 +771,14 @@ impl crate::conversation::application::OwnerPhonePolicyEvaluator for Unpaired {
         crate::conversation::application::OwnerPhoneDecision,
         nessa_auth::application::ports::AccessError,
     > {
-        if self.unpaired.load(std::sync::atomic::Ordering::SeqCst) {
+        let subscribe = matches!(
+            facts.operation,
+            crate::conversation::application::OwnerPhoneOperation::ProductMethod {
+                method: "issue.subscribe",
+                ..
+            }
+        );
+        if subscribe && self.unsubscribed.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(crate::conversation::application::OwnerPhoneDecision::Deny {
                 rules: Vec::new(),
             });
@@ -782,16 +789,16 @@ impl crate::conversation::application::OwnerPhonePolicyEvaluator for Unpaired {
 
 #[tokio::test]
 async fn an_owner_phones_feed_ends_once_its_tasks_are_no_longer_permitted() {
-    let unpaired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let unsubscribed = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let PhoneFeed {
         state,
         phone,
         issues,
         _directory,
         ..
-    } = phone_feed(Arc::new(Unpaired {
+    } = phone_feed(Arc::new(Unsubscribed {
         policy: crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
-        unpaired: unpaired.clone(),
+        unsubscribed: unsubscribed.clone(),
     }))
     .await;
     let board = Owner::person(
@@ -808,7 +815,7 @@ async fn an_owner_phones_feed_ends_once_its_tasks_are_no_longer_permitted() {
         .unwrap();
     frames_until(&mut client, &id, "issue.changed", "Before").await;
     client.quiet(&id).await;
-    unpaired.store(true, std::sync::atomic::Ordering::SeqCst);
+    unsubscribed.store(true, std::sync::atomic::Ordering::SeqCst);
     issues
         .create(board, author, task("After"), &moves)
         .await
