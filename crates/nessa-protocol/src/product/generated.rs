@@ -3724,6 +3724,27 @@ impl AgentRuntimeInvalidReason {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeNote {
+    pub kind: AgentRuntimeNoteKind,
+    pub names: Vec<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeNoteKind {
+    #[serde(rename = "anthropic_model_in_settings")]
+    AnthropicModelInSettings,
+    #[serde(rename = "provider_credentials_in_shell")]
+    ProviderCredentialsInShell,
+}
+impl AgentRuntimeNoteKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AnthropicModelInSettings => "anthropic_model_in_settings",
+            Self::ProviderCredentialsInShell => "provider_credentials_in_shell",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeStatus {
     pub agent: String,
     pub state: AgentRuntimeState,
@@ -3743,6 +3764,8 @@ pub struct AgentRuntimeStatus {
     pub install_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<AgentRuntimeNote>>,
     pub generation: u64,
 }
 #[derive(Deserialize, Serialize)]

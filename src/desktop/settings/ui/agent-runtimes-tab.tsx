@@ -9,7 +9,11 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
-import type { AgentRuntimeInvalidReason, AgentRuntimeStatus } from "@nessa/client"
+import type {
+  AgentRuntimeInvalidReason,
+  AgentRuntimeNote,
+  AgentRuntimeStatus,
+} from "@nessa/client"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import { MARKS } from "../../../agents/vendors/marks"
 import { IconButton } from "../../ui/icon-button"
@@ -70,6 +74,41 @@ const invalidReasons: Record<AgentRuntimeInvalidReason, string> = {
     "That file starts another program, so Nessa can't tell which version runs.",
   version_unreadable: "That file did not say which version it is.",
   path_unstorable: "Nessa can't keep that path. Move the program to a plainer folder.",
+}
+
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("")
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
+type NoteText = {
+  readonly said: string
+  readonly remedy: string
+  readonly example?: string
+}
+
+export function noteText(note: AgentRuntimeNote, name: string): NoteText {
+  switch (note.kind) {
+    case "anthropic_model_in_settings":
+      return {
+        said: `Your ${name} settings set ${listed(note.names)}, which Nessa doesn't use: each chat picks its own model.`,
+        remedy:
+          "To send a model to your provider under another name, map it in modelOverrides in ~/.claude/settings.json.",
+        example: '"modelOverrides": { "<model>": "<provider id>" }',
+      }
+    case "provider_credentials_in_shell":
+      return {
+        said: `${listed(note.names)} ${note.names.length === 1 ? "is" : "are"} set only in your shell profile, so ${name} doesn't get ${note.names.length === 1 ? "it" : "them"}.`,
+        remedy:
+          "Sign in with an AWS profile or SSO, set awsCredentialExport, or put them under env in ~/.claude/settings.json.",
+      }
+  }
+}
+
+function noteCount(status: AgentRuntimeStatus): string | undefined {
+  const count = status.notes?.length ?? 0
+  if (count === 0) return undefined
+  return count === 1 ? "1 note" : `${count} notes`
 }
 
 function seconds(ms: number): string {
@@ -249,9 +288,12 @@ export function AgentRuntimesTab() {
                 <span className="agent-runtime-words">
                   <span className="agent-runtime-name">{name}</span>
                   <span className="agent-runtime-detail">
-                    {status.pinned && status.state === "ready"
-                      ? joined(status.version, "the copy you chose")
-                      : shown[status.state].line(status, where)}
+                    {joined(
+                      status.pinned && status.state === "ready"
+                        ? joined(status.version, "the copy you chose")
+                        : shown[status.state].line(status, where),
+                      noteCount(status),
+                    )}
                   </span>
                 </span>
                 <StatusLabel tone={label.tone}>{label.word}</StatusLabel>
@@ -336,6 +378,31 @@ function Problem({ text }: { text: string }) {
       <DesktopIcon name="details" />
       <span>{text}</span>
     </div>
+  )
+}
+
+function Notes({ notes, name }: { notes: readonly AgentRuntimeNote[]; name: string }) {
+  return (
+    <ul className="agent-runtime-notes" aria-label="Notes">
+      {notes.map((note) => {
+        const text = noteText(note, name)
+        return (
+          <li key={note.kind} className="agent-runtime-note" data-note={note.kind}>
+            <DesktopIcon name="details" />
+            <div>
+              <p>{text.said}</p>
+              <p className="agent-runtime-muted">{text.remedy}</p>
+              {text.example ? (
+                <div className="agent-runtime-code">
+                  <code>{text.example}</code>
+                  <Copyable text={text.example} label="Copy example" />
+                </div>
+              ) : null}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -545,6 +612,9 @@ function AgentRuntimeDialog({
                   </Fact>
                 ) : null}
               </div>
+            ) : null}
+            {status.notes && status.notes.length > 0 ? (
+              <Notes notes={status.notes} name={name} />
             ) : null}
             {status.state === "shadowed" && status.newerPath ? (
               <div className="agent-runtime-newer">

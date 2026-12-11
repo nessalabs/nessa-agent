@@ -3570,6 +3570,20 @@ export const AgentRuntimeInvalidReason = {
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
+/** One note on an agent's runtime status. */
+export interface AgentRuntimeNote {
+  /** What the note is about. */
+  kind: AgentRuntimeNoteKind
+  /** The variable names the note is about, never their values. */
+  names: string[]
+}
+/** anthropic_model_in_settings: the account's settings env names ANTHROPIC_MODEL, which Nessa does not use because each chat picks its model; the remedy is modelOverrides (HOSTRT-027). provider_credentials_in_shell: provider credential variables are set only in the login shell and their values are never passed to the agent; the remedy is an AWS profile or SSO, awsCredentialExport, or settings env (HOSTRT-030). */
+export const AgentRuntimeNoteKind = {
+  AnthropicModelInSettings: "anthropic_model_in_settings",
+  ProviderCredentialsInShell: "provider_credentials_in_shell",
+} as const
+export type AgentRuntimeNoteKind =
+  (typeof AgentRuntimeNoteKind)[keyof typeof AgentRuntimeNoteKind]
 /** One agent's program on this gateway's computer, as HostRuntimes published it. */
 export interface AgentRuntimeStatus {
   /** The agent's wire name. */
@@ -3594,6 +3608,8 @@ export interface AgentRuntimeStatus {
   installCommand?: string
   /** The catalog's update command for this platform, to show and copy. Nessa never runs it. */
   updateCommand?: string
+  /** Things in the person's own setup that the agent's launch does not use, each shown with its remedy. A note never stops a launch. */
+  notes?: AgentRuntimeNote[]
   /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
   generation: number
 }

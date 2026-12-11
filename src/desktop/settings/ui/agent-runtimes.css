@@ -249,6 +249,47 @@
   flex: 1;
 }
 
+.agent-runtime-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-runtime-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.45;
+}
+
+.agent-runtime-note > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--desktop-muted);
+}
+
+.agent-runtime-note > div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.agent-runtime-note p {
+  margin: 0;
+}
+
+.agent-runtime-note .agent-runtime-code {
+  margin-top: 4px;
+}
+
 .agent-runtime-link {
   align-self: flex-start;
   padding: 0;
