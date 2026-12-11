@@ -87,16 +87,6 @@ const other: Ask = {
   reason: "one layout is less to test.",
 }
 
-const you = (text: string) => ({ who: "person" as const, text })
-const nessa = (text: string) => ({ who: "voice" as const, text })
-
-const talk = [
-  you("Why not just let Stripe retry? That costs us nothing."),
-  nessa(
-    "Stripe does retry for three days, but not in order. The agent found three refunds last week that arrived before their charge.",
-  ),
-]
-
 const calls: Record<string, DecisionCallView | undefined> = {
   idle: undefined,
   key: undefined,
@@ -104,70 +94,22 @@ const calls: Record<string, DecisionCallView | undefined> = {
     askId: ask.askId,
     phase: "connecting",
     status: "Connecting…",
-    lines: [],
-    microphoneOn: true,
   },
   listening: {
     askId: ask.askId,
     phase: "listening",
     status: "Listening",
-    lines: talk,
-    microphoneOn: true,
-  },
-  reading: {
-    askId: ask.askId,
-    phase: "reading",
-    status: "Reading billing/webhook.rs…",
-    lines: [...talk, you("Where does the handler give up today?")],
-    microphoneOn: true,
   },
   picked: {
     askId: ask.askId,
     phase: "speaking",
     status: "Speaking",
-    lines: [
-      ...talk,
-      you("Okay, the queue then."),
-      nessa("I've picked Add a retry queue. Press Decide when you're happy with it."),
-    ],
-    microphoneOn: true,
     selected: 1,
-  },
-  transcript: {
-    askId: ask.askId,
-    phase: "listening",
-    status: "Listening",
-    lines: [
-      you("What does the queue cost us to run?"),
-      nessa(
-        "One new table and a small worker. The chat says the worker runs inside the gateway, so nothing new to deploy.",
-      ),
-      ...talk,
-      you("Where does the handler give up today?"),
-      nessa(
-        "Line 88 of billing/webhook.rs. It catches the timeout, logs it, and answers 200, so Stripe never retries.",
-      ),
-    ],
-    microphoneOn: true,
-  },
-  settled: {
-    askId: ask.askId,
-    phase: "settled",
-    status: "Decided on your phone: Add a retry queue",
-    lines: [
-      ...talk,
-      nessa(
-        "This one was just decided on your phone, so there's nothing left to pick here.",
-      ),
-    ],
-    microphoneOn: true,
   },
   dropped: {
     askId: ask.askId,
     phase: "dropped",
     status: "The call dropped.",
-    lines: [],
-    microphoneOn: true,
     fix: "Call again",
   },
 }

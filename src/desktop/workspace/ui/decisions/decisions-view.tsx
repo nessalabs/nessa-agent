@@ -39,11 +39,7 @@ import {
 } from "../../model/waiting-decisions"
 import type { OwnerAskChoice } from "../../model/workspace-index"
 import "./decisions-view.css"
-import {
-  DecisionCallDock,
-  DecisionTalkButton,
-  useChosenOnCall,
-} from "../../../voice/ui/decision-call"
+import { DecisionTalkButton, useChosenOnCall } from "../../../voice/ui/decision-call"
 
 import type { DecisionTarget, IssueLink } from "./decisions-opening"
 
@@ -303,9 +299,6 @@ export default function DecisionsSurface({
               <AllDone answered={viewer.answered} onClose={onClose} />
             )}
           </div>
-          {decision && !accepting ? (
-            <DecisionCallDock askId={decision.ask.askId} />
-          ) : null}
         </section>
       </div>
     </Dialog>

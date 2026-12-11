@@ -9,18 +9,7 @@ export default {
 
 export const States = matrix(
   {
-    state: [
-      "idle",
-      "key",
-      "connecting",
-      "listening",
-      "reading",
-      "picked",
-      "transcript",
-      "settled",
-      "dropped",
-      "card",
-    ],
+    state: ["idle", "key", "connecting", "listening", "picked", "dropped", "card"],
   },
   page(({ state }) => `/decision-call-preview.html?state=${state}`, {
     height: 760,
@@ -29,7 +18,6 @@ export const States = matrix(
   {
     play: async ({ click, wait }, { state }) => {
       if (state === "picked") await click('[data-decisions-choice="Add a retry queue"]')
-      if (state === "transcript") await click("[data-decision-call-transcript]")
       await wait(400)
     },
   },
