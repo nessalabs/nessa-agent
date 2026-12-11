@@ -237,6 +237,9 @@ impl ProviderSessionDeleter for LaunchedProvider {
 }
 
 impl AgentProvider for LaunchedProvider {
+    fn offered(&self) -> bool {
+        self.built.offered()
+    }
     fn restores_saved_context(&self, saved: &ExecutionSessionId, has_invocations: bool) -> bool {
         self.built.restores_saved_context(saved, has_invocations)
     }

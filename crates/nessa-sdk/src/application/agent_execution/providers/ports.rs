@@ -319,6 +319,14 @@ pub trait AgentProvider: Send + Sync {
     fn effort_level(&self) -> Option<EffortLevel> {
         None
     }
+    /// Whether the launch this factory starts is still offered where it runs,
+    /// asked of its executable use's turn check: `false` once that check
+    /// refuses [`super::ExecutableUseError::agent_unavailable`], so a live
+    /// harness of it can be ended while idle. The default, for a provider
+    /// with no catalog behind it, is always offered.
+    fn offered(&self) -> bool {
+        true
+    }
     /// Whether the next conversation this factory has not opened yet omits
     /// native-hook suppression. Claude and Codex read the switch they were
     /// given. Every other provider stays off.

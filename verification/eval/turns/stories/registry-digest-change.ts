@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { QUOKKA, publishCatalogAgents, standInProgram } from "../catalog-agents.ts"
 import { replyText, seedConversation, waitForTurn } from "../turns.ts"
@@ -107,6 +109,39 @@ export default story(
       abort,
     )
     assert.equal(firstTurn.status, "completed", JSON.stringify(firstTurn))
+
+    const nextLaunches = () => {
+      const file = join(next.control, "launches.jsonl")
+      return existsSync(file)
+        ? readFileSync(file, "utf8")
+            .split("\n")
+            .filter((line) => line !== "").length
+        : 0
+    }
+    await waitFor(
+      async () =>
+        (await client.conversation.read(conversationId)).lifecycle.phase === "absent" ||
+        nextLaunches() >= 2,
+      (ended) => ended,
+      abort,
+      "the harness of the launch nobody enabled to be ended",
+    )
+    await next.queueTurn({
+      steps: [{ do: "text", chunks: ["On the new launch."] }, { do: "end" }],
+    })
+    await client.conversation.submit(
+      client.conversation.prepare(conversationId, "a turn once the old harness ended"),
+    )
+    const resumed = await waitForTurn(
+      client,
+      conversationId,
+      new Set(),
+      "a turn once the old harness ended",
+      abort,
+      "the chat to run on the newly enabled launch",
+    )
+    assert.equal(resumed.turn.status, "completed", JSON.stringify(resumed.turn))
+    assert.equal(replyText(resumed.turn), "On the new launch.")
 
     publishCatalogAgents(world.controlDir, [])
     await waitFor(

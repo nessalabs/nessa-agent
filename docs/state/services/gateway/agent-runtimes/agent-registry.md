@@ -25,6 +25,7 @@ sources:
   - crates/nessa-types/src/agents/standard.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs
   - crates/nessa-server/src/composition/current_agent.rs
+  - crates/nessa-conversation/src/application/service/parking.rs
 sourceRevision: "9255bb50f56d4a76082ac01fb8ba5f6c82b11d75"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
@@ -44,7 +45,9 @@ model:
     LeaseBusy: The non-waiting account lease is refused; the open ends and the read
       guard is dropped.
     Close: The idle harness ends.
-    EndUnlistedIdle: The gateway ends an idle harness whose agent is no longer listed.
+    Sweep: After a publish, the conversation service looks at every live
+      conversation and parks an idle harness whose launch is not the one
+      offered now.
     Admit: The turn takes the catalog read guard and its agent is checked against
       the registry; an unlisted agent's turn is refused.
     Start: The non-waiting account lease is held, the turn starts and the read guard
@@ -115,14 +118,14 @@ stateDiagram-v2
     Closed --> Refused: open [agent not listed] / agent_unavailable
     Opening --> Idle: lease held, spawn returns / drop read guard
     Opening --> Closed: lease busy / drop read guard
-    Idle --> Admitted: turn [agent listed now] / take read guard
-    Idle --> Refused: turn [agent not listed] / agent_unavailable
+    Idle --> Admitted: turn [its launch offered now] / take read guard
+    Idle --> Refused: turn [its launch not offered] / agent_unavailable
     Admitted --> Running: lease held, start returns / drop read guard
     Admitted --> Idle: lease busy / drop read guard
     Idle --> Closed: idle timeout
-    Idle --> Closed: agent no longer listed / end idle harness (asynchronous)
-    Running --> Idle: turn ends [agent listed now]
-    Running --> Closed: turn ends [agent not listed] / end harness
+    Idle --> Closed: sweep after a publish [its launch not offered] / park
+    Running --> Idle: turn ends [its launch offered now]
+    Running --> Closed: turn ends [its launch not offered] / park
     Refused --> Closed: person sees the reason
     class Closed waiting
     class Opening working
@@ -175,9 +178,14 @@ the same read guard that is held until the spawn returns, or leaves the check
 to a host-resolved program that already makes it under its own guard, so an
 open never takes two read guards at once. The turn start holds no account lease of
 its own: the harness's process lease already covers it, so `Start` and
-`StartLeaseBusy` describe the spawn of a fresh harness. A warm harness whose
-agent was retired is not ended at once; it refuses every turn and ends with
-its normal idle close.
+`StartLeaseBusy` describe the spawn of a fresh harness. A warm harness keeps the
+launch it was opened for. Once that launch is not offered (the agent retired,
+disabled, or enabled for a new digest), it refuses every turn, and the
+conversation service's parking sweep, which looks at every live conversation
+every few seconds, parks it as soon as it is idle (`AgentProvider::offered`,
+asked of the same catalog-listing use), watched or not and whether or not its
+agent can resume its session. The next message opens the conversation on the
+launch enabled then (`SweptHarnessIsOffered`, control `SweepEndsStale`).
 
 As built in P2b, a standard agent's provider is built per open from the
 snapshot's entry: the resolver reads the entry and its enablement, resolves

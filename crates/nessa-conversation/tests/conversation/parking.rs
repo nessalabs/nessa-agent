@@ -981,6 +981,29 @@ async fn an_agent_that_cannot_resume_is_not_parked() {
     fixture.service.shutdown().await.unwrap();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_agent_031_a_harness_whose_launch_is_no_longer_offered_is_ended_once_idle() {
+    let fixture = Fixture::new(None).await;
+    let follower = fixture.service.live_changes(&fixture.id);
+    fixture
+        .provider
+        .session_resume
+        .store(false, Ordering::SeqCst);
+    fixture.turn("first").await;
+    assert_eq!(fixture.service.sweep(None).await, 0);
+    let opens = fixture.provider.open_calls.load(Ordering::SeqCst);
+    fixture
+        .provider
+        .offered_from_open
+        .store(opens + 1, Ordering::SeqCst);
+    assert_eq!(fixture.service.sweep(None).await, 1);
+    assert!(fixture.slot().await.is_none());
+    fixture.turn("again").await;
+    assert!(fixture.slot().await.is_some());
+    drop(follower);
+    fixture.service.shutdown().await.unwrap();
+}
+
 /// Past the bound on live agents, an opening parks the idle agent used
 /// longest ago rather than being refused, and a message to that conversation
 /// opens it again.

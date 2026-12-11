@@ -600,6 +600,13 @@ const controls = [
   },
   {
     document: "gateway-agent-registry",
+    name: "Leave an idle harness of a launch no longer offered after the sweep",
+    expectedRules: ["SweptHarnessIsOffered"],
+    mutate: (spec) =>
+      swap(spec, [["\nSweepEndsStale == TRUE", "\nSweepEndsStale == FALSE"]]),
+  },
+  {
+    document: "gateway-agent-registry",
     name: "Keep the catalog read guard for the life of the spawned process",
     expectedRules: ["GuardOnlyAroundSpawn"],
     mutate: (spec) =>

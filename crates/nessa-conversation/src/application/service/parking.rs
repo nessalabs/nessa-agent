@@ -215,9 +215,6 @@ impl ConversationService {
         live: &LiveConversation,
         park_after: Option<Duration>,
     ) -> Idle {
-        if !self.could_park(live).await {
-            return Idle::InUse;
-        }
         // Whether a command it started still runs is the task owner's to
         // say: while one does, the thread is in use, closed or not.
         let running = self
@@ -225,6 +222,16 @@ impl ConversationService {
             .background_tasks
             .get()
             .is_some_and(|tasks| tasks.running_for(id));
+        if !live.agent.launch_offered() {
+            return if !running && self.could_release(live).await {
+                Idle::After(Duration::ZERO)
+            } else {
+                Idle::InUse
+            };
+        }
+        if !self.could_park(live).await {
+            return Idle::InUse;
+        }
         if slot.closing.load(Ordering::SeqCst) || live.lease.scope() == LeaseScope::Turn {
             // Its agent closed its thread: parked now that it is idle.
             return if running {
@@ -242,8 +249,11 @@ impl ConversationService {
     /// Whether `live` is in a state an agent may be parked in, whoever
     /// watches it.
     async fn could_park(&self, live: &LiveConversation) -> bool {
+        live.agent.operation_capabilities().session_resume() && self.could_release(live).await
+    }
+
+    async fn could_release(&self, live: &LiveConversation) -> bool {
         live.agent.attachment_status().phase() == AttachmentPhase::Attached
-            && live.agent.operation_capabilities().session_resume()
             && live.app_reviews.entries().is_empty()
             && live.agent.is_idle().await
     }

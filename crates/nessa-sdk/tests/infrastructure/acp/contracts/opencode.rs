@@ -1329,7 +1329,9 @@ async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unliste
         next(&mut opened).await,
         ExecutionUpdate::Finished(ExecutionOutcome::Completed)
     );
+    assert!(AgentProvider::offered(&binding));
     listed.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(!AgentProvider::offered(&binding));
     let refused = opened
         .session
         .execute(prompt("second"), Arc::new(|| Ok(())))
