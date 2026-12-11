@@ -24,6 +24,9 @@ pub(super) fn runtime_status(state: &ProductRouteState, frame: RequestFrame) -> 
         return failure(&frame.id, "invalid_request");
     }
     state.agent_readiness.refresh();
+    if let Some(sign_ins) = &state.agents.standard_sign_ins {
+        sign_ins.status_read();
+    }
     let wire = state.agents.gateway_catalog.wire();
     success(
         &frame.id,
@@ -79,6 +82,9 @@ pub(super) async fn recheck_runtimes(
         )
     })
     .await;
+    if let (Ok(Ok(_)), Some(sign_ins)) = (&answered, &state.agents.standard_sign_ins) {
+        sign_ins.recheck(agent);
+    }
     match answered {
         Ok(Ok(generations)) => success(
             &frame.id,

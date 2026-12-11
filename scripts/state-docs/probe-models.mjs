@@ -34,6 +34,7 @@ import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as agentReadinessCache } from "./probes/agent-readiness-cache.mjs"
+import { probes as standardAgentSignIn } from "./probes/standard-agent-sign-in.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
@@ -158,6 +159,7 @@ const probes = [
   ...harnessAgentChoice,
   ...agentSignInEvidence,
   ...agentReadinessCache,
+  ...standardAgentSignIn,
   ...signInRecovery,
   ...retryRow,
   ...cleanupProof,

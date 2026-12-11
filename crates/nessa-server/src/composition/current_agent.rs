@@ -1144,6 +1144,127 @@ impl ConversationAgentSource for CurrentAgentResolver {
     }
 }
 
+impl crate::agents::application::StandardAgentSessions for CurrentAgentResolver {
+    fn agents(&self) -> Vec<AgentId> {
+        let snapshot = self.provider.catalog.current();
+        snapshot
+            .agents()
+            .ids()
+            .filter(|agent| {
+                snapshot
+                    .agents()
+                    .get(*agent)
+                    .and_then(|entry| entry.standard())
+                    .is_some_and(|facts| facts.enabled().is_some())
+            })
+            .collect()
+    }
+
+    fn launch(
+        &self,
+        agent: AgentId,
+    ) -> Result<Option<crate::agents::application::StandardLaunch>, ProbeFailure> {
+        let Some(facts) = self.standard(agent) else {
+            return Ok(None);
+        };
+        let program = match nessa_eval_control::program(&facts.entry().program) {
+            Some(program) => program,
+            None => match self.host.program(agent) {
+                HostProgram::Ready(program) => program,
+                HostProgram::Absent => return Ok(None),
+                HostProgram::NotRunnable(
+                    nessa_types::agents::runtimes::RuntimeRefusal::Resolving,
+                ) => return Err(ProbeFailure::Unanswered),
+                HostProgram::NotRunnable(_) => return Ok(None),
+            },
+        };
+        Ok(Some(crate::agents::application::StandardLaunch {
+            digest: facts.entry().launch_digest.clone(),
+            program,
+        }))
+    }
+
+    fn try_session(&self, agent: AgentId) -> crate::agents::application::StandardSessionFuture {
+        Box::pin(self.clone().standard_session(agent))
+    }
+}
+
+impl CurrentAgentResolver {
+    async fn standard_session(self, agent: AgentId) -> crate::agents::application::StandardSession {
+        use crate::agents::application::{StandardSession, StandardSignIn};
+        let undetermined = |launch| StandardSession {
+            launch,
+            sign_in: StandardSignIn::Undetermined,
+        };
+        let Some(facts) = self.standard(agent) else {
+            return undetermined(None);
+        };
+        let scratch = self
+            .provider
+            .directory
+            .join("sign-in-checks")
+            .join(agent.name());
+        let _ = tokio::fs::remove_dir_all(&scratch).await;
+        if let Err(error) = tokio::fs::create_dir_all(&scratch).await {
+            tracing::warn!(%error, agent = agent.name(), "no folder for a catalog agent sign-in check");
+            return undetermined(None);
+        }
+        let mut checking = self.clone();
+        checking.config.workspace = scratch.clone();
+        checking.config.mcp_servers = Vec::new();
+        checking.config.mcp_stand_ins = Default::default();
+        checking.config.channel_instructions = None;
+        checking.config.reply_style = None;
+        let composed = checking
+            .clone()
+            .resolve_standard(facts, None, ConversationApprovalMode::Ask)
+            .await;
+        let launch = crate::agents::application::StandardAgentSessions::launch(&checking, agent)
+            .ok()
+            .flatten();
+        let sign_in = match composed {
+            Ok(Some(composed)) => opened_sign_in(composed.provider.as_ref()).await,
+            Ok(None) | Err(_) => StandardSignIn::Undetermined,
+        };
+        let _ = tokio::fs::remove_dir_all(&scratch).await;
+        StandardSession { launch, sign_in }
+    }
+}
+
+async fn opened_sign_in(
+    provider: &dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
+) -> crate::agents::application::StandardSignIn {
+    use crate::agents::application::{StandardSignIn, STANDARD_SESSION_DEADLINE};
+    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    let opened = nessa_timer::clock::timeout(
+        STANDARD_SESSION_DEADLINE,
+        provider.open(ProviderOpenRequest::without_startup_control(None)),
+    )
+    .await;
+    match opened {
+        Ok(Ok(session)) => {
+            drop(session);
+            StandardSignIn::SignedIn
+        }
+        Ok(Err(refused)) => {
+            let sign_in = if refused.cause().authentication_required() {
+                StandardSignIn::SignedOut
+            } else {
+                StandardSignIn::Undetermined
+            };
+            if let Some(cleanup) = refused.cleanup() {
+                let _ = nessa_timer::clock::timeout(
+                    STANDARD_SESSION_DEADLINE,
+                    cleanup.retry_cleanup(),
+                )
+                .await;
+            }
+            sign_in
+        }
+        Err(_) => StandardSignIn::Undetermined,
+    }
+}
+
 /// A keyed agent's current generation, asked to delete its own record of a session.
 ///
 /// Built from a fresh observation on every ask, in the resolver's one blocking
