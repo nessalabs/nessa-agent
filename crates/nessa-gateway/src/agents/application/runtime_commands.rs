@@ -374,6 +374,40 @@ mod tests {
         assert_eq!(*runtimes.looks.lock().unwrap(), 2);
     }
 
+    #[derive(Default)]
+    struct Told(Mutex<Vec<Option<AgentId>>>);
+
+    impl super::super::RecheckFollower for Told {
+        fn applied(&self, agent: Option<AgentId>) {
+            self.0.lock().unwrap().push(agent);
+        }
+    }
+
+    #[test]
+    fn spec_agent_038_only_an_applied_recheck_is_told_to_followers() {
+        let commands = RecheckCommands::default();
+        let told = std::sync::Arc::new(Told::default());
+        commands.follow(told.clone());
+        let runtimes = looking([
+            Err(RuntimeCommandRefusal::Unavailable),
+            Ok(vec![(AgentId::CODEX, 4)]),
+        ]);
+        let now = nessa_timer::clock::now();
+        let codex = Some(AgentId::CODEX);
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        assert!(
+            told.0.lock().unwrap().is_empty(),
+            "a refused look is not applied"
+        );
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        assert_eq!(
+            *told.0.lock().unwrap(),
+            vec![codex],
+            "told once for the applied look, not for its replay"
+        );
+    }
+
     #[test]
     fn spec_runupd_009_a_look_that_panics_forgets_its_request() {
         let commands = RecheckCommands::default();

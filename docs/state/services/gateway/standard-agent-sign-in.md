@@ -71,11 +71,14 @@ agent is signed out.
 - **The answer**: `StandardSignIns`, one per gateway. Per agent it keeps the
   last answer (`signed in`, `signed out`, or `undetermined`) with the launch it
   ran under, whether a probe is running, and whether another is owed after it.
-  All of it changes under one lock. The launch is the catalog's launch digest,
-  the program `HostRuntimes` resolved, and `HostRuntimes`' generation for the
-  agent, which grows with every capture, snapshot, pin and Re-check. The
-  launch identity stays `HostRuntimes`' fact; the answer only names it. A check
-  that comes apart (a panic) keeps `undetermined` and frees the slot.
+  All of it changes under one lock. The launch is taken when a check starts,
+  once the login-shell capture and the agent's program have settled: the
+  catalog's launch digest, the program `HostRuntimes` resolved, and the
+  capture generation (a Re-check captures again, so it is a new launch). A
+  catalog publish that leaves the entry alone is the same launch. The launch
+  identity stays `HostRuntimes`' and the capture's; the answer only names it.
+  A check that comes apart (a panic) keeps `undetermined` for the launch it was
+  checking and frees the slot.
 - **The probe**: composition opens the agent exactly as a chat would (the same
   catalog admission, host program, environment and account gate), in a new
   empty scratch folder with no MCP servers, bounded by the SDK's own startup
@@ -149,7 +152,9 @@ not modeled. The
 rules are checked in code by the `spec_agent_038_*` tests in
 `crates/nessa-gateway/tests/agents/standard_sign_ins.rs` and end to end by the
 eval story `registry-standard-agent-sign-in` (mock quokka signed in, then
-signed out through its `session-new` switch). The mapping from an open's
+signed out through its `session-new` switch; the wire says
+`needs-authentication` both for signed out and for not known, so the story
+shows "no longer ready"). The mapping from an open's
 result to an answer is
 `spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out`
 in `crates/nessa-server/tests/composition/current_agent.rs`.

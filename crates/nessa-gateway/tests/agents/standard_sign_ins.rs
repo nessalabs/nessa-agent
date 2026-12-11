@@ -10,10 +10,14 @@ fn quokka() -> AgentId {
 }
 
 fn launch(generation: u64) -> StandardLaunch {
+    let mut capture = CaptureGeneration::FIRST;
+    for _ in 1..generation {
+        capture = capture.next();
+    }
     StandardLaunch {
         digest: "digest".into(),
         program: PathBuf::from("/usr/local/bin/quokka"),
-        generation,
+        capture,
     }
 }
 
@@ -54,19 +58,20 @@ impl StandardAgentSessions for Sessions {
         self.launch.lock().unwrap().clone()
     }
 
-    fn try_session(&self, _agent: AgentId) -> StandardSessionFuture {
+    fn settled_launch(&self, agent: AgentId) -> StandardLaunchFuture {
+        let launch = self.launch(agent);
+        Box::pin(async move { launch })
+    }
+
+    fn try_session(&self, _agent: AgentId, _launch: StandardLaunch) -> StandardSessionFuture {
         self.opened.fetch_add(1, Ordering::SeqCst);
-        let launch = self.launch.lock().unwrap().clone().ok().flatten();
         let release = self.release.clone();
         let answer = *self.answer.lock().unwrap();
         let panics = self.panics.load(Ordering::SeqCst);
         Box::pin(async move {
             release.acquire().await.unwrap().forget();
             assert!(!panics, "the session check came apart");
-            StandardSession {
-                launch,
-                sign_in: answer,
-            }
+            answer
         })
     }
 }
@@ -207,8 +212,11 @@ async fn spec_agent_038_a_check_that_comes_apart_leaves_nothing_running() {
     landed(&mut changes).await;
     assert_eq!(
         sign_ins.read(quokka(), current(&sessions).as_ref()),
-        Err(ProbeFailure::NothingToAsk)
+        Err(ProbeFailure::Unanswered),
+        "kept as undetermined for the launch it was checking"
     );
+    sign_ins.status_read();
+    opened(&sessions, 1).await;
     sessions.panics.store(false, Ordering::SeqCst);
     sign_ins.applied(None);
     sessions.release.add_permits(1);

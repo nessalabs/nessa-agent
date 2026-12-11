@@ -1166,21 +1166,44 @@ impl crate::agents::application::StandardAgentSessions for CurrentAgentResolver 
         let Some(facts) = self.standard(agent) else {
             return Ok(None);
         };
+        let capture = self.host_environment.current();
+        if matches!(
+            capture.state,
+            crate::agents::application::CaptureState::InFlight
+        ) {
+            return Err(ProbeFailure::Unanswered);
+        }
         Ok(self
             .standard_program(agent, &facts.entry().program)?
             .map(|program| crate::agents::application::StandardLaunch {
                 digest: facts.entry().launch_digest.clone(),
                 program,
-                generation: self.host.runtimes().status(agent).generation,
+                capture: capture.generation,
             }))
     }
 
-    fn try_session(&self, agent: AgentId) -> crate::agents::application::StandardSessionFuture {
-        Box::pin(self.clone().standard_session(agent))
+    fn settled_launch(&self, agent: AgentId) -> crate::agents::application::StandardLaunchFuture {
+        let source = self.clone();
+        Box::pin(async move {
+            let Some(facts) = source.standard(agent) else {
+                return Ok(None);
+            };
+            crate::agents::application::settled(&*source.host_environment).await;
+            if nessa_eval_control::program(&facts.entry().program).is_none() {
+                source.host.settled(agent, RESOLUTION_DEADLINE).await;
+            }
+            crate::agents::application::StandardAgentSessions::launch(&source, agent)
+        })
+    }
+
+    fn try_session(
+        &self,
+        agent: AgentId,
+        launch: crate::agents::application::StandardLaunch,
+    ) -> crate::agents::application::StandardSessionFuture {
+        Box::pin(self.clone().standard_session(agent, launch))
     }
 }
-
-static SIGN_IN_CHECKS: AtomicUsize = AtomicUsize::new(0);
 
 impl CurrentAgentResolver {
     fn standard_program(
@@ -1201,21 +1224,20 @@ impl CurrentAgentResolver {
         }
     }
 
-    async fn standard_session(self, agent: AgentId) -> crate::agents::application::StandardSession {
-        use crate::agents::application::{StandardLaunch, StandardSession, StandardSignIn};
-        let undetermined = |launch| StandardSession {
-            launch,
-            sign_in: StandardSignIn::Undetermined,
-        };
-        let Some(facts) = self.standard(agent) else {
-            return undetermined(None);
+    async fn standard_session(
+        self,
+        agent: AgentId,
+        launch: crate::agents::application::StandardLaunch,
+    ) -> crate::agents::application::StandardSignIn {
+        use crate::agents::application::StandardSignIn;
+        let Some(facts) = self
+            .standard(agent)
+            .filter(|facts| facts.entry().launch_digest == launch.digest)
+        else {
+            return StandardSignIn::Undetermined;
         };
         let Some(scratch) = fresh_scratch(&self.provider.directory, agent).await else {
-            return undetermined(
-                crate::agents::application::StandardAgentSessions::launch(&self, agent)
-                    .ok()
-                    .flatten(),
-            );
+            return StandardSignIn::Undetermined;
         };
         let mut checking = self.clone();
         checking.config.workspace = scratch;
@@ -1223,53 +1245,39 @@ impl CurrentAgentResolver {
         checking.config.mcp_stand_ins = Default::default();
         checking.config.channel_instructions = None;
         checking.config.reply_style = None;
-        let digest = facts.entry().launch_digest.clone();
-        let program_name = facts.entry().program.clone();
-        let composed = checking
-            .clone()
+        match checking
             .resolve_standard(facts, None, ConversationApprovalMode::Ask)
-            .await;
-        let launch = checking
-            .standard_program(agent, &program_name)
-            .ok()
-            .flatten()
-            .map(|program| StandardLaunch {
-                digest,
-                program,
-                generation: checking.host.runtimes().status(agent).generation,
-            });
-        let sign_in = match composed {
+            .await
+        {
             Ok(Some(composed)) => opened_sign_in(composed.provider.as_ref()).await,
             Ok(None) | Err(_) => StandardSignIn::Undetermined,
-        };
-        StandardSession { launch, sign_in }
+        }
     }
 }
 
 async fn fresh_scratch(directory: &Path, agent: AgentId) -> Option<PathBuf> {
     let folder = directory.join("sign-in-checks").join(agent.name());
-    let check = SIGN_IN_CHECKS.fetch_add(1, Ordering::Relaxed);
+    let mut numbers = Vec::new();
     if let Ok(mut earlier) = tokio::fs::read_dir(&folder).await {
-        let mut names = Vec::new();
         while let Ok(Some(entry)) = earlier.next_entry().await {
             if let Some(number) = entry
                 .file_name()
                 .to_str()
-                .and_then(|name| name.parse::<usize>().ok())
+                .and_then(|name| name.parse::<u64>().ok())
             {
-                names.push(number);
-            }
-        }
-        names.sort_unstable();
-        names.pop();
-        for name in names {
-            if let Err(error) = tokio::fs::remove_dir_all(folder.join(name.to_string())).await {
-                tracing::debug!(%error, agent = agent.name(), "an old sign-in check folder stays");
+                numbers.push(number);
             }
         }
     }
-    let scratch = folder.join(check.to_string());
-    let _ = tokio::fs::remove_dir_all(&scratch).await;
+    numbers.sort_unstable();
+    let next = numbers.last().map_or(0, |last| last.saturating_add(1));
+    numbers.pop();
+    for number in numbers {
+        if let Err(error) = tokio::fs::remove_dir_all(folder.join(number.to_string())).await {
+            tracing::debug!(%error, agent = agent.name(), "an old sign-in check folder stays");
+        }
+    }
+    let scratch = folder.join(next.to_string());
     match tokio::fs::create_dir_all(&scratch).await {
         Ok(()) => Some(scratch),
         Err(error) => {
@@ -1300,6 +1308,7 @@ async fn opened_sign_in(
                         confirmed = true;
                         break;
                     }
+                    nessa_timer::clock::sleep(Duration::from_secs(1)).await;
                 }
                 if !confirmed {
                     tracing::warn!(

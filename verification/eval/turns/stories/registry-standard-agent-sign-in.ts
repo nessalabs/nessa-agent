@@ -112,7 +112,7 @@ export default story(
     assert.equal(
       await onRoute(),
       "needs-authentication",
-      "the same quokka, now refusing sessions for sign-in, needs signing in",
+      "the same quokka, now refusing sessions for sign-in, is no longer ready",
     )
 
     const settled = launches()

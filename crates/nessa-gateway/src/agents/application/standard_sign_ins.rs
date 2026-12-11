@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
 
+use crate::agents::application::host_environment::CaptureGeneration;
 use crate::agents::application::ports::{AgentProbe, AgentProbeEvidence, ProbeFailure};
 use crate::agents::domain::SignInVersion;
 use nessa_protocol::agents::AgentId;
@@ -14,7 +15,7 @@ use nessa_protocol::agents::AgentId;
 pub struct StandardLaunch {
     pub digest: String,
     pub program: PathBuf,
-    pub generation: u64,
+    pub capture: CaptureGeneration,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,17 +26,20 @@ pub enum StandardSignIn {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StandardSession {
-    pub launch: Option<StandardLaunch>,
-    pub sign_in: StandardSignIn,
+struct Kept {
+    launch: Option<StandardLaunch>,
+    sign_in: StandardSignIn,
 }
 
-pub type StandardSessionFuture = Pin<Box<dyn Future<Output = StandardSession> + Send>>;
+pub type StandardLaunchFuture =
+    Pin<Box<dyn Future<Output = Result<Option<StandardLaunch>, ProbeFailure>> + Send>>;
+pub type StandardSessionFuture = Pin<Box<dyn Future<Output = StandardSignIn> + Send>>;
 
 pub trait StandardAgentSessions: Send + Sync {
     fn agents(&self) -> Vec<AgentId>;
     fn launch(&self, agent: AgentId) -> Result<Option<StandardLaunch>, ProbeFailure>;
-    fn try_session(&self, agent: AgentId) -> StandardSessionFuture;
+    fn settled_launch(&self, agent: AgentId) -> StandardLaunchFuture;
+    fn try_session(&self, agent: AgentId, launch: StandardLaunch) -> StandardSessionFuture;
 }
 
 pub trait RecheckFollower: Send + Sync {
@@ -46,8 +50,9 @@ pub trait RecheckFollower: Send + Sync {
 struct Slot {
     running: bool,
     owed: bool,
+    checking: Option<StandardLaunch>,
     landed: u64,
-    kept: Option<StandardSession>,
+    kept: Option<Kept>,
 }
 
 pub struct StandardSignIns {
@@ -138,13 +143,14 @@ impl StandardSignIns {
     }
 
     fn spawn(&self, agent: AgentId) {
+        let runtime = tokio::runtime::Handle::try_current();
         let finished = Finished {
             agent,
             slots: self.slots.clone(),
             changes: self.changes.clone(),
             done: false,
         };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        let Ok(runtime) = runtime else {
             tracing::warn!(
                 agent = agent.name(),
                 "a catalog agent sign-in check was asked for outside a runtime"
@@ -154,13 +160,20 @@ impl StandardSignIns {
         let sessions = self.sessions.clone();
         runtime.spawn(async move {
             loop {
-                let session = sessions.try_session(agent).await;
+                let launch = sessions.settled_launch(agent).await;
+                let sign_in = match launch {
+                    Ok(Some(launch)) => {
+                        finished.checking(&launch);
+                        sessions.try_session(agent, launch).await
+                    }
+                    Ok(None) | Err(_) => StandardSignIn::Undetermined,
+                };
                 tracing::info!(
                     agent = agent.name(),
-                    sign_in = ?session.sign_in,
+                    ?sign_in,
                     "a catalog agent sign-in check finished"
                 );
-                if !finished.land(session) {
+                if !finished.land(sign_in) {
                     break;
                 }
             }
@@ -191,11 +204,18 @@ impl Finished {
         self.done = true;
     }
 
-    fn land(&self, session: StandardSession) -> bool {
+    fn checking(&self, launch: &StandardLaunch) {
+        lock(&self.slots).entry(self.agent).or_default().checking = Some(launch.clone());
+    }
+
+    fn land(&self, sign_in: StandardSignIn) -> bool {
         let again = {
             let mut slots = lock(&self.slots);
             let slot = slots.entry(self.agent).or_default();
-            slot.kept = Some(session);
+            slot.kept = Some(Kept {
+                launch: slot.checking.take(),
+                sign_in,
+            });
             slot.landed = slot.landed.wrapping_add(1);
             let again = slot.owed;
             slot.owed = false;
@@ -215,8 +235,8 @@ impl Drop for Finished {
         {
             let mut slots = lock(&self.slots);
             let slot = slots.entry(self.agent).or_default();
-            slot.kept = Some(StandardSession {
-                launch: None,
+            slot.kept = Some(Kept {
+                launch: slot.checking.take(),
                 sign_in: StandardSignIn::Undetermined,
             });
             slot.landed = slot.landed.wrapping_add(1);
