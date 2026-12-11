@@ -159,7 +159,14 @@ place of `send_to_agent` and `stop_agent`, and answers a grant that each
 `send_to_agent` and `stop_agent`, fills the Decisions viewer's draft on a
 pick (the viewer refuses it once the answer is decided or going), drops a
 read answered after the call moved on, and ends the call once the voice was
-told the decision was made. The rules are DVOICE-001 to DVOICE-006 in
+told the decision was made. From its start the call pauses the ask's
+auto-pick (asking twice at most), and a decision call that drops or fails
+says so on its own toggle, so the window's "call ended" notice is not shown
+for it. Every read, answered or refused, is recorded with the grant, tool,
+path or words, offset and refusal code before it is answered; arguments
+past the bounds `VoiceReadArguments` publishes are refused. Hidden files and
+key, credential and infrastructure-state names are never listed, read,
+searched or shown in the change list. The rules are DVOICE-001 to DVOICE-006 in
 [the feature](../../design/features/desktop/decision-voice-call.md); the
 model is [Talk a decision through by voice](../state/services/desktop/workspace/decision-voice-call.md).
 

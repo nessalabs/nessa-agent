@@ -1079,11 +1079,15 @@ for (const name of [
   // An app's message shorter than it is refused at the wire, before anything
   // is recorded; a blank one is the conversation's to refuse, on record.
   "minMcpMessageCharacters",
+]) {
+  rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
+}
+for (const name of [
   "maxVoiceReadPathCharacters",
   "maxVoiceReadQueryCharacters",
   "maxVoiceReadOffset",
 ]) {
-  rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
+  rs += `pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }
 rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
 rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`

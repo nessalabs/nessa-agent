@@ -1,30 +1,16 @@
-//! What a decision call's voice may read and how each read is told to it:
-//! the path rules, the clip that bounds every answer, the chat as plain
-//! text and a changed file as a line diff. No I/O here.
 use nessa_changes::domain::is_binary;
 use nessa_protocol::conversation::view::{ConversationTool, ConversationView};
 
-/// The most bytes one read answers (`VoiceReadResult.text`).
 pub const MAX_ANSWER_BYTES: usize = 16 * 1024;
-/// The most bytes of one side of a change the diff reads.
 pub const MAX_DIFF_SIDE_BYTES: u64 = 256 * 1024;
-/// The most bytes one search reads, across every file it looks in.
 pub const MAX_SEARCHED_BYTES: u64 = 32 * 1024 * 1024;
-/// The most entries one folder read lists.
 pub const MAX_LISTED: usize = 200;
-/// The most lines one search answers.
 pub const MAX_HITS: usize = 50;
-/// The most files one search looks in.
 pub const MAX_SEARCHED_FILES: usize = 2_000;
-/// The most folders deep one search goes.
 pub const MAX_SEARCH_DEPTH: usize = 8;
-/// The most turns one chat read tells.
 pub const TURNS_PER_PAGE: usize = 6;
-/// The most bytes of the chat a call's brief carries.
 pub const MAX_BRIEF_CHAT_BYTES: usize = 12 * 1024;
 
-/// Names never read, wherever they are, besides every hidden file and
-/// folder: keys, credentials and infrastructure state.
 const SECRET_STEMS: [&str; 8] = [
     "credentials",
     "secret",
@@ -49,16 +35,12 @@ const SECRET_SUFFIXES: [&str; 11] = [
     ".ovpn",
 ];
 
-/// Why a path was not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathRefusal {
-    /// Absolute, `..`, or empty where a file is needed.
     Outside,
     Secret,
 }
 
-/// `path` as the components it names inside the folder, or why not. An
-/// empty path is the folder itself.
 pub fn folder_path(path: &str) -> Result<Vec<&str>, PathRefusal> {
     if path.starts_with('/') || path.starts_with('\\') || path.contains(':') {
         return Err(PathRefusal::Outside);
@@ -76,9 +58,6 @@ pub fn folder_path(path: &str) -> Result<Vec<&str>, PathRefusal> {
     Ok(parts)
 }
 
-/// Whether a file or folder of this name is never read or listed: every
-/// hidden one (`.env`, `.git`, `.ssh`, `.kube`, `.git-credentials`, …),
-/// and keys, credentials and infrastructure state by name.
 pub fn secret(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     lower.starts_with('.')
@@ -86,7 +65,6 @@ pub fn secret(name: &str) -> bool {
         || SECRET_SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
 }
 
-/// Whether `bytes` read as text: not binary as git decides it, and UTF-8.
 pub fn text(bytes: &[u8]) -> Option<&str> {
     if is_binary(bytes) {
         return None;
@@ -94,8 +72,6 @@ pub fn text(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes).ok()
 }
 
-/// `text` from byte `offset`, at most [`MAX_ANSWER_BYTES`], cut on a
-/// character boundary, and whether more follows.
 pub fn clip(text: &str, offset: usize) -> (String, bool) {
     let mut start = offset.min(text.len());
     while !text.is_char_boundary(start) {
@@ -108,8 +84,6 @@ pub fn clip(text: &str, offset: usize) -> (String, bool) {
     (text[start..end].to_owned(), end < text.len())
 }
 
-/// The chat, newest turn first from `skip`, at most [`TURNS_PER_PAGE`]
-/// turns: the person's words, the agent's, and each tool call as one line.
 pub fn chat_page(view: &ConversationView, skip: usize) -> (String, bool) {
     let turns: Vec<String> = view
         .messages
@@ -124,9 +98,6 @@ pub fn chat_page(view: &ConversationView, skip: usize) -> (String, bool) {
     (text, more || cut)
 }
 
-/// The latest turns of the chat, oldest first, as many as fit
-/// [`MAX_BRIEF_CHAT_BYTES`]: what a call's brief carries. The newest turn
-/// is always there, cut to fit when it alone is too long.
 pub fn chat_brief(view: &ConversationView) -> String {
     let mut kept: Vec<String> = Vec::new();
     let mut size = 0;
@@ -187,12 +158,8 @@ fn one_line(text: &str, max: usize) -> String {
     format!("{}…", &whole[..end])
 }
 
-/// The most lines on either side a diff is worked out for; past it the new
-/// side is told whole.
 pub const MAX_DIFF_LINES: usize = 600;
 
-/// What changed from `old` to `new`, one line each: `-` removed, `+` added,
-/// unchanged lines left out but for a `…` where they were.
 pub fn line_diff(old: &str, new: &str) -> String {
     let old: Vec<&str> = old.lines().collect();
     let new: Vec<&str> = new.lines().collect();

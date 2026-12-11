@@ -5,8 +5,6 @@
 //! voice.status/saveKey/forgetKey ──▶ VoiceCalls ──▶ SecretStore (vault entry)
 //!                                          └──▶ VoiceAudit (requested, then failure; no key)
 //! voice.startCall ──▶ VoiceCalls ──▶ RealtimeProvider (OpenAI, or a scripted fake)
-//!        └ askId: brief from the ask record ──▶ CallGrants (grant id, chat, ask)
-//! voice.read ──▶ CallGrants ──▶ ConversationService::voice_read (while the ask waits)
 //! ```
 //!
 //! Arrows are calls. The window holds the call; the gateway holds the key

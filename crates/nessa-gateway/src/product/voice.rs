@@ -252,8 +252,6 @@ fn wire_call(grant: CallGrant, grant_id: Option<String>) -> VoiceCall {
     }
 }
 
-/// What a call about `ask_id` is told, from the gateway's own record of the
-/// ask: refused unless it waits in that conversation for this caller.
 async fn decision_setup(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -281,11 +279,6 @@ async fn decision_setup(
     }
 }
 
-/// One read for a decision call: only for a live grant minted for this
-/// caller, admitted as this caller's own read of the grant's conversation,
-/// and answered only while the grant's ask waits. Every read, answered or
-/// refused, is recorded with what it named before its answer goes out; a
-/// read whose record cannot be kept is not answered.
 async fn read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -350,8 +343,6 @@ async fn read(
 
 const UNAVAILABLE: &str = "temporarily_unavailable";
 
-/// The read's arguments within the bounds `VoiceReadArguments` publishes,
-/// or `invalid_request`.
 fn bounded(arguments: VoiceReadArguments) -> Result<VoiceReadArguments, &'static str> {
     let path_fits = arguments
         .path
@@ -370,7 +361,6 @@ fn bounded(arguments: VoiceReadArguments) -> Result<VoiceReadArguments, &'static
     }
 }
 
-/// What `read` answers, or the code it is refused with.
 async fn decide_read(
     state: &ProductRouteState,
     session: &AuthenticatedSession,

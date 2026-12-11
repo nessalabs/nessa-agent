@@ -1,10 +1,3 @@
-/**
- * The voice call on one waiting decision: an icon that starts the call and
- * ends it, in the Decisions view's top bar and on the chat's decision card
- * (`design/features/desktop/decision-voice-call.md`, DVOICE-006). The call is
- * the window's one `VoiceController` call, about this decision; the person's
- * answer stays the Decisions viewer's, which a pick on the call only fills.
- */
 import { useCallback } from "react"
 import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
 import { selectWaitingDecisions } from "../../workspace/adapters/store/selectors"
@@ -28,13 +21,11 @@ import "./decision-call.css"
 export type DecisionCallPhase =
   "idle" | "connecting" | "listening" | "reading" | "speaking" | "dropped"
 
-/** The call as the toggle shows it for one decision. */
 export interface DecisionCallView {
   readonly phase: DecisionCallPhase
   readonly status: string
 }
 
-/** What the toggle shows for `askId`, from the window's call. */
 export function decisionCallView(
   snapshot: VoiceSnapshot | undefined,
   askId: string,
@@ -61,12 +52,6 @@ export function decisionCallView(
 
 type Store = ReturnType<typeof useWorkspaceStore>
 
-/**
- * The decision the call is about, read from the window as it stands at each
- * question: the list says whether the ask still waits, and the viewer owns
- * the person's draft. A pick is the viewer's own `draft` event, which it
- * refuses once the answer is decided or going.
- */
 function windowDecision(
   store: Store,
   answers: DecisionAnswers,
@@ -201,10 +186,6 @@ export function DecisionCardTalk({
   return <CallToggle sessionId={sessionId} askId={askId} className="decision-card-talk" />
 }
 
-/**
- * The choice a call filled in for `askId`, by its index, while the person's
- * draft is still what the call filled in; undefined otherwise.
- */
 export function useChosenOnCall(askId: string): number | undefined {
   const draft = entryOf(useDecisionAnswersIfAny()?.viewer.drafts ?? {}, askId)
   return draft && "choice" in draft && draft.fromCall ? draft.choice : undefined

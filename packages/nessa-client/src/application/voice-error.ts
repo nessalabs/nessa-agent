@@ -14,7 +14,6 @@ export const VoiceRefusalCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
   /** `voice.startCall`: the gateway keeps no conversations. */
   ConversationsNotConfigured: "conversations_not_configured",
-  /** `voice.startCall`, `voice.read`: no such conversation, or not one the caller may use. */
   ConversationNotFound: "conversation_not_found",
 } as const
 

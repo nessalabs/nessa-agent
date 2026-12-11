@@ -66,28 +66,21 @@ pub enum VoiceEvent {
         conversation_id: String,
         reason: MintFailure,
     },
-    /// A decision call was minted: its grant reads `conversation_id` while
-    /// `ask_id` waits there. Recorded before the grant is handed out.
     DecisionGranted {
         conversation_id: String,
         ask_id: String,
         grant_id: String,
     },
-    /// A decision call's read, as answered or refused.
     DecisionRead {
         grant_id: String,
-        /// The chat and ask the grant reads; absent when no live grant answered.
         scope: Option<DecisionScope>,
         tool: &'static str,
-        /// The path or words read, as asked; absent when the read was malformed.
         target: Option<String>,
-        /// Where in the file, diff or chat the read started, as asked.
         offset: Option<u64>,
         outcome: ReadOutcome,
     },
 }
 
-/// What one decision call read named, as recorded.
 #[derive(Debug, Clone, Copy)]
 pub struct ReadNamed<'a> {
     pub tool: &'static str,
@@ -95,26 +88,17 @@ pub struct ReadNamed<'a> {
     pub offset: Option<u64>,
 }
 
-/// What became of one decision call read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadOutcome {
     Answered,
-    /// No live grant by that id for that caller.
     NoGrant,
-    /// Refused with this code: not admitted, the ask stopped waiting, the
-    /// read was malformed, or the chat is gone.
     Refused(&'static str),
-    /// The chat could not be read just now.
     Unavailable,
 }
 
-/// How long a decision call's grant reads, from its mint.
 pub const GRANT_LIFETIME: Duration = Duration::from_secs(60 * 60);
-/// The most grants kept at once; past it the oldest is let go.
 pub const MAX_GRANTS: usize = 64;
 
-/// What a decision call's grant lets it read: one chat, about one ask, for
-/// the person it was minted for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionScope {
     pub conversation_id: String,
@@ -126,7 +110,6 @@ struct Grant {
     principal_id: String,
     scope: DecisionScope,
     expires: tokio::time::Instant,
-    /// Which mint it was, so the oldest is let go first.
     minted: u64,
 }
 
@@ -175,7 +158,6 @@ pub struct VoiceCalls {
     audit: Arc<dyn VoiceAudit>,
     /// Key changes one at a time, so each sees what the last one left.
     changes: tokio::sync::Mutex<()>,
-    /// Decision calls' grants, by grant id.
     grants: Mutex<Grants>,
 }
 
@@ -294,9 +276,6 @@ impl VoiceCalls {
         self.mint(caller, conversation_id, CallSetup::chat()).await
     }
 
-    /// Mint a call about `scope`'s ask, told `setup`, and keep its grant:
-    /// what its reads are checked against. A grant whose record cannot be
-    /// kept is not handed out.
     pub async fn start_decision_call(
         &self,
         caller: VoiceCaller,
@@ -347,8 +326,6 @@ impl VoiceCalls {
         Ok((grant, grant_id))
     }
 
-    /// The chat and ask `grant_id` reads, when it is a live grant minted
-    /// for `caller`'s organization and principal.
     pub fn grant(&self, caller: &VoiceCaller, grant_id: &str) -> Option<DecisionScope> {
         let grants = self
             .grants
@@ -365,9 +342,6 @@ impl VoiceCalls {
             .map(|kept| kept.scope.clone())
     }
 
-    /// Record what became of one read of `grant_id`: the chat and ask it
-    /// read, the tool and what it named. A read whose record cannot be kept
-    /// is not answered.
     pub fn record_read(
         &self,
         caller: &VoiceCaller,

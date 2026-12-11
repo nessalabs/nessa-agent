@@ -16,9 +16,7 @@ import { checkedRequests } from "./checked-requests.js"
  * is saved in the gateway's vault and never comes back: `status` says only
  * whether one is saved. `startCall` answers how to connect one short-lived
  * call about a conversation; what the call is told and may call was fixed
- * by the gateway when it minted it. Given `askId`, the call is about that
- * one waiting decision and answers a `grantId`; `read` answers the call's
- * reads through that grant. Nothing is retried for you.
+ * by the gateway when it minted it. Nothing is retried for you.
  */
 export type VoiceApi = {
   status(): Promise<VoiceStatus>

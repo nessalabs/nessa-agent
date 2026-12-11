@@ -1245,8 +1245,6 @@ pub enum OwnerAskRefusal {
     AutoPick,
 }
 
-/// Whether `key` names an ask, a review or a question as the view lists
-/// it: 32 lowercase hex digits.
 pub fn is_interaction_key(key: &str) -> bool {
     key.len() == 32
         && key

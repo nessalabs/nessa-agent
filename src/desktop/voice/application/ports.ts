@@ -82,16 +82,10 @@ export class VoiceStartRefused extends Error {
   }
 }
 
-/** What a decision call's read answered: text to read, or why not, said to the voice. */
 export type VoiceReadAnswer =
   | { readonly kind: "read"; readonly text: string; readonly more: boolean }
   | { readonly kind: "refused"; readonly sentence: string }
 
-/**
- * The gateway's side of a call. `startCall` throws `VoiceStartRefused` when
- * refused; given `askId`, the call is about that one waiting decision and
- * its reads go through `read` with the grant it answered.
- */
 export interface VoiceGateway {
   startCall(conversationId: string, askId?: string): Promise<VoiceCall>
   read(
@@ -101,26 +95,15 @@ export interface VoiceGateway {
   ): Promise<VoiceReadAnswer>
 }
 
-/** What a decision call fills in for the person: a choice by its number from 1, or their own words. */
 export type VoicePick = { readonly choice: number } | { readonly own: string }
 
-/** What became of a pick: filled in, refused because the answer is decided or going, or no such choice. */
 export type PickOutcome = "filled" | "locked" | "no_such_choice"
 
-/**
- * The one decision a decision call is about, as the window holds it. The
- * person's draft is the Decisions viewer's: a pick only fills it, as a click
- * would, and is refused once the answer is decided or on its way. Nothing
- * here sends.
- */
 export interface VoiceDecision {
   readonly askId: string
   pick(pick: VoicePick): PickOutcome
-  /** Null while the ask waits; once it does not, what was decided, in words. */
   decided(): string | null
-  /** Each time the decision may have changed. Answers how to stop listening. */
   onChange(listener: () => void): () => void
-  /** Pauses the decision's auto-pick for the call; resolves at once when it has none due. */
   hold(): Promise<void>
 }
 

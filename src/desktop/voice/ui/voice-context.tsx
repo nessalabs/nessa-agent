@@ -25,19 +25,11 @@ import type { VoiceController, VoiceSnapshot } from "../application/voice-contro
 
 interface Voice {
   readonly controller: VoiceController
-  /**
-   * Starts a call about a chat, or about one of its decisions, asking first
-   * when it would end another.
-   */
   readonly start: (sessionId: string, decision?: VoiceDecision) => void
 }
 
 const VoiceContext = createContext<Voice | undefined>(undefined)
 
-/**
- * Whether a call is open and is about something else than `sessionId`'s
- * chat, or than its decision `askId` when one is named.
- */
 export function callElsewhere(
   snapshot: VoiceSnapshot,
   sessionId: string,
@@ -57,7 +49,6 @@ export function callElsewhere(
   }
 }
 
-/** A Talk: the chat, and the decision when the call is about one. */
 interface Talk {
   readonly sessionId: string
   readonly decision?: VoiceDecision
@@ -82,7 +73,6 @@ const notShown = () => false
  * A call goes on while no pane shows its chat, so one that fails or drops
  * then has no pane to say so in. The window says it instead, with the way
  * back to the chat (`showChat`), where the chat's own notice offers the fix.
- * A decision call says it on its own call toggle instead.
  */
 export function VoiceProvider({
   controller,
@@ -276,7 +266,6 @@ export function useVoiceController(): VoiceController | undefined {
   return useContext(VoiceContext)?.controller
 }
 
-/** Starts a call about a chat or one of its decisions, asking first when it would end another; undefined without a controller. */
 export function useVoiceStart():
   ((sessionId: string, decision?: VoiceDecision) => void) | undefined {
   return useContext(VoiceContext)?.start

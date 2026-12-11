@@ -226,7 +226,6 @@ function calls(
   })
 }
 
-/** The one decision a decision call is about, as a test holds it. */
 class FakeDecision implements VoiceDecision {
   readonly askId = "a".repeat(32)
   readonly picks: VoicePick[] = []

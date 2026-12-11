@@ -1,9 +1,3 @@
-//! What a decision call reads (`voice.read`) and what its brief is written
-//! from (`voice.startCall` with an ask): the waiting ask as this service
-//! holds it, the chat, its changes and its folder. Every read is admitted
-//! only while the ask still waits, and as the caller's own read: the chat
-//! as `conversation.read` admits it, its changes and its folder as the
-//! Changes view's `changes.read` does.
 use super::directory_tools::MAX_DIRECTORY_READ_BYTES;
 use super::{
     ConversationCaller, ConversationChanges, ConversationError, ConversationFolder,
@@ -24,7 +18,6 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::OwnerAsk;
 use std::sync::Arc;
 
-/// One read a decision call asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceRead {
     Chat { skip: usize },
@@ -35,17 +28,14 @@ pub enum VoiceRead {
     Search { query: String },
 }
 
-/// What a read tells the voice, and whether more follows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VoiceReadAnswer {
     pub text: String,
     pub more: bool,
 }
 
-/// Why a read or a brief was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceReadFailure {
-    /// The ask is not waiting in that chat, or is not the caller's.
     NotWaiting,
     NotFound,
     Unavailable,
@@ -60,19 +50,14 @@ impl From<ConversationError> for VoiceReadFailure {
     }
 }
 
-/// What a decision call's brief is written from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionForCall {
     pub ask: OwnerAsk,
-    /// The latest turns of the chat, as plain text.
     pub chat: String,
-    /// Whether the chat has a folder the voice can read.
     pub folder: bool,
 }
 
 impl ConversationService {
-    /// The caller's waiting ask `ask_id` in `id`, with the chat it came
-    /// from, for a decision call's brief.
     pub async fn decision_for_call(
         &self,
         caller: &ConversationCaller,
@@ -92,7 +77,6 @@ impl ConversationService {
         })
     }
 
-    /// Answer `read` for a call about the caller's ask `ask_id` in `id`.
     pub async fn voice_read(
         &self,
         caller: &ConversationCaller,
@@ -341,7 +325,6 @@ impl ConversationService {
     }
 }
 
-/// One side of a change as the diff takes it, or why it cannot.
 enum Side {
     Text(String),
     Not(&'static str),

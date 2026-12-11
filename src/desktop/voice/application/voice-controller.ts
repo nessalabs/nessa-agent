@@ -8,11 +8,6 @@
  * transcribed words, tidied, as the composer would. When the agent's turn
  * ends, its reply is handed to the voice to talk about. The voice never
  * writes the message itself, so the agent reads what was said.
- *
- * A decision call is about one waiting decision (`VoiceDecision`): the
- * voice helps the person think, reads through the call's grant, and may
- * fill in the person's answer, but never messages the agent
- * (`design/features/desktop/decision-voice-call.md`).
  */
 import { VoiceReadTool, VoiceToolName, type VoiceReadArguments } from "@nessa/client"
 import type { VoicePhase } from "../model/phase"
@@ -44,9 +39,7 @@ export const RECAP_LINES = 24
 export const RECAP_LINE_CHARS = 600
 /** How many lines of what was said the call's transcript keeps for the person. */
 export const TRANSCRIPT_LINES = 200
-/** How many times a decision call asks for its decision's auto-pick to pause. */
 const HOLD_ATTEMPTS = 2
-/** How long a decision call that was told the decision waits for the voice to say so before it ends. */
 export const DECIDED_GRACE_MS = 8_000
 /** How a resumed call's recap begins, so the voice carries on, not starts over. */
 export const RESUMED =
@@ -64,7 +57,6 @@ export interface VoiceSnapshot {
   readonly phase: VoicePhase
   /** The conversation the call talks to, or failed or dropped on; null when idle. */
   readonly sessionId: string | null
-  /** The decision a decision call is about; null for a call about a chat. */
   readonly askId: string | null
   /** The person's words as they are heard, until their turn is written down. */
   readonly hearing: string
@@ -147,12 +139,9 @@ interface Call {
   readonly generation: number
   readonly sessionId: string
   readonly conversation: VoiceConversation
-  /** The decision a decision call is about, and the grant its reads name. */
   readonly decision: VoiceDecision | null
   grantId: string | null
-  /** A decision call was told the decision, once, and ends when the voice has said so. */
   toldDecided: boolean
-  /** Reads on their way for the voice (shown as working). */
   reading: number
   connection: RealtimeConnection | null
   stopWatching: (() => void) | null
@@ -258,10 +247,6 @@ export class VoiceController {
     return this.call?.connection?.levels() ?? silent
   }
 
-  /**
-   * V1: start a call about `sessionId`, ending any other first; given
-   * `decision`, a decision call about that one waiting decision.
-   */
   async start(sessionId: string, decision?: VoiceDecision): Promise<void> {
     if (this.call) this.end()
     const generation = ++this.generation
@@ -305,7 +290,6 @@ export class VoiceController {
     await this.connect(call, false)
   }
 
-  /** DVOICE-006: a decision call pauses its decision's auto-pick from its start, trying again once. */
   private hold(call: Call, decision: VoiceDecision, attempts: number): void {
     decision.hold().catch(() => {
       if (this.call === call && attempts > 1) this.hold(call, decision, attempts - 1)
@@ -453,10 +437,6 @@ export class VoiceController {
     if (decision) this.decisionChanged(call)
   }
 
-  /**
-   * DVOICE-005: the decision stopped waiting, answered here or anywhere
-   * else. The voice is told once and says so; then the call ends.
-   */
   private decisionChanged(call: Call): void {
     if (!call.decision || call.toldDecided) return
     const decided = call.decision.decided()
@@ -757,8 +737,6 @@ export class VoiceController {
           outcome = await this.sendHeard(call)
           break
         case VoiceToolName.StopAgent:
-          // V13: what is still queued is withdrawn; what is already on its
-          // way is waited out, so the stop lands after it.
           call.stops++
           await call.dispatching
           if (!this.current(call)) return
@@ -767,8 +745,6 @@ export class VoiceController {
         default:
           outcome = "unknown_tool"
       }
-    // DVOICE-004: ended, or paused since: the answer has no one to go to.
-    // What the tool did stands, and a resume hands over what it led to.
     if (!this.current(call) || call.connection !== asked || call.toldDecided) return
     call.connection?.send({
       type: "conversation.item.create",
@@ -777,10 +753,6 @@ export class VoiceController {
     this.respond(call)
   }
 
-  /**
-   * A decision call's tools: a read through the call's grant, or a pick
-   * that fills the person's answer. Neither reaches the agent.
-   */
   private async decisionTool(
     call: Call,
     decision: VoiceDecision,
@@ -985,7 +957,6 @@ export class VoiceController {
   }
 }
 
-/** One function call a completed response asked for, with its arguments as an object. */
 interface FunctionCall {
   readonly name: string
   readonly callId: string
@@ -1015,7 +986,6 @@ function completedCalls(event: RealtimeEvent): FunctionCall[] {
   })
 }
 
-/** A function call's arguments, which the provider sends as JSON text; {} when they are not an object. */
 function argumentsOf(raw: unknown): Record<string, unknown> {
   if (typeof raw !== "string" || raw === "") return {}
   try {
@@ -1029,7 +999,6 @@ function argumentsOf(raw: unknown): Record<string, unknown> {
 }
 
 const readTools = new Set<string>(Object.values(VoiceReadTool))
-/** The reads that take an offset, so a cut answer can be read on from where it stopped. */
 const PAGED = new Set<VoiceReadTool>([
   VoiceReadTool.ReadChat,
   VoiceReadTool.ReadChange,
@@ -1040,7 +1009,6 @@ function readToolOf(name: string): VoiceReadTool | null {
   return readTools.has(name) ? (name as VoiceReadTool) : null
 }
 
-/** The fields a read names, each kept only in the shape the gateway takes. */
 function readArgumentsOf(given: Record<string, unknown>): VoiceReadArguments {
   const { path, offset, query } = given
   return {
@@ -1052,7 +1020,6 @@ function readArgumentsOf(given: Record<string, unknown>): VoiceReadArguments {
   }
 }
 
-/** What `pick_choice` asked to fill in: a choice's number from 1, or the person's own words. */
 function pickOf(given: Record<string, unknown>): VoicePick | null {
   const { choice, text } = given
   if (typeof choice === "number" && Number.isSafeInteger(choice) && choice >= 1)

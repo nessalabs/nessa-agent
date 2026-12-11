@@ -1,19 +1,15 @@
-//! What a decision call is told and may call: its brief, written from the
-//! gateway's own record of the ask, and its tools. No I/O here.
 use serde_json::{json, Value};
 
 use super::domain::{INSTRUCTIONS, TOOLS};
 use nessa_protocol::conversation::view::OwnerAsk;
 use nessa_protocol::product::generated::VoiceToolName;
 
-/// What a call is told and may call, fixed when it is minted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CallSetup {
     pub instructions: String,
     pub tools: Vec<ToolSpec>,
 }
 
-/// One function the voice may call.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolSpec {
     pub name: &'static str,
@@ -26,7 +22,6 @@ fn no_parameters() -> Value {
 }
 
 impl CallSetup {
-    /// A chat call: it hands the person's requests to the chat's agent.
     pub fn chat() -> Self {
         Self {
             instructions: INSTRUCTIONS.to_owned(),
@@ -41,7 +36,6 @@ impl CallSetup {
         }
     }
 
-    /// A call about `ask`, waiting in a chat whose latest turns are `chat`.
     pub fn decision(ask: &OwnerAsk, chat: &str, folder: bool) -> Self {
         Self {
             instructions: decision_brief(ask, chat, folder),
@@ -50,8 +44,6 @@ impl CallSetup {
     }
 }
 
-/// What a decision call is told: the rules, the decision as the agent
-/// asked it, and the chat it came from.
 pub const DECISION_RULES: &str = "You are Nessa's voice. The person is deciding one question a coding agent asked them, and is talking it through with you before they answer.\n\
 \n\
 - Help them think: explain the choices, what each costs, what the agent found, and what you read. Answer their questions; ask what matters to them when that would help.\n\
@@ -129,7 +121,6 @@ fn offset_parameter(path: Option<&'static str>) -> Value {
     json!({ "type": "object", "properties": properties, "additionalProperties": false })
 }
 
-/// The decision call's tools: six reads and `pick_choice`.
 pub fn decision_tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec {

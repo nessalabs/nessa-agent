@@ -89,7 +89,6 @@ const other: Ask = {
   reason: "one layout is less to test.",
 }
 
-/** A call that connects at once and does what the page asks of it. */
 class PreviewConnection implements RealtimeConnection {
   private listen: (event: RealtimeEvent) => void = () => {}
   private closed: () => void = () => {}
@@ -114,7 +113,6 @@ class PreviewConnection implements RealtimeConnection {
     })
   }
   close(): void {}
-  /** The voice calls one of its tools. */
   calls(name: string, given: Record<string, unknown>): void {
     this.listen({
       type: "response.done",
@@ -177,7 +175,6 @@ const noKey: WatchedVoiceKey = {
   missing: () => {},
 }
 
-/** Presses the call toggle as the person would, once it shows, then plays the state's part of the call. */
 function usePlayed() {
   useEffect(() => {
     if (state === "idle" || state === "card") return
