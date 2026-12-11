@@ -92,15 +92,13 @@ export function noteText(note: AgentRuntimeNote, name: string): NoteText {
     case "anthropic_model_in_settings":
       return {
         said: `Your ${name} settings set ${listed(note.names)}, which Nessa doesn't use: each chat picks its own model.`,
-        remedy:
-          "To send a model to your provider under another name, map it in modelOverrides in ~/.claude/settings.json.",
+        remedy: `To send a model to your provider under another name, map it in modelOverrides in ${shortPath(note.file)}.`,
         example: '"modelOverrides": { "<model>": "<id>" }',
       }
     case "provider_credentials_in_shell":
       return {
         said: `${listed(note.names)} ${note.names.length === 1 ? "is" : "are"} set only in your shell profile, so ${name} doesn't get ${note.names.length === 1 ? "it" : "them"}.`,
-        remedy:
-          "Sign in with an AWS profile or SSO, set awsCredentialExport, or put them under env in ~/.claude/settings.json.",
+        remedy: `Sign in with an AWS profile or SSO, set awsCredentialExport, or put them under env in ${shortPath(note.file)}.`,
       }
   }
 }

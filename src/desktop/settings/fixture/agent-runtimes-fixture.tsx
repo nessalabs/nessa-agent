@@ -23,6 +23,8 @@ const base = (agent: string, rest: Partial<AgentRuntimeStatus>): AgentRuntimeSta
   ...rest,
 })
 
+const file = "/Users/sam/.claude/settings.json"
+
 const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
   resolving: { state: "resolving" },
   provisional: {
@@ -75,7 +77,7 @@ const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
     state: "ready",
     version: "2.1.4",
     path: "/Users/sam/.local/bin/claude",
-    notes: [{ kind: "anthropic_model_in_settings", names: ["ANTHROPIC_MODEL"] }],
+    notes: [{ kind: "anthropic_model_in_settings", names: ["ANTHROPIC_MODEL"], file }],
   },
   "note-credentials": {
     state: "ready",
@@ -85,6 +87,7 @@ const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
       {
         kind: "provider_credentials_in_shell",
         names: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"],
+        file,
       },
     ],
   },
@@ -93,10 +96,11 @@ const claudeStates: Record<string, Partial<AgentRuntimeStatus>> = {
     version: "2.1.4",
     path: "/Users/sam/.local/bin/claude",
     notes: [
-      { kind: "anthropic_model_in_settings", names: ["ANTHROPIC_MODEL"] },
+      { kind: "anthropic_model_in_settings", names: ["ANTHROPIC_MODEL"], file },
       {
         kind: "provider_credentials_in_shell",
         names: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"],
+        file,
       },
     ],
   },

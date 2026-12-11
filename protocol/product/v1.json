@@ -9240,9 +9240,16 @@
             "x-utf8MaxBytes": 64
           },
           "description": "The variable names the note is about, never their values."
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "description": "Absolute path of the agent's settings file that the remedy edits."
         }
       },
-      "required": ["kind", "names"]
+      "required": ["kind", "names", "file"]
     },
     "AgentRuntimeNoteKind": {
       "type": "string",
