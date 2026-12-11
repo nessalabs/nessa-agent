@@ -1023,10 +1023,8 @@ const bounds = {
     mcpResource.uri["x-utf8MaxBytes"],
     schema.$defs.McpInspectedUi.properties.uri["x-utf8MaxBytes"],
   ]),
-  maxVoiceReadPathCharacters:
-    schema.$defs.VoiceReadArguments.properties.path.maxLength,
-  maxVoiceReadQueryCharacters:
-    schema.$defs.VoiceReadArguments.properties.query.maxLength,
+  maxVoiceReadPathCharacters: schema.$defs.VoiceReadArguments.properties.path.maxLength,
+  maxVoiceReadQueryCharacters: schema.$defs.VoiceReadArguments.properties.query.maxLength,
   maxVoiceReadOffset: schema.$defs.VoiceReadArguments.properties.offset.maximum,
   mcpAppMimeType: mcpResource.mimeType.const,
   maxMcpResourceBytes: mcpResource.size.maximum,

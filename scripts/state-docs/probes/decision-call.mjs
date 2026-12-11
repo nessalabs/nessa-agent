@@ -12,7 +12,10 @@ export const probes = [
     name: "The window hands a read answer on without its epoch",
     expectedRules: ["NoStaleDelivery"],
     mutate: (spec) =>
-      spec.replace('DeliverIf(e) == e = epoch /\\ call = "open"', 'DeliverIf(e) == call = "open"'),
+      spec.replace(
+        'DeliverIf(e) == e = epoch /\\ call = "open"',
+        'DeliverIf(e) == call = "open"',
+      ),
   },
   {
     document: call,
@@ -29,7 +32,10 @@ export const probes = [
     name: "The voice may send the answer",
     expectedRules: ["OnlyPersonSends"],
     mutate: (spec) =>
-      spec.replace("\\/ VoiceSelect \\/ PersonPick", "\\/ VoiceDecide \\/ VoiceSelect \\/ PersonPick"),
+      spec.replace(
+        "\\/ VoiceSelect \\/ PersonPick",
+        "\\/ VoiceDecide \\/ VoiceSelect \\/ PersonPick",
+      ),
   },
   {
     document: call,
@@ -37,8 +43,8 @@ export const probes = [
     expectedRules: ["ToldAtMostOnce"],
     mutate: (spec) =>
       spec.replace(
-        "call = \"open\" /\\ ask # \"waiting\" /\\ told = 0 /\\ told' = 1",
-        "call = \"open\" /\\ ask # \"waiting\" /\\ told < 2 /\\ told' = told + 1",
+        'call = "open" /\\ ask # "waiting" /\\ told = 0 /\\ told\' = 1',
+        'call = "open" /\\ ask # "waiting" /\\ told < 2 /\\ told\' = told + 1',
       ),
   },
 ]
