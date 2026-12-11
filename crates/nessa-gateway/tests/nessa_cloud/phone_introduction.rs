@@ -224,7 +224,10 @@ async fn spec_ndev_042_introductions_are_audited_with_the_device_as_initiator() 
             short_fingerprint: short_fingerprint_of(&DEVICE),
         }
     );
-    assert_ne!(short_fingerprint_of(&DEVICE), short_fingerprint_of(&phone_key()));
+    assert_ne!(
+        short_fingerprint_of(&DEVICE),
+        short_fingerprint_of(&phone_key())
+    );
     assert_eq!(
         records[1].event,
         CloudAuditEvent::PhoneIntroductionRefused { cause: "busy" }
