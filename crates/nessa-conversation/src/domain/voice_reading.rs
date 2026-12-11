@@ -108,7 +108,12 @@ pub fn chat_page(view: &ConversationView, skip: usize) -> Page {
     for message in view.messages.iter().rev().skip(skip).take(TURNS_PER_PAGE) {
         let turn = turn_text(message, &view.tools);
         if kept.is_empty() && turn.len() > MAX_ANSWER_BYTES {
-            kept.push(clip(&turn, 0).text);
+            let note = "\n(This turn is longer than one answer; the rest is not shown.)";
+            let mut end = MAX_ANSWER_BYTES - note.len();
+            while !turn.is_char_boundary(end) {
+                end -= 1;
+            }
+            kept.push(format!("{}{note}", &turn[..end]));
             break;
         }
         if size + turn.len() + 2 > MAX_ANSWER_BYTES {

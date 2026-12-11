@@ -1,7 +1,8 @@
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
 import { selectWaitingDecisions } from "../../workspace/adapters/store/selectors"
 import { entryOf } from "../../workspace/model/decisions-viewer"
+import { useDecisions } from "../../workspace/ui/chrome/decisions-source"
 import {
   useDecisionAnswersIfAny,
   type DecisionAnswers,
@@ -88,8 +89,14 @@ function useDecisionCall(sessionId: string, askId: string) {
   const start = useVoiceStart()
   const answers = useDecisionAnswersIfAny()
   const store = useWorkspaceStore()
+  const read = useDecisions(sessionId)
+  const reread = read.state === "none" ? undefined : read.retry
   const view = decisionCallView(snapshot, askId)
   const live = view.phase !== "idle" && view.phase !== "dropped"
+  const onCall = live && view.phase !== "connecting"
+  useEffect(() => {
+    if (onCall) reread?.()
+  }, [onCall, reread])
   const toggle = useCallback(() => {
     if (!controller || !start || !answers) return
     if (live) {

@@ -39,7 +39,7 @@ Sources:
   Required scenarios: stale-read-dropped
 - **DVOICE-005**: A call whose ask is answered elsewhere is told once, then ends; the icon goes back to rest.
   Required scenarios: answered-elsewhere-mid-call
-- **DVOICE-006**: The icon starts and ends the call, opens the key dialog when no key is saved, and shows connecting, on and dropped; when the gateway sets up the call, it pauses auto-pick for its ask before handing the call out, and the pause stays after.
+- **DVOICE-006**: The icon starts and ends the call, opens the key dialog when no key is saved, and shows connecting, on and dropped; when the gateway sets up the call, it pauses auto-pick for its ask before handing the call out (and before checking the ask still waits), and the pause stays after, also when the call then fails to start.
   Required scenarios: icon-toggle-and-key, auto-pick-paused
 
 ## Plan
@@ -59,6 +59,6 @@ Sources:
 ## Verification
 
 - TLC on `DecisionCall.cfg`, controls in `scripts/state-docs/probes`.
-- `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation voice_reads`.
+- `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation voice dvoice`.
 - `pnpm vitest run src/desktop/voice`.
 - `pnpm eval --only decision-voice-call.ts`.

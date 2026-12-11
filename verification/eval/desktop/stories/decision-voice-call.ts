@@ -297,6 +297,12 @@ export default story(
         "the icon to turn on once the call is listening",
       )
       assert.deepEqual(startCalls, [{ conversationId: CHAT_ID, askId: ASK_ID }])
+      await waitFor(
+        () => page.locator(`${CARD} [data-auto-pick-line="paused"]`).count(),
+        (count) => count === 1,
+        abort,
+        "the card to show auto-pick paused once the call is on",
+      )
       assert.deepEqual(told(), [], "a decision call is handed no chat of its own")
       assert.deepEqual(
         pauses,

@@ -65,9 +65,9 @@ impl ConversationService {
         id: &ConversationId,
         ask_id: &str,
     ) -> Result<DecisionForCall, VoiceReadFailure> {
-        let ask = self.waiting_ask(caller, id, ask_id).await?;
         self.pause_auto_pick(id.clone(), caller.clone(), ask_id, true)
             .await?;
+        let ask = self.waiting_ask(caller, id, ask_id).await?;
         let view = self.read(id.clone(), caller.clone()).await?;
         let folder = matches!(
             self.conversation_folder(id).await?,
@@ -579,11 +579,16 @@ fn search(
             "No line in the folder searched has \"{query}\".{unsearched}"
         ));
     }
-    told(whole_or_noted(
-        &hits.join("\n"),
-        partial || stop,
-        "(Only part of the folder was searched.)",
-    ))
+    let joined = hits.join("\n");
+    told(if partial || stop {
+        whole_or_noted(&joined, true, "(Only part of the folder was searched.)")
+    } else {
+        whole_or_noted(
+            &joined,
+            false,
+            "(More lines match than fit: use more words to narrow it.)",
+        )
+    })
 }
 
 #[cfg(all(test, unix))]

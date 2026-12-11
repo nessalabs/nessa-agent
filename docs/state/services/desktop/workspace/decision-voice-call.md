@@ -103,7 +103,11 @@ stateDiagram-v2
    gateway pauses auto-pick when it sets up the call, under the lock
    auto-pick answers under, before the call is handed out. If auto-pick won
    first, the ask no longer waits and the call is refused. The window never
-   pauses or resumes auto-pick itself, and the pause stays after the call.
+   pauses or resumes auto-pick itself, and the pause stays after the call,
+   also when the provider then refuses to start it. The gateway pauses
+   first and only then checks that the ask still waits, so the check
+   cannot go stale. Once the call is on, the window reads the decisions
+   again so the card says auto-pick is paused.
 
 ## Bounded rule model
 
