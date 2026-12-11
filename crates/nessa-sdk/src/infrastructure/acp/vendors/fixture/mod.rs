@@ -67,7 +67,10 @@ impl ErrorReading for Fixture {
 /// Ask alone, with the agent's own instructions and no live settings.
 impl VendorWire for Fixture {
     type Profile = FixtureProfile;
-    const DESCRIPTOR: &'static AgentDescriptor = &nessa_types::agents::vendors::fixture::DESCRIPTOR;
+    type Facts = ();
+    fn descriptor(_: &()) -> &'static AgentDescriptor {
+        &nessa_types::agents::vendors::fixture::DESCRIPTOR
+    }
     const LAUNCH_VARIABLES: &'static [&'static str] = &[];
     const SANDBOX_PROFILES: SandboxProfiles = SandboxProfiles::HARNESS_DEFAULT;
     const TAKES_INSTRUCTIONS: bool = false;
@@ -89,12 +92,13 @@ impl VendorWire for Fixture {
     }
 
     fn capabilities(
+        _: &(),
         model: &ModelMetadata,
         limits: TokenLimits,
         _tools_enabled: bool,
         image_input: bool,
     ) -> Result<EffectiveCapabilities, AgentError> {
-        if model.key().provider() != ModelProvider::of(Self::DESCRIPTOR) {
+        if model.key().provider() != ModelProvider::of(Self::descriptor(&())) {
             return Err(AgentError::Configuration(
                 "Quokka runs only its own catalog models".into(),
             ));

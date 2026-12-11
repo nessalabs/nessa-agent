@@ -93,7 +93,10 @@ impl super::super::Kiro {
 /// hands one (`AcpBinding::with_sign_in_folder`).
 impl VendorWire for super::super::Kiro {
     type Profile = KiroProfile;
-    const DESCRIPTOR: &'static AgentDescriptor = &nessa_types::agents::vendors::kiro::DESCRIPTOR;
+    type Facts = ();
+    fn descriptor(_: &()) -> &'static AgentDescriptor {
+        &nessa_types::agents::vendors::kiro::DESCRIPTOR
+    }
     /// None: Kiro's agent travels through ACP, and its credentials and launch
     /// policy are owned by the host.
     const LAUNCH_VARIABLES: &'static [&'static str] = &[];
@@ -120,6 +123,7 @@ impl VendorWire for super::super::Kiro {
     }
 
     fn capabilities(
+        _: &(),
         model: &ModelMetadata,
         limits: TokenLimits,
         tools_enabled: bool,
