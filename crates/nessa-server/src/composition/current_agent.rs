@@ -1154,8 +1154,7 @@ impl crate::agents::application::StandardAgentSessions for CurrentAgentResolver 
                 snapshot
                     .agents()
                     .get(*agent)
-                    .and_then(|entry| entry.standard())
-                    .is_some_and(|facts| facts.enabled().is_some())
+                    .is_some_and(|entry| entry.standard().is_some())
             })
             .collect()
     }
@@ -1167,21 +1166,13 @@ impl crate::agents::application::StandardAgentSessions for CurrentAgentResolver 
         let Some(facts) = self.standard(agent) else {
             return Ok(None);
         };
-        let program = match nessa_eval_control::program(&facts.entry().program) {
-            Some(program) => program,
-            None => match self.host.program(agent) {
-                HostProgram::Ready(program) => program,
-                HostProgram::Absent => return Ok(None),
-                HostProgram::NotRunnable(
-                    nessa_types::agents::runtimes::RuntimeRefusal::Resolving,
-                ) => return Err(ProbeFailure::Unanswered),
-                HostProgram::NotRunnable(_) => return Ok(None),
-            },
-        };
-        Ok(Some(crate::agents::application::StandardLaunch {
-            digest: facts.entry().launch_digest.clone(),
-            program,
-        }))
+        Ok(self
+            .standard_program(agent, &facts.entry().program)?
+            .map(|program| crate::agents::application::StandardLaunch {
+                digest: facts.entry().launch_digest.clone(),
+                program,
+                generation: self.host.runtimes().status(agent).generation,
+            }))
     }
 
     fn try_session(&self, agent: AgentId) -> crate::agents::application::StandardSessionFuture {
@@ -1189,9 +1180,29 @@ impl crate::agents::application::StandardAgentSessions for CurrentAgentResolver 
     }
 }
 
+static SIGN_IN_CHECKS: AtomicUsize = AtomicUsize::new(0);
+
 impl CurrentAgentResolver {
+    fn standard_program(
+        &self,
+        agent: AgentId,
+        name: &str,
+    ) -> Result<Option<PathBuf>, ProbeFailure> {
+        if let Some(program) = nessa_eval_control::program(name) {
+            return Ok(Some(program));
+        }
+        match self.host.program(agent) {
+            HostProgram::Ready(program) => Ok(Some(program)),
+            HostProgram::Absent => Ok(None),
+            HostProgram::NotRunnable(nessa_types::agents::runtimes::RuntimeRefusal::Resolving) => {
+                Err(ProbeFailure::Unanswered)
+            }
+            HostProgram::NotRunnable(_) => Ok(None),
+        }
+    }
+
     async fn standard_session(self, agent: AgentId) -> crate::agents::application::StandardSession {
-        use crate::agents::application::{StandardSession, StandardSignIn};
+        use crate::agents::application::{StandardLaunch, StandardSession, StandardSignIn};
         let undetermined = |launch| StandardSession {
             launch,
             sign_in: StandardSignIn::Undetermined,
@@ -1199,67 +1210,116 @@ impl CurrentAgentResolver {
         let Some(facts) = self.standard(agent) else {
             return undetermined(None);
         };
-        let scratch = self
-            .provider
-            .directory
-            .join("sign-in-checks")
-            .join(agent.name());
-        let _ = tokio::fs::remove_dir_all(&scratch).await;
-        if let Err(error) = tokio::fs::create_dir_all(&scratch).await {
-            tracing::warn!(%error, agent = agent.name(), "no folder for a catalog agent sign-in check");
-            return undetermined(None);
-        }
+        let Some(scratch) = fresh_scratch(&self.provider.directory, agent).await else {
+            return undetermined(
+                crate::agents::application::StandardAgentSessions::launch(&self, agent)
+                    .ok()
+                    .flatten(),
+            );
+        };
         let mut checking = self.clone();
-        checking.config.workspace = scratch.clone();
+        checking.config.workspace = scratch;
         checking.config.mcp_servers = Vec::new();
         checking.config.mcp_stand_ins = Default::default();
         checking.config.channel_instructions = None;
         checking.config.reply_style = None;
+        let digest = facts.entry().launch_digest.clone();
+        let program_name = facts.entry().program.clone();
         let composed = checking
             .clone()
             .resolve_standard(facts, None, ConversationApprovalMode::Ask)
             .await;
-        let launch = crate::agents::application::StandardAgentSessions::launch(&checking, agent)
+        let launch = checking
+            .standard_program(agent, &program_name)
             .ok()
-            .flatten();
+            .flatten()
+            .map(|program| StandardLaunch {
+                digest,
+                program,
+                generation: checking.host.runtimes().status(agent).generation,
+            });
         let sign_in = match composed {
             Ok(Some(composed)) => opened_sign_in(composed.provider.as_ref()).await,
             Ok(None) | Err(_) => StandardSignIn::Undetermined,
         };
-        let _ = tokio::fs::remove_dir_all(&scratch).await;
         StandardSession { launch, sign_in }
+    }
+}
+
+async fn fresh_scratch(directory: &Path, agent: AgentId) -> Option<PathBuf> {
+    let folder = directory.join("sign-in-checks").join(agent.name());
+    let check = SIGN_IN_CHECKS.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut earlier) = tokio::fs::read_dir(&folder).await {
+        let mut names = Vec::new();
+        while let Ok(Some(entry)) = earlier.next_entry().await {
+            if let Some(number) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<usize>().ok())
+            {
+                names.push(number);
+            }
+        }
+        names.sort_unstable();
+        names.pop();
+        for name in names {
+            if let Err(error) = tokio::fs::remove_dir_all(folder.join(name.to_string())).await {
+                tracing::debug!(%error, agent = agent.name(), "an old sign-in check folder stays");
+            }
+        }
+    }
+    let scratch = folder.join(check.to_string());
+    let _ = tokio::fs::remove_dir_all(&scratch).await;
+    match tokio::fs::create_dir_all(&scratch).await {
+        Ok(()) => Some(scratch),
+        Err(error) => {
+            tracing::warn!(%error, agent = agent.name(), "no folder for a catalog agent sign-in check");
+            None
+        }
     }
 }
 
 async fn opened_sign_in(
     provider: &dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
 ) -> crate::agents::application::StandardSignIn {
-    use crate::agents::application::{StandardSignIn, STANDARD_SESSION_DEADLINE};
     use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
-    let opened = nessa_timer::clock::timeout(
-        STANDARD_SESSION_DEADLINE,
-        provider.open(ProviderOpenRequest::without_startup_control(None)),
-    )
-    .await;
-    match opened {
-        Ok(Ok(session)) => {
+    match provider
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+    {
+        Ok(session) => {
             drop(session);
-            StandardSignIn::SignedIn
+            standard_sign_in(None)
         }
-        Ok(Err(refused)) => {
-            let sign_in = if refused.cause().authentication_required() {
-                StandardSignIn::SignedOut
-            } else {
-                StandardSignIn::Undetermined
-            };
+        Err(refused) => {
+            let sign_in = standard_sign_in(Some(refused.cause()));
             if let Some(cleanup) = refused.cleanup() {
-                let _ =
-                    nessa_timer::clock::timeout(STANDARD_SESSION_DEADLINE, cleanup.retry_cleanup())
-                        .await;
+                let mut confirmed = false;
+                for _ in 0..3 {
+                    if cleanup.retry_cleanup().await.is_confirmed() {
+                        confirmed = true;
+                        break;
+                    }
+                }
+                if !confirmed {
+                    tracing::warn!(
+                        "a catalog agent sign-in check could not confirm its process ended"
+                    );
+                }
             }
             sign_in
         }
-        Err(_) => StandardSignIn::Undetermined,
+    }
+}
+
+pub(super) fn standard_sign_in(
+    refusal: Option<&nessa_sdk::application::agent_execution::agents::AgentError>,
+) -> crate::agents::application::StandardSignIn {
+    use crate::agents::application::StandardSignIn;
+    match refusal {
+        None => StandardSignIn::SignedIn,
+        Some(error) if error.authentication_required() => StandardSignIn::SignedOut,
+        Some(_) => StandardSignIn::Undetermined,
     }
 }
 

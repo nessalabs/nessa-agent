@@ -2397,10 +2397,16 @@ async fn conversations(
     let standard_sign_ins = Arc::new(nessa_gateway::agents::application::StandardSignIns::new(
         resolver.clone(),
     ));
+    let readiness_probe: Arc<dyn AgentProbe> =
+        Arc::new(nessa_gateway::agents::application::StandardReadiness::new(
+            resolver.clone(),
+            standard_sign_ins.clone(),
+        ));
     service.bind_sign_in_reports(Arc::new(SignInObserver::new(
-        resolver.clone(),
+        readiness_probe.clone(),
         sign_in_evidence.clone(),
     )));
+
     if warm_current_keyed {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
     }
@@ -2418,13 +2424,7 @@ async fn conversations(
         catalogue_reader,
         record_watches,
         catalogue_watches,
-        agent_probe: Arc::new(RefusedSignIns::new(
-            Arc::new(nessa_gateway::agents::application::StandardReadiness::new(
-                resolver,
-                standard_sign_ins.clone(),
-            )),
-            sign_in_evidence,
-        )),
+        agent_probe: Arc::new(RefusedSignIns::new(readiness_probe, sign_in_evidence)),
         standard_sign_ins: Some(standard_sign_ins),
         warm_ups,
         mcp,

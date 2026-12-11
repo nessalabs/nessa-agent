@@ -1020,6 +1020,7 @@ impl ProductRouteState {
         mut self,
         sign_ins: Arc<crate::agents::application::StandardSignIns>,
     ) -> Self {
+        self.agents.rechecks.follow(sign_ins.clone());
         self.agents.standard_sign_ins = Some(sign_ins);
         self
     }

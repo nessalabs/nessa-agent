@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { execFileSync } from "node:child_process"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { QUOKKA, publishCatalogAgents, standInProgram } from "../catalog-agents.ts"
 
@@ -25,8 +26,21 @@ export default story(
     const launches = () => {
       const file = join(quokka.control, ControlFile.Launches)
       return existsSync(file)
-        ? readFileSync(file, "utf8").split("\n").filter((line) => line.trim() !== "").length
+        ? readFileSync(file, "utf8")
+            .split("\n")
+            .filter((line) => line.trim() !== "").length
         : 0
+    }
+    const checking = () =>
+      execFileSync("ps", ["-eo", "args"], { encoding: "utf8" }).includes(quokka.control)
+    const checked = async (what: string) => {
+      await waitFor(
+        async () => checking(),
+        (running) => !running,
+        abort,
+        what,
+      )
+      await new Promise((resolve) => setTimeout(resolve, 500))
     }
     publishCatalogAgents(world.controlDir, [
       { name: QUOKKA, program: QUOKKA, arguments: ["acp"] },
@@ -76,23 +90,6 @@ export default story(
     for (let read = 0; read < 3; read += 1) await onRoute()
     assert.equal(launches(), 0, "reading setup again starts nothing")
 
-    writeFileSync(signedOut, "")
-    await recheck("recheck-signed-out")
-    await waitFor(
-      async () => launches(),
-      (count) => count >= 1,
-      abort,
-      "the Re-check to open one session on quokka",
-    )
-    await waitFor(
-      onRoute,
-      (readiness) => readiness === "needs-authentication",
-      abort,
-      "a signed-out quokka to need signing in",
-    )
-
-    rmSync(signedOut, { force: true })
-    const before = launches()
     await recheck("recheck-signed-in")
     await waitFor(
       onRoute,
@@ -100,13 +97,33 @@ export default story(
       abort,
       "a quokka that opened a session to be ready",
     )
-    assert.ok(launches() > before, "readiness came from a new session")
+    assert.ok(launches() >= 1, "readiness came from a session on quokka")
+
+    writeFileSync(signedOut, "")
+    const before = launches()
+    await recheck("recheck-signed-out")
+    await waitFor(
+      async () => launches(),
+      (count) => count > before,
+      abort,
+      "the Re-check to open a new session on quokka",
+    )
+    await checked("the signed-out check to end its session")
+    assert.equal(
+      await onRoute(),
+      "needs-authentication",
+      "the same quokka, now refusing sessions for sign-in, needs signing in",
+    )
 
     const settled = launches()
     await client.agents.runtimeStatus()
     await client.agents.runtimeStatus()
-    await new Promise((resolve) => setTimeout(resolve, 500))
-    assert.equal(launches(), settled, "a status read does not ask a ready agent again")
-    assert.equal(await onRoute(), "ready")
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    assert.equal(
+      launches(),
+      settled,
+      "status reads do not ask again for a launch already answered",
+    )
+    assert.equal(await onRoute(), "needs-authentication")
   },
 )

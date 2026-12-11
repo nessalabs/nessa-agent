@@ -8,12 +8,14 @@ summary: A catalog (standard-acp) agent has no sign-in file Nessa knows how to
   read, so the gateway asks the agent itself. It opens one empty session in a
   scratch folder through the normal launch, and keeps the answer for the launch
   it ran. Setup shows the agent ready only while that answer says signed in for
-  the launch the gateway would run now. Only an authenticated Re-check or status
-  read starts a probe, one at a time per agent.
+  the launch the gateway would run now. An applied Re-check starts a probe; an
+  authenticated status read starts one only when nothing is kept for the
+  current launch. One runs at a time per agent.
 sources:
   - docs/state/tla/services/gateway/StandardSignInProbe.tla
   - crates/nessa-gateway/src/agents/application/standard_sign_ins.rs
   - crates/nessa-gateway/src/agents/application/readiness_cache.rs
+  - crates/nessa-gateway/src/agents/application/runtime_commands.rs
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
@@ -23,10 +25,8 @@ model:
   spec: tla/services/gateway/StandardSignInProbe.tla
   config: tla/services/gateway/StandardSignInProbe.cfg
   steps:
-    Recheck: An authenticated Re-check asks about the agent. With no probe running
-      one starts; with one running, another is owed after it.
-    StatusRead: An authenticated status read asks the same, unless the kept answer
-      already says signed in for the current launch.
+    Recheck: An applied Re-check asks about the agent. With no probe running one starts; with one running, another is owed after it.
+    StatusRead: An authenticated status read starts a probe only when none runs and nothing is kept for the current launch.
     Observe: The probe opens its session, and the agent answers whether it is signed in.
     Land: The probe keeps its answer for the launch it ran, and starts the owed
       probe if there is one.
@@ -66,20 +66,30 @@ agent is signed out.
 
 - **The answer**: `StandardSignIns`, one per gateway. Per agent it keeps the
   last answer (`signed in`, `signed out`, or `undetermined`) with the launch it
-  ran under (the launch digest and the resolved program), whether a probe is
-  running, and whether another is owed after it. All of it changes under one
-  lock.
+  ran under, whether a probe is running, and whether another is owed after it.
+  All of it changes under one lock. The launch is the catalog's launch digest,
+  the program `HostRuntimes` resolved, and `HostRuntimes`' generation for the
+  agent, which grows with every capture, snapshot, pin and Re-check. The
+  launch identity stays `HostRuntimes`' fact; the answer only names it. A check
+  that comes apart (a panic) keeps `undetermined` and frees the slot.
 - **The probe**: composition opens the agent exactly as a chat would (the same
   catalog admission, host program, environment and account gate), in a new
-  empty scratch folder with no MCP servers, waits a bounded time for the
-  session, then drops it, which ends the process. A session means signed in,
-  `AuthenticationRequired` means signed out, and anything else (refused,
-  timed out, the agent failed) is undetermined.
-- **When a probe starts**: only from the authenticated
-  `agents.recheckRuntimes` (always) and `agents.runtimeStatus` (only while the
-  kept answer is not signed in for the current launch). Never from
-  `GET /onboarding/agents` or the readiness cache's own timers: opening a
-  session starts the agent, and the route is unauthenticated (C7).
+  empty scratch folder with no MCP servers, bounded by the SDK's own startup
+  deadlines. A session is dropped at once, which the SDK closes as
+  `SessionHandlesDropped`; a refused open's retained cleanup is retried until
+  confirmed (three tries, then logged). A session means signed in,
+  `AuthenticationRequired` (ACP `-32000`) means signed out, and anything else
+  (refused, timed out, the agent failed) is undetermined. Each check gets its
+  own numbered folder under `sign-in-checks/<agent>/`; the next check removes
+  all but the previous one, so a folder is not removed while the process that
+  ran in it may still be exiting.
+- **When a probe starts**: on an applied Re-check, told by `RecheckCommands`
+  (the owner of "applied": a replayed request id or a rate-limited one starts
+  nothing), and on an authenticated `agents.runtimeStatus` read only when no
+  probe runs and nothing is kept for the current launch, so reads start at
+  most one probe per launch. Never from `GET /onboarding/agents` or the
+  readiness cache's own timers: opening a session starts the agent, and the
+  route is unauthenticated (C7).
 - **Readiness**: the readiness cache asks the catalog listing, not the compiled
   list. For a catalog agent it reads installed from `HostRuntimes` (the
   program's status) and signed in from `StandardSignIns`, comparing the kept
@@ -96,7 +106,7 @@ stateDiagram-v2
   Probing --> Owed: Re-check or status read
   Owed --> Probing: answer kept, owed probe starts
   Probing --> Kept: answer kept
-  Kept --> Probing: Re-check, or status read while not signed in
+  Kept --> Probing: Re-check, or status read once the launch changed
 ```
 
 | State | Setup shows |
@@ -117,17 +127,25 @@ stateDiagram-v2
 - **AtMostOneProbe**: a probe is owed only while one runs, so at most one runs
   per agent and one waits behind it, however often setup asks.
 - **RouteNeverProbes**: the unauthenticated route never starts a probe.
+- **ReadsAskOncePerLaunch**: status reads start at most one probe for each
+  launch; asking again is a Re-check, an admin command that is rate limited.
 
 ## Not modeled
 
 A sign-out after a signed-in answer is not seen until the next Re-check, or
 until a turn is refused for sign-in, which the [sign-in
 evidence](agent-sign-in-evidence.md) store keeps and readiness reports as
-signed out. The model's `WorldChange` lets the kept answer go stale in the same
+signed out. For that store a catalog agent's sign-in version is the count of
+checks landed, so a refusal holds until the next check lands. The model's
+`WorldChange` lets the kept answer go stale in the same
 way; only freshness at an ask is promised.
 
-The 30-second session deadline and the scratch folder are not modeled. The
+The SDK's startup deadlines, the cleanup retries and the scratch folders are
+not modeled. The
 rules are checked in code by the `spec_agent_038_*` tests in
 `crates/nessa-gateway/tests/agents/standard_sign_ins.rs` and end to end by the
-eval story `registry-standard-agent-sign-in` (mock quokka signed out through its
-`session-new` switch, then signed in).
+eval story `registry-standard-agent-sign-in` (mock quokka signed in, then
+signed out through its `session-new` switch). The mapping from an open's
+result to an answer is
+`spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out`
+in `crates/nessa-server/tests/composition/current_agent.rs`.

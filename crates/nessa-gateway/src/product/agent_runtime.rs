@@ -82,9 +82,6 @@ pub(super) async fn recheck_runtimes(
         )
     })
     .await;
-    if let (Ok(Ok(_)), Some(sign_ins)) = (&answered, &state.agents.standard_sign_ins) {
-        sign_ins.recheck(agent);
-    }
     match answered {
         Ok(Ok(generations)) => success(
             &frame.id,

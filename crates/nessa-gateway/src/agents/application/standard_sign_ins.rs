@@ -10,12 +10,11 @@ use crate::agents::application::ports::{AgentProbe, AgentProbeEvidence, ProbeFai
 use crate::agents::domain::SignInVersion;
 use nessa_protocol::agents::AgentId;
 
-pub const STANDARD_SESSION_DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StandardLaunch {
     pub digest: String,
     pub program: PathBuf,
+    pub generation: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,10 +38,15 @@ pub trait StandardAgentSessions: Send + Sync {
     fn try_session(&self, agent: AgentId) -> StandardSessionFuture;
 }
 
+pub trait RecheckFollower: Send + Sync {
+    fn applied(&self, agent: Option<AgentId>);
+}
+
 #[derive(Default)]
 struct Slot {
     running: bool,
     owed: bool,
+    landed: u64,
     kept: Option<StandardSession>,
 }
 
@@ -69,19 +73,26 @@ impl StandardSignIns {
         self.sessions.agents().contains(&agent)
     }
 
-    pub fn recheck(&self, agent: Option<AgentId>) {
-        for listed in self.sessions.agents() {
-            if agent.is_none_or(|asked| asked == listed) {
-                self.ask(listed);
-            }
-        }
-    }
-
     pub fn status_read(&self) {
         for agent in self.sessions.agents() {
-            let launch = self.sessions.launch(agent).ok().flatten();
-            if self.read(agent, launch.as_ref()) != Ok(true) {
-                self.ask(agent);
+            let Ok(Some(launch)) = self.sessions.launch(agent) else {
+                continue;
+            };
+            let start = {
+                let mut slots = lock(&self.slots);
+                let slot = slots.entry(agent).or_default();
+                let answered = slot
+                    .kept
+                    .as_ref()
+                    .is_some_and(|kept| kept.launch.as_ref() == Some(&launch));
+                let start = !slot.running && !answered;
+                if start {
+                    slot.running = true;
+                }
+                start
+            };
+            if start {
+                self.spawn(agent);
             }
         }
     }
@@ -105,14 +116,15 @@ impl StandardSignIns {
         }
     }
 
+    pub fn sign_in_version(&self, agent: AgentId) -> Option<SignInVersion> {
+        let slots = lock(&self.slots);
+        let slot = slots.get(&agent)?;
+        slot.kept
+            .as_ref()
+            .map(|_| SignInVersion::new(format!("standard:{}", slot.landed)))
+    }
+
     fn ask(&self, agent: AgentId) {
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            tracing::warn!(
-                agent = agent.name(),
-                "a catalog agent sign-in check was asked for outside a runtime"
-            );
-            return;
-        };
         {
             let mut slots = lock(&self.slots);
             let slot = slots.entry(agent).or_default();
@@ -122,41 +134,96 @@ impl StandardSignIns {
             }
             slot.running = true;
         }
-        runtime.spawn(ask_until_settled(
+        self.spawn(agent);
+    }
+
+    fn spawn(&self, agent: AgentId) {
+        let finished = Finished {
             agent,
-            self.sessions.clone(),
-            self.slots.clone(),
-            self.changes.clone(),
-        ));
+            slots: self.slots.clone(),
+            changes: self.changes.clone(),
+            done: false,
+        };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            tracing::warn!(
+                agent = agent.name(),
+                "a catalog agent sign-in check was asked for outside a runtime"
+            );
+            return;
+        };
+        let sessions = self.sessions.clone();
+        runtime.spawn(async move {
+            loop {
+                let session = sessions.try_session(agent).await;
+                tracing::info!(
+                    agent = agent.name(),
+                    sign_in = ?session.sign_in,
+                    "a catalog agent sign-in check finished"
+                );
+                if !finished.land(session) {
+                    break;
+                }
+            }
+            finished.finish();
+        });
     }
 }
 
-async fn ask_until_settled(
+impl RecheckFollower for StandardSignIns {
+    fn applied(&self, agent: Option<AgentId>) {
+        for listed in self.sessions.agents() {
+            if agent.is_none_or(|asked| asked == listed) {
+                self.ask(listed);
+            }
+        }
+    }
+}
+
+struct Finished {
     agent: AgentId,
-    sessions: Arc<dyn StandardAgentSessions>,
     slots: Arc<Mutex<HashMap<AgentId, Slot>>>,
     changes: watch::Sender<()>,
-) {
-    loop {
-        let session = sessions.try_session(agent).await;
-        tracing::info!(
-            agent = agent.name(),
-            sign_in = ?session.sign_in,
-            "a catalog agent sign-in check finished"
-        );
+    done: bool,
+}
+
+impl Finished {
+    fn finish(mut self) {
+        self.done = true;
+    }
+
+    fn land(&self, session: StandardSession) -> bool {
         let again = {
-            let mut slots = lock(&slots);
-            let slot = slots.entry(agent).or_default();
+            let mut slots = lock(&self.slots);
+            let slot = slots.entry(self.agent).or_default();
             slot.kept = Some(session);
+            slot.landed = slot.landed.wrapping_add(1);
             let again = slot.owed;
             slot.owed = false;
             slot.running = again;
             again
         };
-        changes.send_replace(());
-        if !again {
-            break;
+        self.changes.send_replace(());
+        again
+    }
+}
+
+impl Drop for Finished {
+    fn drop(&mut self) {
+        if self.done {
+            return;
         }
+        {
+            let mut slots = lock(&self.slots);
+            let slot = slots.entry(self.agent).or_default();
+            slot.kept = Some(StandardSession {
+                launch: None,
+                sign_in: StandardSignIn::Undetermined,
+            });
+            slot.landed = slot.landed.wrapping_add(1);
+            slot.owed = false;
+            slot.running = false;
+        }
+        self.changes.send_replace(());
     }
 }
 
@@ -189,6 +256,9 @@ impl AgentProbe for StandardReadiness {
     }
 
     fn sign_in_version(&self, agent: AgentId) -> Option<SignInVersion> {
+        if self.sign_ins.covers(agent) {
+            return self.sign_ins.sign_in_version(agent);
+        }
         self.probe.sign_in_version(agent)
     }
 

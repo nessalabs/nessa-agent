@@ -104,9 +104,17 @@ struct Ledger {
 #[derive(Default)]
 pub struct RecheckCommands {
     ledger: Mutex<Ledger>,
+    followers: Mutex<Vec<std::sync::Arc<dyn super::RecheckFollower>>>,
 }
 
 impl RecheckCommands {
+    pub fn follow(&self, follower: std::sync::Arc<dyn super::RecheckFollower>) {
+        self.followers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(follower);
+    }
+
     pub fn recheck(
         &self,
         runtimes: &dyn HostRuntimes,
@@ -162,6 +170,14 @@ impl RecheckCommands {
         match runtimes.recheck(agent) {
             Ok(generations) => {
                 in_flight.generations = Some(generations.clone());
+                let followers = self
+                    .followers
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone();
+                for follower in followers {
+                    follower.applied(agent);
+                }
                 Ok(generations)
             }
             Err(RuntimeCommandRefusal::Managed) => Err(RecheckRefusal::Managed),

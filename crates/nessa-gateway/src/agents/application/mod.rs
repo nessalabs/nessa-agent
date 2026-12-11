@@ -82,6 +82,6 @@ mod standard_sign_ins;
 pub use readiness_cache::{AgentReadinessCache, ReadingFailure, READINESS_DEADLINE};
 pub use sign_in_evidence::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
 pub use standard_sign_ins::{
-    StandardAgentSessions, StandardLaunch, StandardReadiness, StandardSession,
-    StandardSessionFuture, StandardSignIn, StandardSignIns, STANDARD_SESSION_DEADLINE,
+    RecheckFollower, StandardAgentSessions, StandardLaunch, StandardReadiness, StandardSession,
+    StandardSessionFuture, StandardSignIn, StandardSignIns,
 };

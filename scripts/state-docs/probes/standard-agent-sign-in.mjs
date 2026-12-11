@@ -26,10 +26,10 @@ export const probes = [
     /\\ UNCHANGED vars`,
         `RouteRead ==
     /\\ ~run.on
-    /\\ routeStarts = 0 /\\ asks = 0 /\\ worldAt = 0
+    /\\ routeStarts = 0 /\\ asks = 0 /\\ worldAt = 0 /\\ launch = 0 /\\ ~kept.has
     /\\ run' = Starting
     /\\ routeStarts' = 1
-    /\\ UNCHANGED <<launch, signedIn, worldAt, owed, kept, askedAt, seenIn, asks>>`,
+    /\\ UNCHANGED <<launch, signedIn, worldAt, owed, kept, askedAt, seenIn, asks, readsAt>>`,
       ),
   },
   {
@@ -42,6 +42,17 @@ export const probes = [
            /\\ UNCHANGED owed`,
         `      ELSE /\\ run' = NoRun
            /\\ owed' = run.on`,
+      ),
+  },
+  {
+    document: "gateway-standard-agent-sign-in",
+    name: "Let a status read ask again after an answer for the launch",
+    expectedRules: ["ReadsAskOncePerLaunch"],
+    mutate: (spec) =>
+      spec.replace(
+        `    /\\ ~run.on
+    /\\ ~AnsweredForLaunch`,
+        `    /\\ ~run.on`,
       ),
   },
 ]
