@@ -53,7 +53,7 @@ export const probes = [
     expectedRules: ["OpenCallHoldsAutoPick"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ autoPick' = IF autoPick = \"due\" THEN \"paused\" ELSE autoPick\n  /\\ UNCHANGED <<epoch, ask, draft,",
+        '  /\\ autoPick\' = IF autoPick = "due" THEN "paused" ELSE autoPick\n  /\\ UNCHANGED <<epoch, ask, draft,',
         "  /\\ UNCHANGED <<epoch, ask, autoPick, draft,",
       ),
   },
