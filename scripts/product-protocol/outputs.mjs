@@ -30,3 +30,22 @@ export const productOutputs = {
   rust: "crates/nessa-protocol/src/product/generated.rs",
   rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
 }
+
+export const sourceInputs = {
+  pairingValues: `${pairingDirectory}/wire-values.json`,
+  mcpLaunch: "crates/nessa-sdk/src/infrastructure/acp/sessions/config.rs",
+  mcpServers: "crates/nessa-sdk/src/infrastructure/mcp/servers.rs",
+  channel: "crates/nessa-conversation/src/domain/value_objects/channel.rs",
+  relay: "crates/nessa-protocol/src/relay.rs",
+  vmLifetime: "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs",
+  streamFact: "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs",
+  recordSource: "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs",
+  reviewLimits:
+    "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
+  questionLimits:
+    "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
+  planEvents: "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
+  artifactAsk:
+    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+  artifactComments: "crates/nessa-conversation/src/domain/artifact_comments.rs",
+}

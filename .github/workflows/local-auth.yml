@@ -280,34 +280,17 @@ jobs:
           shutil.copytree('protocol', root / 'protocol')
           shutil.copytree('scripts', root / 'scripts')
           shutil.copytree('crates/nessa-protocol/src/protocol', root / 'crates/nessa-protocol/src/protocol')
-          # Generation/parity fixtures consume these canonical source inputs directly.
-          for name in [
-              'Cargo.lock',
-              'crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json',
-              'crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs',
-              'crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs',
-              'crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs',
-              'crates/nessa-sdk/src/infrastructure/acp/sessions/config.rs',
-              'crates/nessa-sdk/src/infrastructure/mcp/servers.rs',
-              'crates/nessa-conversation/src/domain/value_objects/channel.rs',
-              'crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs',
-              'crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs',
-              'crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs',
-              'crates/nessa-sdk/src/application/agent_execution/executions/events.rs',
-              'crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs',
-              'crates/nessa-conversation/src/domain/artifact_comments.rs',
-              'crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs',
-              'crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs',
-              'crates/nessa-protocol/src/product_contract/generated.rs',
-              'crates/nessa-protocol/src/relay.rs',
-              'src-tauri/src/vault/application/contract.rs',
-          ]:
+          # Generation reads its source inputs and writes its outputs at the paths
+          # outputs.mjs names, so the harness copies exactly that list.
+          import subprocess
+          listed = subprocess.run(
+              ['node', '--input-type=module', '-e', 'import * as o from "./scripts/product-protocol/outputs.mjs"; console.log(JSON.stringify([...Object.values(o.sourceInputs), ...Object.values(o.productOutputs), ...Object.values(o.protocolOutputs).map((output) => output.path)]))'],
+              check=True, capture_output=True, text=True,
+          ).stdout
+          for name in ['Cargo.lock', *json.loads(listed)]:
               destination = root / name
               destination.parent.mkdir(parents=True, exist_ok=True)
               shutil.copy2(name, destination)
-          product = root / 'crates/nessa-protocol/src/product'
-          product.mkdir(parents=True)
-          shutil.copy2('crates/nessa-protocol/src/product/generated.rs', product / 'generated.rs')
           shutil.copy2('vitest.config.ts', root / 'vitest.config.ts')
           # Every run loads the config's setup files, this harness's included, so
           # copy each one and the local modules it imports, read from the config.
@@ -949,7 +932,7 @@ jobs:
           root.mkdir()
           shutil.copytree('packages/nessa-client', root / 'packages/nessa-client')
           shutil.copytree('scripts', root / 'scripts')
-          shutil.copytree('crates/nessa-sdk/data', root / 'crates/nessa-sdk/data')
+          shutil.copytree('catalog', root / 'catalog')
           # The scripts resolve stage defaults — the gateway port among them —
           # from `protocol/`, relative to the tree they are in. Copied because
           # the harness is that tree here, not the checkout beside it.

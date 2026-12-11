@@ -24,29 +24,33 @@ afterEach(() => {
   localStorage.removeItem("nessa.desktop.app-mode")
 })
 
+const buildBox: SshHostsView["rows"][number] = {
+  alias: "build-box",
+  added: true,
+  state: "connected",
+  said: "Connected",
+  gatewayId: "gw-build",
+  detail: "10.0.0.7 · Connected · Nessa 0.2.1, 0.2.2 is out",
+  buttons: ["update", "open", "remove"],
+  updateTo: "0.2.2",
+}
+
+const gpu: SshHostsView["rows"][number] = {
+  alias: "gpu",
+  added: true,
+  state: "needsAuth",
+  said: "Needs sign-in",
+  gatewayId: "gw-gpu",
+  detail: "gpu.internal · Needs you to sign in",
+  command: "ssh gpu",
+  buttons: ["retry", "remove"],
+}
+
 const shown: SshHostsView = {
   listed: true,
   rows: [
-    {
-      alias: "build-box",
-      added: true,
-      state: "connected",
-      said: "Connected",
-      gatewayId: "gw-build",
-      detail: "10.0.0.7 · Connected · Nessa 0.2.1, 0.2.2 is out",
-      buttons: ["update", "open", "remove"],
-      updateTo: "0.2.2",
-    },
-    {
-      alias: "gpu",
-      added: true,
-      state: "needsAuth",
-      said: "Needs sign-in",
-      gatewayId: "gw-gpu",
-      detail: "gpu.internal · Needs you to sign in",
-      command: "ssh gpu",
-      buttons: ["retry", "remove"],
-    },
+    buildBox,
+    gpu,
     {
       alias: "pi",
       added: false,
@@ -175,7 +179,7 @@ describe("SSH hosts in Settings › Gateways", () => {
     const hosts = controller({
       listed: true,
       rows: [
-        { ...shown.rows[1]!, afterSignIn: "retry" },
+        { ...gpu, afterSignIn: "retry" },
         {
           alias: "fresh",
           added: false,
@@ -209,7 +213,7 @@ describe("SSH hosts in Settings › Gateways", () => {
         listed: true,
         rows: [
           {
-            ...shown.rows[0]!,
+            ...buildBox,
             failed: "Could not update: busy",
             failedWord: "Could not update",
           },

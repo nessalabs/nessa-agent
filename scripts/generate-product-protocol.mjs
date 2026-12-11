@@ -16,7 +16,7 @@ import {
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
 import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
-import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
+import { productOutputs, sourceInputs } from "./product-protocol/outputs.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 import {
   answerShapes,
@@ -25,7 +25,7 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const pairingValues = JSON.parse(
-  readFileSync(resolve(root, `${pairingDirectory}/wire-values.json`), "utf8"),
+  readFileSync(resolve(root, sourceInputs.pairingValues), "utf8"),
 )
 const pairing = pairingValueSchema(pairingValues)
 const schema = JSON.parse(readFileSync(resolve(root, productOutputs.schema), "utf8"))
@@ -204,19 +204,16 @@ const mcpServerRules = {}
 {
   const rules = schema["x-mcpServerRules"]
   const owners = {
-    maxServers: ["acp/sessions/config.rs", "MAX_MCP_SERVERS"],
-    nameMaxBytes: ["acp/sessions/config.rs", "MAX_MCP_SERVER_NAME_BYTES"],
-    maxArgs: ["acp/sessions/config.rs", "MAX_MCP_SERVER_ARGS"],
-    argMaxBytes: ["acp/sessions/config.rs", "MAX_MCP_SERVER_ARG_BYTES"],
-    environmentNameMaxBytes: ["mcp/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
+    maxServers: [sourceInputs.mcpLaunch, "MAX_MCP_SERVERS"],
+    nameMaxBytes: [sourceInputs.mcpLaunch, "MAX_MCP_SERVER_NAME_BYTES"],
+    maxArgs: [sourceInputs.mcpLaunch, "MAX_MCP_SERVER_ARGS"],
+    argMaxBytes: [sourceInputs.mcpLaunch, "MAX_MCP_SERVER_ARG_BYTES"],
+    environmentNameMaxBytes: [sourceInputs.mcpServers, "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("MCP server rules must name exactly the SDK's bounds")
   for (const [name, [file, constant]] of Object.entries(owners)) {
-    const source = readFileSync(
-      resolve(root, `crates/nessa-sdk/src/infrastructure/${file}`),
-      "utf8",
-    )
+    const source = readFileSync(resolve(root, file), "utf8")
     const owned = Number(
       source
         .match(new RegExp(`pub const ${constant}: usize = ([0-9_]+);`))?.[1]
@@ -252,10 +249,7 @@ const channelRules = {}
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("Channel rules must name exactly the gateway's bounds")
-  const source = readFileSync(
-    resolve(root, "crates/nessa-conversation/src/domain/value_objects/channel.rs"),
-    "utf8",
-  )
+  const source = readFileSync(resolve(root, sourceInputs.channel), "utf8")
   for (const [name, constant] of Object.entries(owners)) {
     const owned = Number(
       source
@@ -274,7 +268,7 @@ const channelRules = {}
 
 const nessaRelay = schema["x-nessaRelay"]
 {
-  const source = readFileSync(resolve(root, "crates/nessa-protocol/src/relay.rs"), "utf8")
+  const source = readFileSync(resolve(root, sourceInputs.relay), "utf8")
   const owned = source.match(/pub const DEFAULT_NATIVE_RELAY: &str = "([^"]+)";/)?.[1]
   if (typeof nessaRelay !== "string" || owned === undefined || nessaRelay !== owned)
     throw new Error("x-nessaRelay drifted from the protocol's DEFAULT_NATIVE_RELAY")
@@ -283,10 +277,7 @@ const nessaRelay = schema["x-nessaRelay"]
 // The domain admits finite lifetimes. Schema/client bounds are its publication,
 // checked before any generated artifact is written.
 {
-  const source = readFileSync(
-    resolve(root, "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs"),
-    "utf8",
-  )
+  const source = readFileSync(resolve(root, sourceInputs.vmLifetime), "utf8")
   for (const [field, constant] of [
     ["minimum", "MIN_SECONDS"],
     ["maximum", "MAX_SECONDS"],
@@ -298,14 +289,8 @@ const nessaRelay = schema["x-nessaRelay"]
   }
 }
 
-const sdkFrames = readFileSync(
-  resolve(root, "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs"),
-  "utf8",
-)
-const sdkSource = readFileSync(
-  resolve(root, "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs"),
-  "utf8",
-)
+const sdkFrames = readFileSync(resolve(root, sourceInputs.streamFact), "utf8")
+const sdkSource = readFileSync(resolve(root, sourceInputs.recordSource), "utf8")
 const maxOrdinaryResponseBytes = schema["x-frameBytes"]?.maxPayloadBytes
 if (!Number.isSafeInteger(maxOrdinaryResponseBytes))
   throw new Error("x-frameBytes.maxPayloadBytes is the request frame maximum")
@@ -628,13 +613,7 @@ if (!Number.isSafeInteger(schema.$defs.ConversationSharesResult["x-maxGrants"]))
 // What one review may hold, and how many may be open, are the SDK's: it
 // refuses a live review past them when it arrives. The schema publishes the
 // same numbers, so a view never has to leave a waiting review out.
-const reviewLimits = readFileSync(
-  resolve(
-    root,
-    "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
-  ),
-  "utf8",
-)
+const reviewLimits = readFileSync(resolve(root, sourceInputs.reviewLimits), "utf8")
 const reviewLimit = (constant) => {
   const owned = Number(
     reviewLimits
@@ -657,13 +636,7 @@ if (
   throw new Error("The product schema lists fewer reviews than the SDK holds open")
 // A view lists every question the agent holds open, each by a small entry
 // the projection keeps room for (`MAX_QUESTION_LIST_BYTES`).
-const questionLimits = readFileSync(
-  resolve(
-    root,
-    "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
-  ),
-  "utf8",
-)
+const questionLimits = readFileSync(resolve(root, sourceInputs.questionLimits), "utf8")
 const maxOpenQuestions = Number(
   questionLimits
     .match(/pub const MAX_OPEN_QUESTIONS: usize = ([0-9_]+);/)?.[1]
@@ -690,13 +663,7 @@ for (const [published, constant] of [
 // schema publishes it on each count, and the client reads it from `bounds`.
 const planSteps = (() => {
   const owned = Number(
-    readFileSync(
-      resolve(
-        root,
-        "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
-      ),
-      "utf8",
-    )
+    readFileSync(resolve(root, sourceInputs.planEvents), "utf8")
       .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]
       .replaceAll("_", ""),
   )
@@ -720,11 +687,7 @@ const ownedConstant = (path, name, type) => {
   return owned
 }
 const artifactVersions = (() => {
-  const owned = ownedConstant(
-    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
-    "MAX_VERSIONS",
-    "u32",
-  )
+  const owned = ownedConstant(sourceInputs.artifactAsk, "MAX_VERSIONS", "u32")
   if (
     schema.$defs.ArtifactVersion.maximum !== owned ||
     schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
@@ -735,27 +698,19 @@ const artifactVersions = (() => {
   return owned
 })()
 {
-  const quote = ownedConstant(
-    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
-    "MAX_QUOTE_BYTES",
-    "usize",
-  )
+  const quote = ownedConstant(sourceInputs.artifactAsk, "MAX_QUOTE_BYTES", "usize")
   const d = schema.$defs
   if (
     d.ConversationArtifactReference.properties.quote.maxLength !== quote ||
     d.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"] !== quote ||
-    ownedConstant(
-      "crates/nessa-conversation/src/domain/artifact_comments.rs",
-      "MAX_QUOTE_BYTES",
-      "usize",
-    ) !== quote
+    ownedConstant(sourceInputs.artifactComments, "MAX_QUOTE_BYTES", "usize") !== quote
   )
     throw new Error(
       "An asked quote's bound drifted from the SDK's ArtifactAsk::MAX_QUOTE_BYTES or the comment anchor's",
     )
 }
 {
-  const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
+  const comments = sourceInputs.artifactComments
   const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
   if (
     schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
