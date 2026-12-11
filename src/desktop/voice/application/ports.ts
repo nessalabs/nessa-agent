@@ -120,6 +120,8 @@ export interface VoiceDecision {
   decided(): string | null
   /** Each time the decision may have changed. Answers how to stop listening. */
   onChange(listener: () => void): () => void
+  /** Pauses the decision's auto-pick for the call; resolves at once when it has none due. */
+  hold(): Promise<void>
 }
 
 /** How an agent's turn ended, as the voice is told. */

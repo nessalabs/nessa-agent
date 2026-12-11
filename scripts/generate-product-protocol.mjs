@@ -1023,6 +1023,11 @@ const bounds = {
     mcpResource.uri["x-utf8MaxBytes"],
     schema.$defs.McpInspectedUi.properties.uri["x-utf8MaxBytes"],
   ]),
+  maxVoiceReadPathCharacters:
+    schema.$defs.VoiceReadArguments.properties.path.maxLength,
+  maxVoiceReadQueryCharacters:
+    schema.$defs.VoiceReadArguments.properties.query.maxLength,
+  maxVoiceReadOffset: schema.$defs.VoiceReadArguments.properties.offset.maximum,
   mcpAppMimeType: mcpResource.mimeType.const,
   maxMcpResourceBytes: mcpResource.size.maximum,
   mcpResourceDigestPattern: mcpResource.sha256.pattern,
@@ -1074,6 +1079,9 @@ for (const name of [
   // An app's message shorter than it is refused at the wire, before anything
   // is recorded; a blank one is the conversation's to refuse, on record.
   "minMcpMessageCharacters",
+  "maxVoiceReadPathCharacters",
+  "maxVoiceReadQueryCharacters",
+  "maxVoiceReadOffset",
 ]) {
   rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }

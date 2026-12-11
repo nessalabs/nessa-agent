@@ -79,10 +79,20 @@ pub enum VoiceEvent {
         /// The chat and ask the grant reads; absent when no live grant answered.
         scope: Option<DecisionScope>,
         tool: &'static str,
-        /// The path or words read, as asked.
+        /// The path or words read, as asked; absent when the read was malformed.
         target: Option<String>,
+        /// Where in the file, diff or chat the read started, as asked.
+        offset: Option<u64>,
         outcome: ReadOutcome,
     },
+}
+
+/// What one decision call read named, as recorded.
+#[derive(Debug, Clone, Copy)]
+pub struct ReadNamed<'a> {
+    pub tool: &'static str,
+    pub target: Option<&'a str>,
+    pub offset: Option<u64>,
 }
 
 /// What became of one decision call read.
@@ -91,9 +101,11 @@ pub enum ReadOutcome {
     Answered,
     /// No live grant by that id for that caller.
     NoGrant,
-    /// Not admitted, the ask stopped waiting, the read was malformed, or
-    /// the chat could not be read.
-    Refused,
+    /// Refused with this code: not admitted, the ask stopped waiting, the
+    /// read was malformed, or the chat is gone.
+    Refused(&'static str),
+    /// The chat could not be read just now.
+    Unavailable,
 }
 
 /// How long a decision call's grant reads, from its mint.
@@ -361,18 +373,18 @@ impl VoiceCalls {
         caller: &VoiceCaller,
         grant_id: &str,
         scope: Option<&DecisionScope>,
-        read: (&'static str, Option<&str>),
+        read: ReadNamed<'_>,
         outcome: ReadOutcome,
     ) -> Result<(), VoiceError> {
-        let (tool, target) = read;
         self.record(
             &Uuid::new_v4().to_string(),
             caller,
             VoiceEvent::DecisionRead {
                 grant_id: grant_id.to_owned(),
                 scope: scope.cloned(),
-                tool,
-                target: target.map(ToOwned::to_owned),
+                tool: read.tool,
+                target: read.target.map(ToOwned::to_owned),
+                offset: read.offset,
                 outcome,
             },
         )

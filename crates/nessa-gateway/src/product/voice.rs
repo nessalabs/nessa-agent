@@ -13,7 +13,8 @@ use crate::conversation::application::{
 };
 use crate::conversation::application::{VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 use crate::voice::application::{
-    DecisionScope, ReadOutcome, VoiceCaller, VoiceCalls, VoiceError, VoiceStatus as Status,
+    DecisionScope, ReadNamed, ReadOutcome, VoiceCaller, VoiceCalls, VoiceError,
+    VoiceStatus as Status,
 };
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
@@ -22,7 +23,8 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::is_interaction_key;
 use nessa_protocol::product::generated::{
     VoiceCall, VoiceErrorCode, VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool,
-    VoiceSaveKeyParams, VoiceStartCallParams, VoiceStatus, VoiceTransport,
+    VoiceSaveKeyParams, VoiceStartCallParams, VoiceStatus, VoiceTransport, MAX_VOICE_READ_OFFSET,
+    MAX_VOICE_READ_PATH_CHARACTERS, MAX_VOICE_READ_QUERY_CHARACTERS,
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -293,34 +295,45 @@ async fn read(
     params: VoiceReadParams,
 ) -> OutgoingMessage {
     let tool = params.tool.as_str();
-    let arguments = params.arguments;
-    let target = match params.tool {
-        VoiceReadTool::SearchFiles => arguments.query.clone(),
-        VoiceReadTool::ReadChat | VoiceReadTool::ListChanges => None,
-        _ => Some(arguments.path.clone().unwrap_or_default()),
+    let arguments = bounded(params.arguments);
+    let named = ReadNamed {
+        tool,
+        target: arguments
+            .as_ref()
+            .ok()
+            .and_then(|arguments| match params.tool {
+                VoiceReadTool::SearchFiles => arguments.query.as_deref(),
+                VoiceReadTool::ReadChat | VoiceReadTool::ListChanges => None,
+                _ => Some(arguments.path.as_deref().unwrap_or_default()),
+            }),
+        offset: arguments
+            .as_ref()
+            .ok()
+            .and_then(|arguments| arguments.offset),
     };
     let scope = voice.grant(caller, &params.grant_id);
-    let decided = decide_read(
-        state,
-        session,
-        frame,
-        scope.as_ref(),
-        params.tool,
-        arguments,
-    )
-    .await;
+    let decided = match &arguments {
+        Ok(arguments) => {
+            decide_read(
+                state,
+                session,
+                frame,
+                scope.as_ref(),
+                params.tool,
+                arguments,
+            )
+            .await
+        }
+        Err(code) => Err(*code),
+    };
     let outcome = match &decided {
         Ok(_) => ReadOutcome::Answered,
         Err(_) if scope.is_none() => ReadOutcome::NoGrant,
-        Err(_) => ReadOutcome::Refused,
+        Err(UNAVAILABLE) => ReadOutcome::Unavailable,
+        Err(code) => ReadOutcome::Refused(code),
     };
-    if let Err(error) = voice.record_read(
-        caller,
-        &params.grant_id,
-        scope.as_ref(),
-        (tool, target.as_deref()),
-        outcome,
-    ) {
+    if let Err(error) = voice.record_read(caller, &params.grant_id, scope.as_ref(), named, outcome)
+    {
         return failure(&frame.id, code(error).as_str());
     }
     match decided {
@@ -335,6 +348,28 @@ async fn read(
     }
 }
 
+const UNAVAILABLE: &str = "temporarily_unavailable";
+
+/// The read's arguments within the bounds `VoiceReadArguments` publishes,
+/// or `invalid_request`.
+fn bounded(arguments: VoiceReadArguments) -> Result<VoiceReadArguments, &'static str> {
+    let path_fits = arguments
+        .path
+        .as_ref()
+        .is_none_or(|path| path.chars().count() <= MAX_VOICE_READ_PATH_CHARACTERS);
+    let query_fits = arguments.query.as_ref().is_none_or(|query| {
+        !query.is_empty() && query.chars().count() <= MAX_VOICE_READ_QUERY_CHARACTERS
+    });
+    let offset_fits = arguments
+        .offset
+        .is_none_or(|offset| offset <= MAX_VOICE_READ_OFFSET as u64);
+    if path_fits && query_fits && offset_fits {
+        Ok(arguments)
+    } else {
+        Err("invalid_request")
+    }
+}
+
 /// What `read` answers, or the code it is refused with.
 async fn decide_read(
     state: &ProductRouteState,
@@ -342,17 +377,13 @@ async fn decide_read(
     frame: &RequestFrame,
     scope: Option<&DecisionScope>,
     tool: VoiceReadTool,
-    arguments: VoiceReadArguments,
+    arguments: &VoiceReadArguments,
 ) -> Result<VoiceReadAnswer, &'static str> {
     let scope = scope.ok_or(VoiceErrorCode::VoiceGrantUnknown.as_str())?;
-    let service = state
-        .conversation
-        .service
-        .as_ref()
-        .ok_or("temporarily_unavailable")?;
+    let service = state.conversation.service.as_ref().ok_or(UNAVAILABLE)?;
     let id = ConversationId::new(&scope.conversation_id).map_err(|_| "invalid_request")?;
     super::read_access::admit_conversation(state, session, &id).await?;
-    let path = arguments.path.unwrap_or_default();
+    let path = arguments.path.clone().unwrap_or_default();
     let offset = usize::try_from(arguments.offset.unwrap_or(0)).unwrap_or(usize::MAX);
     let request = match tool {
         VoiceReadTool::ReadChat => VoiceRead::Chat { skip: offset },
@@ -360,8 +391,10 @@ async fn decide_read(
         VoiceReadTool::ReadChange => VoiceRead::Change { path, offset },
         VoiceReadTool::ListFiles => VoiceRead::Files { path },
         VoiceReadTool::ReadFile => VoiceRead::File { path, offset },
-        VoiceReadTool::SearchFiles => match arguments.query {
-            Some(query) if !query.trim().is_empty() => VoiceRead::Search { query },
+        VoiceReadTool::SearchFiles => match &arguments.query {
+            Some(query) if !query.trim().is_empty() => VoiceRead::Search {
+                query: query.clone(),
+            },
             _ => return Err("invalid_request"),
         },
     };
@@ -372,7 +405,7 @@ async fn decide_read(
         .map_err(|failure| match failure {
             VoiceReadFailure::NotWaiting => VoiceErrorCode::DecisionNotWaiting.as_str(),
             VoiceReadFailure::NotFound => ConversationErrorCode::ConversationNotFound.as_str(),
-            VoiceReadFailure::Unavailable => "temporarily_unavailable",
+            VoiceReadFailure::Unavailable => UNAVAILABLE,
         })
 }
 

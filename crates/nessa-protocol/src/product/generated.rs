@@ -9638,6 +9638,12 @@ pub const MAX_QUESTION_ENTRY_MESSAGE_BYTES: usize = 48;
 pub const MAX_MCP_CONTEXT_BYTES: usize = 8192;
 /// Published bound from the product schema.
 pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;
+/// Published bound from the product schema.
+pub const MAX_VOICE_READ_PATH_CHARACTERS: usize = 1024;
+/// Published bound from the product schema.
+pub const MAX_VOICE_READ_QUERY_CHARACTERS: usize = 200;
+/// Published bound from the product schema.
+pub const MAX_VOICE_READ_OFFSET: usize = 9007199254740991;
 pub const RECHECKS_PER_WINDOW: usize = 6;
 pub const REMEMBERED_RECHECKS: usize = 64;
 pub const RECHECK_WINDOW_MS: u64 = 60000;

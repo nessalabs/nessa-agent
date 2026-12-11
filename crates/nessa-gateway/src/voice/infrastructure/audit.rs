@@ -75,12 +75,14 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
             scope,
             tool,
             target,
+            offset,
             outcome,
         } => (
             match outcome {
                 ReadOutcome::Answered => "answered",
                 ReadOutcome::NoGrant => "no_grant",
-                ReadOutcome::Refused => "refused",
+                ReadOutcome::Refused(_) => "refused",
+                ReadOutcome::Unavailable => "unavailable",
             },
             "voice_decision_read",
             json!({
@@ -89,6 +91,11 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
                 "askId": scope.as_ref().map(|scope| &scope.ask_id),
                 "tool": tool,
                 "target": target,
+                "offset": offset,
+                "refusal": match outcome {
+                    ReadOutcome::Refused(code) => Some(*code),
+                    _ => None,
+                },
             }),
         ),
     };

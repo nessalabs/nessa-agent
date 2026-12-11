@@ -44,6 +44,8 @@ export const RECAP_LINES = 24
 export const RECAP_LINE_CHARS = 600
 /** How many lines of what was said the call's transcript keeps for the person. */
 export const TRANSCRIPT_LINES = 200
+/** How many times a decision call asks for its decision's auto-pick to pause. */
+const HOLD_ATTEMPTS = 2
 /** How long a decision call that was told the decision waits for the voice to say so before it ends. */
 export const DECIDED_GRACE_MS = 8_000
 /** How a resumed call's recap begins, so the voice carries on, not starts over. */
@@ -299,7 +301,15 @@ export class VoiceController {
     }
     this.call = call
     this.set({ ...idle, phase: "connecting", sessionId, askId: decision?.askId ?? null })
+    if (decision) this.hold(call, decision, HOLD_ATTEMPTS)
     await this.connect(call, false)
+  }
+
+  /** DVOICE-006: a decision call pauses its decision's auto-pick from its start, trying again once. */
+  private hold(call: Call, decision: VoiceDecision, attempts: number): void {
+    decision.hold().catch(() => {
+      if (this.call === call && attempts > 1) this.hold(call, decision, attempts - 1)
+    })
   }
 
   /**
@@ -794,7 +804,7 @@ export class VoiceController {
         readArgumentsOf(given),
       )
       if (answer.kind === "refused") return answer.sentence
-      return answer.more
+      return answer.more && PAGED.has(tool)
         ? `${answer.text}\n(More follows: read again with a larger offset.)`
         : answer.text
     } finally {
@@ -1019,6 +1029,12 @@ function argumentsOf(raw: unknown): Record<string, unknown> {
 }
 
 const readTools = new Set<string>(Object.values(VoiceReadTool))
+/** The reads that take an offset, so a cut answer can be read on from where it stopped. */
+const PAGED = new Set<VoiceReadTool>([
+  VoiceReadTool.ReadChat,
+  VoiceReadTool.ReadChange,
+  VoiceReadTool.ReadFile,
+])
 
 function readToolOf(name: string): VoiceReadTool | null {
   return readTools.has(name) ? (name as VoiceReadTool) : null

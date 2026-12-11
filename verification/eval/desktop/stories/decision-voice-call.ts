@@ -110,8 +110,8 @@ export default story(
     const reads: Record<string, unknown>[] = []
     const agentMessages: string[] = []
     const realtime: RealtimeEvent[] = []
-    let voice: WebSocketRoute | null = null
-    let relist: ((withAsk: boolean) => void) | null = null
+    let voice = null as WebSocketRoute | null
+    let relist = null as ((withAsk: boolean) => void) | null
     let subscriptions = 0
 
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
@@ -302,7 +302,7 @@ export default story(
         () => pauses.length,
         (count) => count === 1,
         abort,
-        "auto-pick to pause once the call is on",
+        "auto-pick to pause once the call starts",
       )
       assert.deepEqual(pauses, [{ conversationId: CHAT_ID, askId: ASK_ID, paused: true }])
 
@@ -374,6 +374,7 @@ export default story(
         "the call to end once the voice said it was decided",
       )
       assert.deepEqual(agentMessages, [], "nothing reached the agent")
+      assert.equal(pauses.length, 1, "auto-pick is paused once and never unpaused")
       assert.deepEqual(scripted.pageErrors, [])
       assert.deepEqual(scripted.consoleErrors, [])
     } finally {

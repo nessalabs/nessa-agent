@@ -4,7 +4,8 @@
 use super::*;
 use crate::secrets::{SecretStore, SecretUnavailable};
 use crate::voice::application::{
-    AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCalls, VoiceRecord,
+    AuditUnavailable, DecisionScope, MintFailure, ReadOutcome, RealtimeProvider, VoiceAudit,
+    VoiceCaller, VoiceCalls, VoiceEvent, VoiceRecord,
 };
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
@@ -55,10 +56,14 @@ impl RealtimeProvider for Minting {
 }
 
 #[derive(Default)]
-struct Kept(Mutex<Vec<VoiceRecord>>);
+struct Kept(Mutex<Vec<VoiceRecord>>, std::sync::atomic::AtomicBool);
 
 impl VoiceAudit for Kept {
     fn record(&self, record: &VoiceRecord) -> Result<(), AuditUnavailable> {
+        let refusing = self.1.load(std::sync::atomic::Ordering::SeqCst);
+        if refusing && matches!(record.event, VoiceEvent::DecisionRead { .. }) {
+            return Err(AuditUnavailable);
+        }
         self.0.lock().unwrap().push(record.clone());
         Ok(())
     }
@@ -284,24 +289,37 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
         ("2", json!({ "grantId": "x", "tool": "read_file", "arguments": {} })),
         ("3", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "send_to_agent", "arguments": {} })),
         ("4", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "command": "cat" } })),
+        ("4a", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "path": "é".repeat(1025) } })),
+        ("4b", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "search_files", "arguments": { "query": "q".repeat(201) } })),
+        ("4c", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "search_files", "arguments": { "query": "" } })),
+        ("4d", json!({ "grantId": "00000000-0000-4000-8000-00000000abcd", "tool": "read_file", "arguments": { "offset": 9007199254740992u64 } })),
     ] {
         assert_eq!(
             code_of(dispatch(&state, &session, read(id, params)).await),
             "invalid_request"
         );
     }
+    let asked = json!({
+        "grantId": "00000000-0000-4000-8000-00000000abcd",
+        "tool": "read_file",
+        "arguments": { "path": "src/main.rs", "offset": 4096 },
+    });
     assert_eq!(
         code_of(dispatch(&state, &session, read("5", asked)).await),
         "voice_grant_unknown"
     );
     let refused = kept.0.lock().unwrap().last().map(|record| record.event.clone());
-    assert!(matches!(
+    assert_eq!(
         refused,
         Some(crate::voice::application::VoiceEvent::DecisionRead {
+            grant_id: "00000000-0000-4000-8000-00000000abcd".into(),
+            scope: None,
+            tool: "read_file",
+            target: Some("src/main.rs".into()),
+            offset: Some(4096),
             outcome: crate::voice::application::ReadOutcome::NoGrant,
-            ..
         })
-    ));
+    );
 }
 
 #[tokio::test]
@@ -326,5 +344,59 @@ async fn a_decision_call_needs_the_conversation_service_to_read_its_ask() {
     assert_eq!(
         code_of(dispatch(&state, &session, start).await),
         "conversations_not_configured"
+    );
+}
+
+#[tokio::test]
+async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_not_answered() {
+    let (calls, _, kept) = voice();
+    let (state, authority) = fixture(MembershipRole::Member);
+    let state = state.with_voice(calls.clone());
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Member,
+        MembershipStatus::Active,
+        &["conversation.read"],
+    );
+    let session = authenticate(&state).await;
+    let context = session.context();
+    let caller = VoiceCaller {
+        organization_id: context.organization_id().as_str().to_owned(),
+        principal_id: context.principal_id().as_str().to_owned(),
+        credential_id: context.credential_id().as_str().to_owned(),
+    };
+    calls.save_key(caller.clone(), VoiceKey::parse(KEY.as_bytes()).unwrap()).await.unwrap();
+    let scope = DecisionScope {
+        conversation_id: CHAT.into(),
+        ask_id: "a".repeat(32),
+    };
+    let setup = CallSetup {
+        instructions: "brief".into(),
+        tools: crate::voice::decision::decision_tools(),
+    };
+    let (_, grant_id) = calls
+        .start_decision_call(caller, scope.clone(), setup)
+        .await
+        .unwrap();
+    let asked = json!({ "grantId": grant_id, "tool": "search_files", "arguments": { "query": "retry" } });
+    assert_eq!(
+        code_of(dispatch(&state, &session, with("1", "voice.read", asked.clone())).await),
+        "temporarily_unavailable"
+    );
+    let recorded = kept.0.lock().unwrap().last().map(|record| record.event.clone());
+    assert_eq!(
+        recorded,
+        Some(VoiceEvent::DecisionRead {
+            grant_id: grant_id.clone(),
+            scope: Some(scope),
+            tool: "search_files",
+            target: Some("retry".into()),
+            offset: None,
+            outcome: ReadOutcome::Unavailable,
+        })
+    );
+    kept.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        code_of(dispatch(&state, &session, with("2", "voice.read", asked)).await),
+        "voice_audit_unavailable"
     );
 }

@@ -167,7 +167,12 @@ impl ConversationService {
                 ));
             }
         };
-        let files = ready.listing.files();
+        let files: Vec<_> = ready
+            .listing
+            .files()
+            .iter()
+            .filter(|file| folder_path(file.path.as_str()).is_ok())
+            .collect();
         if files.is_empty() {
             return Ok(answer(
                 "Nothing has changed in this chat's repository.".into(),
@@ -258,9 +263,7 @@ impl ConversationService {
                             size, data: part, ..
                         } => {
                             if size > MAX_DIFF_SIDE_BYTES {
-                                return Ok(Side::Not(
-                                    "too large to show as a diff on a call; read_file reads it",
-                                ));
+                                return Ok(Side::Not(TOO_LARGE));
                             }
                             let done =
                                 part.is_empty() || data.len() as u64 + part.len() as u64 >= size;
@@ -270,11 +273,7 @@ impl ConversationService {
                             }
                         }
                         FileAnswer::Binary => return Ok(Side::Not("a binary file")),
-                        FileAnswer::TooLarge { .. } => {
-                            return Ok(Side::Not(
-                                "too large to show as a diff on a call; read_file reads it",
-                            ))
-                        }
+                        FileAnswer::TooLarge { .. } => return Ok(Side::Not(TOO_LARGE)),
                         FileAnswer::Changed | FileAnswer::Moved => {
                             return Ok(Side::Not("changing as it is read; ask again in a moment"))
                         }
@@ -287,15 +286,21 @@ impl ConversationService {
                 })
             }
         };
+        let still_there = !matches!(file.new_side, NewSide::Absent);
         let old = side(FileSide::Old, file.old_blob.is_some()).await?;
-        let new = side(FileSide::New, !matches!(file.new_side, NewSide::Absent)).await?;
+        let new = side(FileSide::New, still_there).await?;
         match (old, new) {
             (Side::Text(old), Side::Text(new)) => {
                 let (text, more) = clip(&line_diff(&old, &new), offset);
                 Ok(answer(text, more))
             }
             (Side::Not(why), _) | (_, Side::Not(why)) => {
-                Ok(answer(format!("{path} is {why}."), false))
+                let hint = if why == TOO_LARGE && still_there {
+                    " read_file reads it as it is now."
+                } else {
+                    ""
+                };
+                Ok(answer(format!("{path} is {why}.{hint}"), false))
             }
         }
     }
@@ -341,6 +346,8 @@ enum Side {
     Text(String),
     Not(&'static str),
 }
+
+const TOO_LARGE: &str = "too large to show as a diff on a call";
 
 fn answer(text: String, more: bool) -> VoiceReadAnswer {
     VoiceReadAnswer { text, more }
@@ -443,7 +450,8 @@ fn search(
     let mut looked = 0;
     let mut read: u64 = 0;
     let mut folders: Vec<(String, usize)> = vec![(String::new(), 0)];
-    let mut cut = false;
+    let mut partial = false;
+    let mut stop = false;
     while let Some((folder, depth)) = folders.pop() {
         let Ok(mut entries) = files
             .walk(root, &folder)
@@ -453,7 +461,7 @@ fn search(
         };
         if entries.len() > MAX_LISTED * 5 {
             entries.truncate(MAX_LISTED * 5);
-            cut = true;
+            partial = true;
         }
         for entry in entries {
             if secret(&entry.name) || entry.name == "node_modules" || entry.name == "target" {
@@ -475,7 +483,7 @@ fn search(
             }
             looked += 1;
             if looked > MAX_SEARCHED_FILES {
-                cut = true;
+                stop = true;
                 break;
             }
             let Ok(bytes) = files
@@ -486,7 +494,7 @@ fn search(
             };
             read += bytes.len() as u64;
             if read > MAX_SEARCHED_BYTES {
-                cut = true;
+                stop = true;
                 break;
             }
             let Some(contents) = text(&bytes) else {
@@ -496,103 +504,32 @@ fn search(
                 if line.to_lowercase().contains(&needle) {
                     hits.push(format!("{path}:{}: {}", number + 1, line.trim()));
                     if hits.len() == MAX_HITS {
+                        hits.push("(More lines match: use more words to narrow it.)".into());
                         let (text, _) = clip(&hits.join("\n"), 0);
-                        return answer(text, true);
+                        return answer(text, false);
                     }
                 }
             }
         }
-        if cut {
+        if stop {
             break;
         }
     }
+    let unsearched = if partial || stop {
+        "\n(Only part of the folder was searched.)"
+    } else {
+        ""
+    };
     if hits.is_empty() {
         return answer(
-            format!("No line in this chat's folder has \"{query}\"."),
-            cut,
+            format!("No line in the folder searched has \"{query}\".{unsearched}"),
+            false,
         );
     }
-    let (text, more) = clip(&hits.join("\n"), 0);
-    answer(text, more || cut)
+    let (text, more) = clip(&format!("{}{unsearched}", hits.join("\n")), 0);
+    answer(text, more)
 }
 
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use crate::application::DirectoryFiles;
-    use crate::infrastructure::LocalDirectoryFiles;
-
-    fn folder() -> (tempfile::TempDir, String) {
-        let dir = tempfile::tempdir().unwrap();
-        let base = std::fs::canonicalize(dir.path()).unwrap();
-        std::fs::create_dir_all(base.join("billing")).unwrap();
-        std::fs::create_dir_all(base.join(".git")).unwrap();
-        std::fs::write(
-            base.join("billing/webhook.rs"),
-            "fn handle() {\n    retry_three_times();\n}\n",
-        )
-        .unwrap();
-        std::fs::write(base.join(".env"), "STRIPE_KEY=sk_live_1").unwrap();
-        std::fs::write(base.join(".git/config"), "retry_three_times").unwrap();
-        std::fs::write(base.join("logo.png"), [0x89, b'P', b'N', b'G', 0, 0, 1]).unwrap();
-        std::os::unix::fs::symlink("/etc/hostname", base.join("outside")).unwrap();
-        let root = LocalDirectoryFiles.folder(base.to_str().unwrap()).unwrap();
-        (dir, root)
-    }
-
-    #[test]
-    fn dvoice_002_a_listing_leaves_out_hidden_and_secret_entries() {
-        let (_dir, root) = folder();
-        let listed = list(&LocalDirectoryFiles, &root, "");
-        assert!(
-            listed.text.contains("billing/") && listed.text.contains("logo.png"),
-            "{listed:?}"
-        );
-        assert!(
-            !listed.text.contains(".env") && !listed.text.contains(".git"),
-            "{listed:?}"
-        );
-    }
-
-    #[test]
-    fn dvoice_002_a_read_refuses_secrets_binaries_links_and_the_outside() {
-        let (_dir, root) = folder();
-        let files = LocalDirectoryFiles;
-        let read = |path: &str| read_file(&files, &root, path, 0).text;
-        assert!(read("billing/webhook.rs").contains("retry_three_times"));
-        assert_eq!(
-            read(".env"),
-            "That file may hold secrets, so it is not read on a call."
-        );
-        assert_eq!(
-            read(".git/config"),
-            "That file may hold secrets, so it is not read on a call."
-        );
-        assert_eq!(read("logo.png"), "That is not a text file.");
-        assert_eq!(read("../x"), "That path is outside this chat's folder.");
-        assert_eq!(
-            read("/etc/hostname"),
-            "That path is outside this chat's folder."
-        );
-        assert!(
-            read("outside").starts_with("That "),
-            "a link is never followed"
-        );
-        assert_eq!(read(""), "Name a file to read.");
-    }
-
-    #[test]
-    fn dvoice_002_a_search_finds_lines_and_never_looks_in_secrets() {
-        let (_dir, root) = folder();
-        let found = search(&LocalDirectoryFiles, &root, "RETRY_three");
-        assert_eq!(found.text, "billing/webhook.rs:2: retry_three_times();");
-        assert!(!found.more);
-        assert_eq!(
-            search(&LocalDirectoryFiles, &root, "  ").text,
-            "Say the words to look for."
-        );
-        assert!(search(&LocalDirectoryFiles, &root, "sk_live")
-            .text
-            .starts_with("No line"));
-    }
-}
+#[path = "../../../tests/conversation/voice_reads.rs"]
+mod tests;

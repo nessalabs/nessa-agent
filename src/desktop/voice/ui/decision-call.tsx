@@ -5,7 +5,7 @@
  * the window's one `VoiceController` call, about this decision; the person's
  * answer stays the Decisions viewer's, which a pick on the call only fills.
  */
-import { useCallback, useEffect } from "react"
+import { useCallback } from "react"
 import { useWorkspaceStore } from "../../workspace/adapters/store/hooks"
 import { selectWaitingDecisions } from "../../workspace/adapters/store/selectors"
 import { entryOf } from "../../workspace/model/decisions-viewer"
@@ -72,6 +72,7 @@ function windowDecision(
   answers: DecisionAnswers,
   sessionId: string,
   askId: string,
+  hold: () => Promise<void>,
 ): VoiceDecision {
   const waiting = () =>
     selectWaitingDecisions(store.getState()).find(
@@ -98,6 +99,7 @@ function windowDecision(
       return words?.length ? words.join("; ") : "the question is no longer waiting."
     },
     onChange: (listener) => store.subscribe(listener),
+    hold,
   }
 }
 
@@ -115,19 +117,30 @@ function useDecisionCall(sessionId: string, askId: string) {
     read.decisions?.find((each) => each.ask.askId === askId)?.autoPick?.state === "due"
   const view = decisionCallView(snapshot, askId)
   const live = view.phase !== "idle" && view.phase !== "dropped"
-  const onCall = live && view.phase !== "connecting"
-  useEffect(() => {
-    if (!onCall || !autoPickDue || !source) return
-    source
-      .pauseAutoPick(sessionId, askId, true)
-      .then(retry)
-      .catch((error: unknown) => console.warn("Pausing auto-pick failed", error))
-  }, [onCall, autoPickDue, source, sessionId, askId, retry])
   const toggle = useCallback(() => {
     if (!controller || !start || !answers) return
-    if (live) controller.end()
-    else start(sessionId, windowDecision(store, answers, sessionId, askId))
-  }, [controller, start, answers, live, sessionId, askId, store])
+    if (live) {
+      controller.end()
+      return
+    }
+    const hold = async () => {
+      if (!autoPickDue || !source) return
+      await source.pauseAutoPick(sessionId, askId, true)
+      retry?.()
+    }
+    start(sessionId, windowDecision(store, answers, sessionId, askId, hold))
+  }, [
+    controller,
+    start,
+    answers,
+    live,
+    sessionId,
+    askId,
+    store,
+    autoPickDue,
+    source,
+    retry,
+  ])
   return controller && start && answers ? { view, live, toggle } : undefined
 }
 
