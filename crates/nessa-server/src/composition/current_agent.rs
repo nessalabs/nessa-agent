@@ -962,6 +962,15 @@ impl ConversationAgentSource for CurrentAgentResolver {
             .is_some_and(|facts| facts.enabled().is_some())
     }
 
+    fn unresolved(&self, agent: AgentId) -> ConversationError {
+        let compiled = nessa_types::agents::vendors::compiled(agent).is_some();
+        if compiled && self.listed(agent) {
+            ConversationError::AgentNotConfigured
+        } else {
+            ConversationError::AgentUnavailable
+        }
+    }
+
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
         if !self.listed(agent) {
             return Box::pin(async { Ok(None) });

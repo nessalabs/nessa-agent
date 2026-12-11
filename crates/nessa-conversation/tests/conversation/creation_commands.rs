@@ -2283,16 +2283,39 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     retire(service, storage, metadata).await;
 }
 
+struct RefusingSource;
+impl ConversationAgentSource for RefusingSource {
+    fn resolve(&self, _agent: AgentId) -> ConversationAgentFuture<'_> {
+        Box::pin(async { Ok(None) })
+    }
+    fn resolve_for<'a>(
+        &'a self,
+        _agent: AgentId,
+        _model: &'a str,
+        _mode: ConversationApprovalMode,
+    ) -> ConversationAgentFuture<'a> {
+        Box::pin(async { Ok(None) })
+    }
+    fn unresolved(&self, agent: AgentId) -> crate::application::ConversationError {
+        match agent {
+            AgentId::CODEX => crate::application::ConversationError::AgentNotConfigured,
+            _ => crate::application::ConversationError::AgentUnavailable,
+        }
+    }
+}
+
 #[tokio::test]
-async fn spec_agent_031_a_catalog_agent_not_offered_is_unavailable_and_a_compiled_one_unconfigured() {
+async fn spec_agent_031_creation_refuses_an_agent_with_the_reason_its_source_gives() {
     let directory = tempfile::tempdir().unwrap();
-    let provider = Arc::new(ProviderFactory::default());
-    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider);
     let quokka = AgentId::parse("quokka").unwrap();
-    for (agent, refused) in [
-        (quokka, "AgentUnavailable"),
-        (AgentId::CODEX, "AgentNotConfigured"),
-    ] {
+    let agents = ConversationAgents::from_source(
+        HashSet::from([AgentId::CODEX, quokka]),
+        AgentId::CODEX,
+        Arc::new(RefusingSource),
+    )
+    .unwrap();
+    let (service, storage, metadata) = fixture_with_agents(&directory.path().join("data"), agents);
+    for agent in [quokka, AgentId::CODEX] {
         let created = service
             .create(
                 id(),
@@ -2303,12 +2326,18 @@ async fn spec_agent_031_a_catalog_agent_not_offered_is_unavailable_and_a_compile
                 },
             )
             .await;
-        assert_eq!(
-            created.err().map(|error| format!("{error:?}")).as_deref(),
-            Some(refused),
-            "{}",
-            agent.name()
-        );
+        let expected = if agent == quokka {
+            matches!(
+                created,
+                Err(crate::application::ConversationError::AgentUnavailable)
+            )
+        } else {
+            matches!(
+                created,
+                Err(crate::application::ConversationError::AgentNotConfigured)
+            )
+        };
+        assert!(expected, "{}", agent.name());
     }
     retire(service, storage, metadata).await;
 }

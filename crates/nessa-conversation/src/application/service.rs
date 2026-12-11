@@ -538,6 +538,12 @@ pub trait ConversationAgentSource: Send + Sync {
     fn offers(&self, _agent: AgentId) -> bool {
         false
     }
+    /// Why `agent` was not resolved: [`ConversationError::AgentNotConfigured`]
+    /// for an agent this gateway could run once a runtime is configured, or
+    /// [`ConversationError::AgentUnavailable`] for one it does not offer.
+    fn unresolved(&self, _agent: AgentId) -> ConversationError {
+        ConversationError::AgentNotConfigured
+    }
 }
 
 #[derive(Clone)]
@@ -627,7 +633,7 @@ impl ConversationAgents {
         let agent = requested.unwrap_or(self.default_agent);
         self.offers(agent)
             .then_some(agent)
-            .ok_or_else(|| unresolved(agent))
+            .ok_or_else(|| self.source.unresolved(agent))
     }
 
     pub(crate) fn offers(&self, agent: AgentId) -> bool {
@@ -639,7 +645,7 @@ impl ConversationAgents {
             .source
             .resolve(agent)
             .await?
-            .ok_or_else(|| unresolved(agent))?;
+            .ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -668,13 +674,13 @@ impl ConversationAgents {
         brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
         if !self.offers(agent) {
-            return Err(unresolved(agent));
+            return Err(self.source.unresolved(agent));
         }
         let resolved = self
             .source
             .resolve_briefed(agent, model, mode, brief)
             .await?;
-        let configured = resolved.ok_or_else(|| unresolved(agent))?;
+        let configured = resolved.ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -9456,11 +9462,4 @@ mod shared_reads_tests;
 pub struct ObservationPage {
     pub cursor: Option<ConversationObservationCursor>,
     pub max_entries: usize,
-}
-
-fn unresolved(agent: AgentId) -> ConversationError {
-    match nessa_types::agents::vendors::compiled(agent) {
-        Some(_) => ConversationError::AgentNotConfigured,
-        None => ConversationError::AgentUnavailable,
-    }
 }

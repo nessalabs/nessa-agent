@@ -2316,3 +2316,37 @@ fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersio
             .clone(),
     }
 }
+
+#[test]
+fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_other_is_unavailable() {
+    let root = tempfile::tempdir().unwrap();
+    let mut resolver = resolver(
+        root.path(),
+        Arc::new(Runtimes::new(RuntimeAnswer::Missing)),
+        Arc::new(Credentials::new(CredentialAnswer::Missing)),
+        HashMap::new(),
+    );
+    let quokka = AgentId::parse("quokka").unwrap();
+    assert!(matches!(
+        resolver.unresolved(AgentId::CLAUDE),
+        ConversationError::AgentNotConfigured
+    ));
+    assert!(matches!(
+        resolver.unresolved(quokka),
+        ConversationError::AgentUnavailable
+    ));
+    resolver.provider.catalog = Arc::new(
+        nessa_catalog::infrastructure::baseline_listing(
+            nessa_types::agents::AgentRegistry::of_compiled(&[AgentId::CODEX]).unwrap(),
+        )
+        .unwrap(),
+    );
+    assert!(matches!(
+        resolver.unresolved(AgentId::CLAUDE),
+        ConversationError::AgentUnavailable
+    ));
+    assert!(matches!(
+        resolver.unresolved(AgentId::CODEX),
+        ConversationError::AgentNotConfigured
+    ));
+}

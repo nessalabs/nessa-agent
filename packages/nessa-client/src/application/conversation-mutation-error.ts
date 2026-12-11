@@ -38,7 +38,7 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
   agent_unsupported:
     "This conversation runs on an agent this version of Nessa cannot open.",
   agent_unavailable:
-    "This conversation's agent is no longer offered on this gateway: it was disabled, or its launch changed since it was enabled. Nothing was sent; it runs again once an admin enables it.",
+    "This conversation's agent is not offered on this gateway right now: it is not enabled here, its launch changed since it was enabled, the catalog stopped listing it, or its program is not installed. Nothing was sent.",
   conversation_deleted:
     "This conversation was deleted. Its identity is never used again, so start a new conversation.",
   // Not a guarantee: a launch whose process could not be confirmed stopped
