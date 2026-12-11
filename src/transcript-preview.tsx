@@ -98,7 +98,7 @@ function chat(
   agent: { text: string; status: string; parts: typeof parts },
   calls: typeof tools = tools,
 ): Conversation {
-  return {
+  const base = {
     id,
     title: "Tabs",
     phase: "idle",
@@ -111,12 +111,25 @@ function chat(
         receipt: "delivered",
         content: [{ type: "text", text: "Why does the tab label clip at panel width?" }],
       },
-      { id: `${id}:agent`, from: "assistant", executionId: "run", ...agent },
+      {
+        id: `${id}:agent`,
+        from: "assistant",
+        executionId: "run",
+        ...agent,
+        parts: agent.parts.map((part) => ({ ...part, noticeId: "" })),
+      },
     ],
     remote: {
+      artifacts: [],
+      notes: [],
+      approvalMode: "ask",
+      approvalModes: [],
       running: false,
-      tools: calls.map((tool) => ({ ...tool })),
+      reviewsWaiting: [],
       permissions: [],
+      questionsWaiting: [],
+      questions: [],
+      tools: calls.map((tool) => ({ ...tool })),
       pending: [],
       capabilities: {
         queue: true,
@@ -124,12 +137,27 @@ function chat(
         resume: true,
         permissions: true,
         imageInput: true,
+        agentFeatures: {
+          permissionDenial: "unknown",
+          nativeHookSuppression: "unknown",
+          nativeHooks: "off",
+          compactionReporting: "unsupported_not_implemented",
+          modelSwitchReporting: "unsupported_not_implemented",
+          permissionDeferral: "unsupported_not_implemented",
+          elicitationForwarding: "unknown",
+          preToolPolicy: "unsupported_not_implemented",
+          policyEndTurn: "unsupported",
+          policyCloseSession: "unsupported",
+          incomingElicitation: "unsupported",
+        },
       },
+      lifecycle: { phase: "attached" },
       queueComplete: true,
+      transcriptState: "complete",
       truncated: false,
     },
-    ...extra,
-  } as Conversation
+  } satisfies Conversation
+  return { ...base, ...extra } as Conversation
 }
 
 const done = chat(
