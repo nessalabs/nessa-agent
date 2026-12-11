@@ -79,10 +79,12 @@ agent is signed out.
   identity stays `HostRuntimes`' and the capture's; the answer only names it.
   A check that comes apart (a panic) keeps `undetermined` for the launch it was
   checking and frees the slot.
-- **The probe**: composition opens the agent exactly as a chat would (the same
+- **The probe**: composition composes the agent exactly as a chat would (the same
   catalog admission, host program, environment and account gate), in a new
-  empty scratch folder with no MCP servers, bounded by the SDK's own startup
-  deadlines. A session is dropped at once, which the SDK closes as
+  empty scratch folder with no MCP servers, and opens it only if the launch is
+  still the one the check started for (else undetermined), bounded by the
+  SDK's own startup deadlines; spawn admission refuses a program or capture
+  that moved after that. A session is dropped at once, which the SDK closes as
   `SessionHandlesDropped`; a refused open's retained cleanup is retried until
   confirmed (three tries, then logged). A session means signed in,
   `AuthenticationRequired` (ACP `-32000`) means signed out, and anything else
@@ -143,12 +145,16 @@ A sign-out after a signed-in answer is not seen until the next Re-check, or
 until a turn is refused for sign-in, which the [sign-in
 evidence](agent-sign-in-evidence.md) store keeps and readiness reports as
 signed out. For that store a catalog agent's sign-in version is the count of
-checks landed, so a refusal holds until the next check lands. The model's
+checks started, so a refusal holds until a check started after it; a check
+already running when the turn was refused does not release it. The model's
 `WorldChange` lets the kept answer go stale in the same
 way; only freshness at an ask is promised.
 
 The SDK's startup deadlines, the cleanup retries and the scratch folders are
-not modeled. The
+not modeled. A check that finds no settled launch (the capture or the program
+did not settle in time, or the program is gone) keeps undetermined for no
+launch and starts no agent process, so a later status read may ask again; the
+model's `LandUndetermined` always names the launch. The
 rules are checked in code by the `spec_agent_038_*` tests in
 `crates/nessa-gateway/tests/agents/standard_sign_ins.rs` and end to end by the
 eval story `registry-standard-agent-sign-in` (mock quokka signed in, then

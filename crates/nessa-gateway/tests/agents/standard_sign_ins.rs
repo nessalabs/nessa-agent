@@ -276,3 +276,32 @@ async fn spec_agent_038_readiness_of_a_catalog_agent_follows_its_sign_in_check()
         "a new check is a new sign-in version, so a refused turn before it no longer counts"
     );
 }
+
+#[tokio::test]
+async fn spec_agent_038_a_check_already_running_does_not_release_a_later_refusal() {
+    let sessions = Sessions::new();
+    let sign_ins = Arc::new(StandardSignIns::new(sessions.clone()));
+    let mut changes = sign_ins.changes();
+    sign_ins.applied(None);
+    sessions.release.add_permits(1);
+    landed(&mut changes).await;
+    sign_ins.applied(None);
+    opened(&sessions, 2).await;
+    let at_refusal = sign_ins.sign_in_version(quokka());
+    sessions.release.add_permits(1);
+    landed(&mut changes).await;
+    assert_eq!(
+        sign_ins.sign_in_version(quokka()),
+        at_refusal,
+        "a check that started before the refusal lands under the same version"
+    );
+    sign_ins.applied(None);
+    opened(&sessions, 3).await;
+    assert_ne!(
+        sign_ins.sign_in_version(quokka()),
+        at_refusal,
+        "a check started after the refusal releases it"
+    );
+    sessions.release.add_permits(1);
+    landed(&mut changes).await;
+}

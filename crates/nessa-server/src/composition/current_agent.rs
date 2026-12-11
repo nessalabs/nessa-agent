@@ -1245,12 +1245,15 @@ impl CurrentAgentResolver {
         checking.config.mcp_stand_ins = Default::default();
         checking.config.channel_instructions = None;
         checking.config.reply_style = None;
-        match checking
+        let composed = checking
             .resolve_standard(facts, None, ConversationApprovalMode::Ask)
-            .await
-        {
-            Ok(Some(composed)) => opened_sign_in(composed.provider.as_ref()).await,
-            Ok(None) | Err(_) => StandardSignIn::Undetermined,
+            .await;
+        let still = crate::agents::application::StandardAgentSessions::launch(&self, agent);
+        match composed {
+            Ok(Some(composed)) if still == Ok(Some(launch)) => {
+                opened_sign_in(composed.provider.as_ref()).await
+            }
+            Ok(_) | Err(_) => StandardSignIn::Undetermined,
         }
     }
 }
@@ -1303,12 +1306,14 @@ async fn opened_sign_in(
             let sign_in = standard_sign_in(Some(refused.cause()));
             if let Some(cleanup) = refused.cleanup() {
                 let mut confirmed = false;
-                for _ in 0..3 {
+                for attempt in 0..3 {
+                    if attempt > 0 {
+                        nessa_timer::clock::sleep(Duration::from_secs(1)).await;
+                    }
                     if cleanup.retry_cleanup().await.is_confirmed() {
                         confirmed = true;
                         break;
                     }
-                    nessa_timer::clock::sleep(Duration::from_secs(1)).await;
                 }
                 if !confirmed {
                     tracing::warn!(

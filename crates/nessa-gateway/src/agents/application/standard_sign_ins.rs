@@ -51,7 +51,7 @@ struct Slot {
     running: bool,
     owed: bool,
     checking: Option<StandardLaunch>,
-    landed: u64,
+    started: u64,
     kept: Option<Kept>,
 }
 
@@ -126,7 +126,7 @@ impl StandardSignIns {
         let slot = slots.get(&agent)?;
         slot.kept
             .as_ref()
-            .map(|_| SignInVersion::new(format!("standard:{}", slot.landed)))
+            .map(|_| SignInVersion::new(format!("standard:{}", slot.started)))
     }
 
     fn ask(&self, agent: AgentId) {
@@ -205,7 +205,10 @@ impl Finished {
     }
 
     fn checking(&self, launch: &StandardLaunch) {
-        lock(&self.slots).entry(self.agent).or_default().checking = Some(launch.clone());
+        let mut slots = lock(&self.slots);
+        let slot = slots.entry(self.agent).or_default();
+        slot.checking = Some(launch.clone());
+        slot.started = slot.started.wrapping_add(1);
     }
 
     fn land(&self, sign_in: StandardSignIn) -> bool {
@@ -216,7 +219,6 @@ impl Finished {
                 launch: slot.checking.take(),
                 sign_in,
             });
-            slot.landed = slot.landed.wrapping_add(1);
             let again = slot.owed;
             slot.owed = false;
             slot.running = again;
@@ -239,7 +241,6 @@ impl Drop for Finished {
                 launch: slot.checking.take(),
                 sign_in: StandardSignIn::Undetermined,
             });
-            slot.landed = slot.landed.wrapping_add(1);
             slot.owed = false;
             slot.running = false;
         }
