@@ -22,7 +22,7 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/vendors/fixture/mod.rs
   - crates/nessa-gateway/src/product/agents_describe.rs
   - crates/nessa-types/src/agents/launch.rs
-sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
+sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
 model:
   spec: tla/services/gateway/AgentRegistrySwap.tla
   config: tla/services/gateway/AgentRegistrySwap.cfg
@@ -51,9 +51,9 @@ model:
     Finish: The turn ends.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
+  sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
   checker: tlc-1.7.4
-  date: 2026-12-11T05:14:06.670Z
+  date: 2026-12-11T06:21:14.197Z
   config: tla/services/gateway/AgentRegistrySwap.cfg
   modelDigest: 38f75bd8cd7fa41e09ca85b9e593bb0f0e5c0787b5613c1d356eaf3e698658ac
   states: 330
