@@ -5,7 +5,7 @@
  * the window's one `VoiceController` call, about this decision; the person's
  * answer stays the Decisions viewer's, which a pick on the call only fills.
  */
-import { useCallback } from "react"
+import { useCallback, useEffect } from "react"
 import {
   useWorkspaceSelector,
   useWorkspaceStore,
@@ -49,8 +49,9 @@ export function decisionCallView(
     case "connecting":
       return { phase: "connecting", status: "Connecting…" }
     case "listening":
-    case "paused":
       return { phase: "listening", status: "Listening" }
+    case "paused":
+      return { phase: "listening", status: "Paused" }
     case "working":
       return { phase: "reading", status: "Reading" }
     case "speaking":
@@ -88,7 +89,10 @@ function windowDecision(
       if (!decision) return "locked"
       if ("choice" in pick && decision.ask.choices[pick.choice - 1] === undefined)
         return "no_such_choice"
-      const draft = "choice" in pick ? { choice: pick.choice - 1 } : { own: pick.own }
+      const draft =
+        "choice" in pick
+          ? { choice: pick.choice - 1, fromCall: true as const }
+          : { own: pick.own, fromCall: true as const }
       const { before, after } = answers.change({ type: "draft", askId, draft })
       return after === before ? "locked" : "filled"
     },
@@ -96,7 +100,7 @@ function windowDecision(
       if (waiting()) return null
       const answered = answers.read().answered.find((each) => each.item === askId)
       const words = answered?.rows.map((row) => row.answer).filter((text) => text !== "")
-      return words?.length ? words.join("; ") : "it was answered in the chat."
+      return words?.length ? words.join("; ") : "the question is no longer waiting."
     },
     onChange: (listener) => store.subscribe(listener),
   }
@@ -116,31 +120,19 @@ function useDecisionCall(sessionId: string, askId: string) {
     read.decisions?.find((each) => each.ask.askId === askId)?.autoPick?.state === "due"
   const view = decisionCallView(snapshot, askId)
   const live = view.phase !== "idle" && view.phase !== "dropped"
+  const onCall = live && view.phase !== "connecting"
+  useEffect(() => {
+    if (!onCall || !autoPickDue || !source) return
+    source
+      .pauseAutoPick(sessionId, askId, true)
+      .then(retry)
+      .catch((error: unknown) => console.warn("Pausing auto-pick failed", error))
+  }, [onCall, autoPickDue, source, sessionId, askId, retry])
   const toggle = useCallback(() => {
     if (!controller || !start || !answers) return
-    if (live) {
-      controller.end()
-      return
-    }
-    // DVOICE-006: auto-pick waits while the person talks it through, and stays paused.
-    if (autoPickDue && source)
-      source
-        .pauseAutoPick(sessionId, askId, true)
-        .then(retry)
-        .catch((error: unknown) => console.warn("Pausing auto-pick failed", error))
-    start(sessionId, windowDecision(store, answers, sessionId, askId))
-  }, [
-    controller,
-    start,
-    answers,
-    live,
-    autoPickDue,
-    source,
-    sessionId,
-    askId,
-    store,
-    retry,
-  ])
+    if (live) controller.end()
+    else start(sessionId, windowDecision(store, answers, sessionId, askId))
+  }, [controller, start, answers, live, sessionId, askId, store])
   return controller && start && answers ? { view, live, toggle } : undefined
 }
 
@@ -205,16 +197,10 @@ export function DecisionCardTalk({
 }
 
 /**
- * The choice the call filled in for `askId`, by its index, while the
- * person's draft is still that choice; undefined otherwise.
+ * The choice a call filled in for `askId`, by its index, while the person's
+ * draft is still what the call filled in; undefined otherwise.
  */
 export function useChosenOnCall(askId: string): number | undefined {
-  const snapshot = useVoiceSnapshot()
-  const answers = useDecisionAnswersIfAny()
-  const picked = snapshot?.askId === askId ? snapshot.picked : null
-  if (!picked || !("choice" in picked) || !answers) return undefined
-  const draft = entryOf(answers.viewer.drafts, askId)
-  return draft && "choice" in draft && draft.choice === picked.choice - 1
-    ? draft.choice
-    : undefined
+  const draft = entryOf(useDecisionAnswersIfAny()?.viewer.drafts ?? {}, askId)
+  return draft && "choice" in draft && draft.fromCall ? draft.choice : undefined
 }

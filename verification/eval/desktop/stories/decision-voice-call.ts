@@ -38,11 +38,16 @@ export default story(
       question: "Retry failed Stripe webhooks in place, or through a queue?",
       choices: [
         { label: "Retry in place", consequence: "The handler tries three times." },
-        { label: "Add a retry queue", consequence: "Failed events wait and replay." },
+        {
+          label: "Add a retry queue",
+          consequence: "Failed events wait and replay.",
+          undo: "easy",
+        },
       ],
       recommended: 1,
       reason: "refunds arrived before their charges.",
       askedAtMs: 1_500,
+      autoPick: "allowed",
     }
     const listed = (withAsk: boolean) => ({
       conversationId: CHAT_ID,
@@ -101,6 +106,7 @@ export default story(
     }
 
     const startCalls: Record<string, unknown>[] = []
+    const pauses: Record<string, unknown>[] = []
     const reads: Record<string, unknown>[] = []
     const agentMessages: string[] = []
     const realtime: RealtimeEvent[] = []
@@ -119,6 +125,8 @@ export default story(
         "conversation.unsubscribe",
         "conversation.read",
         "conversation.subscribe",
+        "conversation.decisions",
+        "conversation.pauseAutoPick",
         "conversation.send",
         "conversation.steer",
         "conversation.message",
@@ -166,6 +174,21 @@ export default story(
           return { ok: true, payload: { subscriptionId } }
         }
         if (method === "conversation.read") return { ok: true, payload: view }
+        if (method === "conversation.decisions")
+          return {
+            ok: true,
+            payload: {
+              decisions: [
+                pauses.length > 0
+                  ? { ask, autoPickPaused: true }
+                  : { ask, autoPickDueAtMs: now() + 600_000 },
+              ],
+            },
+          }
+        if (method === "conversation.pauseAutoPick") {
+          pauses.push(params)
+          return { ok: true, payload: { applied: true } }
+        }
         if (method === "conversation.subscribe") {
           subscriptions += 1
           const subscriptionId = `sub-${subscriptions}`
@@ -258,6 +281,13 @@ export default story(
         "the decision card to offer the call icon",
       )
       assert.equal(await cardToggle.getAttribute("aria-label"), "Talk it through")
+      await waitFor(
+        () => page.locator(`${CARD} [data-auto-pick-line="due"]`).count(),
+        (count) => count === 1,
+        abort,
+        "the card to say auto-pick is due",
+      )
+      assert.deepEqual(pauses, [], "nothing is paused before the call")
 
       await cardToggle.click()
       await waitFor(
@@ -268,6 +298,13 @@ export default story(
       )
       assert.deepEqual(startCalls, [{ conversationId: CHAT_ID, askId: ASK_ID }])
       assert.deepEqual(told(), [], "a decision call is handed no chat of its own")
+      await waitFor(
+        () => pauses.length,
+        (count) => count === 1,
+        abort,
+        "auto-pick to pause once the call is on",
+      )
+      assert.deepEqual(pauses, [{ conversationId: CHAT_ID, askId: ASK_ID, paused: true }])
 
       toolCall("read_file", "call-read", { path: "billing/webhook.rs" })
       await waitFor(

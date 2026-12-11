@@ -44,9 +44,9 @@ export const RECAP_LINES = 24
 export const RECAP_LINE_CHARS = 600
 /** How many lines of what was said the call's transcript keeps for the person. */
 export const TRANSCRIPT_LINES = 200
-/** How a resumed call's recap begins, so the voice carries on, not starts over. */
 /** How long a decision call that was told the decision waits for the voice to say so before it ends. */
 export const DECIDED_GRACE_MS = 8_000
+/** How a resumed call's recap begins, so the voice carries on, not starts over. */
 export const RESUMED =
   "The person paused this call and has now resumed it. Carry on from where it was; do not greet them again. What was said in the call before the pause:"
 
@@ -64,8 +64,6 @@ export interface VoiceSnapshot {
   readonly sessionId: string | null
   /** The decision a decision call is about; null for a call about a chat. */
   readonly askId: string | null
-  /** What a decision call last filled in for the person, if anything. */
-  readonly picked: VoicePick | null
   /** The person's words as they are heard, until their turn is written down. */
   readonly hearing: string
   /** What the voice is saying now. */
@@ -101,7 +99,6 @@ const idle: VoiceSnapshot = {
   phase: "idle",
   sessionId: null,
   askId: null,
-  picked: null,
   hearing: "",
   saying: "",
   transcript: [],
@@ -333,6 +330,7 @@ export class VoiceController {
     call.responding = false
     call.awaitingCreated = null
     call.responseQueued = false
+    call.reading = 0
     this.update(call, { hearing: "", saying: "", hint: null })
   }
 
@@ -426,7 +424,6 @@ export class VoiceController {
     connection.setMicrophone(this.state.microphoneOn)
     connection.setSpeaker(this.state.speakerOn)
     if (resumed) this.update(call, { hint: null })
-    // A decision call's brief, the chat's turns included, was fixed when the gateway minted it.
     const context = call.decision ? "" : call.conversation.recentTurns().trim()
     if (context) this.tell(call, `Chat so far:\n${context}`)
     if (resumed && call.recap.length > 0)
@@ -443,7 +440,6 @@ export class VoiceController {
     this.scheduleHearingCheck(call)
     // What ended while the call was paused is handed over now.
     if (resumed) this.replied(call)
-    // Decided before the call opened, or while it was paused.
     if (decision) this.decisionChanged(call)
   }
 
@@ -693,7 +689,6 @@ export class VoiceController {
         this.remember(call, "Voice", this.state.saying)
         call.responding = false
         call.awaitingCreated = null
-        // Told the decision, the voice has now said so: the call is over.
         if (call.toldDecided && !call.responseQueued) {
           this.end()
           return
@@ -764,7 +759,7 @@ export class VoiceController {
       }
     // DVOICE-004: ended, or paused since: the answer has no one to go to.
     // What the tool did stands, and a resume hands over what it led to.
-    if (!this.current(call) || call.connection !== asked) return
+    if (!this.current(call) || call.connection !== asked || call.toldDecided) return
     call.connection?.send({
       type: "conversation.item.create",
       item: { type: "function_call_output", call_id: callId, output: outcome },
@@ -785,12 +780,11 @@ export class VoiceController {
     if (name === VoiceToolName.PickChoice) {
       const pick = pickOf(given)
       if (!pick) return "no_such_choice"
-      const outcome = decision.pick(pick)
-      if (outcome === "filled") this.update(call, { picked: pick })
-      return outcome
+      return decision.pick(pick)
     }
     const tool = readToolOf(name)
     if (!tool || call.grantId === null) return "unknown_tool"
+    const asked = call.connection
     call.reading++
     this.update(call)
     try {
@@ -804,8 +798,10 @@ export class VoiceController {
         ? `${answer.text}\n(More follows: read again with a larger offset.)`
         : answer.text
     } finally {
-      call.reading--
-      this.update(call)
+      if (call.connection === asked) {
+        call.reading--
+        this.update(call)
+      }
     }
   }
 

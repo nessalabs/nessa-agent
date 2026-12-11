@@ -2,10 +2,14 @@ import { optionFacts, type QuestionPage, type WaitingDecision } from "./waiting-
 import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
+/**
+ * The person's answer as drafted. `fromCall`: a voice call filled it in, and
+ * the person has not changed it since.
+ */
 export type ViewerDraft =
-  | { readonly choice: number }
+  | { readonly choice: number; readonly fromCall?: true }
   | { readonly picks: readonly number[] }
-  | { readonly own: string }
+  | { readonly own: string; readonly fromCall?: true }
   | { readonly none: true }
 
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown"

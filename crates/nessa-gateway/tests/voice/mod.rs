@@ -484,7 +484,11 @@ async fn a_decision_grant_reads_its_chat_for_its_caller_only() {
         ..caller()
     };
     assert_eq!(f.calls.grant(&other, &grant_id), None);
-    assert_eq!(f.calls.grant(&caller(), "00000000-0000-4000-8000-00000000ffff"), None);
+    assert_eq!(
+        f.calls
+            .grant(&caller(), "00000000-0000-4000-8000-00000000ffff"),
+        None
+    );
     assert!(f.audit.events().contains(&VoiceEvent::DecisionGranted {
         conversation_id: CONVERSATION.into(),
         ask_id: "a".repeat(32),

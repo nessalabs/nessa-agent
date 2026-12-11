@@ -1245,6 +1245,15 @@ pub enum OwnerAskRefusal {
     AutoPick,
 }
 
+/// Whether `key` names an ask, a review or a question as the view lists
+/// it: 32 lowercase hex digits.
+pub fn is_interaction_key(key: &str) -> bool {
+    key.len() == 32
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 impl OwnerAskRefusal {
     /// The code the agent is answered with.
     pub fn code(self) -> &'static str {
@@ -1349,12 +1358,7 @@ impl OwnerAsk {
         if self.auto_pick == Some(AutoPick::Allowed) && !self.recommended_is_easy_to_undo() {
             return Err(OwnerAskRefusal::AutoPick);
         }
-        let key = self.ask_id.len() == 32
-            && self
-                .ask_id
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-        if !key {
+        if !is_interaction_key(&self.ask_id) {
             return Err(OwnerAskRefusal::Key);
         }
         // An access ask is Nessa's own words and choices: a row that says

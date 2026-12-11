@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 
 use super::domain::{INSTRUCTIONS, TOOLS};
 use nessa_protocol::conversation::view::OwnerAsk;
+use nessa_protocol::product::generated::VoiceToolName;
 
 /// What a call is told and may call, fixed when it is minted.
 #[derive(Debug, Clone, PartialEq)]
@@ -62,7 +63,12 @@ pub const DECISION_RULES: &str = "You are Nessa's voice. The person is deciding 
 - Speak briefly and warmly, in the person's language. Leave out code and long lists; say the details are on screen.";
 
 fn decision_brief(ask: &OwnerAsk, chat: &str, folder: bool) -> String {
-    let mut brief = vec![DECISION_RULES.to_owned(), String::new(), "The question:".into(), ask.question.clone()];
+    let mut brief = vec![
+        DECISION_RULES.to_owned(),
+        String::new(),
+        "The question:".into(),
+        ask.question.clone(),
+    ];
     if let Some(summary) = &ask.summary {
         brief.push(summary.clone());
     }
@@ -117,7 +123,8 @@ fn offset_parameter(path: Option<&'static str>) -> Value {
         "offset": { "type": "integer", "minimum": 0, "description": "Where to carry on from, when the last read said there is more." },
     });
     if let Some(description) = path {
-        properties["path"] = json!({ "type": "string", "maxLength": 1024, "description": description });
+        properties["path"] =
+            json!({ "type": "string", "maxLength": 1024, "description": description });
     }
     json!({ "type": "object", "properties": properties, "additionalProperties": false })
 }
@@ -126,32 +133,32 @@ fn offset_parameter(path: Option<&'static str>) -> Value {
 pub fn decision_tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
-            name: "read_chat",
+            name: VoiceToolName::ReadChat.as_str(),
             description: "Read earlier turns of the chat the question came from, newest first. offset skips that many turns.",
             parameters: offset_parameter(None),
         },
         ToolSpec {
-            name: "list_changes",
+            name: VoiceToolName::ListChanges.as_str(),
             description: "List the files the chat changed, with lines added and removed.",
             parameters: no_parameters(),
         },
         ToolSpec {
-            name: "read_change",
+            name: VoiceToolName::ReadChange.as_str(),
             description: "Read what changed in one file the chat changed, as removed and added lines.",
-            parameters: path_parameter("The file's path, as list_changes gave it."),
+            parameters: offset_parameter(Some("The file's path, as list_changes gave it.")),
         },
         ToolSpec {
-            name: "list_files",
+            name: VoiceToolName::ListFiles.as_str(),
             description: "List a folder inside the chat's folder.",
             parameters: path_parameter("Relative to the chat's folder; empty for the folder itself."),
         },
         ToolSpec {
-            name: "read_file",
+            name: VoiceToolName::ReadFile.as_str(),
             description: "Read a text file inside the chat's folder.",
             parameters: offset_parameter(Some("Relative to the chat's folder.")),
         },
         ToolSpec {
-            name: "search_files",
+            name: VoiceToolName::SearchFiles.as_str(),
             description: "Find lines that contain these words in the chat's folder.",
             parameters: json!({
                 "type": "object",
@@ -161,7 +168,7 @@ pub fn decision_tools() -> Vec<ToolSpec> {
             }),
         },
         ToolSpec {
-            name: "pick_choice",
+            name: VoiceToolName::PickChoice.as_str(),
             description: "Fill in the person's answer on screen once they clearly chose: a choice's number, or their own words. It never sends.",
             parameters: json!({
                 "type": "object",
@@ -179,6 +186,29 @@ pub fn decision_tools() -> Vec<ToolSpec> {
 mod tests {
     use super::*;
     use nessa_protocol::conversation::view::OwnerAskChoice;
+
+    #[test]
+    fn each_read_tool_takes_the_arguments_voice_read_takes() {
+        let schema: Value =
+            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let arguments = &schema["$defs"]["VoiceReadArguments"]["properties"];
+        for tool in decision_tools()
+            .iter()
+            .filter(|tool| tool.name != VoiceToolName::PickChoice.as_str())
+        {
+            let properties = tool.parameters["properties"].as_object().unwrap();
+            for (name, property) in properties {
+                for bound in ["type", "minimum", "minLength", "maxLength"] {
+                    assert_eq!(
+                        property.get(bound),
+                        arguments[name].get(bound),
+                        "{} {name} {bound}",
+                        tool.name
+                    );
+                }
+            }
+        }
+    }
 
     fn ask() -> OwnerAsk {
         let choice = |label: &str| OwnerAskChoice {
@@ -220,10 +250,22 @@ mod tests {
 
     #[test]
     fn a_decision_call_cannot_send() {
-        let names: Vec<_> = CallSetup::decision(&ask(), "", false).tools.iter().map(|tool| tool.name).collect();
+        let names: Vec<_> = CallSetup::decision(&ask(), "", false)
+            .tools
+            .iter()
+            .map(|tool| tool.name)
+            .collect();
         assert_eq!(
             names,
-            ["read_chat", "list_changes", "read_change", "list_files", "read_file", "search_files", "pick_choice"]
+            [
+                "read_chat",
+                "list_changes",
+                "read_change",
+                "list_files",
+                "read_file",
+                "search_files",
+                "pick_choice"
+            ]
         );
         assert!(!names.contains(&"send_to_agent") && !names.contains(&"stop_agent"));
     }
@@ -232,6 +274,9 @@ mod tests {
     fn a_chat_call_is_told_what_it_always_was() {
         let setup = CallSetup::chat();
         assert_eq!(setup.instructions, INSTRUCTIONS);
-        assert_eq!(setup.tools.iter().map(|tool| tool.name).collect::<Vec<_>>(), ["send_to_agent", "stop_agent"]);
+        assert_eq!(
+            setup.tools.iter().map(|tool| tool.name).collect::<Vec<_>>(),
+            ["send_to_agent", "stop_agent"]
+        );
     }
 }

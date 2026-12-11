@@ -225,7 +225,10 @@ mod tests {
     #[test]
     fn every_call_is_minted_with_both_tools_and_tidied_transcription() {
         let body = client_secret_request(&CallSetup::chat());
-        assert_eq!(body["session"]["instructions"], crate::voice::domain::INSTRUCTIONS);
+        assert_eq!(
+            body["session"]["instructions"],
+            crate::voice::domain::INSTRUCTIONS
+        );
         let names: Vec<&str> = body["session"]["tools"]
             .as_array()
             .unwrap()

@@ -1267,13 +1267,11 @@ describe("VoiceController", () => {
       calls(connection, "pick_choice", "call-1", "completed", { choice: 2 })
       await settle()
       expect(decision.picks).toEqual([{ choice: 2 }])
-      expect(controller.snapshot().picked).toEqual({ choice: 2 })
       decision.pickAnswer = "locked"
       calls(connection, "pick_choice", "call-2", "completed", { text: " my own words " })
       calls(connection, "pick_choice", "call-3", "completed", { choice: 0 })
       await settle()
       expect(decision.picks).toEqual([{ choice: 2 }, { own: "my own words" }])
-      expect(controller.snapshot().picked).toEqual({ choice: 2 })
       expect(connection.outputs()).toEqual(["filled", "locked", "no_such_choice"])
     })
 
@@ -1295,6 +1293,7 @@ describe("VoiceController", () => {
       calls(first, "read_chat", "call-1")
       controller.pause()
       await controller.resume()
+      expect(controller.snapshot().phase).toBe("listening")
       answer({ kind: "read", text: "late", more: false })
       await settle()
       expect(first.outputs()).toEqual([])
@@ -1315,6 +1314,25 @@ describe("VoiceController", () => {
       expect(controller.snapshot().phase).toBe("idle")
       expect(connection.closed).toBe(true)
       expect(clock.pending.size).toBe(0)
+    })
+
+    it("DVOICE-005: a read that comes back after the voice was told is not handed over", async () => {
+      let answer: (value: {
+        kind: "read"
+        text: string
+        more: boolean
+      }) => void = () => {}
+      const { controller, connection } = decisionSetup(
+        () => new Promise((resolve) => (answer = resolve)),
+      )
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      calls(connection, "read_file", "call-1", "completed", { path: "a.rs" })
+      decision.decide("Retry in place")
+      answer({ kind: "read", text: "late", more: false })
+      await settle()
+      expect(connection.outputs()).toEqual([])
+      expect(connection.responses()).toBe(1)
     })
 
     it("DVOICE-005: a voice that never says it still ends the call", async () => {

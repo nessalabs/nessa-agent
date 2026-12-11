@@ -76,7 +76,11 @@ pub enum VoiceEvent {
     /// A decision call's read, as answered or refused.
     DecisionRead {
         grant_id: String,
+        /// The chat and ask the grant reads; absent when no live grant answered.
+        scope: Option<DecisionScope>,
         tool: &'static str,
+        /// The path or words read, as asked.
+        target: Option<String>,
         outcome: ReadOutcome,
     },
 }
@@ -87,7 +91,8 @@ pub enum ReadOutcome {
     Answered,
     /// No live grant by that id for that caller.
     NoGrant,
-    /// The ask stopped waiting, or the chat could not be read.
+    /// Not admitted, the ask stopped waiting, the read was malformed, or
+    /// the chat could not be read.
     Refused,
 }
 
@@ -300,7 +305,10 @@ impl VoiceCalls {
             },
         )?;
         let now = nessa_timer::clock::now();
-        let mut grants = self.grants.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut grants = self
+            .grants
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         grants.live.retain(|_, kept| kept.expires > now);
         if grants.live.len() >= MAX_GRANTS {
             if let Some(oldest) = grants
@@ -330,7 +338,10 @@ impl VoiceCalls {
     /// The chat and ask `grant_id` reads, when it is a live grant minted
     /// for `caller`'s organization and principal.
     pub fn grant(&self, caller: &VoiceCaller, grant_id: &str) -> Option<DecisionScope> {
-        let grants = self.grants.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let grants = self
+            .grants
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         grants
             .live
             .get(grant_id)
@@ -342,21 +353,26 @@ impl VoiceCalls {
             .map(|kept| kept.scope.clone())
     }
 
-    /// Record what became of one read of `grant_id`. A read whose record
-    /// cannot be kept is not answered.
+    /// Record what became of one read of `grant_id`: the chat and ask it
+    /// read, the tool and what it named. A read whose record cannot be kept
+    /// is not answered.
     pub fn record_read(
         &self,
         caller: &VoiceCaller,
         grant_id: &str,
-        tool: &'static str,
+        scope: Option<&DecisionScope>,
+        read: (&'static str, Option<&str>),
         outcome: ReadOutcome,
     ) -> Result<(), VoiceError> {
+        let (tool, target) = read;
         self.record(
             &Uuid::new_v4().to_string(),
             caller,
             VoiceEvent::DecisionRead {
                 grant_id: grant_id.to_owned(),
+                scope: scope.cloned(),
                 tool,
+                target: target.map(ToOwned::to_owned),
                 outcome,
             },
         )
