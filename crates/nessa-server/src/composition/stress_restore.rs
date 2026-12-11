@@ -342,7 +342,9 @@ async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
 }
 
 fn restored_agent() -> &'static nessa_types::agents::AgentDescriptor {
-    &nessa_types::agents::vendors::claude::DESCRIPTOR
+    nessa_types::agents::vendors::descriptors()
+        .next()
+        .expect("a build compiles at least one agent")
 }
 
 /// The model they ran, the restored agent's bundled default.

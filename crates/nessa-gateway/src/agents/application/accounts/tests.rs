@@ -660,12 +660,9 @@ fn registry(shared: &Shared) -> AgentAccounts {
     registry_in_run(shared, &Groups::default(), "7/run-1")
 }
 
-fn listing(agents: &[AgentId]) -> nessa_catalog::application::Catalog {
-    nessa_catalog::infrastructure::baseline_listing(
-        nessa_types::agents::AgentRegistry::of_compiled(agents).expect("registry"),
-    )
-    .expect("catalog")
-}
+#[path = "../../../../tests/agents/catalog_listing.rs"]
+mod catalog_listing;
+use catalog_listing::listing;
 
 fn retire_all_but(catalog: &nessa_catalog::application::Catalog, kept: &[AgentId]) {
     catalog

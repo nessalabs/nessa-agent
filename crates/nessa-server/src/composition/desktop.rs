@@ -24,7 +24,9 @@ use std::path::{Path, PathBuf};
 /// The agent the desktop starts with when nothing else has been chosen: the
 /// first agent listed.
 fn default_agent() -> AgentId {
-    AgentId::CLAUDE
+    nessa_types::agents::vendors::ids()
+        .next()
+        .expect("a build compiles at least one agent")
 }
 
 /// How the desktop launches a bundled adapter, relative to the resource
