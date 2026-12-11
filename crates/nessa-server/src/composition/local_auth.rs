@@ -2468,7 +2468,7 @@ impl ComposedAgentsListing {
         start: &nessa_catalog::application::CatalogSnapshot,
     ) -> Result<Self, RunError> {
         for (agent, default_model, _) in &self.defaults {
-            let provider = super::agent::catalog_provider(*agent);
+            let provider = super::agent::catalog_provider(*agent, start);
             if start.added_by_override(provider, default_model) {
                 return Err(RunError::Agent(format!(
                     "default model {default_model} is added by override.json; a configured default must be a compiled catalog model"
@@ -2487,13 +2487,19 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
     ) -> Result<AgentsListResult, String> {
         let wire = self.gateway.wire_of(snapshot);
         let models = snapshot.models().models();
+        let standard = snapshot.agents().listed().filter_map(|entry| {
+            let enabled = entry.standard()?.enabled()?;
+            Some((entry.id(), enabled.model.clone(), false))
+        });
         let agents = self
             .defaults
             .iter()
             .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
+            .cloned()
+            .chain(standard)
             .map(|(agent, default_model, one_model)| {
-                let agent = *agent;
-                let provider = super::agent::catalog_provider(agent);
+                let default_model = &default_model;
+                let provider = super::agent::catalog_provider(agent, snapshot);
                 let options = models
                     .iter()
                     .filter(|model| {

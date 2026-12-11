@@ -620,6 +620,7 @@ impl AtCapture {
                     program.clone(),
                     program,
                     &self.provider.capture,
+                    None,
                 ))),
                 HostProgram::NotRunnable(_) => Err(ProbeFailure::Unanswered),
                 HostProgram::Absent => Ok(None),
@@ -807,6 +808,9 @@ impl CurrentAgentResolver {
         if !self.listed(agent) {
             return Ok(None);
         }
+        if let Some(facts) = self.standard(agent) {
+            return self.resolve_standard(facts, Some(model), mode).await;
+        }
         if is_keyed(agent) {
             if self.keyed_profile(agent).is_none() {
                 return Ok(None);
@@ -872,6 +876,79 @@ impl CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
+    fn standard(
+        &self,
+        agent: AgentId,
+    ) -> Option<Arc<nessa_types::agents::StandardAcpFacts>> {
+        self.provider
+            .catalog
+            .current()
+            .agents()
+            .get(agent)?
+            .standard()
+            .cloned()
+            .map(Arc::new)
+    }
+
+    async fn resolve_standard(
+        self,
+        facts: Arc<nessa_types::agents::StandardAcpFacts>,
+        model: Option<String>,
+        mode: ConversationApprovalMode,
+    ) -> Result<Option<ConversationAgent>, ConversationError> {
+        if mode != ConversationApprovalMode::Ask {
+            return Err(ConversationError::ApprovalModeUnavailable);
+        }
+        let agent = facts.entry().name;
+        let source = self.settled().await;
+        let stand_in = nessa_eval_control::program(&facts.entry().program);
+        if stand_in.is_none() {
+            source.host.settled(agent, RESOLUTION_DEADLINE).await;
+        }
+        nessa_timer::clock::timeout(RESOLUTION_DEADLINE, async move {
+            let permit = source
+                .slots
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| ConversationError::Unavailable)?;
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                let command = match stand_in {
+                    Some(program) => ExecutableUseSnapshot::unmanaged(program),
+                    None => {
+                        let Some(program) = source.host_program(agent)? else {
+                            return Ok(None);
+                        };
+                        source.host.use_of(
+                            agent,
+                            program.clone(),
+                            program,
+                            &source.provider.capture,
+                            Some(facts.entry().launch_digest.clone()),
+                        )
+                    }
+                };
+                agent::provider_for_standard(
+                    facts,
+                    command,
+                    &source.config,
+                    model.as_deref(),
+                    &source.provider,
+                )
+                .map(Some)
+                .map_err(|error| {
+                    tracing::warn!(%error, "a catalog agent could not be composed");
+                    ConversationError::ModelUnavailable
+                })
+            })
+            .await
+            .map_err(|_| ConversationError::Unavailable)?
+        })
+        .await
+        .map_err(|_| ConversationError::Unavailable)?
+    }
+
     fn listed(&self, agent: AgentId) -> bool {
         self.provider
             .catalog
@@ -886,6 +963,13 @@ impl ConversationAgentSource for CurrentAgentResolver {
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
         if !self.listed(agent) {
             return Box::pin(async { Ok(None) });
+        }
+        if let Some(facts) = self.standard(agent) {
+            return Box::pin(self.clone().resolve_standard(
+                facts,
+                None,
+                ConversationApprovalMode::Ask,
+            ));
         }
         if self.host_adapters.contains(&agent) {
             let model = self
@@ -925,6 +1009,13 @@ impl ConversationAgentSource for CurrentAgentResolver {
         };
         if !self.listed(agent) {
             return Box::pin(async { Ok(None) });
+        }
+        if let Some(facts) = self.standard(agent) {
+            return Box::pin(self.clone().resolve_standard(
+                facts,
+                Some(model.to_owned()),
+                mode,
+            ));
         }
         if is_keyed(agent) {
             if mode != ConversationApprovalMode::Ask {
