@@ -104,9 +104,17 @@ struct Ledger {
 #[derive(Default)]
 pub struct RecheckCommands {
     ledger: Mutex<Ledger>,
+    followers: Mutex<Vec<std::sync::Arc<dyn super::RecheckFollower>>>,
 }
 
 impl RecheckCommands {
+    pub fn follow(&self, follower: std::sync::Arc<dyn super::RecheckFollower>) {
+        self.followers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(follower);
+    }
+
     pub fn recheck(
         &self,
         runtimes: &dyn HostRuntimes,
@@ -162,6 +170,14 @@ impl RecheckCommands {
         match runtimes.recheck(agent) {
             Ok(generations) => {
                 in_flight.generations = Some(generations.clone());
+                let followers = self
+                    .followers
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone();
+                for follower in followers {
+                    follower.applied(agent);
+                }
                 Ok(generations)
             }
             Err(RuntimeCommandRefusal::Managed) => Err(RecheckRefusal::Managed),
@@ -356,6 +372,40 @@ mod tests {
             Ok(vec![(AgentId::CODEX, 4)])
         );
         assert_eq!(*runtimes.looks.lock().unwrap(), 2);
+    }
+
+    #[derive(Default)]
+    struct Told(Mutex<Vec<Option<AgentId>>>);
+
+    impl super::super::RecheckFollower for Told {
+        fn applied(&self, agent: Option<AgentId>) {
+            self.0.lock().unwrap().push(agent);
+        }
+    }
+
+    #[test]
+    fn spec_agent_038_only_an_applied_recheck_is_told_to_followers() {
+        let commands = RecheckCommands::default();
+        let told = std::sync::Arc::new(Told::default());
+        commands.follow(told.clone());
+        let runtimes = looking([
+            Err(RuntimeCommandRefusal::Unavailable),
+            Ok(vec![(AgentId::CODEX, 4)]),
+        ]);
+        let now = nessa_timer::clock::now();
+        let codex = Some(AgentId::CODEX);
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        assert!(
+            told.0.lock().unwrap().is_empty(),
+            "a refused look is not applied"
+        );
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        assert_eq!(
+            *told.0.lock().unwrap(),
+            vec![codex],
+            "told once for the applied look, not for its replay"
+        );
     }
 
     #[test]

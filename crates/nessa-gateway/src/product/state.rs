@@ -221,6 +221,7 @@ pub struct AgentRoutes {
     pub caller_kinds: Option<Arc<dyn crate::agents::application::CallerKindSource>>,
     /// The account registry, for `agentAccount.*`.
     pub accounts: Option<Arc<crate::agents::application::AgentAccounts>>,
+    pub standard_sign_ins: Option<Arc<crate::agents::application::StandardSignIns>>,
 }
 
 /// Attachments: uploads in pieces, and held files read back.
@@ -1011,6 +1012,15 @@ impl ProductRouteState {
         runtimes: Arc<dyn crate::agents::application::HostRuntimes>,
     ) -> Self {
         self.agents.runtimes = crate::agents::application::SharedHostRuntimes(runtimes);
+        self
+    }
+
+    pub fn with_standard_sign_ins(
+        mut self,
+        sign_ins: Arc<crate::agents::application::StandardSignIns>,
+    ) -> Self {
+        self.agents.rechecks.follow(sign_ins.clone());
+        self.agents.standard_sign_ins = Some(sign_ins);
         self
     }
 

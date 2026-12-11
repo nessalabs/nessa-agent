@@ -154,7 +154,7 @@ async fn spec_hostrt_009_a_change_from_the_probes_own_owner_refreshes_it() {
         changes: watch::channel(()).0,
     });
     let readiness = cache(probe.clone(), Duration::from_secs(2));
-    readiness.follow(None);
+    readiness.follow(None, None);
     eventually(&readiness, Readiness::NotInstalled).await;
     probe.inner.installed.store(true, Ordering::SeqCst);
     probe.changes.send_replace(());
@@ -165,7 +165,7 @@ async fn spec_hostrt_009_a_change_from_the_probes_own_owner_refreshes_it() {
 async fn spec_hostrt_009_an_unsettled_answer_is_asked_again_by_the_gateway() {
     let probe = Arc::new(Switchable::default());
     let readiness = cache(probe.clone(), Duration::from_secs(2));
-    readiness.follow(None);
+    readiness.follow(None, None);
     eventually(&readiness, Readiness::NotInstalled).await;
     probe.installed.store(true, Ordering::SeqCst);
     tokio::time::sleep(UNSETTLED_RECHECK_FIRST + Duration::from_millis(1)).await;
@@ -195,7 +195,7 @@ async fn following_runtime_changes_refreshes_on_each_one() {
     let probe = Arc::new(Switchable::default());
     let readiness = cache(probe.clone(), Duration::from_secs(2));
     let (changes, receiver) = watch::channel(());
-    readiness.follow(Some(receiver));
+    readiness.follow(None, Some(receiver));
     eventually(&readiness, Readiness::NotInstalled).await;
     probe.installed.store(true, Ordering::SeqCst);
     changes.send(()).unwrap();
@@ -206,7 +206,7 @@ async fn following_runtime_changes_refreshes_on_each_one() {
 async fn spec_hostrt_009_with_setup_closed_the_gateway_does_not_ask_again() {
     let probe = Arc::new(Switchable::default());
     let readiness = cache(probe.clone(), Duration::from_secs(2));
-    readiness.follow(None);
+    readiness.follow(None, None);
     for _ in 0..500 {
         if probe.asked.load(Ordering::SeqCst) >= nessa_types::agents::vendors::ids().count() {
             break;
