@@ -1,10 +1,10 @@
 use crate::core::RunError;
 use nessa_agent_launch::protocol::TurnPrices;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_catalog::application::{CatalogPorts, CatalogService};
+use nessa_catalog::application::{CatalogPorts, CatalogService, NoLayer, OverrideFile};
 use nessa_catalog::infrastructure::StampRefused;
 use nessa_catalog::infrastructure::{
-    CompiledBaseline, DurableCatalogAudit, FileAcceptedOverride, FileOverride,
+    CompiledBaseline, DurableCatalogAudit, FileAcceptedOverride, FileEnablements, FileOverride,
 };
 use nessa_gateway::conversation::application::{StampRefusal, TurnPriceStamp};
 use nessa_protocol::conversation::domain::ConversationModelId;
@@ -27,6 +27,11 @@ pub(super) fn start(auth_directory: &Path) -> Result<Arc<CatalogService>, RunErr
         file: Arc::new(FileOverride::in_namespace(namespace)),
         accepted: Arc::new(FileAcceptedOverride::in_namespace(namespace)),
         audit: Arc::new(DurableCatalogAudit::in_namespace(namespace)),
+        layer: nessa_eval_control::catalog_agents().map_or_else(
+            || Arc::new(NoLayer) as Arc<dyn OverrideFile>,
+            |path| Arc::new(FileOverride::at(path)),
+        ),
+        enablements: Arc::new(FileEnablements::in_namespace(namespace)),
     })
     .map_err(|error| RunError::Agent(error.to_string()))?;
     if let Some(problem) = nessa_catalog::application::CatalogReader::current(service.catalog())

@@ -85,6 +85,31 @@ pub fn login_shell() -> Option<std::path::PathBuf> {
     None
 }
 
+/// Where the world keeps the catalog agent layer its gateway reads, standing
+/// in for a published catalog. Always `None` outside an eval build.
+pub fn catalog_agents() -> Option<std::path::PathBuf> {
+    #[cfg(feature = "active")]
+    {
+        control::catalog_agents()
+    }
+    #[cfg(not(feature = "active"))]
+    None
+}
+
+/// The world's stand-in for the program a catalog agent names by `basename`,
+/// when it placed one. Always `None` outside an eval build.
+pub fn program(basename: &str) -> Option<std::path::PathBuf> {
+    #[cfg(feature = "active")]
+    {
+        control::program(basename)
+    }
+    #[cfg(not(feature = "active"))]
+    {
+        let _ = basename;
+        None
+    }
+}
+
 /// Whether this build carries the eval hooks.
 pub const ACTIVE: bool = cfg!(feature = "active");
 
@@ -97,6 +122,8 @@ mod tests {
         const { assert!(!ACTIVE) };
         assert!(Flag::ALL.into_iter().all(|guard| !flag(guard)));
         assert!(agent_environment().is_empty());
+        assert!(catalog_agents().is_none());
+        assert!(program("quokka").is_none());
         before_statement();
     }
 }

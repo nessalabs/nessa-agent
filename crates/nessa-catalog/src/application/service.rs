@@ -2,15 +2,44 @@ use super::Catalog;
 use super::CatalogMembers;
 use crate::domain::{override_sha256, CatalogSource, OverrideState};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
+use nessa_types::agents::{AgentId, EnabledLaunch};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 pub const OVERRIDE_POLL: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CatalogSources {
+    pub layer: Option<Vec<u8>>,
+    pub enablements: BTreeMap<AgentId, EnabledLaunch>,
+}
+
 pub trait CatalogInputs: Send + Sync {
     fn revision(&self) -> CatalogRevision;
     fn source(&self) -> CatalogSource;
-    fn members(&self, override_bytes: Option<&[u8]>) -> Result<CatalogMembers, String>;
+    fn members_with(
+        &self,
+        override_bytes: Option<&[u8]>,
+        sources: &CatalogSources,
+    ) -> Result<CatalogMembers, String>;
+
+    fn members(&self, override_bytes: Option<&[u8]>) -> Result<CatalogMembers, String> {
+        self.members_with(override_bytes, &CatalogSources::default())
+    }
+}
+
+pub trait EnablementStore: Send + Sync {
+    fn load(&self) -> Result<BTreeMap<AgentId, EnabledLaunch>, String>;
+    fn save(&self, enablements: &BTreeMap<AgentId, EnabledLaunch>) -> Result<(), String>;
+}
+
+pub struct NoLayer;
+
+impl OverrideFile for NoLayer {
+    fn read(&self) -> OverrideRead {
+        OverrideRead::Missing
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +63,8 @@ pub trait AcceptedOverrideStore: Send + Sync {
 pub enum CatalogChangeCause {
     GatewayStart,
     OverrideFileChanged,
+    AgentLayerChanged,
+    AgentEnablement,
 }
 
 impl CatalogChangeCause {
@@ -41,6 +72,8 @@ impl CatalogChangeCause {
         match self {
             Self::GatewayStart => "gateway_start",
             Self::OverrideFileChanged => "override_file_changed",
+            Self::AgentLayerChanged => "agent_layer_changed",
+            Self::AgentEnablement => "agent_enablement",
         }
     }
 }
@@ -85,6 +118,8 @@ pub struct CatalogPorts {
     pub file: Arc<dyn OverrideFile>,
     pub accepted: Arc<dyn AcceptedOverrideStore>,
     pub audit: Arc<dyn CatalogAudit>,
+    pub layer: Arc<dyn OverrideFile>,
+    pub enablements: Arc<dyn EnablementStore>,
 }
 
 #[derive(Clone)]
@@ -109,6 +144,8 @@ struct Held {
     accepted: Accepted,
     store_problem: Option<String>,
     unaudited: Option<String>,
+    sources: CatalogSources,
+    layer_seen: Option<OverrideRead>,
 }
 
 pub struct CatalogService {
@@ -146,10 +183,14 @@ struct Unaudited(String);
 
 impl CatalogService {
     pub fn start(ports: CatalogPorts) -> Result<Self, CatalogStartError> {
-        let baseline = ports.inputs.members(None).map_err(CatalogStartError)?;
+        let (sources, layer_seen) = starting_sources(&ports);
+        let baseline = ports
+            .inputs
+            .members_with(None, &sources)
+            .map_err(CatalogStartError)?;
         let (accepted, store_problem) = match ports.accepted.load() {
             Ok(None) => (None, None),
-            Ok(Some(bytes)) => match ports.inputs.members(Some(&bytes)) {
+            Ok(Some(bytes)) => match ports.inputs.members_with(Some(&bytes), &sources) {
                 Ok(members) => (
                     Some(Accepted {
                         bytes: Some(bytes),
@@ -177,6 +218,8 @@ impl CatalogService {
             }),
             store_problem,
             unaudited: None,
+            sources,
+            layer_seen,
         };
         let before_state = match &held.store_problem {
             Some(problem) => OverrideState::invalid(problem.clone()),
@@ -230,12 +273,183 @@ impl CatalogService {
 
     pub fn refresh(&self) -> Option<SnapshotId> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let layered = self.refresh_layer(&mut held);
+        self.refresh_override(&mut held).or(layered)
+    }
+
+    fn refresh_layer(&self, held: &mut Held) -> Option<SnapshotId> {
+        let read = self.ports.layer.read();
+        if held.layer_seen.as_ref() == Some(&read) {
+            return None;
+        }
+        let layer = match &read {
+            OverrideRead::Changing => return None,
+            OverrideRead::Missing => None,
+            OverrideRead::Present(bytes) => Some(bytes.clone()),
+            OverrideRead::Unreadable(problem) => {
+                if self.refuse(
+                    held,
+                    CatalogChangeCause::AgentLayerChanged,
+                    format!("the catalog agent layer cannot be read: {problem}"),
+                ) {
+                    held.layer_seen = Some(read);
+                }
+                return None;
+            }
+        };
+        let sources = CatalogSources {
+            layer,
+            ..held.sources.clone()
+        };
+        match self.republish(held, sources, CatalogChangeCause::AgentLayerChanged) {
+            Ok(published) => {
+                held.layer_seen = Some(read);
+                published
+            }
+            Err(SourcesRefused::Invalid(problem)) => {
+                if self.refuse(held, CatalogChangeCause::AgentLayerChanged, problem) {
+                    held.layer_seen = Some(read);
+                }
+                None
+            }
+            Err(SourcesRefused::Unaudited(problem) | SourcesRefused::Stale(problem)) => {
+                held.note_unaudited(problem);
+                None
+            }
+        }
+    }
+
+    fn refuse(&self, held: &mut Held, cause: CatalogChangeCause, problem: String) -> bool {
+        let current = super::CatalogReader::current(&self.catalog);
+        let record = CatalogAuditRecord {
+            outcome: CatalogOutcome::Refused,
+            cause,
+            override_sha256: held.accepted.bytes.as_deref().map(override_sha256),
+            before_sha256: held.accepted.bytes.as_deref().map(override_sha256),
+            snapshot_before: Some(current.id()),
+            snapshot_after: None,
+            problem: Some(problem.clone()),
+        };
+        if self.ports.audit.record(&record).is_err() {
+            held.note_unaudited(format!(
+                "the catalog audit could not be written, so the refusal of a catalog change is retried: {problem}"
+            ));
+            return false;
+        }
+        tracing::error!(%problem, "a catalog change is refused; the current snapshot stays");
+        true
+    }
+
+    fn republish(
+        &self,
+        held: &mut Held,
+        sources: CatalogSources,
+        cause: CatalogChangeCause,
+    ) -> Result<Option<SnapshotId>, SourcesRefused> {
+        let members = self
+            .ports
+            .inputs
+            .members_with(held.accepted.bytes.as_deref(), &sources)
+            .map_err(SourcesRefused::Invalid)?;
+        let current = super::CatalogReader::current(&self.catalog);
+        if members.same_as(current.members()) {
+            held.sources = sources;
+            held.accepted.members = members;
+            return Ok(None);
+        }
+        let after = current.id().next();
+        let record = CatalogAuditRecord {
+            outcome: CatalogOutcome::Applied,
+            cause,
+            override_sha256: held.accepted.bytes.as_deref().map(override_sha256),
+            before_sha256: held.accepted.bytes.as_deref().map(override_sha256),
+            snapshot_before: Some(current.id()),
+            snapshot_after: Some(after),
+            problem: None,
+        };
+        if self.ports.audit.record(&record).is_err() {
+            return Err(SourcesRefused::Unaudited(
+                "the catalog audit could not be written, so the catalog change is not applied"
+                    .into(),
+            ));
+        }
+        let id = self
+            .catalog
+            .publish(
+                after,
+                self.ports.inputs.revision(),
+                self.ports.inputs.source(),
+                members.clone(),
+                current.override_state().clone(),
+            )
+            .map_err(|stale| {
+                SourcesRefused::Stale(format!(
+                    "the catalog moved under a change (now {}); it is retried",
+                    stale.current.get()
+                ))
+            })?;
+        held.sources = sources;
+        held.accepted.members = members;
+        Ok(Some(id))
+    }
+
+    pub fn set_enabled(
+        &self,
+        agent: AgentId,
+        enabled: bool,
+    ) -> Result<EnablementChange, EnablementRefusal> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = super::CatalogReader::current(&self.catalog);
+        let facts = current
+            .agents()
+            .described(agent)
+            .and_then(|entry| entry.standard())
+            .ok_or(EnablementRefusal::NotCatalogAgent)?;
+        let previous = facts.enabled().cloned();
+        let launch_digest = facts.entry().launch_digest.clone();
+        let unchanged = EnablementChange {
+            agent,
+            enabled,
+            launch_digest: launch_digest.clone(),
+            previous: previous.clone(),
+            snapshot: current.id(),
+        };
+        let mut sources = held.sources.clone();
+        if enabled {
+            if previous.is_some() {
+                return Ok(unchanged);
+            }
+            sources.enablements.insert(agent, facts.enabling());
+        } else if sources.enablements.remove(&agent).is_none() {
+            return Ok(unchanged);
+        }
+        self.ports
+            .inputs
+            .members_with(held.accepted.bytes.as_deref(), &sources)
+            .map_err(EnablementRefusal::Invalid)?;
+        self.ports
+            .enablements
+            .save(&sources.enablements)
+            .map_err(EnablementRefusal::Storage)?;
+        match self.republish(&mut held, sources, CatalogChangeCause::AgentEnablement) {
+            Ok(published) => Ok(EnablementChange {
+                snapshot: published.unwrap_or(current.id()),
+                ..unchanged
+            }),
+            Err(SourcesRefused::Invalid(problem)) => Err(EnablementRefusal::Invalid(problem)),
+            Err(SourcesRefused::Unaudited(problem) | SourcesRefused::Stale(problem)) => {
+                Err(EnablementRefusal::Unpublished(problem))
+            }
+        }
+    }
+
+    fn refresh_override(&self, held: &mut Held) -> Option<SnapshotId> {
         let read = self.ports.file.read();
         if held.seen.as_ref() == Some(&read) {
             return None;
         }
         let current = super::CatalogReader::current(&self.catalog);
-        let next = transition(&self.ports, &held, &read)?;
+        let next = transition(&self.ports, held, &read)?;
         if next.leaves(current.members(), current.override_state()) {
             held.seen = Some(read);
             return None;
@@ -243,7 +457,7 @@ impl CatalogService {
         let after = current.id().next();
         let committed = match commit(
             &self.ports,
-            &held,
+            held,
             next,
             CatalogChangeCause::OverrideFileChanged,
             Some(current.id()),
@@ -255,7 +469,7 @@ impl CatalogService {
                 return None;
             }
         };
-        let (members, state) = committed.published(&held);
+        let (members, state) = committed.published(held);
         let published = self.catalog.publish(
             after,
             self.ports.inputs.revision(),
@@ -265,7 +479,7 @@ impl CatalogService {
         );
         match published {
             Ok(id) => {
-                settle(&mut held, committed);
+                settle(held, committed);
                 held.seen = Some(read);
                 Some(id)
             }
@@ -287,6 +501,58 @@ pub async fn keep_current(service: Arc<CatalogService>, every: Duration) {
         let service = service.clone();
         if let Err(error) = tokio::task::spawn_blocking(move || service.refresh()).await {
             tracing::error!(%error, "the catalog override refresh failed; it is retried on the next poll");
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnablementChange {
+    pub agent: AgentId,
+    pub enabled: bool,
+    pub launch_digest: String,
+    pub previous: Option<EnabledLaunch>,
+    pub snapshot: SnapshotId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnablementRefusal {
+    NotCatalogAgent,
+    Invalid(String),
+    Storage(String),
+    Unpublished(String),
+}
+
+enum SourcesRefused {
+    Invalid(String),
+    Unaudited(String),
+    Stale(String),
+}
+
+fn starting_sources(ports: &CatalogPorts) -> (CatalogSources, Option<OverrideRead>) {
+    let enablements = ports.enablements.load().unwrap_or_else(|problem| {
+        tracing::error!(%problem, "agent enablements cannot be read; no catalog agent is enabled until they are written again");
+        BTreeMap::new()
+    });
+    let read = ports.layer.read();
+    let layer = match &read {
+        OverrideRead::Present(bytes) => Some(bytes.clone()),
+        _ => None,
+    };
+    let sources = CatalogSources {
+        layer,
+        enablements,
+    };
+    match ports.inputs.members_with(None, &sources) {
+        Ok(_) => (sources, Some(read)),
+        Err(problem) => {
+            tracing::error!(%problem, "the catalog agent layer is refused at start");
+            (
+                CatalogSources {
+                    layer: None,
+                    ..sources
+                },
+                None,
+            )
         }
     }
 }
@@ -313,7 +579,7 @@ fn transition(ports: &CatalogPorts, held: &Held, read: &OverrideRead) -> Option<
     let accepted = if candidate == held.accepted.bytes {
         held.accepted.clone()
     } else {
-        match ports.inputs.members(candidate.as_deref()) {
+        match ports.inputs.members_with(candidate.as_deref(), &held.sources) {
             Ok(members) => Accepted {
                 bytes: candidate,
                 members,
