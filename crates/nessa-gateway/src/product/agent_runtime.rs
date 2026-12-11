@@ -297,6 +297,7 @@ pub(super) fn wire_status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntime
         invalid_reason: status.invalid_reason.map(wire_reason),
         install_command: status.install_command.clone(),
         update_command: status.update_command.clone(),
+        notes: None,
         generation: status.generation,
     }
 }
