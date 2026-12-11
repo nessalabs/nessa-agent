@@ -292,7 +292,7 @@ export const screens = [
       "src/panel/ui/app.tsx",
     ],
   },
-  ...["listening", "dropped", "card"].map((state) => ({
+  ...["listening", "picked", "dropped", "card"].map((state) => ({
     name: `decision-call-${state}`,
     page: `/decision-call-preview.html?state=${state}`,
     ready: "[data-decision-talk]",
@@ -300,10 +300,13 @@ export const screens = [
     sources: [
       "decision-call-preview.html",
       "src/desktop/voice/fixture/decision-call-preview.tsx",
+      "src/desktop/voice/ui/decision-call.states.tsx",
+      "src/desktop/voice/ui/voice-context.tsx",
       "src/desktop/voice/ui/decision-call.tsx",
       "src/desktop/voice/ui/decision-call.css",
       "src/desktop/workspace/ui/decisions/decisions-accent.css",
       "src/desktop/workspace/ui/decisions/decisions-view.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.css",
       "src/desktop/workspace/ui/transcript/owner-ask.tsx",
     ],
   })),

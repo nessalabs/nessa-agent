@@ -48,5 +48,5 @@
 .decisions-view-from-call {
   margin-left: 10px;
   color: var(--decisions-faint);
-  font-size: var(--desktop-text-caption);
+  font-size: 12px;
 }
