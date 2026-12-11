@@ -1,6 +1,6 @@
 use crate::agents::application::{
     EnablementAttempt, EnablementAudit, EnablementAuditFailed, EnablementCommand,
-    EnablementOutcome, EnablementState,
+    EnablementOutcome, EnablementRefusal, EnablementState, MAX_ATTEMPTS,
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
@@ -27,10 +27,15 @@ impl DurableEnablementAudit {
         Ok(Self { directory, clock })
     }
 
-    fn path(&self, command: &EnablementCommand, phase: &str) -> (String, PathBuf) {
-        let correlation =
-            json!([command.initiator.principal_id, command.request_id, phase]).to_string();
-        let name = format!("enablement-{:x}", Sha256::digest(correlation.as_bytes()));
+    fn path(&self, command: &EnablementCommand, attempt: u32, phase: &str) -> (String, PathBuf) {
+        let key = json!([
+            command.initiator.principal_id,
+            command.request_id,
+            attempt,
+            phase
+        ])
+        .to_string();
+        let name = format!("enablement-{:x}", Sha256::digest(key.as_bytes()));
         let path = self.directory.join(format!("{name}.json"));
         (name, path)
     }
@@ -50,12 +55,19 @@ impl DurableEnablementAudit {
             .map_err(|_| EnablementAuditFailed)
     }
 
-    fn record(&self, command: &EnablementCommand, phase: &str, transition: Value) -> Value {
-        let (name, _) = self.path(command, phase);
+    fn record(
+        &self,
+        command: &EnablementCommand,
+        attempt: u32,
+        phase: &str,
+        transition: Value,
+    ) -> Value {
+        let (name, _) = self.path(command, attempt, phase);
         json!({
             "recordId": name,
             "kind": "agent_enablement",
             "target": { "agent": command.agent.name() },
+            "attempt": attempt,
             "transition": transition,
             "cause": "caller_requested",
             "initiator": {
@@ -64,7 +76,7 @@ impl DurableEnablementAudit {
                 "surfaceId": command.initiator.surface_id,
                 "organizationId": command.initiator.organization_id,
             },
-            "correlationId": command.request_id,
+            "correlationId": command.correlation(),
             "observedAtMs": self.clock.unix_milliseconds(),
         })
     }
@@ -83,6 +95,10 @@ impl DurableEnablementAudit {
     }
 }
 
+fn requested(command: &EnablementCommand) -> Value {
+    json!({ "enabled": command.enabled, "launchDigest": command.launch_digest })
+}
+
 fn asked(stored: &Value) -> Option<(&str, bool, Option<&str>)> {
     let requested = &stored["transition"]["requested"];
     Some((
@@ -92,13 +108,12 @@ fn asked(stored: &Value) -> Option<(&str, bool, Option<&str>)> {
     ))
 }
 
-fn requested(command: &EnablementCommand) -> Value {
-    json!({ "enabled": command.enabled, "launchDigest": command.launch_digest })
-}
-
-fn outcome(stored: &Value) -> Result<EnablementOutcome, EnablementAuditFailed> {
+fn outcome(stored: &Value) -> Result<Option<EnablementOutcome>, EnablementAuditFailed> {
     let after = &stored["transition"]["after"];
-    Ok(EnablementOutcome {
+    if after.is_null() {
+        return Ok(None);
+    }
+    Ok(Some(EnablementOutcome {
         agent: stored["target"]["agent"]
             .as_str()
             .and_then(AgentId::parse)
@@ -108,68 +123,87 @@ fn outcome(stored: &Value) -> Result<EnablementOutcome, EnablementAuditFailed> {
             .as_str()
             .ok_or(EnablementAuditFailed)?
             .to_owned(),
+        previous_digest: stored["transition"]["before"]["enabledDigest"]
+            .as_str()
+            .map(str::to_owned),
         snapshot: after["snapshotId"].as_u64().ok_or(EnablementAuditFailed)?,
-    })
+    }))
 }
 
 impl EnablementAudit for DurableEnablementAudit {
     fn requested(
         &self,
         command: &EnablementCommand,
-        before: &EnablementState,
+        before: Option<&EnablementState>,
     ) -> Result<EnablementAttempt, EnablementAuditFailed> {
-        let (_, requested_path) = self.path(command, REQUESTED);
-        if let Some(stored) = Self::stored(&requested_path)? {
-            let same = Some((
-                command.agent.name(),
-                command.enabled,
-                command.launch_digest.as_deref(),
-            ));
+        let same = Some((
+            command.agent.name(),
+            command.enabled,
+            command.launch_digest.as_deref(),
+        ));
+        let mut attempt = 1;
+        while let Some(stored) = Self::stored(&self.path(command, attempt, REQUESTED).1)? {
             if asked(&stored) != same {
                 return Ok(EnablementAttempt::Reused);
             }
-            let (_, finished) = self.path(command, OUTCOME);
-            return match Self::stored(&finished)? {
-                Some(stored) => outcome(&stored).map(EnablementAttempt::Finished),
-                None => Ok(EnablementAttempt::Reused),
-            };
+            match Self::stored(&self.path(command, attempt, OUTCOME).1)? {
+                None => return Ok(EnablementAttempt::Reused),
+                Some(stored) => {
+                    if let Some(finished) = outcome(&stored)? {
+                        return Ok(EnablementAttempt::Finished(finished));
+                    }
+                }
+            }
+            attempt += 1;
+            if attempt > MAX_ATTEMPTS {
+                return Ok(EnablementAttempt::Reused);
+            }
         }
         let record = self.record(
             command,
+            attempt,
             REQUESTED,
             json!({
                 "phase": REQUESTED,
-                "before": {
-                    "launchDigest": before.launch_digest,
-                    "enabledDigest": before.enabled_digest,
+                "observedBefore": {
+                    "launchDigest": before.and_then(|state| state.launch_digest.as_deref()),
+                    "enabledDigest": before.and_then(|state| state.enabled_digest.as_deref()),
                 },
                 "requested": requested(command),
             }),
         );
-        self.write(&requested_path, &record)?;
-        Ok(EnablementAttempt::First)
+        self.write(&self.path(command, attempt, REQUESTED).1, &record)?;
+        Ok(EnablementAttempt::Run(attempt))
     }
 
     fn finished(
         &self,
         command: &EnablementCommand,
-        outcome: &EnablementOutcome,
+        attempt: u32,
+        result: &Result<EnablementOutcome, EnablementRefusal>,
     ) -> Result<(), EnablementAuditFailed> {
-        let (_, finished) = self.path(command, OUTCOME);
-        let record = self.record(
-            command,
-            OUTCOME,
-            json!({
+        let transition = match result {
+            Ok(outcome) => json!({
                 "phase": OUTCOME,
+                "outcome": "applied",
                 "requested": requested(command),
+                "before": { "enabledDigest": outcome.previous_digest },
                 "after": {
                     "enabled": outcome.enabled,
                     "launchDigest": outcome.launch_digest,
                     "snapshotId": outcome.snapshot,
                 },
             }),
-        );
-        self.write(&finished, &record)
+            Err(refusal) => json!({
+                "phase": OUTCOME,
+                "outcome": "refused",
+                "requested": requested(command),
+                "refusal": refusal.name(),
+                "after": null,
+            }),
+        };
+        let record = self.record(command, attempt, OUTCOME, transition);
+        self.write(&self.path(command, attempt, OUTCOME).1, &record)
     }
 }
 
@@ -214,41 +248,61 @@ mod tests {
         let audit = DurableEnablementAudit::new(directory.path(), Arc::new(Fixed)).unwrap();
         let on = command(true, "on");
         assert_eq!(
-            audit.requested(&on, &before()).unwrap(),
-            EnablementAttempt::First
+            audit.requested(&on, Some(&before())).unwrap(),
+            EnablementAttempt::Run(1)
         );
         assert_eq!(
-            audit.requested(&on, &before()).unwrap(),
+            audit.requested(&on, Some(&before())).unwrap(),
+            EnablementAttempt::Reused
+        );
+        audit
+            .finished(&on, 1, &Err(EnablementRefusal::Storage))
+            .unwrap();
+        assert_eq!(
+            audit
+                .requested(&command(false, "on"), Some(&before()))
+                .unwrap(),
             EnablementAttempt::Reused
         );
         assert_eq!(
-            audit.requested(&command(false, "on"), &before()).unwrap(),
-            EnablementAttempt::Reused
+            audit.requested(&on, Some(&before())).unwrap(),
+            EnablementAttempt::Run(2)
         );
         let outcome = EnablementOutcome {
             agent: on.agent,
             enabled: true,
             launch_digest: "digest-a".into(),
+            previous_digest: None,
             snapshot: 4,
         };
-        audit.finished(&on, &outcome).unwrap();
+        audit.finished(&on, 2, &Ok(outcome.clone())).unwrap();
         assert_eq!(
-            audit.requested(&on, &before()).unwrap(),
+            audit.requested(&on, Some(&before())).unwrap(),
             EnablementAttempt::Finished(outcome)
         );
-        let (_, requested) = audit.path(&on, REQUESTED);
+        let (_, requested) = audit.path(&on, 1, REQUESTED);
         let record = DurableEnablementAudit::stored(&requested).unwrap().unwrap();
         assert_eq!(record["target"]["agent"], "quokka");
         assert_eq!(record["initiator"]["principalId"], "admin");
-        assert_eq!(record["transition"]["before"]["launchDigest"], "digest-a");
-        assert_eq!(record["transition"]["requested"]["enabled"], true);
+        assert_eq!(record["correlationId"], r#"["admin","on"]"#);
+        assert_eq!(
+            record["transition"]["observedBefore"]["launchDigest"],
+            "digest-a"
+        );
         assert_eq!(
             record["transition"]["requested"]["launchDigest"],
             "digest-a"
         );
-        let (_, finished) = audit.path(&on, OUTCOME);
-        let record = DurableEnablementAudit::stored(&finished).unwrap().unwrap();
-        assert_eq!(record["transition"]["after"]["enabled"], true);
+        let (_, refused) = audit.path(&on, 1, OUTCOME);
+        let record = DurableEnablementAudit::stored(&refused).unwrap().unwrap();
+        assert_eq!(record["transition"]["outcome"], "refused");
+        assert_eq!(
+            record["transition"]["refusal"],
+            "agent_runtime_storage_failed"
+        );
+        let (_, applied) = audit.path(&on, 2, OUTCOME);
+        let record = DurableEnablementAudit::stored(&applied).unwrap().unwrap();
         assert_eq!(record["transition"]["after"]["launchDigest"], "digest-a");
+        assert_eq!(record["transition"]["after"]["snapshotId"], 4);
     }
 }

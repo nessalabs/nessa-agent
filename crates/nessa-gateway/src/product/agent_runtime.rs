@@ -196,7 +196,11 @@ pub(super) async fn set_enabled(
     let (true, Some(agent), true) = (
         request_id_fits(&params.request_id),
         AgentId::parse(&params.agent),
-        params.launch_digest.as_deref().is_none_or(digest_fits),
+        match (params.enabled, params.launch_digest.as_deref()) {
+            (true, Some(digest)) => digest_fits(digest),
+            (true, None) => false,
+            (false, digest) => digest.is_none_or(digest_fits),
+        },
     ) else {
         return failure(&frame.id, "invalid_request");
     };

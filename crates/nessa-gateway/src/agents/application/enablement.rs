@@ -18,6 +18,12 @@ pub struct EnablementCommand {
     pub initiator: CommandInitiator,
 }
 
+impl EnablementCommand {
+    pub fn correlation(&self) -> String {
+        serde_json::json!([self.initiator.principal_id, self.request_id]).to_string()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnablementState {
     pub launch_digest: Option<String>,
@@ -29,6 +35,7 @@ pub struct EnablementOutcome {
     pub agent: AgentId,
     pub enabled: bool,
     pub launch_digest: String,
+    pub previous_digest: Option<String>,
     pub snapshot: u64,
 }
 
@@ -38,18 +45,21 @@ pub enum EnablerRefusal {
     LaunchChanged,
     Invalid,
     Storage,
-    Unpublished,
+    Unaudited,
+    Stale,
 }
 
 pub trait AgentEnabler: Send + Sync {
-    fn state(&self, agent: AgentId) -> Result<EnablementState, EnablerRefusal>;
+    fn state(&self, agent: AgentId) -> Option<EnablementState>;
     fn set_enabled(&self, command: &EnablementCommand)
         -> Result<EnablementOutcome, EnablerRefusal>;
 }
 
+pub const MAX_ATTEMPTS: u32 = 16;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnablementAttempt {
-    First,
+    Run(u32),
     Finished(EnablementOutcome),
     Reused,
 }
@@ -61,12 +71,13 @@ pub trait EnablementAudit: Send + Sync {
     fn requested(
         &self,
         command: &EnablementCommand,
-        before: &EnablementState,
+        before: Option<&EnablementState>,
     ) -> Result<EnablementAttempt, EnablementAuditFailed>;
     fn finished(
         &self,
         command: &EnablementCommand,
-        outcome: &EnablementOutcome,
+        attempt: u32,
+        result: &Result<EnablementOutcome, EnablementRefusal>,
     ) -> Result<(), EnablementAuditFailed>;
 }
 
@@ -78,6 +89,19 @@ pub enum EnablementRefusal {
     Storage,
     Audit,
     Unavailable,
+}
+
+impl EnablementRefusal {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NotCatalogAgent => "not_a_catalog_agent",
+            Self::LaunchChanged => "launch_changed",
+            Self::RequestReused => "request_reused",
+            Self::Storage => "agent_runtime_storage_failed",
+            Self::Audit => "agent_runtime_audit_failed",
+            Self::Unavailable => "temporarily_unavailable",
+        }
+    }
 }
 
 pub struct EnablementCommands {
@@ -100,18 +124,18 @@ impl EnablementCommands {
             .one_at_a_time
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let before = self.enabler.state(command.agent).map_err(refusal)?;
-        match self.audit.requested(command, &before) {
+        let before = self.enabler.state(command.agent);
+        let attempt = match self.audit.requested(command, before.as_ref()) {
             Err(EnablementAuditFailed) => return Err(EnablementRefusal::Audit),
             Ok(EnablementAttempt::Reused) => return Err(EnablementRefusal::RequestReused),
             Ok(EnablementAttempt::Finished(outcome)) => return Ok(outcome),
-            Ok(EnablementAttempt::First) => {}
-        }
-        let outcome = self.enabler.set_enabled(command).map_err(refusal)?;
+            Ok(EnablementAttempt::Run(attempt)) => attempt,
+        };
+        let result = self.enabler.set_enabled(command).map_err(refusal);
         self.audit
-            .finished(command, &outcome)
+            .finished(command, attempt, &result)
             .map_err(|EnablementAuditFailed| EnablementRefusal::Audit)?;
-        Ok(outcome)
+        result
     }
 }
 
@@ -119,9 +143,9 @@ fn refusal(refused: EnablerRefusal) -> EnablementRefusal {
     match refused {
         EnablerRefusal::NotCatalogAgent => EnablementRefusal::NotCatalogAgent,
         EnablerRefusal::LaunchChanged => EnablementRefusal::LaunchChanged,
-        EnablerRefusal::Invalid => EnablementRefusal::Unavailable,
         EnablerRefusal::Storage => EnablementRefusal::Storage,
-        EnablerRefusal::Unpublished => EnablementRefusal::Audit,
+        EnablerRefusal::Unaudited => EnablementRefusal::Audit,
+        EnablerRefusal::Invalid | EnablerRefusal::Stale => EnablementRefusal::Unavailable,
     }
 }
 
@@ -133,14 +157,12 @@ mod tests {
         enabled: Mutex<Option<String>>,
         digest: String,
         calls: Mutex<usize>,
+        storage_fails: Mutex<bool>,
     }
 
     impl AgentEnabler for Held {
-        fn state(&self, agent: AgentId) -> Result<EnablementState, EnablerRefusal> {
-            if agent.name() != "quokka" {
-                return Err(EnablerRefusal::NotCatalogAgent);
-            }
-            Ok(EnablementState {
+        fn state(&self, agent: AgentId) -> Option<EnablementState> {
+            (agent.name() == "quokka").then(|| EnablementState {
                 launch_digest: Some(self.digest.clone()),
                 enabled_digest: self.enabled.lock().unwrap().clone(),
             })
@@ -150,24 +172,38 @@ mod tests {
             &self,
             command: &EnablementCommand,
         ) -> Result<EnablementOutcome, EnablerRefusal> {
+            if command.agent.name() != "quokka" {
+                return Err(EnablerRefusal::NotCatalogAgent);
+            }
             if command.enabled && command.launch_digest.as_ref() != Some(&self.digest) {
                 return Err(EnablerRefusal::LaunchChanged);
             }
+            if *self.storage_fails.lock().unwrap() {
+                return Err(EnablerRefusal::Storage);
+            }
             *self.calls.lock().unwrap() += 1;
+            let previous = self.enabled.lock().unwrap().clone();
             *self.enabled.lock().unwrap() = command.enabled.then(|| self.digest.clone());
             Ok(EnablementOutcome {
                 agent: command.agent,
                 enabled: command.enabled,
                 launch_digest: self.digest.clone(),
+                previous_digest: previous,
                 snapshot: *self.calls.lock().unwrap() as u64,
             })
         }
     }
 
+    type Finished = (
+        EnablementCommand,
+        u32,
+        Result<EnablementOutcome, EnablementRefusal>,
+    );
+
     #[derive(Default)]
     struct Records {
-        requested: Mutex<Vec<(EnablementCommand, EnablementState)>>,
-        finished: Mutex<Vec<(EnablementCommand, EnablementOutcome)>>,
+        requested: Mutex<Vec<(EnablementCommand, u32)>>,
+        finished: Mutex<Vec<Finished>>,
         failing: bool,
     }
 
@@ -175,47 +211,48 @@ mod tests {
         fn requested(
             &self,
             command: &EnablementCommand,
-            before: &EnablementState,
+            _before: Option<&EnablementState>,
         ) -> Result<EnablementAttempt, EnablementAuditFailed> {
             if self.failing {
                 return Err(EnablementAuditFailed);
             }
-            let same = |other: &EnablementCommand| {
-                other.request_id == command.request_id
-                    && other.initiator.principal_id == command.initiator.principal_id
-            };
-            let requested = self.requested.lock().unwrap();
-            if let Some((earlier, _)) = requested.iter().find(|(other, _)| same(other)) {
-                if earlier != command {
-                    return Ok(EnablementAttempt::Reused);
+            let key = command.correlation();
+            let mut requested = self.requested.lock().unwrap();
+            let last = requested
+                .iter()
+                .rfind(|(other, _)| other.correlation() == key)
+                .cloned();
+            let attempt = match last {
+                None => 1,
+                Some((earlier, _)) if earlier != *command => return Ok(EnablementAttempt::Reused),
+                Some((_, attempt)) => {
+                    let finished = self.finished.lock().unwrap();
+                    match finished
+                        .iter()
+                        .find(|(other, number, _)| other.correlation() == key && *number == attempt)
+                    {
+                        None => return Ok(EnablementAttempt::Reused),
+                        Some((_, _, Ok(outcome))) => {
+                            return Ok(EnablementAttempt::Finished(outcome.clone()))
+                        }
+                        Some((_, _, Err(_))) => attempt + 1,
+                    }
                 }
-                return Ok(self
-                    .finished
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .find(|(other, _)| same(other))
-                    .map_or(EnablementAttempt::Reused, |(_, outcome)| {
-                        EnablementAttempt::Finished(outcome.clone())
-                    }));
-            }
-            drop(requested);
-            self.requested
-                .lock()
-                .unwrap()
-                .push((command.clone(), before.clone()));
-            Ok(EnablementAttempt::First)
+            };
+            requested.push((command.clone(), attempt));
+            Ok(EnablementAttempt::Run(attempt))
         }
 
         fn finished(
             &self,
             command: &EnablementCommand,
-            outcome: &EnablementOutcome,
+            attempt: u32,
+            result: &Result<EnablementOutcome, EnablementRefusal>,
         ) -> Result<(), EnablementAuditFailed> {
             self.finished
                 .lock()
                 .unwrap()
-                .push((command.clone(), outcome.clone()));
+                .push((command.clone(), attempt, result.clone()));
             Ok(())
         }
     }
@@ -240,6 +277,7 @@ mod tests {
             enabled: Mutex::new(None),
             digest: "digest-a".into(),
             calls: Mutex::new(0),
+            storage_fails: Mutex::new(false),
         });
         let records = Arc::new(Records {
             failing,
@@ -255,9 +293,8 @@ mod tests {
         let outcome = commands.set(&command("quokka", true, "on")).unwrap();
         assert!(outcome.enabled);
         assert_eq!(outcome.launch_digest, "digest-a");
-        let requested = records.requested.lock().unwrap();
-        assert_eq!(requested.len(), 1);
-        assert_eq!(requested[0].1.enabled_digest, None);
+        assert_eq!(outcome.previous_digest, None);
+        assert_eq!(records.requested.lock().unwrap().len(), 1);
         assert_eq!(records.finished.lock().unwrap().len(), 1);
         assert_eq!(*held.enabled.lock().unwrap(), Some("digest-a".into()));
     }
@@ -265,10 +302,10 @@ mod tests {
     #[test]
     fn spec_agent_037_a_retry_is_answered_as_the_first_attempt_was() {
         let (held, _, commands) = commands(false);
-        commands.set(&command("quokka", true, "on")).unwrap();
+        let first = commands.set(&command("quokka", true, "on")).unwrap();
         commands.set(&command("quokka", false, "off")).unwrap();
         let retried = commands.set(&command("quokka", true, "on")).unwrap();
-        assert!(retried.enabled);
+        assert_eq!(retried, first);
         assert_eq!(*held.calls.lock().unwrap(), 2);
         assert_eq!(*held.enabled.lock().unwrap(), None);
         assert_eq!(
@@ -281,20 +318,42 @@ mod tests {
     fn spec_agent_037_an_unfinished_request_is_not_run_again() {
         let (held, records, commands) = commands(false);
         let on = command("quokka", true, "on");
-        records.requested.lock().unwrap().push((
-            on.clone(),
-            EnablementState {
-                launch_digest: Some("digest-a".into()),
-                enabled_digest: None,
-            },
-        ));
+        records.requested.lock().unwrap().push((on.clone(), 1));
         commands.set(&command("quokka", false, "off")).unwrap();
         assert_eq!(commands.set(&on), Err(EnablementRefusal::RequestReused));
         assert_eq!(*held.enabled.lock().unwrap(), None);
+    }
+
+    #[test]
+    fn spec_agent_037_a_refusal_is_recorded_and_the_request_may_be_sent_again() {
+        let (held, records, commands) = commands(false);
         let mut moved = command("quokka", true, "moved");
         moved.launch_digest = Some("digest-b".into());
         assert_eq!(commands.set(&moved), Err(EnablementRefusal::LaunchChanged));
-        assert_eq!(*held.enabled.lock().unwrap(), None);
+        *held.storage_fails.lock().unwrap() = true;
+        let on = command("quokka", true, "on");
+        assert_eq!(commands.set(&on), Err(EnablementRefusal::Storage));
+        *held.storage_fails.lock().unwrap() = false;
+        assert!(commands.set(&on).unwrap().enabled);
+        let finished = records.finished.lock().unwrap();
+        let attempts: Vec<_> = finished
+            .iter()
+            .map(|(command, attempt, result)| {
+                (
+                    command.request_id.as_str(),
+                    *attempt,
+                    result.as_ref().err().copied(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            attempts,
+            [
+                ("moved", 1, Some(EnablementRefusal::LaunchChanged)),
+                ("on", 1, Some(EnablementRefusal::Storage)),
+                ("on", 2, None),
+            ]
+        );
     }
 
     #[test]
@@ -304,7 +363,7 @@ mod tests {
             commands.set(&command("codex", true, "on")),
             Err(EnablementRefusal::NotCatalogAgent)
         );
-        assert!(records.requested.lock().unwrap().is_empty());
+        assert_eq!(records.finished.lock().unwrap().len(), 1);
         let (held_too, _, failing) = self::commands(true);
         assert_eq!(
             failing.set(&command("quokka", true, "on")),

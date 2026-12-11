@@ -4,6 +4,7 @@ use crate::application::{
     CatalogChangeCause, EnablementStore, OverrideFile, OverrideRead,
 };
 use nessa_local_storage::{create_private_directory_tree_beneath, sync_directory, PrivateTempFile};
+use nessa_types::agents::standard::{ENABLED_CONTEXT_TOKENS, ENABLED_OUTPUT_TOKENS};
 use nessa_types::agents::{AgentId, EnabledLaunch};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -167,7 +168,7 @@ impl CatalogAudit for DurableCatalogAudit {
         };
         let body = json!({
             "kind": "catalog_change",
-            "target": { "catalog": target },
+            "target": { "catalog": target, "agent": record.agent.as_ref().map(AgentId::name) },
             "transition": {
                 "before": record.before_sha256,
                 "requested": record.override_sha256,
@@ -251,6 +252,11 @@ impl EnablementStore for FileEnablements {
         for row in file.agents {
             let agent = AgentId::parse(&row.agent)
                 .ok_or_else(|| format!("enablement.json names {}, not an agent", row.agent))?;
+            if row.context_tokens > ENABLED_CONTEXT_TOKENS
+                || row.output_tokens > ENABLED_OUTPUT_TOKENS
+            {
+                return Err(format!("enablement.json gives {agent} limits over the cap"));
+            }
             let earlier = enablements.insert(
                 agent,
                 EnabledLaunch {

@@ -40,7 +40,8 @@ pub struct StandardAcpEntry {
     pub offered_at_setup: bool,
     /// The id of the logo a client draws for it.
     pub mark: Option<String>,
-    /// The sha256 of its program and arguments, which enablement records.
+    /// The sha256 of its program, arguments and runtime rules (as the layer
+    /// gives them, before any override tightening), which enablement records.
     pub launch_digest: String,
 }
 

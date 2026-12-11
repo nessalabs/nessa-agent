@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { QUOKKA, publishCatalogAgents, standInProgram } from "../catalog-agents.ts"
-import { seedConversation, waitForTurn } from "../turns.ts"
+import { replyText, seedConversation, waitForTurn } from "../turns.ts"
 
 const NEXT = "quokka-next"
 
@@ -93,6 +93,11 @@ export default story(
       "the turn sent while the launch was not enabled to end",
     )
     assert.equal(refused.turn.status, "failed", "a turn ran on a launch nobody enabled")
+    assert.notEqual(
+      replyText(refused.turn),
+      "Ran anyway.",
+      "the program the old launch started answered the turn",
+    )
     const next = standInProgram(world.controlDir, NEXT)
     const { firstTurn } = await seedConversation(
       client,

@@ -171,16 +171,22 @@ layer agent's provider, and its runtime rules must name its program with a
 request carries the launch digest the admin saw in `agents.describe`
 (`launch.launchDigest`, with the program and arguments), and the step refuses
 `launch_changed`, storing nothing, when the snapshot's digest for that agent
-is no longer that one. The digest covers the program, its arguments and the
-agent's runtime rules (detection names, fallback paths, version probe), so
-any change to what is found and started disables the agent. Enabling records
+is no longer that one. The digest is the sha256 of one canonical form (keys
+sorted) of the program, its arguments and the agent's runtime rules, so any
+change to what is found and started disables the agent, and a reordered file
+does not. A layer entry must find its program by that one name, with no
+other names and no fallback paths, so the program the admin sees is the one
+looked for; launch text with control, bidirectional or invisible format
+characters is refused. Enabling records
 `{launch digest, default model, context and output limits}` for the agent in
 `<namespace>/agents/enablement.json` (private temp file, persisted, directory
-synced). Disabling removes the row, also for an agent the layer no longer
+synced). Enabling again replaces the row with the catalog's current default model
+and limits. Disabling removes the row, also for an agent the layer no longer
 lists, so a retired agent's enablement can be withdrawn before it returns.
 
 The step runs in the override's order: build the members, write the catalog
-audit (`agent_enablement`, `correlationId` = the request id), save the file,
+audit (`agent_enablement`, naming the agent, `correlationId` = the
+principal and request id), save the file,
 publish. A failed audit changes nothing; a failed save writes a `refused`
 record and changes nothing; a publish that finds the catalog moved puts the
 previous file back (or, if that fails, refuses every later enablement until
@@ -194,12 +200,15 @@ change to that model does not move them, and nothing of the catalog enters a
 conversation's fingerprint. An entry whose launch digest differs from the
 recorded one is offered (in `agents.describe`, `enabled: false`) and not
 listed, and its models and runtime rules leave the snapshot with it. The
-command's own record (initiator, agent, digest before, choice and named
-digest, outcome with the snapshot it was applied in) is written to
-`<namespace>/audit/agent-enablement/` before the change and before the
-answer, keyed by principal and request id. A retry after a finished attempt
-is answered as the first attempt was, naming the same snapshot; a request id
-reused for another command, or whose first attempt did not finish, is refused
+command's own records go to `<namespace>/audit/agent-enablement/`, keyed by
+principal, request id and attempt number, never replaced: a `requested`
+record (initiator, agent, the state observed before, choice and named
+digest) before the change, and an `outcome` record after it, for every
+attempt: `applied` (enablement before and after, the snapshot it was applied
+in) or `refused` (its code). A retry after an applied attempt is answered as
+that attempt was, naming the same snapshot; after a refused one it runs as
+the next attempt; a request id reused for another command, or whose last
+attempt has no outcome (the gateway stopped mid-change), is refused
 `request_reused`, so an old attempt can never undo a later command.
 
 ## Runtime status follows the snapshot, not the revision

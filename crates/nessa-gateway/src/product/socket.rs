@@ -6122,7 +6122,7 @@ mod tests {
             ),
             (
                 "agents.setEnabled",
-                json!({"agent": "quokka", "enabled": true, "requestId": "on"}),
+                json!({"agent": "quokka", "enabled": true, "launchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": "on"}),
             ),
         ];
         for (method, _) in &commands {
@@ -6177,7 +6177,15 @@ mod tests {
                 ),
                 (
                     "agents.setEnabled",
-                    json!({"agent": "quokka", "enabled": true, "requestId": ""}),
+                    json!({"agent": "quokka", "enabled": true, "launchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": ""}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "quokka", "enabled": true, "requestId": "on"}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "quokka", "enabled": true, "launchDigest": "ABC", "requestId": "on"}),
                 ),
             ];
             for (method, params) in malformed.iter().filter(|_| reached) {

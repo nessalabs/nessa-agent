@@ -490,22 +490,58 @@ fn spec_agent_037_an_enable_names_the_launch_it_approves() {
 }
 
 #[test]
-fn spec_agent_037_the_digest_covers_how_the_program_is_found() {
+fn spec_agent_037_the_program_is_found_only_by_the_name_the_admin_sees() {
     let mut wider = rules();
     wider["detection"]["names"] = json!(["other", "quokka"]);
     let mut fallback = rules();
     fallback["detection"]["fallbackPaths"]["linux"] = json!(["~/x/quokka"]);
-    let mut probe = rules();
-    probe["detection"]["versionArguments"] = json!(["--version", "--verbose"]);
-    for changed in [wider, fallback, probe] {
+    for changed in [wider, fallback] {
         let layer = serde_json::to_vec(&json!({
             "agents": [entry()],
             "models": [model()],
             "runtimes": { "quokka": changed }
         }))
         .unwrap();
-        assert_ne!(digest_in(layer), quokka_digest());
+        let problem = CompiledBaseline::load()
+            .unwrap()
+            .members_with(None, &sources(Some(layer), false))
+            .unwrap_err();
+        assert!(problem.contains("by that name alone"), "{problem}");
     }
+    let mut probe = rules();
+    probe["detection"]["versionArguments"] = json!(["--version", "--verbose"]);
+    let layer = serde_json::to_vec(&json!({
+        "agents": [entry()],
+        "models": [model()],
+        "runtimes": { "quokka": probe }
+    }))
+    .unwrap();
+    assert_ne!(digest_in(layer), quokka_digest());
+}
+
+#[test]
+fn spec_agent_037_the_digest_does_not_depend_on_key_order() {
+    let rules = rules();
+    let reversed = format!(
+        r#"{{"display":{},"bands":{},"detection":{}}}"#,
+        rules["display"], rules["bands"], rules["detection"]
+    );
+    let layer = format!(
+        r#"{{"runtimes":{{"quokka":{reversed}}},"models":[{}],"agents":[{}]}}"#,
+        model(),
+        entry()
+    );
+    assert_eq!(digest_in(layer.into_bytes()), quokka_digest());
+}
+
+#[test]
+fn spec_agent_036_launch_text_hides_nothing() {
+    for argument in ["serve\nacp", "serve\u{202e}pca", "\u{1b}[2Jacp"] {
+        let problem = refused(with("arguments", json!([argument])));
+        assert!(problem.contains("arguments"), "{problem}");
+    }
+    let problem = refused(with("displayName", json!("Quokka\u{200f}")));
+    assert!(problem.contains("displayName"), "{problem}");
 }
 
 #[test]
@@ -585,4 +621,34 @@ fn spec_agent_041_limits_are_configured() {
         enablements.saved.lock().unwrap()[&quokka()].output_tokens,
         32_000
     );
+}
+
+#[test]
+fn spec_agent_037_the_enablement_file_keeps_each_agent_once_within_the_caps() {
+    use nessa_catalog::application::EnablementStore;
+    let temp = tempfile::tempdir().unwrap();
+    #[cfg(windows)]
+    let root = temp.path().join("namespace");
+    #[cfg(not(windows))]
+    let root = temp.path().canonicalize().unwrap().join("namespace");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let store = nessa_catalog::infrastructure::FileEnablements::in_namespace(&root);
+    assert!(store.load().unwrap().is_empty());
+    let saved = sources(None, true).enablements;
+    store.save(&saved).unwrap();
+    assert_eq!(store.load().unwrap(), saved);
+    let path = root.join("agents").join("enablement.json");
+    let row = json!({
+        "agent": "quokka",
+        "launchDigest": quokka_digest(),
+        "model": "quokka-one",
+        "contextTokens": 200_000,
+        "outputTokens": 32_000
+    });
+    std::fs::write(&path, json!({ "agents": [row, row] }).to_string()).unwrap();
+    assert!(store.load().unwrap_err().contains("twice"));
+    let mut over = row.clone();
+    over["outputTokens"] = json!(u32::MAX);
+    std::fs::write(&path, json!({ "agents": [over] }).to_string()).unwrap();
+    assert!(store.load().unwrap_err().contains("cap"));
 }

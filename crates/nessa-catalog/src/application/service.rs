@@ -105,6 +105,7 @@ pub struct CatalogAuditRecord {
     pub snapshot_after: Option<SnapshotId>,
     pub problem: Option<String>,
     pub correlation: Option<String>,
+    pub agent: Option<AgentId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -333,6 +334,7 @@ impl CatalogService {
             snapshot_after: None,
             problem: Some(problem.clone()),
             correlation: None,
+            agent: None,
         };
         if self.ports.audit.record(&record).is_err() {
             held.note_unaudited(format!(
@@ -371,6 +373,7 @@ impl CatalogService {
             snapshot_after: Some(after),
             problem: None,
             correlation: None,
+            agent: None,
         };
         if self.ports.audit.record(&record).is_err() {
             return Err(SourcesRefused::Unaudited(
@@ -443,9 +446,7 @@ impl CatalogService {
                         current: current_digest.clone(),
                     });
                 }
-                if facts.enabled().is_none() {
-                    sources.enablements.insert(agent, facts.enabling());
-                }
+                sources.enablements.insert(agent, facts.enabling());
                 (true, current_digest.clone())
             }
             EnablementRequest::Disable => {
@@ -483,6 +484,7 @@ impl CatalogService {
             snapshot_after: after,
             problem,
             correlation: Some(correlation.to_owned()),
+            agent: Some(agent),
         };
         if self
             .ports
@@ -490,7 +492,7 @@ impl CatalogService {
             .record(&record(CatalogOutcome::Applied, None))
             .is_err()
         {
-            return Err(EnablementRefusal::Unpublished(
+            return Err(EnablementRefusal::Unaudited(
                 "the catalog audit could not be written, so the enablement is not applied".into(),
             ));
         }
@@ -534,7 +536,7 @@ impl CatalogService {
                     {
                         tracing::error!(%problem, "the withdrawal of an enablement could not be audited");
                     }
-                    return Err(EnablementRefusal::Unpublished(problem));
+                    return Err(EnablementRefusal::Stale(problem));
                 }
             },
         };
@@ -632,7 +634,8 @@ pub enum EnablementRefusal {
     LaunchChanged { current: String },
     Invalid(String),
     Storage(String),
-    Unpublished(String),
+    Unaudited(String),
+    Stale(String),
 }
 
 enum SourcesRefused {
@@ -781,6 +784,7 @@ fn commit(
         snapshot_after: Some(after),
         problem: next.problem.clone(),
         correlation: None,
+        agent: None,
     };
     if ports.audit.record(&record).is_err() {
         return Err(Unaudited(
@@ -803,6 +807,7 @@ fn commit(
                 snapshot_after: Some(after),
                 problem: Some(problem.clone()),
                 correlation: None,
+                agent: None,
             };
             if ports.audit.record(&withdrawn).is_err() {
                 return Err(Unaudited(problem));

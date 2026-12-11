@@ -457,7 +457,9 @@ impl AgentAccounts {
     /// The accounts `owner` may run chats on.
     pub fn list(&self, caller: &AccountCaller) -> Result<Vec<AccountView>, AccountCommandError> {
         let listed = self.listed();
-        self.seed_defaults(&listed)?;
+        if let Err(error) = self.seed_defaults(&listed) {
+            tracing::warn!(?error, "the default accounts of newly listed agents could not be written; the listing shows the rows that exist");
+        }
         Ok(self
             .store
             .visible(&caller.principal, &listed)?

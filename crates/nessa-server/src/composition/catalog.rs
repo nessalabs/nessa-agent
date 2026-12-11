@@ -90,18 +90,13 @@ impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
     fn state(
         &self,
         agent: nessa_types::agents::AgentId,
-    ) -> Result<
-        nessa_gateway::agents::application::EnablementState,
-        nessa_gateway::agents::application::EnablerRefusal,
-    > {
-        let view = self
-            .0
+    ) -> Option<nessa_gateway::agents::application::EnablementState> {
+        self.0
             .enablement(agent)
-            .ok_or(nessa_gateway::agents::application::EnablerRefusal::NotCatalogAgent)?;
-        Ok(nessa_gateway::agents::application::EnablementState {
-            launch_digest: view.launch_digest,
-            enabled_digest: view.enabled_digest,
-        })
+            .map(|view| nessa_gateway::agents::application::EnablementState {
+                launch_digest: view.launch_digest,
+                enabled_digest: view.enabled_digest,
+            })
     }
 
     fn set_enabled(
@@ -118,14 +113,15 @@ impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
             (true, Some(launch_digest)) => EnablementRequest::Enable {
                 launch_digest: launch_digest.clone(),
             },
-            (true, None) => return Err(EnablerRefusal::LaunchChanged),
+            (true, None) => return Err(EnablerRefusal::Invalid),
             (false, _) => EnablementRequest::Disable,
         };
-        match self.0.set_enabled(agent, &request, &command.request_id) {
+        match self.0.set_enabled(agent, &request, &command.correlation()) {
             Ok(change) => Ok(nessa_gateway::agents::application::EnablementOutcome {
                 agent: change.agent,
                 enabled: change.enabled,
                 launch_digest: change.launch_digest,
+                previous_digest: change.previous.map(|previous| previous.launch_digest),
                 snapshot: change.snapshot.get(),
             }),
             Err(Refused::NotCatalogAgent) => Err(EnablerRefusal::NotCatalogAgent),
@@ -138,9 +134,13 @@ impl nessa_gateway::agents::application::AgentEnabler for CatalogEnabler {
                 tracing::warn!(%problem, agent = agent.name(), "an agent's enablement could not be stored");
                 Err(EnablerRefusal::Storage)
             }
-            Err(Refused::Unpublished(problem)) => {
-                tracing::warn!(%problem, agent = agent.name(), "an agent's enablement was stored and not published");
-                Err(EnablerRefusal::Unpublished)
+            Err(Refused::Unaudited(problem)) => {
+                tracing::warn!(%problem, agent = agent.name(), "an agent's enablement could not be audited");
+                Err(EnablerRefusal::Unaudited)
+            }
+            Err(Refused::Stale(problem)) => {
+                tracing::warn!(%problem, agent = agent.name(), "an agent's enablement found the catalog moved");
+                Err(EnablerRefusal::Stale)
             }
         }
     }

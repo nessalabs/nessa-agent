@@ -30,7 +30,7 @@ mod enablement;
 pub use enablement::{
     AgentEnabler, CommandInitiator, EnablementAttempt, EnablementAudit, EnablementAuditFailed,
     EnablementCommand, EnablementCommands, EnablementOutcome, EnablementRefusal, EnablementState,
-    EnablerRefusal,
+    EnablerRefusal, MAX_ATTEMPTS,
 };
 mod gateway_catalog;
 pub use gateway_catalog::{CatalogWire, GatewayCatalog};

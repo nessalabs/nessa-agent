@@ -228,6 +228,8 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
       ].some((fact) => typeof agent[fact] !== "boolean")
     )
       throw new Error("Invalid agent description")
+    if ((agent.launch !== undefined) !== (agent.kind === "standard-acp"))
+      throw new Error("Invalid agent launch")
     if (agent.launch !== undefined) launch(agent.launch)
   }
   return value as AgentsDescribeResult
@@ -299,7 +301,12 @@ export function agentsSetEnabled(
   const result = object(value)
   if (result.agent !== sent.agent)
     throw new Error("Enablement result answers a different agent")
-  if (typeof result.enabled !== "boolean") throw new Error("Invalid enablement result")
+  if (
+    typeof result.enabled !== "boolean" ||
+    !Number.isSafeInteger(result.snapshotId) ||
+    typeof result.gatewayEpoch !== "string"
+  )
+    throw new Error("Invalid enablement result")
   return result as unknown as AgentsSetEnabledResult
 }
 

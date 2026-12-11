@@ -119,10 +119,16 @@ pub(super) struct Known<'a> {
     pub(super) runtimes: &'a Map<String, Value>,
 }
 
+fn hidden(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}'
+        )
+}
+
 fn text(value: &str) -> bool {
-    !value.trim().is_empty()
-        && value.len() <= MAX_TEXT_BYTES
-        && !value.chars().any(char::is_control)
+    !value.trim().is_empty() && value.len() <= MAX_TEXT_BYTES && !value.chars().any(hidden)
 }
 
 fn basename(value: &str) -> bool {
@@ -130,13 +136,46 @@ fn basename(value: &str) -> bool {
 }
 
 fn argument(value: &str) -> bool {
-    value.len() <= MAX_ARGUMENT_BYTES && !value.contains('\0')
+    value.len() <= MAX_ARGUMENT_BYTES && !value.chars().any(hidden)
+}
+
+fn canonical(value: &Value, into: &mut String) {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            into.push('{');
+            for (index, key) in keys.into_iter().enumerate() {
+                if index > 0 {
+                    into.push(',');
+                }
+                into.push_str(&Value::String(key.clone()).to_string());
+                into.push(':');
+                canonical(&map[key], into);
+            }
+            into.push('}');
+        }
+        Value::Array(items) => {
+            into.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    into.push(',');
+                }
+                canonical(item, into);
+            }
+            into.push(']');
+        }
+        other => into.push_str(&other.to_string()),
+    }
 }
 
 fn launch_digest(program: &str, arguments: &[String], rules: &Value) -> String {
-    let canonical =
-        json!({ "program": program, "arguments": arguments, "runtime": rules }).to_string();
-    Sha256::digest(canonical.as_bytes())
+    let mut form = String::new();
+    canonical(
+        &json!({ "program": program, "arguments": arguments, "runtime": rules }),
+        &mut form,
+    );
+    Sha256::digest(form.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
@@ -146,7 +185,15 @@ fn direct_band(rules: &Value, program: &str) -> bool {
     let names = rules
         .pointer("/detection/names")
         .and_then(Value::as_array)
-        .is_some_and(|names| names.iter().any(|name| name.as_str() == Some(program)));
+        .is_some_and(|names| names.len() == 1 && names[0].as_str() == Some(program));
+    let no_fallbacks = rules
+        .pointer("/detection/fallbackPaths")
+        .and_then(Value::as_object)
+        .is_some_and(|paths| {
+            paths
+                .values()
+                .all(|each| each.as_array().is_some_and(Vec::is_empty))
+        });
     let direct = rules
         .get("bands")
         .and_then(Value::as_array)
@@ -155,7 +202,7 @@ fn direct_band(rules: &Value, program: &str) -> bool {
                 .iter()
                 .any(|band| band.get("adapter").and_then(Value::as_str) == Some("direct"))
         });
-    names && direct
+    names && no_fallbacks && direct
 }
 
 impl AgentEntry {
@@ -210,7 +257,7 @@ impl AgentEntry {
             .filter(|rules| direct_band(rules, &self.program))
         else {
             return Err(format!(
-                "catalog agent {}: runtimes has no direct band that detects {}",
+                "catalog agent {}: runtimes must find {} by that name alone (no other names, no fallback paths) with a direct band",
                 self.name, self.program
             ));
         };
