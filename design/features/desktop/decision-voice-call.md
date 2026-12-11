@@ -44,18 +44,21 @@ Sources:
 
 ## Plan
 
-- [ ] Model `docs/state/tla/services/desktop/workspace/DecisionCall.tla` with
+- [x] Model `docs/state/tla/services/desktop/workspace/DecisionCall.tla` with
   its controls; DVOICE-001..006 map to its invariants.
-- [ ] Gateway unit tests for the brief, the grant and the folder rules
+- [x] Gateway unit tests for the brief, the grant and the folder rules
   (`crates/nessa-gateway/src/voice/`, `crates/nessa-conversation`).
-- [ ] Controller tests for the decision call kind
+- [x] Controller tests for the decision call kind
   (`src/desktop/voice/application/voice-controller.test.ts`).
-- [ ] Stress step `decisionCall`: the scripted voice reads a file, picks a
-  choice, the person decides; a second ask answered elsewhere mid-call.
+- [x] Desktop story `verification/eval/desktop/stories/decision-voice-call.ts`
+  (`icon-toggle-and-key`): the icon starts a call naming the ask, the scripted
+  voice reads a file through the grant, `send_to_agent` is refused, a pick
+  fills the draft and shows "Picked on the call" in Decisions, the ask is
+  answered elsewhere, the voice is told once and the call ends.
 
 ## Verification
 
 - TLC on `DecisionCall.cfg`, controls in `scripts/state-docs/probes`.
 - `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation voice_reads`.
 - `pnpm vitest run src/desktop/voice`.
-- Stress step `decisionCall`.
+- `pnpm eval --only decision-voice-call.ts`.

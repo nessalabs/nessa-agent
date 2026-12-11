@@ -4,10 +4,10 @@ title: Talk a decision through by voice
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: A voice call about one waiting decision reads only that decision's
-  chat while the decision waits, can fill in the person's answer but never
-  send it, drops read answers meant for an earlier call, and is told once
-  when the decision is answered somewhere else.
+summary: A voice call about one waiting decision reads only that decision's chat
+  while the decision waits, can fill in the person's answer but never send it,
+  drops read answers meant for an earlier call, and is told once when the
+  decision is answered somewhere else.
 sources:
   - docs/state/tla/services/desktop/workspace/DecisionCall.tla
   - crates/nessa-gateway/src/voice/application.rs
@@ -20,6 +20,23 @@ diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/DecisionCall.tla
   config: tla/services/desktop/workspace/DecisionCall.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-11T18:04:06.705Z
+  config: tla/services/desktop/workspace/DecisionCall.cfg
+  modelDigest: 06d95a7312a420dc0662c81a91f62668c526ec68793aeca0e7cc9655f0e417ff
+  states: 810
+  held:
+    - TypeOK
+    - OnlyPersonSends
+    - ReadsStayInBoundChat
+    - NoStaleDelivery
+    - VoiceNeverTouchesALockedDraft
+    - ToldAtMostOnce
+    - AnswerSentOnce
+    - SettledIsTold
+  broke: []
+  unchecked: []
 ---
 # Talk a decision through by voice
 

@@ -148,6 +148,21 @@ Known limits, accepted for now:
   nothing while it is paused. Resume opens a new provider session: the
   voice has the recap and the chat, not its own memory of the audio.
 
+### A call about one decision
+
+The same controller holds a call about one waiting decision, started from
+the icon in the Decisions view's top bar or on the chat's decision card.
+`voice.startCall` then names the ask too: the gateway builds the brief from
+its own record of the ask, gives the voice six reads and `pick_choice` in
+place of `send_to_agent` and `stop_agent`, and answers a grant that each
+`voice.read` names. The window hands the voice no chat of its own, refuses
+`send_to_agent` and `stop_agent`, fills the Decisions viewer's draft on a
+pick (the viewer refuses it once the answer is decided or going), drops a
+read answered after the call moved on, and ends the call once the voice was
+told the decision was made. The rules are DVOICE-001 to DVOICE-006 in
+[the feature](../../design/features/desktop/decision-voice-call.md); the
+model is [Talk a decision through by voice](../state/services/desktop/workspace/decision-voice-call.md).
+
 ## The call pill
 
 While a call is open and its composer is not in view, the call's switches
