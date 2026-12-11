@@ -115,10 +115,20 @@ impl RecheckCommands {
         agent: Option<AgentId>,
         now: Instant,
     ) -> Result<Vec<(AgentId, u64)>, RecheckRefusal> {
-        let covered = agent.map_or_else(|| AgentId::ALL.to_vec(), |agent| vec![agent]);
-        if covered
-            .iter()
-            .all(|agent| runtimes.status(*agent).state == RuntimeState::Managed)
+        let covered = agent.map_or_else(
+            || {
+                runtimes
+                    .statuses()
+                    .into_iter()
+                    .map(|status| status.agent)
+                    .collect()
+            },
+            |agent| vec![agent],
+        );
+        if !covered.is_empty()
+            && covered
+                .iter()
+                .all(|agent| runtimes.status(*agent).state == RuntimeState::Managed)
         {
             return Err(RecheckRefusal::Managed);
         }

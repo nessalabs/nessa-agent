@@ -401,26 +401,29 @@ fn capabilities_with_limits(
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: id.into(),
-        display_name: id.into(),
-        input: ModalitiesDto {
-            image: images,
-            ..text
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: id.into(),
+            display_name: id.into(),
+            input: ModalitiesDto {
+                image: images,
+                ..text
+            },
+            image_input,
+            output: text,
+            tool_use: true,
+            reasoning: Some(nessa_sdk::application::dto::ReasoningDto {
+                effort_levels: vec!["low".into(), "high".into()],
+            }),
+            fast_mode: false,
+            max_context_window_tokens: maximum,
+            max_output_tokens: maximum_output,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
         },
-        image_input,
-        output: text,
-        tool_use: true,
-        reasoning: Some(nessa_sdk::application::dto::ReasoningDto {
-            effort_levels: vec!["low".into(), "high".into()],
-        }),
-        fast_mode: false,
-        max_context_window_tokens: maximum,
-        max_output_tokens: maximum_output,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let text = Modalities::new(true, false, false).unwrap();
     EffectiveCapabilities::new(

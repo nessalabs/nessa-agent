@@ -71,8 +71,9 @@ fn a_question_the_host_could_not_answer_is_carried_across_as_undetermined() {
 #[test]
 fn reports_every_agent_it_knows() {
     let probe = StubAgentProbe::answering(true, true);
-    let all = ReadAgentReadiness { probe: &probe }.all();
-    assert_eq!(all.len(), AgentId::ALL.len());
+    let all =
+        ReadAgentReadiness { probe: &probe }.all(&nessa_types::agents::AgentRegistry::compiled());
+    assert_eq!(all.len(), nessa_types::agents::vendors::ids().count());
     assert_eq!(all[0], (AgentId::CLAUDE, Readiness::Ready));
 }
 

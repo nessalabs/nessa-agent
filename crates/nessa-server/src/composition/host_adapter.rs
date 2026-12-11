@@ -78,7 +78,7 @@ impl HostLaunch {
 
     pub(super) fn read_pins_from(&self, pins: Arc<dyn RuntimePins>) {
         if self.pins.pins.set(pins).is_ok() {
-            for agent in AgentId::ALL.iter().copied() {
+            for agent in nessa_types::agents::vendors::ids() {
                 if self.pins.pin(agent).is_some() {
                     self.runtimes.after_pin_change(agent);
                 }
@@ -194,10 +194,8 @@ impl nessa_gateway::agents::application::AgentPrograms for HostLaunch {
                 program.as_deref(),
                 &launch,
             ),
-            home: agent
-                .descriptor()
-                .launch
-                .account_home
+            home: nessa_types::agents::vendors::compiled(agent)
+                .and_then(|descriptor| descriptor.launch.account_home)
                 .and_then(|variable| launch.get(std::ffi::OsStr::new(variable)))
                 .map(PathBuf::from),
         }
@@ -219,6 +217,7 @@ impl ExecutableUse for HostExecutableUse {
 
     fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
         let admission = self.launch.catalog.admission();
+        listed(self.agent, &admission).map_err(ExecutableUseAdmissionFailure::without_owner)?;
         match self
             .launch
             .check(self.agent, &self.cli, Some(&self.built_with), &admission)
@@ -235,10 +234,24 @@ impl ExecutableUse for HostExecutableUse {
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
         let admission = self.launch.catalog.admission();
+        listed(self.agent, &admission)?;
         self.launch
             .check(self.agent, &self.cli, None, &admission)
             .map(drop)
             .map_err(|refusal| ExecutableUseError::new(refusal.code()))
+    }
+
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        listed(self.agent, &self.launch.catalog.admission())
+    }
+}
+
+const AGENT_UNAVAILABLE: &str = "agent_unavailable";
+
+fn listed(agent: AgentId, admission: &CatalogAdmission) -> Result<(), ExecutableUseError> {
+    match admission.snapshot().agents().get(agent) {
+        Some(_) => Ok(()),
+        None => Err(ExecutableUseError::new(AGENT_UNAVAILABLE)),
     }
 }
 
@@ -267,24 +280,43 @@ pub(super) fn direct_program_use(
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
 ) -> ExecutableUseSnapshot {
+    catalog_program_use(agent, program, catalog, true)
+}
+
+pub(super) fn listed_program_use(
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+) -> ExecutableUseSnapshot {
+    catalog_program_use(agent, program, catalog, false)
+}
+
+fn catalog_program_use(
+    agent: AgentId,
+    program: ExecutableUseSnapshot,
+    catalog: Arc<dyn CatalogReader>,
+    banded: bool,
+) -> ExecutableUseSnapshot {
     ExecutableUseSnapshot::new(
         program.executable().to_owned(),
-        Arc::new(DirectProgramUse {
+        Arc::new(CatalogProgramUse {
             agent,
             program,
             catalog,
+            banded,
         }),
     )
     .expect("the use names the path it governs")
 }
 
-struct DirectProgramUse {
+struct CatalogProgramUse {
     agent: AgentId,
     program: ExecutableUseSnapshot,
     catalog: Arc<dyn CatalogReader>,
+    banded: bool,
 }
 
-impl ExecutableUse for DirectProgramUse {
+impl ExecutableUse for CatalogProgramUse {
     fn executable(&self) -> &Path {
         self.program.executable()
     }
@@ -295,6 +327,17 @@ impl ExecutableUse for DirectProgramUse {
             return Ok(program);
         }
         let admission = self.catalog.admission();
+        if let Err(error) = listed(self.agent, &admission) {
+            return Err(ExecutableUseAdmissionFailure::with_confirmed_generation(
+                error, program,
+            ));
+        }
+        if !self.banded {
+            return Ok(Box::new(ListedUseGuard {
+                program,
+                admission: Some(admission),
+            }));
+        }
         let Some(band) = admission
             .snapshot()
             .runtimes()
@@ -320,7 +363,34 @@ impl ExecutableUse for DirectProgramUse {
     }
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
+        listed(self.agent, &self.catalog.admission())?;
         self.program.check_session()
+    }
+
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        listed(self.agent, &self.catalog.admission())?;
+        self.program.check_turn()
+    }
+}
+
+struct ListedUseGuard {
+    program: Box<dyn ExecutableUseGuard>,
+    admission: Option<CatalogAdmission>,
+}
+
+impl ExecutableUseGuard for ListedUseGuard {
+    fn release(&mut self) -> Result<(), ExecutableUseError> {
+        self.admission.take();
+        self.program.release()
+    }
+
+    fn spawned(&mut self) {
+        self.admission.take();
+        self.program.spawned();
+    }
+
+    fn reported_version(&self) -> Option<Arc<dyn ReportedVersion>> {
+        self.program.reported_version()
     }
 }
 
@@ -359,11 +429,8 @@ impl HostAdapter {
         launch: &HostLaunch,
         built_with: &Capture,
     ) -> Result<Self, RunError> {
-        let variable = agent
-            .descriptor()
-            .launch
-            .bundled
-            .as_ref()
+        let variable = nessa_types::agents::vendors::compiled(agent)
+            .and_then(|descriptor| descriptor.launch.bundled.as_ref())
             .ok_or_else(|| RunError::Agent(format!("{} has no bundled adapter", agent.name())))?
             .executable_variable;
         let environment = BTreeMap::from([(OsString::from(variable), cli.as_os_str().to_owned())]);
@@ -398,11 +465,9 @@ pub(super) fn bundled_adapters() -> BTreeMap<AgentId, BandAdapter> {
 }
 
 pub(super) fn host_arguments(agent: AgentId) -> Vec<String> {
-    agent
-        .descriptor()
-        .launch
-        .installed_arguments
-        .iter()
+    nessa_types::agents::vendors::compiled(agent)
+        .into_iter()
+        .flat_map(|descriptor| descriptor.launch.installed_arguments)
         .map(|argument| (*argument).to_owned())
         .collect()
 }

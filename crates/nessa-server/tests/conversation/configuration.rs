@@ -214,8 +214,8 @@ fn no_agent_is_told_how_to_sign_itself_in() {
     // the user's disk, so nothing here names a sign-in method. Checked against
     // the pinned adapter rather than reasoned about, including that the
     // `ephemeral` credential store does not avoid the write.
-    for agent in AgentId::ALL {
-        let named: Vec<_> = launch_environment(*agent, &uncaptured())
+    for agent in nessa_types::agents::vendors::ids() {
+        let named: Vec<_> = launch_environment(agent, &uncaptured())
             .into_keys()
             .collect();
         assert!(

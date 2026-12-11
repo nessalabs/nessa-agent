@@ -51,7 +51,7 @@ pub(crate) fn run_local<C: SavedReads + CacheResets>(
                         let descriptor = entry.manifest();
                         let metadata = entry.metadata().map(|value| json!({
                             "id": value.id().to_string(), "createdAtMs": value.created_at_ms(),
-                            "agent": value.agent().map(|agent| agent.name()),
+                            "agent": value.agent().map(|agent| agent.name().to_owned()),
                             "model": value.model().as_str(), "approvalMode": value.approval_mode().as_str(),
                             "summary": value.summary().map(|summary| json!({
                                 "title":summary.title().map(|title| title.as_str()),

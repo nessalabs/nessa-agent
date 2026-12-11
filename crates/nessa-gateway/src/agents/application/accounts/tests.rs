@@ -660,13 +660,43 @@ fn registry(shared: &Shared) -> AgentAccounts {
     registry_in_run(shared, &Groups::default(), "7/run-1")
 }
 
+#[path = "../../../../tests/agents/catalog_listing.rs"]
+mod catalog_listing;
+use catalog_listing::listing;
+
+fn retire_all_but(catalog: &nessa_catalog::application::Catalog, kept: &[AgentId]) {
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            nessa_types::agents::runtimes::CatalogRevision::new(2).expect("revision"),
+            nessa_catalog::domain::CatalogSource::Baseline,
+            listing(kept).current().members().clone(),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .expect("publish");
+}
+
 fn registry_in_run(shared: &Shared, groups: &Groups, run: &str) -> AgentAccounts {
+    registry_on(
+        shared,
+        groups,
+        run,
+        listing(&[AgentId::CLAUDE, AgentId::CODEX]),
+    )
+}
+
+fn registry_on(
+    shared: &Shared,
+    groups: &Groups,
+    run: &str,
+    catalog: nessa_catalog::application::Catalog,
+) -> AgentAccounts {
     let accounts = AgentAccounts::new(
         Box::new(shared.clone()),
         Box::new(Owners),
         Box::new(shared.clone()),
         Box::new(Counter(Mutex::new(shared.world().rows.len() as u32 * 100))),
-        vec![AgentId::CLAUDE, AgentId::CODEX],
+        Arc::new(catalog),
         AdmissionParts {
             records: Box::new(shared.clone()),
             groups: Box::new(groups.clone()),
@@ -816,7 +846,12 @@ fn a_refused_add_deletes_only_its_own_folder() {
 #[test]
 fn a_kind_the_agent_does_not_offer_makes_no_folder() {
     let shared = Shared::default();
-    let accounts = registry(&shared);
+    let accounts = registry_on(
+        &shared,
+        &Groups::default(),
+        "7/run-1",
+        listing(&[AgentId::CLAUDE, AgentId::CODEX, AgentId::KIRO]),
+    );
     for kind in [AccountKind::ApiKey, AccountKind::Default] {
         assert_eq!(
             accounts.add(add("p1", AgentId::CODEX, "Key", kind, "r1")),
@@ -2530,4 +2565,68 @@ fn a_removal_marked_before_a_restart_is_carried_on_after_it() {
         .rows
         .iter()
         .all(|(row, _)| row.id() != made.id()));
+}
+
+#[test]
+fn spec_agent_040_sign_in_across_retire() {
+    let shared = Shared::default();
+    let catalog = listing(&[AgentId::CLAUDE, AgentId::CODEX]);
+    let accounts = registry_on(&shared, &Groups::default(), "7/run-1", catalog.clone());
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r0"))
+        .expect("a listed agent signs in");
+    let folders = shared.world().folders.len();
+    retire_all_but(&catalog, &[AgentId::CLAUDE]);
+    assert_eq!(
+        accounts.add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r0")),
+        Ok(made.clone())
+    );
+    assert_eq!(
+        accounts.add(add("p1", AgentId::CODEX, "Home", AccountKind::Folder, "r1")),
+        Err(AccountCommandError::AgentUnavailable)
+    );
+    assert_eq!(shared.world().folders.len(), folders);
+    assert_eq!(
+        accounts
+            .sign_in_command(&caller("p1"), AgentId::CODEX, made.id())
+            .map(drop),
+        Err(AccountCommandError::AgentUnavailable)
+    );
+    accounts
+        .add(add(
+            "p1",
+            AgentId::CLAUDE,
+            "Work",
+            AccountKind::Folder,
+            "r2",
+        ))
+        .expect("a listed agent still signs in");
+}
+
+#[test]
+fn spec_agent_034_a_retired_agents_rows_and_folders_survive_start() {
+    let shared = Shared::default();
+    let made = registry(&shared)
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let rows = shared.world().rows.len();
+    let accounts = registry_on(
+        &shared,
+        &Groups::default(),
+        "7/run-2",
+        listing(&[AgentId::CLAUDE]),
+    );
+    accounts
+        .start()
+        .expect("a start with a retired agent's rows");
+    assert_eq!(shared.world().rows.len(), rows);
+    assert!(shared
+        .world()
+        .folders
+        .contains(&(AgentId::CODEX, made.id().clone())));
+    assert!(accounts
+        .list(&caller("p1"))
+        .expect("list")
+        .iter()
+        .all(|view| view.account.agent() == AgentId::CLAUDE));
 }

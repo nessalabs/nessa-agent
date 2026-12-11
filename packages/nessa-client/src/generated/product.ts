@@ -3686,6 +3686,8 @@ export interface AgentsDescribeResult {
 export interface AgentDescription {
   /** The name the agent is known by on the wire and in stored records. */
   name: string
+  /** compiled when the agent's driver is part of this build; standard-acp when the catalog lists it as a plain ACP agent. */
+  kind: "compiled" | "standard-acp"
   /** The name a person reads. */
   displayName: string
   /** Whether being signed in somewhere is a precondition for running it. */
@@ -8492,7 +8494,7 @@ export const bounds = {
   maxSavedTerminalPrograms: 64,
   maxListedCredentials: 1000,
   maxListedDirectoryGrants: 1000,
-  maxConfiguredAgents: 5,
+  maxConfiguredAgents: 64,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,

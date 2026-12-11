@@ -13,9 +13,14 @@ fn gemini(model_id: &str) -> ModelMetadata {
     let catalog = load_catalog(
         File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json"))
             .unwrap(),
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
     )
     .unwrap();
-    ModelMetadata::try_from(catalog.select("gemini", model_id).unwrap()).unwrap()
+    ModelMetadata::from_dto(
+        catalog.select("gemini", model_id).unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap()
 }
 
 fn request(mode: ApprovalMode) -> (tempfile::TempDir, BindingRequest) {

@@ -49,17 +49,6 @@ pub trait ProviderSessionEraser: Send + Sync {
 /// a deletion asks about the agent's own record, and which decides who is
 /// asked. Composition registers one per agent it builds; nothing else names an
 /// agent here.
-///
-/// Two agents are never asked, and they are told apart. A conversation naming
-/// an agent this build has no adapter for is answered
-/// [`ProviderSessionErasure::NoHandler`]: final, since no run of this build
-/// can ask it. An agent this build does have an adapter for — every
-/// [`AgentId`] — that composition did not build this run, because it is not
-/// configured or its runtime is missing, is
-/// [`ConversationError::AgentNotConfigured`]: temporary, so the deletion stays
-/// unfinished and a later start, with the agent built, asks it
-/// (`erasure_is_dispatched_by_agent_and_an_agent_with_no_handler_is_answered_no_handler`,
-/// `an_agent_not_built_this_run_leaves_the_deletion_unfinished_until_it_is`).
 #[derive(Clone, Default)]
 pub struct ProviderSessionErasers {
     erasers: HashMap<AgentId, Arc<dyn ProviderSessionEraser>>,

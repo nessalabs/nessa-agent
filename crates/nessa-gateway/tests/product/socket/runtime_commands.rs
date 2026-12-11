@@ -116,7 +116,7 @@ impl HostRuntimes for Runtimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
-        AgentId::ALL.iter().map(|agent| self.status(*agent)).collect()
+        nessa_types::agents::vendors::ids().map(|agent| self.status(agent)).collect()
     }
 
     fn changes(&self) -> watch::Receiver<()> {
@@ -133,7 +133,7 @@ impl HostRuntimes for Runtimes {
         }
         let generation = self.bump();
         Ok(agent
-            .map_or_else(|| AgentId::ALL.to_vec(), |agent| vec![agent])
+            .map_or_else(|| nessa_types::agents::vendors::ids().collect(), |agent| vec![agent])
             .into_iter()
             .map(|agent| (agent, generation))
             .collect())

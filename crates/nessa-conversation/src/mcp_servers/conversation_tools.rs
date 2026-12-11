@@ -37,6 +37,7 @@ use nessa_sdk::application::agent_execution::{
 };
 use nessa_sdk::domain::agent_execution::{executions::Initiator, sessions::SessionId};
 use nessa_timer::clock::Instant;
+use nessa_types::agents::ListedAgents;
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -62,12 +63,14 @@ const REPLY_CUT: &str = "\n[cut to fit]";
 pub struct ConversationTools {
     service: OnceLock<ConversationService>,
     readers: Arc<SourcePermits>,
+    agents: Arc<dyn ListedAgents>,
 }
 impl ConversationTools {
-    pub fn new() -> Arc<Self> {
+    pub fn new(agents: Arc<dyn ListedAgents>) -> Arc<Self> {
         Arc::new(Self {
             service: OnceLock::new(),
             readers: Arc::new(SourcePermits::new(MAX_EVENT_READERS)),
+            agents,
         })
     }
     pub fn attach(&self, service: ConversationService) {
@@ -128,6 +131,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         }))
     }
     fn tools(&self) -> Vec<Value> {
+        let listed: Vec<String> = self
+            .agents
+            .listed()
+            .ids()
+            .map(|agent| agent.name().to_owned())
+            .collect();
         let identity = json!({
             "type": "string",
             "description": "Optional stable request identity for intentional retries. Reuse it with the same arguments to recover the original receipt.",
@@ -140,7 +149,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     "type": "object",
                     "properties": {
                         "requestId": identity,
-                        "agent": {"type": "string", "enum": AgentId::ALL.iter().map(|agent| agent.name()).collect::<Vec<_>>()},
+                        "agent": {"type": "string", "enum": listed},
                         "model": {"type": "string"},
                     },
                     "additionalProperties": false,
@@ -399,6 +408,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         let service = self.service.get().cloned();
         let source = ConversationId::new(session.as_str());
         let readers = self.readers.clone();
+        let agents = self.agents.clone();
         Box::pin(async move {
             let (Some(service), Ok(source)) = (service, source) else {
                 return failed("agent_tools_unavailable").into();
@@ -428,6 +438,9 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Err(code) => failed(&code),
                 }
             } else {
+                if tool == "create_thread" && unlisted_agent(&agents.listed(), &arguments) {
+                    return failed("invalid_request").into();
+                }
                 match run(service, source, call, tool, arguments, stop, &mut delivered).await {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
@@ -808,6 +821,14 @@ fn creation_stage(stage: CreationStage) -> &'static str {
         CreationStage::Attempted => "attempted",
         CreationStage::Ready => "ready",
     }
+}
+
+fn unlisted_agent(listed: &nessa_types::agents::AgentRegistry, arguments: &Value) -> bool {
+    arguments
+        .get("agent")
+        .and_then(Value::as_str)
+        .and_then(AgentId::parse)
+        .is_some_and(|agent| listed.get(agent).is_none())
 }
 
 async fn run(
@@ -1629,7 +1650,7 @@ fn window_view(source: &ConversationId, reading: &WindowReading) -> Value {
                                 model,
                             }) => {
                                 pane["title"] = json!(title);
-                                pane["agent"] = json!(agent);
+                                pane["agent"] = json!(agent.as_ref().map(AgentId::name));
                                 pane["model"] = json!(model);
                             }
                             _ => pane["available"] = json!(false),
@@ -2172,7 +2193,9 @@ mod tests {
 
     #[test]
     fn past_the_thread_limit_the_agent_is_told_to_wait_in_its_own_turn() {
-        let server = ConversationTools::new();
+        let server = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ));
         let tools = server.tools();
         let description = |name: &str| {
             tools
@@ -2206,7 +2229,10 @@ mod tests {
 
     #[test]
     fn the_largest_directory_write_fits_one_built_in_message() {
-        let tools = ConversationTools::new().tools();
+        let tools = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ))
+        .tools();
         let write = tools
             .iter()
             .find(|tool| tool["name"] == "directory_write")
@@ -2441,7 +2467,11 @@ mod tests {
                 _ => panic!("uncovered published scalar: {shape}"),
             }
         }
-        for tool in ConversationTools::new().tools() {
+        for tool in ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ))
+        .tools()
+        {
             let name = tool["name"].as_str().unwrap();
             let schema = &tool["inputSchema"];
             let properties = schema["properties"].as_object().unwrap();
@@ -2479,7 +2509,7 @@ mod tests {
                     "object-shaped {name}.{field}"
                 );
                 if shape.get("enum").is_some() {
-                    arguments.insert(field.clone(), json!("not-a-published-value"));
+                    arguments.insert(field.clone(), json!("Not A Published Value"));
                     assert_eq!(
                         decode(name, Value::Object(arguments.clone())),
                         Err("invalid_request".into()),
@@ -2715,7 +2745,10 @@ mod tests {
 
     #[test]
     fn tool_schemas_and_parsing_expose_no_source_authority_or_permission_bypass() {
-        let tools = ConversationTools::new().tools();
+        let tools = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ))
+        .tools();
         assert_eq!(
             tools
                 .iter()
@@ -2843,7 +2876,7 @@ mod tests {
                     me.clone(),
                     PaneConversation::Shown {
                         title: Some("hi".into()),
-                        agent: Some("claude"),
+                        agent: Some(AgentId::CLAUDE),
                         model: "claude-opus-5".into(),
                     },
                 ),
@@ -2851,7 +2884,7 @@ mod tests {
                     other.clone(),
                     PaneConversation::Shown {
                         title: Some("Hey".into()),
-                        agent: Some("codex"),
+                        agent: Some(AgentId::CODEX),
                         model: "gpt-6-astra".into(),
                     },
                 ),
@@ -3084,7 +3117,9 @@ mod tests {
 
     #[tokio::test]
     async fn calls_before_service_attachment_fail_honestly() {
-        let server = ConversationTools::new();
+        let server = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ));
         let (_, stop) = watch::channel(false);
         let value = server
             .call(

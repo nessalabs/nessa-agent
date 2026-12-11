@@ -651,6 +651,7 @@ pub(super) async fn product_state(
         (Some(_), Some(_)) => Some(agent_accounts(
             directory,
             credential_namespace.clone(),
+            gateway_catalog.reader().clone(),
             #[cfg(unix)]
             host_launch.clone(),
         )?),
@@ -1720,7 +1721,10 @@ async fn conversations(
         .parent()
         .ok_or_else(|| RunError::Agent("invalid namespace directory".into()))?;
     let mut agents = agents.clone();
-    let conversation_tools = crate::mcp_servers::conversation_tools::ConversationTools::new();
+    let conversation_tools =
+        crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
+            nessa_catalog::application::CatalogAgents(gateway_catalog.reader().clone()),
+        ));
     let background_tools = super::background_tools::BackgroundTools::new();
     let mut built_in: Vec<Arc<dyn BuiltInServer>> =
         vec![conversation_tools.clone(), background_tools.clone()];
@@ -1866,10 +1870,11 @@ async fn conversations(
         clock.clone(),
     )?;
     let host_adapters: HashSet<AgentId> = if packaged_agents {
-        AgentId::ALL
-            .iter()
-            .copied()
-            .filter(|agent| agent.descriptor().launch.bundled.is_some())
+        nessa_types::agents::vendors::ids()
+            .filter(|agent| {
+                nessa_types::agents::vendors::compiled(*agent)
+                    .is_some_and(|descriptor| descriptor.launch.bundled.is_some())
+            })
             .collect()
     } else {
         HashSet::new()
@@ -2430,9 +2435,7 @@ impl ComposedAgentsListing {
         keyed_models: &[(AgentId, String)],
         started_sources: Arc<super::agent::StartedSources>,
     ) -> Result<Self, RunError> {
-        let defaults = AgentId::ALL
-            .iter()
-            .copied()
+        let defaults = nessa_types::agents::vendors::ids()
             .filter(|agent| configured.contains(agent))
             .map(|agent| {
                 let keyed_model = keyed_models
@@ -2440,10 +2443,7 @@ impl ComposedAgentsListing {
                     .find(|(keyed_agent, _)| *keyed_agent == agent);
                 let default_model = match keyed(agent) {
                     Some(spec) => keyed_model.map(|(_, model)| model.clone()).ok_or_else(|| {
-                        RunError::Agent(format!(
-                            "{} profile missing",
-                            spec.agent.descriptor().display_name
-                        ))
+                        RunError::Agent(format!("{} profile missing", spec.descriptor.display_name))
                     })?,
                     None => config
                         .runtime(agent)
@@ -2490,6 +2490,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
         let agents = self
             .defaults
             .iter()
+            .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
             .map(|(agent, default_model, one_model)| {
                 let agent = *agent;
                 let provider = super::agent::catalog_provider(agent);
@@ -2535,9 +2536,15 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
+        let default_agent = agents
+            .iter()
+            .find(|option| option.agent == self.selected.name())
+            .or_else(|| agents.first())
+            .map(|option| option.agent.clone())
+            .ok_or_else(|| "the catalog lists no configured agent".to_owned())?;
         Ok(AgentsListResult {
             agents,
-            default_agent: self.selected.name().into(),
+            default_agent,
             native_hooks: serde_json::from_value(
                 crate::agents::application::NativeHooksAgent::all()
                     .map(|agent| {
@@ -2778,6 +2785,7 @@ impl nessa_auth::application::group_admin::GroupClosureReader for LiveClosure {
 fn agent_accounts(
     directory: &std::path::Path,
     credentials: CredentialNamespace,
+    catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
     #[cfg(unix)] host: super::host_adapter::HostLaunch,
 ) -> Result<Arc<nessa_gateway::agents::application::AgentAccounts>, RunError> {
     use nessa_gateway::agents::application::{
@@ -2796,7 +2804,7 @@ fn agent_accounts(
         Box::new(policy),
         Box::new(DiskAccountFolders::new(directory)),
         Box::new(RandomAccountIds),
-        nessa_types::agents::AgentId::ALL.to_vec(),
+        catalog,
         AdmissionParts {
             records: Box::new(store),
             groups: Box::new(SystemProcessGroups),

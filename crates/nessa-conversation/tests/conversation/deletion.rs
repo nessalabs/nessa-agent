@@ -6061,3 +6061,25 @@ async fn an_unconfirmed_history_erasure_does_not_retire_its_coordinator() {
     assert_eq!(store.channel_of(&main).await.unwrap(), None);
     restarted.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn spec_agent_035_erasure_of_an_unlisted_agent_stays_owed() {
+    let claude = Arc::new(Fixed(ProviderSessionErasure::Deleted, AtomicUsize::new(0)));
+    let mut erasers = ProviderSessionErasers::default();
+    erasers.register(AgentId::CLAUDE, claude.clone());
+    let session = ExecutionSessionId::new("provider-session").unwrap();
+    for agent in ["retired-agent", "abcdefghijklmnopqrstuvwxyz012345"] {
+        assert!(matches!(
+            ask(&erasers, AgentId::parse(agent), session.clone()).await,
+            Err(ConversationError::AgentNotConfigured)
+        ));
+    }
+    assert_eq!(claude.1.load(Ordering::SeqCst), 0);
+    erasers.register(AgentId::parse("retired-agent").unwrap(), claude.clone());
+    assert_eq!(
+        ask(&erasers, AgentId::parse("retired-agent"), session)
+            .await
+            .unwrap(),
+        ProviderSessionErasure::Deleted
+    );
+}

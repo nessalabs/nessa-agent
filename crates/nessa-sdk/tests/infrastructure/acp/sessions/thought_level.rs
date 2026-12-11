@@ -44,7 +44,8 @@ fn capabilities(levels: Option<&[&str]>, binding_reasons: bool) -> EffectiveCapa
     let limits = TokenLimits::new(1000, 100).unwrap();
     let model = ModelMetadata::new(
         ModelKey::new(
-            ModelProvider::try_from("openai").unwrap(),
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
             "gpt-5.6-sol".into(),
         )
         .unwrap(),

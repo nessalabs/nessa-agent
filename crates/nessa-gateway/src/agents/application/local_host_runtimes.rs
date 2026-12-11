@@ -160,7 +160,8 @@ impl DetectionKey {
 
 impl LocalHostRuntimes {
     pub fn start(parts: HostRuntimeParts) -> Self {
-        let entries = AgentId::ALL
+        let listed: Vec<AgentId> = parts.catalog.current().agents().ids().collect();
+        let entries = listed
             .iter()
             .map(|agent| {
                 (
@@ -187,7 +188,7 @@ impl LocalHostRuntimes {
         });
         let captures = shared.environment.changes();
         let snapshots = shared.catalog.changes();
-        shared.reprobe(AgentId::ALL, false);
+        shared.reprobe(&listed, false);
         shared
             .handle
             .spawn(follow(Arc::downgrade(&shared), captures, snapshots));
@@ -206,7 +207,7 @@ async fn follow(
         tokio::select! {
             changed = captures.changed(), if capturing => match (changed, shared.upgrade()) {
                 (Ok(()), Some(shared)) => {
-                    shared.reprobe(AgentId::ALL, false);
+                    shared.reprobe(&shared.listed(), false);
                 }
                 (Err(_), Some(_)) => capturing = false,
                 (_, None) => return,
@@ -258,6 +259,10 @@ impl Shared {
                 .spawn(resolve(self.clone(), *agent, *generation));
         }
         started
+    }
+
+    fn listed(&self) -> Vec<AgentId> {
+        self.catalog.current().agents().ids().collect()
     }
 
     fn republish(self: &Arc<Self>) {
@@ -537,8 +542,9 @@ impl HostRuntimes for LocalHostRuntimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
+        let listed = self.shared.listed();
         let entries = self.shared.entries();
-        AgentId::ALL
+        listed
             .iter()
             .filter_map(|agent| entries.get(agent).map(|entry| entry.status.clone()))
             .collect()
@@ -553,7 +559,7 @@ impl HostRuntimes for LocalHostRuntimes {
         agent: Option<AgentId>,
     ) -> Result<Vec<(AgentId, u64)>, RuntimeCommandRefusal> {
         self.shared.environment.recapture();
-        let agents = agent.map_or_else(|| AgentId::ALL.to_vec(), |agent| vec![agent]);
+        let agents = agent.map_or_else(|| self.shared.listed(), |agent| vec![agent]);
         Ok(self.shared.reprobe(&agents, true))
     }
 

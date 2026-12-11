@@ -100,7 +100,7 @@ fn required_types_and_nullable_summary_use_one_projection() {
 }
 
 #[test]
-fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() {
+fn spec_agent_034_long_name_round_trips() {
     let connection = Connection::open_in_memory().unwrap();
     connection
         .execute(
@@ -122,7 +122,7 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
             ],
         )
         .unwrap();
-    for agent in AgentId::ALL {
+    for agent in nessa_types::agents::vendors::ids() {
         connection
             .execute("UPDATE saved SET agent = ?1", [agent.name()])
             .unwrap();
@@ -133,8 +133,32 @@ fn conversation_projection_consumes_supported_name_owner_and_compacts_unknown() 
                 |row| Ok((row.get(7)?, row.get(10)?)),
             )
             .unwrap();
-        assert_eq!(selected.as_deref().and_then(AgentId::parse), Some(*agent));
+        assert_eq!(selected.as_deref().and_then(AgentId::parse), Some(agent));
         assert_eq!(namespace, DEFAULT_APP_NAMESPACE);
+    }
+    let longest = "a".repeat(AgentId::MAX_BYTES);
+    for (stored, read) in [
+        ("retired-agent", Some("retired-agent")),
+        (longest.as_str(), Some(longest.as_str())),
+    ] {
+        connection
+            .execute("UPDATE saved SET agent = ?1", [stored])
+            .unwrap();
+        let selected: Option<String> = connection
+            .query_row(
+                &format!("SELECT {} FROM saved", conversation("")),
+                [],
+                |row| row.get(7),
+            )
+            .unwrap();
+        assert_eq!(selected.as_deref(), read);
+        assert_eq!(
+            selected
+                .as_deref()
+                .and_then(AgentId::parse)
+                .map(|agent| agent.name().to_owned()),
+            read.map(str::to_owned)
+        );
     }
     connection
         .execute("UPDATE saved SET agent = ?1", ["unknown".repeat(1_000_000)])

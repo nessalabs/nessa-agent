@@ -157,6 +157,12 @@ pub trait ExecutableUse: Send + Sync {
     fn check_session(&self) -> Result<(), ExecutableUseError> {
         Ok(())
     }
+
+    /// Checks, right before a prompt is sent to a running process, that its
+    /// agent may still take a turn.
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        Ok(())
+    }
 }
 
 /// One admitted executable-use generation.
@@ -278,6 +284,11 @@ impl ExecutableUseSnapshot {
     /// Checks the program again right before a session is opened on it.
     pub fn check_session(&self) -> Result<(), ExecutableUseError> {
         self.authority.check_session()
+    }
+
+    /// Checks that the agent may still take a turn before a prompt is sent.
+    pub fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        self.authority.check_turn()
     }
 }
 

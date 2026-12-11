@@ -912,9 +912,8 @@ impl AcpConfig {
 fn without_provider_variables(
     environment: &BTreeMap<OsString, OsString>,
 ) -> BTreeMap<OsString, OsString> {
-    let provider: std::collections::BTreeSet<&str> = nessa_types::agents::AgentId::ALL
-        .iter()
-        .flat_map(|agent| agent.descriptor().launch.shell_environment.iter())
+    let provider: std::collections::BTreeSet<&str> = nessa_types::agents::vendors::descriptors()
+        .flat_map(|descriptor| descriptor.launch.shell_environment.iter())
         .filter(|variable| {
             variable.role != nessa_types::agents::launch::ShellVariableRole::Plumbing
         })

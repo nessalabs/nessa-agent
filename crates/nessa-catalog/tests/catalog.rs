@@ -21,7 +21,10 @@ fn members() -> CatalogMembers {
 }
 
 fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
-    parse_runtime_rules(&serde_json::to_vec(value).unwrap())
+    parse_runtime_rules(
+        &serde_json::to_vec(value).unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
 }
 
 #[test]
@@ -30,9 +33,13 @@ fn the_baseline_names_every_agent_this_build_ships_with_a_band_for_its_adapter()
     let snapshot = catalog.current();
     assert_eq!(snapshot.id(), SnapshotId::FIRST);
     assert_eq!(snapshot.source(), CatalogSource::Baseline);
-    for agent in AgentId::ALL {
-        let rules = snapshot.runtimes().agent(*agent).unwrap();
-        let adapter = match &agent.descriptor().launch.bundled {
+    for agent in nessa_types::agents::vendors::ids() {
+        let rules = snapshot.runtimes().agent(agent).unwrap();
+        let adapter = match &nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .launch
+            .bundled
+        {
             Some(_) => rules
                 .bands
                 .iter()
@@ -347,11 +354,14 @@ fn recorded_versions(agent: &str) -> Vec<String> {
 fn spec_agent_008_every_direct_agents_newest_tested_version_was_recorded() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
-    for agent in AgentId::ALL
-        .iter()
-        .filter(|agent| agent.descriptor().launch.bundled.is_none())
-    {
-        let rules = snapshot.runtimes().agent(*agent).unwrap();
+    for agent in nessa_types::agents::vendors::ids().filter(|agent| {
+        nessa_types::agents::vendors::compiled(*agent)
+            .expect("compiled")
+            .launch
+            .bundled
+            .is_none()
+    }) {
+        let rules = snapshot.runtimes().agent(agent).unwrap();
         let band = rules.band(&BandAdapter::Direct).unwrap();
         let tested = band.max_tested_cli_version.to_string();
         let recorded = recorded_versions(agent.name());

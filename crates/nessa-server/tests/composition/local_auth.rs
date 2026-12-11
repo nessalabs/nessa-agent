@@ -1135,8 +1135,8 @@ fn spec_kirosi_007_billed() {
 #[test]
 fn spec_agent_002_fixture_agent_listed() {
     let agent = AgentId::FIXTURE;
-    let model = agent
-        .descriptor()
+    let model = nessa_types::agents::vendors::compiled(agent)
+        .unwrap()
         .launch
         .bundled
         .as_ref()
@@ -1167,4 +1167,61 @@ fn spec_agent_002_fixture_agent_listed() {
 fn uncaptured() -> nessa_gateway::agents::application::Capture {
     use nessa_gateway::agents::application::HostEnvironment;
     nessa_gateway::agents::application::UncapturedEnvironment::default().current()
+}
+
+#[test]
+fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
+    let default_of = |agent: AgentId| {
+        nessa_types::agents::vendors::compiled(agent)
+            .unwrap()
+            .launch
+            .bundled
+            .as_ref()
+            .unwrap()
+            .default_model
+    };
+    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
+        "workspace": "/workspace",
+        "selected": "claude",
+        "runtimes": {
+            "claude": {"command": "/claude", "model": default_of(AgentId::CLAUDE), "toolsEnabled": true},
+            "codex": {"command": "/codex", "model": default_of(AgentId::CODEX), "toolsEnabled": true}
+        }
+    }))
+    .unwrap();
+    let configured = HashSet::from([AgentId::CLAUDE, AgentId::CODEX]);
+    let catalog = |agents: &[AgentId]| {
+        nessa_catalog::application::CatalogReader::current(
+            &nessa_catalog::infrastructure::baseline_listing(
+                nessa_types::agents::AgentRegistry::of_compiled(agents).unwrap(),
+            )
+            .unwrap(),
+        )
+    };
+    let both = listed(
+        &config,
+        &configured,
+        AgentId::CLAUDE,
+        &catalog(&[AgentId::CLAUDE, AgentId::CODEX]),
+    );
+    let names: Vec<&str> = both
+        .agents
+        .iter()
+        .map(|option| option.agent.as_str())
+        .collect();
+    assert_eq!(names, ["claude", "codex"]);
+    assert_eq!(both.default_agent, "claude");
+    let retired = listed(
+        &config,
+        &configured,
+        AgentId::CLAUDE,
+        &catalog(&[AgentId::CODEX]),
+    );
+    let names: Vec<&str> = retired
+        .agents
+        .iter()
+        .map(|option| option.agent.as_str())
+        .collect();
+    assert_eq!(names, ["codex"]);
+    assert_eq!(retired.default_agent, "codex");
 }

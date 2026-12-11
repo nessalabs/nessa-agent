@@ -6,7 +6,7 @@ use tokio::sync::watch;
 use crate::agents::application::ports::AgentProbe;
 use crate::agents::application::readiness::ReadAgentReadiness;
 use crate::agents::domain::Readiness;
-use nessa_protocol::agents::AgentId;
+use nessa_protocol::agents::{AgentId, AgentRegistry};
 
 pub const READINESS_DEADLINE: Duration = Duration::from_secs(5);
 pub const UNSETTLED_RECHECK_FIRST: Duration = Duration::from_secs(10);
@@ -144,7 +144,7 @@ async fn probe_until_settled(
             ReadAgentReadiness {
                 probe: reading.as_ref(),
             }
-            .all()
+            .all(&AgentRegistry::compiled())
         })
         .await;
         let reading = match answers {

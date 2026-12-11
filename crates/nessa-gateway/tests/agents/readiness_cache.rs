@@ -5,9 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
 fn every_agent(readiness: Readiness) -> Vec<(AgentId, Readiness)> {
-    AgentId::ALL
-        .iter()
-        .map(|agent| (*agent, readiness))
+    nessa_types::agents::vendors::ids()
+        .map(|agent| (agent, readiness))
         .collect()
 }
 
@@ -76,7 +75,10 @@ async fn spec_hostrt_009_a_refresh_during_a_probe_is_answered_by_one_after_it() 
     probe.release();
     assert_eq!(waiting.await.unwrap(), Ok(every_agent(Readiness::Ready)));
     assert_eq!(probe.most_at_once(), 1);
-    assert_eq!(probe.runs(), 2 * AgentId::ALL.len());
+    assert_eq!(
+        probe.runs(),
+        2 * nessa_types::agents::vendors::ids().count()
+    );
 }
 
 #[tokio::test]
@@ -97,7 +99,8 @@ struct PanicsAfterFirst {
 
 impl AgentProbe for PanicsAfterFirst {
     fn evidence(&self, _agent: AgentId) -> Option<AgentProbeEvidence> {
-        if self.asked.fetch_add(1, Ordering::SeqCst) >= AgentId::ALL.len() {
+        if self.asked.fetch_add(1, Ordering::SeqCst) >= nessa_types::agents::vendors::ids().count()
+        {
             panic!("this machine came apart while being asked");
         }
         Some(AgentProbeEvidence {
@@ -205,14 +208,14 @@ async fn spec_hostrt_009_with_setup_closed_the_gateway_does_not_ask_again() {
     let readiness = cache(probe.clone(), Duration::from_secs(2));
     readiness.follow(None);
     for _ in 0..500 {
-        if probe.asked.load(Ordering::SeqCst) >= AgentId::ALL.len() {
+        if probe.asked.load(Ordering::SeqCst) >= nessa_types::agents::vendors::ids().count() {
             break;
         }
         tokio::task::yield_now().await;
     }
     tokio::time::sleep(Duration::from_millis(10)).await;
     let asked = probe.asked.load(Ordering::SeqCst);
-    assert_eq!(asked, AgentId::ALL.len());
+    assert_eq!(asked, nessa_types::agents::vendors::ids().count());
     tokio::time::sleep(SETUP_OPEN_FOR * 5).await;
     assert_eq!(probe.asked.load(Ordering::SeqCst), asked);
     assert_eq!(

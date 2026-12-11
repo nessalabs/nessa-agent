@@ -725,8 +725,10 @@ impl AgentAccountStore for SqliteAgentAccounts {
         let mut added = Vec::new();
         for row in rows {
             let (agent, id) = row.map_err(failed)?;
-            let agent = AgentId::parse(&agent).ok_or(AccountStoreFailed)?;
-            let id = AgentAccountId::parse(&id).map_err(failed)?;
+            let (Some(agent), Ok(id)) = (AgentId::parse(&agent), AgentAccountId::parse(&id)) else {
+                tracing::warn!("an account row names no agent or account; it is kept, unused");
+                continue;
+            };
             added.push((agent, id));
         }
         Ok(added)

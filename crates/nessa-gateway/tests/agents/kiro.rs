@@ -119,16 +119,16 @@ fn spec_kirosi_001_failed_through_the_launch() {
 
 #[test]
 fn an_own_login_is_registered_for_exactly_the_agents_whose_descriptor_runs_on_one() {
-    for agent in nessa_protocol::agents::AgentId::ALL {
-        let runs_on_one = agent
-            .descriptor()
+    for agent in nessa_types::agents::vendors::ids() {
+        let runs_on_one = nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
             .launch
             .api_key
             .as_ref()
             .is_some_and(|launch| launch.own_sign_in)
             && cfg!(unix);
         assert_eq!(
-            super::super::own_sign_in(*agent).is_some(),
+            super::super::own_sign_in(agent).is_some(),
             runs_on_one,
             "{}",
             agent.name()

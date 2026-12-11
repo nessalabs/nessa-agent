@@ -19,26 +19,29 @@ fn projection_describes_the_validating_snapshot_and_cannot_change_it() {
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "openai".into(),
-        model_id: "fixture".into(),
-        display_name: "Fixture".into(),
-        input: ModalitiesDto {
-            image: true,
-            ..text
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "openai".into(),
+            model_id: "fixture".into(),
+            display_name: "Fixture".into(),
+            input: ModalitiesDto {
+                image: true,
+                ..text
+            },
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: Some(ReasoningDto {
+                effort_levels: vec!["low".into(), "high".into()],
+            }),
+            fast_mode: true,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
         },
-        image_input: None,
-        output: text,
-        tool_use: true,
-        reasoning: Some(ReasoningDto {
-            effort_levels: vec!["low".into(), "high".into()],
-        }),
-        fast_mode: true,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let text = Modalities::new(true, false, false).unwrap();
     let binding = BindingRestrictions::new(
@@ -74,21 +77,24 @@ fn projection_carries_the_offered_levels_and_fast_mode() {
         audio: false,
     };
     let model = |reasoning| {
-        ModelMetadata::try_from(ModelMetadataDto {
-            provider: "anthropic".into(),
-            model_id: "fixture".into(),
-            display_name: "Fixture".into(),
-            input: text,
-            image_input: None,
-            output: text,
-            tool_use: true,
-            reasoning,
-            fast_mode: true,
-            max_context_window_tokens: 1000,
-            max_output_tokens: 200,
-            knowledge_cutoff: "2026-01".into(),
-            documentation_url: "https://example.com".into(),
-        })
+        ModelMetadata::from_dto(
+            ModelMetadataDto {
+                provider: "anthropic".into(),
+                model_id: "fixture".into(),
+                display_name: "Fixture".into(),
+                input: text,
+                image_input: None,
+                output: text,
+                tool_use: true,
+                reasoning,
+                fast_mode: true,
+                max_context_window_tokens: 1000,
+                max_output_tokens: 200,
+                knowledge_cutoff: "2026-01".into(),
+                documentation_url: "https://example.com".into(),
+            },
+            &nessa_types::agents::AgentRegistry::compiled(),
+        )
         .unwrap()
     };
     let text = Modalities::new(true, false, false).unwrap();

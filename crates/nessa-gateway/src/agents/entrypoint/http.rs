@@ -9,14 +9,14 @@ use serde::Serialize;
 use crate::agents::application::{AgentReadinessCache, ReadingFailure};
 use crate::agents::domain::Readiness;
 use crate::core::served_origin::{BearerOrigin, ServedOrigin};
-use nessa_protocol::agents::AgentId;
+use nessa_protocol::agents::{AgentId, AgentRegistry};
 
 /// One agent, and what stands between it and running.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentReadinessView {
     /// The agent's name, as the interface knows it.
-    id: &'static str,
+    id: String,
     /// `ready`, `needs-authentication`, `not-installed`, or `not-configured`.
     readiness: &'static str,
 }
@@ -51,6 +51,7 @@ fn readiness_name(readiness: Readiness) -> &'static str {
 
 pub async fn handle_http_agents(
     State(readiness): State<Arc<AgentReadinessCache>>,
+    State(catalog): State<crate::agents::application::GatewayCatalog>,
     State(served): State<ServedOrigin>,
     headers: HeaderMap,
 ) -> Response {
@@ -60,7 +61,7 @@ pub async fn handle_http_agents(
     };
     let mut response = match readiness.kept().await {
         Ok(agents) => Json(AgentsReadinessView {
-            agents: view(agents),
+            agents: view(agents, catalog.current().agents()),
         })
         .into_response(),
         Err(ReadingFailure::Undetermined) => declined(),
@@ -112,11 +113,12 @@ fn declined() -> Response {
 }
 
 /// Name each agent and its state the way the wire does.
-fn view(agents: Vec<(AgentId, Readiness)>) -> Vec<AgentReadinessView> {
+fn view(agents: Vec<(AgentId, Readiness)>, listed: &AgentRegistry) -> Vec<AgentReadinessView> {
     agents
         .into_iter()
+        .filter(|(agent, _)| listed.get(*agent).is_some())
         .map(|(agent, state)| AgentReadinessView {
-            id: agent.name(),
+            id: agent.name().to_owned(),
             readiness: readiness_name(state),
         })
         .collect()

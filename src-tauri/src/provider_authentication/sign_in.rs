@@ -32,7 +32,8 @@ impl CheckedSignIn {
 const SHELL_SPECIFIC: [char; 2] = ['\\', '!'];
 
 pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSignIn, LoginFailure> {
-    let descriptor = provider.0.descriptor();
+    let descriptor =
+        nessa_types::agents::vendors::compiled(provider.0).ok_or(LoginFailure::InvalidCommand)?;
     let expected: Vec<&str> = descriptor
         .terminal_sign_in
         .split_whitespace()

@@ -30,6 +30,7 @@ use super::account_policy::{
 };
 use crate::agents::domain::accounts::{AccountError, AccountLabel, AgentAccount};
 use nessa_auth::domain::PrincipalId;
+use nessa_catalog::application::CatalogReader;
 use nessa_types::agents::accounts::AgentAccountId;
 use nessa_types::agents::{AccountKind, AgentId};
 
@@ -313,6 +314,7 @@ pub enum AccountCommandError {
     /// The key is empty, too long, or not printable ASCII.
     InvalidKey,
     KindNotOffered,
+    AgentUnavailable,
     NotFound,
     LabelTaken,
     RevisionMoved,
@@ -371,7 +373,7 @@ pub struct AgentAccounts {
     policy: Box<dyn AgentAccountManagementPolicyEvaluator>,
     folders: Box<dyn AccountFolders>,
     ids: Box<dyn AccountIds>,
-    agents: Vec<AgentId>,
+    catalog: std::sync::Arc<dyn CatalogReader>,
     admission: AdmissionParts,
     leases: Leases,
     keys: std::sync::Arc<dyn AccountKeys>,
@@ -391,7 +393,7 @@ impl AgentAccounts {
         policy: Box<dyn AgentAccountManagementPolicyEvaluator>,
         folders: Box<dyn AccountFolders>,
         ids: Box<dyn AccountIds>,
-        agents: Vec<AgentId>,
+        catalog: std::sync::Arc<dyn CatalogReader>,
         admission: AdmissionParts,
     ) -> Self {
         Self {
@@ -399,7 +401,7 @@ impl AgentAccounts {
             policy,
             folders,
             ids,
-            agents,
+            catalog,
             admission,
             leases: Leases::default(),
             keys: std::sync::Arc::new(NoAccountKeys),
@@ -432,7 +434,7 @@ impl AgentAccounts {
     /// opening is in flight.
     pub fn start(&self) -> Result<(), AccountCommandError> {
         let label = AccountLabel::parse(DEFAULT_LABEL)?;
-        self.store.seed_defaults(&self.agents, &label)?;
+        self.store.seed_defaults(&self.listed(), &label)?;
         self.end_older_processes()?;
         let rows = self.store.added()?;
         for entry in self.folders.listed()? {
@@ -443,11 +445,15 @@ impl AgentAccounts {
         Ok(())
     }
 
+    fn listed(&self) -> Vec<AgentId> {
+        self.catalog.current().agents().ids().collect()
+    }
+
     /// The accounts `owner` may run chats on.
     pub fn list(&self, caller: &AccountCaller) -> Result<Vec<AccountView>, AccountCommandError> {
         Ok(self
             .store
-            .visible(&caller.principal, &self.agents)?
+            .visible(&caller.principal, &self.listed())?
             .into_iter()
             .filter(|view| self.allows(caller, AccountManagement::See, &view.account))
             .collect())
@@ -490,6 +496,11 @@ impl AgentAccounts {
         agent: AgentId,
         id: &AgentAccountId,
     ) -> Result<AgentAccount, AccountCommandError> {
+        if matches!(what, AccountManagement::SignIn)
+            && self.catalog.current().agents().get(agent).is_none()
+        {
+            return Err(AccountCommandError::AgentUnavailable);
+        }
         let row = self
             .store
             .row(&caller.principal, agent, id)?
@@ -513,9 +524,7 @@ impl AgentAccounts {
     /// Add an account. A retry with the same request id answers the account
     /// the first attempt made, checked against what that attempt asked for.
     pub fn add(&self, add: AddAccount) -> Result<AgentAccount, AccountCommandError> {
-        if !self.agents.contains(&add.agent) {
-            return Err(AccountCommandError::KindNotOffered);
-        }
+        let admission = self.catalog.admission();
         let label = AccountLabel::parse(&add.label)?;
         let caller = &add.caller;
         let answer_retry = |made: AddedRequest| {
@@ -531,6 +540,9 @@ impl AgentAccounts {
         };
         if let Some(made) = self.store.added_by(&caller.principal, &add.request_id)? {
             return answer_retry(made);
+        }
+        if admission.snapshot().agents().get(add.agent).is_none() {
+            return Err(AccountCommandError::AgentUnavailable);
         }
         let account = AgentAccount::added(
             self.ids.next(),

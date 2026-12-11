@@ -26,22 +26,30 @@ pub(super) const LIST: &[&AgentDescriptor] = &[
     &fixture::DESCRIPTOR,
 ];
 
-/// How many agents there are; the wire's agent lists are at most this long.
-#[cfg(not(feature = "fixture-agent"))]
-pub const AGENT_COUNT: usize = 5;
-/// How many agents there are; the wire's agent lists are at most this long.
-#[cfg(feature = "fixture-agent")]
-pub const AGENT_COUNT: usize = 6;
+/// The facts of the driver this build compiles for `agent`, whether or not a
+/// catalog snapshot lists it.
+pub fn compiled(agent: AgentId) -> Option<&'static AgentDescriptor> {
+    LIST.iter()
+        .copied()
+        .find(|descriptor| descriptor.name == agent.name())
+}
 
-pub(super) const IDS: &[AgentId; AGENT_COUNT] = &[
-    AgentId::CLAUDE,
-    AgentId::CODEX,
-    AgentId::OPENCODE,
-    AgentId::KIRO,
-    AgentId::ANTIGRAVITY,
-    #[cfg(feature = "fixture-agent")]
-    AgentId::FIXTURE,
-];
+/// Every driver this build compiles, in listing order.
+pub fn descriptors() -> impl Iterator<Item = &'static AgentDescriptor> {
+    LIST.iter().copied()
+}
+
+/// Every agent this build compiles a driver for, in listing order.
+pub fn ids() -> impl Iterator<Item = AgentId> {
+    LIST.iter().map(|descriptor| AgentId::of(descriptor))
+}
+
+/// The compiled agent whose driver records its sessions under `provider`.
+pub fn of_session_provider(provider: &str) -> Option<AgentId> {
+    LIST.iter()
+        .find(|descriptor| descriptor.provider_name == provider)
+        .map(|descriptor| AgentId::of(descriptor))
+}
 
 const fn same(left: &str, right: &str) -> bool {
     let (left, right) = (left.as_bytes(), right.as_bytes());

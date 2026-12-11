@@ -11,21 +11,24 @@ fn capabilities(agent: &str) -> EffectiveCapabilities {
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "kiro".into(),
-        model_id: agent.into(),
-        display_name: "Kiro".into(),
-        input: text,
-        image_input: None,
-        output: text,
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 100,
-        knowledge_cutoff: "2025-01".into(),
-        documentation_url: "https://kiro.dev/docs/cli/".into(),
-    })
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "kiro".into(),
+            model_id: agent.into(),
+            display_name: "Kiro".into(),
+            input: text,
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 100,
+            knowledge_cutoff: "2025-01".into(),
+            documentation_url: "https://kiro.dev/docs/cli/".into(),
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let text = Modalities::new(true, false, false).unwrap();
     EffectiveCapabilities::new(

@@ -1,6 +1,6 @@
 use crate::agents::application::ports::{AgentProbe, ProbeFailure};
 use crate::agents::domain::{HostAnswer, Readiness};
-use nessa_protocol::agents::AgentId;
+use nessa_protocol::agents::{AgentId, AgentRegistry};
 
 /// Report what stands between each agent and running.
 ///
@@ -31,11 +31,10 @@ impl ReadAgentReadiness<'_> {
         }))
     }
 
-    /// Every agent the server reports on, in listing order.
-    pub fn all(&self) -> Vec<(AgentId, Readiness)> {
-        AgentId::ALL
-            .iter()
-            .map(|agent| (*agent, self.execute(*agent)))
+    pub fn all(&self, agents: &AgentRegistry) -> Vec<(AgentId, Readiness)> {
+        agents
+            .ids()
+            .map(|agent| (agent, self.execute(agent)))
             .collect()
     }
 }

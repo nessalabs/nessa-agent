@@ -12,7 +12,8 @@ fn slot(slot: Placeholder) -> String {
 fn spec_agent_003_golden_unchanged_sandbox_launch() {
     let mut kinds = Map::new();
     for kind in LaunchAgent::all() {
-        let name = kind.agent().name();
+        let agent = kind.agent();
+        let name = agent.name();
         let spec = launch_spec(kind);
         kinds.insert(
             name.to_owned(),

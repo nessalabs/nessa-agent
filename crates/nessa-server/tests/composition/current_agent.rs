@@ -119,9 +119,8 @@ impl HostRuntimes for Runtimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
-        AgentId::ALL
-            .iter()
-            .map(|agent| self.status_of(*agent))
+        nessa_types::agents::vendors::ids()
+            .map(|agent| self.status_of(agent))
             .collect()
     }
 

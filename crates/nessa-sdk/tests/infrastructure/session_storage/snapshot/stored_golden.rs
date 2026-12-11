@@ -28,6 +28,16 @@ fn spec_agent_003_golden_unchanged_saved_usage_limit_provider() {
 }
 
 #[test]
+fn spec_agent_034_a_limit_of_an_agent_with_no_driver_round_trips_by_name() {
+    let agent = nessa_types::agents::AgentId::parse("retired-agent").unwrap();
+    let provider = UsageLimitProvider::of(agent);
+    let saved = serde_json::to_value(SavedUsageLimitProvider::from(provider)).unwrap();
+    assert_eq!(saved, serde_json::json!("retired-agent"));
+    let back: SavedUsageLimitProvider = serde_json::from_value(saved).unwrap();
+    assert_eq!(UsageLimitProvider::from(back), provider);
+}
+
+#[test]
 fn spec_agent_021_antigravity_limit_plan_row_the_plan_is_saved_with_the_limit() {
     use super::SavedAccountPlan;
     use crate::application::agent_execution::agents::AccountPlan;

@@ -202,31 +202,34 @@ fn image_capabilities(takes_text: bool) -> EffectiveCapabilities {
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "fixture".into(),
-        display_name: "Fixture".into(),
-        input: ModalitiesDto {
-            text: takes_text,
-            image: true,
-            audio: false,
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: "fixture".into(),
+            display_name: "Fixture".into(),
+            input: ModalitiesDto {
+                text: takes_text,
+                image: true,
+                audio: false,
+            },
+            image_input: Some(ImageInputLimitsDto {
+                media_types: vec!["image/png".into()],
+                max_encoded_bytes: 8,
+                max_edge_px: 8000,
+                many_images_max_edge_px: 2000,
+                native_long_edge_px: 1568,
+            }),
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 100,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
         },
-        image_input: Some(ImageInputLimitsDto {
-            media_types: vec!["image/png".into()],
-            max_encoded_bytes: 8,
-            max_edge_px: 8000,
-            many_images_max_edge_px: 2000,
-            native_long_edge_px: 1568,
-        }),
-        output: text,
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 100,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let input = Modalities::new(takes_text, true, false).unwrap();
     let output = Modalities::new(true, false, false).unwrap();

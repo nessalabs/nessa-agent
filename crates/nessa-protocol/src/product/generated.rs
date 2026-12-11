@@ -3843,6 +3843,7 @@ pub struct AgentsDescribeResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentDescription {
     pub name: String,
+    pub kind: String,
     pub display_name: String,
     pub needs_sign_in: bool,
     pub account_kinds: Vec<AgentAccountKind>,

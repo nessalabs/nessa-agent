@@ -58,7 +58,7 @@ fn catalogue_metadata_codec_correlates_identity_and_uses_product_owners() {
     let mut cases = Vec::new();
     for (field, invalid) in [
         ("id", json!("not-a-conversation")),
-        ("agent", json!("unsupported")),
+        ("agent", json!("Unsupported Agent")),
         ("model", json!("model\n")),
         ("approvalMode", json!("unknown")),
         ("createdAtMs", json!(LATEST_TIME_MS + 1)),

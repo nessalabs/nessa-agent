@@ -44,7 +44,7 @@ fn a_create_reads_into_a_channel_request_with_ask_by_default() {
 fn a_create_that_is_not_a_channel_is_refused_before_the_service() {
     for refused in [
         json!({"requestId": "r", "name": " ", "agent": "codex", "model": "m"}),
-        json!({"requestId": "r", "name": "x", "agent": "nobody", "model": "m"}),
+        json!({"requestId": "r", "name": "x", "agent": "No Body", "model": "m"}),
         json!({"requestId": "r", "name": "x", "agent": "codex", "model": "m", "folder": "relative"}),
         json!({"requestId": "r", "name": "x", "agent": "codex", "model": "m", "resources": [absolute("/a"), absolute("/a")]}),
         json!({"requestId": "r", "name": "x", "agent": "codex", "model": "m", "notes": "bell\u{7}"}),

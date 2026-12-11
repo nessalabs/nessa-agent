@@ -205,10 +205,13 @@ fn publish_blocking(catalog: &Catalog, version: &str) {
             catalog.current().id().next(),
             CatalogRevision::new(2).unwrap(),
             CatalogSource::Baseline,
-            catalog
-                .current()
-                .members()
-                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
             nessa_catalog::domain::OverrideState::None,
         )
         .unwrap();
@@ -459,7 +462,7 @@ async fn spec_hostrt_002_generation_per_agent() {
         .iter()
         .map(|status| status.agent)
         .collect();
-    assert_eq!(agents.len(), AgentId::ALL.len());
+    assert_eq!(agents.len(), nessa_types::agents::vendors::ids().count());
     let first = settle(&world).await.generation;
     let next = world.runtimes.after_pin_change(opencode());
     assert!(next > first);
@@ -518,11 +521,13 @@ async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
             world.catalog.current().id().next(),
             CatalogRevision::new(2).unwrap(),
             CatalogSource::Baseline,
-            world
-                .catalog
-                .current()
-                .members()
-                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            world.catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
             nessa_catalog::domain::OverrideState::None,
         )
         .unwrap();
@@ -542,6 +547,12 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
     world.probe.install("/login/opencode", 1, IN_BAND);
     world.probe.install("/login/kiro-cli", 2, "kiro-cli 3.8.1");
     settle(&world).await;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        settled_status(&world.runtimes, AgentId::KIRO),
+    )
+    .await
+    .unwrap();
     let admission = world.catalog.admission();
     let opencode = world
         .runtimes

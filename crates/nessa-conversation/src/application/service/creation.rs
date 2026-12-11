@@ -4,6 +4,7 @@ use super::{
     conversation_session, load_conversation, AgentError, AttachmentPhase, ConversationCaller,
     ConversationError, ConversationId, ConversationService, RequestedAgent, RequestedConversation,
 };
+use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::commands::{
     CreationBinding, CreationCoordinator, CreationFailure, CreationFuture,
     CreationInitializationFailure, CreationReceipt, CreationStage, CreationStorage,
@@ -430,9 +431,10 @@ fn binding(
 ) -> Result<CreationBinding, ConversationError> {
     let agent = match requested.agent {
         None => None,
-        Some(RequestedAgent::Known(agent)) => Some(agent.name()),
+        Some(RequestedAgent::Known(agent)) => Some(agent),
         Some(RequestedAgent::Unknown) => return Err(ConversationError::InvalidInput),
     };
+    let agent = agent.as_ref().map(AgentId::name);
     // serde's tuple encoding supplies lengths, null and escaping; concatenating
     // strings would let distinct field boundaries yield the same fingerprint.
     // Where it runs is part of what was asked, as its model is: the same

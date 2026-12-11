@@ -18,7 +18,11 @@ fn catalog_model(model_id: &str) -> ModelMetadata {
         .find(|entry| entry["modelId"] == model_id)
         .unwrap()
         .clone();
-    ModelMetadata::try_from(serde_json::from_value::<ModelMetadataDto>(entry).unwrap()).unwrap()
+    ModelMetadata::from_dto(
+        serde_json::from_value::<ModelMetadataDto>(entry).unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap()
 }
 
 fn capabilities(model_id: &str) -> EffectiveCapabilities {

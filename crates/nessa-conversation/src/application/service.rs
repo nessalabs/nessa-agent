@@ -400,9 +400,7 @@ impl ConversationCaller {
 /// refusal. It is simply given at the point the name would have been used.
 #[derive(Clone, Copy)]
 pub enum RequestedAgent {
-    /// A name this build has an adapter for.
     Known(AgentId),
-    /// A name it has none for.
     Unknown,
 }
 

@@ -26,8 +26,7 @@ impl ToolSource {
     /// The source of `agent`'s calls, or `None` for an agent whose calls are
     /// not all asked about: a policy could judge only some of them.
     pub fn of(agent: nessa_types::agents::AgentId) -> Option<Self> {
-        agent
-            .descriptor()
+        nessa_types::agents::vendors::compiled(agent)?
             .asks_before_every_tool
             .then_some(Self::Agent(agent))
     }
@@ -41,14 +40,11 @@ impl ToolSource {
     /// The first agent source in listing order, for a question about rules
     /// that does not depend on which agent asked.
     pub fn any_agent() -> Option<Self> {
-        nessa_types::agents::AgentId::ALL
-            .iter()
-            .copied()
-            .find_map(Self::of)
+        nessa_types::agents::vendors::ids().find_map(Self::of)
     }
 
     /// The name `tools.cedar` compares.
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &str {
         match self {
             Self::Agent(agent) => agent.name(),
             Self::Gateway => "gateway",
@@ -59,7 +55,8 @@ impl ToolSource {
     /// asks before every command too.
     pub fn keeps_folder_grants(self) -> bool {
         match self {
-            Self::Agent(agent) => agent.descriptor().asks_before_every_command,
+            Self::Agent(agent) => nessa_types::agents::vendors::compiled(agent)
+                .is_some_and(|descriptor| descriptor.asks_before_every_command),
             Self::Gateway => false,
         }
     }

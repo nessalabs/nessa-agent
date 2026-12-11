@@ -44,7 +44,9 @@ async fn source_admission_cancel_and_deadline_release_the_tool_reader_slot() {
         let (entered, read_entered) = oneshot::channel();
         let (release, read_release) = oneshot::channel();
         *metadata.metadata_load_gate.lock().unwrap() = Some((entered, read_release));
-        let tools = ConversationTools::new();
+        let tools = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ));
         tools.attach(service.clone());
         let (stop, stopped) = watch::channel(false);
         let work = tools.call(
@@ -263,7 +265,9 @@ async fn reader_open_reauthorization_and_read_obey_cancellation_and_setup_deadli
 #[tokio::test(start_paused = true)]
 async fn repeated_cancelled_observers_cannot_exceed_detached_source_capacity() {
     let (service, _provider, metadata, _storage) = support::fixture(ConversationLimits::default());
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let mut releases = Vec::new();
     for attempt in 0..MAX_AGENT_TOOL_ADMISSIONS {

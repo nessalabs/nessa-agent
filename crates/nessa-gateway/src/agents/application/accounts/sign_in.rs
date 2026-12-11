@@ -75,7 +75,9 @@ impl AgentAccounts {
         if row.presence() != AccountPresence::Active {
             return Err(AccountCommandError::NotActive);
         }
-        let descriptor = agent.descriptor();
+        let Some(descriptor) = nessa_types::agents::vendors::compiled(agent) else {
+            return Err(AccountCommandError::KindNotOffered);
+        };
         let home_variable = descriptor.launch.account_home;
         let home = match row.kind() {
             AccountKind::Default => None,
@@ -129,13 +131,12 @@ impl AgentAccounts {
 #[cfg(test)]
 mod bounds {
     use super::MAX_SIGN_IN_ARGS;
-    use nessa_types::agents::AgentId;
 
     #[test]
     fn every_agents_sign_in_words_fit_the_answer() {
-        for agent in AgentId::ALL {
-            let words = agent
-                .descriptor()
+        for agent in nessa_types::agents::vendors::ids() {
+            let words = nessa_types::agents::vendors::compiled(agent)
+                .expect("compiled")
                 .terminal_sign_in
                 .split_whitespace()
                 .count();
