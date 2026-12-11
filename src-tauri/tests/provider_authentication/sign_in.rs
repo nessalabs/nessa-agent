@@ -31,6 +31,23 @@ fn spec_hostrt_010_the_resolved_program_is_one_shell_word_however_it_is_spelled(
 }
 
 #[test]
+fn spec_hostrt_010_the_program_the_gateway_resolved_is_used_whatever_its_file_name() {
+    let checked = checked(
+        Provider(AgentId::CLAUDE),
+        &command(
+            "/Users/me/.local/share/claude/versions/2.1.257",
+            &["auth", "login"],
+            &[],
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        checked.shell_line(),
+        "'/Users/me/.local/share/claude/versions/2.1.257' 'auth' 'login'"
+    );
+}
+
+#[test]
 fn spec_hostrt_010_a_folder_account_sets_only_its_home_variable() {
     let checked = checked(
         Provider(AgentId::CODEX),
@@ -47,12 +64,7 @@ fn spec_hostrt_010_a_folder_account_sets_only_its_home_variable() {
 fn spec_hostrt_010_anything_but_the_agents_own_sign_in_is_refused() {
     for (provider, refused) in [
         (AgentId::CLAUDE, command("claude", &["auth", "login"], &[])),
-        (AgentId::CLAUDE, command("/bin/sh", &["auth", "login"], &[])),
         (AgentId::CLAUDE, command("/bin/claude", &["-c", "x"], &[])),
-        (
-            AgentId::CODEX,
-            command("/bin/claude", &["auth", "login"], &[]),
-        ),
         (
             AgentId::CODEX,
             command("/bin/codex", &["login"], &[("PATH", "/tmp")]),

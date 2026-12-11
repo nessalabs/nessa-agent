@@ -1964,6 +1964,42 @@ fn spec_aacct_001_folder_sign_in_command() {
     assert_eq!(command.environment[0].0, "CLAUDE_CONFIG_DIR");
 }
 
+struct HomelessAnswer;
+
+impl AgentPrograms for HomelessAnswer {
+    fn program(&self, _: AgentId) -> Result<Option<std::path::PathBuf>, ProgramUnknown> {
+        Ok(Some("/bin/codex".into()))
+    }
+
+    fn account_sign_in(&self, _: &AccountLaunch) -> AccountSignIn {
+        AccountSignIn {
+            provider: SignInProvider::Own,
+            home: None,
+        }
+    }
+}
+
+#[test]
+fn spec_hostrt_010_a_folder_account_signs_in_at_the_folder_the_gateway_keeps() {
+    let shared = Shared::default();
+    let accounts = registry(&shared).with_programs(Arc::new(HomelessAnswer));
+    let made = accounts
+        .add(add("p1", AgentId::CODEX, "Work", AccountKind::Folder, "r1"))
+        .expect("add");
+    let home = accounts
+        .launch(AgentId::CODEX, made.id())
+        .expect("launch")
+        .home
+        .expect("a folder account has a home");
+    assert_eq!(
+        accounts
+            .sign_in_command(&caller("p1"), AgentId::CODEX, made.id())
+            .expect("command")
+            .environment,
+        vec![("CODEX_HOME".to_owned(), home)]
+    );
+}
+
 #[test]
 fn only_the_owners_active_folder_account_is_signed_in_and_only_with_an_installed_program() {
     let shared = Shared::default();

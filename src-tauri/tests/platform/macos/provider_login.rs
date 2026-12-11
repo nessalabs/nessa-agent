@@ -4,7 +4,7 @@ fn spec_hostrt_010_the_shell_line_is_escaped_for_the_applescript_string() {
     let sign_in = crate::provider_authentication::checked(
         crate::provider_authentication::Provider(nessa_types::agents::AgentId::CLAUDE),
         &crate::provider_authentication::SignInCommand {
-            program: r#"/Users/me/a "b" \c/claude"#.to_owned(),
+            program: r#"/Users/me/a "b" it's/claude"#.to_owned(),
             args: vec!["auth".to_owned(), "login".to_owned()],
             environment: Vec::new(),
         },
@@ -13,7 +13,10 @@ fn spec_hostrt_010_the_shell_line_is_escaped_for_the_applescript_string() {
     assert!(MacosProviderLogin.available());
     assert_eq!(
         script(&sign_in),
-        "tell application \"Terminal\"\nactivate\ndo script \"'/Users/me/a \\\"b\\\" \\\\c/claude' 'auth' 'login'\"\nend tell"
+        r#"tell application "Terminal"
+activate
+do script "'/Users/me/a \"b\" it'\\''s/claude' 'auth' 'login'"
+end tell"#
     );
 }
 

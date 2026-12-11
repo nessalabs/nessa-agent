@@ -33,12 +33,12 @@ const SHELL_SPECIFIC: [char; 2] = ['\\', '!'];
 
 pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSignIn, LoginFailure> {
     let descriptor = provider.0.descriptor();
-    let mut words = descriptor.terminal_sign_in.split_whitespace();
-    let name = words.next().ok_or(LoginFailure::InvalidCommand)?;
-    let expected: Vec<&str> = words.collect();
-    let program = std::path::Path::new(&command.program);
-    let fits = program.is_absolute()
-        && program.file_name().and_then(|file| file.to_str()) == Some(name)
+    let expected: Vec<&str> = descriptor
+        .terminal_sign_in
+        .split_whitespace()
+        .skip(1)
+        .collect();
+    let fits = std::path::Path::new(&command.program).is_absolute()
         && command.args.iter().map(String::as_str).eq(expected)
         && command.environment.iter().all(|variable| {
             descriptor.launch.account_home == Some(variable.name.as_str())

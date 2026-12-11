@@ -94,7 +94,7 @@ impl AgentAccounts {
             agent,
             id: id.clone(),
             kind: row.kind(),
-            home,
+            home: home.clone(),
             key: None,
         });
         if seen.provider == SignInProvider::ThirdParty {
@@ -108,8 +108,12 @@ impl AgentAccounts {
         if seen.provider == SignInProvider::Unknown {
             return Err(AccountCommandError::ProviderUnanswered);
         }
+        let account_home = match row.kind() {
+            AccountKind::Folder => home,
+            AccountKind::Default | AccountKind::ApiKey => seen.home,
+        };
         let environment = home_variable
-            .zip(seen.home)
+            .zip(account_home)
             .map(|(variable, home)| (variable.to_owned(), home))
             .into_iter()
             .take(SIGN_IN_VARIABLES)

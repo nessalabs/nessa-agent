@@ -309,7 +309,7 @@ refused at delivery and shows the same card a send would.
   sweeping every folder without a row would delete the folder of an add still
   in flight.
 - **Sign in.** `agentAccount.signInCommand` answers for an active `default`
-  or `folder` account on the local gateway: the program HostRuntimes resolved
+  or `folder` account, asked by the desktop of the gateway on its own machine: the program HostRuntimes resolved
   for the agent (HOSTRT-010), its `terminal_sign_in` words, and for a folder
   account the canonical folder path, byte for byte the spelling the probe and
   the vendor keyring use. It refuses `agent_signs_in_with_its_provider` when
@@ -348,7 +348,7 @@ refused at delivery and shows the same card a send would.
 | `agentAccount.add {agent, label, kind, requestId}` | the account | folder made before the row commits; a crash leaves an orphan folder the next start sweeps |
 | `agentAccount.rename {id, label, expectedRevision}` | the account | |
 | `agentAccount.remove {agent, id, expectedRevision}` | the account, `removing`; gone from the next list once its removal ends | how its logout ended is in the change record |
-| `agentAccount.signInCommand {id}` | program and environment for the desktop to run (`default` or `folder`) | local gateway only; the desktop quotes it; third-party providers refused |
+| `agentAccount.signInCommand {id}` | program and environment for the desktop to run (`default` or `folder`) | the desktop asks only the gateway on its own machine and quotes it; third-party providers refused |
 | `agentAccount.setKey {agent, id, key, expectedRevision, requestId}` | the account (`keySet`, never the key) | Claude `apiKey` accounts, the owner's own; the registry is the only keychain writer |
 | `agentAccount.setDefault {agent, id}` | | the person's own default per agent |
 | `conversation.switchAgent` | gains optional `account` | same-agent account switch allowed |
