@@ -3,7 +3,7 @@ import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
 import type { AgentsDescribeResult } from "@nessa/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import described from "../../protocol/defaults/agents-described-fixture.json"
+import compiled from "../../protocol/defaults/agents-described.json"
 
 vi.mock("../host", () => ({
   host: { kind: "browser" },
@@ -22,8 +22,6 @@ import { defaultComposerModel, groupByProvider } from "../desktop/model/composer
 import { catalogModels, type ModelCatalog } from "../desktop/model/model-catalog"
 import { fixtureCatalog } from "../desktop/workspace/adapters/in-memory/fixture-catalog"
 import { ModelMark } from "../desktop/ui/catalogue-model-picker"
-import { profileAgents } from "../desktop/teams/model/team-profiles"
-import { ProfilesSection } from "../desktop/teams/ui/profiles-section"
 import {
   beginOnboarding,
   learnAgents,
@@ -31,6 +29,32 @@ import {
 } from "../onboarding/model/onboarding"
 import { Onboarding } from "../onboarding/ui/onboarding"
 import { ProviderSignInCard } from "../provider-authentication/ui/provider-sign-in"
+
+const quokka = {
+  kind: "standard-acp",
+  enabled: true,
+  launch: { program: "quokka", arguments: ["acp"], launchDigest: "0".repeat(64) },
+  name: "quokka",
+  displayName: "Quokka",
+  needsSignIn: true,
+  accountKinds: ["default"],
+  credential: "native",
+  nativeHooks: false,
+  hasMock: false,
+  ownSignIn: false,
+  terminalSignIn: "quokka sign-in",
+  usageLimits: false,
+  offeredAtSetup: true,
+  catalogProvider: "quokka",
+  modelMaker: "Quokka",
+  asksBeforeEveryTool: true,
+  mark: "quokka",
+  signInArt: "quokka",
+  terminalApps: [],
+  composerDefaultModel: "quokka-one",
+}
+
+const described = { ...compiled, agents: [...compiled.agents, quokka] }
 
 const withQuokka: ModelCatalog = {
   ...fixtureCatalog,
@@ -114,40 +138,13 @@ describe("AGENT-002: an agent only the gateway describes", () => {
   it("names its catalog provider in the model picker, drawn with its monogram", async () => {
     const models = catalogModels(withQuokka)
     const quokka = groupByProvider(models).find(
-      (provider) => provider.id === "quokka-models",
+      (provider) => provider.id === "quokka",
     )
     expect(quokka?.label).toBe("Quokka")
     expect(quokka?.models.map((model) => model.modelId)).toEqual(["quokka-one"])
     expect(defaultComposerModel(models)?.modelId).toBe("claude-opus-5")
-    await render(<ModelMark provider="quokka-models" models={models} />)
+    await render(<ModelMark provider="quokka" models={models} />)
     expect(container.textContent).toBe("Q")
-  })
-
-  it("is one of the agents a team profile in Settings can run", async () => {
-    expect(profileAgents()).toContain("quokka")
-    await render(
-      <ProfilesSection
-        profiles={{
-          kind: "read",
-          value: {
-            revision: 1,
-            profiles: [
-              {
-                id: "pf_quokka",
-                name: "Scripted",
-                agent: "quokka",
-                model: "quokka-one",
-                access: "ask",
-                bound: 0,
-              },
-            ],
-          },
-        }}
-        models={catalogModels(withQuokka)}
-        onChange={async () => undefined}
-      />,
-    )
-    expect(container.textContent).toContain("Quokka")
   })
 
   it("signs in on the plain light", async () => {

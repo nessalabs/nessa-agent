@@ -489,7 +489,8 @@ Phase 1, third part (launch on an account), as built:
   process. Phase 2's `account_for` fills it in; until then every chat is on
   `default`. An API key account's key is read at each start (see the
   fourth part).
-- Checked by the stress step `accountLaunch`: the fixture agent, composed as
+- Checked by the stress step `accountLaunch` (now the eval story
+  `aacct-folder-and-key-launch-isolation`): Claude on the scripted ACP agent, composed as
   a chat's agent is, runs a turn on a seeded folder account and answers with
   the home it was launched with and the sign-in variables it was handed
   (none), against the same launch on `default` (its own home, the gateway's
@@ -529,8 +530,8 @@ Phase 1, fourth part (an API key account's key), as built
   sign-in) goes in the same launch records as a default launch, through the
   gateway credential source's `recording`, so a share's use is asked about
   the credential the chat's agent really runs on.
-- Checked by the stress steps `accountLaunch` (the fixture agent, which now
-  offers `apiKey`, is handed `QUOKKA_API_KEY` from the account's key, a
+- Checked by the stress steps `accountLaunch` (Claude on the scripted ACP
+  agent is handed `ANTHROPIC_API_KEY` from the account's key, a
   changed key at the next start, none once deleted), the eval story
   `aacct-stale-rename-refused` (a key change at a stale revision is refused
   before any key is read or written, and leaves the row's revision and
