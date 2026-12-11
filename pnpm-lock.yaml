@@ -49,8 +49,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.9.1(jiti@2.7.0))
       '@nessalabs/lightbox':
-        specifier: file:vendor/nessalabs-lightbox-20e3130.tgz
-        version: file:vendor/nessalabs-lightbox-20e3130.tgz(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))
+        specifier: file:vendor/nessalabs-lightbox-f549489.tgz
+        version: file:vendor/nessalabs-lightbox-f549489.tgz(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -959,9 +959,9 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@nessalabs/lightbox@file:vendor/nessalabs-lightbox-20e3130.tgz':
-    resolution: {integrity: sha512-P2ZEerHkCYGBjO550375TL8W0IUbn2ikLbJ+C3uRA95KAn0vTTef2luUL3+HPP4yRz6Opi9P2/6TwSa1eSocMA==, tarball: file:vendor/nessalabs-lightbox-20e3130.tgz}
-    version: 0.1.0
+  '@nessalabs/lightbox@file:vendor/nessalabs-lightbox-f549489.tgz':
+    resolution: {integrity: sha512-WQ3XsPNOpLBlnPDTVwITTFaYVi1N+5cLIDg6mAqo5fRLu/d6nX9vBmLscnGM7jJtJ85fHDoAvvs6dc6oaG1IYw==, tarball: file:vendor/nessalabs-lightbox-f549489.tgz}
+    version: 0.2.0
     hasBin: true
     peerDependencies:
       playwright: '>=1.40'
@@ -3143,7 +3143,7 @@ snapshots:
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
 
-  '@nessalabs/lightbox@file:vendor/nessalabs-lightbox-20e3130.tgz(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))':
+  '@nessalabs/lightbox@file:vendor/nessalabs-lightbox-f549489.tgz(playwright@1.63.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vite@7.3.6(@types/node@26.4.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.13)(yaml@2.9.0))':
     dependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
