@@ -3240,7 +3240,8 @@ async fn dispatch_authorized(
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
-        | ProductMethod::VoiceStartCall => super::voice::dispatch(state, session, frame).await,
+        | ProductMethod::VoiceStartCall
+        | ProductMethod::VoiceRead => super::voice::dispatch(state, session, frame).await,
         ProductMethod::NessaCloudStatus
         | ProductMethod::NessaCloudSignIn
         | ProductMethod::NessaCloudCancelSignIn

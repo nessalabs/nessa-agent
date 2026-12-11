@@ -3,7 +3,12 @@
  * from composition (`main.tsx` via `createDesktopDependencies`) with a
  * substitute in tests. The call's rules are `VoiceController`'s.
  */
-import type { VoiceCall, VoiceTransport } from "@nessa/client"
+import type {
+  VoiceCall,
+  VoiceReadArguments,
+  VoiceReadTool,
+  VoiceTransport,
+} from "@nessa/client"
 
 /** One realtime event, in OpenAI's realtime vocabulary, either way. */
 export type RealtimeEvent = { readonly type: string } & Record<string, unknown>
@@ -77,9 +82,28 @@ export class VoiceStartRefused extends Error {
   }
 }
 
-/** The gateway's side of a call. Throws `VoiceStartRefused` when refused. */
+export type VoiceReadAnswer =
+  | { readonly kind: "read"; readonly text: string; readonly next?: number }
+  | { readonly kind: "refused"; readonly sentence: string }
+
 export interface VoiceGateway {
-  startCall(conversationId: string): Promise<VoiceCall>
+  startCall(conversationId: string, askId?: string): Promise<VoiceCall>
+  read(
+    grantId: string,
+    tool: VoiceReadTool,
+    readArguments: VoiceReadArguments,
+  ): Promise<VoiceReadAnswer>
+}
+
+export type VoicePick = { readonly choice: number } | { readonly own: string }
+
+export type PickOutcome = "filled" | "locked" | "no_such_choice"
+
+export interface VoiceDecision {
+  readonly askId: string
+  pick(pick: VoicePick): PickOutcome
+  decided(): string | null
+  onChange(listener: () => void): () => void
 }
 
 /** How an agent's turn ended, as the voice is told. */

@@ -1359,11 +1359,7 @@ fn trace_refusal_causes(method: &str, error: &ConversationError) {
 /// Refuse a review's or a question's key that is not 32 lowercase hex
 /// digits, as the view lists it.
 fn interaction_key(key: &str) -> Result<(), ConversationError> {
-    if key.len() == 32
-        && key
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
+    if nessa_protocol::conversation::view::is_interaction_key(key) {
         Ok(())
     } else {
         Err(ConversationError::InvalidInput)

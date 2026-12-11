@@ -2114,6 +2114,72 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
     .unwrap_or_else(|_| panic!("the agent never ran {execution}"));
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
+    use crate::application::VoiceReadFailure;
+    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+    };
+    let ask = OwnerAsk {
+        ask_id: "0123456789abcdef0123456789abcdef".into(),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        access: None,
+        summary: None,
+        auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    record_ask(&service, metadata.as_ref(), &source, &ask).await;
+    let call = service
+        .decision_for_call(&caller("call"), &source, &ask.ask_id)
+        .await
+        .unwrap();
+    assert_eq!(call.ask.ask_id, ask.ask_id);
+    let held = service
+        .decisions(source.clone(), caller("decisions"))
+        .await
+        .unwrap()
+        .remove(0);
+    assert!(held.auto_pick_paused);
+    assert_eq!(held.auto_pick_due_at_ms, None);
+    service.pick_due().await;
+    assert_eq!(
+        service
+            .decisions(source.clone(), caller("decisions"))
+            .await
+            .unwrap()
+            .remove(0)
+            .outcome,
+        None
+    );
+    assert_eq!(
+        service
+            .decision_for_call(&caller("call"), &source, "f".repeat(32).as_str())
+            .await
+            .map(|found| found.ask.ask_id),
+        Err(VoiceReadFailure::NotWaiting)
+    );
+}
+
 /// An ask the agent allowed auto-pick on is answered with its recommended
 /// choice once its owner's wait has passed: the answer is the owner's own
 /// message, says it was picked for them, and settles that ask only. A pause
