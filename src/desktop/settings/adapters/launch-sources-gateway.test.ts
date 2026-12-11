@@ -15,11 +15,15 @@ function client(
 const catalog: AgentsListResult = {
   defaultAgent: "claude",
   nativeHooks: { claude: "off", codex: "off" },
+  catalog: { revision: 1, source: "baseline", overrideState: "none" },
+  snapshotId: 1,
+  gatewayEpoch: "0123456789abcdef0123456789abcdef",
   launchSources: [
     { agent: "claude", source: "mock" },
     { agent: "codex", source: "default" },
     { agent: "kiro", source: "mock" },
   ],
+  runtimes: [],
   agents: [
     { agent: "claude", defaultModel: "m", models: [], launchSource: "default" },
     { agent: "codex", defaultModel: "m", models: [], launchSource: "default" },

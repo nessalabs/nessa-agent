@@ -33,9 +33,12 @@ import {
   windowSurface,
 } from "./host"
 import { StartupMounted, StartupRefused } from "./startup"
+import { RootBoundary } from "./startup/ui/root-boundary"
+import { reportWithComponents } from "./startup/ui/render-error"
 import { publishWindowSize } from "./panel/adapters/panel-frame"
 
 import { environmentFromVite } from "./env/vite"
+import { gatewaySignIn } from "./provider-authentication/adapters/gateway-sign-in"
 import { installDevConsoleForwarding } from "./diagnostics/dev-console"
 
 document.documentElement.dataset.nessaModule = "started"
@@ -54,14 +57,16 @@ if (!container) throw new Error("missing #root")
 // else, and the panel window paints the panel and nothing else. So the setup
 // branch is given no children: the panel tree below belongs to the other window
 // and mounting it here would create a panel in a window that is closing.
-// Setup owns an authenticated session for explicit native-runtime downloads.
+const terminalSignIn = gatewaySignIn(() => dependencies.session.get() ?? undefined, {
+  open: signInToProvider,
+  available: providerLoginAvailable,
+})
 const agentSetup = hasNativeHost()
   ? {
       readiness: dependencies.agents,
-      installations: dependencies.agentInstallations,
       apiKeys: nativeAgentApiKeys,
-      signIn: signInToProvider,
-      loginAvailable: providerLoginAvailable,
+      signIn: terminalSignIn.signIn,
+      loginAvailable: terminalSignIn.available,
     }
   : undefined
 const panel = (
@@ -72,13 +77,12 @@ const panel = (
         <HeldFilesProvider read={dependencies.conversation.readHeldFile} save={saveFile}>
           <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
             <App
-              onProviderSignIn={signInToProvider}
-              canSignInToProvider={providerLoginAvailable}
+              onProviderSignIn={terminalSignIn.signIn}
+              canSignInToProvider={terminalSignIn.available}
               attachmentResources={dependencies.attachments}
               canChoosePaths={dependencies.canChoosePaths}
               digest={dependencies.digest}
               followConversationChoices={dependencies.followConversationChoices}
-              agentInstallations={dependencies.agentInstallations}
             />
           </ClockProvider>
         </HeldFilesProvider>
@@ -88,7 +92,10 @@ const panel = (
   </Provider>
 )
 
-const root = createRoot(container)
+const root = createRoot(container, {
+  onUncaughtError: reportWithComponents,
+  onCaughtError: reportWithComponents,
+})
 
 // The load fallback in index.html stays on screen until hostStartup answers;
 // with the window's size it centres in the panel instead of its corner box.
@@ -123,27 +130,23 @@ void hostStartup()
 function renderApplication() {
   root.render(
     <React.StrictMode>
-      <StartupMounted />
-      {windowSurface() === "setup" ? (
-        <Provider store={store}>
-          {/* Onboarding does not ask for the passphrase up front: the vault is
-              set up or unlocked when something first needs it. */}
-          <VaultProvider source={hasNativeHost() ? nativeVault : undefined}>
-            <SetupGate
-              agents={dependencies.agents}
-              apiKeys={nativeAgentApiKeys}
-              installations={dependencies.agentInstallations}
-            />
-          </VaultProvider>
-          <SessionLifecycle dependencies={dependencies} />
-        </Provider>
-      ) : !hasNativeHost() && environment.conversation.backend === "local" ? (
-        <ClipboardProvider write={writeClipboardText}>
-          <BrowserApplication environment={environment} />
-        </ClipboardProvider>
-      ) : (
-        panel
-      )}
+      <RootBoundary>
+        <StartupMounted />
+        {windowSurface() === "setup" ? (
+          <Provider store={store}>
+            <VaultProvider source={hasNativeHost() ? nativeVault : undefined}>
+              <SetupGate agents={dependencies.agents} apiKeys={nativeAgentApiKeys} />
+            </VaultProvider>
+            <SessionLifecycle dependencies={dependencies} />
+          </Provider>
+        ) : !hasNativeHost() && environment.conversation.backend === "local" ? (
+          <ClipboardProvider write={writeClipboardText}>
+            <BrowserApplication environment={environment} />
+          </ClipboardProvider>
+        ) : (
+          panel
+        )}
+      </RootBoundary>
     </React.StrictMode>,
   )
 }

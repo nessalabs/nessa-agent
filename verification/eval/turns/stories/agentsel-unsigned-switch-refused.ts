@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import catalog from "../../../../crates/nessa-sdk/data/models.json" with { type: "json" }
 import {
   advancedMode,
   closeSettings,
@@ -40,8 +39,10 @@ export default story(
 
     const listed = await client.agents.list()
     const claudeEntry = listed.agents.find((each) => each.agent === "claude")
-    const target = catalog.models.find((row) => row.modelId === claudeEntry?.defaultModel)
-    assert.ok(target, "catalog must describe claude's default model")
+    const target = claudeEntry?.models.find(
+      (row) => row.modelId === claudeEntry.defaultModel,
+    )
+    assert.ok(target, "the gateway must list claude's default model")
 
     const { conversationId } = await seedConversation(
       client,
@@ -51,8 +52,10 @@ export default story(
       abort,
     )
     const before = await client.conversation.read(conversationId)
-    const own = catalog.models.find((row) => row.modelId === before.model)
-    assert.ok(own, "catalog must describe the conversation's own model")
+    const own = listed.agents
+      .find((each) => each.agent === "codex")
+      ?.models.find((row) => row.modelId === before.model)
+    assert.ok(own, "the gateway must list the conversation's own model")
 
     const window = await people.owner.window("chromium")
     try {

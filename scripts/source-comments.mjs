@@ -11,6 +11,7 @@ import { noProseComments } from "./eslint/no-prose-comments.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
+  "crates/nessa-catalog/",
   "crates/nessa-deployment/",
   "crates/nessa-agent-launch/",
   "crates/nessa-sandbox/",
@@ -27,8 +28,10 @@ export const cleanRust = [
   "crates/nessa-server/src/composition/stores/secrets.rs",
   "crates/nessa-server/src/composition/leader.rs",
   "crates/nessa-ssh-forward/",
+  "crates/nessa-https-archives/",
   "crates/nessa-gateway/src/host_client/",
   "crates/nessa-host-core/",
+  "crates/nessa-login-shell/",
   "crates/nessa-gateway/src/remote_gateways/",
   "crates/nessa-gateway/tests/host_client/",
   "crates/nessa-conversation/src/application/service/host_notes.rs",
@@ -653,7 +656,7 @@ function rustModuleChain(normalized) {
   const parts = normalized.slice(root.length + 1).split("/")
   const file = parts.pop()
   const stem = file.slice(0, -3)
-  const dirs = stem === "mod" ? parts.slice(0, -1) : parts
+  const dirs = parts
   const names =
     stem === "mod" || stem === "lib" || stem === "main" ? [...dirs] : [...dirs, stem]
   return names.map((name, index) => {
@@ -666,9 +669,12 @@ function rustModuleChain(normalized) {
   })
 }
 
+export const documentedByGate = ["packages/nessa-client/src/presentation/nessa-client.ts"]
+
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
   if (normalized.startsWith("crates/nessa-sdk/")) return true
+  if (documentedByGate.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
   if (!/^(crates\/[^/]+|src-tauri)\//.exec(normalized)) return false

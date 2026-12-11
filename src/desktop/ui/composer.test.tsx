@@ -4,6 +4,7 @@
  * what is typed; a held Return sends it once. Its repeats — carried in from an approval answered by the same press,
  * whose card went and left the caret here — send nothing.
  */
+import { listedModels } from "../../test/listed-models"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
@@ -55,6 +56,7 @@ it("does not measure an empty draft, closes its page, and still measures nonempt
           onTextChange={() => {}}
           placeholder={"A wrapping placeholder ".repeat(20)}
           model={undefined}
+          models={listedModels()}
           onModelChange={() => {}}
         />,
       ),
@@ -90,6 +92,7 @@ it("sends on a press of Return, and nothing on its repeats", async () => {
         text="ship it"
         onTextChange={() => {}}
         model={undefined}
+        models={listedModels()}
         onModelChange={() => {}}
       />,
     ),
@@ -130,6 +133,7 @@ it("offers a paste of images to its owner, shows each as a tile it can take off,
           text=""
           onTextChange={() => {}}
           model={undefined}
+          models={listedModels()}
           onModelChange={() => {}}
           images={{
             images,
@@ -193,6 +197,7 @@ it("offers files picked with Attach to its owner, and shows a file by its name, 
           text=""
           onTextChange={() => {}}
           model={undefined}
+          models={listedModels()}
           onModelChange={() => {}}
           images={{ images, onPaste: (files) => picked.push(files), onRemove: () => {} }}
         />,
@@ -241,6 +246,7 @@ it("offers no Attach without an owner for attachments", async () => {
         text=""
         onTextChange={() => {}}
         model={undefined}
+        models={listedModels()}
       />,
     ),
   )
@@ -259,6 +265,7 @@ it("leaves a paste of text to the field", async () => {
         text=""
         onTextChange={() => {}}
         model={undefined}
+        models={listedModels()}
         onModelChange={() => {}}
         images={{
           images: [],
@@ -296,6 +303,7 @@ it("shows Stop in place of Send while given one, and holds it while a stop is as
           text=""
           onTextChange={() => {}}
           model={undefined}
+          models={listedModels()}
           onModelChange={() => {}}
         />,
       ),
@@ -324,6 +332,7 @@ it("shows the model it is given, and only that", async () => {
           text=""
           onTextChange={() => {}}
           model={model}
+          models={listedModels()}
           onModelChange={() => {}}
         />,
       ),
@@ -351,6 +360,7 @@ it("offers Fast and the levels only where the catalogue records them for the mod
           text=""
           onTextChange={() => {}}
           model={{ provider: "anthropic", modelId }}
+          models={listedModels()}
           onModelChange={() => {}}
         />,
       ),
@@ -360,8 +370,6 @@ it("offers Fast and the levels only where the catalogue records them for the mod
     host.querySelector(
       '.desktop-chip-model [data-slot="model-level-picker-trigger-level"]',
     )?.textContent ?? null
-  // Claude Opus 5 publishes Fast; Claude Sonnet 5 does not; Claude Haiku 4.5
-  // reasons with no level recorded (crates/nessa-sdk/data/models.json).
   await render("claude-opus-5")
   expect(fast()?.disabled).toBe(false)
   expect(level()).toBe("Medium")
@@ -392,6 +400,7 @@ it("chooses a model and its level with one press of a bar, which keeps the picke
           text=""
           onTextChange={() => {}}
           model={model}
+          models={listedModels()}
           onModelChange={(next) => {
             picks.push(next)
             model = next
@@ -464,6 +473,7 @@ it("keeps the model and Fast in its row, and offers no project there", async () 
         onTextChange={() => {}}
         placeholder="Reply"
         model={undefined}
+        models={listedModels()}
         onModelChange={() => {}}
       />,
     ),
@@ -489,6 +499,7 @@ it("marks itself empty until anything is typed or attached, and its circle takes
           text={text}
           onTextChange={() => {}}
           model={{ provider: "anthropic", modelId: "claude-opus-5" }}
+          models={listedModels()}
           onModelChange={() => {}}
           images={{ images, onPaste: () => {}, onRemove: () => {} }}
         />,
@@ -538,6 +549,7 @@ it("says nothing of its own: every note is its control's tooltip, and the form h
         text="a draft"
         onTextChange={() => {}}
         model={undefined}
+        models={listedModels()}
         onModelChange={() => {}}
         modelNote={warning("Model didn’t change. Choose again to try.")}
         access={{
@@ -611,6 +623,7 @@ it("keeps the model and access under + in Simple, where + opens the same picker"
         text=""
         onTextChange={() => {}}
         model={{ provider: "anthropic", modelId: "claude-opus-5" }}
+        models={listedModels()}
         onModelChange={(model) => picked.push(model.modelId)}
         access={{ value: "auto-approval", onChange: () => {} }}
         images={{ images: [], onPaste: () => {}, onRemove: () => {} }}
@@ -667,6 +680,7 @@ it("chooses access from + in Simple, through its submenu", async () => {
         text=""
         onTextChange={() => {}}
         model={{ provider: "anthropic", modelId: "claude-opus-5" }}
+        models={listedModels()}
         onModelChange={() => {}}
         access={{ value: "auto-approval", onChange: (value) => chosen.push(value) }}
       />,
@@ -722,6 +736,7 @@ it("says every note in Simple on +, and each on its own item", async () => {
         text=""
         onTextChange={() => {}}
         model={{ provider: "anthropic", modelId: "claude-opus-5" }}
+        models={listedModels()}
         onModelChange={() => {}}
         modelNote={{ tone: "warning", text: "The model change is not confirmed." }}
         images={{
@@ -765,6 +780,7 @@ it("never opens the picker on its own when the mode changes while it is open", a
         text=""
         onTextChange={() => {}}
         model={{ provider: "anthropic", modelId: "claude-opus-5" }}
+        models={listedModels()}
         onModelChange={() => {}}
       />,
     ),

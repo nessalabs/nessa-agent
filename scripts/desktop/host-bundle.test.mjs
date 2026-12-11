@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -26,6 +27,7 @@ import { HOST_MANIFEST, hostBundleName } from "./release-assets.mjs"
 import { runtimeFingerprint } from "./runtime-fingerprint.mjs"
 
 const TARGET = "x86_64-unknown-linux-gnu"
+const ARM = "aarch64-unknown-linux-gnu"
 const GNU_TAR = {
   skip: process.platform !== "linux" && "host bundles are packed with GNU tar on Linux",
 }
@@ -55,14 +57,15 @@ function seal(root, target = TARGET) {
   )
 }
 
-function runtime(t, { nessa = GLIBC_228, extra = {}, target } = {}) {
+function runtime(t, { nessa, extra = {}, target, machine = "x86_64" } = {}) {
   const root = scratch(t, "nessa-host-runtime-")
-  write(root, "nessa", elfBytes(nessa), 0o755)
-  write(root, "nessa-mcp", elfBytes(GLIBC_228), 0o755)
+  write(root, "nessa", elfBytes(nessa ?? { ...GLIBC_228, machine }), 0o755)
+  write(root, "nessa-mcp", elfBytes({ ...GLIBC_228, machine }), 0o755)
   write(
     root,
     "node",
     elfBytes({
+      machine,
       needed: ["libc.so.6", "libstdc++.so.6"],
       versions: {
         "libc.so.6": ["GLIBC_2.17"],
@@ -71,7 +74,6 @@ function runtime(t, { nessa = GLIBC_228, extra = {}, target } = {}) {
     }),
     0o755,
   )
-  write(root, "models.json", '{"models":[]}')
   write(root, "web/desktop.html", "<!doctype html>")
   write(root, "claude-acp/node_modules/.bin/agent", "#!/usr/bin/env node\n", 0o755)
   for (const [name, contents] of Object.entries(extra)) write(root, name, contents, 0o755)
@@ -81,13 +83,17 @@ function runtime(t, { nessa = GLIBC_228, extra = {}, target } = {}) {
 
 async function release(t, runtimeRoot = runtime(t)) {
   const directory = scratch(t, "nessa-host-release-")
-  await pack({
-    runtime: runtimeRoot,
-    target: TARGET,
-    version: VERSION,
-    into: directory,
-    mtime: "1700000000",
-  })
+  for (const [target, root] of [
+    [TARGET, runtimeRoot],
+    [ARM, runtime(t, { machine: "aarch64", target: ARM })],
+  ])
+    await pack({
+      runtime: root,
+      target,
+      version: VERSION,
+      into: directory,
+      mtime: "1700000000",
+    })
   await writeHostManifest({ directory, version: VERSION })
   const key = minisignKeyPair()
   const manifestPath = join(directory, HOST_MANIFEST)
@@ -97,6 +103,7 @@ async function release(t, runtimeRoot = runtime(t)) {
     key,
     manifestPath,
     archive: join(directory, hostBundleName(VERSION, TARGET)),
+    armArchive: join(directory, hostBundleName(VERSION, ARM)),
   }
 }
 
@@ -108,7 +115,7 @@ test(
   "packs, describes, signs and verifies a release the way a client checks it",
   GNU_TAR,
   async (t) => {
-    const { directory, key, archive } = await release(t)
+    const { directory, key, archive, armArchive } = await release(t)
     const manifest = await verifyHostRelease({
       directory,
       version: VERSION,
@@ -122,6 +129,13 @@ test(
           file: `nessa-host-${VERSION}-linux-x86_64.tar.zst`,
           sha256: sha256(archive),
           size: readFileSync(archive).length,
+          glibc: "2.28",
+          libraries: ["libgcc_s.so.1", "libstdc++.so.6"],
+        },
+        "linux-aarch64": {
+          file: `nessa-host-${VERSION}-linux-aarch64.tar.zst`,
+          sha256: sha256(armArchive),
+          size: readFileSync(armArchive).length,
           glibc: "2.28",
           libraries: ["libgcc_s.so.1", "libstdc++.so.6"],
         },
@@ -152,6 +166,7 @@ test("the archive's root is the runtime itself", GNU_TAR, async (t) => {
   assert.match(listing, / 0\/0 .* \.\/nessa$/m)
   assert.match(listing, /^-rwxr-xr-x .* \.\/node$/m)
   assert.match(listing, / \.\/web\/desktop\.html$/m)
+  assert.match(listing, / 0\/0 .* \.\/version\.txt$/m)
   assert.doesNotMatch(listing, /PaxHeaders.*atime/)
 })
 
@@ -228,8 +243,10 @@ test("a manifest must name every target under its published name and nothing els
     glibc: "2.28",
     libraries: ["libatomic.so.1"],
   }
+  const targets = [TARGET]
   const valid = { schema: 1, version: VERSION, bundles: { "linux-x86_64": bundle } }
-  checkManifestShape(valid, VERSION)
+  checkManifestShape(valid, VERSION, targets)
+  assert.throws(() => checkManifestShape(valid, VERSION), /no linux-aarch64 bundle/)
   const refusals = [
     [{ ...valid, schema: 2 }, /schema 2/],
     [{ ...valid, bundles: {} }, /no linux-x86_64 bundle/],
@@ -256,7 +273,7 @@ test("a manifest must name every target under its published name and nothing els
     /outside the compiler runtimes/,
   ])
   for (const [manifest, refusal] of refusals)
-    assert.throws(() => checkManifestShape(manifest, VERSION), refusal)
+    assert.throws(() => checkManifestShape(manifest, VERSION, targets), refusal)
 })
 
 test("refuses a runtime the promised hosts could not load", (t) => {
@@ -314,6 +331,28 @@ test("an archive member must sit under the runtime root", () => {
   for (const member of ["nessa", "/etc/passwd", "./../nessa", "./web/../../x", ".//x"])
     assert.equal(memberStaysInRoot(member), false, member)
 })
+
+test(
+  "a bundle's version.txt must name the version it is described for",
+  GNU_TAR,
+  async (t) => {
+    const directory = scratch(t, "nessa-host-stale-")
+    for (const [target, root] of [
+      [TARGET, runtime(t)],
+      [ARM, runtime(t, { machine: "aarch64", target: ARM })],
+    ])
+      await pack({ runtime: root, target, version: "0.2.9", into: directory, mtime: "1" })
+    for (const target of [TARGET, ARM])
+      renameSync(
+        join(directory, hostBundleName("0.2.9", target)),
+        join(directory, hostBundleName(VERSION, target)),
+      )
+    await assert.rejects(
+      writeHostManifest({ directory, version: VERSION }),
+      /version\.txt says 0\.2\.9, not 0\.3\.0/,
+    )
+  },
+)
 
 test("a manifest is refused while a target's archive is missing", async (t) => {
   await assert.rejects(

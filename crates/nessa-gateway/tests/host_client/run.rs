@@ -24,6 +24,17 @@ pub(super) struct Host {
     pub drop_on: Option<&'static str>,
     pub calls: Vec<String>,
     pub programs: Vec<Program>,
+    pub machine: Option<String>,
+}
+
+impl Host {
+    fn platform(&self) -> Platform {
+        Platform {
+            system: "Linux".into(),
+            machine: self.machine.clone().unwrap_or_else(|| "x86_64".into()),
+            libc: "glibc 2.35".into(),
+        }
+    }
 }
 
 pub(super) struct Link(pub Rc<RefCell<Host>>);
@@ -65,6 +76,16 @@ impl Link {
 }
 
 impl HostLink for Link {
+    fn platform(&mut self) -> Result<Platform, LinkFailure> {
+        if self.0.borrow().drop_on == Some("platform") {
+            return Err(LinkFailure::Ssh(
+                Cause::NeedsInteractiveAuth,
+                "Permission denied".into(),
+            ));
+        }
+        Ok(self.0.borrow().platform())
+    }
+
     fn probe(&mut self) -> Result<HostReading, LinkFailure> {
         if self.0.borrow().drop_on == Some("probe") {
             return Err(LinkFailure::Ssh(
@@ -76,11 +97,7 @@ impl HostLink for Link {
         let mut host = self.0.borrow_mut();
         host.locked_probes = host.locked_probes.saturating_sub(1);
         Ok(HostReading {
-            platform: Platform {
-                system: "Linux".into(),
-                machine: "x86_64".into(),
-                libc: "glibc 2.35".into(),
-            },
+            platform: host.platform(),
             status: status.or_else(|| (host.locked_probes > 0).then(|| json!({"locked": true}))),
         })
     }
@@ -164,8 +181,12 @@ impl GatewayCheck for Check {
 pub(super) struct Bundle;
 
 impl Bundles for Bundle {
-    fn target(&self) -> Result<Target, String> {
+    fn target(&self, platform: &Platform) -> Result<Target, String> {
         Ok(Target {
+            bundle: platform
+                .bundle_target()
+                .map_err(|refusal| refusal.0)?
+                .into(),
             version: "0.2.2".into(),
             sha256: SHA.into(),
             glibc: Some("2.28".into()),
@@ -480,5 +501,30 @@ fn a_newer_host_is_not_downgraded_unless_the_version_is_named() {
     let mut link = Link::running("0.3.0-cccccccc");
     let receipt = run(Kind::Add, &mut link, &mut Laptop::default(), &[]);
     assert_eq!(receipt.refusal(), Some("downgrade"));
+    assert!(link.0.borrow().calls.is_empty());
+}
+
+#[test]
+fn the_bundle_is_picked_for_the_host_machine_before_anything_runs_there() {
+    let mut link = Link::fresh();
+    link.0.borrow_mut().machine = Some("aarch64".into());
+    let receipt = run(Kind::Add, &mut link, &mut Laptop::default(), &[]);
+    assert!(receipt.is_ok(), "{}", receipt.sentence());
+    assert_eq!(link.0.borrow().calls[0], "upload");
+
+    for machine in ["armv7l", "riscv64"] {
+        let mut link = Link::fresh();
+        link.0.borrow_mut().machine = Some(machine.into());
+        let mut laptop = Laptop::default();
+        let receipt = run(Kind::Add, &mut link, &mut laptop, &[]);
+        assert_eq!(receipt.refusal(), Some("unsupported_platform"));
+        assert!(link.0.borrow().calls.is_empty());
+        assert!(laptop.rows.is_empty());
+    }
+
+    let mut link = Link::fresh();
+    link.0.borrow_mut().drop_on = Some("platform");
+    let receipt = run(Kind::Add, &mut link, &mut Laptop::default(), &[]);
+    assert_eq!(receipt.refusal(), Some("needs_interactive_auth"));
     assert!(link.0.borrow().calls.is_empty());
 }

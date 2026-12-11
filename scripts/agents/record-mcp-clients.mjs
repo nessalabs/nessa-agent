@@ -1,23 +1,4 @@
-// Record how each pinned agent's MCP client opens a connection, by running it.
-//
-// Nessa's MCP servers (the gateway's built-in ones, `nessa mcp`, nessa-mcp)
-// are only reachable if every pinned agent accepts the protocol revision they
-// answer `initialize` with. What a client asks for and accepts is not in any
-// release note, so it is measured: the pinned archive (from
-// crates/nessa-agent-install/data/agent-releases.json, digest checked) is
-// unpacked, and its real MCP client is pointed at a probe server that answers
-// `initialize` with one candidate revision at a time. A client accepted the
-// answer if it went on to send `notifications/initialized`.
-//
-//   node scripts/agents/record-mcp-clients.mjs          # rewrite mcp-clients.json
-//   node scripts/agents/record-mcp-clients.mjs --check  # fail if it is out of date
-//
-// Writes scripts/agents/mcp-clients.json. mcp-clients.test.mjs fails when a
-// pin moves without this being run again, the Rust tests check every Nessa
-// MCP server's answer against the recording, and the stress suite's scripted
-// agent opens its MCP servers the way the recording says its agent does.
 import { spawn, execFileSync } from "node:child_process"
-import { createHash } from "node:crypto"
 import {
   existsSync,
   mkdirSync,
@@ -31,7 +12,6 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
-export const RELEASES = join(root, "crates/nessa-agent-install/data/agent-releases.json")
 export const RECORDING = join(root, "scripts/agents/mcp-clients.json")
 
 /** Revisions offered as answers. The last is no revision at all: a client that accepts it accepts anything. */
@@ -44,18 +24,6 @@ export const CANDIDATES = [
   "2024-10-07",
 ]
 const NONSENSE = "1900-01-01"
-
-/** The pinned release each agent is recorded from: the Linux x86-64 glibc build. */
-export function recordedRelease(releases, agent) {
-  const entry = releases.agents[agent]?.find(
-    (release) =>
-      release.operatingSystem === "linux" &&
-      release.architecture === "x86_64" &&
-      release.libc === "gnu",
-  )
-  if (!entry) throw new Error(`agent-releases.json has no linux x86_64 gnu ${agent}`)
-  return entry
-}
 
 const PROBE = `
 import { createInterface } from "node:readline"
@@ -291,32 +259,26 @@ async function probe(agent, binary, work, answer) {
   }
 }
 
-async function unpack(release, work, agent) {
-  const response = await fetch(release.archiveUrl)
-  if (!response.ok) throw new Error(`${release.archiveUrl}: ${response.status}`)
-  const bytes = Buffer.from(await response.arrayBuffer())
-  const digest = createHash("sha256").update(bytes).digest("hex")
-  if (digest !== release.archiveDigest)
-    throw new Error(`${agent}: archive digest ${digest} is not the pinned one`)
-  const directory = join(work, `${agent}-package`)
-  mkdirSync(directory)
-  writeFileSync(join(directory, "archive.tgz"), bytes)
-  execFileSync("tar", ["-xzf", "archive.tgz"], { cwd: directory })
-  const launch = release.files.find((file) => file.role === "launch")
-  if (!launch) throw new Error(`${agent}: no launch file in agent-releases.json`)
-  return join(directory, launch.path)
+export function programsFrom(args) {
+  const programs = []
+  for (let index = 0; index < args.length; index += 3) {
+    const [agent, binary, version] = args.slice(index, index + 3)
+    if (!version)
+      throw new Error(
+        "usage: record-mcp-clients.mjs AGENT PROGRAM VERSION [AGENT PROGRAM VERSION ...]",
+      )
+    if (!Object.hasOwn(OPENERS, agent)) throw new Error(`${agent} has no MCP opener`)
+    if (!existsSync(binary)) throw new Error(`${agent}: ${binary} does not exist`)
+    programs.push({ agent, binary: resolve(binary), version })
+  }
+  return programs
 }
 
-export async function record() {
-  const releases = JSON.parse(readFileSync(RELEASES, "utf8"))
+export async function record(programs) {
   const work = mkdtempSync(join(tmpdir(), "nessa-mcp-clients-"))
-  const only = process.env.NESSA_RECORD_AGENTS?.split(",").filter(Boolean)
-  const agents = only ? { ...JSON.parse(readFileSync(RECORDING, "utf8")).agents } : {}
+  const agents = { ...JSON.parse(readFileSync(RECORDING, "utf8")).agents }
   try {
-    for (const agent of Object.keys(OPENERS).sort()) {
-      if (only && !only.includes(agent)) continue
-      const release = recordedRelease(releases, agent)
-      const binary = await unpack(release, work, agent)
+    for (const { agent, binary, version } of programs) {
       let asks
       const accepts = []
       for (const answer of [...CANDIDATES, NONSENSE]) {
@@ -327,12 +289,12 @@ export async function record() {
         if (seen.accepted) accepts.push(answer)
       }
       agents[agent] = {
-        version: release.version,
+        version,
         asks,
         accepts: accepts.includes(NONSENSE) ? "any" : accepts,
       }
       process.stderr.write(
-        `${agent} ${release.version}: asks ${asks}, accepts ${JSON.stringify(agents[agent].accepts)}\n`,
+        `${agent} ${version}: asks ${asks}, accepts ${JSON.stringify(agents[agent].accepts)}\n`,
       )
     }
   } finally {
@@ -340,7 +302,7 @@ export async function record() {
   }
   return {
     comment:
-      "Generated by scripts/agents/record-mcp-clients.mjs from the pinned agents in agent-releases.json; do not edit by hand.",
+      "Generated by scripts/agents/record-mcp-clients.mjs from the agent programs it was given; do not edit by hand.",
     agents: Object.fromEntries(
       Object.entries(agents).sort(([a], [b]) => a.localeCompare(b)),
     ),
@@ -348,20 +310,10 @@ export async function record() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const recorded = `${JSON.stringify(await record(), null, 2)}\n`
-  if (process.argv.includes("--check")) {
-    const kept = JSON.stringify(JSON.parse(readFileSync(RECORDING, "utf8")), null, 2)
-    if (`${kept}\n` !== recorded) {
-      process.stderr.write(
-        `mcp-clients.json is out of date; run node scripts/agents/record-mcp-clients.mjs\n${recorded}`,
-      )
-      process.exit(1)
-    }
-  } else {
-    writeFileSync(RECORDING, recorded)
-    execFileSync("npx", ["prettier", "--write", RECORDING], {
-      cwd: root,
-      stdio: "ignore",
-    })
-  }
+  const recorded = `${JSON.stringify(await record(programsFrom(process.argv.slice(2))), null, 2)}\n`
+  writeFileSync(RECORDING, recorded)
+  execFileSync("npx", ["prettier", "--write", RECORDING], {
+    cwd: root,
+    stdio: "ignore",
+  })
 }

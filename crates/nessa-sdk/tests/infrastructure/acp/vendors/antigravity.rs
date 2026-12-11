@@ -10,7 +10,7 @@ fn recorded() -> Value {
 
 fn catalog_model(model_id: &str) -> ModelMetadata {
     let catalog: Value =
-        serde_json::from_str(include_str!("../../../../data/models.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../../../catalog/models.json")).unwrap();
     let entry = catalog["models"]
         .as_array()
         .unwrap()
@@ -55,8 +55,9 @@ fn spec_agent_020_antigravity_conversation_accepts_the_recorded_harness() {
     let frames = recorded()["frames"].clone();
     let profile = profile(ApprovalMode::Ask, None);
     profile.validate_initialize(&frames["initialize"]).unwrap();
+    assert_eq!(profile.started_program(), Some("antigravity"));
     let mut other = frames["initialize"].clone();
-    other["agentInfo"]["version"] = "1.5.26".into();
+    other["agentInfo"]["name"] = "Another ACP Server".into();
     assert!(profile.validate_initialize(&other).is_err());
 }
 

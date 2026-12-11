@@ -139,6 +139,9 @@ export default story(
             payload: { credentialId: params.credentialId, revision: 1 },
           }
         }
+        if (!method.startsWith("pairing.")) {
+          return undefined
+        }
         if (method === "pairing.setLinking") {
           scenario.mode = params.enabled ? "on" : "off"
           scheduleRestart(socket)
@@ -293,7 +296,7 @@ export default story(
       const shownCode = (
         await dialog.locator('[data-slot="pairing-code-value"]').innerText()
       ).replace(/\s+/g, "")
-      assert.equal(shownCode, "ABCD-2345")
+      assert.equal(shownCode, "ABCD2345")
       assert.equal(await dialog.locator(SIGNAL_ORB).count(), 1)
       assert.equal(await page.locator(QR_ORB).count(), 0)
 

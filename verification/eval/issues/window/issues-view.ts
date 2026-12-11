@@ -48,7 +48,9 @@ export async function openTasks(page: Page): Promise<void> {
 export async function openProjectTasks(page: Page): Promise<void> {
   await chooseLayout(page, "Issues")
   await page
-    .locator(".issues-side [aria-labelledby='issues-side-projects'] [data-row]")
+    .locator(
+      ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]",
+    )
     .first()
     .click({ timeout: 15_000 })
   await page.locator(".project-page").waitFor({ timeout: 10_000 })

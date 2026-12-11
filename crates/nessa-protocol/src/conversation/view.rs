@@ -287,6 +287,8 @@ pub struct ConversationMessage {
     pub files: Vec<ConversationLinkedFile>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uploads: Vec<ConversationUploadedFile>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<ConversationArtifactAsk>,
     /// The app that wrote this turn on the person's behalf; absent when the
     /// person wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -491,6 +493,16 @@ pub struct ConversationAttachment {
 pub struct ConversationLinkedFile {
     pub path: String,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactAsk {
+    pub artifact_id: String,
+    pub version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<String>,
+}
 /// One review waiting on a person, as a view lists it: its key and who asked,
 /// with the start of the tool's name to say what it is while the rest is
 /// read. Its encoding never exceeds `MAX_REVIEW_ENTRY_BYTES`.
@@ -573,12 +585,14 @@ pub enum ConversationPermissionOrigin {
     App { server: String, tool: String },
 }
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConversationPermissionOption {
     pub id: String,
     pub label: String,
     /// What choosing it decides, as the domain classified the offer: a surface
     /// picks an option by this, never by its label or identifier.
     pub effect: ConversationPermissionOptionEffect,
+    pub remembers: bool,
 }
 /// Whether an option allows or denies the reviewed request. Only an option
 /// deciding that one request is published: the projection offers no review
@@ -1742,17 +1756,18 @@ pub enum ConversationLeaseRefusal {
     EnvironmentInstallFailed,
 }
 
-/// One artifact the conversation recorded: a file its agent published under
-/// a lease, collected, verified by its digest and held when it was recorded.
 /// The record outlives the hold.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationArtifact {
+    pub artifact_id: String,
+    pub version: u32,
+    pub source: ConversationArtifactSource,
+    pub actor: ConversationArtifactActor,
+    pub recorded_at: u64,
     /// The turn that was running when it was recorded, if one was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
-    /// The lease it was published under.
-    pub lease: String,
     /// The name it was published under, for people only.
     pub name: String,
     /// SHA-256 of its bytes: `sha256:` and 64 lowercase hexadecimal digits.
@@ -1761,6 +1776,36 @@ pub struct ConversationArtifact {
     pub mime_type: String,
     /// Its length in bytes.
     pub size: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactSource {
+    pub kind: ConversationArtifactSourceKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lease: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationArtifactSourceKind {
+    Lease,
+    Person,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationArtifactActor {
+    pub kind: ConversationArtifactActorKind,
+    pub person: String,
+    pub surface: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationArtifactActorKind {
+    Person,
+    Agent,
 }
 
 /// One note left in the conversation, as everyone who reads it sees it: who

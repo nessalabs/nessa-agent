@@ -1,5 +1,4 @@
 import type { SignInAgent } from "../../provider-authentication/model/recovery"
-import type { AgentInstallations } from "../../onboarding"
 import { ComposerDeliveryMode } from "@nessa-ui/react/composer-queue"
 import type { FollowConversationChoices } from "../adapters/agent-choices"
 import type { AttachmentResources } from "../adapters/attachment-resources"
@@ -115,7 +114,6 @@ export function App({
   onSignOut,
   sessionError,
   followConversationChoices,
-  agentInstallations,
   onProviderSignIn,
   canSignInToProvider,
 }: {
@@ -138,8 +136,7 @@ export function App({
   sessionError?: string
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
-  canSignInToProvider?: () => Promise<boolean>
-  agentInstallations?: AgentInstallations
+  canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
 }) {
   const scheme = useColorScheme()
   const ground = scheme === "dark" ? "ink" : "paper"
@@ -842,7 +839,6 @@ export function App({
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
                   onSignOut={onSignOut}
-                  agentInstallations={agentInstallations}
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel
                       ? {

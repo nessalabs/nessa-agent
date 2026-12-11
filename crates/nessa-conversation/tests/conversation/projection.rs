@@ -345,6 +345,8 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         plan: None,
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
+        comments_owed: Vec::new(),
+        receipts: Vec::new(),
         notes: Vec::new(),
     }
 }
@@ -410,6 +412,7 @@ async fn assert_terminal_failure_round_trip(
                 text: "Hello".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )
@@ -593,6 +596,7 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
         text: text.into(),
         images: Vec::new(),
         files: Vec::new(),
+        artifact: None,
     };
     service
         .submit(

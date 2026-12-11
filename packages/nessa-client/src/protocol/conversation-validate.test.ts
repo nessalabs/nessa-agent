@@ -831,7 +831,7 @@ describe("conversation view agreement", () => {
         argumentsJson: "{}",
         origin,
         ask: "tool",
-        options: [{ id: "allow", label: "Allow", effect: "allow" }],
+        options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
       }
     }
     for (const origin of [
@@ -865,7 +865,7 @@ describe("conversation view agreement", () => {
       argumentsJson,
       origin: { kind: "harness" },
       ask: "tool",
-      options: [{ id: "allow", label: "Allow", effect: "allow" }],
+      options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
     })
     // Not JSON, and need not be; and a 100 KB Write is read whole.
     for (const input of [
@@ -944,7 +944,7 @@ describe("conversation view agreement", () => {
       argumentsJson: "{}",
       origin: { kind: "harness" },
       ask: "tool",
-      options: [{ id: "allow", label: "Allow", effect: "allow" }],
+      options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
     }
     expect(conversationPermission(shown).review).toBe(shown.review)
     const { review: _key, ...unkeyed } = shown
@@ -991,7 +991,7 @@ describe("conversation view agreement", () => {
         argumentsJson: "{}",
         origin: { kind: "harness" },
         ask: "tool",
-        options: [{ id: "deny", label: "Deny", effect: "deny" }],
+        options: [{ id: "deny", label: "Deny", effect: "deny", remembers: false }],
         deadline,
       }
     }
@@ -1083,7 +1083,7 @@ describe("conversation view agreement", () => {
         argumentsJson: "{}",
         origin: { kind: "app", server: "charts", tool },
         ask: "tool",
-        options: [{ id: "allow", label: "Allow", effect: "allow" }],
+        options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
       }
     }
     expect(() =>
@@ -1110,7 +1110,7 @@ describe("conversation view agreement", () => {
         argumentsJson: '{"text":"Plot May"}',
         origin: { kind: "app", server: "charts", tool: "show" },
         ...(keep ? { ask } : {}),
-        options: [{ id: "allow", label: "Allow", effect: "allow" }],
+        options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
       }
     }
     for (const ask of ["tool", "message"])
@@ -1132,7 +1132,7 @@ describe("conversation view agreement", () => {
         argumentsJson: "{}",
         origin: { kind: "harness" },
         ask,
-        options: [{ id: "allow", label: "Allow", effect: "allow" }],
+        options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
       }
     }
     expect(conversationPermission(withOrigin("tool")).ask).toBe("tool")
@@ -1158,8 +1158,8 @@ describe("conversation view agreement", () => {
     }
     const read = conversationPermission(
       withOptions([
-        { id: "a", label: "Allow", effect: "allow" },
-        { id: "d", label: "Deny", effect: "deny" },
+        { id: "a", label: "Allow", effect: "allow", remembers: false },
+        { id: "d", label: "Deny", effect: "deny", remembers: false },
       ]),
     )
     expect(read.options.map((option) => option.effect)).toEqual(["allow", "deny"])
@@ -1168,6 +1168,8 @@ describe("conversation view agreement", () => {
       { id: "a", label: "Allow", effect: "always" },
       { id: "a", label: "Allow", effect: "" },
       { id: "a", label: "Allow", effect: true },
+      { id: "a", label: "Allow", effect: "allow" },
+      { id: "a", label: "Allow", effect: "allow", remembers: "yes" },
     ])
       expect(() => conversationPermission(withOptions([option]))).toThrow()
   })
@@ -1882,8 +1884,12 @@ describe("the view's lease", () => {
 
 describe("the view's artifacts", () => {
   const artifact = {
+    artifactId: "0f".repeat(16),
+    version: 1,
+    source: { kind: "lease", lease: "lease-1" },
+    actor: { kind: "agent", person: "owner", surface: "panel", executionId: "running" },
+    recordedAt: 1_700_000_000_000,
     executionId: "running",
-    lease: "lease-1",
     name: "report.pdf",
     digest: `sha256:${"0f".repeat(32)}`,
     mimeType: "application/pdf",
@@ -1908,8 +1914,19 @@ describe("the view's artifacts", () => {
   it("accepts the published shape, the newest 64 at most", () => {
     const listed = [
       artifact,
-      { ...artifact, executionId: undefined },
+      {
+        ...artifact,
+        executionId: undefined,
+        actor: { kind: "agent", person: "owner", surface: "panel" },
+      },
       { ...artifact, name: "😀".repeat(63) + "abc", size: 64 * 1024 * 1024 },
+      {
+        ...artifact,
+        version: 2,
+        source: { kind: "person" },
+        actor: { kind: "person", person: "owner", surface: "panel", personName: "Owner" },
+        executionId: undefined,
+      },
     ]
     expect(conversationView(withArtifacts(listed), CONVERSATION).artifacts).toEqual(
       listed,
@@ -1933,8 +1950,37 @@ describe("the view's artifacts", () => {
       ["report.pdf", /Invalid conversation response/],
       [{ ...artifact, path: "/outbox/1" }, /unknown fields/],
       [{ ...artifact, executionId: "" }, /executionId/],
-      [{ ...artifact, lease: undefined }, /lease/],
-      [{ ...artifact, lease: "l".repeat(129) }, /lease/],
+      [{ ...artifact, artifactId: "0F".repeat(16) }, /artifactId/],
+      [{ ...artifact, artifactId: undefined }, /artifactId/],
+      [{ ...artifact, version: 0 }, /version/],
+      [{ ...artifact, version: bounds.maxArtifactVersions + 1 }, /version/],
+      [{ ...artifact, executionId: "other" }, /actor/],
+      [
+        {
+          ...artifact,
+          source: { kind: "person" },
+          actor: {
+            kind: "person",
+            person: "owner",
+            surface: "panel",
+            executionId: "running",
+          },
+        },
+        /actor/,
+      ],
+      [
+        { ...artifact, actor: { kind: "agent", person: "owner", surface: "panel" } },
+        /actor/,
+      ],
+      [
+        { ...artifact, actor: { ...artifact.actor, personName: "é".repeat(65) } },
+        /personName/,
+      ],
+      [{ ...artifact, source: { kind: "lease" } }, /lease/],
+      [{ ...artifact, source: { kind: "lease", lease: "l".repeat(129) } }, /lease/],
+      [{ ...artifact, source: { kind: "person", lease: "lease-1" } }, /source/],
+      [{ ...artifact, actor: { ...artifact.actor, kind: "person" } }, /actor/],
+      [{ ...artifact, recordedAt: -1 }, /recordedAt/],
       [{ ...artifact, name: "" }, /name/],
       [{ ...artifact, name: "😀".repeat(63) + "abcd" }, /name/],
       [{ ...artifact, digest: `sha256:${"0F".repeat(32)}` }, /artifact digest/],

@@ -30,7 +30,7 @@ function permission(id: string): ConversationPermission {
     argumentsJson: "{}",
     origin: { kind: "harness" },
     ask: "tool",
-    options: [{ id: "allow", label: "Allow", effect: "allow" }],
+    options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
   }
 }
 /** A clock the test moves: each wait is held until `fire` runs it. */

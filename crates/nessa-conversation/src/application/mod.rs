@@ -148,7 +148,9 @@ pub mod agent_profiles;
 mod app_reviews;
 pub mod model_accounts;
 mod team_turn;
-pub use team_turn::{FactsError, StartRefusal, TeamTurnFacts, TeamTurnStart};
+pub use team_turn::{
+    FactsError, StampRefusal, StartRefusal, TeamTurnFacts, TeamTurnStart, TurnBy, TurnPriceStamp,
+};
 mod audit_records;
 mod change_watch;
 /// The room an app's review takes of a view, which the schema states too.
@@ -160,6 +162,11 @@ mod catalogue;
 pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
+mod artifact_comments;
+pub use artifact_comments::{
+    ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
+    RepliesRead,
+};
 mod agent_tools;
 pub use agent_tools::{
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
@@ -303,8 +310,9 @@ pub use ports::{
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
     ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
     ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
-    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedFile, SubmittedImage, SubmittedMessage,
-    SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
+    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact, SubmittedFile, SubmittedImage,
+    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
+    WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use provider_sessions::{
@@ -329,8 +337,9 @@ pub use service::{
 };
 pub use service::{
     AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL,
-    READ_TURN_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACT_COMMENTS_TOOL, MAX_EARLIER_TURNS,
+    MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
@@ -349,6 +358,14 @@ pub use service::{
     ThreadReport, ThreadReportStore, ThreadTurn, TransferredWork, UnsettledEnable,
     UsageLimitSnapshot, MAX_APP_CALLS, MAX_LISTED_CONVERSATIONS, MAX_RESOURCE_META_BYTES,
 };
+pub use service::{
+    ArtifactCommentsView, ArtifactRepliesView, ArtifactText, CommentAnswer, CommentAsk,
+    CommentReader, ReadArtifactError, ShownThread,
+};
+pub use service::{
+    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+    PlanWriteError, PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES,
+};
 pub use service::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
 pub use service::{ChangesFailure, ConversationChanges};
 pub use service::{CommandStanding, LinkOrgError, SharedRefusal, SharedUse, SharedWork};
@@ -366,7 +383,6 @@ pub use service::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
-pub use service::{PlanWriteError, PublishFileError, PublishedFileAnswer};
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
 pub use session_key::conversation_session;

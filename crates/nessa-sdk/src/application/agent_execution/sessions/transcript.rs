@@ -376,6 +376,8 @@ mod retained_tests {
             plan: None,
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
+            comments_owed: Vec::new(),
+            receipts: Vec::new(),
             notes: Vec::new(),
         };
         let expected = super::super::retained::snapshot(&snapshot);

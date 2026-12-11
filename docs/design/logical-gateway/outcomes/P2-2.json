@@ -103,6 +103,14 @@
     "note": "Which processes hold an account now: each replica counts the harnesses it started itself; their durable process records are in S18n."
   },
   {
+    "id": "S18q",
+    "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
+    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "parts": [{ "outcome": "replica" }],
+    "text": "Per replica",
+    "note": "Which CLI on this machine each agent runs and its status under the current catalog snapshot; each replica resolves the programs on its own computer."
+  },
+  {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
     "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],
@@ -175,22 +183,6 @@
     ],
     "text": "Port `EventStore` (no private-table reads), P2-2",
     "note": "Already in P2-2 text; survey did not list it. Contract 15 negative fixture targets this file."
-  },
-  {
-    "id": "N5",
-    "item": "Managed agent runtimes `agents/` (`installed.json`, `install.lock`, `reclamation.json`, delivery journal)",
-    "sites": [
-      "crates/nessa-agent-install/src/infrastructure/managed_runtimes.rs",
-      "crates/nessa-agent-install/src/infrastructure/delivery/journal.rs",
-      "crates/nessa-server/src/composition/install_command.rs"
-    ],
-    "parts": [
-      {
-        "outcome": "disabled"
-      }
-    ],
-    "text": "Disabled hosted",
-    "note": "Agents are baked into the sandbox image (P2-6)."
   },
   {
     "id": "N6",
@@ -536,7 +528,7 @@
       }
     ],
     "text": "Per replica",
-    "note": "They bound one process's memory and CPU. `installs=1` is moot hosted (N5)."
+    "note": "They bound one process's memory and CPU."
   },
   {
     "id": "A24",
@@ -933,6 +925,18 @@
     "text": "Per replica",
     "note": "A compiled-schema cache in the CLI client; no gateway state.",
     "added": "P2-0"
+  },
+  {
+    "id": "A41",
+    "item": "Resolved agent runtimes and their probe generations",
+    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each process probes the programs installed on its own host; nothing to share. Hosted team turns launch from the sandbox image (P2-6), never from this."
   },
   {
     "id": "B21",

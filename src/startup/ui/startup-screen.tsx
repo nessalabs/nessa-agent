@@ -12,10 +12,12 @@ function escapeText(value: string): string {
  */
 export function StartupScreen({
   code,
+  details,
   onRestart,
   onQuit,
 }: {
   code: string
+  details?: string
   onRestart: () => void
   onQuit: () => void
 }) {
@@ -37,7 +39,7 @@ export function StartupScreen({
         else if (name === "quit") onQuit()
         else if (name === "copy") {
           const text = action?.textContent?.trim() ?? ""
-          void navigator.clipboard?.writeText(text)
+          void navigator.clipboard?.writeText(details ? `${text}\n${details}` : text)
         }
       }}
     />

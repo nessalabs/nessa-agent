@@ -1,4 +1,5 @@
 import type { SignInAgent } from "../provider-authentication/model/recovery"
+import type { SignInCommand } from "../provider-authentication/adapters/gateway-sign-in"
 /**
  * The desktop window controls, guarded so the same UI also runs in a plain
  * browser (`pnpm dev`) where there is no Tauri host to talk to.
@@ -131,9 +132,11 @@ export async function observeNessaInstall(
   return invoke<InstallSnapshot | null>("observe_nessa_install", { after })
 }
 
-/** Starts Nessa again from the beginning: the only retry a refused launch has. */
 export async function restartNessa(): Promise<void> {
-  if (!inTauri) return
+  if (!inTauri) {
+    window.location.reload()
+    return
+  }
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("restart_nessa")
 }
@@ -635,6 +638,12 @@ export async function chooseChannelResources(
   if (!inTauri) return []
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<string[]>("choose_channel_resources", { folders: kind === "folders" })
+}
+
+export async function chooseAgentProgram(): Promise<string | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string | null>("choose_agent_program")
 }
 
 /** A file or folder dragged onto the desktop window, as the host names it. */
@@ -1482,10 +1491,13 @@ function invokeFailure(error: unknown, fallback: string): Error {
 }
 
 /** Opens the provider CLI login; launch acknowledgement is not authentication. */
-export async function signInToProvider(provider: SignInAgent): Promise<void> {
+export async function signInToProvider(
+  provider: SignInAgent,
+  command: SignInCommand,
+): Promise<void> {
   if (!inTauri) throw new Error("Provider sign-in requires the native desktop host.")
   const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("sign_in_to_provider", { provider })
+  await invoke("sign_in_to_provider", { provider, command })
 }
 
 /** Native composition owns login availability; unreachable hosts offer no action. */

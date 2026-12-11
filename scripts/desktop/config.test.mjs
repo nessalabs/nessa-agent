@@ -8,7 +8,12 @@ import {
   linuxBundleArchitecture,
   linuxBundles,
 } from "./bundle-architecture.mjs"
-import { choosesBundles, parseBuildArguments, runDesktopBuild } from "./build-command.mjs"
+import {
+  choosesBundles,
+  HOST_BUNDLES,
+  parseBuildArguments,
+  runDesktopBuild,
+} from "./build-command.mjs"
 
 const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
 const packageConfig = JSON.parse(readFileSync("package.json", "utf8"))
@@ -163,6 +168,57 @@ test("generated runtime resources exist only in the public build configuration",
     },
   })
   assert.equal(windowsCalls[0].args.includes("--config"), false)
+})
+
+test("the app carries the signed Linux host bundles when they were built", () => {
+  assert.match(readFileSync(".gitignore", "utf8"), /^src-tauri\/host-bundles\/$/m)
+  const built = (path) => path.startsWith(`${HOST_BUNDLES}/host-manifest.json`)
+  const resources = (present, environment = {}) => {
+    const calls = []
+    runDesktopBuild({
+      args: [],
+      environment,
+      platform: "darwin",
+      present,
+      spawn(command, args) {
+        calls.push(args)
+        return { status: 0 }
+      },
+    })
+    return JSON.parse(calls[0][calls[0].indexOf("--config") + 1]).bundle.resources
+  }
+  assert.deepEqual(resources(built), {
+    "runtime/": "runtime/",
+    "host-bundles/": "host-bundles/",
+  })
+  assert.deepEqual(
+    resources(() => false),
+    { "runtime/": "runtime/" },
+  )
+  assert.deepEqual(
+    resources((path) => path === `${HOST_BUNDLES}/host-manifest.json`),
+    { "runtime/": "runtime/" },
+  )
+  let spawned = 0
+  assert.throws(
+    () =>
+      runDesktopBuild({
+        args: [],
+        environment: { NESSA_REQUIRE_HOST_BUNDLES: "1" },
+        platform: "darwin",
+        present: () => false,
+        spawn() {
+          spawned += 1
+          return { status: 0 }
+        },
+      }),
+    /must carry the Linux host bundles/,
+  )
+  assert.equal(spawned, 0)
+  assert.equal(
+    resources(built, { NESSA_REQUIRE_HOST_BUNDLES: "1" })["host-bundles/"],
+    "host-bundles/",
+  )
 })
 
 test("build argument forms select the exact artifact and disk image to verify", () => {

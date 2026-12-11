@@ -2,10 +2,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::local::AgentLaunchFiles;
-use crate::agents::application::ProbeFailure;
+use crate::agents::application::{ProbeFailure, SignInProvider};
 use nessa_protocol::agents::AgentId;
 
 pub(crate) mod antigravity;
@@ -13,6 +13,58 @@ pub(crate) mod claude;
 pub(crate) mod codex;
 pub(crate) mod keychain;
 pub(crate) mod kiro;
+
+pub use claude::settings::UserSettings;
+
+pub fn account_folder(agent: AgentId, process: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
+    match agent {
+        AgentId::CLAUDE => claude::settings::account_folder(process),
+        AgentId::CODEX => codex::provider::account_folder(process),
+        _ => None,
+    }
+}
+
+pub fn account_settings(
+    agent: AgentId,
+    process: &BTreeMap<OsString, OsString>,
+) -> Option<UserSettings> {
+    match agent {
+        AgentId::CLAUDE => {
+            account_folder(agent, process).map(|folder| claude::settings::user_settings(&folder))
+        }
+        _ => None,
+    }
+}
+
+pub fn sign_in_provider(
+    agent: AgentId,
+    program: Option<&Path>,
+    launch: &BTreeMap<OsString, OsString>,
+) -> SignInProvider {
+    let third_party = match agent {
+        AgentId::CLAUDE => program.map_or(Err(ProbeFailure::NothingToAsk), |program| {
+            claude::auth_status::third_party(program, launch)
+        }),
+        AgentId::CODEX => codex::provider::selected(launch).map(|selected| selected.is_some()),
+        _ => Ok(false),
+    };
+    match third_party {
+        Ok(true) => SignInProvider::ThirdParty,
+        Ok(false) => SignInProvider::Own,
+        Err(_) => SignInProvider::Unknown,
+    }
+}
+
+pub fn provider_credentials(
+    agent: AgentId,
+    process: &BTreeMap<OsString, OsString>,
+    lookup: impl Fn(&str) -> Option<OsString>,
+) -> BTreeMap<OsString, OsString> {
+    match agent {
+        AgentId::CODEX => codex::provider::credentials(process, lookup),
+        _ => BTreeMap::new(),
+    }
+}
 
 pub(crate) type VendorStore = fn(Option<&AgentLaunchFiles>) -> Result<bool, ProbeFailure>;
 
@@ -66,7 +118,7 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
             AgentId::CLAUDE,
             SignIn {
                 credentials: CredentialsFile::found(claude::probe::credentials_path()),
-                vendor_store: Some(|_| claude::probe::keychain_sign_in()),
+                vendor_store: Some(claude::probe::sign_in),
                 vendor_version: Some(claude::probe::keychain_version),
             },
         ),

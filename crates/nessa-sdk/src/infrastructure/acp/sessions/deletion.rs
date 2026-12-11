@@ -57,7 +57,7 @@
 //! Regressions: `tests/infrastructure/acp/contracts/deletion.rs`.
 use super::{binding::ProcessFactory, cleanup::ProcessCleanup, AcpConfig};
 use crate::application::agent_execution::agents::AgentError;
-use crate::application::agent_execution::providers::ProviderCleanup;
+use crate::application::agent_execution::providers::{ProviderCleanup, ReportedVersion};
 use crate::domain::agent_execution::sessions::ExecutionSessionId;
 use crate::infrastructure::acp::{
     executions::worker::{check_initialize, initialize_params, provider_failure},
@@ -115,7 +115,7 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
     // The executable is held in use for this launch exactly as an opening
     // holds it, and let go only once what the launch made is confirmed gone;
     // every cleanup owner below keeps retrying after it is dropped.
-    let executable_use = match config.executable.admit() {
+    let mut executable_use = match config.executable.admit() {
         Ok(guard) => guard,
         Err(failure) => {
             let (error, owner) = failure.into_parts();
@@ -126,12 +126,13 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
                     tracing::warn!("a failed executable admission is retained for cleanup");
                 }
             }
-            return Err(AgentError::Configuration(format!(
-                "executable use admission failed: {error}"
-            )));
+            return Err(crate::infrastructure::acp::executions::worker::admission_refused(error));
         }
     };
-    let mut scope = match process() {
+    let admitted_version = executable_use.reported_version();
+    let spawned = process();
+    executable_use.spawned();
+    let mut scope = match spawned {
         Ok(scope) => scope,
         Err(failure) => {
             let (cause, recovery) = failure.into_parts();
@@ -169,7 +170,7 @@ pub(crate) async fn delete_session<P: AcpProfile + Clone>(
     tokio::spawn(async move {
         let mut reply = reply;
         let outcome = tokio::select! {
-            outcome = exchange(&mut scope, &config, &profile, &session) => Some(outcome),
+            outcome = exchange(&mut scope, &config, &profile, &session, admitted_version.as_ref()) => Some(outcome),
             // Nobody is waiting any more: the exchange ends here, and the
             // process is still stopped below.
             () = reply.closed() => None,
@@ -203,6 +204,7 @@ async fn exchange<P: AcpProfile>(
     config: &AcpConfig,
     profile: &P,
     session: &ExecutionSessionId,
+    admitted_version: Option<&Arc<dyn ReportedVersion>>,
 ) -> Result<AcpSessionDeletion, AgentError> {
     let stdout = scope
         .stdout
@@ -235,7 +237,7 @@ async fn exchange<P: AcpProfile>(
             config.clock.now() + config.launch_timeout,
         )
         .await?;
-    check_initialize(profile, &init)?;
+    check_initialize(profile, &init, admitted_version)?;
     if !advertises(&init, "delete") {
         return Ok(AcpSessionDeletion::NotAdvertised);
     }

@@ -1,3 +1,4 @@
+import { AgentRuntimesTab } from "./agent-runtimes-tab"
 import { Agent37Row } from "./agent37-row"
 import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
@@ -104,6 +105,7 @@ export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
   decisions: DecisionSettingsRows,
   "terminal-resume": TerminalResumeRows,
   "installed-apps": InstalledAppsTab,
+  agents: AgentRuntimesTab,
   accounts: AccountsTab,
   integrations: IntegrationsTab,
   devices: LinkedDevicesTab,

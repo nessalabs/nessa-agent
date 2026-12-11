@@ -12,7 +12,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { issueRefusal, type IssueCard } from "@nessa/client"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
-import { composerModels } from "../../model/composer-options"
 import { agentName } from "../../workspace/model/workspace-index"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
@@ -20,7 +19,6 @@ import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import {
-  inTab,
   issueTabs,
   listOrder,
   listRows,
@@ -29,7 +27,11 @@ import {
   type IssueTab,
 } from "../model/issue-list"
 import { issueText, issueTitle, tooLongText } from "../model/issue-text"
-import { channelOf, channelStartsOn } from "../../workspace/application/workspace-state"
+import {
+  channelOf,
+  channelStartsOn,
+  modelsWhere,
+} from "../../workspace/application/workspace-state"
 import { choiceOrDefault, leadChoices, nobody } from "./lead-choice"
 import {
   issuesActions,
@@ -302,7 +304,7 @@ export function IssuesView({
     ...copy,
     held: Object.fromEntries(
       boardCards(copy)
-        .filter((card) => inTab(tab, status(card)) && matches(card, query))
+        .filter((card) => matches(card, query))
         .map((card) => [card.issueId, card]),
     ),
   }
@@ -323,16 +325,18 @@ export function IssuesView({
       }}
     >
       <div className="issues-tabs-row">
-        <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
-          <TabsList aria-label="Which tasks" className="issues-tabs">
-            {issueTabs.map((each) => (
-              <TabsTrigger key={each.id} value={each.id} className="issues-tab">
-                {each.label}
-                <span className="issues-count nessa-count">{counts[each.id]}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {showing === "list" ? (
+          <Tabs value={tab} onValueChange={(value) => setTab(value as IssueTab)}>
+            <TabsList aria-label="Which tasks" className="issues-tabs">
+              {issueTabs.map((each) => (
+                <TabsTrigger key={each.id} value={each.id} className="issues-tab">
+                  {each.label}
+                  <span className="issues-count nessa-count">{counts[each.id]}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : null}
         <span className="issues-spacer" />
         <SegmentedControl
           aria-label="Show tasks as"
@@ -405,7 +409,6 @@ export function IssuesView({
         ) : showing === "board" ? (
           <IssuesBoard
             project={project}
-            tab={tab}
             copy={boardCopy}
             tracked={tracked}
             known={known && own}
@@ -477,9 +480,10 @@ export function NewIssue({ project, onClose }: { project: string; onClose: () =>
   const agents = useWorkspaceSelector(
     (state) => channelOf(state.workspace, target)?.agents,
   )
+  const models = useWorkspaceSelector((state) => modelsWhere(state.workspace, target))
   const choices = useMemo(
-    () => leadChoices(composerModels, startsOn, agents),
-    [startsOn, agents],
+    () => leadChoices(models, startsOn, agents),
+    [models, startsOn, agents],
   )
   const [picked, setLead] = useState<string | null>(null)
   const lead = choiceOrDefault(choices, picked)

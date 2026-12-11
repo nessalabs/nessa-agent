@@ -7,8 +7,8 @@ use super::{
     UploadError, UploadRejection,
 };
 use crate::domain::{
-    Attachment, Caller, Hold, MediaType, Redemption, RetiredFrom, TicketBook, TicketLifetime,
-    TicketLimits, UploadMismatch, UploadTicket,
+    Attachment, Caller, Hold, ImageModel, MediaType, Redemption, RetiredFrom, TicketBook,
+    TicketLifetime, TicketLimits, UploadMismatch, UploadTicket,
 };
 use futures_util::future::FutureExt;
 use futures_util::stream::{FuturesUnordered, StreamExt};
@@ -225,8 +225,8 @@ pub struct AttachmentService {
 
 impl AttachmentService {
     /// Whether the configured upload normalizer can prepare images.
-    pub fn offers_images(&self) -> bool {
-        self.inner.normalizer.offers_images()
+    pub fn offers_images(&self, model: &ImageModel) -> bool {
+        self.inner.normalizer.offers_images(model)
     }
 
     pub fn new(dependencies: AttachmentDependencies, limits: AttachmentLimits) -> Self {
@@ -577,17 +577,22 @@ impl AttachmentService {
         if unacknowledged != 0 {
             return Err(BeginError::Audit);
         }
-        match self.owns(&caller, &upload.conversation_id).await? {
-            Ownership::Owned => {}
+        let image_model = match self.owns(&caller, &upload.conversation_id).await? {
+            Ownership::Owned(image_model) => image_model,
             Ownership::NotFound => return Err(BeginError::ConversationNotFound),
             Ownership::Deleted => return Err(BeginError::ConversationDeleted),
-        }
+        };
         // An image nothing will ever be prepared from is refused here, before
         // a ticket for it exists. Issuing one would invite bytes to be
         // transferred, normalized and held that no message could ever name.
-        if upload.uploaded.media_type().is_image() && !self.offers_images() {
-            return Err(BeginError::ImagesUnsupported);
-        }
+        let image_model = if upload.uploaded.media_type().is_image() {
+            match image_model.filter(|model| self.offers_images(model)) {
+                Some(model) => Some(model),
+                None => return Err(BeginError::ImagesUnsupported),
+            }
+        } else {
+            None
+        };
         if let Some(hold) = self
             .inner
             .store
@@ -604,7 +609,7 @@ impl AttachmentService {
         {
             return Ok(BeginOutcome::Stored(hold.stored().clone()));
         }
-        self.issue_and_record(caller.organization_id, upload, now_ms)
+        self.issue_and_record(caller.organization_id, upload, image_model, now_ms)
             .await
     }
 
@@ -635,6 +640,7 @@ impl AttachmentService {
         &self,
         organization_id: OrganizationId,
         upload: DescribedUpload,
+        image_model: Option<ImageModel>,
         now_ms: u64,
     ) -> Result<BeginOutcome, BeginError> {
         let secret = TicketSecret::from_bytes(
@@ -650,7 +656,8 @@ impl AttachmentService {
             upload.uploaded,
             upload.initiator,
             lifetime,
-        );
+        )
+        .fitting(image_model);
         let issued = self
             .book()
             .issue(secret.fingerprint(), ticket.clone())
@@ -859,7 +866,7 @@ impl AttachmentService {
             )
             .await
         {
-            Ok(Ownership::Owned) => {}
+            Ok(Ownership::Owned(_)) => {}
             Ok(Ownership::Deleted) => {
                 self.take_back(&hold, &claim, RevertCause::ConversationDeleted)
                     .await;
@@ -1015,7 +1022,10 @@ impl AttachmentService {
                 UploadMismatch::Digest => UploadRejection::DigestMismatch,
             })?;
         let (staged, stored) = if uploaded.media_type().is_image() {
-            self.fit_image(staged).await?
+            let model = ticket
+                .image_model()
+                .ok_or(UploadRejection::ImageInputUnsupported)?;
+            self.fit_image(model, staged).await?
         } else {
             (staged, uploaded.clone())
         };
@@ -1037,6 +1047,7 @@ impl AttachmentService {
     /// wait where they are, already safe on disk.
     async fn fit_image(
         &self,
+        model: &ImageModel,
         mut staged: Box<dyn StagedUpload>,
     ) -> Result<(Box<dyn StagedUpload>, Attachment), UploadRejection> {
         let unavailable = |_| UploadRejection::StorageUnavailable;
@@ -1051,7 +1062,7 @@ impl AttachmentService {
         let normalized = self
             .inner
             .normalizer
-            .normalize(original)
+            .normalize(model, original)
             .await
             .map_err(|error| match error {
                 NormalizeError::NotOffered => UploadRejection::ImageInputUnsupported,

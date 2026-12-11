@@ -3,6 +3,7 @@ import { chmod, link, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { story } from "../../src/index.ts"
+import { loadClient } from "../../src/person.ts"
 
 export default story(
   {
@@ -11,8 +12,7 @@ export default story(
     needs: [],
   },
   async () => {
-    const { LocalFileCredentialSource } =
-      await import("../../../../packages/nessa-client/src/transport/local-credential-source.ts")
+    const { LocalFileCredentialSource } = await loadClient()
     const root = await mkdtemp(join(tmpdir(), "nessa-eval-private-"))
     const file = join(root, "token")
     try {
@@ -48,7 +48,11 @@ export default story(
         await chmod(file, 0o600)
       }
 
-      const source = new LocalFileCredentialSource({ dataDir: root, file })
+      const source = new LocalFileCredentialSource({
+        dataDir: root,
+        file,
+        ...(process.platform === "win32" ? {} : { uid: process.getuid?.() }),
+      })
       assert.equal(
         await source.load({
           clientId: "chat",

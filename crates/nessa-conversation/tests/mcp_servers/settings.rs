@@ -122,7 +122,7 @@ async fn a_save_is_published_then_replaces_the_live_set_and_is_audited_both_side
     // The rest of the file is as it was, and the value is stored.
     let document = files.document();
     assert_eq!(document["session"], json!({"writeTimeoutMs": 75}));
-    assert_eq!(document["agents"]["catalog"], "/models.json");
+    assert_eq!(document["agents"]["workspace"], "/w");
     assert_eq!(
         document["agents"]["mcpServers"][1]["env"],
         json!({"API_TOKEN": "secret-value"})
@@ -470,7 +470,6 @@ async fn c_null_agents_is_no_block_to_the_store() {
         .await
         .unwrap();
     let document = files.document();
-    assert_eq!(document["agents"]["catalog"], "/models.json");
     assert_eq!(document["agents"]["workspace"], "/w");
     assert_eq!(stored(&files), ["a"]);
     assert_eq!(live(&servers), ["a", "nessa"]);
@@ -970,7 +969,6 @@ async fn a_write_never_stores_the_managed_server_and_starts_a_missing_block() {
             .await
             .unwrap();
         let document = files.document();
-        assert_eq!(document["agents"]["catalog"], "/models.json");
         assert_eq!(document["agents"]["workspace"], "/w");
         assert_eq!(stored(&files), ["a"]);
         assert_eq!(live(&servers), ["a", "nessa"]);

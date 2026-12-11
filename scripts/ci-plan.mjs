@@ -86,12 +86,13 @@ export const RUST_TEST_PACKAGES = [
   "nessa-protocol",
   "nessa-projection",
   "nessa-types",
+  "nessa-catalog",
   "nessa-client-core",
   "nessa-device-client",
   "nessa-sdk",
   "nessa-timer",
   "nessa-vault",
-  "nessa-agent-install",
+  "nessa-https-archives",
   "nessa-attachments",
   "nessa-peer-gateways",
   "nessa-mcp-authorization",
@@ -102,6 +103,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-issues",
   "nessa-ssh-forward",
   "nessa-host-core",
+  "nessa-login-shell",
 ]
 
 /** The files API returns at most this many files; a list that long may be cut. */

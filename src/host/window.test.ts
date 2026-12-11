@@ -669,3 +669,20 @@ describe("clipboard writes", () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 })
+
+describe("restart", () => {
+  it("[LOADFALL-002|test|restart-reloads-in-browser] loads the page again in a browser", async () => {
+    const reload = vi.fn()
+    vi.stubGlobal("window", { location: { reload } })
+    const { restartNessa } = await import("./window")
+    await restartNessa()
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it("asks the host to restart in the app", async () => {
+    const { restartNessa } = await import("./window")
+    await restartNessa()
+    expect(invoke).toHaveBeenCalledWith("restart_nessa")
+  })
+})

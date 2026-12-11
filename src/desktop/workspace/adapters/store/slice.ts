@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
+import type { HeldRuntimes } from "../../model/agent-runtimes"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
 import type { ModelChoice } from "../../model/model-choice"
@@ -19,6 +21,7 @@ import {
  */
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import type { Channel, ModelRef, WorkspaceIndex } from "../../model/workspace-index"
+import type { ModelCatalog } from "../../../model/model-catalog"
 import type {
   ChannelDraft,
   ChannelFailure,
@@ -59,7 +62,12 @@ import type { AgentsGroup } from "../../model/overview/agents-glance"
 import * as panes from "../../application/usecases/panes"
 import * as chatPanel from "../../application/usecases/chat-panel"
 import * as chatDetails from "../../application/usecases/chat-details"
-import type { ChangesMode, ChatViewRequest, FileTabs } from "../../model/chat-details"
+import type {
+  ArtifactChoices,
+  ChangesMode,
+  ChatViewRequest,
+  FileTabs,
+} from "../../model/chat-details"
 import * as sessions from "../../application/usecases/sessions"
 import * as access from "../../application/usecases/access"
 import type { AccessMode } from "../../model/access"
@@ -109,9 +117,7 @@ const workspaceSlice = createSlice({
     }),
     outputUnpinned: (
       state,
-      {
-        payload,
-      }: Payload<{ sessionId: string; file: Pick<FilePart, "name" | "digest"> }>,
+      { payload }: Payload<{ sessionId: string; file: Pick<FilePart, "artifactId"> }>,
     ) => ({
       ...state,
       outputPins: unpinOutput(state.outputPins, payload.sessionId, payload.file),
@@ -125,6 +131,8 @@ const workspaceSlice = createSlice({
       return outputPins === state.outputPins ? state : { ...state, outputPins }
     },
     outputsRefreshed: (state, _action: Payload<{ sessionId: string }>) => state,
+    artifactChoicesSet: (state, { payload }: Payload<Partial<ArtifactChoices>>) =>
+      chatDetails.setArtifactChoices(state, payload),
     viewFileTabsSet: (state, { payload }: Payload<FileTabs>) =>
       chatDetails.setViewFileTabs(state, payload),
     changesModeSet: (state, { payload }: Payload<{ mode: ChangesMode }>) =>
@@ -326,6 +334,17 @@ const workspaceSlice = createSlice({
         update: Extract<WorkspaceUpdate, { kind: "session" | "transcript" }>
       }>,
     ) => updates.updateReceived(state, payload),
+    agentsDescribed: (state) => updates.agentsDescribed(state),
+    catalogListed: (
+      state,
+      { payload }: Payload<{ gatewayId: string; catalog: ModelCatalog }>,
+    ) => updates.catalogListed(state, payload),
+    runtimesListed: (
+      state,
+      {
+        payload,
+      }: Payload<{ gatewayId: string; runtimes: HeldRuntimes<AgentRuntimeStatus> }>,
+    ) => updates.runtimesListed(state, payload),
     sessionRemoved: (
       state,
       { payload }: Payload<{ sessionId: string; revision: number; draftId: string }>,

@@ -1,6 +1,5 @@
 import {
   agentForProvider,
-  composerModels,
   defaultComposerModel,
   type ComposerModel,
 } from "../../model/composer-options"
@@ -56,7 +55,7 @@ export interface ProfileRefusal {
 }
 
 export type ProfilesEvent =
-  | { readonly type: "add" }
+  | { readonly type: "add"; readonly models: readonly ComposerModel[] }
   | { readonly type: "edit"; readonly profile: TeamProfile }
   | { readonly type: "draft"; readonly draft: ProfileDraft }
   | { readonly type: "cancel" }
@@ -67,19 +66,33 @@ export type ProfilesEvent =
 
 export const initialProfiles: ProfilesState = { kind: "idle", seq: 0 }
 
-export function modelsFor(agent: ProfileAgent): readonly ComposerModel[] {
-  return composerModels.filter((model) => agentForProvider(model.provider) === agent)
+export function modelsFor(
+  agent: ProfileAgent,
+  models: readonly ComposerModel[],
+): readonly ComposerModel[] {
+  return models.filter((model) => agentForProvider(model.provider) === agent)
 }
 
-export function withAgent(draft: ProfileDraft, agent: ProfileAgent): ProfileDraft {
+export function withAgent(
+  draft: ProfileDraft,
+  agent: ProfileAgent,
+  models: readonly ComposerModel[],
+): ProfileDraft {
   if (agent === draft.agent) return draft
-  return { ...draft, agent, model: defaultComposerModel(modelsFor(agent))?.modelId ?? "" }
+  return {
+    ...draft,
+    agent,
+    model: defaultComposerModel(modelsFor(agent, models))?.modelId ?? "",
+  }
 }
 
 export function modelRefOf(
   draft: ProfileDraft,
+  models: readonly ComposerModel[],
 ): { readonly provider: string; readonly modelId: string } | undefined {
-  const listed = modelsFor(draft.agent).find((model) => model.modelId === draft.model)
+  const listed = modelsFor(draft.agent, models).find(
+    (model) => model.modelId === draft.model,
+  )
   return listed && { provider: listed.provider, modelId: listed.modelId }
 }
 
@@ -93,10 +106,11 @@ export function withModel(
     : draft
 }
 
-export function newDraft(): ProfileDraft {
+export function newDraft(models: readonly ComposerModel[]): ProfileDraft {
   return withAgent(
     { name: "", agent: "", model: "", access: "ask" },
     profileAgents()[0] ?? "",
+    models,
   )
 }
 
@@ -127,7 +141,7 @@ export function profilesReducer(
     case "add":
       return state.kind === "sending"
         ? state
-        : { kind: "editing", draft: newDraft(), seq }
+        : { kind: "editing", draft: newDraft(event.models), seq }
     case "edit":
       return state.kind === "sending"
         ? state

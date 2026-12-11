@@ -62,7 +62,85 @@ const sharedProjectSources = [
   "src/desktop/issues/ui/project-chats.",
 ]
 
+const ARTIFACTS = "src/desktop/workspace/ui/artifacts/"
+
+const openArtifactChat = async (page) => {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.type("Remove the vault passphrase")
+  await page.keyboard.press("Enter")
+  await page.locator("[data-artifact-chip]").first().waitFor()
+}
+
+const artifactSources = [
+  ARTIFACTS,
+  "src/desktop/workspace/ui/chat-views/",
+  "src/desktop/workspace/adapters/in-memory/sample-artifacts.ts",
+]
+
 export const screens = [
+  {
+    name: "artifact-document",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-comments",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      await page.locator(".artifact-comments").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator('[data-artifact-chip="unlock-flow.html"]').first().click()
+      await page
+        .locator("[data-artifact-frame], [data-artifact-page-unavailable]")
+        .first()
+        .waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
+  {
+    name: "artifact-outputs",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page.locator('[data-slot="focus-view-actions"] button').first().click()
+      await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
+      await page.locator("[data-output-row]").first().waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: artifactSources,
+  },
   {
     name: "workspace",
     page: "/desktop.html",
@@ -141,6 +219,17 @@ export const screens = [
     ],
   },
   {
+    name: "composer-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".desktop-composer-more").first().click()
+      await page.locator('[role="menu"][data-state="open"]').waitFor()
+    },
+    sources: ["src/desktop/ui/menu/"],
+  },
+  {
     name: "settings",
     page: "/desktop.html",
     ready: css.workspace,
@@ -159,20 +248,50 @@ export const screens = [
       "src/desktop/settings/ui/settings.css",
     ],
   },
-  ...["switch", "kiro"].map((surface) => ({
-    name: `agent-setup-${surface}`,
-    page: `/verification/desktop/fixtures/send-failure/index.html?surface=${surface}`,
-    ready:
-      surface === "kiro" ? '[aria-label="Kiro setup"]' : '[aria-label="Claude setup"]',
-    size: { width: 1000, height: 800 },
+  ...[
+    { name: "claude", label: "Claude" },
+    { name: "codex", label: "Codex" },
+    { name: "kiro", label: "Kiro" },
+    { name: "kiro", label: "Kiro", key: true },
+  ].map(({ name, label, key }) => ({
+    name: key ? `agent-setup-${name}-key` : `agent-setup-${name}`,
+    page: `/home-setup-preview.html?agent=${name}`,
+    ready: `[aria-label="${label} setup"]`,
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await page.locator(".desktop-night-scene[data-scene-ready]").waitFor()
+      if (!key) return
+      await page.getByRole("button", { name: "Use an API key instead" }).click()
+      await page.getByLabel(`${label} setup`).locator("input").first().waitFor()
+    },
     sources: [
-      "verification/desktop/fixtures/send-failure/",
+      "home-setup-preview.html",
+      "src/desktop/fixture/home-setup-preview.tsx",
       "src/onboarding/ui/selected-agent-setup.tsx",
       "src/onboarding/ui/agent-api-key-form.tsx",
       "src/provider-authentication/ui/agent-action-card.",
-      ...(surface === "switch" ? ["src/desktop/workspace/ui/send-failure.tsx"] : []),
     ],
   })),
+  {
+    name: "composer-tray",
+    page: "/tray-preview.html",
+    ready: "[data-composer-tray-trigger]",
+    size: { width: 420, height: 760 },
+    open: async (page) => {
+      await page.locator("[data-composer-tray-trigger]").click()
+      const tray = page.locator('.nessa-composer-tray[role="dialog"]')
+      await tray.waitFor()
+      await tray.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished)),
+      )
+    },
+    sources: [
+      "tray-preview.html",
+      "src/panel/fixture/tray-preview.tsx",
+      "src/panel/ui/composer-tray.tsx",
+      "src/panel/ui/app.tsx",
+    ],
+  },
   {
     name: "settings-terminal-overflow",
     page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
@@ -219,6 +338,38 @@ export const screens = [
       await page.locator(css.tunnel).waitFor()
     },
     sources: ["src/desktop/settings/ui/tunnel-group.tsx"],
+  },
+  {
+    name: "settings-agents",
+    page: "/settings-preview.html?view=agents&claude=outdated",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes.css",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-loading",
+    page: "/settings-preview.html?view=agents&listed=no",
+    ready: "[data-agent-runtimes-skeleton]",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-dialog",
+    page: "/settings-preview.html?view=agents&claude=outdated",
+    ready: '[data-agent-runtime="claude"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="claude"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes.css",
+    ],
   },
   {
     name: "settings-accounts",
@@ -303,6 +454,35 @@ export const screens = [
     ],
   },
   {
+    name: "settings-outside-key",
+    page: "/settings-preview.html?view=apps",
+    ready: "[data-outside-key-open]:not([disabled])",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-outside-key-open]").click()
+      await page.locator("[data-outside-key-name]").fill("my-dashboard")
+      await page.locator("[data-outside-key-make]").click()
+      await page.locator("[data-outside-key-secret]").waitFor()
+    },
+    sources: [
+      "src/desktop/installed-apps/ui/outside-apps.tsx",
+      "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+      "src/desktop/settings/fixture/preview.tsx",
+      "src/desktop/settings/ui/settings.css",
+    ],
+  },
+  {
+    name: "settings-accounts-locked-voice",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="voice"] button:not([disabled])',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/voice-key-row.tsx",
+      "src/desktop/voice/adapters/voice-gateway.ts",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
     name: "settings-webhook-revoke",
     page: "/settings-preview.html?view=webhooks",
     ready: '[data-webhooks="more-whk_preview_github"]',
@@ -368,6 +548,38 @@ export const screens = [
       "src/desktop/issues/ui/issues-context.tsx",
       "src/desktop/issues/ui/issues.css",
     ],
+  },
+  {
+    name: "workspace-owner-note",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByText("Frosted sidebar loses blur mid-slide").first().click()
+      await page.locator("[data-note]").first().waitFor()
+      await page.mouse.move(1400, 880)
+    },
+    sources: [
+      "src/conversation/ui/transcript-note.tsx",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+    ],
+  },
+  {
+    name: "shared-project-board",
+    page: `${sharesPreview.page}?view=project`,
+    ready: sharesPreview.ready,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(sharesPreview.tasks).click()
+      await page.locator(sharesPreview.taskRow).first().waitFor()
+      await page
+        .getByRole("button", { name: "Board", exact: true })
+        .or(page.getByRole("radio", { name: "Board" }))
+        .first()
+        .click()
+      await page.locator(".issue-card").first().waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-board.tsx"],
   },
   {
     name: "shared-with-you-reached",
@@ -474,9 +686,7 @@ export const screens = [
     open: async (page) => {
       await page.getByRole("button", { name: "Get started" }).click()
       await page.getByRole("heading", { name: "Choose an agent" }).waitFor()
-      await page
-        .locator('[data-agent-download="codex"][data-download-state="offer"]')
-        .waitFor()
+      await page.getByRole("button", { name: "Codex, not installed" }).waitFor()
       await page.getByRole("button", { name: "Antigravity", exact: true }).click()
     },
     sources: [
@@ -526,7 +736,33 @@ export const screens = [
       "src/desktop/issues/ui/issue-page.tsx",
       "src/desktop/issues/ui/issues-view.tsx",
       "src/desktop/issues/ui/issue-detail.tsx",
+      "src/desktop/issues/ui/thread-picker.tsx",
     ],
+  },
+  {
+    name: "new-channel",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      const head = page.locator(`${css.sidebar} .workspace-section-head`).first()
+      await head.hover()
+      await head.locator(".workspace-section-add").click()
+      await page.locator(css.newChannel).waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/channel-creation/"],
+  },
+  {
+    name: "agents-peek",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(`${css.sidebar} .agents-overview-entry`).first().click()
+      await page.locator("[data-overview-item]").first().click()
+      await page.locator(css.peekConversation).waitFor()
+    },
+    sources: ["src/desktop/workspace/ui/overview/"],
   },
   teams("list", ["teams-list.tsx"]),
   teams(

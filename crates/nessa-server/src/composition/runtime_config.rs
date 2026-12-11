@@ -330,6 +330,17 @@ impl Default for SessionConfig {
     }
 }
 impl RuntimeConfig {
+    pub(super) async fn load_for_desktop(auth_directory: &Path) -> Result<Self, RunError> {
+        #[cfg(unix)]
+        remove_catalog_key(
+            auth_directory
+                .parent()
+                .ok_or_else(|| invalid("invalid data directory"))?,
+        )
+        .await?;
+        Self::load(auth_directory)
+    }
+
     /// Optional config.json beside auth/, scoped to the same stage and instance.
     /// Invalid existing files fail startup; only a missing file selects defaults.
     pub fn load(auth_directory: &Path) -> Result<Self, RunError> {
@@ -359,7 +370,13 @@ impl RuntimeConfig {
     }
 
     pub(super) fn parse(bytes: &[u8]) -> Result<Self, RunError> {
-        let config: Self = serde_json::from_slice(bytes).map_err(refused)?;
+        let config: Self = serde_json::from_slice(bytes).map_err(|error| {
+            if names_catalog_key(bytes) {
+                refused("config.json names agents.catalog, which is no longer read: delete the \"catalog\" key from \"agents\"; the gateway's catalog is compiled in and changed through catalog/override.json")
+            } else {
+                refused(error)
+            }
+        })?;
         config.registry.validate().map_err(refused)?;
         config.session()?;
         config.limits()?;
@@ -425,6 +442,59 @@ pub(super) fn config_path(namespace: &Path) -> std::path::PathBuf {
     namespace.join("config.json")
 }
 
+fn names_catalog_key(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(bytes)
+        .ok()
+        .and_then(|document| document.get("agents")?.as_object().cloned())
+        .is_some_and(|agents| agents.contains_key("catalog"))
+}
+
+#[cfg(unix)]
+fn without_catalog_key(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut document: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    if let Some(agents) = document
+        .get_mut("agents")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        agents.remove("catalog");
+    }
+    serde_json::to_vec(&document).ok()
+}
+
+#[cfg(unix)]
+pub(super) async fn remove_catalog_key(namespace: &Path) -> Result<(), RunError> {
+    use crate::mcp_servers::application::StoreError;
+    use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+    let config = ConfigJson::new(
+        std::sync::Arc::new(OsConfigFiles::new(config_path(namespace))),
+        ConfigCheck {
+            limit: MAX_CONFIG_BYTES,
+            parses: Box::new(|bytes| {
+                without_catalog_key(bytes).is_some_and(|bytes| RuntimeConfig::parse(&bytes).is_ok())
+            }),
+        },
+        std::sync::Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+    );
+    let failed = |error| invalid(format!("config.json: {error:?}"));
+    let _lock = config.lock().await.map_err(failed)?;
+    let mut document = match config.document() {
+        Ok(document) => document,
+        Err(StoreError::ConfigInvalid) => return Ok(()),
+        Err(error) => return Err(failed(error)),
+    };
+    let Some(agents) = document
+        .get_mut("agents")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return Ok(());
+    };
+    if agents.remove("catalog").is_none() {
+        return Ok(());
+    }
+    config.publish(document).map_err(failed)?;
+    Ok(())
+}
+
 /// `config.json` could not be read: the file system can change before the next
 /// start, so this stays a retried setup failure.
 fn invalid(error: impl std::fmt::Display) -> RunError {
@@ -477,6 +547,85 @@ mod tests {
             std::fs::remove_file(target).unwrap();
             assert!(RuntimeConfig::load(&auth).is_err());
         }
+    }
+
+    #[test]
+    fn spec_catalog_013_a_config_naming_agents_catalog_is_refused_naming_the_key() {
+        let refused = RuntimeConfig::parse(br#"{"agents":{"catalog":"/m.json","workspace":"/w"}}"#)
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("agents.catalog"), "{refused}");
+        assert!(refused.contains("delete the \"catalog\" key"), "{refused}");
+        RuntimeConfig::parse(br#"{"agents":{"workspace":"/w"}}"#).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn spec_catalog_013_a_desktop_start_refuses_a_bad_config_and_leaves_it_untouched() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let namespace = root.path().join("namespace");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        let path = config_path(&namespace);
+        let bad = br#"{"agents":{"catalog":"/m.json","workspace":5}}"#;
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(bad)
+            .unwrap();
+        let refusal = RuntimeConfig::load_for_desktop(&namespace.join("auth"))
+            .await
+            .unwrap_err();
+        assert!(matches!(refusal, RunError::RuntimeConfig(_)), "{refusal:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), bad);
+        std::fs::remove_file(&path).unwrap();
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(br#"{"agents":{"catalog":"/m.json","workspace":"/w"}}"#)
+            .unwrap();
+        RuntimeConfig::load_for_desktop(&namespace.join("auth"))
+            .await
+            .unwrap();
+        let document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(document, serde_json::json!({"agents": {"workspace": "/w"}}));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_desktop_start_removes_only_the_catalog_key() {
+        use std::io::Write;
+        let root = tempfile::tempdir().unwrap();
+        let namespace = root.path().join("namespace");
+        nessa_local_storage::create_directory(&namespace).unwrap();
+        remove_catalog_key(&namespace).await.unwrap();
+        let path = config_path(&namespace);
+        assert!(!path.exists());
+        let kept =
+            br#"{"session":{"writeTimeoutMs":75},"agents":{"workspace":"/w","mcpServers":[]}}"#;
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(kept)
+            .unwrap();
+        remove_catalog_key(&namespace).await.unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), kept);
+        std::fs::remove_file(&path).unwrap();
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::CreateNew)
+            .unwrap()
+            .write_all(
+                br#"{"session":{"writeTimeoutMs":75},"agents":{"catalog":"/m.json","workspace":"/w","mcpServers":[]}}"#,
+            )
+            .unwrap();
+        remove_catalog_key(&namespace).await.unwrap();
+        let document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            document,
+            serde_json::json!({
+                "session": {"writeTimeoutMs": 75},
+                "agents": {"workspace": "/w", "mcpServers": []}
+            })
+        );
+        RuntimeConfig::load(&namespace.join("auth")).unwrap();
     }
 
     #[test]

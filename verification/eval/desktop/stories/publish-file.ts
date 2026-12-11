@@ -72,7 +72,7 @@ export default story(
           call: {
             server: "nessa-agents",
             tool: "publish_file",
-            arguments: { path: "../outside.txt" },
+            arguments: { path: "/etc/hosts" },
           },
           save: "outside",
           keepErrors: true,
@@ -80,7 +80,7 @@ export default story(
         {
           do: "text",
           chunks: [
-            "Published: ${first.digest} | ${second.digest} | ${second.status} | ${outside.error}",
+            "Published: ${first.digest} | ${second.digest} | ${second.kept} | ${outside.error}",
           ],
         },
         { do: "end" },
@@ -136,12 +136,12 @@ export default story(
     await outputsRow.click()
 
     const outputs = page.locator("[data-outputs-view]")
-    const row = outputs.getByRole("treeitem", { name })
+    const row = outputs.locator(`[data-output-row="${name}"]`)
     await waitFor(
       () => row.count(),
       (count) => count > 0,
       abort,
-      `Outputs tree to list ${name}`,
+      `Outputs list to show ${name}`,
     )
     await row.click()
     await page.locator('[data-slot="focus-view-menu-trigger"]').click()

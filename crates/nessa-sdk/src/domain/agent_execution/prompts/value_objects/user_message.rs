@@ -1,7 +1,8 @@
 #![deny(missing_docs)]
 
 use super::{
-    AppModelContext, CarriedHistory, MessageSender, NoteContext, PromptText, UploadedFileReference,
+    AppModelContext, ArtifactAsk, ArtifactShown, CarriedHistory, MessageSender, NoteContext,
+    PromptText, UploadedFileReference,
 };
 use crate::domain::{
     agent_execution::ExecutionError,
@@ -214,6 +215,8 @@ pub struct UserMessage {
     app_model_context: Box<[AppModelContext]>,
     notes: Box<[NoteContext]>,
     history: Option<Box<CarriedHistory>>,
+    artifact: Option<Box<ArtifactAsk>>,
+    artifact_shown: Option<Box<ArtifactShown>>,
 }
 impl UserMessage {
     /// Most images in one message.
@@ -299,6 +302,8 @@ impl UserMessage {
             app_model_context: Box::default(),
             notes: Box::default(),
             history: None,
+            artifact: None,
+            artifact_shown: None,
         })
     }
     /// A message of text alone, the person's, which cannot fail: the text is
@@ -313,6 +318,8 @@ impl UserMessage {
             app_model_context: Box::default(),
             notes: Box::default(),
             history: None,
+            artifact: None,
+            artifact_shown: None,
         }
     }
     /// This message, written by `sender`. A message is the person's until
@@ -407,6 +414,34 @@ impl UserMessage {
             history: Some(Box::new(history)),
             ..self
         }
+    }
+    /// This message, asking about `ask`, or about no artifact. It is part of
+    /// what the person sent, kept with the turn, and never copied into its
+    /// text.
+    #[must_use]
+    pub fn asking(self, ask: Option<ArtifactAsk>) -> Self {
+        Self {
+            artifact: ask.map(Box::new),
+            ..self
+        }
+    }
+    /// This message, carrying what the conversation lists for the artifact
+    /// it asks about, read when the turn is given to the agent.
+    #[must_use]
+    pub fn with_artifact_shown(self, shown: ArtifactShown) -> Self {
+        Self {
+            artifact_shown: Some(Box::new(shown)),
+            ..self
+        }
+    }
+    /// The artifact this message asks about, when it asks about one.
+    pub fn artifact(&self) -> Option<&ArtifactAsk> {
+        self.artifact.as_deref()
+    }
+    /// What the conversation listed for that artifact when the turn was
+    /// given; `None` until then.
+    pub fn artifact_shown(&self) -> Option<&ArtifactShown> {
+        self.artifact_shown.as_deref()
     }
     /// The text, when the user wrote any.
     pub fn text(&self) -> Option<&PromptText> {

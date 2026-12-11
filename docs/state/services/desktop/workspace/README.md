@@ -26,6 +26,8 @@ diagramLinks:
   Sharing: desktop-conversation-sharing
 
   SettingsActions: desktop-settings-action-owners
+  CatalogFollow: desktop-workspace-catalog-follow
+  AgentRuntimes: desktop-agent-runtimes
   F0: "desktop-workspace-open-dismiss-and-reopen-the-desktop-window"
   F1: "desktop-workspace-load-browse-and-resynchronize-the-workspace"
   F2: "desktop-workspace-start-a-workspace-session-send-and-retry"
@@ -97,11 +99,17 @@ flowchart TB
     Feature --> F6
     F7["Step back from a widget and return to its conversation"]
     Feature --> F7
+    CatalogFollow["Follow each gateway's model list in the composer"]
+    Feature --> CatalogFollow
+    AgentRuntimes["See and fix each agent's program in Settings"]
+    Feature --> AgentRuntimes
 ```
 
 ## Browse flows
 
 - [Show the chat list from its first frame](show-the-chat-list-from-its-first-frame.md)
+- [Follow each gateway's model list in the composer](catalog-follow.md)
+- [See and fix each agent's program in Settings](agent-runtimes.md)
 - [Manage MCP integrations](manage-mcp-integrations.md)
 - [Configure native harness hooks](configure-native-hooks.md)
 - [Enable waiting-review notifications](enable-review-notices.md)
@@ -136,6 +144,9 @@ flowchart TB
 - [Switch the floating panel's surface](switch-the-floating-panel-s-surface.md)
 - [Trace verified pull-request contributions](trace-verified-pull-request-contributions.md)
 - [Open the chat details card and a focus view](chat-details-card-and-focus-view.md)
+- [Show an artifact in the focus view](artifact-view.md)
+- [Edit a document as a draft](artifact-draft.md)
+- [Save a draft](artifact-draft-save.md)
 - [Follow a change and its files](change-versions.md)
 - [Follow the guide for a change](change-guide-view.md)
 - [Mark files of a change reviewed](change-review-marks.md)

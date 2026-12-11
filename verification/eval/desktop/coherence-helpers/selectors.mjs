@@ -177,7 +177,6 @@ export const css = {
   panelTray: '.nessa-panel .nessa-composer-tray[role="dialog"]',
   panelModelMark: ".nessa-panel .nessa-model-hint button",
   panelModelName: '.nessa-panel [data-slot="model-hint"]',
-  agentDownloadRow: "[data-agent-download]",
   sentBubble: '[data-slot="chat-bubble"][data-tone="sent"]',
   undoCard: '[data-slot="undo-card"]',
   randomAvatar: '[data-slot="random-avatar"]',
@@ -230,7 +229,8 @@ export const css = {
   overview: ".agents-overview",
   overviewLayer: ".workspace-overview-layer",
   workspaceContent: ".workspace-content",
-  issuesProjectRow: ".issues-side [aria-labelledby='issues-side-projects'] [data-row]",
+  issuesProjectRow:
+    ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]",
   projectPage: ".project-page",
   projectTab: ".project-tabs [role='tab']",
   overviewItem: "[data-overview-item]",
@@ -574,8 +574,6 @@ export const names = {
     continue: "Continue",
     agents: ["Claude", "Codex"],
     localAi: "Local AI, coming soon",
-    codexCard: "Download Codex",
-    codexDownload: "Download Codex · 45 MB",
     finish: ["Start using Nessa", "Skip this step"],
   },
   share: "Share…",
@@ -676,18 +674,13 @@ export const names = {
   closeWindow: "Close",
 }
 
-const REMEMBER_ALLOW = "nessa.remember.allow"
-
 export function offeredLabel(options, effect) {
+  const remembered = (each) => each.effect === "allow" && each.remembers
   const option =
-    options?.find((each) => each.effect === effect && each.id !== REMEMBER_ALLOW) ??
+    options?.find((each) => each.effect === effect && !remembered(each)) ??
     options?.find((each) => each.effect === effect)
   if (!option) return null
-  return option.id === REMEMBER_ALLOW
-    ? "Always allow"
-    : effect === "deny"
-      ? "Deny"
-      : "Allow once"
+  return remembered(option) ? "Always allow" : effect === "deny" ? "Deny" : "Allow once"
 }
 
 export const harmlessConsole = [

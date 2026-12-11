@@ -13,7 +13,7 @@ description = "Outbound webhooks: registrations, the private durable outbox, sig
 test-support = ["dep:rcgen", "dep:time"]
 
 [dependencies]
-nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-local-storage = { path = "../nessa-local-storage" }

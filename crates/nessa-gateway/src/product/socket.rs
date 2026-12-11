@@ -2573,7 +2573,8 @@ async fn set_launch_source(
     let caller = LaunchSourceCaller::of(state, session);
     let change = LaunchSourceChange {
         agent,
-        choice,
+        setting: choice.into(),
+        asked: None,
         request_id: params.request_id,
         organization_id: caller.organization_id,
         principal_id: caller.principal_id,
@@ -2593,15 +2594,15 @@ async fn set_launch_source(
 }
 
 /// Who asked for a launch source change or restart, for the audit.
-struct LaunchSourceCaller {
-    organization_id: String,
-    principal_id: String,
-    surface_id: String,
-    caller_kind: String,
+pub(super) struct LaunchSourceCaller {
+    pub(super) organization_id: String,
+    pub(super) principal_id: String,
+    pub(super) surface_id: String,
+    pub(super) caller_kind: String,
 }
 
 impl LaunchSourceCaller {
-    fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
+    pub(super) fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
         let context = session.context();
         let caller_kind = state
             .agents
@@ -2650,10 +2651,9 @@ async fn apply_launch_sources(
     use nessa_protocol::product::generated::{
         AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
     };
-    let (Some(sources), Some(catalog)) = (
-        state.agents.launch_sources.clone(),
-        state.agents.catalog.as_ref(),
-    ) else {
+    let (Some(sources), Some(catalog)) =
+        (state.agents.launch_sources.clone(), state.agents_listing())
+    else {
         return failure(&frame.id, "conversations_not_configured");
     };
     let Ok(params) = serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params) else {
@@ -2983,7 +2983,10 @@ async fn dispatch_authorized(
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
             }
-            success(&frame.id, &super::agents_describe::describe())
+            success(
+                &frame.id,
+                &super::agents_describe::describe(&state.agents.gateway_catalog),
+            )
         }
         ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
         ProductMethod::AgentsApplyLaunchSources => {
@@ -2999,8 +3002,12 @@ async fn dispatch_authorized(
         | ProductMethod::AgentAccountRemove => {
             super::agent_accounts::dispatch(state, session, frame).await
         }
-        ProductMethod::AgentsInstallOptions | ProductMethod::AgentsInstall => {
-            super::agent_install::dispatch(state, session, frame).await
+        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
+        ProductMethod::AgentsRecheckRuntimes => {
+            super::agent_runtime::recheck_runtimes(state, session, frame).await
+        }
+        ProductMethod::AgentsSetExecutablePath => {
+            super::agent_runtime::set_executable_path(state, session, frame).await
         }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             super::webhook_reset::dispatch(state, session, frame).await
@@ -3159,7 +3166,15 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
         | ProductMethod::ConversationFork
-        | ProductMethod::ArtifactUnpublish => {
+        | ProductMethod::ArtifactUnpublish
+        | ProductMethod::ArtifactGet
+        | ProductMethod::ArtifactVersions
+        | ProductMethod::ArtifactRevise
+        | ProductMethod::ArtifactComments
+        | ProductMethod::ArtifactReplies
+        | ProductMethod::ArtifactComment
+        | ProductMethod::ArtifactReply
+        | ProductMethod::ArtifactResolve => {
             super::conversation::dispatch_from(state, session, frame, initiation, places.client)
                 .await
         }
@@ -4221,6 +4236,9 @@ mod tests {
 
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");
+    }
+    mod runtime_commands {
+        include!("../../tests/product/socket/runtime_commands.rs");
     }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
@@ -6098,6 +6116,73 @@ mod tests {
             mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
         assert!(!ok);
         assert_eq!(answer["code"], "invalid_request");
+    }
+
+    #[tokio::test]
+    async fn spec_runupd_001_only_an_admin_reaches_the_runtime_commands() {
+        let commands = [
+            ("agents.recheckRuntimes", json!({"requestId": "again"})),
+            (
+                "agents.setExecutablePath",
+                json!({"agent": "codex", "path": null, "requestId": "pin"}),
+            ),
+        ];
+        for (method, _) in &commands {
+            assert_eq!(action_for_method(method), Some("runtime.manage"));
+        }
+        assert_eq!(
+            action_for_method("agents.runtimeStatus"),
+            Some("server.read")
+        );
+        for (role, reached) in [
+            (MembershipRole::Member, false),
+            (MembershipRole::Admin, true),
+        ] {
+            let (state, authority) = fixture(role);
+            *authority
+                .snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+                role,
+                MembershipStatus::Active,
+                &["server.read", "credential.manage"],
+            );
+            let session = authenticate(&state).await;
+            for (method, params) in &commands {
+                let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
+                assert!(!ok);
+                let expected = match (reached, *method) {
+                    (false, _) => "forbidden",
+                    (true, "agents.setExecutablePath") => "conversations_not_configured",
+                    (true, _) => "temporarily_unavailable",
+                };
+                assert_eq!(answer["code"], expected, "{method} for {role:?}");
+            }
+            let malformed = [
+                (
+                    "agents.recheckRuntimes",
+                    json!({"agent": null, "requestId": "again"}),
+                ),
+                (
+                    "agents.setExecutablePath",
+                    json!({"agent": "codex", "path": "codex", "requestId": "pin"}),
+                ),
+                (
+                    "agents.setExecutablePath",
+                    json!({"agent": "codex", "path": "/usr/bin/a\u{0}b", "requestId": "pin"}),
+                ),
+            ];
+            for (method, params) in malformed.iter().filter(|_| reached) {
+                let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
+                assert!(!ok);
+                assert_eq!(answer["code"], "invalid_request", "{method} {params}");
+            }
+            let (ok, answer) =
+                mcp_servers_call(&state, &session, "agents.runtimeStatus", json!({})).await;
+            assert!(ok, "{answer}");
+            assert_eq!(answer["snapshotId"], 1);
+            assert_eq!(answer["gatewayEpoch"].as_str().unwrap().len(), 32);
+        }
     }
 
     /// `server.activity` answers for the whole gateway, so it is the owner's
@@ -9674,7 +9759,6 @@ mod tests {
         include!("../../tests/conversation/record_receiver.rs");
     }
     include!("../../tests/attachments/gateway.rs");
-    include!("../../tests/agent_install/gateway.rs");
     include!("../../tests/mcp_servers/gateway.rs");
 
     mod apply_launch_sources {
@@ -9738,7 +9822,8 @@ mod tests {
                 preferences
                     .set(LaunchSourceChange {
                         agent: AgentId::CODEX,
-                        choice: LaunchSourceChoice::Mock,
+                        setting: LaunchSourceChoice::Mock.into(),
+                        asked: None,
                         request_id: "set-1".into(),
                         organization_id: "org".into(),
                         principal_id: "principal".into(),
@@ -9753,8 +9838,9 @@ mod tests {
                     "launchSource": "default"
                 }],
                 "defaultAgent": "codex",
-                "nativeHooks": { "claude": "off", "codex": "off" },
-                "launchSources": [{ "agent": "codex", "source": "default" }]
+                "nativeHooks": { "claude": "off", "codex": "off" }, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
+                "launchSources": [{ "agent": "codex", "source": "default" }],
+                "runtimes": []
             }))
             .unwrap();
             let (state, _) = fixture(MembershipRole::Admin);
@@ -9852,7 +9938,8 @@ mod tests {
                 .unwrap()
                 .set(LaunchSourceChange {
                     agent: AgentId::CODEX,
-                    choice: LaunchSourceChoice::Default,
+                    setting: LaunchSourceChoice::Default.into(),
+                    asked: None,
                     request_id: "set-2".into(),
                     organization_id: "org".into(),
                     principal_id: "principal".into(),
@@ -9965,6 +10052,16 @@ mod tests {
             ) -> Result<Option<std::path::PathBuf>, crate::agents::application::ProgramUnknown>
             {
                 Ok((agent == AgentId::CODEX).then(|| "/agents/codex/bin/codex".into()))
+            }
+
+            fn account_sign_in(
+                &self,
+                account: &crate::agents::application::AccountLaunch,
+            ) -> crate::agents::application::AccountSignIn {
+                crate::agents::application::AccountSignIn {
+                    provider: crate::agents::application::SignInProvider::Own,
+                    home: account.home.clone(),
+                }
             }
         }
 

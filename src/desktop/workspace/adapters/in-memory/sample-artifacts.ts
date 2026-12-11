@@ -1,0 +1,188 @@
+import type { FilePart } from "../../model/transcript"
+import { models, read, text, type SampleSession } from "./sample-content"
+import type { SeededArtifact } from "./in-memory-artifacts"
+
+const planMarkdown = `# Nessa secrets without a passphrase
+
+People should never type a passphrase to use Nessa. A small broker process keeps every secret, its key held by the machine (keychain, TPM, Secure Enclave or a cloud key service), and agents use secrets through it without ever reading them. The broker speaks MCP, so anyone can swap in their own.
+
+## How it works today
+
+The vault key is derived from the passphrase, so the passphrase is the only thing that can open the vault. That is why Nessa has to ask for it on every launch.
+
+- **What is in the vault.** GitHub tokens, the Boat connection, the voice OpenAI key, remote gateways, Nessa Cloud webhook keys and the inbox database key (crate \`nessa-vault\`, entries read through \`secrets/vault.rs\`).
+- **How it opens.** Argon2id (64 MiB, 3 passes) turns the passphrase into a key, and XChaCha20-Poly1305 seals the file. The gateway then holds the whole decrypted map until Nessa quits or the gateway restarts.
+- **Touch ID today.** The Mac app saves the passphrase itself in the login keychain and types it back after a fingerprint. That keeps the passphrase alive only to feed a key we could store directly.
+- **Headless hosts.** \`nessa host add\` writes the passphrase next to the vault and passes it with \`--vault-passphrase-file\`. On those machines the passphrase protects nothing that file permissions don't.
+
+## What changes
+
+1. The machine holds the key. A random 256-bit key is sealed by the platform: the login keychain on macOS, DPAPI on Windows, the kernel keyring or a TPM on Linux.
+2. A broker owns the secrets. Agents ask it to *use* a secret (sign a request, open a connection); they never read one.
+3. The broker speaks [MCP](https://modelcontextprotocol.io), so a team can point Nessa at their own.
+
+| Phase | What ships | Check |
+| --- | --- | --- |
+| 1 | Machine-held key, passphrase gone | TLA+ model of unlock |
+| 2 | Broker process, read-free use | Stress step \`brokerUse\` |
+| 3 | Sandboxed local chats | Escape attempt must fail |
+| 4 | Bring your own broker | MCP conformance run |
+
+## Open questions
+
+- [ ] Does a headless Linux host without a TPM fall back to a file key, or refuse?
+- [x] Keep Touch ID as the gate for opening the keychain item
+- [ ] How long does the broker keep a used secret warm?
+`
+
+const prototypeHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unlock flow prototype</title>
+<style>
+  :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f4f2; color: #1b1b1b; }
+  .card { width: 340px; padding: 28px; border-radius: 18px; background: #fff; border: 1px solid #e6e6e3; box-shadow: 0 12px 40px -20px rgb(0 0 0 / 35%); }
+  h1 { font-size: 17px; margin: 0 0 6px; font-weight: 600; }
+  p { margin: 0 0 20px; font-size: 13px; line-height: 1.5; opacity: .7; }
+  .steps { display: grid; gap: 10px; margin-bottom: 22px; }
+  .step { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .35; display: grid; place-items: center; font-size: 10px; }
+  .step[data-done] .dot { opacity: 1; background: #2f7d4f; border-color: #2f7d4f; color: white; }
+  button { width: 100%; height: 36px; border-radius: 10px; border: 0; background: #1b1b1b; color: white; font: inherit; font-size: 13px; cursor: pointer; transition: transform 160ms ease-out; }
+  @media (prefers-color-scheme: dark) { button { background: #ececec; color: #141414; } }
+  button:active { transform: scale(0.97); }
+  @media (prefers-color-scheme: dark) { body { background: #141414; color: #ececec; } .card { background: #1f1f1f; border-color: #2e2e2e; } }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Open Nessa</h1>
+    <p>Your secrets stay with this Mac. Touch ID unlocks them; nobody types a passphrase.</p>
+    <div class="steps">
+      <div class="step" data-done><span class="dot">✓</span>Key sealed by the keychain</div>
+      <div class="step" id="s2"><span class="dot"></span>Broker started</div>
+      <div class="step" id="s3"><span class="dot"></span>Agents can use secrets</div>
+    </div>
+    <button id="go">Unlock with Touch ID</button>
+  </div>
+  <script>
+    const go = document.getElementById("go")
+    go.addEventListener("click", () => {
+      go.textContent = "Unlocking…"
+      setTimeout(() => { document.getElementById("s2").setAttribute("data-done", ""); document.getElementById("s2").firstChild.textContent = "✓" }, 400)
+      setTimeout(() => { document.getElementById("s3").setAttribute("data-done", ""); document.getElementById("s3").firstChild.textContent = "✓"; go.textContent = "Unlocked" }, 900)
+    })
+  </script>
+</body>
+</html>
+`
+
+function artifact(
+  artifactId: string,
+  name: string,
+  mimeType: string,
+  body: string,
+): FilePart {
+  return {
+    kind: "file",
+    artifactId,
+    version: 1,
+    name,
+    digest: sampleArtifactDigest(artifactId, 1),
+    mimeType,
+    size: new TextEncoder().encode(body).byteLength,
+  }
+}
+
+export function sampleArtifactDigest(artifactId: string, version: number): string {
+  return `sha256:sample-${artifactId}-v${version}`
+}
+
+const plan = artifact(
+  "5ec1e7a0a1b2c3d4e5f60718293a4b5c",
+  "nessa-secrets-without-a-passphrase.md",
+  "text/markdown",
+  planMarkdown,
+)
+const prototype = artifact(
+  "c0ffee00a1b2c3d4e5f60718293a4b5c",
+  "unlock-flow.html",
+  "text/html",
+  prototypeHtml,
+)
+
+export const sampleArtifactSeeds: readonly SeededArtifact[] = [
+  {
+    sessionId: "vault-passphrase",
+    file: plan,
+    text: planMarkdown,
+    comments: [
+      {
+        quote: "Headless hosts.",
+        text: "Could the broker read a TPM-sealed key here instead of the file?",
+        by: "person",
+        replies: [
+          "Yes, where the host has a TPM. Without one it stays a file key, and the plan says so under Open questions.",
+        ],
+      },
+    ],
+  },
+  { sessionId: "vault-passphrase", file: prototype, text: prototypeHtml, comments: [] },
+]
+
+export const artifactsSample: SampleSession = {
+  id: "vault-passphrase",
+  channelId: "desktop-app",
+  title: "Remove the vault passphrase prompt",
+  model: models.opus,
+  status: "idle",
+  updated: 3,
+  started: 40,
+  preview: "The sandbox is now part of the plan, which has four phases.",
+  pinned: true,
+  runtime: {
+    workspace: "/Users/sam/code/nessa-agent",
+    modelName: "Claude Opus 5",
+    contextWindowTokens: 1_000_000,
+  },
+  lease: { state: "live", environment: "here" },
+  published: [plan, prototype],
+  messages: [
+    [
+      "user",
+      40,
+      [
+        text(
+          "People keep typing the vault passphrase on every launch. Write up how we get rid of it, and sketch the unlock screen.",
+        ),
+      ],
+    ],
+    [
+      "agent",
+      32,
+      [
+        read("crates/nessa-vault/src/lib.rs"),
+        read("src-tauri/src/secrets/vault.rs"),
+        text(
+          "The passphrase only exists to derive the vault key, so the machine can hold that key instead. I wrote the plan up as a doc:",
+        ),
+        plan,
+        text("And a quick prototype of the unlock screen, so you can feel the flow:"),
+        prototype,
+      ],
+    ],
+    ["user", 6, [text("Sounds good, let's plan the sandbox in too.")]],
+    [
+      "agent",
+      3,
+      [
+        text(
+          "The sandbox is now phase 3 of the plan: chats can write only to the project folder and their own home, and a stress step tries to escape and must fail. Phases 2 to 4 can run side by side once phase 1's model is reviewed.",
+        ),
+        plan,
+      ],
+    ],
+  ],
+}

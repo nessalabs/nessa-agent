@@ -256,7 +256,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                     "agent process startup failed");
                 let (error, owner) = failure.into_parts();
                 let cause =
-                    AgentError::Configuration(format!("executable use admission failed: {error}"));
+                    crate::infrastructure::acp::executions::worker::admission_refused(error);
                 return Err(match owner {
                     Some(owner) => ProviderOpenError::with_cleanup(
                         cause,
@@ -269,7 +269,10 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                 });
             }
         };
-        let mut scope = match (self.process)() {
+        let admitted_version = executable_use.reported_version();
+        let spawned = (self.process)();
+        executable_use.spawned();
+        let mut scope = match spawned {
             Ok(scope) => scope,
             Err(failure) => {
                 tracing::info!(target: "nessa_sdk::timing", phase = "process_start", outcome = "error",
@@ -338,6 +341,7 @@ impl<P: AcpProfile + Clone> WorkerFactory<P> {
                 launch_id,
                 cause,
                 self.session_key.clone(),
+                admitted_version,
                 self.hold_remembered_allows.clone(),
                 self.traces.clone(),
             )

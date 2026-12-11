@@ -40,7 +40,6 @@ export async function startEgressProcess(options: {
   readonly port: number
   readonly workloadPort?: number
   readonly providerUrl: string
-  readonly priceBook?: string
   readonly abort: AbortSignal
 }): Promise<EgressProcessHandle> {
   const executable = gatewayExecutable(undefined, process.env, repoRoot, "stress")
@@ -66,9 +65,6 @@ export async function startEgressProcess(options: {
       : {}),
     NESSA_EGRESS_ANTHROPIC_URL: options.providerUrl,
     NESSA_EGRESS_OPENAI_URL: `${options.providerUrl}/v1`,
-    ...(options.priceBook !== undefined
-      ? { NESSA_EGRESS_PRICE_BOOK: options.priceBook }
-      : {}),
   }
   const child = processes.spawn({
     command: executable,

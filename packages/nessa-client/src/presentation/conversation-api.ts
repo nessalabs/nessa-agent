@@ -20,6 +20,7 @@ import {
 } from "../application/agent-budgets.js"
 import { bounds, passiveReadTiming, ProductMethod } from "../generated/product.js"
 import type {
+  ConversationArtifactReference,
   ConversationCreateResult,
   ConversationListResult,
   ConversationMessageDelivery,
@@ -435,10 +436,9 @@ export type ConversationApi = {
     title: string,
     options?: ConversationActionOptions,
   ) => Promise<ConversationMutationResult>
-  /** Delete a file `conversationId`'s agent published, named as its view names it: every record of it leaves the view, and its bytes are erased unless a message the person sent shows them. The owner's alone. `attachment_not_found` when nothing records or holds it; `attachment_cleanup_unavailable` when the records are gone and erasing did not finish, which asking again finishes. */
   unpublish: (
     conversationId: string,
-    file: { digest: string; mimeType: string; size: number },
+    artifactId: string,
     options?: ConversationActionOptions,
   ) => Promise<ConversationMutationResult>
   /** What `conversationId`'s agents asked its owner with `ask_owner`, and what became of each — waiting, decided by the owner's next message, or replaced by a newer ask — newest first, at most 100. The owner's alone: anyone else is refused `conversation_not_found`. */
@@ -665,6 +665,7 @@ export type SubmissionInput = {
    * the turn's origin record as this client's claim; nothing else changes.
    */
   readonly spoken?: boolean
+  readonly artifact?: ConversationArtifactReference
 }
 declare const preparedSubmission: unique symbol
 /** Process-local immutable message and its captured control target. */
@@ -761,6 +762,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     files: Object.freeze(files),
     uploads: Object.freeze(uploads),
     ...(input.spoken === true ? { spoken: true } : {}),
+    ...(input.artifact ? { artifact: Object.freeze({ ...input.artifact }) } : {}),
     target: issueExecutionTarget(conversationId, executionId),
   }) as PreparedSubmission
   preparedValues.add(prepared)
@@ -851,6 +853,7 @@ export function createConversationApi(
       | readonly QuestionChoice[]
       | readonly ConversationQuestionChoice[]
       | ConversationToolPolicy
+      | ConversationArtifactReference
       | number
       | boolean
       | null
@@ -1127,6 +1130,7 @@ export function createConversationApi(
         mode,
         uploads,
         spoken,
+        artifact,
         target,
       } = preparedSubmissionFields(prepared)
       return mutate(
@@ -1142,6 +1146,7 @@ export function createConversationApi(
           files,
           ...(uploads.length ? { uploads } : {}),
           ...(spoken ? { spoken: true } : {}),
+          ...(artifact ? { artifact } : {}),
         },
         (value) =>
           Object.freeze({
@@ -1328,18 +1333,14 @@ export function createConversationApi(
         false,
       )
     },
-    unpublish: (id, file, options = {}) => {
+    unpublish: (id, artifactId, options = {}) => {
       validConversationId(id)
+      if (!/^[0-9a-f]{32}$/.test(artifactId))
+        throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       return mutate(
         ProductMethod.ArtifactUnpublish,
-        {
-          conversationId: id,
-          requestId,
-          digest: file.digest,
-          mimeType: file.mimeType,
-          size: file.size,
-        },
+        { conversationId: id, requestId, artifactId },
         (value) => conversationMutation(value, requestId),
         false,
       )

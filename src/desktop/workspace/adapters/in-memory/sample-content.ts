@@ -84,7 +84,11 @@ export interface SampleSession {
   readonly lease?: TranscriptLease
   readonly published?: readonly FilePart[]
   /** The conversation, each message with its minutes-ago. */
-  readonly messages: readonly (readonly ["user" | "agent", number, readonly Part[]])[]
+  readonly messages: readonly (readonly [
+    "user" | "agent" | "note",
+    number,
+    readonly Part[],
+  ])[]
 }
 
 /** A prompt and its reply, the reply's steps first. */

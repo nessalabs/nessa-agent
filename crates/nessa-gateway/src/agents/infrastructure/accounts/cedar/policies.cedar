@@ -31,10 +31,10 @@ permit (
 )
 when { !(resource has owner) };
 
-@id("agent-account.shared-default-rename")
+@id("agent-account.shared-default-admin")
 permit (
     principal is NessaAgentAccount::Caller,
-    action == NessaAgentAccount::Action::"rename",
+    action in [NessaAgentAccount::Action::"rename", NessaAgentAccount::Action::"signIn"],
     resource is NessaAgentAccount::Account
 )
 when { !(resource has owner) && principal.role == "admin" };

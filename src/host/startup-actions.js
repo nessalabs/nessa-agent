@@ -16,7 +16,10 @@ function wireStartupActions(root) {
       return
     }
     const internals = window.__TAURI_INTERNALS__
-    if (!internals || typeof internals.invoke !== "function") return
+    if (!internals || typeof internals.invoke !== "function") {
+      if (name === "restart") location.reload()
+      return
+    }
     if (name === "restart") void internals.invoke("restart_nessa")
     if (name === "quit") void internals.invoke("quit_nessa")
   })

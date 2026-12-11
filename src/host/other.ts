@@ -11,4 +11,5 @@ export const other: HostFeatures = {
   streamText: true,
   emptyState: true,
   flushOnTurn: false,
+  filePicker: true,
 }

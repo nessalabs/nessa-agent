@@ -155,6 +155,22 @@ if (mcpAppCallTiming.readTimeoutMs > mcpAppCallTiming.callTimeoutMs)
 // owner: the gateway reads the bounds as generated constants, and the client
 // waits the deadline plus its allowance (the server's stop and the audit
 // records come after the deadline).
+const recheckBudget = schema["x-recheckBudget"]
+if (
+  !recheckBudget ||
+  Object.keys(recheckBudget).sort().join() !== "perWindow,remembered,windowMs" ||
+  !Number.isSafeInteger(recheckBudget.remembered) ||
+  recheckBudget.remembered < recheckBudget.perWindow ||
+  !Number.isSafeInteger(recheckBudget.perWindow) ||
+  recheckBudget.perWindow <= 0 ||
+  !Number.isSafeInteger(recheckBudget.windowMs) ||
+  recheckBudget.windowMs <= 0 ||
+  schema.$defs.AgentRuntimeRateLimitedDetails.properties.retryAfterMs.maximum !==
+    recheckBudget.windowMs
+)
+  throw new Error(
+    "x-recheckBudget must be positive, remember at least a window, and bound retryAfterMs",
+  )
 const inspectPolicy = schema["x-mcpServerInspect"]
 const mcpServerInspect = {}
 for (const name of [
@@ -694,6 +710,64 @@ const planSteps = (() => {
       )
   return owned
 })()
+const ownedConstant = (path, name, type) => {
+  const owned = Number(
+    readFileSync(resolve(root, path), "utf8")
+      .match(new RegExp(`pub const ${name}: ${type} = ([0-9_]+);`))?.[1]
+      ?.replaceAll("_", ""),
+  )
+  if (!Number.isSafeInteger(owned)) throw new Error(`${path} ${name} is not readable`)
+  return owned
+}
+const artifactVersions = (() => {
+  const owned = ownedConstant(
+    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "MAX_VERSIONS",
+    "u32",
+  )
+  if (
+    schema.$defs.ArtifactVersion.maximum !== owned ||
+    schema.$defs.ArtifactVersionsResult.properties.versions.maxItems !== owned
+  )
+    throw new Error(
+      "The product schema's artifact version bound drifted from the SDK's ArtifactId::MAX_VERSIONS",
+    )
+  return owned
+})()
+{
+  const quote = ownedConstant(
+    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "MAX_QUOTE_BYTES",
+    "usize",
+  )
+  const d = schema.$defs
+  if (
+    d.ConversationArtifactReference.properties.quote.maxLength !== quote ||
+    d.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"] !== quote ||
+    ownedConstant(
+      "crates/nessa-conversation/src/domain/artifact_comments.rs",
+      "MAX_QUOTE_BYTES",
+      "usize",
+    ) !== quote
+  )
+    throw new Error(
+      "An asked quote's bound drifted from the SDK's ArtifactAsk::MAX_QUOTE_BYTES or the comment anchor's",
+    )
+}
+{
+  const comments = "crates/nessa-conversation/src/domain/artifact_comments.rs"
+  const replies = ownedConstant(comments, "MAX_REPLIES", "usize")
+  if (
+    schema.$defs.ArtifactCommentsResult.properties.comments.maxItems !==
+      ownedConstant(comments, "PAGE_THREADS", "usize") ||
+    schema.$defs.ArtifactComment.properties.replies.maxItems !== replies ||
+    schema.$defs.ArtifactComment.properties.replyCount.maximum !== replies ||
+    schema.$defs.ArtifactRepliesResult.properties.replies.maxItems !== replies
+  )
+    throw new Error(
+      "The product schema's comment bounds drifted from nessa-conversation's ArtifactCommentLimits",
+    )
+}
 // An app package past one frame travels as a transfer: the most bytes one
 // holds, and the most one part carries. The gateway's transfer store and the
 // client's sender and reader both read these.
@@ -731,6 +805,7 @@ const bounds = {
   maxAppTransferBytes: appTransfer.maxBytes,
   maxAppTransferPartBytes: appTransfer.partBytes,
   maxPlanSteps: planSteps,
+  maxArtifactVersions: artifactVersions,
   // The same gateway limit, read where it bites a client: the gateway takes no
   // WebSocket message longer (`max_message_size`), and its read loop closes the
   // socket on one rather than answering it, so a client must not send one.
@@ -746,10 +821,15 @@ const bounds = {
   maxRecordPageRecords: pageRequest.maxRecords.maximum,
   maxRecordPagePayloadBytes: pageRequest.maxPayloadBytes.maximum,
   maxRecordResponseBytes: schema.$defs.ConversationRecordsPageResult["x-maxEncodedBytes"],
-  minAgentInstallRequestIdCharacters:
-    schema.$defs.AgentInstallParams.properties.requestId.minLength,
-  maxAgentInstallRequestIdBytes:
-    schema.$defs.AgentInstallParams.properties.requestId["x-utf8MaxBytes"],
+  maxRuntimeRequestIdBytes: agreeing("runtime command request id bytes", [
+    schema.$defs.AgentsRecheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
+    schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
+  ]),
+  maxExecutablePathBytes: agreeing("agent executable path bytes", [
+    schema.$defs.AgentsSetExecutablePathParams.properties.path["x-utf8MaxBytes"],
+    schema.$defs.AgentRuntimeStatus.properties.path["x-utf8MaxBytes"],
+    schema.$defs.AgentRuntimeStatus.properties.newerPath["x-utf8MaxBytes"],
+  ]),
   minNativeHooksRequestIdCharacters:
     schema.$defs.AgentsSetNativeHooksParams.properties.requestId.minLength,
   maxNativeHooksRequestIdBytes: agreeing("native hooks request id bytes", [
@@ -783,10 +863,6 @@ const bounds = {
   maxOfferRelayBytes: schema.$defs.ShareOfferParams.properties.relay["x-utf8MaxBytes"],
   maxOrgNameCharacters: schema.$defs.OrgLinkParams.properties.organizationName.maxLength,
   maxSharePage: sharePage,
-  maxAgentInstallVersionBytes: agreeing("native installation version bytes", [
-    schema.$defs.AgentInstallOffer.properties.version["x-utf8MaxBytes"],
-    schema.$defs.AgentInstallResult.properties.version["x-utf8MaxBytes"],
-  ]),
   maxImageBytes: image.size.maximum,
   imageMimeTypes: image.mimeType.enum,
   maxMessageImages: arrayBound("attachments", "ImageAttachment", "maxItems"),
@@ -893,6 +969,22 @@ const bounds = {
     schema.$defs.IssueUpdateParams.properties.description["x-utf8MaxBytes"],
     schema.$defs.IssueCommentParams.properties.body["x-utf8MaxBytes"],
   ]),
+  maxArtifactQuoteBytes: agreeing("artifact quote bytes", [
+    schema.$defs.ArtifactAnchor.properties.quote["x-utf8MaxBytes"],
+    schema.$defs.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"],
+  ]),
+  artifactCommentTextPattern: agreeing("artifact comment text pattern", [
+    schema.$defs.ArtifactCommentParams.properties.text.pattern,
+    schema.$defs.ArtifactReplyParams.properties.text.pattern,
+  ]),
+  maxArtifactCommentTextBytes: agreeing("artifact comment text bytes", [
+    schema.$defs.ArtifactCommentParams.properties.text["x-utf8MaxBytes"],
+    schema.$defs.ArtifactReplyParams.properties.text["x-utf8MaxBytes"],
+  ]),
+  maxArtifactAnchorContextCharacters: agreeing("artifact anchor context characters", [
+    schema.$defs.ArtifactAnchor.properties.prefix.maxLength,
+    schema.$defs.ArtifactAnchor.properties.suffix.maxLength,
+  ]),
   maxReviewInputBytes: permission.argumentsJson["x-utf8MaxBytes"],
   maxReviewOptions: permission.options.maxItems,
   maxReviewOptionLabelBytes:
@@ -954,8 +1046,8 @@ for (const name of [
   "maxAuthCredentialCharacters",
   "maxProductClientIdCharacters",
   "maxProductSurfaceInstanceCharacters",
-  "minAgentInstallRequestIdCharacters",
-  "maxAgentInstallRequestIdBytes",
+  "maxRuntimeRequestIdBytes",
+  "maxExecutablePathBytes",
   "minNativeHooksRequestIdCharacters",
   "maxNativeHooksRequestIdBytes",
   "minLaunchSourceRequestIdCharacters",
@@ -985,6 +1077,9 @@ for (const name of [
 ]) {
   rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }
+rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
+rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`
+rs += `pub const RECHECK_WINDOW_MS: u64 = ${recheckBudget.windowMs};\n`
 rs += `/// Published request-frame maximum from the product schema, in bytes.\npub const MAX_PAYLOAD_BYTES: i64 = ${maxOrdinaryResponseBytes};\n`
 rs += `/// Published decimal shape from the product schema, including a view cursor position.\npub const DECIMAL_U64_PATTERN: &str = ${JSON.stringify(bounds.decimalU64Pattern)};\n`
 rs += `/// Published decimal width from the product schema, in characters.\npub const MAX_DECIMAL_U64_CHARACTERS: usize = ${bounds.maxDecimalU64Characters};\n`
@@ -1334,7 +1429,7 @@ impl ProductLane {
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    ${entries.map(([method]) => `/// \`${method}\`\n    ${rustVariant(method)},`).join("\n    ")}
+    ${entries.map(([method]) => `${rustVariant(method)},`).join("\n    ")}
 }
 
 impl ProductMethod {

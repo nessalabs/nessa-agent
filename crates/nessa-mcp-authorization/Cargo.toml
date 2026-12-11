@@ -9,7 +9,7 @@ description = "One remote MCP server's consent, token generation, refresh and re
 
 [dependencies]
 zeroize = "=1.9.0"
-nessa-agent-install = { path = "../nessa-agent-install" }
+nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }

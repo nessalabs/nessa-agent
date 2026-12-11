@@ -21,11 +21,19 @@ import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
+import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
+import { probes as artifactEdits } from "./probes/artifact-edits.mjs"
+import { probes as artifactVersions } from "./probes/artifact-versions.mjs"
+import { probes as artifactComments } from "./probes/artifact-comments.mjs"
+import { probes as artifactView } from "./probes/artifact-view.mjs"
+import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
+import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
+import { probes as agentReadinessCache } from "./probes/agent-readiness-cache.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
@@ -47,6 +55,7 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
 import { probes as sharedReach } from "./probes/shared-reach.mjs"
@@ -115,6 +124,8 @@ import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.m
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
+import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
+import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 
 const probes = [
   ...desktop,
@@ -134,11 +145,19 @@ const probes = [
   ...turnProgress,
   ...midTurnInput,
   ...publishFile,
+  ...outputUnpublish,
+  ...artifactEdits,
+  ...artifactVersions,
+  ...artifactComments,
+  ...artifactView,
+  ...artifactDraft,
+  ...artifactAsk,
   ...chatDetails,
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,
   ...agentSignInEvidence,
+  ...agentReadinessCache,
   ...signInRecovery,
   ...retryRow,
   ...cleanupProof,
@@ -158,6 +177,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...desktopCatalogFollow,
   ...orgOfferKeeper,
   ...teammateReach,
   ...sharedReach,
@@ -228,6 +248,8 @@ const probes = [
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
+  ...agentRuntimes,
+  ...desktopAgentRuntimes,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"
@@ -242,12 +264,15 @@ export function isTransientTlcFailure(run) {
   return message.includes("exit code 150") || message.includes("*** Abort messages:")
 }
 
+const TRANSIENT_TLC_RETRIES = 3
+
 export async function runWithTransientRetry(check, signal) {
-  const first = await check(signal)
-  if (!signal.aborted && isTransientTlcFailure(first)) {
-    return check(signal)
+  let run = await check(signal)
+  for (let attempt = 0; attempt < TRANSIENT_TLC_RETRIES; attempt += 1) {
+    if (signal.aborted || !isTransientTlcFailure(run)) break
+    run = await check(signal)
   }
-  return first
+  return run
 }
 
 export function parseProbeArgs(argv, fallbackJobs = defaultConcurrency()) {

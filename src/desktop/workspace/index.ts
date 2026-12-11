@@ -137,6 +137,10 @@ export { initialWorkspaceFrom, workspaceReducer } from "./adapters/store/slice"
 export { rememberedFilter } from "./adapters/storage/remembered-filter"
 export { rememberedPins } from "./adapters/storage/remembered-pins"
 export { outputsGateway } from "./adapters/gateway/outputs-gateway"
+export { artifactsGateway, asArtifactsClient } from "./adapters/gateway/artifacts-gateway"
+export { artifactChangeHub } from "./adapters/gateway/artifact-changes"
+export { createArtifactDrafts } from "./application/artifact-drafts"
+export { draftStoreHere } from "./adapters/storage/artifact-draft-store"
 export * from "./adapters/store/commands"
 export { useWorkspaceDispatch, useWorkspaceSelector } from "./adapters/store/hooks"
 export { selectSessionListChosen, selectSessionListing } from "./adapters/store/selectors"
@@ -186,6 +190,7 @@ export type {
   SshForwardView,
   SshHostButton,
   SshHostRow,
+  SshHostState,
   SshRegistration,
 } from "./model/ssh-hosts"
 export {
@@ -210,6 +215,7 @@ export {
 } from "./adapters/storage/gateway-store"
 export {
   selectGateway,
+  selectGatewayRuntimes,
   selectGateways,
   selectHasMultipleGateways,
 } from "./adapters/store/selectors"
@@ -222,3 +228,4 @@ export {
   useSharePeople,
   type ShareableWork,
 } from "./ui/share-people"
+export { CommandTerminal } from "./ui/terminals/command-terminal"

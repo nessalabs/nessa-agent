@@ -63,12 +63,12 @@ mod github_app;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;
-mod host_command;
-mod host_service;
-mod install_command;
-mod installed_apps;
 #[cfg(unix)]
-mod installed_launch;
+mod host_adapter;
+mod host_command;
+mod host_environment;
+mod host_service;
+mod installed_apps;
 #[cfg(unix)]
 mod issue_briefs;
 #[cfg(unix)]
@@ -82,8 +82,6 @@ mod issues;
 mod keyed_profile;
 mod leader;
 mod local_auth;
-#[cfg(unix)]
-mod managed_adapter;
 #[cfg(unix)]
 mod native_linking;
 mod native_pairing;
@@ -118,6 +116,7 @@ mod team_relay;
 pub(crate) mod telemetry;
 
 mod agent;
+mod catalog;
 
 // Where its consumers are: the provider's agent budgets and the conversation
 // service's deletion budgets are both built only with Unix process supervision.

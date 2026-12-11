@@ -168,11 +168,6 @@ impl ConfigJson {
 /// `config.json`'s `agents.mcpServers`, as [`McpServerStore`].
 pub struct ConfigJsonStore {
     config: ConfigJson,
-    /// The `agents` block a write starts from when the file has none: the
-    /// catalog and workspace this gateway runs with, which a desktop gateway
-    /// composed without one. A gateway whose catalog or workspace path is
-    /// not UTF-8 composes no store at all
-    /// (`a_fallback_path_that_is_not_utf8_composes_no_settings`).
     agents: Map<String, Value>,
     /// What each revision is keyed with: the process's one key, which the
     /// stand-ins' digests are keyed with too.

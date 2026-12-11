@@ -20,7 +20,10 @@ export function ProviderSignIn({
   refusedText?: string
 }) {
   const dispatch = useWorkspaceDispatch()
-  const canSignIn = useCallback(() => dispatch(providerLoginAvailable()), [dispatch])
+  const canSignIn = useCallback(
+    (chosen: SignInAgent) => dispatch(providerLoginAvailable(chosen)),
+    [dispatch],
+  )
   const signIn = useCallback(
     (chosen: SignInAgent) => dispatch(signInToProvider(chosen)),
     [dispatch],

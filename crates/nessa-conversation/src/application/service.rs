@@ -1,4 +1,8 @@
 mod agent_tools;
+mod artifacts;
+pub use artifacts::{
+    ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
+};
 pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
@@ -26,11 +30,18 @@ mod plans;
 mod principals;
 mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+mod artifact_comments;
+mod artifact_reads;
+pub use artifact_reads::{ArtifactText, ReadArtifactError};
 mod records;
 mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+pub use artifact_comments::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
+};
 mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
@@ -85,8 +96,9 @@ use crate::domain::{
     ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, PUBLISH_FILE_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
+    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
+    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -160,15 +172,15 @@ use nessa_sdk::domain::agent_execution::{
         PermissionOptionId,
     },
     prompts::{
-        ImageReference, LinkedFile, McpAppSource, MessageSender, PromptText, UploadedFileReference,
-        UserMessage,
+        ArtifactAsk, ImageReference, LinkedFile, McpAppSource, MessageSender, PromptText,
+        UploadedFileReference, UserMessage,
     },
     questions::{QuestionChoice, QuestionId},
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 pub use plans::PlanWriteError;
-pub use publish_file::{PublishFileError, PublishedFileAnswer};
+pub use publish_file::{PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES};
 pub use reply_styles::{PinnedStart, ReplyStyleStore};
 pub use scheduled_messages::FENCE_LEASE_MS;
 pub use scheduled_messages::{
@@ -1227,6 +1239,7 @@ struct Inner {
     channel_switches: tokio::sync::Mutex<()>,
     /// One-shot continuations after a provider usage limit.
     scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
+    artifact_comments: OnceLock<Arc<dyn super::ArtifactCommentStore>>,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
     telemetry: OnceLock<nessa_telemetry::Telemetry>,
     /// What each credential was issued to, for telling which device sent a
@@ -1907,6 +1920,7 @@ impl ConversationService {
                 reply_styles: Default::default(),
                 channel_switches: tokio::sync::Mutex::new(()),
                 scheduled_messages: OnceLock::new(),
+                artifact_comments: OnceLock::new(),
                 credential_devices: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
@@ -2854,7 +2868,7 @@ impl ConversationService {
                                 // Until the agent answers, the view admits what a
                                 // send admits: unknown is not no.
                                 image_input: service
-                                    .takes_images(&agent, operation_capabilities)
+                                    .takes_images(&agent, opened_agent, operation_capabilities)
                                     != Some(false),
                                 agent_features: operation_capabilities.into_view(),
                             };
@@ -3845,7 +3859,7 @@ impl ConversationService {
         // The last known answer stands while the agent is being restored, so the
         // view never says no to what a send at the same moment would admit.
         let image_input = self
-            .takes_images(&live.agent, operation_capabilities)
+            .takes_images(&live.agent, live.opened_agent, operation_capabilities)
             .unwrap_or(projection.view().capabilities.image_input);
         projection.capabilities(ConversationCapabilities {
             queue: true,
@@ -3990,11 +4004,12 @@ impl ConversationService {
         self.access().admit_reader(&record, caller)?;
         let read = self.project_unopened(&record).await?;
         let (mut view, cursor) = self.read_only(read, &record, id, caller).await?;
-        view.capabilities.image_input = self
-            .inner
-            .attachments
-            .as_ref()
-            .is_some_and(|attachments| attachments.offers_images());
+        view.capabilities.image_input = match (self.inner.attachments.as_ref(), record.agent()) {
+            (Some(attachments), Some(agent)) => {
+                attachments.offers_images(agent, record.model().as_str())
+            }
+            _ => false,
+        };
         Ok((view, cursor))
     }
     async fn project_unopened(
@@ -4367,7 +4382,21 @@ impl ConversationService {
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         )
-        .map_err(|_| ConversationError::InvalidInput)?;
+        .map_err(|_| ConversationError::InvalidInput)?
+        .asking(
+            message
+                .artifact
+                .map(|ask| {
+                    ArtifactAsk::new(
+                        &ask.artifact,
+                        ask.version,
+                        ask.quote.as_deref(),
+                        ask.comment.as_deref(),
+                    )
+                    .map_err(|_| ConversationError::InvalidInput)
+                })
+                .transpose()?,
+        );
         Ok((execution, message))
     }
 
@@ -4964,15 +4993,26 @@ impl ConversationService {
                     .attachments
                     .as_ref()
                     .filter(|_| {
-                        service.takes_images(&live.agent, operation_capabilities) != Some(false)
+                        service.takes_images(&live.agent, live.opened_agent, operation_capabilities)
+                            != Some(false)
                     })
                     .ok_or(ConversationError::ImagesUnsupported)?;
+                let limits = live.agent.capabilities().image_input().cloned();
                 for image in message.images() {
                     if !attachments
                         .holds(&caller.organization_id, &id, image)
                         .await?
                     {
                         return Err(ConversationError::AttachmentNotFound.into());
+                    }
+                    if let Some(limits) = &limits {
+                        limits
+                            .check(image.media_type(), image.size())
+                            .map_err(|violation| {
+                                ConversationError::Agent(AgentError::ImageInputRefused(
+                                    violation.into(),
+                                ))
+                            })?;
                     }
                 }
             }
@@ -7414,6 +7454,9 @@ impl ConversationService {
                     failures.schedule = Some(error);
                 }
             }
+            if let Err(error) = self.erase_artifact_comments(&id).await {
+                failures.comments = Some(error);
+            }
         }
         drop(lease);
         if failures.is_empty() {
@@ -7692,22 +7735,16 @@ impl ConversationService {
     /// selected model is offered images, which it is only with recorded image
     /// limits, and the connected agent agreed to receive them. An agent that
     /// advertises images in front of a model that is offered none takes none.
-    ///
-    /// The first two never change. The agent's answer is unknown while it is
-    /// opening or being restored, and unknown is not no: a message sent then is
-    /// admitted, and the SDK refuses it at dispatch, with the same meaning, if
-    /// the restored agent turns out to take no images.
     fn takes_images(
         &self,
         agent: &Agent,
+        opened: AgentId,
         operation_capabilities: OperationCapabilities,
     ) -> Option<bool> {
-        if !self
-            .inner
-            .attachments
-            .as_ref()
-            .is_some_and(|attachments| attachments.offers_images())
-            || !agent.capabilities().features().input().image()
+        let capabilities = agent.capabilities();
+        if !self.inner.attachments.as_ref().is_some_and(|attachments| {
+            attachments.offers_images(opened, capabilities.model().model_id())
+        }) || !capabilities.features().input().image()
         {
             return Some(false);
         }
@@ -8231,6 +8268,21 @@ impl ConversationService {
         &self,
         id: &ConversationId,
     ) -> Result<Vec<PublishedFile>, ConversationError> {
+        Ok(self
+            .committed_artifacts(id)
+            .await?
+            .into_iter()
+            .map(|record| record.file)
+            .collect())
+    }
+
+    pub(super) async fn committed_artifacts(
+        &self,
+        id: &ConversationId,
+    ) -> Result<
+        Vec<nessa_sdk::application::agent_execution::sessions::ArtifactRecord>,
+        ConversationError,
+    > {
         let mut target = None;
         let mut reached = None;
         for _ in 0..PUBLISHED_FILES_READS {
@@ -8247,13 +8299,7 @@ impl ConversationService {
             if covers_published_files(&committed, target) {
                 return Ok(committed
                     .snapshot()
-                    .map(|snapshot| {
-                        snapshot
-                            .artifacts
-                            .iter()
-                            .map(|record| record.file.clone())
-                            .collect()
-                    })
+                    .map(|snapshot| snapshot.artifacts.clone())
                     .unwrap_or_default());
             }
             if reached.is_some_and(|reached| committed.downloaded() <= reached) {

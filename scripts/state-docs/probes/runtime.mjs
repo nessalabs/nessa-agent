@@ -187,17 +187,6 @@ export const probes = [
       ),
   },
   {
-    document: "sdk-runtime-install-or-replace-a-pinned-agent-runtime",
-    name: "Reclaim a runtime while its predecessor use is live",
-    expectedRules: ["NoReclaimLiveUse"],
-    mutate: (spec) =>
-      replaceExactlyOnce(
-        spec,
-        'Reclaim == phase = "Published" /\\ ~oldUse /\\ reclaimed\' = TRUE /\\ UNCHANGED <<phase, digest, audit, oldUse>>',
-        'Reclaim == phase = "Published" /\\ reclaimed\' = TRUE /\\ UNCHANGED <<phase, digest, audit, oldUse>>',
-      ),
-  },
-  {
     document: "tooling-runtime",
     name: "Complete runtime assembly before output verification",
     expectedRules: ["CompleteNeedsOutput"],

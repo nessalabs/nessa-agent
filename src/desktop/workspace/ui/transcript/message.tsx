@@ -1,4 +1,5 @@
-import { memo } from "react"
+import { Fragment, memo, type ReactNode } from "react"
+import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
 import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
@@ -18,6 +19,8 @@ import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
+import type { Handoff } from "../../model/transcript"
+import { useSessionModels } from "../../adapters/store/remembered-session"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
@@ -49,6 +52,36 @@ export function messageAuthor(app: MessageApp): Said {
   return ["Sent by ", named(app.tool), ", from ", named(app.server)]
 }
 
+function HandoffRow({
+  sessionId,
+  handoff,
+  isNew,
+}: {
+  sessionId: string
+  handoff: Handoff
+  isNew: boolean
+}) {
+  const line = handoffLine(handoff, useSessionModels(sessionId))
+  return (
+    <div
+      className="workspace-message"
+      data-role="handoff"
+      data-handoff={handoff.kind}
+      data-new={isNew || undefined}
+    >
+      <TranscriptDivider className="[overflow-wrap:anywhere]" meta={line.meta}>
+        {line.label}
+      </TranscriptDivider>
+    </div>
+  )
+}
+
+const ownWords = (words: ReactNode) => (
+  <div className="workspace-bubble">
+    <p>{words}</p>
+  </div>
+)
+
 /**
  * One message. The person's is a bubble, saying so when it has not reached
  * the agent, and saying above it which MCP App wrote it when one did
@@ -79,7 +112,7 @@ export const Message = memo(function Message({
   if (message.role === "note")
     return (
       <div className="workspace-message" data-role="note" data-new={isNew || undefined}>
-        <TranscriptNote note={message.note} />
+        <TranscriptNote note={message.note} bubble={ownWords} />
       </div>
     )
   if (message.role === "unreadable")
@@ -102,21 +135,8 @@ export const Message = memo(function Message({
         <UnreadableOverflowLine />
       </div>
     )
-  if (message.role === "handoff") {
-    const line = handoffLine(message.handoff)
-    return (
-      <div
-        className="workspace-message"
-        data-role="handoff"
-        data-handoff={message.handoff.kind}
-        data-new={isNew || undefined}
-      >
-        <TranscriptDivider className="[overflow-wrap:anywhere]" meta={line.meta}>
-          {line.label}
-        </TranscriptDivider>
-      </div>
-    )
-  }
+  if (message.role === "handoff")
+    return <HandoffRow sessionId={sessionId} handoff={message.handoff} isNew={isNew} />
   if (message.role === "user") {
     // A thread's report reaches the agent whole; here it is one line: the
     // thread, and what it did (`model/thread-report.ts`).
@@ -253,14 +273,20 @@ export const Message = memo(function Message({
               />
             )
           }
-          if (group.kind === "files")
+          if (group.kind === "files") {
+            const shown = sessionId ? group.files.filter(isArtifact) : []
+            const rest = group.files.filter((file) => !shown.includes(file))
             return (
-              <PublishedFiles
-                key={index}
-                conversationId={sessionId}
-                files={group.files}
-              />
+              <Fragment key={index}>
+                {sessionId && shown.length > 0 ? (
+                  <ArtifactChips sessionId={sessionId} files={shown} />
+                ) : null}
+                {rest.length > 0 ? (
+                  <PublishedFiles conversationId={sessionId} files={rest} />
+                ) : null}
+              </Fragment>
             )
+          }
           if (group.kind === "list")
             return (
               <ul key={index} className="workspace-list-items">

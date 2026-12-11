@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { defineConfig, searchForWorkspaceRoot } from "vite"
 import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
+import { lightbox } from "@nessalabs/lightbox/vite"
 
 import { sharedPackages, viteAliases } from "./scripts/nessa-ui-paths.mjs"
 import { limitGroupSelectors } from "./src/desktop/limit-group-selectors"
@@ -88,6 +89,7 @@ export default defineConfig({
     },
     react(),
     tailwindcss(),
+    lightbox({ setup: "/src/desktop/lightbox.setup.tsx" }),
     // After Tailwind. A group variant's `*` restyles every descendant of a
     // hovered pane; the utility is the subject instead (`limit-group-selectors.ts`).
     {

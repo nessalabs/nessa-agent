@@ -4,9 +4,9 @@ use super::*;
 #[cfg(unix)]
 use crate::agents::application::{AgentCredential, AgentCredentialFailure, AgentCredentialSource};
 #[cfg(unix)]
-use crate::composition::local_auth::SystemClock;
+use crate::agents::application::{CaptureGeneration, CaptureState, CapturedEnvironment};
 #[cfg(unix)]
-use nessa_sdk::domain::common::value_objects::ImageMediaType;
+use crate::composition::local_auth::SystemClock;
 #[cfg(unix)]
 use std::ffi::OsStr;
 
@@ -27,7 +27,7 @@ fn no_credentials() -> Arc<dyn AgentCredentialSource> {
 
 /// The shared part of the configuration, with one agent under it.
 fn one_agent() -> &'static str {
-    r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
+    r#"{"workspace":"/workspace","runtimes":{"claude":{"command":"/node","args":["/acp.js"],"model":"configured-model","toolsEnabled":true}}}"#
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn an_agent_is_started_by_a_command_and_its_arguments() {
     // Not a runtime and an entry script: an agent that speaks the protocol
     // itself is its own command with its own subcommand, and that could not be
     // said at all in the narrower shape.
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
+    let value = r#"{"workspace":"/workspace","runtimes":{"codex":{"command":"/usr/local/bin/codex","args":["acp"],"model":"configured-model","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     let codex = config.runtime(AgentId::CODEX).unwrap();
     assert_eq!(
@@ -116,7 +116,6 @@ fn absolute(name: &str) -> String {
 fn only_the_arguments_that_are_paths_are_this_machines_to_find() {
     let entry = absolute("harness/index.js");
     let value = serde_json::json!({
-        "catalog": absolute("catalog.json"),
         "workspace": absolute("workspace"),
         "runtimes": {"claude": {
             "command": absolute("node"),
@@ -181,7 +180,7 @@ fn an_agent_name_with_no_adapter_is_reported_rather_than_skipped() {
 #[cfg(unix)]
 #[test]
 fn a_configuration_naming_no_agent_starts_nothing() {
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace"}"#;
+    let value = r#"{"workspace":"/workspace"}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
     assert!(config.agents().is_empty());
     assert!(config.selected().is_err());
@@ -192,7 +191,7 @@ fn whether_an_agent_runs_its_own_tools_is_asked_of_that_agent_alone() {
     // Shared, one operator turning tools off for Claude would take the server
     // down over Codex, which has no text-only mode and refuses to be built
     // without them — an agent they were not configuring at all.
-    let value = r#"{"catalog":"/catalog.json","workspace":"/workspace","selected":"claude","runtimes":{
+    let value = r#"{"workspace":"/workspace","selected":"claude","runtimes":{
         "claude":{"command":"/node","args":["/acp.js"],"model":"m","toolsEnabled":false},
         "codex":{"command":"/codex","args":["acp"],"model":"m","toolsEnabled":true}}}"#;
     let config: AgentsConfig = serde_json::from_str(value).unwrap();
@@ -216,7 +215,9 @@ fn no_agent_is_told_how_to_sign_itself_in() {
     // the pinned adapter rather than reasoned about, including that the
     // `ephemeral` credential store does not avoid the write.
     for agent in AgentId::ALL {
-        let named: Vec<_> = launch_environment(*agent).into_keys().collect();
+        let named: Vec<_> = launch_environment(*agent, &uncaptured())
+            .into_keys()
+            .collect();
         assert!(
             !named.contains(&OsString::from("DEFAULT_AUTH_REQUEST")),
             "{}: a launch that signs the agent in writes the key to the user's disk",
@@ -287,43 +288,8 @@ fn each_agent_inherits_the_directory_variables_it_resolves_its_own_configuration
     }
 }
 
-/// A model catalog entry a provider can be built on, for one vendor.
-#[cfg(unix)]
-fn catalog_entry(provider: &str, model: &str) -> serde_json::Value {
-    serde_json::json!({
-        "provider": provider,
-        "modelId": model,
-        "displayName": model,
-        "input": {"text": true, "image": false, "audio": false},
-        "output": {"text": true, "image": false, "audio": false},
-        "toolUse": true,
-        "reasoning": null,
-        "fastMode": false,
-        "maxContextWindowTokens": 128000,
-        "maxOutputTokens": 32000,
-        "knowledgeCutoff": "2026-04-30",
-        "documentationUrl": "https://example.invalid/model",
-    })
-}
-
-/// Two agents configured, one of which cannot be built, and the workspace and
-/// catalog they are pointed at. `missing` names the agent whose command is not
-/// written to disk, which is what `build::provider` refuses on.
 #[cfg(unix)]
 fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, std::path::PathBuf) {
-    let catalog = root.join("catalog.json");
-    std::fs::write(
-        &catalog,
-        serde_json::json!({
-            "verifiedOn": "2026-09-11",
-            "models": [
-                catalog_entry("anthropic", "configured-model"),
-                catalog_entry("opencode", "configured-model"),
-            ],
-        })
-        .to_string(),
-    )
-    .unwrap();
     let workspace = root.join("workspace");
     nessa_local_storage::create_directory(&workspace).unwrap();
     let mut runtimes = serde_json::Map::new();
@@ -337,13 +303,12 @@ fn two_agents(root: &Path, selected: &str, missing: AgentId) -> (AgentsConfig, s
             serde_json::json!({
                 "command": command,
                 "args": [],
-                "model": "configured-model",
+                "model": if agent == AgentId::CLAUDE { "claude-sonnet-5" } else { "opencode/minimax-m3" },
                 "toolsEnabled": true,
             }),
         );
     }
     let config = serde_json::from_value(serde_json::json!({
-        "catalog": catalog,
         "workspace": workspace,
         "selected": selected,
         "runtimes": runtimes,
@@ -378,6 +343,8 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
+        uncaptured(),
     )
     .unwrap();
     // Absent rather than present-and-broken: the conversation service answers a
@@ -415,6 +382,8 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
+        uncaptured(),
     )
     .unwrap();
     assert_eq!(built.providers.len(), 1);
@@ -458,6 +427,8 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
+        uncaptured(),
     )
     .unwrap();
     let Ok(ProviderSessionHandler::Ask(eraser)) = built.erasers.handler(Some(AgentId::CLAUDE))
@@ -481,7 +452,6 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     let command = root.path().join("opencode");
 
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json"),
         "workspace": workspace,
         "selected": "opencode",
         "runtimes": {"opencode": {
@@ -494,93 +464,175 @@ fn packaged_opencode_policy_validates_against_the_catalog_nessa_ships() {
     .unwrap();
 
     let runtime = config.runtime(AgentId::OPENCODE).unwrap();
-    let validated = validate_keyed_policy(AgentId::OPENCODE, &config, runtime).unwrap();
-    assert_eq!(validated.model().key().model_id(), "opencode/minimax-m3");
+    assert!(validate_keyed_policy(AgentId::OPENCODE, &shipped_catalog(), runtime).is_ok());
 }
 
-/// No Opencode model Nessa ships can be sent an image, and the whole gateway
-/// stops keeping them once one is configured.
-///
-/// Said out loud here because it is invisible everywhere else. The binding
-/// declares image input whenever composition supplies a byte source, which is
-/// the right declaration; the catalogue is what withholds it. The `opencode`
-/// entries record no `imageInput` limits — `mimo-v2.5-free`
-/// declares `input.image` and records none — and `EffectiveCapabilities`
-/// offers image input only where the limits are, so the effective modality is
-/// text.
-///
-/// The second half is the one that reaches conversations that have nothing to
-/// do with Opencode. `image_limits` fits an upload to the strictest configured
-/// model, and a model recording no limits cannot be met by any image at all,
-/// so the shared attachment store keeps nothing — for Claude conversations in
-/// the same gateway too. Not new with Opencode: the four `openai` entries are
-/// the same shape, so a Claude-plus-Codex installation is already here, and
-/// the durable repair is a domain that refuses `input.image` without limits
-/// rather than an edit to this file.
-///
-/// So this goes red the day somebody records limits for a Zen model, which is
-/// the day the comment on the declaration in `acp::vendors::opencode::sessions::binding`
-/// needs reading again. That is the point of it.
-// `image_limits` reads the catalog through `model`, which is Unix-only here.
+#[cfg(unix)]
+fn shipped_catalog() -> std::sync::Arc<nessa_catalog::application::CatalogSnapshot> {
+    nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::infrastructure::baseline().unwrap(),
+    )
+}
+
+#[cfg(unix)]
+fn images_for(agent: AgentId, model: &str) -> Option<ImageInputLimits> {
+    use nessa_attachments::infrastructure::ModelImageLimits;
+    CatalogImageLimits(std::sync::Arc::new(
+        nessa_catalog::infrastructure::baseline().unwrap(),
+    ))
+    .image_limits(&nessa_attachments::domain::ImageModel::new(agent, model))
+}
+
 #[cfg(unix)]
 #[test]
 fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
-    let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json");
     for model in [
         "opencode/nemotron-3-ultra-free",
         "opencode/big-pickle",
         "opencode/mimo-v2.5-free",
         "opencode/minimax-m3",
     ] {
-        let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-            "catalog": shipped,
-            "workspace": "/workspace",
-            "selected": "opencode",
-            "runtimes": {"opencode": {
-                "command": "/opencode",
-                "args": ["acp"],
-                "model": model,
-                "toolsEnabled": true,
-            }},
-        }))
-        .unwrap();
-
-        assert_eq!(
-            image_limits(
-                &config,
-                &[&model_by_id(AgentId::OPENCODE, &config, model).unwrap()],
-            )
-            .unwrap(),
-            None,
-            "{model} records image limits; the binding's docstring says none does"
-        );
+        assert_eq!(images_for(AgentId::OPENCODE, model), None, "{model}");
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn a_deferred_managed_model_still_bounds_the_shared_image_store() {
-    let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../nessa-sdk/data/models.json");
+fn spec_catalog_010_per_model_images() {
+    assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
+    assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
+    assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
+    assert_eq!(images_for(AgentId::CODEX, "gpt-6-astra"), None);
+    assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_catalog_010_limits_no_image_can_be_prepared_in_are_no_images() {
+    use nessa_catalog::application::CatalogInputs;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let model = |id: &str, media_types: &[&str]| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "modelId": id,
+            "displayName": id,
+            "input": { "text": true, "image": true, "audio": false },
+            "imageInput": {
+                "mediaTypes": media_types,
+                "maxEncodedBytes": 5000000,
+                "maxEdgePx": 8000,
+                "manyImagesMaxEdgePx": 2000,
+                "nativeLongEdgePx": 1568
+            },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 200000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-06",
+            "documentationUrl": "https://example.com/model"
+        })
+    };
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "anthropic",
+            "model": id,
+            "input": 1000000,
+            "cacheRead": 100000,
+            "cacheWrite": { "5m": 1250000 },
+            "output": 5000000,
+            "serverToolUse": 0,
+            "maxOutputTokens": 32000,
+            "maxServerToolUses": 0,
+            "maxInputTokens": 200000
+        })
+    };
+    let document = serde_json::json!({
+        "models": [model("claude-webp-only", &["image/webp"]), model("claude-png", &["image/png"])],
+        "prices": [price("claude-webp-only"), price("claude-png")]
+    });
+    let snapshot = nessa_catalog::application::Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs
+            .members(Some(&serde_json::to_vec(&document).unwrap()))
+            .unwrap(),
+        nessa_catalog::domain::OverrideState::None,
+    );
+    let snapshot = nessa_catalog::application::CatalogReader::current(&snapshot);
+    assert_eq!(
+        image_limits_for(&snapshot, AgentId::CLAUDE, "claude-webp-only"),
+        None
+    );
+    assert!(image_limits_for(&snapshot, AgentId::CLAUDE, "claude-png").is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_catalog_009_fingerprint_inputs() {
+    use nessa_catalog::application::CatalogInputs;
+    let sdk = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../nessa-sdk/Cargo.toml"
+    ))
+    .unwrap();
+    assert!(
+        !sdk.contains("nessa-catalog"),
+        "the restoration fingerprint lives in nessa-sdk, which cannot name a catalog type"
+    );
+    let root = tempfile::tempdir().unwrap();
     let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "catalog": shipped,
-        "workspace": "/workspace",
-        "selected": "claude",
-        "runtimes": {"claude": {
-            "command": "/claude",
-            "args": [],
-            "model": "claude-sonnet-5",
-            "toolsEnabled": false,
+        "workspace": root.path().join("workspace"),
+        "selected": "opencode",
+        "runtimes": {"opencode": {
+            "command": root.path().join("opencode"),
+            "args": ["acp"],
+            "model": "opencode/minimax-m3",
+            "toolsEnabled": true,
+            "contextTokens": 100000,
+            "outputTokens": 8000,
         }},
     }))
     .unwrap();
-
-    assert!(image_limits(&config, &[]).unwrap().is_some());
-    let current = model_by_id(AgentId::OPENCODE, &config, "opencode/minimax-m3").unwrap();
-    assert_eq!(
-        image_limits(&config, &[&current]).unwrap(),
-        None,
-        "a cold-resolved model still shares the same attachment store"
+    let runtime = config.runtime(AgentId::OPENCODE).unwrap();
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let price = |id: &str| {
+        serde_json::json!({
+            "provider": "openai", "model": id, "input": 1000000, "cacheRead": 100000,
+            "cacheWrite": {}, "output": 8000000, "serverToolUse": 0,
+            "maxOutputTokens": 64000, "maxServerToolUses": 0, "maxInputTokens": 400000
+        })
+    };
+    let document = serde_json::json!({
+        "models": [{
+            "provider": "openai", "modelId": "gpt-eval-added", "displayName": "Added",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true, "reasoning": { "effortLevels": ["low", "high"] },
+            "fastMode": false, "maxContextWindowTokens": 400000, "maxOutputTokens": 64000,
+            "knowledgeCutoff": "2026-06", "documentationUrl": "https://example.com/model"
+        }],
+        "prices": [price("gpt-eval-added")],
+        "runtimes": { "codex": { "minCliVersion": "2.0.0", "blockedCliVersions": ["0.154.0"] } }
+    });
+    let overridden = nessa_catalog::application::CatalogReader::current(
+        &nessa_catalog::application::Catalog::start(
+            inputs.revision(),
+            inputs.source(),
+            inputs
+                .members(Some(&serde_json::to_vec(&document).unwrap()))
+                .unwrap(),
+            nessa_catalog::domain::OverrideState::None,
+        ),
     );
+    let baseline = shipped_catalog();
+    assert_ne!(baseline.prices().digest(), overridden.prices().digest());
+    let configured = TokenLimits::new(100000, 8000).unwrap();
+    for snapshot in [baseline, overridden] {
+        let policy = validate_keyed_policy(AgentId::OPENCODE, &snapshot, runtime).unwrap();
+        assert_eq!(policy.limits, configured);
+    }
 }
 
 /// Fixed provider composition does not project OpenCode availability.
@@ -606,6 +658,8 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
+        uncaptured(),
     )
     .unwrap();
     assert!(!built.providers.contains_key(&AgentId::OPENCODE));
@@ -640,52 +694,78 @@ fn the_selected_agent_failing_to_build_is_still_fatal() {
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
+        Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
+        uncaptured(),
     )
     .is_err());
 }
 
-/// The packaged case: the host resolved a path at registration, and that is the
-/// one the agent gets — not the service's own, which has none of the user's
-/// tools on it.
+#[cfg(unix)]
+fn uncaptured() -> Capture {
+    crate::agents::application::HostEnvironment::current(
+        &crate::agents::application::UncapturedEnvironment::default(),
+    )
+}
+
+#[cfg(unix)]
+fn captured(path: &[&str]) -> Capture {
+    Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            path.iter().map(PathBuf::from).collect(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    }
+}
+
 #[cfg(unix)]
 #[test]
-fn the_agent_takes_the_hosts_resolved_path_over_the_services_own() {
+fn the_agent_takes_the_captured_path_then_what_the_process_adds() {
     assert_eq!(
         agent_search_path(
-            Some("/opt/homebrew/bin:/usr/bin:/bin".into()),
-            Some("/usr/bin:/bin:/usr/sbin:/sbin".into()),
+            &captured(&["/opt/homebrew/bin", "/usr/bin", "/bin"]),
+            Some("/usr/bin:/bin:/usr/sbin:/sbin:relative".into()),
         ),
-        Some("/opt/homebrew/bin:/usr/bin:/bin".into())
+        Some("/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin".into())
     );
 }
 
-/// The developer loop: `just server` is started from a terminal, there is no
-/// host to resolve anything, and that terminal's path is already the right one.
 #[cfg(unix)]
 #[test]
-fn without_a_resolved_path_the_process_keeps_its_own() {
+fn without_a_ready_capture_the_process_keeps_its_own() {
     assert_eq!(
-        agent_search_path(None, Some("/Users/me/.cargo/bin:/usr/bin".into())),
+        agent_search_path(&uncaptured(), Some("/Users/me/.cargo/bin:/usr/bin".into())),
         Some("/Users/me/.cargo/bin:/usr/bin".into())
+    );
+    let in_flight = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::InFlight,
+    };
+    assert_eq!(
+        agent_search_path(&in_flight, Some("/usr/bin".into())),
+        Some("/usr/bin".into())
     );
 }
 
-/// An empty variable is not a path. Treating it as one gives the agent an empty
-/// `PATH`, which searches the working directory it writes to.
 #[cfg(unix)]
 #[test]
 fn an_empty_variable_is_not_a_path() {
-    assert_eq!(
-        agent_search_path(Some("".into()), Some("/usr/bin:/bin".into())),
-        Some("/usr/bin:/bin".into())
-    );
-    assert_eq!(agent_search_path(Some("".into()), Some("".into())), None);
-    assert_eq!(agent_search_path(None, None), None);
+    assert_eq!(agent_search_path(&uncaptured(), Some("".into())), None);
+    assert_eq!(agent_search_path(&uncaptured(), None), None);
+    assert_eq!(agent_search_path(&captured(&[]), Some("".into())), None);
 }
 
-/// The rule above decides nothing unless the launched environment uses it. The
-/// two were wired together separately, and a merge that kept one and dropped
-/// the other would still compile and still pass every test above.
+#[cfg(unix)]
+#[test]
+fn the_agent_is_launched_with_the_captured_path() {
+    let launched = launch_environment(AgentId::CODEX, &captured(&["/opt/homebrew/bin"]));
+    assert!(launched
+        .get(OsStr::new("PATH"))
+        .is_some_and(|path| path.to_string_lossy().starts_with("/opt/homebrew/bin")));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_agent_is_launched_with_the_path_that_rule_chose() {
@@ -698,67 +778,10 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
         launched.get(OsStr::new("PATH")),
         Some(&OsString::from("/opt/homebrew/bin"))
     );
-    // No path to hand over means none is named, rather than an empty one, which
-    // would search the working directory the agent writes to.
     assert!(
         !inherited_environment(AgentId::CODEX, None, |key: &str| std::env::var_os(key))
             .contains_key(OsStr::new("PATH"))
     );
-}
-
-/// One store holds the uploads of conversations that each run on their own
-/// agent, so an image has to be one every configured agent would take.
-///
-/// Fitting to one model and sending to another is a refusal at the moment of
-/// sending, which is the one point where there is nothing left to do about it:
-/// the bytes are already kept, the message is already written.
-#[cfg(unix)]
-#[test]
-fn an_image_is_fitted_to_what_every_configured_agent_would_take() {
-    let limits = |types: Vec<ImageMediaType>, encoded, max_edge, many, native| {
-        ImageInputLimits::new(types, encoded, max_edge, many, native).unwrap()
-    };
-    let roomy = limits(
-        vec![
-            ImageMediaType::Png,
-            ImageMediaType::Jpeg,
-            ImageMediaType::Webp,
-        ],
-        8_000_000,
-        8000,
-        2000,
-        1600,
-    );
-    let tight = limits(
-        vec![ImageMediaType::Jpeg, ImageMediaType::Png],
-        5_000_000,
-        4000,
-        1500,
-        1400,
-    );
-    let both = narrower(&roomy, &tight).expect("both accept PNG and JPEG");
-    // Every figure is the smaller, so the image meets both.
-    assert_eq!(both.max_encoded_bytes(), 5_000_000);
-    assert_eq!(both.max_edge_px(), 4000);
-    assert_eq!(both.many_images_max_edge_px(), 1500);
-    assert_eq!(both.native_long_edge_px(), 1400);
-    // WebP goes, because one of the two would refuse it; the order is the
-    // first's, which is the order the catalog published.
-    assert_eq!(
-        both.media_types(),
-        [ImageMediaType::Png, ImageMediaType::Jpeg]
-    );
-    // Narrowing is symmetric in what it admits, whichever way round it is asked.
-    let other_way = narrower(&tight, &roomy).unwrap();
-    assert_eq!(other_way.max_encoded_bytes(), both.max_encoded_bytes());
-    assert_eq!(other_way.max_edge_px(), both.max_edge_px());
-    // Two models with no encoding in common leave nothing this gateway could
-    // store and then send, which is not an error: it is no images.
-    assert!(narrower(
-        &limits(vec![ImageMediaType::Png], 8_000_000, 8000, 2000, 1600),
-        &limits(vec![ImageMediaType::Gif], 8_000_000, 8000, 2000, 1600),
-    )
-    .is_none());
 }
 
 /// An image source none of these tests reads.
@@ -776,4 +799,254 @@ impl nessa_sdk::application::agent_execution::providers::UserImageSource for NoI
     ) -> nessa_sdk::application::agent_execution::providers::UserImageFuture<'_> {
         unreachable!("no test here prompts an agent")
     }
+}
+
+#[cfg(unix)]
+fn provider_capture() -> Capture {
+    Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+                ("AWS_PROFILE".to_owned(), "work".to_owned()),
+            ]),
+            BTreeMap::from([("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())]),
+            vec!["AWS_SECRET_ACCESS_KEY".to_owned()],
+        ))),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_the_captured_selectors_and_plumbing_reach_the_launch() {
+    let gateway = |key: &str| match key {
+        "AWS_PROFILE" => Some(OsString::from("gateway")),
+        "AWS_REGION" => Some(OsString::from("eu-west-1")),
+        "AWS_SECRET_ACCESS_KEY" => Some(OsString::from("never")),
+        _ => None,
+    };
+    let launched = shell_environment(AgentId::CLAUDE, &provider_capture(), gateway);
+    assert_eq!(
+        launched,
+        BTreeMap::from([
+            (OsString::from("AWS_PROFILE"), OsString::from("work")),
+            (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+            (OsString::from("CLAUDE_CODE_USE_BEDROCK"), OsString::from("1")),
+            (OsString::from("HTTPS_PROXY"), OsString::from("http://proxy:3128")),
+        ]),
+        "the capture wins, the gateway's own value fills a name it lacks, and no credential value is passed"
+    );
+    let unsettled = shell_environment(AgentId::CLAUDE, &uncaptured(), gateway);
+    assert_eq!(
+        unsettled.get(OsStr::new("AWS_PROFILE")),
+        Some(&OsString::from("gateway")),
+        "without a capture the gateway's own environment decides"
+    );
+    assert!(
+        shell_environment(AgentId::CODEX, &provider_capture(), gateway)
+            .keys()
+            .all(|name| name == "HTTPS_PROXY")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_user_settings_set_selectors_and_pass_the_rest_unhashed() {
+    let settings = crate::agents::infrastructure::UserSettings {
+        env: BTreeMap::from([
+            ("AWS_REGION".to_owned(), "us-west-2".to_owned()),
+            ("HTTPS_PROXY".to_owned(), "http://settings:8080".to_owned()),
+            ("AWS_BEARER_TOKEN_BEDROCK".to_owned(), "secret".to_owned()),
+            ("ANTHROPIC_SMALL_FAST_MODEL".to_owned(), "haiku".to_owned()),
+        ]),
+        session: serde_json::Map::from_iter([(
+            "modelOverrides".to_owned(),
+            serde_json::json!({"claude-sonnet-5": "arn:x"}),
+        )]),
+    };
+    let mut process = BTreeMap::from([
+        (OsString::from("AWS_REGION"), OsString::from("eu-west-1")),
+        (
+            OsString::from("HTTPS_PROXY"),
+            OsString::from("http://captured:3128"),
+        ),
+    ]);
+    let mut credentials = BTreeMap::new();
+    let forwarded = build::user_settings(AgentId::CLAUDE, settings, &mut process, &mut credentials);
+    assert_eq!(
+        process.get(OsStr::new("AWS_REGION")),
+        Some(&OsString::from("us-west-2"))
+    );
+    assert_eq!(
+        process.get(OsStr::new("HTTPS_PROXY")),
+        Some(&OsString::from("http://settings:8080"))
+    );
+    assert_eq!(
+        forwarded.environment.keys().collect::<Vec<_>>(),
+        [
+            OsStr::new("ANTHROPIC_SMALL_FAST_MODEL"),
+            OsStr::new("AWS_BEARER_TOKEN_BEDROCK")
+        ]
+    );
+    assert!(!process.contains_key(OsStr::new("AWS_BEARER_TOKEN_BEDROCK")));
+    assert!(forwarded.session.contains_key("modelOverrides"));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
+    let account = BTreeMap::from([
+        (
+            OsString::from("CLAUDE_CONFIG_DIR"),
+            OsString::from("/accounts/work"),
+        ),
+        (OsString::from("HOME"), OsString::from("/home/me")),
+    ]);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &account),
+        Some(PathBuf::from("/accounts/work"))
+    );
+    let default = BTreeMap::from([(OsString::from("HOME"), OsString::from("/home/me"))]);
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::CLAUDE, &default),
+        Some(PathBuf::from("/home/me/.claude"))
+    );
+    assert_eq!(
+        crate::agents::infrastructure::account_folder(AgentId::KIRO, &default),
+        None
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let work = root.path().join("work");
+    std::fs::create_dir_all(home.join(".claude")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        home.join(".claude/settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_BEDROCK":"1","FROM":"default"},"modelOverrides":{"a":"b"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("settings.json"),
+        r#"{"env":{"CLAUDE_CODE_USE_VERTEX":"1","FROM":"work"}}"#,
+    )
+    .unwrap();
+    let launch = |account: Option<&crate::agents::application::AccountLaunch>| {
+        let mut environment = build::environment(AgentId::CLAUDE, &uncaptured(), BTreeMap::new());
+        environment.process.remove(OsStr::new("CLAUDE_CONFIG_DIR"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_BEDROCK"));
+        environment
+            .process
+            .remove(OsStr::new("CLAUDE_CODE_USE_VERTEX"));
+        environment
+            .process
+            .insert("HOME".into(), home.clone().into_os_string());
+        build::on_account(AgentId::CLAUDE, account, environment, |_| None)
+    };
+    let (default, default_settings) = launch(None);
+    assert_eq!(
+        default.process.get(OsStr::new("CLAUDE_CODE_USE_BEDROCK")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        default_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("default"))
+    );
+    let account = crate::agents::application::AccountLaunch {
+        agent: AgentId::CLAUDE,
+        id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        kind: nessa_types::agents::AccountKind::Folder,
+        home: Some(work.clone()),
+        key: None,
+    };
+    let (on_work, work_settings) = launch(Some(&account));
+    assert!(!on_work
+        .process
+        .contains_key(OsStr::new("CLAUDE_CODE_USE_BEDROCK")));
+    assert_eq!(
+        on_work.process.get(OsStr::new("CLAUDE_CODE_USE_VERTEX")),
+        Some(&OsString::from("1"))
+    );
+    assert_eq!(
+        work_settings.environment.get(OsStr::new("FROM")),
+        Some(&OsString::from("work"))
+    );
+    assert!(work_settings.session.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_006_codex_takes_its_own_endpoint_from_the_login_shell_as_the_terminal_does() {
+    let capture = Capture {
+        generation: CaptureGeneration::FIRST,
+        state: CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+            Vec::new(),
+            BTreeMap::from([
+                (
+                    "OPENAI_BASE_URL".to_owned(),
+                    "https://proxy.example/v1".to_owned(),
+                ),
+                ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+            ]),
+            BTreeMap::new(),
+            Vec::new(),
+        ))),
+    };
+    let launched = shell_environment(AgentId::CODEX, &capture, |_| None);
+    assert_eq!(
+        launched,
+        BTreeMap::from([(
+            OsString::from("OPENAI_BASE_URL"),
+            OsString::from("https://proxy.example/v1")
+        )])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_hostrt_013_the_selected_codex_providers_key_reaches_the_default_account_only() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    let work = root.path().join("work");
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    let provider = "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"CORP_KEY\"\n";
+    std::fs::write(home.join(".codex/config.toml"), provider).unwrap();
+    std::fs::write(work.join("config.toml"), provider).unwrap();
+    let launch = |account: Option<&crate::agents::application::AccountLaunch>| {
+        let mut environment = build::environment(AgentId::CODEX, &uncaptured(), BTreeMap::new());
+        environment.process.remove(OsStr::new("CODEX_HOME"));
+        environment
+            .process
+            .insert("HOME".into(), home.clone().into_os_string());
+        build::on_account(AgentId::CODEX, account, environment, |name| {
+            ["CORP_KEY", "OTHER_KEY"]
+                .contains(&name)
+                .then(|| OsString::from("gateway's"))
+        })
+        .0
+    };
+    let default = launch(None);
+    assert_eq!(
+        default.credentials,
+        BTreeMap::from([(OsString::from("CORP_KEY"), OsString::from("gateway's"))])
+    );
+    assert!(!default.process.contains_key(OsStr::new("CORP_KEY")));
+    let account = crate::agents::application::AccountLaunch {
+        agent: AgentId::CODEX,
+        id: nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        kind: nessa_types::agents::AccountKind::Folder,
+        home: Some(work.clone()),
+        key: None,
+    };
+    let on_work = launch(Some(&account));
+    assert!(!on_work.credentials.contains_key(OsStr::new("CORP_KEY")));
+    assert!(!on_work.process.contains_key(OsStr::new("CORP_KEY")));
 }

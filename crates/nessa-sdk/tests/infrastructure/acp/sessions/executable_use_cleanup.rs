@@ -56,6 +56,7 @@ fn cleanup_config() -> (tempfile::TempDir, AcpConfig) {
         runtime_environment: BTreeMap::new(),
         credential_environment: BTreeMap::new(),
         open_credentials: Default::default(),
+        provider_settings: Default::default(),
         workspace: root.path().to_owned(),
         tools_enabled: false,
         mcp_servers: crate::infrastructure::acp::sessions::McpServerList::none(),

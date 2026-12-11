@@ -1,32 +1,8 @@
 import { createHash, randomBytes } from "node:crypto"
 import { createServer } from "node:http"
-import { writeFileSync } from "node:fs"
 import { print } from "../../../../scripts/fixtures/scripted-agent/scripted-model.mjs"
 
 export const FAKE_MODELS = { anthropic: "claude-fake-1", responses: "gpt-fake-1" }
-
-export const FAKE_PRICES = {
-  anthropic: {
-    input: 3000000,
-    cacheRead: 300000,
-    cacheWrite: { "5m": 3750000, "1h": 6000000 },
-    output: 15000000,
-    serverToolUse: 10000000000,
-    maxOutputTokens: 64000,
-    maxServerToolUses: 20,
-    maxInputTokens: 200000,
-  },
-  openai: {
-    input: 2000000,
-    cacheRead: 200000,
-    cacheWrite: {},
-    output: 8000000,
-    serverToolUse: 10000000000,
-    maxOutputTokens: 64000,
-    maxServerToolUses: 20,
-    maxInputTokens: 200000,
-  },
-}
 
 const ROUTES = {
   "/v1/messages": "anthropic",
@@ -619,14 +595,6 @@ export async function startFakeModelProvider({
     },
     usage(match, partial) {
       overrides.unshift({ match: matcher(match), usage: partial })
-    },
-    priceBook(path, { version = `fake-${seed}` } = {}) {
-      const models = [
-        { provider: "anthropic", model: FAKE_MODELS.anthropic, ...FAKE_PRICES.anthropic },
-        { provider: "openai", model: FAKE_MODELS.responses, ...FAKE_PRICES.openai },
-      ]
-      writeFileSync(path, `${JSON.stringify({ version, models }, null, 2)}\n`)
-      return path
     },
     async close() {
       for (const hold of holds) {

@@ -7,8 +7,8 @@ use nessa_sdk::{
         permissions::ActionContext,
         providers::ProviderIdentity,
         sessions::{
-            ArtifactName, ArtifactRecord, LeaseRecord, PublishedFile, SessionChange,
-            SessionSaveUnit, SessionStorage,
+            ArtifactId, ArtifactName, ArtifactRecord, ArtifactSource, LeaseRecord, PublishedFile,
+            SessionChange, SessionSaveUnit, SessionStorage,
         },
     },
     domain::agent_execution::leases::{
@@ -173,8 +173,12 @@ pub(super) async fn source_records_with_artifact(root: &Path) -> (Scope, Vec<Rec
         actor: actor.clone(),
     };
     let artifact = ArtifactRecord {
-        lease: LeaseId::new("lease-1").unwrap(),
-        turn: None,
+        id: ArtifactId::from_bytes([1; 16]),
+        version: 1,
+        source: ArtifactSource::Lease {
+            lease: LeaseId::new("lease-1").unwrap(),
+            turn: None,
+        },
         name: ArtifactName::new("report.txt").unwrap(),
         file: PublishedFile::new(
             Sha256Digest::parse(ARTIFACT_DIGEST).unwrap(),
@@ -183,6 +187,9 @@ pub(super) async fn source_records_with_artifact(root: &Path) -> (Scope, Vec<Rec
         )
         .unwrap(),
         actor,
+        recorded_at_ms: 0,
+        replaced: None,
+        request: None,
     };
     let changes = vec![
         SessionChange::Opened {

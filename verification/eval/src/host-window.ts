@@ -32,7 +32,11 @@ type HostGlobals = {
   __fakeHostZooms: HostAsks["zooms"]
   __fakeHostReplays: number
   __fakeHostAppAnswers: boolean[]
-  __fakeHostPicks: { folders: (string | null)[]; resources: (readonly string[])[] }
+  __fakeHostPicks: {
+    folders: (string | null)[]
+    resources: (readonly string[])[]
+    programs: (string | null)[]
+  }
   __fakeHostEmit(event: string, payload: unknown): number
   __TAURI_INTERNALS__: { invoke(command: string, args: unknown): Promise<unknown> }
 }
@@ -60,12 +64,17 @@ export function desktopHost(page: Page): DesktopHost {
       }, answers),
     queuePicks: (picks) =>
       page.evaluate(
-        ({ folders, resources }) => {
+        ({ folders, resources, programs }) => {
           const queue = (window as unknown as HostGlobals).__fakeHostPicks
           queue.folders.push(...folders)
           queue.resources.push(...resources)
+          queue.programs.push(...programs)
         },
-        { folders: [...(picks.folders ?? [])], resources: [...(picks.resources ?? [])] },
+        {
+          folders: [...(picks.folders ?? [])],
+          resources: [...(picks.resources ?? [])],
+          programs: [...(picks.programs ?? [])],
+        },
       ),
     appGrants: (appId) =>
       page.evaluate(

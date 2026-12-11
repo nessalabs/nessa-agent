@@ -20,6 +20,7 @@ import { boardCards, shownStatus } from "../model/issue-copy"
 import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
+import { modelsWhere } from "../../workspace/application/workspace-state"
 import { chooseInNewTab, newChatInNewTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
@@ -43,6 +44,7 @@ export function NewTab({
   const dispatch = useWorkspaceDispatch()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
+  const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
   const openTasks = useOpenTasks(project)
   const [at, setAt] = useState(0)
   const field = useRef<HTMLInputElement>(null)
@@ -59,8 +61,8 @@ export function NewTab({
   )
   const all = useMemo(() => Object.values(sessions), [sessions])
   const rows = useMemo(
-    () => newTabRows(all, { project, lead, query }),
-    [all, project, lead, query],
+    () => newTabRows(all, { project, lead, query, models }),
+    [all, project, lead, query, models],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))

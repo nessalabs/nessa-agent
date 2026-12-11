@@ -227,4 +227,4 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 17;
+PRAGMA user_version = 18;

@@ -27,8 +27,6 @@ pub use reconciliation_evidence::{
 mod retirement_refusal;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use retirement_refusal::RetirementRefusal;
-mod search_path;
-pub use search_path::{SearchPath, SearchPathError};
 mod service_configuration;
 pub use service_configuration::ServiceConfiguration;
 #[cfg(any(target_os = "linux", all(test, target_os = "macos")))]

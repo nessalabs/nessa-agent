@@ -13,6 +13,7 @@ pub mod accounts;
 mod agent_id;
 /// One launch's identity, program and opening gate.
 pub mod launch;
+pub mod runtimes;
 /// The descriptor of every agent Nessa can run, one module each.
 pub mod vendors;
 
@@ -53,6 +54,8 @@ pub struct AgentDescriptor {
     pub terminal_sign_in: &'static str,
     /// The model catalog provider its models are listed under.
     pub catalog_provider: &'static str,
+    /// The name people know the maker of its models by.
+    pub model_maker: &'static str,
     /// Whether it reports provider usage limits Nessa reads and shows.
     pub reports_usage_limits: bool,
     /// Whether first-run setup offers it.

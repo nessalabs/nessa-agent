@@ -746,9 +746,9 @@ async fn m7_always_allowing_an_app_sends_its_later_messages_unasked() {
         review
             .options
             .iter()
-            .map(|option| option.id.as_str())
+            .map(|option| (option.id.as_str(), option.remembers))
             .collect::<Vec<_>>(),
-        [ALLOW, ALLOW_APP, DENY]
+        [(ALLOW, false), (ALLOW_APP, true), (DENY, false)]
     );
     fixture.answer(&review, ALLOW_APP).await;
     task.await.unwrap().unwrap();
@@ -2574,6 +2574,7 @@ async fn c11_a_refused_submission_drops_what_it_took_on_record() {
                     size: 3,
                 }],
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

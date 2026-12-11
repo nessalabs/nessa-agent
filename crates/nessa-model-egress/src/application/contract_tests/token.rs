@@ -70,6 +70,7 @@ pub fn claims() -> TurnTokenClaims {
         },
         provider: EgressProvider::Anthropic,
         workload: PEER.into(),
+        prices: super::prices::turn_prices(),
         exp: NOW + 5_000,
     }
 }

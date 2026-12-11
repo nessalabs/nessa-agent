@@ -15,12 +15,9 @@ const PANEL_PLUS = ".nessa-panel [data-composer-tray-trigger]"
 const PANEL_TRAY = '.nessa-panel .nessa-composer-tray[role="dialog"]'
 const PANEL_MODEL_MARK = ".nessa-panel .nessa-model-hint button"
 const PANEL_MODEL_NAME = '.nessa-panel [data-slot="model-hint"]'
-const AGENT_DOWNLOAD_ROW = "[data-agent-download]"
 const SENT_BUBBLE = '[data-slot="chat-bubble"][data-tone="sent"]'
 const UNDO_CARD = '[data-slot="undo-card"]'
 const RANDOM_AVATAR = '[data-slot="random-avatar"]'
-
-const DOWNLOAD_WORDS = new Set(["Installed", "Downloading", "Download", "Retry"])
 
 export default story(
   {
@@ -236,11 +233,14 @@ export default story(
               const trayNode = document.querySelector(traySelector)
               const plusNode = document.querySelector(plusSelector)
               if (!trayNode || !plusNode) return null
+              const panelNode = trayNode.closest(".nessa-panel")
+              const compositor = panelNode?.getAttribute("data-compositor") ?? "layer"
               const style = getComputedStyle(trayNode)
               const [x, y] = style.transformOrigin.split(" ").map(parseFloat)
               const box = trayNode.getBoundingClientRect()
               const button = plusNode.getBoundingClientRect()
               return {
+                compositor,
                 animation: style.animationName,
                 dx: Math.round(box.left + x - (button.left + button.width / 2)),
                 dy: Math.round(box.top + y - (button.top + button.height / 2)),
@@ -250,7 +250,9 @@ export default story(
           ),
         (state) =>
           state !== null &&
-          state.animation.includes("nessa-composer-tray-rise") &&
+          (state.compositor === "layout"
+            ? state.animation === "none"
+            : state.animation.includes("nessa-composer-tray-rise")) &&
           Math.abs(state.dx) <= 2 &&
           Math.abs(state.dy) <= 2,
         abort,
@@ -258,47 +260,11 @@ export default story(
       )
       assert.ok(grown, "tray grew out of + center")
 
-      const downloads = tray.getByRole("button", { name: /^Agent downloads/ })
-      assert.ok((await downloads.count()) > 0, "tray offers Agent downloads")
-      await downloads.click()
-      const section = tray.getByRole("region", { name: "Agent downloads" })
-      await waitFor(
-        async () => ((await section.count()) > 0 ? section.innerText() : ""),
-        (text) => text !== "" && !text.includes("Checking"),
-        abort,
-        "Agent downloads page to settle",
+      assert.equal(
+        await tray.getByRole("button", { name: /^Agent downloads/ }).count(),
+        0,
+        "tray offers no Agent downloads",
       )
-      const downloadsText = await tray.innerText()
-      for (const forbidden of [
-        "Download only",
-        "account is still required",
-        "verifying",
-        "Archive size",
-        "Check downloads",
-      ]) {
-        assert.equal(
-          downloadsText.includes(forbidden),
-          false,
-          `Agent downloads omits legacy copy ${forbidden}`,
-        )
-      }
-      const downloadRows = await tray.locator(AGENT_DOWNLOAD_ROW).evaluateAll((rows) =>
-        rows.map((row) => ({
-          name: row.firstElementChild?.textContent ?? "",
-          word: (row.lastElementChild?.textContent ?? "").trim(),
-        })),
-      )
-      assert.ok(
-        downloadRows.length > 0 || downloadsText.includes("Check again"),
-        "Agent downloads lists agents or Check again",
-      )
-      for (const row of downloadRows) {
-        assert.ok(
-          DOWNLOAD_WORDS.has(row.word),
-          `Agent downloads row ${row.name} uses one status word, got ${row.word}`,
-        )
-      }
-      await panelPage.keyboard.press("Escape")
 
       await panelPage.evaluate(() => {
         ;(window as unknown as { __trayLeft?: boolean }).__trayLeft = false

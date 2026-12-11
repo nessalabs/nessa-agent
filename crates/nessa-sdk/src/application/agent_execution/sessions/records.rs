@@ -293,9 +293,14 @@ pub(super) enum ChangeUndo {
     /// evidence for an event that was rolled back.
     Evidence(ProviderEvidence),
     Lease(Option<super::CurrentLease>),
-    Artifact,
+    Artifact {
+        receipt: bool,
+        evicted: Option<super::ArtifactReceipt>,
+    },
     ArtifactRemoved(Vec<(usize, super::ArtifactRecord)>, usize),
     ArtifactReleased(usize, super::PublishedFile),
+    ArtifactCommentsRemoved(usize, super::ArtifactId),
+    ArtifactCommentsOwed,
     Note,
     NoteRetired(usize),
     /// A handoff appended; a switch also carries what it replaced.
@@ -572,6 +577,8 @@ impl continuation::Continuation {
                     plan: None,
                     turn_outcomes: Vec::new(),
                     unreleased: Vec::new(),
+                    comments_owed: Vec::new(),
+                    receipts: Vec::new(),
                 });
             }
             SessionChange::InputAccepted(record) => {
@@ -1069,17 +1076,29 @@ impl continuation::Continuation {
                 };
                 record.admit_saved(snapshot, turn_actor)?;
                 snapshot.artifacts.push(record.clone());
-                undo.push(ChangeUndo::Artifact);
+                let kept = snapshot.receipts.len();
+                let evicted = super::artifacts::keep_receipt(&mut snapshot.receipts, record);
+                let receipt = snapshot.receipts.len() + usize::from(evicted.is_some()) > kept;
+                undo.push(ChangeUndo::Artifact { receipt, evicted });
             }
-            SessionChange::ArtifactRemoved { file, .. } => {
+            SessionChange::ArtifactRemoved { artifact, .. } => {
                 let snapshot = candidate
                     .as_mut()
                     .ok_or_else(|| corrupt("artifact removal precedes session open"))?;
-                let (removed, owed) = super::artifacts::remove_owing(snapshot, file);
+                let (removed, owed) = super::artifacts::remove_owing(snapshot, artifact);
                 if removed.is_empty() {
-                    return Err(corrupt("artifact removal names no recorded file"));
+                    return Err(corrupt("artifact removal names no recorded artifact"));
                 }
                 undo.push(ChangeUndo::ArtifactRemoved(removed, owed));
+                if snapshot.comments_owed.contains(artifact)
+                    || snapshot.comments_owed.len() >= super::ArtifactRecord::MAX_PER_CONVERSATION
+                {
+                    return Err(corrupt(
+                        "artifact removal owes its comments twice or too many",
+                    ));
+                }
+                snapshot.comments_owed.push(*artifact);
+                undo.push(ChangeUndo::ArtifactCommentsOwed);
                 if snapshot.unreleased.len() > super::ArtifactRecord::MAX_PER_CONVERSATION {
                     return Err(corrupt("artifact removal owes too many releases"));
                 }
@@ -1095,6 +1114,18 @@ impl continuation::Continuation {
                     .ok_or_else(|| corrupt("artifact release names no owed file"))?;
                 let file = snapshot.unreleased.remove(index);
                 undo.push(ChangeUndo::ArtifactReleased(index, file));
+            }
+            SessionChange::ArtifactCommentsRemoved(artifact) => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("comment removal precedes session open"))?;
+                let index = snapshot
+                    .comments_owed
+                    .iter()
+                    .position(|owed| owed == artifact)
+                    .ok_or_else(|| corrupt("comment removal names no owed artifact"))?;
+                let artifact = snapshot.comments_owed.remove(index);
+                undo.push(ChangeUndo::ArtifactCommentsRemoved(index, artifact));
             }
             SessionChange::Note(record) => {
                 let snapshot = candidate
@@ -1353,17 +1384,24 @@ impl continuation::Continuation {
                     .saturating_add(super::retained::lease(prior.as_ref()));
                 snapshot.lease = prior;
             }
-            ChangeUndo::Artifact => {
-                let record = self
-                    .snapshot
-                    .as_mut()
-                    .expect("open")
-                    .artifacts
-                    .pop()
-                    .expect("artifact record");
+            ChangeUndo::Artifact { receipt, evicted } => {
+                let snapshot = self.snapshot.as_mut().expect("open");
+                let record = snapshot.artifacts.pop().expect("artifact record");
                 self.snapshot_bytes = self
                     .snapshot_bytes
                     .saturating_sub(super::retained::artifact(&record));
+                if receipt {
+                    let kept = snapshot.receipts.pop().expect("artifact receipt");
+                    self.snapshot_bytes = self
+                        .snapshot_bytes
+                        .saturating_sub(super::retained::receipt(&kept));
+                }
+                if let Some(evicted) = evicted {
+                    self.snapshot_bytes = self
+                        .snapshot_bytes
+                        .saturating_add(super::retained::receipt(&evicted));
+                    snapshot.receipts.insert(0, evicted);
+                }
             }
             ChangeUndo::ArtifactRemoved(removed, owed) => {
                 let snapshot = self.snapshot.as_mut().expect("open");
@@ -1379,6 +1417,21 @@ impl continuation::Continuation {
                         .saturating_add(super::retained::artifact(&record));
                     snapshot.artifacts.insert(index, record);
                 }
+            }
+            ChangeUndo::ArtifactCommentsOwed => {
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .comments_owed
+                    .pop()
+                    .expect("owed comments");
+            }
+            ChangeUndo::ArtifactCommentsRemoved(index, artifact) => {
+                self.snapshot
+                    .as_mut()
+                    .expect("open")
+                    .comments_owed
+                    .insert(index, artifact);
             }
             ChangeUndo::ArtifactReleased(index, file) => {
                 self.snapshot_bytes = self

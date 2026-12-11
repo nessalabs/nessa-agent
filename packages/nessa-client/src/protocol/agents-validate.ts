@@ -1,18 +1,20 @@
 import {
   AgentAccountKind,
   AgentLaunchSource,
+  AgentRuntimeState,
   AgentStartedSource,
-  InstallableAgent,
   NativeHooksAgent,
   bounds,
 } from "../generated/product.js"
 import type {
-  AgentInstallOptionsResult,
-  AgentInstallResult,
+  AgentRuntimeStatus,
   AgentsDescribeResult,
   AgentsListResult,
   AgentsApplyLaunchSourcesResult,
   AgentsSetLaunchSourceResult,
+  AgentsRecheckRuntimesResult,
+  AgentsRuntimeStatusResult,
+  AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
@@ -96,6 +98,7 @@ export function agentsList(value: unknown): AgentsListResult {
   if (!agents.has(text(result, "defaultAgent", 32)))
     throw new Error("Default agent is not configured")
   launchSourceChoices(result.launchSources)
+  runtimeStatuses(result.runtimes)
   return result as unknown as AgentsListResult
 }
 
@@ -143,45 +146,6 @@ export function launchSourceRequestId(value: string): string {
   return value
 }
 
-const installAgents = new Set<string>(Object.values(InstallableAgent))
-
-/** Validate supported offers before presenting download sizes or actions. */
-export function agentInstallOptions(value: unknown): AgentInstallOptionsResult {
-  const result = object(value)
-  if (!Array.isArray(result.agents)) throw new Error("Invalid installation offers")
-  const seen = new Set<string>()
-  for (const entry of result.agents) {
-    const offer = object(entry)
-    const agent = text(offer, "agent", 32)
-    if (!installAgents.has(agent) || seen.has(agent))
-      throw new Error("Invalid installation agent")
-    seen.add(agent)
-    text(offer, "version", bounds.maxAgentInstallVersionBytes)
-    if (
-      typeof offer.installed !== "boolean" ||
-      typeof offer.archiveBytes !== "number" ||
-      !Number.isSafeInteger(offer.archiveBytes) ||
-      offer.archiveBytes < 1
-    )
-      throw new Error("Invalid installation offer")
-  }
-  return value as AgentInstallOptionsResult
-}
-
-/** Validate confirmed installation independently of agent authentication. */
-export function agentInstallResult(value: unknown): AgentInstallResult {
-  const result = object(value)
-  if (!installAgents.has(text(result, "agent", 32)))
-    throw new Error("Invalid installation agent")
-  text(result, "version", bounds.maxAgentInstallVersionBytes)
-  if (
-    typeof result.downloaded !== "boolean" ||
-    typeof result.cleanupPending !== "boolean"
-  )
-    throw new Error("Invalid installation result")
-  return value as AgentInstallResult
-}
-
 const hookAgents = new Set<string>(Object.values(NativeHooksAgent))
 
 /** Validate a hooks result, and that it answers the command that was sent:
@@ -211,18 +175,6 @@ export function nativeHooksRequestId(value: string): string {
     utf8.encode(value).byteLength > bounds.maxNativeHooksRequestIdBytes
   )
     throw new Error("Invalid native hooks request ID")
-  return value
-}
-
-/** Validate the schema-owned invocation bound before sending a download command. */
-export function agentInstallRequestId(value: string): string {
-  if (
-    typeof value !== "string" ||
-    !wellFormedText(value) ||
-    Array.from(value).length < bounds.minAgentInstallRequestIdCharacters ||
-    utf8.encode(value).byteLength > bounds.maxAgentInstallRequestIdBytes
-  )
-    throw new Error("Invalid agent installation request ID")
   return value
 }
 
@@ -276,4 +228,74 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
       throw new Error("Invalid agent description")
   }
   return value as AgentsDescribeResult
+}
+
+function runtimeStatus(value: unknown): AgentRuntimeStatus {
+  const status = object(value) as unknown as AgentRuntimeStatus
+  if (
+    (status.invalidReason !== undefined) !==
+    (status.state === AgentRuntimeState.Invalid)
+  )
+    throw new Error("Invalid runtime status")
+  if ((status.newerPath !== undefined) !== (status.state === AgentRuntimeState.Shadowed))
+    throw new Error("Invalid runtime status")
+  return status
+}
+
+function runtimeStatuses(value: unknown): void {
+  if (!Array.isArray(value)) throw new Error("Invalid runtime statuses")
+  const seen = new Set<string>()
+  for (const entry of value) {
+    const agent = runtimeStatus(entry).agent
+    if (seen.has(agent)) throw new Error("Repeated runtime status")
+    seen.add(agent)
+  }
+}
+
+export function agentsRuntimeStatus(value: unknown): AgentsRuntimeStatusResult {
+  const result = object(value)
+  runtimeStatuses(result.agents)
+  return result as unknown as AgentsRuntimeStatusResult
+}
+
+export function agentsRecheckRuntimes(value: unknown): AgentsRecheckRuntimesResult {
+  const result = object(value) as unknown as AgentsRecheckRuntimesResult
+  const agents = new Set(result.generations.map((each) => each.agent))
+  if (agents.size !== result.generations.length)
+    throw new Error("Repeated runtime generation")
+  return result
+}
+
+export function agentsSetExecutablePath(
+  value: unknown,
+  sent: { readonly agent: string },
+): AgentsSetExecutablePathResult {
+  const result = object(value)
+  if (runtimeStatus(result.status).agent !== sent.agent)
+    throw new Error("Executable path result answers a different agent")
+  return result as unknown as AgentsSetExecutablePathResult
+}
+
+export function runtimeRequestId(value: string): string {
+  if (
+    typeof value !== "string" ||
+    !wellFormedText(value) ||
+    !value.length ||
+    utf8.encode(value).byteLength > bounds.maxRuntimeRequestIdBytes
+  )
+    throw new Error("Invalid runtime request ID")
+  return value
+}
+
+export function executablePath(value: string | null): string | null {
+  if (value === null) return null
+  if (
+    typeof value !== "string" ||
+    !wellFormedText(value) ||
+    !value.startsWith("/") ||
+    value.includes("\0") ||
+    utf8.encode(value).byteLength > bounds.maxExecutablePathBytes
+  )
+    throw new Error("Invalid executable path")
+  return value
 }

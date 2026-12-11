@@ -2234,6 +2234,7 @@ async fn two_waiting_reviews(
                 text: "change files".into(),
                 images: Vec::new(),
                 files: Vec::new(),
+                artifact: None,
             },
             SubmissionMode::Queue,
         )

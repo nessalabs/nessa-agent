@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
+import { holdRuntimes, type HeldRuntimes } from "../../model/agent-runtimes"
 /**
  * What the source says: the index, its updates, and the conversations
  * read for the panes that show them. Every one is a replacement with a
@@ -5,6 +7,7 @@
  * that overtook a read, a read answered late, an index read while
  * updates were already flowing (`model/revision.ts`).
  */
+import type { ModelCatalog } from "../../../model/model-catalog"
 import type { StageMismatch, WorkspaceFailureReason } from "../../model/failure"
 import {
   byRecency,
@@ -24,6 +27,7 @@ import {
   channelOf,
   entry,
   forgetSession,
+  gatewayRuntimes,
   listedSessions,
   modelForNextTurn,
   paneIds,
@@ -347,6 +351,32 @@ export function updateReceived(
         ? withTranscript(state, update.transcript)
         : state
   }
+}
+
+export function agentsDescribed(state: WorkspaceState): WorkspaceState {
+  return { ...state, describedRevision: state.describedRevision + 1 }
+}
+
+export function runtimesListed(
+  state: WorkspaceState,
+  {
+    gatewayId,
+    runtimes,
+  }: { gatewayId: string; runtimes: HeldRuntimes<AgentRuntimeStatus> },
+): WorkspaceState {
+  const held = gatewayRuntimes(state, gatewayId)
+  const next = holdRuntimes(held, runtimes)
+  if (next === held) return state
+  return { ...state, runtimes: { ...state.runtimes, [gatewayId]: next } }
+}
+
+export function catalogListed(
+  state: WorkspaceState,
+  { gatewayId, catalog }: { gatewayId: string; catalog: ModelCatalog },
+): WorkspaceState {
+  if (Object.hasOwn(state.catalogs, gatewayId) && state.catalogs[gatewayId] === catalog)
+    return state
+  return { ...state, catalogs: { ...state.catalogs, [gatewayId]: catalog } }
 }
 
 /**

@@ -35,10 +35,15 @@ export type Capability =
   | "fault.proxy"
   | "fault.slowStore"
   | "fault.flags"
+  | "fault.loginShell"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"
   | "metrics"
+  | "artifact.versions"
+  | "artifact.comments"
+  | "artifact.agent"
+  | "artifact.window"
   | `legacy.${LegacyKind}`
   | "legacy.junit"
 
@@ -200,7 +205,7 @@ export type HostAsks = {
     readonly request: string
     readonly on: boolean
   }[]
-  readonly picked: readonly ("folder" | "folders" | "files")[]
+  readonly picked: readonly ("folder" | "folders" | "files" | "program")[]
   readonly zooms: readonly number[]
   readonly replays: number
 }
@@ -211,6 +216,7 @@ export type DesktopHost = {
   queuePicks(picks: {
     readonly folders?: readonly (string | null)[]
     readonly resources?: readonly (readonly string[])[]
+    readonly programs?: readonly (string | null)[]
   }): Promise<void>
   emit(event: string, payload: unknown): Promise<number>
   appGrants(appId: string): Promise<{

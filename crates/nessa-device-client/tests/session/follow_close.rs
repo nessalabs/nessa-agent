@@ -123,6 +123,7 @@ fn settled_view(conversation: &str) -> ConversationView {
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),
+            artifact: None,
             app: None,
             agent: None,
             status: ConversationMessageStatus::Completed,

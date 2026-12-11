@@ -55,13 +55,13 @@ fn opened(current: &str, offered: &[&str]) -> Value {
 const BUILT_IN: [&str; 3] = ["kiro_default", "kiro_planner", "kiro_guide"];
 
 #[test]
-fn only_the_pinned_kiro_engine_is_accepted() {
+fn only_the_kiro_engine_is_accepted_and_its_version_is_the_admissions() {
     let profile = KiroProfile::new("kiro_default");
-    let pinned = json!({"agentInfo": {"name": HARNESS, "version": VERSION}});
-    assert!(profile.validate_initialize(&pinned).is_ok());
+    assert_eq!(profile.started_program(), Some("kiro"));
+    let engine = json!({"agentInfo": {"name": HARNESS, "version": "3.7.0"}});
+    assert!(profile.validate_initialize(&engine).is_ok());
     for other in [
-        json!({"agentInfo": {"name": HARNESS, "version": "3.7.0"}}),
-        json!({"agentInfo": {"name": "Kiro", "version": VERSION}}),
+        json!({"agentInfo": {"name": "Kiro", "version": "3.8.0"}}),
         json!({}),
     ] {
         assert!(profile.validate_initialize(&other).is_err(), "{other}");

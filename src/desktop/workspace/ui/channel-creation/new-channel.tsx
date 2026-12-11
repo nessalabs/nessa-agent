@@ -29,13 +29,14 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 import { StatusLabel } from "@nessa-ui/react/status-label"
 import { isMac } from "../../../adapters/platform"
 import { inModal } from "../../../adapters/modal"
-import { composerProviders } from "../../../model/composer-options"
 import {
-  CatalogueModelPicker,
-  findComposerModel,
-} from "../../../ui/catalogue-model-picker"
+  listedModel,
+  providerLabel,
+  type ComposerModel,
+} from "../../../model/composer-options"
+import { CatalogueModelPicker } from "../../../ui/catalogue-model-picker"
 import { DesktopIcon } from "../../../ui/icons"
-import type { ChannelCreation } from "../../application/workspace-state"
+import { gatewayModels, type ChannelCreation } from "../../application/workspace-state"
 import {
   addChannelResources,
   answerChannelStep,
@@ -115,13 +116,21 @@ const isCreateChord = (event: { key: string; metaKey: boolean; ctrlKey: boolean 
   event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)
 
 /** A model as a line names it: its name, then its provider. */
-function modelWords(model: ModelRef): { name: string; provider: string } {
-  const listed = findComposerModel(model.provider, model.modelId)
-  const provider = composerProviders().find((each) => each.id === model.provider)
+function modelWords(
+  model: ModelRef,
+  models: readonly ComposerModel[],
+): { name: string; provider: string } {
+  const listed = listedModel(models, model.provider, model.modelId)
   return {
     name: listed?.displayName ?? model.modelId,
-    provider: provider?.label ?? model.provider,
+    provider: listed ? providerLabel(listed.provider) : model.provider,
   }
+}
+
+function useDraftModels(draft: ChannelDraft): readonly ComposerModel[] {
+  return useWorkspaceSelector((state) =>
+    gatewayModels(state.workspace, draft.gatewayId ?? LOCAL_GATEWAY_ID),
+  )
 }
 
 /** The host for the flow: draws it while it is open. */
@@ -431,6 +440,7 @@ function Answer({
   owners: readonly OwnerOption[]
 }) {
   const { home } = useWorkspaceSelector(selectChannelMaking)
+  const models = useDraftModels(draft)
   switch (step) {
     case "owner": {
       const name = owners.find(
@@ -475,7 +485,7 @@ function Answer({
         </span>
       )
     case "model": {
-      const words = modelWords(draft.model)
+      const words = modelWords(draft.model, models)
       return (
         <span>
           Starts on <em>{words.name}</em> · {words.provider}
@@ -606,10 +616,12 @@ function FolderAnswer({ flow }: { flow: ChannelCreation }) {
 function ModelAnswer({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
   const onKeyDown = useReturnAnswers()
+  const models = useDraftModels(flow.draft)
   return (
     <div className="new-channel-picks" data-answers tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="new-channel-pick-row">
         <CatalogueModelPicker
+          models={models}
           value={flow.draft.model}
           onChange={(model) => dispatch(draftChannel({ change: { model } }))}
           className="new-channel-model"

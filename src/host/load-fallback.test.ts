@@ -118,6 +118,21 @@ describe("a page the dev server did not serve", () => {
     return vi.mocked(console.error).mock.calls.map((call) => call.map(String).join(" "))
   }
 
+  it("[LOADFALL-002|test|restart-reloads-in-browser] reloads the page on Restart in a browser", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    const reload = vi.fn()
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      reload,
+    } as Location)
+    boot()
+    document
+      .querySelector<HTMLScriptElement>("script[type=module]")
+      ?.dispatchEvent(new Event("error"))
+    document.querySelector<HTMLButtonElement>("[aria-label=Restart]")?.click()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   it("names the page and the script when the module is not served", () => {
     vi.spyOn(console, "error").mockImplementation(() => {})
     boot()

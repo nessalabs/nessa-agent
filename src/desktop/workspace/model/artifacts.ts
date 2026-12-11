@@ -1,0 +1,176 @@
+export interface ArtifactKey {
+  readonly sessionId: string
+  readonly artifactId: string
+}
+
+export type ArtifactKind = "document" | "page" | "file"
+
+export interface ArtifactAuthor {
+  readonly kind: "person" | "agent"
+  readonly person: string
+  readonly personName?: string
+  readonly executionId?: string
+}
+
+export interface ArtifactVersion {
+  readonly artifactId: string
+  readonly version: number
+  readonly name: string
+  readonly digest: string
+  readonly mimeType: string
+  readonly size: number
+  readonly author: ArtifactAuthor
+  readonly recordedAt: number
+}
+
+export interface ArtifactAnchor {
+  readonly quote: string
+  readonly prefix: string
+  readonly suffix: string
+}
+
+export interface ArtifactReply {
+  readonly replyId: string
+  readonly author: ArtifactAuthor
+  readonly text: string
+  readonly createdAt: number
+}
+
+export interface ArtifactComment {
+  readonly commentId: string
+  readonly version: number
+  readonly anchor?: ArtifactAnchor
+  readonly outdated: boolean
+  readonly author: ArtifactAuthor
+  readonly text: string
+  readonly createdAt: number
+  readonly replies: readonly ArtifactReply[]
+  readonly resolved: boolean
+}
+
+export type ArtifactChange =
+  | {
+      readonly kind: "version"
+      readonly key: ArtifactKey
+      readonly version: number
+      readonly change: number
+    }
+  | { readonly kind: "comments"; readonly key: ArtifactKey; readonly change: number }
+  | { readonly kind: "removed"; readonly key: ArtifactKey; readonly change: number }
+
+export type ArtifactRefusal =
+  | "not-found"
+  | "stale-version"
+  | "replace-required"
+  | "not-a-document"
+  | "version-cap"
+  | "quota"
+  | "outputs-full"
+  | "comment-target-gone"
+  | "rate-limited"
+  | "blank-text"
+  | "text-too-long"
+  | "text-not-allowed"
+  | "unavailable"
+
+export interface ArtifactAnchorLimits {
+  readonly quoteBytes: number
+  readonly anchorContextCharacters: number
+}
+
+export interface ArtifactBase {
+  readonly version: number
+  readonly mimeType: string
+  readonly text: string
+}
+
+const artifactTextDecoder = new TextDecoder("utf-8", { fatal: true })
+
+export function artifactTextOf(bytes: ArrayBuffer): string {
+  return artifactTextDecoder.decode(new Uint8Array(bytes))
+}
+
+export type ArtifactCommentAnswer =
+  | { readonly commentId: string; readonly change: number }
+  | { readonly refused: ArtifactRefusal }
+
+export type ArtifactRevision =
+  | { readonly kind: "committed"; readonly version: number; readonly change: number }
+  | { readonly kind: "stale" }
+  | { readonly kind: "lost" }
+  | { readonly kind: "refused"; readonly refusal: ArtifactRefusal }
+
+export type ArtifactCommitCause = "done" | "close" | "switch" | "interval"
+
+export type ArtifactCommitOutcome =
+  | { readonly kind: "committed"; readonly version: number }
+  | { readonly kind: "unchanged" }
+  | { readonly kind: "merged" }
+  | { readonly kind: "conflict" }
+  | { readonly kind: "refused"; readonly refusal: ArtifactRefusal }
+  | { readonly kind: "unknown" }
+
+export class ArtifactRefused extends Error {
+  constructor(readonly refusal: ArtifactRefusal) {
+    super(`Artifact refused: ${refusal}`)
+    this.name = "ArtifactRefused"
+  }
+}
+
+export function artifactKindOf(file: {
+  readonly mimeType: string
+  readonly name: string
+}): ArtifactKind {
+  const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
+  if (type === "text/markdown") return "document"
+  if (type === "text/html" || type === "application/xhtml+xml") return "page"
+  return "file"
+}
+
+export function sameArtifact(a: ArtifactKey, b: ArtifactKey): boolean {
+  return a.sessionId === b.sessionId && a.artifactId === b.artifactId
+}
+
+export interface ArtifactAsk {
+  readonly artifactId: string
+  readonly version: number
+  readonly quote?: string
+  readonly commentId?: string
+}
+
+export function artifactTitleOf(name: string): string {
+  return name
+    .replace(/\.[^.]+$/, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/^./, (first) => first.toUpperCase())
+}
+
+const utf8 = new TextEncoder()
+
+export function clipUtf8(text: string, bytes: number): string {
+  let used = 0
+  let end = 0
+  for (const character of text) {
+    used += utf8.encode(character).byteLength
+    if (used > bytes) break
+    end += character.length
+  }
+  return text.slice(0, end)
+}
+
+export interface CommentTextRules {
+  readonly commentTextBytes: number
+  readonly commentTextPattern: string
+}
+
+export function commentTextOf(
+  raw: string,
+  rules: CommentTextRules,
+): { readonly text: string } | { readonly refused: ArtifactRefusal } {
+  const text = raw.trim()
+  if (!new RegExp(rules.commentTextPattern, "u").test(text))
+    return { refused: text === "" ? "blank-text" : "text-not-allowed" }
+  if (new TextEncoder().encode(text).length > rules.commentTextBytes)
+    return { refused: "text-too-long" }
+  return { text }
+}

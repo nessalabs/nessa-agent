@@ -7,6 +7,13 @@
 \* own = {}, paused and no `before`.
 \* The focus view's own keys (sidebar, chat beside it, Escape) are bound on
 \* the view's element, not in the workspace handler.
+\* A third kind of view, "artifact", shows an artifact. It opens from the
+\* artifact's chip in a pane's chat (or in the chat beside a view) rather
+\* than from a card row, and it opens with its chat beside it; otherwise it
+\* closes and leaves like the others. What it shows is ArtifactView.tla (it only reads); the
+\* draft and its commits belong to the ArtifactDrafts owner
+\* (ArtifactDraft.tla, ArtifactDraftSave.tla), so closing the view drops
+\* nothing: closing is one of the owner's commit triggers.
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Panes, NoPane
@@ -32,8 +39,10 @@ Own == IF views = {} THEN {"toggleChatDetails"} ELSE {}
 CloseOthers(p) ==
   [q \in Panes |-> IF q # p /\ card[q] \in Shown THEN "closing" ELSE card[q]]
 
-ResetView ==
-  /\ sideChat' = FALSE /\ mode' = "overview" /\ hidden' = FALSE /\ chosen' = "unset"
+OpenedView(kind) ==
+  /\ sideChat' = (kind = "artifact") /\ mode' = "overview" /\ hidden' = FALSE /\ chosen' = "unset"
+
+ResetView == OpenedView("none")
 
 \* The header button, by pointer: the card animates in or out, and opening
 \* one card sends any other open card out.
@@ -101,16 +110,25 @@ OpenView(p, kind) ==
   /\ views = {} /\ card[p] = "open"
   /\ views' = {[kind |-> kind, session |-> p]}
   /\ card' = [q \in Panes |-> "closed"]
-  /\ ResetView
+  /\ OpenedView(kind)
   /\ UNCHANGED <<alive, focus, ranInView>>
 
-\* A decision in the chat beside the view opens the decisions view in its
-\* place.
-OpenFromSideChat ==
+\* An artifact's chip in a pane's chat opens the artifact view; any card
+\* closes at once.
+OpenArtifact(p) ==
+  /\ views = {} /\ p \in alive
+  /\ views' = {[kind |-> "artifact", session |-> p]}
+  /\ card' = [q \in Panes |-> "closed"]
+  /\ OpenedView("artifact")
+  /\ UNCHANGED <<alive, focus, ranInView>>
+
+\* A decision, or an artifact's chip, in the chat beside the view opens
+\* that view in its place.
+OpenFromSideChat(kind) ==
   /\ views # {} /\ sideChat
   /\ \E v \in views:
-       /\ views' = {[kind |-> "decisions", session |-> v.session]}
-  /\ ResetView
+       /\ views' = {[kind |-> kind, session |-> v.session]}
+  /\ OpenedView(kind)
   /\ UNCHANGED <<alive, focus, card, ranInView>>
 
 \* The view's close button or Escape.
@@ -148,9 +166,11 @@ Next ==
   \/ \E p \in Panes:
        \/ Click(p) \/ Settle(p) \/ Dismiss(p) \/ FocusPane(p) \/ SessionGone(p)
        \/ \E k \in Kinds: OpenView(p, k)
+       \/ OpenArtifact(p)
   \/ \E c \in {"toggleChatDetails", "closePane"}: Key(c)
   \/ \E m \in {"overview", "guide", "diff"}: SetMode(m)
-  \/ OpenFromSideChat \/ CloseView \/ ToggleSideChat \/ ToggleSidebar
+  \/ \E k \in {"decisions", "artifact"}: OpenFromSideChat(k)
+  \/ CloseView \/ ToggleSideChat \/ ToggleSidebar
 
 \* At most one card is open or opening in the window.
 OneCard == Cardinality({p \in Panes : card[p] \in Shown}) <= 1

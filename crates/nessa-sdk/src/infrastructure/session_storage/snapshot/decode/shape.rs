@@ -5,16 +5,17 @@ use crate::application::agent_execution::executions::{
     ExecutionRequest,
 };
 use crate::application::agent_execution::sessions::{
-    ArtifactName, ArtifactRecord, CurrentLease, HandoffId, HandoffRecord, HostMark,
-    HostTurnOutcome, LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
+    ArtifactId, ArtifactName, ArtifactReceipt, ArtifactRecord, ArtifactReplacement, CurrentLease,
+    HandoffId, HandoffRecord, HostMark, HostTurnOutcome, LeaseRecord as SavedLeaseRecord, NoteId,
+    NoteRecord, NoteText, PlanSteps,
 };
 use crate::domain::agent_execution::{
     executions::{AgentSource, ExecutionId, GrantInitiator, QueueOrderChange, SharedInitiator},
     leases::LeaseId,
     permissions::PermissionOption,
     prompts::{
-        AppModelContext as DomainAppModelContext, CarriedHistory, CarriedTurn, LinkedFile,
-        McpAppSource, UploadedFileReference, UserMessage,
+        AppModelContext as DomainAppModelContext, ArtifactAsk, CarriedHistory, CarriedTurn,
+        LinkedFile, McpAppSource, UploadedFileReference, UserMessage,
     },
     questions::{
         MAX_KEY_BYTES as MAX_QUESTION_KEY_BYTES, MAX_OPTIONS as MAX_QUESTION_OPTIONS,
@@ -70,7 +71,13 @@ pub(super) enum Shape {
     Artifacts,
     Artifact,
     ArtifactFile,
+    ArtifactRemoval,
+    ArtifactCommentsRemoval,
     Unreleased,
+    CommentsOwed,
+    Receipts,
+    Receipt,
+    Replaced,
     Notes,
     Note,
     NoteIds,
@@ -95,6 +102,7 @@ pub(super) enum Shape {
     FileLink,
     Uploads,
     UploadedFile,
+    UserArtifact,
     App,
     AppModelContexts,
     AppModelContext,
@@ -197,13 +205,31 @@ impl Shape {
             (LeaseRecord, "body") => Text(SavedLeaseRecord::MAX_UNREADABLE_BODY_BYTES),
             (Snapshot, "artifacts") => Artifacts,
             (Semantic, "Artifact") => Artifact,
+            (Artifact, "id") => Text(ArtifactId::TEXT_BYTES),
+            (Artifact, "version" | "recorded_at_ms") => Number,
+            (Artifact, "source") => Text(KEY_BYTES),
             (Artifact, "lease") => Text(LeaseId::MAX_BYTES),
             (Artifact, "turn") => Text(ExecutionId::MAX_BYTES),
             (Artifact, "name") => Text(ArtifactName::MAX_BYTES),
             (Artifact, "digest") => Text(DIGEST_BYTES),
             (Artifact, "media_type") => Text(MediaType::MAX_BYTES),
-            (Semantic, "ArtifactRemoved" | "ArtifactReleased") => ArtifactFile,
+            (Semantic, "ArtifactRemoved") => ArtifactRemoval,
+            (ArtifactRemoval, "artifact") => Text(ArtifactId::TEXT_BYTES),
+            (Semantic, "ArtifactCommentsRemoved") => ArtifactCommentsRemoval,
+            (ArtifactCommentsRemoval, "artifact") => Text(ArtifactId::TEXT_BYTES),
+            (Semantic, "ArtifactReleased") => ArtifactFile,
             (Snapshot, "unreleased") => Unreleased,
+            (Snapshot, "comments_owed") => CommentsOwed,
+            (Snapshot, "receipts") => Receipts,
+            (Receipt, "principal" | "request") => Text(
+                crate::application::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
+            ),
+            (Receipt, "id") => Text(ArtifactId::TEXT_BYTES),
+            (Receipt, "version") => Number,
+            (Artifact, "replaced") => Replaced,
+            (Artifact, "request") => Text(
+                crate::application::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
+            ),
             (ArtifactFile, "digest") => Text(DIGEST_BYTES),
             (ArtifactFile, "media_type") => Text(MediaType::MAX_BYTES),
             (Snapshot, "notes") => Notes,
@@ -309,6 +335,10 @@ impl Shape {
             (Metadata, "user_images") => Images,
             (Metadata, "user_files") => Files,
             (Metadata, "user_uploads") => Uploads,
+            (Metadata, "user_artifact") => UserArtifact,
+            (UserArtifact, "artifact" | "comment") => Text(ArtifactId::TEXT_BYTES),
+            (UserArtifact, "quote") => Text(ArtifactAsk::MAX_QUOTE_BYTES),
+            (UserArtifact, "version") => Number,
             (UploadedFile, "name") => Text(UploadedFileReference::MAX_NAME_BYTES),
             (UploadedFile, "digest") => Text(DIGEST_BYTES),
             (UploadedFile, "media_type") => Text(127),
@@ -410,6 +440,7 @@ impl Shape {
             Image => matches!(key, "digest" | "media_type" | "size"),
             FileLink => key == "path",
             UploadedFile => matches!(key, "digest" | "media_type" | "size" | "name"),
+            UserArtifact => matches!(key, "artifact" | "version" | "quote" | "comment"),
             App => matches!(key, "execution_id" | "tool_id" | "server" | "tool"),
             AppModelContext => matches!(key, "app" | "update" | "text" | "structured_content"),
             McpTool => matches!(key, "server" | "tool"),
@@ -417,8 +448,22 @@ impl Shape {
             LeaseRecord => matches!(key, "kind" | "body"),
             Artifact => matches!(
                 key,
-                "lease" | "turn" | "name" | "digest" | "media_type" | "size" | "actor"
+                "id" | "version"
+                    | "source"
+                    | "lease"
+                    | "turn"
+                    | "name"
+                    | "digest"
+                    | "media_type"
+                    | "size"
+                    | "actor"
+                    | "recorded_at_ms"
+                    | "replaced"
+                    | "request"
             ),
+            Receipt => matches!(key, "principal" | "request" | "id" | "version"),
+            ArtifactRemoval => matches!(key, "artifact" | "actor"),
+            ArtifactCommentsRemoval => key == "artifact",
             Note => matches!(
                 key,
                 "id" | "text"
@@ -475,6 +520,9 @@ impl Shape {
             Self::LeaseRecords => Self::LeaseRecord,
             Self::Artifacts => Self::Artifact,
             Self::Unreleased => Self::ArtifactFile,
+            Self::CommentsOwed => Self::Text(ArtifactId::TEXT_BYTES),
+            Self::Receipts => Self::Receipt,
+            Self::Replaced => Self::Number,
             Self::Notes => Self::Note,
             Self::Handoffs => Self::Handoff,
             Self::TurnOutcomes => Self::TurnOutcome,
@@ -505,7 +553,11 @@ impl Shape {
             Self::SemanticChanges => 262_144 + 16 * 1024,
             Self::Hooks => 128,
             Self::LeaseRecords => CurrentLease::MAX_RECORDS,
-            Self::Artifacts | Self::Unreleased => ArtifactRecord::MAX_PER_CONVERSATION,
+            Self::Artifacts | Self::Unreleased | Self::CommentsOwed => {
+                ArtifactRecord::MAX_PER_CONVERSATION
+            }
+            Self::Receipts => ArtifactReceipt::MAX_PER_CONVERSATION,
+            Self::Replaced => ArtifactReplacement::MAX_BLOCKS,
             Self::Notes => NoteRecord::MAX_PER_CONVERSATION,
             Self::Handoffs => HandoffRecord::MAX_PER_CONVERSATION,
             Self::CarriedTurns => CarriedHistory::MAX_TURNS,

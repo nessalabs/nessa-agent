@@ -59,6 +59,7 @@ const settingsParts = {
   shares: {} as import("@nessa/client").ShareApi,
   org: {} as import("@nessa/client").OrgApi,
   issues: {} as import("@nessa/client").IssueApi,
+  agentAccounts: {} as import("@nessa/client").AgentAccountsApi,
 }
 
 describe("the window's widget plugins", () => {
@@ -397,6 +398,14 @@ function gatewayWithApp() {
 }
 
 describe("the window's workspace", () => {
+  it("CATALOG-020: names the agents the sample workspace lists models for", () => {
+    learnAgents({ ...(described as AgentsDescribeResult), agents: [] })
+    createDesktopDependencies({ sample: sampleWorkspace })
+    expect(agentChoices().map((choice) => choice.id)).toEqual(
+      (described as AgentsDescribeResult).agents.map((agent) => agent.name),
+    )
+  })
+
   it("rebinds idle terminal panes when their workspace adopts a replacement client", async () => {
     const local = fakeGateway()
     const first = fakeGateway()

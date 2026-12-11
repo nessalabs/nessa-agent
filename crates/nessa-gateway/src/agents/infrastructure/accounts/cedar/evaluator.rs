@@ -204,14 +204,14 @@ mod tests {
     }
 
     #[test]
-    fn everyone_sees_and_chooses_the_default_and_only_an_admin_renames_it() {
+    fn everyone_sees_and_chooses_the_default_and_only_an_admin_renames_or_signs_it_in() {
         let member = caller("p1", "member", true);
         let admin = caller("p2", "admin", true);
         assert!(allowed(&member, AccountManagement::See, &account(None)));
         assert!(allowed(&member, AccountManagement::Choose, &account(None)));
         assert!(!allowed(&member, AccountManagement::Rename, &account(None)));
         assert!(allowed(&admin, AccountManagement::Rename, &account(None)));
-        assert!(!allowed(&admin, AccountManagement::SignIn, &account(None)));
+        assert!(allowed(&admin, AccountManagement::SignIn, &account(None)));
         assert!(!allowed(&member, AccountManagement::SignIn, &account(None)));
         assert!(!allowed(&admin, AccountManagement::Remove, &account(None)));
         assert!(!allowed(&member, AccountManagement::Remove, &account(None)));
@@ -272,7 +272,11 @@ mod tests {
             (Holder::Caller, _) => Allow,
             (Holder::Other, _) => Deny,
             (Holder::Shared, AccountManagement::See | AccountManagement::Choose) => Allow,
-            (Holder::Shared, AccountManagement::Rename) if ask.role == "admin" => Allow,
+            (Holder::Shared, AccountManagement::Rename | AccountManagement::SignIn)
+                if ask.role == "admin" =>
+            {
+                Allow
+            }
             (Holder::Shared, _) => Deny,
         }
     }

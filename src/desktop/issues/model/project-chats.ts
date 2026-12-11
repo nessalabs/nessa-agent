@@ -1,3 +1,4 @@
+import type { ComposerModel } from "../../model/composer-options"
 import { matchesSearch } from "../../workspace/model/session-groups"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 
@@ -33,11 +34,18 @@ export function chatsGroups(
     lead,
     query,
     sort,
-  }: { project: string; lead: string | undefined; query: string; sort: ChatsSort },
+    models,
+  }: {
+    project: string
+    lead: string | undefined
+    query: string
+    sort: ChatsSort
+    models: readonly ComposerModel[]
+  },
 ): ChatsGroup[] {
   const order = orders[sort]
   const mine = sessions.filter(
-    (session) => session.channelId === project && matchesSearch(session, query),
+    (session) => session.channelId === project && matchesSearch(session, query, models),
   )
   const rest = mine.filter((session) => session.id !== lead)
   const groups: ChatsGroup[] = [

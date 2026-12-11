@@ -106,19 +106,24 @@ deletion is whatever its `initialize` advertises; without it the answer is
 
 ## Install and run
 
-Opencode is not bundled. In packaged Nessa, composition resolves only the
-managed runtime at Nessa's exact current pin and retains its executable-use
-authority through provider lifetime. Missing, stale, unsupported, or unreadable
-managed state is refused rather than replaced by a command path from config.
-Standalone composition instead uses its explicit trusted command and arguments;
-the SDK itself accepts the caller-owned executable snapshot in `AcpConfig`.
+Opencode is not bundled. In packaged Nessa, composition launches the Opencode
+program `HostRuntimes` resolved on the computer, as its catalog band admits it
+(HOSTRT-020, HOSTRT-021), and
+retains its executable-use authority through provider lifetime. A missing or
+unsupported program is refused rather than replaced by a command path from
+config.
+Standalone composition instead uses its explicit trusted command and arguments,
+held to the catalog band by the gateway's admission; the SDK itself accepts the
+caller-owned executable snapshot in `AcpConfig`, whose admission must answer
+`reported_version()`: Opencode reports its own version in `initialize`, and an
+admission that checks none is refused `agent_runtime_unresolved`.
 
 The release is pinned and the launch sets `OPENCODE_DISABLE_AUTOUPDATE`, so a
 copy only moves when Nessa ships. Only Opencode's own TUI reaches the upgrade
 path and `acp` never does, so the variable makes that true of the binary rather
 than of the entry point — somebody who also runs the TUI would otherwise
-replace the version this profile's `initialize` check is written against, and
-see `requires Opencode 1.18.31` with nothing saying why.
+replace the version the admission verified, and see every open refused
+`agent_runtime_changed` with nothing saying why.
 
 ## Verification
 

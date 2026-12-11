@@ -1,0 +1,20 @@
+[package]
+name = "nessa-login-shell"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+autotests = false
+description = "Asking the account's own login shell for its PATH and for named variables: bounded, cancellable, credential values never printed"
+
+[dependencies]
+libc = "0.2"
+nessa-timer = { path = "../nessa-timer" }
+tracing = "0.1"
+
+[dev-dependencies]
+nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+
+[lints]
+workspace = true

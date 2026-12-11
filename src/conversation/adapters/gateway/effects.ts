@@ -236,6 +236,18 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   profile_not_usable: "invalid-request",
   model_account_missing: "invalid-request",
   owner_required: "invalid-request",
+  method_unavailable: "invalid-request",
+  artifact_not_found: "invalid-request",
+  stale_version: "invalid-request",
+  replace_required: "invalid-request",
+  edit_not_found: "invalid-request",
+  edit_ambiguous: "invalid-request",
+  not_a_document: "invalid-request",
+  version_cap: "invalid-request",
+  quota: "invalid-request",
+  outputs_full: "invalid-request",
+  comment_target_gone: "invalid-request",
+  rate_limited: "invalid-request",
 }
 
 /**
@@ -334,6 +346,18 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   // A note's refusals; no read is ever answered with them.
   idempotency_conflict: "unavailable",
   message_quota_exceeded: "unavailable",
+  method_unavailable: "unavailable",
+  artifact_not_found: "unavailable",
+  stale_version: "unavailable",
+  replace_required: "unavailable",
+  edit_not_found: "unavailable",
+  edit_ambiguous: "unavailable",
+  not_a_document: "unavailable",
+  version_cap: "unavailable",
+  quota: "unavailable",
+  outputs_full: "unavailable",
+  comment_target_gone: "unavailable",
+  rate_limited: "unavailable",
   // A Drive turn's refusal; no read is ever answered with it.
   drive_policy_unenforceable: "unavailable",
   revoked: "unavailable",

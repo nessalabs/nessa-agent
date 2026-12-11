@@ -1749,6 +1749,8 @@ pub struct ProviderFactory {
 /// What a conversation holds, as a list a test writes. Remembers every release.
 #[derive(Default)]
 pub struct MemoryAttachments {
+    pub images_only_for: Mutex<Option<(AgentId, String)>>,
+    pub images_asked: Mutex<Vec<(AgentId, String)>>,
     pub uploads: Mutex<
         Vec<(
             OrganizationId,
@@ -1838,8 +1840,16 @@ impl ConversationAttachments for MemoryAttachments {
         })
     }
 
-    fn offers_images(&self) -> bool {
-        true
+    fn offers_images(&self, agent: nessa_types::agents::AgentId, model: &str) -> bool {
+        self.images_asked
+            .lock()
+            .unwrap()
+            .push((agent, model.to_owned()));
+        self.images_only_for
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|(only, id)| *only == agent && id == model)
     }
     fn read_held(
         &self,

@@ -3,6 +3,8 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SshHostsController, SshHostsView } from "../../workspace"
+import type { TerminalSource } from "../../workspace/application/ports"
+import { TerminalSourceProvider } from "../../workspace/ui/terminals/terminal-source"
 import { SshHostsGroup } from "./ssh-hosts-group"
 import { SshHostsProvider } from "./settings-wiring"
 
@@ -22,27 +24,40 @@ afterEach(() => {
   localStorage.removeItem("nessa.desktop.app-mode")
 })
 
+const buildBox: SshHostsView["rows"][number] = {
+  alias: "build-box",
+  added: true,
+  state: "connected",
+  said: "Connected",
+  gatewayId: "gw-build",
+  detail: "10.0.0.7 · Connected · Nessa 0.2.1, 0.2.2 is out",
+  buttons: ["update", "open", "remove"],
+  updateTo: "0.2.2",
+}
+
+const gpu: SshHostsView["rows"][number] = {
+  alias: "gpu",
+  added: true,
+  state: "needsAuth",
+  said: "Needs sign-in",
+  gatewayId: "gw-gpu",
+  detail: "gpu.internal · Needs you to sign in",
+  command: "ssh gpu",
+  buttons: ["retry", "remove"],
+}
+
+const pi: SshHostsView["rows"][number] = {
+  alias: "pi",
+  added: false,
+  state: "notAdded",
+  said: "Not added",
+  detail: "pi.local",
+  buttons: ["add"],
+}
+
 const shown: SshHostsView = {
   listed: true,
-  rows: [
-    {
-      alias: "build-box",
-      added: true,
-      gatewayId: "gw-build",
-      detail: "10.0.0.7 · Connected · Nessa 0.2.1, 0.2.2 is out",
-      buttons: ["update", "open", "remove"],
-      updateTo: "0.2.2",
-    },
-    {
-      alias: "gpu",
-      added: true,
-      gatewayId: "gw-gpu",
-      detail: "gpu.internal · Needs you to sign in: run",
-      command: "ssh gpu",
-      buttons: ["retry", "remove"],
-    },
-    { alias: "pi", added: false, detail: "pi.local", buttons: ["add"] },
-  ],
+  rows: [buildBox, gpu, pi],
 }
 
 function controller(view: SshHostsView = shown) {
@@ -59,14 +74,60 @@ function controller(view: SshHostsView = shown) {
   } satisfies SshHostsController
 }
 
-function draw(hosts: SshHostsController) {
+function draw(hosts: SshHostsController, terminals?: TerminalSource) {
   act(() =>
     root.render(
-      <SshHostsProvider hosts={hosts}>
-        <SshHostsGroup />
-      </SshHostsProvider>,
+      <TerminalSourceProvider source={terminals}>
+        <SshHostsProvider hosts={hosts}>
+          <SshHostsGroup />
+        </SshHostsProvider>
+      </TerminalSourceProvider>,
     ),
   )
+}
+
+const terminals: TerminalSource = {
+  follow: () => () => {},
+  open: async () => ({
+    id: "t_1",
+    title: "zsh",
+    kind: "shell",
+    channelId: "here",
+    requestId: "r",
+    folder: "/tmp",
+    shell: "/bin/zsh",
+    runsOn: "here",
+    startedAtMs: 1,
+    state: "running",
+  }),
+  view: () =>
+    ({
+      subscribe: () => () => {},
+      fit: () => {},
+      focus: () => {},
+      input: () => {},
+      history: () => {},
+      release: () => {},
+    }) as unknown as ReturnType<TerminalSource["view"]>,
+  input: () => {},
+  close: async () => {},
+  rename: async () => {},
+}
+
+const signInAndClose = async (alias: string) => {
+  await act(async () =>
+    host
+      .querySelector<HTMLElement>(
+        `[data-ssh-host-sign-in="${alias}"] [data-command-terminal-start]`,
+      )
+      ?.click(),
+  )
+  await act(async () => {})
+  await act(async () => {
+    document
+      .querySelector("[data-command-terminal-peek]")
+      ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  })
 }
 
 describe("SSH hosts in Settings › Gateways", () => {
@@ -106,6 +167,62 @@ describe("SSH hosts in Settings › Gateways", () => {
         ?.click(),
     )
     expect(hosts.press).toHaveBeenCalledWith("add", "pi")
+  })
+
+  it("after signing in, retries an added host and adds one not added yet", async () => {
+    localStorage.setItem(
+      "nessa.desktop.app-mode",
+      JSON.stringify({ mode: "advanced", picks: {} }),
+    )
+    const hosts = controller({
+      listed: true,
+      rows: [
+        { ...gpu, afterSignIn: "retry" },
+        {
+          alias: "fresh",
+          added: false,
+          state: "notAdded",
+          said: "Not added",
+          detail: "",
+          command: "ssh fresh",
+          afterSignIn: "add",
+          failed: "Could not add: needs interactive sign-in",
+          failedWord: "Needs sign-in",
+          buttons: ["add"],
+        },
+      ],
+    })
+    draw(hosts, terminals)
+    await signInAndClose("gpu")
+    await signInAndClose("fresh")
+    expect(hosts.press.mock.calls).toEqual([
+      ["retry", "gpu"],
+      ["add", "fresh"],
+    ])
+  })
+
+  it("keeps a host's state beside the word for its last failed try", () => {
+    localStorage.setItem(
+      "nessa.desktop.app-mode",
+      JSON.stringify({ mode: "advanced", picks: {} }),
+    )
+    draw(
+      controller({
+        listed: true,
+        rows: [
+          {
+            ...buildBox,
+            failed: "Could not update: busy",
+            failedWord: "Could not update",
+          },
+        ],
+      }),
+    )
+    const row = host.querySelector('[data-ssh-host="build-box"]')
+    expect(row?.textContent).toContain("Connected")
+    expect(row?.querySelector(".desktop-error-note-said")?.textContent).toBe(
+      "Could not update",
+    )
   })
 
   it("says how to get a host listed when the config names none", () => {

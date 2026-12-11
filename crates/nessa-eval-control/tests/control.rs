@@ -60,7 +60,10 @@ fn warps_written_before_start_are_applied_and_acknowledged_before_it_returns() {
     let seen = ack(folder.path(), "gateway").expect("acknowledged at start");
     assert_eq!(seen.pid, std::process::id());
     assert_eq!(seen.clock, 1);
-    assert_eq!(seen.features, ["sim-clock", "slow-store", "flags"]);
+    assert_eq!(
+        seen.features,
+        ["sim-clock", "slow-store", "flags", "login-shell"]
+    );
     assert!(start(folder.path(), "again").is_err());
     let environment = agent_environment();
     assert_eq!(environment.len(), 2);

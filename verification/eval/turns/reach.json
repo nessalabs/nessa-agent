@@ -5,7 +5,6 @@
     "nessa-sdk",
     "nessa-agent-launch",
     "nessa-agent-credentials",
-    "nessa-agent-install",
     "nessa-projection",
     "nessa-gateway"
   ],

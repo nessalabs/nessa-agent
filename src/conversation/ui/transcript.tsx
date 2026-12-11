@@ -65,7 +65,7 @@ export function Transcript({
   gatewayAvailable: boolean
   onOpenPaste: (text: string) => void
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
-  canSignInToProvider?: () => Promise<boolean>
+  canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
 }) {

@@ -8,8 +8,8 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
-import { CatalogueModelPicker, findComposerModel } from "../../ui/catalogue-model-picker"
-import { shortModelName } from "../../model/composer-options"
+import { CatalogueModelPicker } from "../../ui/catalogue-model-picker"
+import { shortModelName, type ComposerModel } from "../../model/composer-options"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
 import {
@@ -46,10 +46,13 @@ const accessWords: Record<ProfileAccess, string> = {
   full: "Full",
 }
 
-function modelWord(agent: ProfileAgent, model: string): string {
-  const listed = modelsFor(agent).find((each) => each.modelId === model)
-  const known = listed && findComposerModel(listed.provider, listed.modelId)
-  return known ? shortModelName(known) : model
+function modelWord(
+  agent: ProfileAgent,
+  model: string,
+  models: readonly ComposerModel[],
+): string {
+  const known = modelsFor(agent, models).find((each) => each.modelId === model)
+  return known ? shortModelName(known, models) : model
 }
 
 function ProfileActions({
@@ -90,9 +93,11 @@ function ProfileActions({
 
 export function ProfilesSection({
   profiles,
+  models,
   onChange,
 }: {
   profiles: Shown<TeamProfiles>
+  models: readonly ComposerModel[]
   onChange: (change: ProfileChange) => Promise<void>
 }) {
   const [state, dispatch] = useReducer(profilesReducer, initialProfiles)
@@ -127,7 +132,7 @@ export function ProfilesSection({
           size="sm"
           tone="muted"
           disabled={sending || profiles.kind !== "read"}
-          onClick={() => dispatch({ type: "add" })}
+          onClick={() => dispatch({ type: "add", models })}
         />
       </div>
       <p className="teams-refusal" role="status">
@@ -151,7 +156,7 @@ export function ProfilesSection({
               <span className="teams-row-name">{profile.name}</span>
             </span>
             <span className="teams-row-side">
-              <span>{modelWord(profile.agent, profile.model)}</span>
+              <span>{modelWord(profile.agent, profile.model, models)}</span>
               <ProfileActions
                 profile={profile}
                 disabled={state.kind !== "idle"}
@@ -165,6 +170,7 @@ export function ProfilesSection({
       {editing ? (
         <ProfileSheet
           draft={editing.draft}
+          models={models}
           refusal={editing.refusal ? profileRefusalText(editing.refusal) : undefined}
           sending={sending}
           onDraft={(draft) => dispatch({ type: "draft", draft })}
@@ -178,6 +184,7 @@ export function ProfilesSection({
 
 function ProfileSheet({
   draft,
+  models,
   refusal,
   sending,
   onDraft,
@@ -185,6 +192,7 @@ function ProfileSheet({
   onCancel,
 }: {
   draft: ProfileDraft
+  models: readonly ComposerModel[]
   refusal: string | undefined
   sending: boolean
   onDraft: (draft: ProfileDraft) => void
@@ -235,7 +243,8 @@ function ProfileSheet({
           onChange={(event) => onDraft({ ...draft, name: event.target.value })}
         />
         <CatalogueModelPicker
-          value={modelRefOf(draft)}
+          models={models}
+          value={modelRefOf(draft, models)}
           agents={profileAgents()}
           disabled={sending}
           onChange={(model) => onDraft(withModel(draft, model))}

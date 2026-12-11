@@ -105,6 +105,22 @@ test("a doc comment outside the SDK is prose, including one merged with the acco
   )
 })
 
+test("the client's documented surface keeps the explanations its docs gate requires", () => {
+  const source =
+    "export class C {\n  /** A chat's artifacts. */\n  readonly artifacts = 1\n}\n"
+  const client = "packages/nessa-client/src/presentation/nessa-client.ts"
+  assert.equal(keepsDocumentation(client, source), true)
+  assert.deepEqual(addedProse(source, client, new Set([2])), [])
+  assert.deepEqual(
+    addedProse(
+      source,
+      "packages/nessa-client/src/presentation/artifacts-api.ts",
+      new Set([2]),
+    ),
+    [2],
+  )
+})
+
 test("a shell, Packer, or Cedar comment on an added line is found, and a directive is not", () => {
   const shell = [
     "#!/bin/sh",
@@ -231,6 +247,14 @@ test("only a real missing_docs deny keeps a doc comment, including one on a pare
     keepsDocumentation(
       "crates/nessa-gateway/src/external_events/application/extra.rs",
       "/// child\n",
+    ),
+    true,
+  )
+  assert.equal(
+    keepsDocumentation(
+      "crates/not-a-real-crate/src/child/mod.rs",
+      "/// child\n",
+      (file) => (file.endsWith("/lib.rs") ? "#![deny(missing_docs)]\n" : ""),
     ),
     true,
   )

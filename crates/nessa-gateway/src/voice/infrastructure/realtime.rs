@@ -15,7 +15,7 @@ use crate::voice::domain::{
     CallGrant, CallTransport, VoiceKey, INSTRUCTIONS, MODEL, SECRET_SECONDS, TOOLS,
     TRANSCRIPTION_MODEL, TRANSCRIPTION_PROMPT, VOICE,
 };
-use nessa_agent_install::infrastructure::https_archives::install_tls_backend;
+use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);

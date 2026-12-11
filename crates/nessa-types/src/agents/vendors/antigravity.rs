@@ -18,6 +18,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
     asks_before_every_command: false,
     terminal_sign_in: named("agy acp --login"),
     catalog_provider: named("gemini"),
+    model_maker: named("Antigravity"),
     reports_usage_limits: true,
     offered_at_setup: true,
     launch: LaunchFacts {
@@ -34,6 +35,7 @@ pub const DESCRIPTOR: AgentDescriptor = AgentDescriptor {
         account_home: None,
         login_variables: &[],
         terminal_sign_out: None,
+        shell_environment: &[],
     },
     mark: named("antigravity"),
     figure: None,

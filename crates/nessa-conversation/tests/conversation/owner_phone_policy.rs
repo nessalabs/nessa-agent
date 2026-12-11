@@ -74,7 +74,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         ));
     }
     for method in [
-        "agents.install",
+        "agents.setExecutablePath",
         "channel.create",
         "mcp.servers.list",
         "credential.issue",
@@ -83,6 +83,8 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "pairing.setTunnel",
         "pairing.tunnel",
         "peer.relay",
+        "artifact.revise",
+        "artifact.unpublish",
         "unknown.future",
     ] {
         deny(decide(

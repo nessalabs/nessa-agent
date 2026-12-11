@@ -130,7 +130,11 @@ function panel(choices?: ConversationChoices) {
                 agents: [],
                 defaultAgent: "claude",
                 nativeHooks: { claude: "off", codex: "off" },
+                catalog: { revision: 1, source: "baseline", overrideState: "none" },
+                snapshotId: 1,
+                gatewayEpoch: "0123456789abcdef0123456789abcdef",
                 launchSources: [],
+                runtimes: [],
               },
               chosenAgent: choices?.chosenAgent,
             })
@@ -151,7 +155,11 @@ it("shows the catalog model beside the voice control on a new draft", async () =
     catalog: {
       defaultAgent: "claude",
       nativeHooks: { claude: "off", codex: "off" },
+      catalog: { revision: 1, source: "baseline", overrideState: "none" },
+      snapshotId: 1,
+      gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
+      runtimes: [],
       agents: [
         {
           agent: "claude",
@@ -164,6 +172,8 @@ it("shows the catalog model beside the voice control on a new draft", async () =
               maxContextWindowTokens: 1_000_000,
               reasoning: true,
               imageInput: true,
+              effortLevels: [],
+              fastMode: false,
               approvalModes: [
                 {
                   id: "ask",
@@ -222,7 +232,11 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
     catalog: {
       defaultAgent: "codex",
       nativeHooks: { claude: "off", codex: "off" },
+      catalog: { revision: 1, source: "baseline", overrideState: "none" },
+      snapshotId: 1,
+      gatewayEpoch: "0123456789abcdef0123456789abcdef",
       launchSources: [],
+      runtimes: [],
       agents: [
         {
           agent: "codex",
@@ -235,6 +249,8 @@ it("binds the displayed catalog fallback when the host choice is stale", async (
               maxContextWindowTokens: 100_000,
               reasoning: true,
               imageInput: false,
+              effortLevels: [],
+              fastMode: false,
               approvalModes: [
                 { id: "ask", name: "Ask", description: "Ask before changes." },
               ],

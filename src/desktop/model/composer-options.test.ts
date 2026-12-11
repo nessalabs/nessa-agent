@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest"
-import catalog from "../../../crates/nessa-sdk/data/models.json"
 import {
   agentForProvider,
-  composerModels,
   defaultComposerModel,
   groupByProvider,
   providerLabel,
@@ -12,6 +10,9 @@ import {
   type ComposerModel,
   shortModelName,
 } from "./composer-options"
+import { catalogModels } from "./model-catalog"
+import { fixtureCatalog } from "../workspace/adapters/in-memory/fixture-catalog"
+import { listedModels } from "../../test/listed-models"
 
 function model(
   provider: string,
@@ -65,7 +66,7 @@ describe("agentForProvider", () => {
 
 describe("defaultComposerModel", () => {
   it("opens on the composer default of the first agent setup offers", () => {
-    expect(defaultComposerModel(composerModels)?.modelId).toBe("claude-opus-5")
+    expect(defaultComposerModel(listedModels())?.modelId).toBe("claude-opus-5")
   })
 
   it("falls back to the first model when that one is absent, and to none when empty", () => {
@@ -105,11 +106,10 @@ describe("thinkingLevelsFor", () => {
     })
   })
 
-  it("offers each catalogue model the levels and Fast mode its entry records", () => {
-    for (const entry of catalog.models) {
-      const composer = composerModels.find(
-        (known) => known.provider === entry.provider && known.modelId === entry.modelId,
-      )
+  it("offers each listed model the levels and Fast mode the gateway lists for it", () => {
+    const models = catalogModels(fixtureCatalog)
+    for (const entry of fixtureCatalog.agents.flatMap((agent) => agent.models)) {
+      const composer = models.find((known) => known.modelId === entry.modelId)
       expect(values(thinkingLevelsFor(composer)), entry.modelId).toEqual(
         entry.reasoning?.effortLevels ?? [],
       )

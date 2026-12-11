@@ -1,3 +1,5 @@
+import type { AgentRuntimeStatus } from "@nessa/client"
+import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { SignInAgent } from "../../../provider-authentication/model/recovery"
 import type { OutputPin } from "../model/output-pins"
 import type { TerminalEntry } from "../model/terminal"
@@ -7,6 +9,22 @@ import type { WindowChange, WindowChangeOutcome } from "../model/window-change"
 import type { FailureDiagnostic } from "../model/failure"
 import type { DraftImage } from "../model/draft-images"
 import type { ChatProfiles } from "../model/team-chat-profile"
+import type { ModelCatalog } from "../../model/model-catalog"
+import type {
+  ArtifactAnchor,
+  ArtifactAsk,
+  ArtifactBase,
+  ArtifactChange,
+  ArtifactComment,
+  ArtifactCommentAnswer,
+  ArtifactCommitCause,
+  ArtifactCommitOutcome,
+  ArtifactKey,
+  ArtifactRevision,
+  ArtifactVersion,
+} from "../model/artifacts"
+import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
+import type { SandboxOrigin } from "../../widgets/app/application/ports"
 /**
  * What the workspace needs from whoever holds the sessions: the one port a
  * backend implements to attach. `adapters/gateway/` implements it over the
@@ -97,6 +115,7 @@ export interface OutgoingMessage {
   readonly images?: readonly DraftImage[]
   /** The person said it aloud; the source records the claim with the turn. */
   readonly spoken?: true
+  readonly artifact?: ArtifactAsk
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
   readonly profileId?: string
@@ -140,6 +159,16 @@ export type WorkspaceUpdate =
    * index again, and every conversation on screen, to catch up.
    */
   | { readonly kind: "resync" }
+  | {
+      readonly kind: "catalog"
+      readonly gatewayId: string
+      readonly catalog: ModelCatalog
+    }
+  | {
+      readonly kind: "runtimes"
+      readonly gatewayId: string
+      readonly runtimes: HeldRuntimes<AgentRuntimeStatus>
+    }
 
 /** How the person answered an approval. */
 export type ApprovalScope = "once" | "always"
@@ -623,7 +652,7 @@ export interface DroppedPath {
  */
 export interface WorkspaceDependencies {
   /** Opens the provider login flow; resolution confirms launch, not sign-in. */
-  readonly providerLoginAvailable?: () => Promise<boolean>
+  readonly providerLoginAvailable?: (provider: SignInAgent) => Promise<boolean>
   readonly signInToProvider?: (provider: SignInAgent) => Promise<void>
   readonly workspace: WorkspaceSource
   readonly now: () => number
@@ -654,6 +683,10 @@ export interface WorkspaceDependencies {
   readonly outputPins?: RememberedPins
   /** Where published files are deleted. Absent: the window offers no Delete. */
   readonly outputs?: PublishedOutputs
+  readonly artifacts?: ArtifactSource
+  readonly artifactChanges?: ArtifactChanges
+  readonly artifactDrafts?: ArtifactDrafts
+  readonly pageSandbox?: SandboxOrigin
   /**
    * Asks already on their way, for this composed store. A second card joins
    * the send when its choices and initiator match, and hears how it settled.
@@ -794,16 +827,65 @@ export interface WindowCommandInbox {
   listen(carryOut: (change: WindowChange) => Promise<WindowChangeOutcome>): () => void
 }
 
-/**
- * Deleting a file a session's agent published (`artifact.unpublish`): every
- * record of it and of its name leaves the session's view, which says so on
- * its next read. The owner's alone.
- */
 export interface PublishedOutputs {
-  unpublish(
-    sessionId: string,
-    file: { readonly digest: string; readonly mimeType: string; readonly size: number },
-  ): Promise<void>
+  unpublish(sessionId: string, artifactId: string): Promise<void>
+}
+
+export type WorkspaceHeldFiles = (
+  sessionId: string,
+  file: { readonly digest: string; readonly mimeType: string; readonly size: number },
+  signal: AbortSignal,
+) => Promise<Blob>
+
+export interface ArtifactSource {
+  newest(
+    key: ArtifactKey,
+  ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
+  comments(
+    key: ArtifactKey,
+  ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>
+  comment(
+    key: ArtifactKey,
+    requestId: string,
+    comment: {
+      readonly version: number
+      readonly anchor?: ArtifactAnchor
+      readonly text: string
+    },
+  ): Promise<ArtifactCommentAnswer>
+  reply(
+    key: ArtifactKey,
+    requestId: string,
+    commentId: string,
+    text: string,
+  ): Promise<ArtifactCommentAnswer>
+  resolve(
+    key: ArtifactKey,
+    requestId: string,
+    commentId: string,
+    resolved: boolean,
+  ): Promise<ArtifactCommentAnswer>
+  revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
+}
+
+export interface ArtifactChanges {
+  follow(sessionId: string, listener: (change: ArtifactChange) => void): () => void
+}
+
+export interface ArtifactDraftStore {
+  read(key: ArtifactKey): Promise<StoredDraft | undefined>
+  write(draft: StoredDraft): Promise<void>
+  remove(key: ArtifactKey): Promise<void>
+}
+
+export interface ArtifactDrafts {
+  current(key: ArtifactKey): DraftState | undefined
+  loaded(key: ArtifactKey): boolean
+  follow(key: ArtifactKey, listener: () => void): () => void
+  edit(key: ArtifactKey, base: ArtifactBase, text: string): void
+  settle(key: ArtifactKey, index: number, choice: "mine" | "theirs"): void
+  commit(key: ArtifactKey, cause: ArtifactCommitCause): Promise<ArtifactCommitOutcome>
+  discard(key: ArtifactKey): Promise<void>
 }
 
 /** Pinned published files kept outside the window's state, between launches. */

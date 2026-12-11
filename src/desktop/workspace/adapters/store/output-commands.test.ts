@@ -15,6 +15,8 @@ import {
 
 const file = {
   kind: "file" as const,
+  artifactId: "ab".repeat(16),
+  version: 1,
   name: "report.html",
   digest: "sha256:" + "a".repeat(64),
   mimeType: "text/html",
@@ -97,7 +99,7 @@ it("deletes through the window's outputs and reads the view again, answered or n
   const before = reads(fake)
   await store.dispatch(unpublishOutput({ sessionId: "a", file }))
   await settle()
-  expect(unpublish).toHaveBeenLastCalledWith("a", file)
+  expect(unpublish).toHaveBeenLastCalledWith("a", file.artifactId)
   expect(reads(fake)).toBe(before + 1)
   await expect(
     store.dispatch(unpublishOutput({ sessionId: "a", file })),
@@ -134,8 +136,8 @@ it("keeps pins between launches and lets one go only when the view says its file
 it("reads pins kept from the last launch into the first state", async () => {
   const pin: OutputPin = {
     sessionId: "a",
+    artifactId: file.artifactId,
     name: file.name,
-    digest: file.digest,
     mimeType: file.mimeType,
     size: file.size,
   }

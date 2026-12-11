@@ -35,8 +35,10 @@
 
 mod admission;
 pub(crate) mod agents_describe;
+pub mod agents_listing;
 mod app_conversations;
 mod app_session;
+mod artifact_comments;
 mod attachment;
 pub mod catalogue_read;
 mod event_sequence;
@@ -66,8 +68,8 @@ pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings, ProductDependencies,
-    ProductRouteState, SessionSettings,
+    catalog_status, GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings,
+    ProductDependencies, ProductRouteState, SessionSettings,
 };
 
 mod agent37;
@@ -122,7 +124,7 @@ pub use github::GithubRoutes;
 pub use native::{DeviceCredentials, NativeSessions};
 
 mod agent_accounts;
-mod agent_install;
+mod agent_runtime;
 
 #[cfg(test)]
 pub use conversation::dispatch as dispatch_conversation;

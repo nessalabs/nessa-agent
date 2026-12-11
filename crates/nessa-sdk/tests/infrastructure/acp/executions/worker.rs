@@ -273,6 +273,7 @@ async fn worker_initial_and_fallback_cancellation_share_grace_with_a_full_pipe()
             launch_cause:
                 crate::application::agent_execution::executions::NativeHooksLaunchCause::Open,
             session_key: None,
+            admitted_version: None,
             hold_remembered_allows: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             traces: TraceRecorder::new(LocalTraceStore::new(), ContentCapture::off()),
         };

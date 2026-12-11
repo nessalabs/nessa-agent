@@ -4,7 +4,7 @@ impl ProviderLogin for Refused {
     fn available(&self) -> bool {
         false
     }
-    fn open(&self, _: Provider) -> Result<(), LoginFailure> {
+    fn open(&self, _: &CheckedSignIn) -> Result<(), LoginFailure> {
         Err(LoginFailure::Unavailable)
     }
 }
@@ -24,7 +24,15 @@ fn a_host_without_login_reports_unavailable() {
     assert_eq!(
         tauri::async_runtime::block_on(launch(
             Arc::new(Refused),
-            Provider(nessa_types::agents::AgentId::CLAUDE)
+            checked(
+                Provider(nessa_types::agents::AgentId::CLAUDE),
+                &SignInCommand {
+                    program: "/bin/claude".to_owned(),
+                    args: vec!["auth".to_owned(), "login".to_owned()],
+                    environment: Vec::new(),
+                }
+            )
+            .unwrap()
         )),
         Err(LoginFailure::Unavailable)
     );

@@ -271,6 +271,7 @@ function DecisionsFocus({
   ) : null
   return (
     <FocusView
+      container={frame.container}
       open
       onOpenChange={(next) => {
         if (!next) frame.onClose()

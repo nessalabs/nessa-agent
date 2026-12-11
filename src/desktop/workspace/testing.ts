@@ -27,6 +27,10 @@ import { atWork, emptyTranscript } from "./model/transcript"
 import { panesOf, type Pane, type PaneLayout } from "../split-panes/model/pane-layout"
 import { paneItemOf } from "./model/pane-item"
 import { loadWorkspace } from "./adapters/store/commands"
+import { fixtureCatalog } from "./adapters/in-memory/fixture-catalog"
+import { workspaceActions } from "./adapters/store/slice"
+import { initialWorkspace, type WorkspaceState } from "./application/workspace-state"
+import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
 
 /**
  * What a pane shows, as a test reads it: a session's id, or a widget as
@@ -191,6 +195,7 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
       }),
     subscribe(listener) {
       listeners.add(listener)
+      listener({ kind: "catalog", gatewayId: LOCAL_GATEWAY_ID, catalog: fixtureCatalog })
       return () => listeners.delete(listener)
     },
     send: (message: OutgoingMessage) =>
@@ -384,7 +389,7 @@ export function testStore(
   overviewFilter: RememberedFilter = keptFilter(),
 ) {
   let next = 0
-  return makeDesktopStore({
+  const store = makeDesktopStore({
     workspace: source,
     now: () => 1000,
     newId: () => `id-${++next}`,
@@ -392,6 +397,22 @@ export function testStore(
     overviewFilter,
     questionFlights: createQuestionFlights(),
   })
+  listCatalog(store)
+  return store
+}
+
+export function listCatalog(store: ReturnType<typeof makeDesktopStore>): void {
+  store.dispatch(
+    workspaceActions.catalogListed({
+      gatewayId: LOCAL_GATEWAY_ID,
+      catalog: fixtureCatalog,
+    }),
+  )
+}
+
+export const listedWorkspace: WorkspaceState = {
+  ...initialWorkspace,
+  catalogs: { [LOCAL_GATEWAY_ID]: fixtureCatalog },
 }
 
 /** Lets every settled promise run its continuations. */

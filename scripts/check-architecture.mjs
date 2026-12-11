@@ -45,6 +45,14 @@ import { storeOwnerFailures } from "./architecture/store-owners.mjs"
 import { radixIndexViolations } from "./architecture/radix-index.mjs"
 import { linkedPackages, tenantGlobalFailures } from "./architecture/tenant-globals.mjs"
 import { oldPlaceFailures, readOldPlaceInputs } from "./architecture/eval-old-places.mjs"
+import {
+  CATALOG_REVISION,
+  catalogFileFailures,
+  catalogMembers,
+  catalogRevisionBase,
+  catalogRevisionFailures,
+  readsCatalogFile,
+} from "./architecture/catalog-files.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -163,7 +171,7 @@ for (const file of walk(src)) {
   // A vertical's `testing.ts` is how another vertical's tests reach what they
   // need without importing internals. Product code has no business there: it
   // would be a second, unchecked public surface.
-  if (!path.endsWith(".test.ts") && !path.endsWith(".test.tsx")) {
+  if (!/\.(test\.tsx?|states\.tsx)$/.test(path)) {
     if (imports.some((item) => /(?:^|\/)testing$/.test(item)))
       fail(file, "only tests import a vertical's testing entry")
   }
@@ -595,6 +603,35 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   for (const failure of evalBuildFailures(files, (path) =>
     readFileSync(join(root, path), "utf8"),
   ))
+    failures.push(failure)
+  const catalogSources = {}
+  for (const file of files) {
+    if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
+      continue
+    const text = readFileSync(join(root, file), "utf8")
+    if (readsCatalogFile(file, text)) catalogSources[file] = text
+  }
+  for (const failure of catalogFileFailures(catalogSources)) failures.push(failure)
+  const show = (args) => {
+    try {
+      return execFileSync("git", args, {
+        cwd: root,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+    } catch {
+      return undefined
+    }
+  }
+  const headText = (path) =>
+    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined
+  for (const failure of catalogRevisionFailures({
+    base: catalogRevisionBase(process.env, show),
+    head: {
+      revision: headText(CATALOG_REVISION),
+      members: catalogMembers(files, headText),
+    },
+  }))
     failures.push(failure)
 }
 

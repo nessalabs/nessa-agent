@@ -153,8 +153,10 @@ export function VoiceKeyRow() {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [locked, setLocked] = useState(false)
 
   const take = (outcome: VoiceKeyOutcome) => {
+    setLocked(outcome.kind === "refused" && outcome.fix === "unlock")
     if (outcome.kind === "read") {
       setSaved(outcome.keySaved)
       setError(null)
@@ -199,12 +201,18 @@ export function VoiceKeyRow() {
         found={found}
         label={entry.label}
         detail={
-          error ??
-          (saved === undefined ? undefined : saved ? "Connected" : "Not connected")
+          locked
+            ? "Locked"
+            : (error ??
+              (saved === undefined ? undefined : saved ? "Connected" : "Not connected"))
         }
         data-voice-key={saved ? "saved" : undefined}
         control={
-          saved ? (
+          locked ? (
+            <RowAction disabled={busy} onClick={() => void ensure()}>
+              Unlock
+            </RowAction>
+          ) : saved ? (
             <RowAction disabled={busy} onClick={() => void forget()}>
               Remove
             </RowAction>

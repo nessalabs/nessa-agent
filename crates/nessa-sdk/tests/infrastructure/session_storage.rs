@@ -66,6 +66,8 @@ fn opened(id: &SessionId) -> (SessionChange, SessionSnapshot) {
             plan: None,
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
+            comments_owed: Vec::new(),
+            receipts: Vec::new(),
             notes: Vec::new(),
         },
     )

@@ -9,11 +9,19 @@ import {
 } from "../../application/ports"
 import { consistentIndex, contradicts } from "../../model/workspace-index"
 import { fromSource } from "../../model/revision"
+import { subscribeAgents } from "../../../../onboarding/model/onboarding"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
-const { indexFailed, indexLoaded, indexRequested, sessionRemoved, updateReceived } =
-  workspaceActions
+const {
+  catalogListed,
+  runtimesListed,
+  indexFailed,
+  indexLoaded,
+  indexRequested,
+  sessionRemoved,
+  updateReceived,
+} = workspaceActions
 
 /**
  * Reads the index and opens the workspace on it. Open already, it is the
@@ -51,7 +59,9 @@ export function loadWorkspace(): WorkspaceCommand<Promise<void>> {
 }
 
 /** The session an update is of, whichever it is. */
-function sessionOfUpdate(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): string {
+type SessionUpdate = Exclude<WorkspaceUpdate, { kind: "resync" | "catalog" | "runtimes" }>
+
+function sessionOfUpdate(update: SessionUpdate): string {
   switch (update.kind) {
     case "session":
       return update.session.id
@@ -63,7 +73,7 @@ function sessionOfUpdate(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): 
 }
 
 /** The revision an update carries, whichever it is. */
-function revisionOf(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): number {
+function revisionOf(update: SessionUpdate): number {
   switch (update.kind) {
     case "session":
       return update.session.revision
@@ -81,10 +91,23 @@ function revisionOf(update: Exclude<WorkspaceUpdate, { kind: "resync" }>): numbe
  * (`loadWorkspace`), and with it every conversation on screen.
  */
 export function followWorkspace(): WorkspaceCommand<() => void> {
-  return (dispatch, _getState, { workspace, newId }) =>
-    workspace.subscribe((update) => {
+  return (dispatch, _getState, { workspace, newId }) => {
+    const stopDescriptions = subscribeAgents(() =>
+      dispatch(workspaceActions.agentsDescribed()),
+    )
+    const stopUpdates = workspace.subscribe((update) => {
       if (update.kind === "resync") {
         void dispatch(loadWorkspace())
+        return
+      }
+      if (update.kind === "catalog") {
+        dispatch(catalogListed({ gatewayId: update.gatewayId, catalog: update.catalog }))
+        return
+      }
+      if (update.kind === "runtimes") {
+        dispatch(
+          runtimesListed({ gatewayId: update.gatewayId, runtimes: update.runtimes }),
+        )
         return
       }
       if (!fromSource({ revision: revisionOf(update) })) {
@@ -108,4 +131,9 @@ export function followWorkspace(): WorkspaceCommand<() => void> {
           : updateReceived({ update }),
       )
     })
+    return () => {
+      stopDescriptions()
+      stopUpdates()
+    }
+  }
 }

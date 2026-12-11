@@ -1,4 +1,3 @@
-import { gatewayAgentInstallations } from "../onboarding/adapters/agent-installations"
 import { FOLLOW_RETRY_MS, gatewayEffects } from "../conversation/adapters/gateway/effects"
 import { followAgentChoices } from "../panel/adapters/agent-choices"
 import { createAttachmentResources } from "../panel/adapters/attachment-resources"
@@ -14,7 +13,11 @@ import { monotonicWallClock } from "../conversation/adapters/browser/wall-clock"
 import { createSessionHandle } from "../session/adapters/client/handle"
 import { connectDevSession } from "../session/adapters/client/dev-session"
 import type { ConversationEffects } from "../conversation/application/ports"
-import { assignedAgentReadiness, httpAgentReadiness } from "../onboarding/adapters/agents"
+import {
+  assignedAgentReadiness,
+  httpAgentReadiness,
+  refreshedAgentReadiness,
+} from "../onboarding/adapters/agents"
 import { learnAgentsFrom } from "../onboarding/adapters/agents"
 import { loadAssignedGatewayEndpoint, loadChosenAgent, onSetupRecorded } from "../host"
 import type { AgentReadinessSource } from "../onboarding/application/ports"
@@ -118,11 +121,6 @@ export function createDependencies(
     return session.subscribe(adopted)
   })
   return {
-    agentInstallations: gatewayAgentInstallations(
-      () => session.get()?.agents,
-      () => globalThis.crypto.randomUUID(),
-      session.subscribe,
-    ),
     // The pickers' catalog, followed so it changes as agents and their
     // hooks switch do; after a failure it is asked again at the pace the
     // conversation follows keep.
@@ -166,11 +164,14 @@ export function createDependencies(
     // it as a dependency rather than importing the transport it happens to use.
     agents:
       options.agents ??
-      (hasNativeHost()
-        ? assignedAgentReadiness({
-            endpoint: () => loadAssignedGatewayEndpoint(config.stage),
-          })
-        : httpAgentReadiness({ baseUrl: config.gatewayBaseUrl })),
+      refreshedAgentReadiness(
+        hasNativeHost()
+          ? assignedAgentReadiness({
+              endpoint: () => loadAssignedGatewayEndpoint(config.stage),
+            })
+          : httpAgentReadiness({ baseUrl: config.gatewayBaseUrl }),
+        () => session.get() ?? undefined,
+      ),
     usesLocalSession: config.conversation.backend === "local",
     connectSession:
       options.connectSession ??

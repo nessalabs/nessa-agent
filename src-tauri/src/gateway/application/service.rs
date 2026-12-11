@@ -21,20 +21,19 @@ use super::{
     GatewayReconciliationJournalSession, GatewayReconciliationOutcome,
     GatewayReconciliationOutcomeError, GatewayReconciliationProgress, GatewayReconciliationRequest,
     GatewayStartup, GatewayStartupEvents, GatewayStartupPhase, GatewayStopRequest,
-    GatewayStopSession, LoginShellPath, MonotonicClock, ReconciledGateway,
-    ReconciliationHistoryFact, StartupStep,
+    GatewayStopSession, MonotonicClock, ReconciledGateway, ReconciliationHistoryFact, StartupStep,
 };
 use crate::gateway::domain::value_objects::{
     AuditDeliveryReceipt, BundledSurface, LifecycleCommandResult, LifecycleEffect,
     LifecycleEffectPredicate, LifecycleFailedPhase, LifecycleObservation,
     LifecycleObservationSource, LifecyclePhysicalOutcome, LifecyclePlanStep, ReconciliationCause,
     ReconciliationCleanupDecision, ReconciliationCorrelation, ReconciliationEvidence,
-    ReconciliationIncarnation, ReconciliationInitiator, SearchPath,
+    ReconciliationIncarnation, ReconciliationInitiator,
 };
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     path::PathBuf,
-    sync::{mpsc, Arc, Condvar, Mutex, OnceLock},
+    sync::{mpsc, Arc, Condvar, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -901,25 +900,10 @@ fn deliver_stop_outcome(
 pub struct Gateway {
     host_ownership: Arc<DesktopHostOwnership>,
     host: Arc<dyn GatewayHost>,
-    login_shell: Arc<dyn LoginShellPath>,
     startup_events: Arc<dyn GatewayStartupEvents>,
     reconciliation_ids: Arc<dyn GatewayReconciliationIds>,
     reconciliation_audit: Arc<dyn GatewayReconciliationAudit>,
     clock: Arc<dyn MonotonicClock>,
-    /// The agent's search path, resolved at most once for the life of this
-    /// host process — the outcome, so a shell that could not be read is
-    /// remembered as such rather than asked again.
-    ///
-    /// `wait_ready` runs on every webview load, not once per launch, and both
-    /// consequences of resolving there matter. A login shell would be spawned,
-    /// with its whole deadline available to it, in front of every panel. Worse,
-    /// a profile edited while Nessa is open would resolve differently on the
-    /// next load, and a service definition that differs is one that retires the
-    /// running gateway and stops its agents — mid-session, with nobody having
-    /// asked. The path is fixed when it is first needed; a change to it takes
-    /// effect on the next launch of the app, which is when the re-registration
-    /// it causes is something the user is expecting.
-    agent_path: Arc<OnceLock<Option<SearchPath>>>,
     runtime: PathBuf,
     stage: String,
     lifecycle: Arc<Mutex<Lifecycle>>,
@@ -929,7 +913,6 @@ pub struct Gateway {
 
 pub struct GatewayRuntimeDependencies {
     host: Arc<dyn GatewayHost>,
-    login_shell: Arc<dyn LoginShellPath>,
     startup_events: Arc<dyn GatewayStartupEvents>,
     reconciliation_ids: Arc<dyn GatewayReconciliationIds>,
     reconciliation_audit: Arc<dyn GatewayReconciliationAudit>,
@@ -939,7 +922,6 @@ pub struct GatewayRuntimeDependencies {
 impl GatewayRuntimeDependencies {
     pub fn new(
         host: Arc<dyn GatewayHost>,
-        login_shell: Arc<dyn LoginShellPath>,
         startup_events: Arc<dyn GatewayStartupEvents>,
         reconciliation_ids: Arc<dyn GatewayReconciliationIds>,
         reconciliation_audit: Arc<dyn GatewayReconciliationAudit>,
@@ -947,7 +929,6 @@ impl GatewayRuntimeDependencies {
     ) -> Self {
         Self {
             host,
-            login_shell,
             startup_events,
             reconciliation_ids,
             reconciliation_audit,
@@ -961,10 +942,8 @@ struct ReconciliationExecutor {
     host_ownership: Arc<DesktopHostOwnership>,
     clock: Arc<dyn MonotonicClock>,
     host: Arc<dyn GatewayHost>,
-    login_shell: Arc<dyn LoginShellPath>,
     startup_events: Arc<dyn GatewayStartupEvents>,
     reconciliation_audit: Arc<dyn GatewayReconciliationAudit>,
-    agent_path: Arc<OnceLock<Option<SearchPath>>>,
     runtime: PathBuf,
     stage: String,
     lifecycle: Arc<Mutex<Lifecycle>>,
@@ -982,7 +961,6 @@ impl Gateway {
     #[cfg(test)]
     pub fn bootstrap(
         host: Arc<dyn GatewayHost>,
-        login_shell: Arc<dyn LoginShellPath>,
         startup_events: Arc<dyn GatewayStartupEvents>,
         reconciliation_ids: Arc<dyn GatewayReconciliationIds>,
         reconciliation_audit: Arc<dyn GatewayReconciliationAudit>,
@@ -992,7 +970,6 @@ impl Gateway {
         Self::bootstrap_with_dependencies(
             GatewayRuntimeDependencies::new(
                 host,
-                login_shell,
                 startup_events,
                 reconciliation_ids,
                 reconciliation_audit,
@@ -1010,7 +987,6 @@ impl Gateway {
     ) -> Self {
         let GatewayRuntimeDependencies {
             host,
-            login_shell,
             startup_events,
             reconciliation_ids,
             reconciliation_audit,
@@ -1019,12 +995,10 @@ impl Gateway {
         Self {
             host_ownership: Arc::new(DesktopHostOwnership::default()),
             host,
-            login_shell,
             startup_events,
             reconciliation_ids,
             reconciliation_audit,
             clock,
-            agent_path: Arc::new(OnceLock::new()),
             runtime,
             stage,
             lifecycle: Arc::new(Mutex::new(Lifecycle {
@@ -1130,10 +1104,8 @@ impl Gateway {
             host_ownership: self.host_ownership.clone(),
             clock: self.clock.clone(),
             host: self.host.clone(),
-            login_shell: self.login_shell.clone(),
             startup_events: self.startup_events.clone(),
             reconciliation_audit: self.reconciliation_audit.clone(),
-            agent_path: self.agent_path.clone(),
             runtime: self.runtime.clone(),
             stage: self.stage.clone(),
             lifecycle: self.lifecycle.clone(),
@@ -1632,23 +1604,9 @@ fn execute_attempt(
         deferred_stage: Mutex::new(None),
     };
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        let agent_path = executor
-            .agent_path
-            .get_or_init(|| {
-                let started = executor.clock.now();
-                let path = resolve_agent_path(executor.login_shell.as_ref());
-                tracing::info!(
-                    target: "nessa.launch",
-                    step = "login_shell",
-                    step_ms = executor.clock.now().saturating_duration_since(started).as_millis() as u64,
-                    "gateway registration step"
-                );
-                path
-            });
         executor.host.register(
             &executor.runtime,
             &executor.stage,
-            agent_path.as_ref(),
             &receipt.request,
             &progress,
         )
@@ -1894,18 +1852,6 @@ fn settle(
     let _ = receipt.settle(settlement);
     if let Some(startup) = &startup {
         publish(&executor.startup_events, startup);
-    }
-}
-
-fn resolve_agent_path(login_shell: &dyn LoginShellPath) -> Option<SearchPath> {
-    match login_shell.resolve() {
-        Ok(path) => Some(path),
-        Err(error) => {
-            eprintln!(
-                "[nessa] Could not read the login shell's PATH ({error}); the agent keeps the path already registered for its service, or the system path if there is none, until Nessa is launched again"
-            );
-            None
-        }
     }
 }
 

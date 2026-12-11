@@ -8,9 +8,8 @@ import {
 } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
-import { composerModels } from "../../../model/composer-options"
+import { fixtureListing } from "../in-memory/fixture-catalog"
 import { messageText, shownWhole, type TurnMessage } from "../../model/transcript"
-import { defaultModel } from "../../model/workspace-index"
 import {
   approvalId,
   askFrom,
@@ -706,7 +705,11 @@ describe("a conversation view as a transcript", () => {
   it("ends a turn's reply with the files it published, and puts the rest after the last turn", () => {
     const file = (name: string, executionId?: string) => ({
       ...(executionId === undefined ? {} : { executionId }),
-      lease: "lease-1",
+      artifactId: Buffer.from(name).toString("hex").padEnd(32, "0").slice(0, 32),
+      version: 1,
+      source: { kind: "lease" as const, lease: "lease-1" },
+      actor: { kind: "agent" as const, person: "owner", surface: "panel" },
+      recordedAt: 0,
       name,
       digest: `sha256:${"a".repeat(64)}`,
       mimeType: "image/png",
@@ -758,6 +761,8 @@ describe("a conversation view as a transcript", () => {
     // Named exactly as the conversation holds it, and nothing of the lease.
     expect(transcript.messages[2]!.parts[1]).toEqual({
       kind: "file",
+      artifactId: Buffer.from("chart.png").toString("hex").padEnd(32, "0"),
+      version: 1,
       name: "chart.png",
       digest: `sha256:${"a".repeat(64)}`,
       mimeType: "image/png",
@@ -777,7 +782,16 @@ describe("a conversation view as a transcript", () => {
         artifacts: [
           {
             executionId: "e1",
-            lease: "lease-1",
+            artifactId: "c".repeat(32),
+            version: 1,
+            source: { kind: "lease", lease: "lease-1" },
+            actor: {
+              kind: "agent",
+              person: "owner",
+              surface: "panel",
+              executionId: "e1",
+            },
+            recordedAt: 0,
             name: "chart.png",
             digest: `sha256:${"a".repeat(64)}`,
             mimeType: "image/png",
@@ -1187,7 +1201,7 @@ describe("a conversation view as a transcript", () => {
           permissionId: "p%2",
           toolId: "t1",
           title: "Tool permission",
-          options: [{ id: "a", label: "Allow", effect: "allow" }],
+          options: [{ id: "a", label: "Allow", effect: "allow", remembers: false }],
           toolName: "bash",
           origin: { kind: "harness" },
           ask: "tool",
@@ -1213,7 +1227,7 @@ describe("a conversation view as a transcript", () => {
           permissionId: "p%2",
           toolId: "t1",
           title: "Tool permission",
-          options: [{ id: "a", label: "Allow", effect: "allow" }],
+          options: [{ id: "a", label: "Allow", effect: "allow", remembers: false }],
           toolName: "bash",
           origin: { kind: "harness" },
           ask: "tool",
@@ -1253,7 +1267,7 @@ describe("a conversation view as a transcript", () => {
               permissionId: "p1",
               toolId: "t1",
               title: "Tool permission",
-              options: [{ id: "d", label: "Deny", effect: "deny" }],
+              options: [{ id: "d", label: "Deny", effect: "deny", remembers: false }],
               toolName: "bash",
               origin: { kind: "harness" },
               ask: "tool",
@@ -1295,7 +1309,7 @@ describe("who asks for an approval (#436)", () => {
           permissionId: "app-1",
           toolId: "t1",
           title: "An app asks to run app_delete_row on mcptest",
-          options: [{ id: "allow", label: "Allow", effect: "allow" }],
+          options: [{ id: "allow", label: "Allow", effect: "allow", remembers: false }],
           toolName: "app_delete_row",
           origin,
           ask,
@@ -1318,17 +1332,24 @@ describe("who asks for an approval (#436)", () => {
           toolId: "t1",
           title: "Run it",
           options: [
-            { id: "allow-once", label: "Allow", effect: "allow" },
-            { id: "allow_always", label: "Always allow", effect: "allow" },
+            { id: "allow-once", label: "Allow", effect: "allow", remembers: false },
             {
               id: "nessa.remember.allow",
               label: "Always allow in this project",
               effect: "allow",
+              remembers: true,
             },
             {
               id: "nessa.remember.deny",
               label: "Always deny in this project",
               effect: "deny",
+              remembers: true,
+            },
+            {
+              id: "allow_always",
+              label: "Always allow",
+              effect: "allow",
+              remembers: true,
             },
           ],
           toolName: "bash",
@@ -1340,13 +1361,50 @@ describe("who asks for an approval (#436)", () => {
     }).approvals[0]
     expect(remembered?.options).toEqual([
       { id: "allow-once", label: "Allow", choice: "once" },
-      { id: "allow_always", label: "Always allow", choice: "once" },
       {
         id: "nessa.remember.allow",
         label: "Always allow in this project",
         choice: "always",
       },
       { id: "nessa.remember.deny", label: "Always deny in this project", choice: "deny" },
+      { id: "allow_always", label: "Always allow", choice: "always" },
+    ])
+    const agentKeeps = reviewedTranscript({
+      messages: [turn({ status: "completed" })],
+      permissions: [
+        {
+          executionId: "e1",
+          permissionId: "p",
+          toolId: "t1",
+          title: "Read issue",
+          options: [
+            { id: "allow-once", label: "Yes", effect: "allow", remembers: false },
+            { id: "reject-once", label: "No", effect: "deny", remembers: false },
+            {
+              id: "allow_always",
+              label: "Yes, and don't ask again for Read Issue commands",
+              effect: "allow",
+              remembers: true,
+            },
+            {
+              id: "reject_always",
+              label: "No, never",
+              effect: "deny",
+              remembers: true,
+            },
+          ],
+          toolName: "read_issue",
+          origin: { kind: "harness" },
+          ask: "tool",
+          argumentsJson: "{}",
+        },
+      ],
+    }).approvals[0]
+    expect(agentKeeps?.options.map((option) => option.choice)).toEqual([
+      "once",
+      "deny",
+      "always",
+      "deny",
     ])
     const both = reviewedTranscript({
       messages: [turn({ status: "completed" })],
@@ -1357,8 +1415,8 @@ describe("who asks for an approval (#436)", () => {
           toolId: "t1",
           title: "Run it",
           options: [
-            { id: "opt-b", label: "Nope", effect: "deny" },
-            { id: "opt-a", label: "Sure", effect: "allow" },
+            { id: "opt-b", label: "Nope", effect: "deny", remembers: false },
+            { id: "opt-a", label: "Sure", effect: "allow", remembers: false },
           ],
           toolName: "bash",
           origin: { kind: "harness" },
@@ -1493,9 +1551,8 @@ describe("a list row as a summary", () => {
 })
 
 describe("the model a session runs on", () => {
-  it("is the catalogue's entry for what the gateway runs, or none it does not list", () => {
-    // A model the catalogue lists, whichever it is: the catalogue is the SDK's.
-    const listed = composerModels[composerModels.length - 1]
+  it("is the gateway listing's entry for what the gateway runs, or none it does not list", () => {
+    const listed = { provider: "openai", modelId: "gpt-6-astra" }
     const runs = (model: string) =>
       view("c", {
         model,
@@ -1509,26 +1566,34 @@ describe("the model a session runs on", () => {
           reasoning: true,
         },
       })
-    expect(runningModel(runs(listed.modelId))).toEqual({
+    expect(runningModel(runs(listed.modelId), undefined)).toBeUndefined()
+    expect(runningModel(runs(listed.modelId), fixtureListing)).toEqual({
       provider: listed.provider,
       modelId: listed.modelId,
     })
-    expect(runningModel(runs("a-model-no-catalogue-lists"))).toBeUndefined()
-    expect(runningModel(view("c", { runtime: undefined }))).toBeUndefined()
     expect(
-      runningModel(view("c", { model: listed.modelId, runtime: undefined })),
+      runningModel(runs("a-model-no-catalogue-lists"), fixtureListing),
+    ).toBeUndefined()
+    expect(
+      runningModel(view("c", { runtime: undefined }), fixtureListing),
+    ).toBeUndefined()
+    expect(
+      runningModel(
+        view("c", { model: listed.modelId, runtime: undefined }),
+        fixtureListing,
+      ),
     ).toEqual({
       provider: listed.provider,
       modelId: listed.modelId,
     })
   })
 
-  it("is said as the known one, else the gateway's default, else the composer's", () => {
+  it("is said as the known one, else the gateway's default, else none", () => {
     const known = { provider: "openai", modelId: "gpt-5" }
     const gatewayDefault = { provider: "openai", modelId: "gpt-5.6-terra" }
     expect(modelFor(known, gatewayDefault)).toBe(known)
     expect(modelFor(undefined, gatewayDefault)).toBe(gatewayDefault)
-    expect(modelFor(undefined, undefined)).toEqual(defaultModel())
+    expect(modelFor(undefined, undefined)).toEqual({ provider: "", modelId: "" })
   })
 })
 
@@ -1864,7 +1929,7 @@ it("retains an unknown Codex runtime agent independently of catalogue fallback",
   const source = view("auth")
   source.runtime = { ...source.runtime!, agent: "codex", model: "unknown-codex-model" }
   source.messages = [turn({ status: "failed", authenticationRequired: true })]
-  expect(runningModel(source)).toBeUndefined()
+  expect(runningModel(source, fixtureListing)).toBeUndefined()
   expect(transcriptFrom(source, 1, at, GATEWAY_NOW_MS).agent).toBe("codex")
 })
 

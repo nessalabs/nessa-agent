@@ -1,3 +1,4 @@
+import type { ArtifactAsk } from "./artifacts"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl } from "./model-choice"
@@ -90,6 +91,8 @@ export type Part =
    */
   | {
       readonly kind: "file"
+      readonly artifactId: string
+      readonly version: number
       readonly name: string
       readonly digest: string
       readonly mimeType: string
@@ -230,6 +233,7 @@ export interface TurnMessage {
    * resend says the same; the source records it, nothing here shows it.
    */
   readonly spoken?: true
+  readonly artifact?: ArtifactAsk
   /**
    * Set on the agent's reply while its turn still runs or waits to, as the
    * source reported the turn. Absent once the turn ended, however it ended:

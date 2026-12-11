@@ -390,6 +390,8 @@ html:not(.dark) .agents-row {
 /* ——— A request: a row of the same list, with its answers at its end ——— */
 
 .agents-request {
+  --agents-request-title-line: calc(var(--desktop-text-body) * 1.5);
+  --agents-request-tile: 24px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
   align-items: center;
@@ -420,7 +422,11 @@ html:not(.dark) .agents-request {
 
 .agents-request > .workspace-agent-tile {
   align-self: start;
-  margin-top: 1px;
+  margin-top: calc((var(--agents-request-title-line) - var(--agents-request-tile)) / 2);
+}
+
+.agents-request .agents-row-title {
+  line-height: var(--agents-request-title-line);
 }
 
 .agents-request:hover {

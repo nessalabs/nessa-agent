@@ -303,6 +303,7 @@ pub struct TeamProfiles {
         std::sync::Arc<dyn nessa_mcp_authorization::application::team_connectors::TeamConnectors>,
     pub roots: std::sync::Arc<dyn OrganizationRoot>,
     pub accounts: std::sync::Arc<dyn crate::application::model_accounts::ModelAccountStore>,
+    pub prices: std::sync::Arc<dyn crate::application::TurnPriceStamp>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -130,6 +130,12 @@ impl ClaudeProfile {
     }
 }
 impl AcpProfile for ClaudeProfile {
+    fn started_program(&self) -> Option<&'static str> {
+        crate::infrastructure::acp::profile::started_program(
+            &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        )
+    }
+
     fn errors(&self) -> &'static dyn ErrorReading {
         &super::super::Claude
     }
@@ -179,8 +185,11 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        if result.pointer("/agentInfo/version").and_then(Value::as_str) != Some("0.76.0") {
-            return Err(protocol("requires Claude ACP 0.76.0"));
+        let shipped = nessa_agent_launch::vendors::claude::adapter();
+        if result.pointer("/agentInfo/version").and_then(Value::as_str)
+            != Some(shipped.version.as_str())
+        {
+            return Err(protocol("requires the Claude ACP adapter Nessa ships"));
         }
         Ok(())
     }
@@ -226,6 +235,15 @@ impl AcpProfile for ClaudeProfile {
         }
         if let Some(helper) = &self.api_key_helper {
             params["_meta"]["claudeCode"]["options"]["settings"]["apiKeyHelper"] = json!(helper);
+        }
+        let settings = params
+            .pointer_mut("/_meta/claudeCode/options/settings")
+            .and_then(Value::as_object_mut)
+            .expect("claude settings are an object");
+        for (key, value) in config.provider_settings.session.iter().filter(|(key, _)| {
+            crate::infrastructure::acp::sessions::PROVIDER_SESSION_KEYS.contains(&key.as_str())
+        }) {
+            settings.entry(key.clone()).or_insert_with(|| value.clone());
         }
         if let Some(prompt) = &self.system_prompt {
             params["_meta"]["systemPrompt"] = json!(prompt.text().as_str());
