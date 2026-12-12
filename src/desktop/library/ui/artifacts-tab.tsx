@@ -41,6 +41,7 @@ export function ProjectArtifacts({ project }: { project: string }) {
         onLayout={setLayout}
       />
       <LibraryResults
+        question={question}
         feed={feed}
         layout={layout}
         scoped

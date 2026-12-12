@@ -144,12 +144,14 @@ function FilterMenu<T extends string>({
 }
 
 export function LibraryResults({
+  question,
   feed,
   layout,
   scoped,
   actions,
   onMore,
 }: {
+  question: LibraryQuestion
   feed: LibraryFeed
   layout: LibraryLayout
   scoped: boolean
@@ -174,9 +176,7 @@ export function LibraryResults({
     <>
       {rows.length === 0 && !loading && !hasMore(feed) ? (
         <p className="library-empty">
-          {feed.question.query !== "" ||
-          feed.question.type !== "any" ||
-          feed.question.from !== "anyone"
+          {question.query !== "" || question.type !== "any" || question.from !== "anyone"
             ? "Nothing matches."
             : "Nothing published yet."}
         </p>

@@ -145,6 +145,7 @@ export function LibraryPage() {
             onLayout={setLayout}
           />
           <LibraryResults
+            question={question}
             feed={feed}
             layout={layout}
             scoped={folder !== null}

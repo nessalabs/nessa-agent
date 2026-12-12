@@ -64,7 +64,8 @@ export function useLibraryFeed(
       const gatewayId = gateway.gatewayId
       dispatch({ type: "fetching", asked, gatewayId })
       const wire = requestOf(gateway)
-      if (wire === null || !source) {
+      if (wire === null) continue
+      if (!source) {
         dispatch({ type: "refused", asked, gatewayId, refusal: "unavailable" })
         continue
       }
