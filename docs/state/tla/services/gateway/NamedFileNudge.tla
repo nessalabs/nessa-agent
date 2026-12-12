@@ -58,7 +58,11 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \*   saved; "settled" the settlement is saved and nothing follows.
 \* inv: the chain's invocations so far; the final reply is the last one's.
 \* conts: a successor invocation already followed.
-\* person: a person input was queued on the conversation since the settle.
+\* person: a person input (the owner or a grant, as turn origins read it;
+\*   not a continuation, auto-pick or event) reached the conversation since
+\*   the chain began. The model lets it arrive after the settle, the case
+\*   only the submission lock catches; one that came during the chain is seen
+\*   by the same read.
 \* lease: the conversation's lease changed since the settle.
 \* hook: the nudge's progress, in memory only: "idle", "given" (the
 \*   observer gave it the chain), "checked", "done", "lost" (a restart

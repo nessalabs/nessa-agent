@@ -968,15 +968,19 @@ pub trait ConversationTurnOriginAudit: Send + Sync {
 /// (`service/named_file_nudge.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NamedFileNudgeDecision {
-    /// The nudge input was queued. Its turn-origin record (kind `nudge`,
-    /// cause `named_file`) is the receipt of the queue itself.
+    /// The nudge input was queued: written only once the submission
+    /// answered with its receipt.
     Queued,
+    /// A nudge was owed and the submission refused it or failed: no nudge
+    /// turn exists for the chain.
+    NotQueued,
     /// Every named file was already shown: published by the chain's own
     /// `publish_file`, or its bytes are the newest version of an artifact of
     /// the conversation.
     AlreadyShown,
-    /// A person's input was queued on the conversation after the chain
-    /// settled, decided under the submission lock.
+    /// A person (the owner or someone the chat is shared with) sent an input
+    /// to the conversation after the chain began, as turn origins read it,
+    /// decided under the submission lock.
     PersonSpoke,
     /// The conversation's lease is not the one the chain ran under, decided
     /// under the submission lock.
@@ -988,12 +992,17 @@ impl NamedFileNudgeDecision {
     pub fn name(self) -> &'static str {
         match self {
             Self::Queued => "queued",
+            Self::NotQueued => "not_queued",
             Self::AlreadyShown => "already_shown",
             Self::PersonSpoke => "person_spoke",
             Self::LeaseChanged => "lease_changed",
         }
     }
 }
+
+/// The surface the gateway reads a settled chain from and decides a
+/// named-file nudge as.
+pub const NAMED_FILE_NUDGE_SURFACE: &str = "nessa.named-file-nudge";
 
 /// One named-file nudge decision. Keyed by the conversation and the settled
 /// execution: the observer may give one chain twice, and both say the same.
@@ -1006,14 +1015,15 @@ pub struct NamedFileNudgeAuditRecord {
     pub decision: NamedFileNudgeDecision,
     /// The paths the reply named that were in the folder, as written.
     pub names: Vec<String>,
-    /// Who the chain's settled turn acted for, and from where.
-    pub initiator_principal_id: PrincipalId,
-    pub initiator_surface_id: String,
+    /// The gateway decides; it does so for the person the chain's settled
+    /// turn acted for, from where that turn was sent.
+    pub on_behalf_of_principal_id: PrincipalId,
+    pub on_behalf_of_surface_id: String,
     pub observed_at_ms: u64,
 }
 
-/// Commits named-file nudge decisions. A queued nudge is committed before it
-/// is submitted; one that cannot be committed is not submitted.
+/// Commits named-file nudge decisions, one per chain: the outcome, once it is
+/// known (`Queued` after the submission's receipt, never before).
 pub trait NamedFileNudgeAudit: Send + Sync {
     fn record(&self, record: NamedFileNudgeAuditRecord) -> ConversationFuture<'_, ()>;
 }

@@ -28,15 +28,11 @@
 //! without a continuation uses [`restored_unfinished`]. Explicit Stop remains final.
 // Names the registry tests read from here, as they did before the observer
 // was extracted.
-#[cfg(test)]
-use super::settled_turns::{outcome, settled};
-#[cfg(test)]
-use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-#[cfg(test)]
-use nessa_sdk::domain::agent_execution::executions::InvocationStage;
 use super::settled_turns::{
     in_record, invocation, Ended, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
 };
+#[cfg(test)]
+use super::settled_turns::{outcome, settled};
 use super::{
     ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
     Writer,
@@ -45,9 +41,13 @@ use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
+#[cfg(test)]
+use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
 use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
 #[cfg(test)]
 use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
+#[cfg(test)]
+use nessa_sdk::domain::agent_execution::executions::InvocationStage;
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use std::{
@@ -58,7 +58,6 @@ use std::{
     },
     time::Duration,
 };
-
 
 /// A report its parent cannot take yet (full of open conversations, or its
 /// storage not answering) waits this long, doubling up to the most, and tries
@@ -543,7 +542,6 @@ impl Drop for AwaitedTurn {
     }
 }
 
-
 impl ConversationService {
     /// Keep waiting reports in `store`, so a restart keeps them. Without one
     /// they last as long as this process.
@@ -881,7 +879,6 @@ impl ConversationService {
                 )
             })
     }
-
 
     /// Queue one report into its parent, then settle its saved copy. The
     /// parent's own history is what says it has the report: one it already

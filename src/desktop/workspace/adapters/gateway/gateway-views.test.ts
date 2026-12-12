@@ -764,6 +764,27 @@ describe("a conversation view as a transcript", () => {
     ).toEqual([false, true])
   })
 
+  it("draws a Nessa nudge waiting behind a turn as its quiet line, as it will be once listed", () => {
+    const nudge = {
+      executionId: "nudge-e1",
+      text: "[Named files] Your reply names `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
+      attachments: [],
+      files: [],
+      mode: "queued" as const,
+    }
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [turn({ executionId: "e1", status: "running" })],
+        pending: [nudge],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const waiting = transcript.messages.find((message) => message.id === "nudge-e1")
+    expect(waiting && "nudge" in waiting && waiting.nudge).toEqual(["report.md"])
+  })
+
   it("ends a turn's reply with the files it published, and puts the rest after the last turn", () => {
     const file = (name: string, executionId?: string) => ({
       ...(executionId === undefined ? {} : { executionId }),

@@ -43,7 +43,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: named-file-shown-after-nudge
 - **NUDGE-002**: A file the chain published, under any name, or whose current bytes are the newest version of an artifact in the chat, gets no nudge, and the audit records `already_shown`; once its bytes change, naming it gets a nudge.
   Required scenarios: already-shown-file-not-asked
-- **NUDGE-003**: When the person writes again before the turn settles, no nudge is sent and the audit records `person_spoke`.
+- **NUDGE-003**: When the person (the owner or someone the chat is shared with) writes again after the turn began, no nudge is sent and the audit records `person_spoke`; a continuation, auto-pick or event is not the person writing.
   Required scenarios: person-spoke-first
 - **NUDGE-004**: A turn that failed gets no nudge decision at all; the next completed turn is judged on its own.
   Required scenarios: failed-turn-not-asked

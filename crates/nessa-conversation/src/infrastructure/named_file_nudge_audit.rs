@@ -9,12 +9,14 @@
 //!
 //! One record per conversation and settled chain, committed once: the
 //! observer may give a chain twice, and the second decision must say the
-//! same thing or the commit fails closed. A queued decision is committed
-//! before the nudge is submitted, and the submission's own turn-origin
-//! record (kind `nudge`, cause `named_file`) follows it.
+//! same thing or the commit fails closed. The record is the outcome: `queued`
+//! is committed only after the submission's receipt, beside the turn-origin
+//! record (kind `nudge`, cause `named_file`) the submission writes. The
+//! gateway is the initiator; the person the chain acted for is `onBehalfOf`.
 use super::evidence_record::{commit_evidence, digest_of};
 use crate::application::{
     ConversationError, ConversationFuture, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
+    NAMED_FILE_NUDGE_SURFACE,
 };
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
@@ -60,9 +62,10 @@ fn record_value(id: &str, record: &NamedFileNudgeAuditRecord) -> Value {
         "decision": record.decision.name(),
         "cause": "named_file",
         "names": record.names,
-        "initiator": {
-            "principalId": record.initiator_principal_id.as_str(),
-            "surfaceId": record.initiator_surface_id,
+        "initiator": { "kind": "gateway", "surfaceId": NAMED_FILE_NUDGE_SURFACE },
+        "onBehalfOf": {
+            "principalId": record.on_behalf_of_principal_id.as_str(),
+            "surfaceId": record.on_behalf_of_surface_id,
         },
         "observedAtMs": record.observed_at_ms,
     })
@@ -82,8 +85,8 @@ mod tests {
             settled_execution: "turn/../1".into(),
             decision,
             names: vec!["report.md".into()],
-            initiator_principal_id: PrincipalId::new("owner").unwrap(),
-            initiator_surface_id: "credential-1".into(),
+            on_behalf_of_principal_id: PrincipalId::new("owner").unwrap(),
+            on_behalf_of_surface_id: "credential-1".into(),
             observed_at_ms: at,
         }
     }

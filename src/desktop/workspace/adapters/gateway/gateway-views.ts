@@ -908,6 +908,7 @@ export function transcriptFrom(
         parts,
         // Waiting, it is labelled as it will be once it is a turn (D-H).
         ...writtenBy(waiting.app, waiting.agent),
+        ...nudgeOf(waiting.executionId, waiting.text),
         waiting: true,
       })
     pushUnreadable(unreadable.byWaiting.get(waiting.executionId) ?? [])

@@ -101,10 +101,14 @@ settled-turn observer; who started the chain, how it ended and whether a
 question waits come from the chain's saved records; what the chain published
 comes from its own `publish_file` calls; what the chat already shows comes
 from `published_files`, the newest version of each artifact. The nudge only
-reads them. Its one fact of its own is its decision for a chain, written once
-to the named-file audit (`queued`, `already_shown`, `person_spoke` or
-`lease_changed`), so a person or an eval can see why a chain was or was not
-asked about.
+reads them. Who sent a turn, and so whether "a person spoke", is the turn
+origins' reading (`turn_origins.rs`), never the sender alone. Its one fact of
+its own is its decision for a chain, written once to the named-file audit
+(`queued`, `not_queued`, `already_shown`, `person_spoke` or `lease_changed`),
+so a person or an eval can see why a chain was or was not asked about. The
+gateway is that record's initiator, for the person the chain acted for
+(`onBehalfOf`); the nudge turn itself is submitted as that person's input,
+as a background outcome is, so it runs under the chat's own access.
 
 The chart follows one turn chain of one chat. Its identity is the chain's
 settled execution: the execution id of the chain's last invocation.
@@ -144,8 +148,9 @@ see it settled); the fixed execution id below makes that harmless.
 
 All of these hold, or the chain is Done with no nudge:
 
-1. **In scope (v1).** The chat's owner started the chain: its saved turn
-   origin is `Person`. Not a person the chat is shared with (`Grant`), not
+1. **In scope (v1).** The chat's owner sent the chain's first invocation:
+   its saved turn origin is `Person`. A usage-limit continuation is a chain
+   of its own, with origin `Continued`, and is not asked about. Not a person the chat is shared with (`Grant`), not
    an agent or a thread report (`Agent`), not an internal input such as a
    background command's outcome (`Internal`), not an event, auto-pick or app
    input, and not a nudge (`Nudge`, new). The chain ended `Completed`, not
@@ -153,7 +158,9 @@ All of these hold, or the chain is Done with no nudge:
    Everything else gets no nudge in v1.
 2. **A file inside the folder.** `FolderFiles` resolves the path to a regular
    file inside the chat's folder, with its own canonicalising; `~/` is not
-   expanded. A chat with no folder on this gateway is skipped.
+   expanded. A chat with no folder on this gateway is skipped. A name the
+   nudge's text cannot quote (a backtick or a line break in it) is never a
+   candidate.
 3. **Not among the chain's own publishes.** The resolved path is not among
    the resolved paths of the chain's own `publish_file` calls, read when the
    check runs. The comparison is by resolved path, never by artifact name: a
@@ -162,14 +169,15 @@ All of these hold, or the chain is Done with no nudge:
    when the chain settled and has landed since is seen here. One that lands
    after the check is not, and the agent then finds it already shown when it
    reads the nudge. When every named file is among them, the decision is
-   `already_shown`.
+   `already_shown`, made here, before the lock: it rests only on the chain's
+   own saved records, which nothing after the settle changes.
 
 The current bytes of each file that passes are read now, for the check under
 the lock. Up to 4 names that pass go into one nudge.
 
 ## Queueing
 
-The gateway queues one input with a typed `Writer::Nudge { initiation }`,
+The gateway queues one input with a typed `Writer::Nudge(initiation)`,
 which copies the settled chain's saved initiation and caller (in v1 scope,
 the owner). Its execution id is `nudge-{settled execution}`, so the held
 invocation is the receipt, as `background-{id}` is for a background
@@ -180,22 +188,26 @@ show them. Show each with publish_file, then refer to it by its name. Do not
 repeat the rest of your reply."; the transcript shows a quiet Nessa line,
 "Asked to show report.md", in place of that text.
 
-Under the conversation's submission lock (`mode_changes().lock`), in one
+Under the conversation's submission lock (thread admission, admission and
+`mode_changes().lock`, in the order scheduled messages take them), in one
 step:
 
-- **Stale.** A lease other than the chain's (`lease_changed`), or a person
-  input saved since the chain began (`person_spoke`), drops the nudge, and
-  the drop is audited. This is decided under the lock because the person can
-  queue an input at any moment before it.
 - **Already held.** When the session already holds an input under
   `nudge-{settled execution}`, the answer is that input and nothing is
-  queued or audited again.
+  queued or audited again, whatever changed since.
+- **Stale.** A lease other than the chain's (`lease_changed`), or an input
+  from a person (the owner or a grant) saved since the chain began
+  (`person_spoke`), drops the nudge, and the drop is audited. This is
+  decided under the lock because the person can queue an input at any
+  moment before it.
 - **Already shown.** A file whose bytes match the newest version of any
   artifact in the chat, under any name, is dropped from the names. When none
   is left, the decision is `already_shown`. A file the person already sees,
   unchanged, is not asked about again; once its bytes change it is.
-- Otherwise `queued` is written to the audit and then the input is queued. If
-  the audit cannot be written, nothing is queued.
+- Otherwise the input is submitted, and the outcome is written: `queued` once
+  the submission answers with its receipt, `not_queued` when it refuses or
+  fails. The audit records what happened, never an intent; a record that
+  cannot be written is said in the gateway's log.
 
 ## Restart
 
@@ -245,7 +257,9 @@ already shows.
 
 The model leaves out the reply's text (one path stands for up to 4, which go
 into the one nudge), what the agent does with the nudge (its own
-`publish_file`, with its own rules) and the audit rows. The eval stories in
+`publish_file`, with its own rules), the audit rows (including a failed
+write and a submission that fails after the decision, written `not_queued`),
+and the names the text cannot quote. The eval stories in
 [named-file-nudge.md](../../../../design/features/desktop/named-file-nudge.md)
 check those against a running gateway. It makes no progress claim.
 

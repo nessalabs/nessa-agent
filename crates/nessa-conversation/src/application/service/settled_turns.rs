@@ -127,7 +127,11 @@ pub(super) enum Found {
     Waiting(Option<Ended>),
 }
 
-pub(super) fn in_record(history: &[InvocationRecord], record: &InvocationRecord, failure: bool) -> Found {
+pub(super) fn in_record(
+    history: &[InvocationRecord],
+    record: &InvocationRecord,
+    failure: bool,
+) -> Found {
     if let Some(next) = resumed_turn_id(history, &record.request.execution_id) {
         return invocation(history, next.as_str())
             .map(|next| in_record(history, next, failure))
@@ -224,4 +228,3 @@ pub(super) fn reply(record: &InvocationRecord) -> Option<String> {
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
-

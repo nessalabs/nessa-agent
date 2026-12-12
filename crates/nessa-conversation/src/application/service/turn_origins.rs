@@ -39,9 +39,15 @@ use nessa_auth::{
 use nessa_protocol::conversation::{domain::ConversationId, nudge, view::AUTO_PICK_SURFACE};
 use nessa_sdk::{
     application::agent_execution::sessions::InvocationRecord,
-    domain::agent_execution::{executions::Initiator, prompts::MessageSender},
+    domain::agent_execution::{
+        executions::{Initiator, InvocationStage},
+        prompts::MessageSender,
+    },
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 /// The most turns one read follows. A relay chain longer than this is
 /// answered as cut, with the turns read so far.
@@ -226,31 +232,55 @@ impl ConversationService {
             .await
     }
 
-    /// Who started the chain `record` belongs to in `thread`: its origin,
-    /// read through the turns it resumes or continues in the same thread
-    /// (`history` is the thread's saved turns), as `read_turn` reads them.
-    /// A chain longer than [`MAX_TURN_HOPS`], or one whose link is not in
-    /// `history`, answers [`ConversationError::NotFound`].
-    pub(super) async fn chain_start_origin(
+    /// How `record`'s input arrived in `thread`, as `read_turn` reads it.
+    ///
+    /// # Errors
+    /// As [`Self::submission_origin`].
+    pub(super) async fn turn_origin(
+        &self,
+        thread: &ConversationId,
+        record: &InvocationRecord,
+    ) -> Result<TurnOrigin, ConversationError> {
+        Origins::new(self).of(thread, record).await
+    }
+
+    /// Whether a person sent `thread` an input saved after `after` in
+    /// `history`, other than the turns in `skip` and steering one of them
+    /// already took: "a person" as [`TurnOrigin::is_a_person`] reads it, so
+    /// a continuation, an auto-pick or an event is not one.
+    ///
+    /// # Errors
+    /// As [`Self::submission_origin`].
+    pub(super) async fn person_input_after(
         &self,
         thread: &ConversationId,
         history: &[InvocationRecord],
-        record: &InvocationRecord,
-    ) -> Result<TurnOrigin, ConversationError> {
+        after: &str,
+        skip: &HashSet<&str>,
+    ) -> Result<bool, ConversationError> {
+        let Some(start) = history
+            .iter()
+            .position(|record| record.request.execution_id.as_str() == after)
+        else {
+            return Ok(false);
+        };
         let mut origins = Origins::new(self);
-        let mut at = record;
-        for _ in 0..MAX_TURN_HOPS {
-            match origins.of(thread, at).await? {
-                TurnOrigin::Resumed { execution } | TurnOrigin::Continued { execution } => {
-                    at = history
-                        .iter()
-                        .find(|each| each.request.execution_id.as_str() == execution)
-                        .ok_or(ConversationError::NotFound)?;
-                }
-                origin => return Ok(origin),
+        for record in &history[start + 1..] {
+            let steered_into_skipped = record.scheduling.last().is_some_and(|event| {
+                event.stage == InvocationStage::Injected
+                    && event
+                        .target
+                        .as_ref()
+                        .is_some_and(|target| skip.contains(target.as_str()))
+            });
+            if skip.contains(record.request.execution_id.as_str()) || steered_into_skipped {
+                continue;
+            }
+            if origins.of(thread, record).await?.is_a_person() {
+                return Ok(true);
             }
         }
-        Err(ConversationError::NotFound)
+        Ok(false)
     }
 
     /// Read turn `execution` of `thread`, then each turn its input came from,

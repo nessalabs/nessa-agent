@@ -18,8 +18,8 @@
 //! ```text
 //! observer wakes ─▶ look: chain settled? ─▶ check: owner-started, Completed,
 //!   no question, folder files named, not the chain's publishes, digests
-//!   ─▶ under the submission lock: same lease, no person input, not held,
-//!      not already shown ─▶ audit queued ─▶ submit nudge-{settled}
+//!   ─▶ under the submission lock: not held, same lease, no person input,
+//!      not already shown ─▶ submit nudge-{settled} ─▶ audit queued / not_queued
 //!                       └▶ audit person_spoke / lease_changed / already_shown
 //! ```
 //!
@@ -28,16 +28,15 @@
 //! session, and its fixed id makes a second give of the same chain answer
 //! from it.
 use super::mutation::SubmissionPermit;
-use super::settled_turns::{
-    in_record, invocation, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
-};
+use super::settled_turns::{in_record, invocation, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY};
 use super::{
-    load_conversation, ConversationCaller, ConversationFolder, ConversationService,
-    SubmissionMode, SubmittedMessage, TurnOrigin, Writer,
+    load_conversation, ConversationCaller, ConversationFolder, ConversationService, SubmissionMode,
+    SubmittedMessage, TurnOrigin, Writer,
 };
 use crate::application::drive_tools::DIRECTORY_TOOL_SERVER;
 use crate::application::{
-    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision, PUBLISH_FILE_TOOL,
+    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
+    NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
 use nessa_protocol::conversation::{domain::ConversationId, nudge};
@@ -46,9 +45,8 @@ use nessa_sdk::application::agent_execution::{
     executions::ExecutionUpdate,
     sessions::{published_files, CurrentLease, InvocationRecord},
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, InvocationStage};
+use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use nessa_sdk::domain::agent_execution::tools::{ToolObservation, ToolStatus};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::{
@@ -61,17 +59,14 @@ use std::{
 const MAX_CANDIDATES: usize = 32;
 /// Longest path a reply is read as naming.
 const MAX_PATH_BYTES: usize = 512;
-/// The surface the gateway reads a settled chain from.
-const LOOK_SURFACE: &str = "nessa.named-file-nudge";
 
 /// One chain the observer says has settled, as its saved records say.
 struct SettledChain {
     /// The chain's invocations, first to last.
     records: Vec<InvocationRecord>,
-    /// Every saved turn of the conversation, as read with the chain.
-    history: Vec<InvocationRecord>,
     outcome: &'static str,
     reply: Option<String>,
+    organization: nessa_auth::domain::OrganizationId,
 }
 
 impl SettledChain {
@@ -151,7 +146,8 @@ impl ConversationService {
             Ok(Some(record)) if record.deletion().is_none() => record,
             _ => return Look::Over,
         };
-        let Ok(reader) = ConversationCaller::owner_of(&record, LOOK_SURFACE, execution.as_str())
+        let Ok(reader) =
+            ConversationCaller::owner_of(&record, NAMED_FILE_NUDGE_SURFACE, execution.as_str())
         else {
             return Look::Over;
         };
@@ -191,9 +187,9 @@ impl ConversationService {
         }
         Look::Settled(Box::new(SettledChain {
             records,
-            history,
             outcome,
             reply,
+            organization: record.organization().clone(),
         }))
     }
 
@@ -206,17 +202,19 @@ impl ConversationService {
         lease: &LeaseId,
         audit: &dyn NamedFileNudgeAudit,
     ) {
-        // Scope (v1): the chat's owner started the chain, it ended
+        // Scope (v1): the chat's owner sent the chain's first invocation
+        // itself (not a continuation, which is a chain of its own), it ended
         // Completed, and no question waits.
         if chain.outcome != "completed" {
             return;
         }
-        match self
-            .chain_start_origin(conversation, &chain.history, chain.start())
-            .await
-        {
+        match self.turn_origin(conversation, chain.start()).await {
             Ok(TurnOrigin::Person { .. }) => {}
-            _ => return,
+            Ok(_) => return,
+            Err(error) => {
+                tracing::warn!(conversation_id = %conversation, %error, "a settled chain's origin could not be read for the named-file nudge");
+                return;
+            }
         }
         match self.inner.summaries.load(conversation).await {
             Ok(summary) if summary.as_ref().and_then(|s| s.ask()).is_none() => {}
@@ -233,7 +231,11 @@ impl ConversationService {
             _ => return,
         };
         let mut named: Vec<Named> = Vec::new();
-        for candidate in named_paths(reply) {
+        // A name the nudge's text cannot quote is never a candidate.
+        for candidate in named_paths(reply)
+            .into_iter()
+            .filter(|name| nudge::quotable(name))
+        {
             let Ok(resolved) = files.resolve(&folder, &candidate).await else {
                 continue;
             };
@@ -268,12 +270,7 @@ impl ConversationService {
         let settled = chain.last();
         let mut record = NamedFileNudgeAuditRecord {
             conversation_id: conversation.clone(),
-            organization_id: match load_conversation(self.inner.metadata.as_ref(), conversation)
-                .await
-            {
-                Ok(Some(record)) => record.organization().clone(),
-                _ => return,
-            },
+            organization_id: chain.organization.clone(),
             settled_execution: settled.request.execution_id.as_str().to_owned(),
             decision: NamedFileNudgeDecision::AlreadyShown,
             names: named
@@ -281,13 +278,16 @@ impl ConversationService {
                 .take(nudge::MAX_NUDGE_NAMES)
                 .map(|each| each.name.clone())
                 .collect(),
-            initiator_principal_id: match nessa_auth::domain::PrincipalId::new(
+            on_behalf_of_principal_id: match nessa_auth::domain::PrincipalId::new(
                 settled.actor.principal_id(),
             ) {
                 Ok(principal) => principal,
-                Err(_) => return,
+                Err(_) => {
+                    tracing::warn!(conversation_id = %conversation, "a settled chain's actor is not a principal: no named-file nudge");
+                    return;
+                }
             },
-            initiator_surface_id: settled.actor.surface_id().to_owned(),
+            on_behalf_of_surface_id: settled.actor.surface_id().to_owned(),
             observed_at_ms: 0,
         };
         if unshown.is_empty() {
@@ -321,6 +321,7 @@ impl ConversationService {
         let settled = chain.last();
         let nudge_id = nudge::nudge_execution(settled.request.execution_id.as_str());
         if ExecutionId::new(nudge_id.as_str()).is_err() {
+            tracing::warn!(conversation_id = %conversation, "a settled execution id leaves no room for its nudge id: no named-file nudge");
             return;
         }
         // The order person sends and thread reports take these in.
@@ -343,6 +344,11 @@ impl ConversationService {
             self.commit_decision(audit, record.clone()).await;
             return;
         };
+        // Already held: the input this same chain queued is the answer,
+        // whatever changed since.
+        if invocation(&snapshot.invocations, &nudge_id).is_some() {
+            return;
+        }
         let live_lease = snapshot
             .lease
             .as_ref()
@@ -354,14 +360,30 @@ impl ConversationService {
             self.commit_decision(audit, record.clone()).await;
             return;
         }
-        // Already held: the input this same chain queued is the answer.
-        if invocation(&snapshot.invocations, &nudge_id).is_some() {
-            return;
-        }
-        if person_spoke_since(&snapshot.invocations, &chain.records) {
-            record.decision = NamedFileNudgeDecision::PersonSpoke;
-            self.commit_decision(audit, record.clone()).await;
-            return;
+        let chain_ids: HashSet<&str> = chain
+            .records
+            .iter()
+            .map(|each| each.request.execution_id.as_str())
+            .collect();
+        match self
+            .person_input_after(
+                conversation,
+                &snapshot.invocations,
+                chain.start().request.execution_id.as_str(),
+                &chain_ids,
+            )
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => {
+                record.decision = NamedFileNudgeDecision::PersonSpoke;
+                self.commit_decision(audit, record.clone()).await;
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(conversation_id = %conversation, %error, "the inputs after a settled chain could not be read: no named-file nudge");
+                return;
+            }
         }
         let shown: HashSet<&Sha256Digest> = published_files(&snapshot.artifacts)
             .into_iter()
@@ -371,7 +393,6 @@ impl ConversationService {
             .iter()
             .filter(|each| !each.digest.as_ref().is_some_and(|d| shown.contains(d)))
             .map(|each| each.name.clone())
-            .filter(|name| nudge::quotable(name))
             .take(nudge::MAX_NUDGE_NAMES)
             .collect();
         let Some(text) = nudge::nudge_text(&names) else {
@@ -379,15 +400,11 @@ impl ConversationService {
             self.commit_decision(audit, record.clone()).await;
             return;
         };
-        record.decision = NamedFileNudgeDecision::Queued;
         record.names = names;
-        if !self.commit_decision(audit, record.clone()).await {
-            return;
-        }
         let actor = &settled.actor;
         let caller = ConversationCaller {
             organization_id: record.organization_id.clone(),
-            principal_id: record.initiator_principal_id.clone(),
+            principal_id: record.on_behalf_of_principal_id.clone(),
             surface_id: actor.surface_id().to_owned(),
             action_id: nudge_id.clone(),
             person: None,
@@ -408,57 +425,30 @@ impl ConversationService {
                 None,
             )
             .await;
-        if let Err(failure) = answer {
-            let error = failure.into_error();
-            tracing::warn!(conversation_id = %conversation, %error, "a named-file nudge was not queued");
-        }
+        record.decision = match answer {
+            Ok(_) => NamedFileNudgeDecision::Queued,
+            Err(failure) => {
+                let error = failure.into_error();
+                tracing::warn!(conversation_id = %conversation, %error, "a named-file nudge was not queued");
+                NamedFileNudgeDecision::NotQueued
+            }
+        };
+        self.commit_decision(audit, record.clone()).await;
     }
 
-    /// Commit one decision; whether it was. A failed commit is said in the
-    /// log and stops a queue.
+    /// Commit one decision. A failed commit is said in the log.
     async fn commit_decision(
         &self,
         audit: &dyn NamedFileNudgeAudit,
         mut record: NamedFileNudgeAuditRecord,
-    ) -> bool {
+    ) {
         record.observed_at_ms = self.inner.clock.unix_milliseconds();
         let conversation = record.conversation_id.clone();
         let decision = record.decision.name();
-        match audit.record(record).await {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::warn!(conversation_id = %conversation, decision, %error, "a named-file nudge decision could not be committed");
-                false
-            }
+        if let Err(error) = audit.record(record).await {
+            tracing::warn!(conversation_id = %conversation, decision, %error, "a named-file nudge decision could not be committed");
         }
     }
-}
-
-/// Whether a person's input reached the conversation after the chain
-/// started, other than the chain's own invocations and steering the chain
-/// already took.
-fn person_spoke_since(history: &[InvocationRecord], chain: &[InvocationRecord]) -> bool {
-    let ids: HashSet<&str> = chain
-        .iter()
-        .map(|record| record.request.execution_id.as_str())
-        .collect();
-    let Some(start) = history
-        .iter()
-        .position(|record| record.request.execution_id == chain[0].request.execution_id)
-    else {
-        return false;
-    };
-    history[start + 1..].iter().any(|record| {
-        !ids.contains(record.request.execution_id.as_str())
-            && record.request.user_message.sender() == &MessageSender::Person
-            && !record.scheduling.last().is_some_and(|event| {
-                event.stage == InvocationStage::Injected
-                    && event
-                        .target
-                        .as_ref()
-                        .is_some_and(|target| ids.contains(target.as_str()))
-            })
-    })
 }
 
 /// The `path` argument of every completed `publish_file` call the chain
@@ -575,20 +565,31 @@ pub(super) fn named_paths(reply: &str) -> Vec<String> {
             let word = word.trim_matches(|c: char| {
                 matches!(
                     c,
-                    '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | '"' | '\'' | ',' | ';' | '!'
-                        | '?' | '*' | '_'
+                    '(' | ')'
+                        | '['
+                        | ']'
+                        | '{'
+                        | '}'
+                        | '<'
+                        | '>'
+                        | '"'
+                        | '\''
+                        | ','
+                        | ';'
+                        | '!'
+                        | '?'
+                        | '*'
+                        | '_'
                 )
             });
             let word = word.trim_end_matches(['.', ':']);
             let looks_like_a_path = word.contains('/')
-                || word
-                    .rsplit_once('.')
-                    .is_some_and(|(stem, extension)| {
-                        !stem.is_empty()
-                            && !extension.is_empty()
-                            && extension.chars().all(|c| c.is_ascii_alphanumeric())
-                            && extension.chars().any(|c| c.is_ascii_alphabetic())
-                    });
+                || word.rsplit_once('.').is_some_and(|(stem, extension)| {
+                    !stem.is_empty()
+                        && !extension.is_empty()
+                        && extension.chars().all(|c| c.is_ascii_alphanumeric())
+                        && extension.chars().any(|c| c.is_ascii_alphabetic())
+                });
             if looks_like_a_path {
                 push(word);
             }

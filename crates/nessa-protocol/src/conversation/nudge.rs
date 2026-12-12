@@ -3,8 +3,11 @@
 //! folder that it did not show. The gateway writes it
 //! (`nessa-conversation` `named_file_nudge.rs`), the projection shows its
 //! text while hiding every other gateway input, and the desktop reads its
-//! first line (`src/desktop/workspace/model/named-file-nudge.ts`). All three
-//! go through this module, so the identity and the wording have one owner.
+//! first line (`src/desktop/workspace/model/named-file-nudge.ts`). The
+//! gateway and the projection call this module; the desktop keeps its own
+//! reader, held to this one by the shared fixture
+//! `nessa-conversation/tests/fixtures/named-file-nudge.json`, which tests on
+//! both sides read.
 //!
 //! A nudge's execution id is `nudge-{settled execution}`: the settled chain's
 //! last invocation. A second nudge for the same chain is the same input, so
@@ -54,7 +57,9 @@ pub fn nudge_text(names: &[String]) -> Option<String> {
 /// for text that is not a nudge.
 pub fn nudge_names(text: &str) -> Option<Vec<String>> {
     let first = text.split('\n').next()?;
-    let listed = first.strip_prefix(HEADING_START)?.strip_suffix(HEADING_END)?;
+    let listed = first
+        .strip_prefix(HEADING_START)?
+        .strip_suffix(HEADING_END)?;
     let inner = listed.strip_prefix('`')?.strip_suffix('`')?;
     let names: Vec<String> = inner.split("`, `").map(str::to_owned).collect();
     (names.len() <= MAX_NUDGE_NAMES && names.iter().all(|name| quotable(name))).then_some(names)
