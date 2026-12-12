@@ -27,7 +27,8 @@ CONSTANTS Keys, Kept, Shown, MaxRaise
 CONSTANT Reasons  \* why the countdowns may stand still: the pointer is over the stack, the window is hidden
 
 VARIABLES
-  toasts,   \* oldest first: key, version, left, running
+  toasts,   \* oldest first: key, version, left, running, and ran: the ticks it
+            \* has run since its last raise, kept apart from left for the rules
   holds,    \* the holds on now
   raised,   \* raises so far, which also numbers each raise
   timers,   \* every timer asked for and not yet fired: key, version, in
@@ -62,7 +63,7 @@ Init ==
 
 Raise(k) ==
   /\ raised < MaxRaise
-  /\ LET fresh == [key |-> k, version |-> raised + 1, left |-> Shown, running |-> holds = {}]
+  /\ LET fresh == [key |-> k, version |-> raised + 1, left |-> Shown, running |-> holds = {}, ran |-> 0]
          same == {i \in Indices : toasts[i].key = k}
          next == IF same = {} THEN Newest(Append(toasts, fresh))
                  ELSE Append(Without(toasts, CHOOSE i \in same : TRUE), fresh)
@@ -103,7 +104,10 @@ Tick ==
   /\ \/ \E i \in Running(toasts) : toasts[i].left > 0
      \/ \E f \in timers : f.in > 0
   /\ toasts' = [i \in Indices |->
-                  IF toasts[i].running THEN [toasts[i] EXCEPT !.left = Less(@)] ELSE toasts[i]]
+                  IF holds = {}
+                  THEN [toasts[i] EXCEPT !.left = IF toasts[i].running THEN Less(@) ELSE @,
+                                         !.ran = IF @ < Shown THEN @ + 1 ELSE @]
+                  ELSE toasts[i]]
   /\ timers' = {[f EXCEPT !.in = Less(@)] : f \in timers}
   /\ UNCHANGED <<holds, raised, ghost>>
 
@@ -120,7 +124,7 @@ Fire(f) ==
         /\ timers' = Schedule(timers \ {f}, next)
         /\ ghost' = [ghost EXCEPT
                        !.last = IF gone /\ i = Len(toasts) THEN "none" ELSE @,
-                       !.early = @ \/ (gone /\ toasts[i].left > 0),
+                       !.early = @ \/ (gone /\ toasts[i].ran < Shown),
                        !.held = @ \/ (gone /\ holds # {})]
   /\ UNCHANGED <<holds, raised>>
 
@@ -140,7 +144,7 @@ Symmetry == Permutations(Keys) \cup Permutations(Reasons)
 
 TypeOK ==
   /\ \A i \in Indices :
-       toasts[i] \in [key: Keys, version: 1..MaxRaise, left: 0..Shown, running: BOOLEAN]
+       toasts[i] \in [key: Keys, version: 1..MaxRaise, left: 0..Shown, running: BOOLEAN, ran: 0..Shown]
   /\ holds \subseteq Reasons
   /\ raised \in 0..MaxRaise
   /\ timers \subseteq [key: Keys, version: 1..MaxRaise, in: 0..Shown]
@@ -159,8 +163,9 @@ HeldStandsStill ==
   /\ holds # {} => \A i \in Indices : ~toasts[i].running
   /\ holds = {} => \A i \in Indices : toasts[i].running
 
-\* TOAST-004: a timer never closes a toast before its time or while it is
-\* held, however late an old timer lands.
+\* TOAST-004: a timer never closes a toast before it has run its full time
+\* since its last raise, counted from the holds alone and apart from the
+\* countdown the code keeps, or while it is held, however late a timer lands.
 NeverEarly == ~ghost.early /\ ~ghost.held
 
 \* TOAST-005: every running toast will be closed: the soonest has a timer

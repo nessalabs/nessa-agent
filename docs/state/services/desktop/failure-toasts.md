@@ -5,8 +5,8 @@ kind: statechart
 status: implemented
 summary: Every failure the window reports pops up as a small card in the
   bottom-right corner. The same failure again folds into its card; cards close
-  themselves after eight seconds unless the pointer is over them or the window
-  is hidden.
+  themselves after eight seconds unless the pointer or focus is on them or the
+  window is hidden.
 parent: desktop
 sources:
   - src/desktop/toasts/model/toasts.ts
@@ -24,9 +24,9 @@ model:
   config: tla/services/desktop/DesktopFailureToasts.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T09:30:07.279Z
+  date: 2026-12-12T10:16:15.839Z
   config: tla/services/desktop/DesktopFailureToasts.cfg
-  modelDigest: 18c588c46afe30e69629552dcc9536b018a0a7602054e7eee0368f6b16144fdf
+  modelDigest: 072144507bdfaa84ab9e57e79ff4da02b5e0562dd6a8febbc4b7658f470b6c55
   states: 906
   held:
     - TypeOK
@@ -44,8 +44,8 @@ modelCheck:
 A failure used to be said where it happened, as a line under a row. Now
 every failure the window reports is raised as a toast: a small card in the
 bottom-right corner with a mark, a short title and, when there is one, a
-short reason. Hovering a card shows a copy button (the full details) and a
-close badge. Up to three cards stack; hovering fans them out.
+short reason. Pointing at or focusing a card shows a copy button (the full details) and a
+close badge. Up to three cards stack; pointing at or focusing the stack fans them out.
 
 ## Who owns what
 
@@ -53,7 +53,7 @@ close badge. Up to three cards stack; hovering fans them out.
 | --- | --- | --- |
 | Which toasts are shown, in what order, and each one's countdown | the window's one toast store (`createToasts`, `toasts/application/toasts.ts`), made in `dependencies.ts` | `subscribe`; the `Toaster` draws what it says |
 | What a failure says | the place that failed: `failureNote` for SSH hosts, the terminal's own words, the Outputs menu's | `raise(failure)` with a key that names the failing thing |
-| Whether the countdowns stand still | the `Toaster`: `hover` while the stack is open, `hidden` while the document is hidden | `hold` / `release` |
+| Whether the countdowns stand still | the `Toaster`: `pointer` while the pointer is over the stack, `focus` while focus is inside it (checked again whenever a card leaves), `hidden` while the document is hidden | `hold` / `release`; the stack fans out while `pointer` or `focus` holds |
 | The clock and timers | injected `now` and `after` | the store reads the time only through them |
 
 ```mermaid
@@ -62,7 +62,7 @@ stateDiagram-v2
     Empty --> Shown: raised / new card in front
     Shown --> Shown: raised, same key / fold, count again, move to front
     Shown --> Shown: raised, new key / new card in front, oldest past five leaves
-    Shown --> Held: hover or window hidden / every countdown stands still
+    Shown --> Held: pointer or focus on the stack, or window hidden / every countdown stands still
     Held --> Held: raised / card in front, its countdown waits
     Held --> Shown: last hold ends / every countdown runs from where it stood
     Shown --> Shown: timer for the soonest fires [same version, time up] / close it
@@ -91,8 +91,10 @@ the cancel did not happen. The model assumes no cancel at all.
 | TOAST-004 A timer never closes a card before its time or while held, however late it lands | `NeverEarly` |
 | TOAST-005 Every running card has a timer coming: the soonest has one for its version and deadline | `SoonestHasTimer` |
 
-Bounds: three keys, two kept, a one-tick countdown, three raises, both
-holds; keys and holds are checked up to symmetry. Time is kept as what is
+Bounds: three keys, two kept, a one-tick countdown, three raises, two hold
+reasons (the code has three, which the store treats alike); keys and holds
+are checked up to symmetry. `NeverEarly` counts each card's run time in its
+own ghost, from the holds alone, not from the countdown the code keeps. Time is kept as what is
 left on each countdown and each timer, so a pause part-way through a
 countdown is left to the model tests' random-order property test. Probes:
 `scripts/state-docs/probes/desktop-failure-toasts.mjs` (seven controls, each
