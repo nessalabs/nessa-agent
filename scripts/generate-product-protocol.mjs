@@ -848,6 +848,10 @@ const bounds = {
   maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
   maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
+  maxRuntimeNotes: schema.$defs.AgentRuntimeStatus.properties.notes.maxItems,
+  maxRuntimeNoteNames: schema.$defs.AgentRuntimeNote.properties.names.maxItems,
+  maxRuntimeNoteNameBytes:
+    schema.$defs.AgentRuntimeNote.properties.names.items["x-utf8MaxBytes"],
   // A drive grant's tool policy, as the share dialog budgets it: each list of
   // patterns.
   maxToolPolicyPatterns: agreeing("tool policy allow and deny lengths", [
@@ -1077,6 +1081,8 @@ for (const name of [
 ]) {
   rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }
+rs += `pub const MAX_RUNTIME_NOTES: usize = ${bounds.maxRuntimeNotes};\n`
+rs += `pub const MAX_RUNTIME_NOTE_NAMES: usize = ${bounds.maxRuntimeNoteNames};\n`
 rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
 rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`
 rs += `pub const RECHECK_WINDOW_MS: u64 = ${recheckBudget.windowMs};\n`

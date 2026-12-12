@@ -59,17 +59,52 @@ fn spec_hostrt_030_shell_only_credentials_are_named_unless_settings_env_sets_the
 }
 
 #[test]
-fn spec_hostrt_030_a_note_carries_names_and_never_values() {
+fn spec_hostrt_030_an_agent_is_told_only_about_its_own_credentials() {
     let home = tempfile::tempdir().unwrap();
-    settings(
-        home.path(),
-        r#"{"env":{"ANTHROPIC_MODEL":"secret-model-value"}}"#,
+    let shell = ["AWS_ACCESS_KEY_ID".to_owned(), "OPENAI_API_KEY".to_owned()];
+    assert_eq!(
+        runtime_notes(AgentId::CLAUDE, &process(home.path()), &shell),
+        [RuntimeNote {
+            kind: RuntimeNoteKind::CredentialsInShell,
+            names: vec!["AWS_ACCESS_KEY_ID".to_owned()],
+        }]
     );
-    let notes = runtime_notes(
-        AgentId::CLAUDE,
-        &process(home.path()),
-        &["AWS_SESSION_TOKEN".to_owned()],
-    );
-    assert!(!format!("{notes:?}").contains("secret-model-value"));
-    assert_eq!(notes.len(), 2);
+    assert!(runtime_notes(AgentId::KIRO, &process(home.path()), &shell).is_empty());
+}
+
+#[test]
+fn spec_hostrt_030_a_credential_the_launch_passes_on_is_not_a_note() {
+    let home = tempfile::tempdir().unwrap();
+    let shell = ["AWS_ACCESS_KEY_ID".to_owned()];
+    let mut launch = process(home.path());
+    launch.insert("AWS_ACCESS_KEY_ID".into(), "from-the-gateway".into());
+    assert!(runtime_notes(AgentId::CLAUDE, &launch, &shell).is_empty());
+}
+
+#[test]
+fn spec_hostrt_030_every_credential_an_agent_reads_from_the_shell_fits_one_note() {
+    let home = tempfile::tempdir().unwrap();
+    for agent in nessa_types::agents::vendors::ids() {
+        let request = CaptureRequest::for_agents([agent]);
+        let shell: Vec<String> = nessa_types::agents::vendors::descriptors()
+            .flat_map(|descriptor| {
+                let declared = descriptor
+                    .launch
+                    .shell_environment
+                    .iter()
+                    .map(|each| each.name);
+                declared.chain(descriptor.launch.login_variables.iter().copied())
+            })
+            .filter(|name| request.role(name) == Some(ShellVariableRole::Credential))
+            .map(str::to_owned)
+            .collect();
+        for note in runtime_notes(agent, &process(home.path()), &shell) {
+            assert!(
+                note.names.len() <= nessa_protocol::agents::MAX_RUNTIME_NOTE_NAMES,
+                "{} names {} credentials",
+                agent.name(),
+                note.names.len()
+            );
+        }
+    }
 }

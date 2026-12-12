@@ -103,7 +103,7 @@ names the phase that builds it; P0 ships the types, ports and stubs.
   Required scenarios: anthropic-model-note
 - **HOSTRT-028**: While native hooks are off, user `permissions.allow`, `additionalDirectories`, plugins and hooks cannot widen Nessa's approval preset: the `user` settings source is not loaded (measured: on the minimum CLI it lets a user allow rule run Write and Bash without a request in Ask, and an `ask` rule Nessa adds to cancel it also asks in Full), only its provider keys are forwarded, and the SDK drops any other session key a host passes. Turning native hooks on loads the person's own settings sources, rules included; that is the admin's choice and is said where it is made.
   Required scenarios: settings-cannot-widen-preset
-- **HOSTRT-030**: Credential variables found only in the login shell are reported as `provider_credentials_in_shell` with the remedy (an AWS profile or SSO, `awsCredentialExport`, or settings `env`); their values are never passed on.
+- **HOSTRT-030**: Credential variables that an agent reads from the login shell, that its launch does not carry and that its settings `env` does not set, are reported by name on that agent's status as `provider_credentials_in_shell`; their values are never passed on or shown. Another agent's variables are never named. Notes read the default account's settings; a chat on another account folder may differ.
   Required scenarios: shell-only-credentials-note
 
 ### Wire and identity (P0)

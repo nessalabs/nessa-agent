@@ -86,7 +86,7 @@ export function noteText(note: AgentRuntimeNote): string {
     case "anthropic_model_in_settings":
       return `${listed(note.names)} in settings is ignored. Use modelOverrides.`
     case "provider_credentials_in_shell":
-      return "Keys set only in your shell aren't passed on. Use an AWS profile."
+      return `${listed(note.names)} set only in your shell ${note.names.length === 1 ? "isn't" : "aren't"} passed on.`
   }
 }
 

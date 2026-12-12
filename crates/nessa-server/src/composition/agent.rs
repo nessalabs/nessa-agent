@@ -420,10 +420,7 @@ fn output_tokens() -> u32 {
 }
 
 #[cfg(unix)]
-pub(super) fn process_environment(
-    agent: AgentId,
-    captured: &Capture,
-) -> BTreeMap<OsString, OsString> {
+fn process_environment(agent: AgentId, captured: &Capture) -> BTreeMap<OsString, OsString> {
     let mut environment = inherited_environment(
         agent,
         agent_search_path(captured, std::env::var_os("PATH")),

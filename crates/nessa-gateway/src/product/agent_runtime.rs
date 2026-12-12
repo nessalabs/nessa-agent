@@ -298,7 +298,14 @@ pub(super) fn wire_status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntime
         invalid_reason: status.invalid_reason.map(wire_reason),
         install_command: status.install_command.clone(),
         update_command: status.update_command.clone(),
-        notes: (!status.notes.is_empty()).then(|| status.notes.iter().map(wire_note).collect()),
+        notes: (!status.notes.is_empty()).then(|| {
+            status
+                .notes
+                .iter()
+                .take(nessa_protocol::agents::MAX_RUNTIME_NOTES)
+                .map(wire_note)
+                .collect()
+        }),
         generation: status.generation,
     }
 }
@@ -313,7 +320,12 @@ fn wire_note(note: &runtimes::RuntimeNote) -> AgentRuntimeNote {
                 AgentRuntimeNoteKind::ProviderCredentialsInShell
             }
         },
-        names: note.names.clone(),
+        names: note
+            .names
+            .iter()
+            .take(nessa_protocol::agents::MAX_RUNTIME_NOTE_NAMES)
+            .cloned()
+            .collect(),
     }
 }
 

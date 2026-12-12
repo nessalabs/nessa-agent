@@ -536,7 +536,7 @@ impl RuntimeNotes for LaunchRuntimeNotes {
         };
         crate::agents::infrastructure::runtime_notes(
             agent,
-            &super::agent::process_environment(agent, capture),
+            &super::agent::launch_environment(agent, capture),
             shell_credentials,
         )
     }

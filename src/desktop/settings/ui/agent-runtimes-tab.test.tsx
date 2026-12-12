@@ -155,9 +155,8 @@ describe("Settings › Connections › Agents", () => {
     )
     expect(lines).toEqual([
       "ANTHROPIC_MODEL in settings is ignored. Use modelOverrides.",
-      "Keys set only in your shell aren't passed on. Use an AWS profile.",
+      "AWS_ACCESS_KEY_ID set only in your shell isn't passed on.",
     ])
-    expect(dialog()?.textContent).not.toContain("AWS_ACCESS_KEY_ID")
   })
 
   it("RUNUPD-021: checks until a status at or after the answered generation, never going back", async () => {

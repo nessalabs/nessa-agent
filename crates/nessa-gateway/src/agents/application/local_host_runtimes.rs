@@ -493,7 +493,10 @@ async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
         let captured = capture.clone();
         tokio::task::spawn_blocking(move || source.notes(agent, &captured))
             .await
-            .unwrap_or_default()
+            .unwrap_or_else(|error| {
+                tracing::warn!(agent = agent.name(), %error, "reading readiness notes failed");
+                Vec::new()
+            })
     };
     let snapshot = shared.catalog.current();
     let Some(rules) = snapshot.runtimes().agent(agent).cloned() else {
