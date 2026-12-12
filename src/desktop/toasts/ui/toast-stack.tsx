@@ -3,6 +3,7 @@ import { useClipboardWrite } from "../../../conversation"
 import { IconButton } from "../../ui/icon-button"
 import { STACKED } from "../model/toasts"
 import { DesktopIcon } from "../../ui/icons"
+import "../../ui/notice-card.css"
 import "./toast-stack.css"
 
 export interface ToastView {
@@ -80,24 +81,26 @@ function Toast({
   useEffect(() => setCopied(false), [toast.details])
   return (
     <li
-      className="desktop-toast desktop-popover"
+      className="desktop-toast desktop-notice desktop-popover"
       data-toast={toast.id}
       data-depth={depth}
       data-buried={depth >= STACKED ? "" : undefined}
       inert={depth >= STACKED}
       style={{ "--toast-depth": depth } as React.CSSProperties}
     >
-      <span className="desktop-toast-mark" aria-hidden="true">
+      <span className="desktop-toast-mark desktop-notice-mark" aria-hidden="true">
         <DesktopIcon name="failed" size={16} />
       </span>
-      <div className="desktop-toast-words" role="alert">
-        <p className="desktop-toast-title">
+      <div className="desktop-notice-words" role="alert">
+        <p className="desktop-notice-title">
           {toast.title}
           {toast.repeats ? (
             <span className="desktop-toast-repeats">{` ×${toast.repeats + 1}`}</span>
           ) : null}
         </p>
-        {toast.body ? <p className="desktop-toast-body">{toast.body}</p> : null}
+        {toast.body ? (
+          <p className="desktop-notice-body desktop-toast-body">{toast.body}</p>
+        ) : null}
       </div>
       {toast.details && write ? (
         <IconButton
@@ -115,15 +118,16 @@ function Toast({
           data-toast-action="copy"
         />
       ) : null}
-      <button
-        type="button"
+      <IconButton
         className="desktop-toast-close"
-        aria-label="Close"
+        icon="close"
+        label="Close"
+        size="xs"
+        shape="pill"
         onClick={onDismiss}
         data-toast-action="close"
-      >
-        <DesktopIcon name="close" size={10} />
-      </button>
+        data-notice-dismiss=""
+      />
     </li>
   )
 }

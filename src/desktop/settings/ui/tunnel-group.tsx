@@ -9,7 +9,6 @@
  * from the gateway, which keeps it and only says whether one is saved.
  */
 import { useEffect, useId, useReducer, useRef } from "react"
-import type { ReactNode } from "react"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -91,12 +90,12 @@ const modes: readonly { id: TunnelMode; label: string }[] = [
 
 export function TunnelGroup({
   gateway,
-  children,
   keepOpen = false,
+  onOpen,
 }: {
   gateway: LinkedDevicesGateway
-  children?: ReactNode
   keepOpen?: boolean
+  onOpen?: (open: boolean) => void
 }) {
   const [state, dispatch] = useReducer(tunnelReducer, undefined, initialTunnelState)
   useEffect(() => gateway.follow(dispatch), [gateway])
@@ -106,7 +105,14 @@ export function TunnelGroup({
   const ids = { hostname: useId(), token: useId(), group: useId() }
   const group = useRef<HTMLElement>(null)
   const focusOnOpen = useRef(false)
-  const open = keepOpen || tunnelGroupOpen(state)
+  const open = tunnelGroupOpen(state)
+  useEffect(() => {
+    if (keepOpen) dispatch({ type: "disclose" })
+  }, [keepOpen])
+  useEffect(() => {
+    onOpen?.(open)
+  }, [open, onOpen])
+  useEffect(() => () => onOpen?.(false), [onOpen])
   useEffect(() => {
     if (!open || !focusOnOpen.current) return
     focusOnOpen.current = false
@@ -259,7 +265,6 @@ export function TunnelGroup({
           />
         ) : null}
       </SettingsGroup>
-      {children}
     </>
   )
 }

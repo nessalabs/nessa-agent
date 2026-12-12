@@ -196,6 +196,7 @@ function ManagedDevices({
   // open on the gateway; the row offers it again. A new code opens the modal.
   const [closed, setClosed] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<IntroducedPhone | null>(null)
+  const [tunnelOpen, setTunnelOpen] = useState(false)
   const shown =
     state.code !== null && state.code.invitationId !== closed ? state.code : null
   const page = useRef<HTMLDivElement>(null)
@@ -297,12 +298,16 @@ function ManagedDevices({
           <DevicesGroup state={state} dispatch={dispatch} />
           {/* Said under the devices it is about, not after the tunnel's group. */}
           {shown === null ? notice : null}
-          <TunnelGroup
-            gateway={gateway}
-            keepOpen={state.switching !== null || state.linkingNotice !== null}
-          >
+          {state.switching === null ? (
+            <TunnelGroup
+              gateway={gateway}
+              keepOpen={state.linkingNotice !== null}
+              onOpen={setTunnelOpen}
+            />
+          ) : null}
+          {tunnelOpen || state.switching !== null || state.linkingNotice !== null ? (
             <LinkingGroup state={state} dispatch={dispatch} />
-          </TunnelGroup>
+          ) : null}
         </>
       ) : (
         notice
@@ -311,12 +316,6 @@ function ManagedDevices({
   )
 }
 
-/**
- * The Phone linking switch. Flipping it saves the choice on the gateway,
- * which restarts itself to apply it; the switch holds the new value until
- * the gateway that comes back says where it stands. No group title: the
- * row's own label names it.
- */
 function LinkingGroup({
   state,
   dispatch,

@@ -17,6 +17,18 @@ Sources:
 - [Devices dashboard](../../../docs/state/services/desktop/workspace/devices-dashboard.md)
   for the SSH host rows whose failures move here.
 
+## Decisions
+
+- Saurav approved mock v2 (2026-12-12 08:23Z): a card at rest is a mark and
+  words; on pointer or focus it shows a copy button (right) and a round close
+  badge (top-left). The close badge dismisses the notice and is not a row
+  action, as the phone notice's close is not (`data-notice-dismiss`, which
+  the coherence probe leaves out of its one-action rule). Title weight 500.
+- The toast and the phone notice share one notice card
+  (`src/desktop/ui/notice-card.css`): same padding, mark on the first line,
+  title weight and words. The toast's fill is near opaque, because cards
+  stack over one another and the ones behind must not show through.
+
 ## Observations and assumptions
 
 - One store per window (`createToasts` in `src/desktop/dependencies.ts`)

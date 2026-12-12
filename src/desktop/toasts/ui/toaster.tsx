@@ -50,7 +50,11 @@ export function Toaster() {
     if (!toasts) return
     const now = toasts.state()
     if (now.toasts.length === 0) toasts.release("pointer")
-    if (now.holds.includes("focus") && !document.activeElement?.closest("[data-toasts]"))
+    const focused = document.activeElement
+    if (
+      now.holds.includes("focus") &&
+      (!focused?.closest("[data-toasts]") || focused.closest("[inert]"))
+    )
       toasts.release("focus")
   }, [ids, toasts])
   if (!toasts || shown.length === 0) return null

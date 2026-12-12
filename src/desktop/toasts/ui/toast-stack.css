@@ -19,16 +19,9 @@
 
 .desktop-toast {
   --desktop-material-fill: var(--toast-fill);
-  display: flex;
   grid-area: 1 / 1;
   position: relative;
   align-self: end;
-  align-items: center;
-  gap: var(--desktop-row-gap);
-  padding: var(--desktop-row-pad);
-  padding-inline-start: calc(var(--desktop-row-pad) + var(--desktop-gutter) / 2);
-  color: var(--foreground);
-  pointer-events: auto;
   transform: translateY(calc(var(--toast-depth) * -1 * var(--toast-peek)))
     scale(calc(1 - var(--toast-depth) * 0.05));
   transform-origin: 50% 0;
@@ -51,8 +44,7 @@
 }
 
 .desktop-toasts .desktop-toasts-list .desktop-toast[data-buried] {
-  opacity: 0;
-  pointer-events: none;
+  display: none;
 }
 
 .desktop-toasts:not([data-expanded]) .desktop-toast:not([data-depth="0"]) {
@@ -81,31 +73,7 @@
 }
 
 .desktop-toast-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
   color: var(--destructive);
-}
-
-.desktop-toast-words {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  padding-block: 4px;
-}
-
-.desktop-toast-title,
-.desktop-toast-body {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.desktop-toast-title {
-  font-size: var(--desktop-text-body);
-  font-weight: 500;
-  line-height: 1.35;
 }
 
 .desktop-toast-repeats {
@@ -116,9 +84,6 @@
 .desktop-toast-body {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-  line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -136,43 +101,10 @@
 }
 
 .desktop-toast .desktop-toast-copy,
-.desktop-toast-close {
-  opacity: 0;
-  transition: opacity var(--desktop-fast) ease;
-}
-
-.desktop-toast:is(:hover, :focus-within) .desktop-toast-copy,
-.desktop-toast:is(:hover, :focus-within) .desktop-toast-close {
-  opacity: 1;
-}
-
-.desktop-toast-close {
+.desktop-toast .desktop-toast-close {
   position: absolute;
-  top: -6px;
-  left: -6px;
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--desktop-radius-pill);
+  top: calc(var(--desktop-gutter) * -0.75);
+  left: calc(var(--desktop-gutter) * -0.75);
   background: var(--popover);
-  box-shadow:
-    inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 18%, transparent),
-    0 1px 3px rgb(0 0 0 / 18%);
-  color: var(--desktop-muted);
-  cursor: pointer;
-  transition:
-    opacity var(--desktop-fast) ease,
-    transform var(--desktop-medium) ease-out;
-}
-
-.desktop-toast-close:hover {
-  color: var(--foreground);
-}
-
-.desktop-toast-close:active {
-  transform: scale(0.94);
+  box-shadow: var(--desktop-material-rim);
 }

@@ -77,6 +77,36 @@ const artifactSources = [
   "src/desktop/workspace/adapters/in-memory/sample-artifacts.ts",
 ]
 
+const TOASTS = [
+  "src/desktop/toasts/ui/toast-stack.tsx",
+  "src/desktop/toasts/ui/toast-stack.css",
+  "src/desktop/toasts/ui/toaster.tsx",
+  "src/desktop/ui/notice-card.css",
+  "src/desktop/ui/icon-button.",
+]
+
+const SSH_HOSTS = [
+  "src/desktop/devices/ui/ssh-hosts.tsx",
+  "src/desktop/devices/ui/devices-view.tsx",
+  "src/desktop/settings/ui/ssh-hosts-group.tsx",
+  "src/desktop/workspace/ui/terminals/command-terminal.tsx",
+]
+
+async function advancedDevices(page) {
+  const dark = await page.evaluate(() =>
+    document.documentElement.classList.contains("dark"),
+  )
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "nessa.desktop.app-mode",
+      JSON.stringify({ mode: "advanced", picks: {} }),
+    ),
+  )
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.locator('[data-devices-action="add"]').first().waitFor()
+  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+}
+
 export const screens = [
   {
     name: "artifact-document",
@@ -398,6 +428,59 @@ export const screens = [
     ],
   },
   {
+    name: "toast-one",
+    page: "/devices-preview.html?ssh=add&toast=one",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-stack",
+    page: "/devices-preview.html?ssh=add&toast=stack",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-stack-expanded",
+    page: "/devices-preview.html?ssh=add&toast=stack",
+    ready: "[data-toast]",
+    open: async (page) => {
+      await page.locator("[data-toasts]").hover()
+      await page.locator("[data-toasts][data-expanded]").waitFor()
+    },
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "devices-ssh-add",
+    page: "/devices-preview.html?ssh=add",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await advancedDevices(page)
+      await page.locator('[data-devices-action="add"]').first().click()
+      await page.locator('[data-devices-add="ssh"]').click()
+      await page.locator("[data-ssh-host]").first().waitFor()
+    },
+    sources: SSH_HOSTS,
+  },
+  {
+    name: "devices-ssh-host",
+    page: "/devices-preview.html?ssh",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await advancedDevices(page)
+      await page.locator("[data-devices-ssh-host]").first().click()
+      await page.locator("[data-ssh-host-page]").first().waitFor()
+    },
+    sources: SSH_HOSTS,
+  },
+  {
     name: "devices-phone-notice",
     page: "/devices-preview.html?notice",
     ready: "[data-phone-request]",
@@ -405,6 +488,7 @@ export const screens = [
     sources: [
       "src/desktop/devices/ui/phone-request-notices.tsx",
       "src/desktop/devices/ui/phone-request-notices.css",
+      "src/desktop/ui/notice-card.css",
       "src/desktop/ui/icons/",
     ],
   },

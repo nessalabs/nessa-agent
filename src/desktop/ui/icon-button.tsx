@@ -12,7 +12,7 @@ import { tooltip } from "./tooltip"
 import "./icon-button.css"
 
 /** The box: 26 (a footer's), 28 (the window's controls), 32 (a roomy toolbar's). */
-export type IconButtonSize = "sm" | "md" | "lg"
+export type IconButtonSize = "xs" | "sm" | "md" | "lg"
 /** `rounded` is concentric with the pane's corner; `pill` is a capsule. */
 export type IconButtonShape = "rounded" | "pill"
 /** How loud it rests: `muted` for chrome, `faint` for the quietest, `ink` over a picture. */

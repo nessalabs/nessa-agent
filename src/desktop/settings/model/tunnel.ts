@@ -1,16 +1,3 @@
-/**
- * Settings › Linked devices › Web tunnel: the gateway's tunnel, which lets a
- * paired phone reach it from anywhere (`docs/design/auth/tunnel.md`). One
- * reducer, as the linking switch beside it has: the tab sends the one
- * request the state names, and an answer for a request since replaced
- * changes nothing.
- *
- * Nothing is shown optimistically. A change reads again, and that read is
- * what is shown. A change the gateway applies by restarting holds the switch
- * at its new value until the gateway that comes back answers a read, as the
- * Phone linking switch does. The token is typed here and sent once; no read
- * ever brings it back, only whether one is saved.
- */
 import { noticeText } from "./linked-devices"
 import type { FailureKind, LinkingApply, Outcome, Switching } from "./linked-devices"
 

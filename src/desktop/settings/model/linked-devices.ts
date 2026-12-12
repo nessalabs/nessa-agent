@@ -230,7 +230,6 @@ export type LinkedDevicesEvent =
   | { readonly type: "cancelRevoke" }
   | { readonly type: "confirmRevoke" }
   | { readonly type: "poll" }
-  /** The person flipped the Phone linking switch. */
   | { readonly type: "setLinking"; readonly enabled: boolean }
   /** A restart has not been seen through within its wait. */
   | { readonly type: "switchStalled" }

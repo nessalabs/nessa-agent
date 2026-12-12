@@ -1,0 +1,48 @@
+.desktop-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--desktop-row-gap);
+  padding: var(--desktop-row-pad);
+  padding-inline-start: calc(var(--desktop-row-pad) + var(--desktop-gutter) / 2);
+  color: var(--foreground);
+  pointer-events: auto;
+}
+
+.desktop-notice-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: calc(var(--desktop-text-body) * 1.35);
+  margin-block-start: calc(var(--desktop-gutter) / 2);
+}
+
+.desktop-notice-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: calc(var(--desktop-gutter) / 2);
+}
+
+.desktop-notice-title,
+.desktop-notice-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.desktop-notice-title {
+  font-size: var(--desktop-text-body);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.desktop-notice-body {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.4;
+}
+
+.desktop-notice > :not(.desktop-notice-mark, .desktop-notice-words) {
+  align-self: center;
+}
