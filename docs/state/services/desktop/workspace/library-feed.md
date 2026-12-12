@@ -1,0 +1,111 @@
+---
+id: desktop-workspace-library-feed
+title: Browse every artifact in the Library
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: The Library page and a project's Artifacts tab read artifact.library
+  from every computer the window shows, a page at a time, and draw one list,
+  newest first. The feed reducer owns the list; an answer to an older question
+  is dropped, and a row is drawn only once every computer that may hold newer
+  rows has said what it holds.
+sources:
+  - docs/state/tla/services/desktop/workspace/LibraryFeed.tla
+  - src/desktop/library/model/library-feed.ts
+  - src/desktop/library/model/library-ask.ts
+  - src/desktop/library/ui/use-library-feed.ts
+  - src/desktop/library/ui/library-page.tsx
+  - src/desktop/library/ui/artifacts-tab.tsx
+  - src/desktop/workspace/adapters/gateway/artifacts-gateway.ts
+  - src/desktop/workspace/model/sidebar-view.ts
+  - src/desktop/issues/model/project-tabs.ts
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/LibraryFeed.tla
+  config: tla/services/desktop/workspace/LibraryFeed.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-12T19:05:58.135Z
+  config: tla/services/desktop/workspace/LibraryFeed.cfg
+  modelDigest: 7394cf6b0b41b6e70febea86e5a88ddd89817059b1a4c42df26887aca552212a
+  states: 203
+  held:
+    - TypeOK
+    - Fresh
+    - Prefix
+    - WholeWhenDone
+    - NoTwice
+  broke: []
+  unchecked: []
+---
+# Browse every artifact in the Library
+
+**Library** is a row in the Tasks sidebar, under Needs you. It opens a page
+over the content, like Shared with you, that lists every artifact the
+person's chats published, newest first, with two tabs: **Artifacts** (all of
+them) and **Projects** (a folder per project; a folder lists that project's
+artifacts). A project page has an **Artifacts** tab that lists the same for
+that project. Filters: **Type** (one of the gateway's artifact kinds), **From**
+(Anyone, Made for me, Shared with me) and a search over names. Opening a card
+opens the artifact in the chat's focus view. Recents comes with opened marks
+(phase 3b).
+
+The gateway's side is [Index a catalogue's artifacts for the
+Library](../gateway/artifact-index.md): each gateway pages its own listing by
+`seq`, and says `whole: false` while one of its chats is still owed.
+
+## One question, one list
+
+What the view asks is one value, the **question**: where (all, or one
+project), From, Type and the search. The feed holds, for each computer the
+window shows (the computer filter applies), what it has answered and whether
+it has more, and the rows drawn so far.
+
+| event | what the feed does |
+| --- | --- |
+| a new question (filters, search, scope, the computers shown) | forgets every row and every answer; asks each computer for its first page |
+| refresh (the page opens, the window gains focus) | asks again from the first page; the rows drawn stay until every computer answered or failed, then the new list replaces them |
+| an answer to the question asked now | its rows wait behind that computer; rows are drawn while every computer with more has one waiting, newest first |
+| an answer to an older question | dropped |
+| a computer refuses | its rows are left out and a line names the computer; the others still draw |
+| a cursor refused as from another listing | the view refreshes from the first page |
+| scrolled near the end | the computers with nothing waiting and more to give are asked for their next page |
+
+A page may hold fewer rows than asked for while it says there is more, so
+the feed pages on `next`, never on how many rows came.
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant V as Library view (feed reducer)
+    participant A as Gateway A
+    participant B as Gateway B
+    P->>V: opens Library
+    V->>A: artifact.library {sort newest}
+    V->>B: artifact.library {sort newest}
+    A-->>V: rows a1 a2, next
+    Note over V: nothing drawn: B may hold newer rows
+    B-->>V: rows b1, no next
+    Note over V: draws a1 b1 a2 by recordedAt
+    P->>V: types in Search
+    V->>A: artifact.library {query}
+    A-->>V: the first answer, late
+    Note over V: dropped: asked for the old question
+```
+
+## Model
+
+`LibraryFeed.tla` checks the feed with two computers whose times
+interleave, one-row pages, answers in any order and a new question at any
+moment:
+
+- `Fresh`: every drawn row answers the question asked now.
+- `Prefix`: what is drawn is the start of the whole merged list, so a later
+  page never puts a row above one already drawn.
+- `WholeWhenDone`: once no computer has more, every row is drawn.
+- `NoTwice`: a row is drawn once.
+
+The negative controls in `scripts/state-docs/probes/library-feed.mjs`
+remove each guard and each breaks its rule. The reducer's exhaustive
+transition tests (`library-feed.property.test.ts`) play every ordering of
+the same events against the real reducer.

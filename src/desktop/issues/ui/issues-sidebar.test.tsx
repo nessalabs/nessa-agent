@@ -153,7 +153,13 @@ const listRow = (title: string) =>
 describe("the Issues sidebar", () => {
   it("counts open tasks per project and in all", async () => {
     const { root } = await render()
-    expect(rows()).toEqual(["Tasks, 3", "desktop, 2 open", "empty", "gateway, 1 open"])
+    expect(rows()).toEqual([
+      "Tasks, 3",
+      "Library",
+      "desktop, 2 open",
+      "empty",
+      "gateway, 1 open",
+    ])
     await act(async () => root.unmount())
   })
 
@@ -314,6 +320,8 @@ describe("the Issues sidebar", () => {
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: name, bubbles: true }),
       )
+    await act(async () => key("ArrowDown"))
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Library")
     await act(async () => key("ArrowDown"))
     expect(document.activeElement?.getAttribute("aria-label")).toBe("desktop, 2 open")
     await act(async () => key("End"))

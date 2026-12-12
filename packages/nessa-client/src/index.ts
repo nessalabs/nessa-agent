@@ -718,6 +718,14 @@ export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js
 export type { ChangesApi } from "./presentation/changes-api.js"
 export { artifactBounds } from "./presentation/artifacts-api.js"
 export type { ArtifactsApi } from "./presentation/artifacts-api.js"
+export {
+  ArtifactKind,
+  type ArtifactLibraryCursor,
+  type ArtifactLibraryParams,
+  type ArtifactLibraryResult,
+  type ArtifactLibraryRow,
+  type ArtifactReach,
+} from "./generated/product.js"
 export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,

@@ -29,6 +29,8 @@ export const sidebarPlaces = [{ id: "devices", name: "Devices" }] as const
 
 export type SidebarPlaceId = (typeof sidebarPlaces)[number]["id"]
 
+export const pageNames = { shared: "Shared with you", library: "Library" } as const
+
 /** A shared issue, or a shared project, open in Shared with you. */
 export interface SharedOpen {
   readonly kind: "issue" | "channel"
@@ -38,7 +40,7 @@ export interface SharedOpen {
 }
 
 export interface SidebarViewState {
-  readonly view: "tasks" | "places" | "shared"
+  readonly view: "tasks" | "places" | "shared" | "library"
   /** The place Places shows; kept while Tasks shows. */
   readonly place: SidebarPlaceId
   /** The shared work open in Shared with you, or null for its list; null on any other view. */
@@ -60,6 +62,7 @@ export type SidebarViewEvent =
   | { readonly type: "workspaceMoved" }
   /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
+  | { readonly type: "showLibrary" }
 
 /** Whether a page (a place's, or Shared with you) shows: the window's Places screen. */
 export function onPageView(state: SidebarViewState): boolean {
@@ -93,6 +96,10 @@ export function nextSidebarView(
       return state.view === "shared" && sameOpen(state.shared, event.open)
         ? state
         : { ...state, view: "shared", shared: event.open }
+    case "showLibrary":
+      return state.view === "library"
+        ? state
+        : { ...state, view: "library", shared: null }
   }
 }
 

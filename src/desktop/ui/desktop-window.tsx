@@ -26,11 +26,13 @@ import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
+import { LibraryRow, loadLibraryPage } from "../library"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
 export const devicesView = lazySurface("Devices", loadDevicesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
+export const libraryPage = lazySurface("Library", loadLibraryPage)
 
 const preloadAfterMs = 1500
 
@@ -54,6 +56,13 @@ const placeViews = {
     </SurfaceBoundary>
   ),
   shared: <SharedWithYouPage />,
+  library: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <libraryPage.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
 }
 
 /** What the whole window reads: answers to decisions, and what is shared. */
@@ -66,7 +75,12 @@ function WindowProviders({ children }: { children: ReactNode }) {
 }
 
 /** The rows features add to the top of the Tasks sidebar. */
-const sidebarRows = <SharedWithYouRow />
+const sidebarRows = (
+  <>
+    <SharedWithYouRow />
+    <LibraryRow />
+  </>
+)
 
 function PlacesAttention({ children }: { children: ReactNode }) {
   const devices = useWaitingPhoneCount()

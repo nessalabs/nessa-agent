@@ -142,6 +142,11 @@ export function NewTab({
                 onOpen={() => choose({ kind: "chats" })}
               />
               <Tile
+                icon={<DesktopIcon name="library" />}
+                label="Artifacts"
+                onOpen={() => choose({ kind: "artifacts" })}
+              />
+              <Tile
                 icon={<DesktopIcon name="newSession" />}
                 label="New chat"
                 onOpen={() => dispatch(newChatInNewTab(project, tab))}

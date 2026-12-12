@@ -8630,6 +8630,7 @@ export const subscriptionLimits = {
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
+export const maxLibraryQueryCharacters = 128 as const
 export const transcriptStates = [
   "not_loaded",
   "partial",
