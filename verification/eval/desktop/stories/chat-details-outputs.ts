@@ -169,12 +169,12 @@ export default story(
       "chat details card to leave the page when Outputs opens",
     )
 
-    const htmlRow = view.getByRole("treeitem", { name: HTML_NAME })
+    const htmlRow = view.locator(`[data-output-row="${HTML_NAME}"]`)
     await waitFor(
       () => htmlRow.count(),
       (count) => count >= 1,
       abort,
-      "HTML output row to appear in Outputs tree",
+      "HTML output row to appear in Outputs list",
     )
     await htmlRow.first().click()
     await waitFor(
@@ -252,8 +252,8 @@ export default story(
       "deleted output pin to leave the sidebar",
     )
 
-    const mdRow = view.getByRole("treeitem", { name: MD_NAME })
-    assert.equal(await mdRow.count(), 1, "remaining Markdown output stays in the tree")
+    const mdRow = view.locator(`[data-output-row="${MD_NAME}"]`)
+    assert.equal(await mdRow.count(), 1, "remaining Markdown output stays in the list")
 
     await page.keyboard.press("Escape")
     await waitFor(

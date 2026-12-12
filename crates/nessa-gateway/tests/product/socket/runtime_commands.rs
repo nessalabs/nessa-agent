@@ -2,12 +2,14 @@ use super::*;
 use crate::agents::application::{
     AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceEvidence,
-    LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
-    RuntimeCommandRefusal, RECHECKS_PER_WINDOW,
+    LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase, RuntimeCommandRefusal,
+    RECHECKS_PER_WINDOW,
 };
 use crate::agents::infrastructure::LaunchSourcePreferences;
 use nessa_catalog::application::CatalogAdmission;
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState};
+use nessa_types::agents::runtimes::{
+    AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState,
+};
 use nessa_types::agents::AgentId;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -116,7 +118,9 @@ impl HostRuntimes for Runtimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
-        nessa_types::agents::vendors::ids().map(|agent| self.status(agent)).collect()
+        nessa_types::agents::vendors::ids()
+            .map(|agent| self.status(agent))
+            .collect()
     }
 
     fn changes(&self) -> watch::Receiver<()> {
@@ -133,7 +137,10 @@ impl HostRuntimes for Runtimes {
         }
         let generation = self.bump();
         Ok(agent
-            .map_or_else(|| nessa_types::agents::vendors::ids().collect(), |agent| vec![agent])
+            .map_or_else(
+                || nessa_types::agents::vendors::ids().collect(),
+                |agent| vec![agent],
+            )
             .into_iter()
             .map(|agent| (agent, generation))
             .collect())
@@ -148,8 +155,9 @@ impl HostRuntimes for Runtimes {
         if let Some(reason) = *self.invalid.lock().unwrap() {
             return Err(CandidateRefusal::Invalid(reason));
         }
+        let suffix = path.strip_prefix("/").unwrap().to_string_lossy();
         Ok(CandidateFacts {
-            executable: Path::new("/canonical").join(path.strip_prefix("/").unwrap()),
+            executable: PathBuf::from(format!("/canonical/{suffix}")),
             identity: FileIdentity {
                 device: 1,
                 inode: 2,
@@ -161,19 +169,19 @@ impl HostRuntimes for Runtimes {
     }
 
     fn after_pin_change(&self, agent: AgentId) -> u64 {
-        self.pins_seen.lock().unwrap().push(
-            self.sources
-                .get()
-                .and_then(|sources| sources.selection().pin(agent).map(|pin| pin.as_str().to_owned())),
-        );
+        self.pins_seen
+            .lock()
+            .unwrap()
+            .push(self.sources.get().and_then(|sources| {
+                sources
+                    .selection()
+                    .pin(agent)
+                    .map(|pin| pin.as_str().to_owned())
+            }));
         self.bump()
     }
 
-    fn admit(
-        &self,
-        _: AgentId,
-        _: &CatalogAdmission,
-    ) -> Result<AdmittedRuntime, RuntimeRefusal> {
+    fn admit(&self, _: AgentId, _: &CatalogAdmission) -> Result<AdmittedRuntime, RuntimeRefusal> {
         Err(RuntimeRefusal::Resolving)
     }
 }
@@ -197,8 +205,11 @@ async fn setup(role: MembershipRole, runtimes: Arc<Runtimes>) -> Setup {
     *authority
         .snapshot
         .lock()
-        .unwrap_or_else(|error| error.into_inner()) =
-        snapshot_with(role, MembershipStatus::Active, &["server.read", "credential.manage"]);
+        .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
+        role,
+        MembershipStatus::Active,
+        &["server.read", "credential.manage"],
+    );
     let state = state
         .with_launch_sources(sources.clone())
         .with_host_runtimes(runtimes.clone());
@@ -281,10 +292,7 @@ async fn spec_runupd_003_a_valid_pin_is_stored_recorded_and_announced_before_it_
     assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
     assert_eq!(answer["status"]["pinned"], false);
     assert_eq!(setup.runtimes.validated.lock().unwrap().len(), 1);
-    assert_eq!(
-        setup.runtimes.pins_seen.lock().unwrap().last(),
-        Some(&None)
-    );
+    assert_eq!(setup.runtimes.pins_seen.lock().unwrap().last(), Some(&None));
 }
 
 #[tokio::test]
@@ -312,7 +320,10 @@ async fn spec_runupd_007_a_managed_gateway_refuses_both_commands_and_changes_not
     let (ok, answer) = pin(&setup, Value::Null, "pin-2").await;
     assert!(!ok);
     assert_eq!(answer["code"], "agent_runtime_managed");
-    for params in [json!({ "requestId": "r" }), json!({ "agent": "codex", "requestId": "r" })] {
+    for params in [
+        json!({ "requestId": "r" }),
+        json!({ "agent": "codex", "requestId": "r" }),
+    ] {
         let (ok, answer) = call(&setup, "agents.recheckRuntimes", params).await;
         assert!(!ok);
         assert_eq!(answer["code"], "agent_runtime_managed");
@@ -338,7 +349,12 @@ async fn spec_runupd_009_a_burst_past_the_budget_is_rate_limited_and_starts_noth
             json!([{ "agent": "claude", "generation": attempt as u64 + 2 }])
         );
     }
-    let (ok, answer) = call(&setup, "agents.recheckRuntimes", json!({ "requestId": "r-late" })).await;
+    let (ok, answer) = call(
+        &setup,
+        "agents.recheckRuntimes",
+        json!({ "requestId": "r-late" }),
+    )
+    .await;
     assert!(!ok);
     assert_eq!(answer["code"], "rate_limited");
     let wait = answer["details"]["retryAfterMs"].as_u64().unwrap();
@@ -355,7 +371,12 @@ async fn spec_runupd_001_a_member_is_refused_before_anything_is_read_or_spent() 
     let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
     assert!(!ok);
     assert_eq!(answer["code"], "forbidden");
-    let (ok, answer) = call(&setup, "agents.recheckRuntimes", json!({ "requestId": "r" })).await;
+    let (ok, answer) = call(
+        &setup,
+        "agents.recheckRuntimes",
+        json!({ "requestId": "r" }),
+    )
+    .await;
     assert!(!ok);
     assert_eq!(answer["code"], "forbidden");
     assert!(setup.runtimes.validated.lock().unwrap().is_empty());
@@ -368,14 +389,15 @@ async fn spec_runupd_001_a_member_is_refused_before_anything_is_read_or_spent() 
 #[tokio::test]
 async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
     let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let catalog = serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
-        "agents": [], "defaultAgent": "claude",
-        "nativeHooks": { "claude": "off", "codex": "off" },
-        "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},
-        "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-        "launchSources": [], "runtimes": []
-    }))
-    .unwrap();
+    let catalog =
+        serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
+            "agents": [], "defaultAgent": "claude",
+            "nativeHooks": { "claude": "off", "codex": "off" },
+            "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},
+            "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
+            "launchSources": [], "runtimes": []
+        }))
+        .unwrap();
     let state = setup.state.clone().with_agents_catalog(catalog);
     let mut wake = state.runtime_status_changes();
     wake.mark_unchanged();

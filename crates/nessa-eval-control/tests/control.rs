@@ -62,7 +62,13 @@ fn warps_written_before_start_are_applied_and_acknowledged_before_it_returns() {
     assert_eq!(seen.clock, 1);
     assert_eq!(
         seen.features,
-        ["sim-clock", "slow-store", "flags", "login-shell"]
+        [
+            "sim-clock",
+            "slow-store",
+            "flags",
+            "login-shell",
+            "catalog-agents"
+        ]
     );
     assert!(start(folder.path(), "again").is_err());
     let environment = agent_environment();
