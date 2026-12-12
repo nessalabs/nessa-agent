@@ -779,7 +779,9 @@ describe("the sidebar's Places view", () => {
       // Escape, and a key that acts on the chats but declines (no fourth
       // pane), leave the page and the maximized panel under it as they were.
       await act(async () => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        )
       })
       await act(async () => press("focusPane4"))
       expect(mark()?.dataset.view).toBe("places")
