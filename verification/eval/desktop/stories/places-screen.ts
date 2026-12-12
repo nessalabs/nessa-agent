@@ -92,17 +92,28 @@ export default story(
       "Devices kept with the sidebar shown",
     )
 
+    await page.waitForFunction(
+      () =>
+        document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === "running" &&
+              animation.effect?.getTiming().iterations !== Infinity,
+          ).length === 0,
+    )
     const before = await screen(page)
     const edge = page.locator('[role="separator"][aria-label="Resize Sidebar"]')
     const box = await edge.boundingBox()
     assert.ok(box)
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
-    await page.mouse.move(box.x - 40, box.y + box.height / 2, { steps: 6 })
+    await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 6 })
     await page.mouse.up()
     await until(
-      (now) => now.sidebarRight !== null && now.sidebarRight < (before.sidebarRight ?? 0),
-      "the sidebar dragged narrower",
+      (now) =>
+        now.sidebarRight !== null && now.sidebarRight > (before.sidebarRight ?? 0) + 30,
+      "the sidebar dragged wider",
     )
     await frames(page)
     await until(onDevices, "Devices kept after dragging the sidebar's edge")
