@@ -90,3 +90,32 @@ fn an_agent_with_no_account_to_sign_in_to_is_ready_once_it_is_installed() {
         );
     }
 }
+
+#[test]
+fn spec_agentmiss_003_a_found_program_that_could_not_be_verified_is_not_called_missing() {
+    let signed_in = [
+        None,
+        Some(HostAnswer::Yes),
+        Some(HostAnswer::No),
+        Some(HostAnswer::Undetermined),
+        Some(HostAnswer::Unusable),
+    ];
+    for authenticated in signed_in {
+        assert_eq!(
+            Readiness::from_host(Some((HostAnswer::Unusable, authenticated))),
+            Readiness::Unverified,
+            "{authenticated:?}"
+        );
+        for installed in [HostAnswer::No, HostAnswer::Undetermined] {
+            assert_eq!(
+                Readiness::from_host(Some((installed, authenticated))),
+                Readiness::NotInstalled,
+                "{installed:?} {authenticated:?}"
+            );
+        }
+    }
+    assert_eq!(
+        Readiness::from_host(Some((HostAnswer::Yes, Some(HostAnswer::Unusable)))),
+        Readiness::AuthenticationUnknown
+    );
+}

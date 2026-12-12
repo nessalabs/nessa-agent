@@ -7,6 +7,7 @@ const READINESS: readonly AgentReadiness[] = [
   "needs-authentication",
   "not-installed",
   "not-configured",
+  "unverified",
   "not-supported",
   "unknown",
 ]
@@ -20,7 +21,7 @@ function expected(
   if (auditFailure) return "long"
   if (readiness === "ready") return "none"
   if (readiness === "needs-authentication" || loginFailed) return "long"
-  if (readiness === "not-installed") return "short"
+  if (readiness === "not-installed" || readiness === "unverified") return "short"
   return recovery ? "short" : "none"
 }
 

@@ -13,4 +13,5 @@ pub enum HostAnswer {
     No,
     /// The machine could not be asked, or would not answer.
     Undetermined,
+    Unusable,
 }

@@ -46,6 +46,7 @@ fn answer(agent: AgentId, question: &str, result: Result<bool, ProbeFailure>) ->
     match result {
         Ok(true) => HostAnswer::Yes,
         Ok(false) => HostAnswer::No,
+        Err(ProbeFailure::Unusable) => HostAnswer::Unusable,
         Err(failure) => {
             tracing::debug!(
                 ?agent,

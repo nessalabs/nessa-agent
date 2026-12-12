@@ -108,7 +108,13 @@ const DESCRIBED_PATH = "/onboarding/described"
  * `not-supported` and `unknown` are deliberately not accepted here: the first
  * is a fact about Nessa's own listing and the second is the absence of an
  * answer. Neither is something a runtime gets to assert. */
-const REPORTABLE = ["ready", "needs-authentication", "not-installed", "not-configured"]
+const REPORTABLE = [
+  "ready",
+  "needs-authentication",
+  "not-installed",
+  "not-configured",
+  "unverified",
+]
 function known(value: unknown): AgentReadiness | undefined {
   return typeof value === "string" && REPORTABLE.includes(value)
     ? (value as AgentReadiness)

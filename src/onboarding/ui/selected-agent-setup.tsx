@@ -40,6 +40,7 @@ const readinessTitle = (name: string): Record<AgentReadiness, string> => ({
   ready: `${name} is ready`,
   "needs-authentication": `${name} isn’t signed in`,
   "not-installed": `${name} isn’t installed`,
+  unverified: `Couldn’t verify ${name}`,
   "not-configured": `${name} can’t run here`,
   "not-supported": `${name} can’t run here`,
   unknown: `Couldn’t check ${name}`,

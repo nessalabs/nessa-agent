@@ -75,6 +75,14 @@ async fn names_are_what_the_wire_and_the_interface_use() {
         readiness_of(StubAgentProbe::answering(false, false)).await,
         "not-installed"
     );
+    assert_eq!(
+        readiness_of(StubAgentProbe {
+            installed: Err(ProbeFailure::Unusable),
+            authenticated: Err(ProbeFailure::Unusable),
+        })
+        .await,
+        "unverified"
+    );
 }
 
 #[tokio::test]
@@ -281,12 +289,13 @@ async fn answers_a_caller_that_is_not_a_page_at_all() {
 /// The match is the point of it: a new [`Readiness`] state fails to compile here
 /// rather than quietly escaping the seam guard below, which is exactly what
 /// happened when the list of names was written out by hand.
-const EVERY_READINESS: [Readiness; 5] = [
+const EVERY_READINESS: [Readiness; 6] = [
     Readiness::Ready,
     Readiness::NeedsAuthentication,
     Readiness::AuthenticationUnknown,
     Readiness::NotInstalled,
     Readiness::NotConfigured,
+    Readiness::Unverified,
 ];
 fn _every_readiness_is_listed(readiness: Readiness) -> usize {
     match readiness {
@@ -295,6 +304,7 @@ fn _every_readiness_is_listed(readiness: Readiness) -> usize {
         Readiness::AuthenticationUnknown => 2,
         Readiness::NotInstalled => 3,
         Readiness::NotConfigured => 4,
+        Readiness::Unverified => 5,
     }
 }
 

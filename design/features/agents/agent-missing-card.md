@@ -13,6 +13,11 @@ and then agent not installed").
 Saurav then chose to move the sign-in step onto the same card as well
 (decision card, 2026-12-12 09:05Z: "Yes, in a follow-up PR").
 
+A downstream report (project thread, 2026-12-12) showed a found program that
+could not be verified, for example one below the supported version or one
+that could not be run safely, being called "not installed". The person then
+reinstalls what they already have. That case gets its own few words.
+
 ## Decisions
 
 - The sign-in card's frame (the agent's mark on its own light, a title, an
@@ -47,13 +52,23 @@ Saurav then chose to move the sign-in step onto the same card as well
   edge, when they do not, whatever the number of actions; the actions themselves wrap, trailing-aligned,
   when even one row of them is wider than the card.
 - The mark already names the agent, so the title is the few words alone:
-  "Claude isn’t installed", "Claude can’t run here", "Couldn’t check Claude". There is no second line.
+  "Claude isn’t installed", "Claude can’t run here", "Couldn’t verify Claude",
+  "Couldn’t check Claude". There is no second line.
+- "Couldn’t verify" is its own readiness, `unverified`. `found_program` in
+  the server's composition is the one place that decides a found program
+  was refused (outdated, blocked, shadowed, invalid, changed, managed) and
+  answers `Unusable`; the gateway's `Readiness::from_host` turns `Unusable`
+  into `unverified`. "Couldn’t check" stays the absence of any
+  answer. The card does not say which reason: the agent's runtime status
+  already names it, and the card keeps to a few words.
 - Retry is the short card's one strong button; Close stays to its right
   (KIROSI-006 in [kiro-sign-in](kiro-sign-in.md) owns where Close sits and
   what it does).
-- Nothing about readiness changes. The card's states, the checks that set
-  them, and the stale-answer guard (`generation`, `revision`) stay as they
-  were; this is a change in how one state is drawn, so it adds no model.
+- The card's states, the checks that set them, and the stale-answer guard
+  (`generation`, `revision`) stay as they were. AGENTMISS-003 adds one
+  readiness value, a pure function of the host's answers with no timing of
+  its own, so its evidence is a table of every host answer pair that involves
+  `Unusable` (the other pairs keep their existing tests) rather than a model.
 
 ## Requirements
 
@@ -70,6 +85,14 @@ Saurav then chose to move the sign-in step onto the same card as well
   sits inside the card under the title row, and every action stays inside
   the card.
   Required scenarios: no-swap, sign-in-button, sign-in-card-in-chat
+
+- **AGENTMISS-003**: When the host found an agent's program but refused it
+  for any reason other than still looking, missing or unresolved, setup
+  reports `unverified`, never
+  `not-installed`, and the card shows the agent's mark, "Couldn’t verify
+  {name}", **Retry** and **Close**, on the short frame.
+  The setup list's note for that agent reads "Couldn’t verify".
+  Required scenarios: readiness-table, host-mapping, unverified-card, unverified-note, unverified-wire, frame-table
 
 ## Verification
 
@@ -88,3 +111,20 @@ Saurav then chose to move the sign-in step onto the same card as well
   `src/onboarding/ui/selected-agent-setup.test.tsx` (Sign in to Claude is the
   one strong action; the test gateway offers no sign-in account, so the window
   story cannot reach the button).
+- AGENTMISS-003: `spec_agentmiss_003_a_found_program_that_could_not_be_verified_is_not_called_missing`
+  in `crates/nessa-gateway/tests/agents/domain.rs` (`readiness-table`, every
+  pair involving `Unusable`, plus the not-installed rows); `spec_agentmiss_003_a_found_program_that_cannot_be_used_is_unusable_not_missing`
+  and `spec_agentmiss_003_each_refusal_maps_to_its_readiness_answer` in
+  `crates/nessa-server/tests/composition/current_agent.rs` (`host-mapping`:
+  every refusal through `found_program`, the one mapping the host-adapter,
+  keyed and catalog agent paths all call);
+  `[AGENTMISS-003|test|unverified-card]` in
+  `src/onboarding/ui/selected-agent-setup.test.tsx`;
+  `[AGENTMISS-003|test|unverified-note]` in `src/onboarding/ui/onboarding.test.ts`;
+  `[AGENTMISS-003|test|unverified-wire]` in `src/onboarding/adapters/agents.test.ts`;
+  `[AGENTMISS-001|test|frame-table]`
+  covers `unverified`. No eval story: the eval world runs every agent as a
+  configured command, so the setup route answers `not-configured` for a
+  program the host found, and a planted program never reaches this rule
+  there. The wire name is checked by `names_are_what_the_wire_and_the_interface_use`
+  in `crates/nessa-gateway/tests/agents/http.rs`.
