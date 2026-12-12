@@ -1,8 +1,5 @@
 import * as React from "react"
-import {
-  AgentActionButton,
-  AgentActionCard,
-} from "../../provider-authentication/ui/agent-action-card"
+import { AgentActionButton } from "../../provider-authentication/ui/agent-action-card"
 import { AgentMarkCard } from "../../provider-authentication/ui/agent-mark-card"
 import type {
   AgentApiKeySink,
@@ -41,7 +38,7 @@ export function AgentSetupProvider({
 
 const readinessTitle = (name: string): Record<AgentReadiness, string> => ({
   ready: `${name} is ready`,
-  "needs-authentication": "The runtime is installed. Sign in to your agent account next.",
+  "needs-authentication": `${name} isn’t signed in`,
   "not-installed": `${name} isn’t installed`,
   "not-configured": `${name} can’t run here`,
   "not-supported": `${name} can’t run here`,
@@ -188,6 +185,7 @@ function SelectedSetup({
   const primary =
     readiness === "needs-authentication" && !keyOnly && loginAvailable === true ? (
       <AgentActionButton
+        className="is-primary"
         disabled={signingIn}
         onClick={async () => {
           if (loginWorking.current) return
@@ -209,45 +207,46 @@ function SelectedSetup({
         {signingIn ? "Opening sign-in…" : `Sign in to ${name}`}
       </AgentActionButton>
     ) : null
-  if (frame === "short")
-    return (
-      <>
-        {spoken}
-        <section aria-label={`${name} setup`} className="mb-2">
-          <AgentMarkCard
-            agent={agent}
-            name={name}
-            title={title}
-            actions={
-              <>
-                <AgentActionButton
-                  className="is-primary"
-                  disabled={checking}
-                  onClick={() => void check()}
-                >
-                  Retry
-                </AgentActionButton>
-                <AgentActionButton quiet onClick={() => setClosed(true)}>
-                  Close
-                </AgentActionButton>
-              </>
-            }
-          />
-        </section>
-      </>
-    )
+  const steps = [
+    readiness === "needs-authentication" &&
+    source.apiKeys &&
+    keyBesideSignIn &&
+    !keyAsked ? (
+      <p key="disclosure" className="agent-action-card-disclosure">
+        <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
+          Use an API key instead
+        </AgentActionButton>
+      </p>
+    ) : null,
+    readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
+      <AgentApiKeyForm
+        key="key"
+        agent={keyAgent}
+        agentName={name}
+        hint={choice.description.keyHint}
+        onSave={credentials.save}
+        onSaved={check}
+      />
+    ) : null,
+    credentials.auditFailure ? (
+      <AgentApiKeyAuditWarning key="audit" failure={credentials.auditFailure} />
+    ) : null,
+    loginFailed ? <p key="login">Sign-in could not be opened. Try again.</p> : null,
+  ].filter((step) => step !== null)
   return (
     <>
       {spoken}
       <section aria-label={`${name} setup`} className="mb-2">
-        <AgentActionCard
-          label={`${name} setup steps`}
+        <AgentMarkCard
+          agent={agent}
+          name={name}
           title={title}
           actions={
             <>
               {primary}
               <AgentActionButton
-                quiet={primary !== null || readiness === "ready"}
+                className={frame === "short" ? "is-primary" : undefined}
+                quiet={frame !== "short"}
                 disabled={checking}
                 onClick={() => void check()}
               >
@@ -259,28 +258,8 @@ function SelectedSetup({
             </>
           }
         >
-          {readiness === "needs-authentication" &&
-          source.apiKeys &&
-          keyBesideSignIn &&
-          !keyAsked ? (
-            <p className="agent-action-card-disclosure">
-              <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
-                Use an API key instead
-              </AgentActionButton>
-            </p>
-          ) : null}
-          {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
-            <AgentApiKeyForm
-              agent={keyAgent}
-              agentName={name}
-              hint={choice.description.keyHint}
-              onSave={credentials.save}
-              onSaved={check}
-            />
-          ) : null}
-          <AgentApiKeyAuditWarning failure={credentials.auditFailure} />
-          {loginFailed ? <p>Sign-in could not be opened. Try again.</p> : null}
-        </AgentActionCard>
+          {steps.length > 0 ? steps : null}
+        </AgentMarkCard>
       </section>
     </>
   )

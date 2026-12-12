@@ -75,7 +75,7 @@ it("[AGENTMISS-001|test|short-card] says a missing agent is not installed in a f
   expect(container.textContent).not.toContain("Codex")
 })
 
-it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, so a sign-in card never starts as the short one", async () => {
+it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, then the sign-in card on the same frame", async () => {
   const value = source("needs-authentication")
   let answer: (value: AgentReadinessAnswer) => void = () => undefined
   value.readiness.read.mockImplementation(
@@ -86,7 +86,9 @@ it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, so a sig
   await React.act(async () =>
     answer({ ok: true, agents: { claude: "needs-authentication" } }),
   )
-  expect(container.querySelector(".agent-mark-card")).toBeNull()
+  expect(container.querySelector(".agent-mark-card h3")?.textContent).toBe(
+    "Claude isn’t signed in",
+  )
   expect(button("Sign in to Claude")).toBeDefined()
 })
 
@@ -118,6 +120,22 @@ it("[AGENTMISS-001|test|spoken] keeps one live region from the start, so a reade
   await React.act(async () => answer({ ok: true, agents: { claude: "not-installed" } }))
   expect(container.querySelector('[role="status"]')).toBe(region)
   expect(region?.textContent).toBe("Claude isn’t installed")
+})
+
+it("[AGENTMISS-002|test|sign-in-button] makes Sign in the one strong action on the same frame, with Retry and Close quiet", async () => {
+  await render(source("needs-authentication"))
+  const card = container.querySelector(".agent-mark-card")
+  expect(card?.querySelector("h3")?.textContent).toBe("Claude isn’t signed in")
+  const actions = [...(card?.querySelectorAll(".agent-mark-card-actions button") ?? [])]
+  expect(actions.map((each) => each.textContent)).toEqual([
+    "Sign in to Claude",
+    "Retry",
+    "Close",
+  ])
+  expect(actions.filter((each) => each.classList.contains("is-primary"))).toEqual([
+    actions[0],
+  ])
+  expect(actions.slice(1).every((each) => each.classList.contains("is-quiet"))).toBe(true)
 })
 
 it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card, in its own mark", async () => {
@@ -154,7 +172,7 @@ it("keeps authentication separate from login launch acknowledgement", async () =
   await render(value)
   await React.act(async () => button("Sign in to Claude").click())
   expect(value.signIn).toHaveBeenCalledExactlyOnceWith("claude")
-  expect(container.textContent).toContain("Sign in to your agent account next")
+  expect(container.textContent).toContain("Claude isn’t signed in")
 })
 
 it("does not turn unknown readiness into a missing runtime or show native setup without composition", async () => {
@@ -342,9 +360,9 @@ it("[KIROSI-004|test|key-only] keeps an agent that signs in only with a key on t
 it("[KIROSI-006|test|close] closes the card from the Close button to the right of Retry", async () => {
   const value = source("needs-authentication")
   await render(value)
-  const actions = [
-    ...container.querySelectorAll(".agent-action-card-actions button"),
-  ].map((item) => item.textContent)
+  const actions = [...container.querySelectorAll(".agent-mark-card-actions button")].map(
+    (item) => item.textContent,
+  )
   expect(actions.slice(-2)).toEqual(["Retry", "Close"])
   await React.act(async () => button("Close").click())
   expect(container.querySelector('[aria-label="Claude setup"]')).toBeNull()

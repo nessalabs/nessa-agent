@@ -12,6 +12,7 @@ export function AgentMarkCard({
   title,
   line,
   actions,
+  children,
   className,
 }: {
   agent: string
@@ -20,15 +21,14 @@ export function AgentMarkCard({
   title: ReactNode
   line?: ReactNode
   actions: ReactNode
+  children?: ReactNode
   className?: string
 }) {
   const light = agentLight(agent)
   const titleId = useId()
   return (
     <div
-      className={["agent-mark-card", line ? null : "is-short", className]
-        .filter(Boolean)
-        .join(" ")}
+      className={className ? `agent-mark-card ${className}` : "agent-mark-card"}
       role="group"
       aria-label={label}
       aria-labelledby={label === undefined ? titleId : undefined}
@@ -45,6 +45,7 @@ export function AgentMarkCard({
         {line}
       </div>
       <div className="agent-mark-card-actions">{actions}</div>
+      {children ? <div className="agent-mark-card-steps">{children}</div> : null}
     </div>
   )
 }
