@@ -275,6 +275,20 @@ export const screens = [
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
+  ...["claude", "codex"].map((name) => ({
+    name: `sign-in-card-${name}`,
+    page: `/sign-in-card-preview.html?agent=${name}`,
+    ready: ".provider-sign-in",
+    size: { width: 760, height: 200 },
+    sources: [
+      "sign-in-card-preview.html",
+      "src/desktop/fixture/sign-in-card-preview.tsx",
+      "src/provider-authentication/ui/provider-sign-in.tsx",
+      "src/provider-authentication/ui/agent-mark-card.",
+      "src/provider-authentication/ui/agent-action-card.",
+      "src/provider-authentication/ui/sign-in-light.tsx",
+    ],
+  })),
   {
     name: "composer-tray",
     page: "/tray-preview.html",
