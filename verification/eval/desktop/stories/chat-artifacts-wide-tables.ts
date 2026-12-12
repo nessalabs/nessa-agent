@@ -18,7 +18,6 @@ const REPORT = [
 
 const SHOTS = process.env.NESSA_EVAL_SHOTS
 
-/** The table's width beside the room its page gives it, and its first column's share. */
 async function measure(artifact: Locator) {
   return artifact.evaluate((root) => {
     const table = root.querySelector("table") as HTMLElement
@@ -67,7 +66,6 @@ export default story(
     const artifact = page.locator("[data-artifact-view]")
     await waitFor(() => artifact.locator("table").count(), (n) => n > 0, abort, "the table")
 
-    // A column resized on the standard page, as a person drags its border.
     await artifact.locator('[data-artifact-action="edit"]').click()
     await artifact.locator("td").first().hover()
     const handle = artifact.locator(".nessa-document-table-resize")
