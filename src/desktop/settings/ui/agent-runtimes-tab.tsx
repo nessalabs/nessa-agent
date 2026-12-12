@@ -9,6 +9,7 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
+import { Power } from "lucide-react"
 import type { AgentRuntimeInvalidReason, AgentRuntimeStatus } from "@nessa/client"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import { MARKS } from "../../../agents/vendors/marks"
@@ -72,7 +73,6 @@ function joined(...parts: (string | undefined)[]): string {
 type Shown = {
   readonly tone: StatusLabelTone
   readonly word: string
-  readonly line: (status: AgentRuntimeStatus, where: string) => string
 }
 
 const invalidReasons: Record<AgentRuntimeInvalidReason, string> = {
@@ -121,47 +121,65 @@ export function problemText(problem: RuntimeCommandProblem): string {
 }
 
 const shown: Record<AgentRuntimeStatus["state"], Shown> = {
-  resolving: { tone: "active", word: "Looking", line: () => "" },
+  resolving: { tone: "active", word: "Looking" },
   ready: {
     tone: "good",
     word: "Ready",
-    line: (s) => joined(s.version, shortPath(s.path)),
   },
   missing: {
     tone: "neutral",
     word: "Not installed",
-    line: () => "",
   },
   unresolved: {
     tone: "bad",
     word: "Can't check",
-    line: () => "Couldn't read shell settings",
   },
   outdated: {
     tone: "warning",
     word: "Needs update",
-    line: (s) => joined(s.version, `needs ${s.required ?? "newer"}+`),
   },
   blocked: {
     tone: "bad",
     word: "Not supported",
-    line: (s) => joined(s.version, "doesn't work with Nessa"),
   },
   shadowed: {
     tone: "warning",
     word: "Older copy",
-    line: (s) => joined(s.version, "newer copy installed"),
   },
   invalid: {
     tone: "bad",
     word: "Can't use",
-    line: () => "Can't use this file",
   },
   managed: {
     tone: "neutral",
     word: "Provided",
-    line: (s) => joined(s.version, "from this workspace"),
   },
+}
+
+function rowDetail(
+  label: { tone: StatusLabelTone; word: string },
+  fromCatalog: boolean | undefined,
+): string {
+  const problem =
+    label.tone === "bad" || label.tone === "warning" ? label.word : undefined
+  if (!fromCatalog) return problem ?? ""
+  return problem ? joined(problem, "from the catalog") : "From the catalog"
+}
+
+function StatusMark({
+  tone,
+  word,
+  icon,
+}: {
+  tone: StatusLabelTone
+  word: string
+  icon?: ReactNode
+}) {
+  return (
+    <StatusLabel tone={tone} icon={icon} title={word} className="agent-runtime-status">
+      <span className="sr-only">{word}</span>
+    </StatusLabel>
+  )
 }
 
 function whereOf(host: AgentRuntimesHost): string {
@@ -220,7 +238,6 @@ export function AgentRuntimesTab() {
   return (
     <div className="agent-runtimes">
       <header className="agent-runtimes-head">
-        <p>Installed {where}</p>
         <IconButton
           icon="refresh"
           label="Check all again"
@@ -267,17 +284,13 @@ export function AgentRuntimesTab() {
                   <span className="agent-runtime-words">
                     <span className="agent-runtime-name">{name}</span>
                     <span className="agent-runtime-detail">
-                      {joined(
-                        status.pinned && status.state === "ready"
-                          ? joined(status.version, "the copy you chose")
-                          : shown[status.state].line(status, where),
-                        source.catalog?.some((each) => each.agent === status.agent)
-                          ? "from the catalog"
-                          : undefined,
+                      {rowDetail(
+                        label,
+                        source.catalog?.some((each) => each.agent === status.agent),
                       )}
                     </span>
                   </span>
-                  <StatusLabel tone={label.tone}>{label.word}</StatusLabel>
+                  <StatusMark tone={label.tone} word={label.word} />
                 </button>
               </li>
             )
@@ -300,7 +313,7 @@ export function AgentRuntimesTab() {
                     <span className="agent-runtime-name">{name}</span>
                     <span className="agent-runtime-detail">From the catalog</span>
                   </span>
-                  <StatusLabel tone="neutral">Not enabled</StatusLabel>
+                  <StatusMark tone="neutral" word="Not enabled" icon={<Power />} />
                 </button>
               </li>
             )

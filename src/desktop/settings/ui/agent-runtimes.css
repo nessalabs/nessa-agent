@@ -7,7 +7,7 @@
 .agent-runtimes-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
 }
 
@@ -308,4 +308,13 @@
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
   line-height: 1.45;
+}
+
+.agent-runtime-status {
+  gap: 0;
+}
+
+.agent-runtime-status > span > svg {
+  width: 16px;
+  height: 16px;
 }

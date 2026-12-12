@@ -128,11 +128,6 @@ describe("Settings › Connections › Agents", () => {
     )
     for (const [agent, [, word]] of Object.entries(words))
       expect(label(agent)?.textContent, agent).toBe(word)
-    await listed(
-      "a",
-      status("codex", 2, { state: "ready", pinned: true, version: "1.0.0" }),
-    )
-    expect(row("codex")?.textContent).toContain("the copy you chose")
   })
 
   it("RUNUPD-021: checks until a status at or after the answered generation, never going back", async () => {
