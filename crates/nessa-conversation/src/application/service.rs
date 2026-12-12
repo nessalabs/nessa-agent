@@ -4508,12 +4508,9 @@ impl ConversationService {
         }) {
             return refused;
         }
-        // What the agent asks about is decided as it attaches: its approval
-        // mode and whether its own hooks may answer first.
         let _ = live.join_attachment_owner().await;
         if live.agent.attachment_status().phase() != AttachmentPhase::Attached
             || live.agent.approval_mode() != Some(ProviderApprovalMode::Ask)
-            || live.agent.operation_capabilities().native_hooks_allowed()
         {
             return refused;
         }

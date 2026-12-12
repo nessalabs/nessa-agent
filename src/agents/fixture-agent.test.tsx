@@ -147,7 +147,7 @@ describe("AGENT-002: an agent only the gateway describes", () => {
 
   it("signs in on the plain light", async () => {
     await render(<ProviderSignInCard provider="quokka" />)
-    const mark = container.querySelector<HTMLElement>(".provider-sign-in-mark")
+    const mark = container.querySelector<HTMLElement>(".agent-mark-card-mark")
     expect(mark?.style.getPropertyValue("--sign-in-halo")).toBe(PLAIN_LIGHT.halo)
     expect(container.textContent).toContain("Quokka")
   })

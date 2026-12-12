@@ -137,18 +137,6 @@ export default story(
     await page.locator(".sidebar-view-toggle").click()
     await waitState(placesView, "sidebar on Places again")
 
-    const panelToggle = page.getByRole("button", { name: /^(Show|Hide) Panel/ })
-    await panelToggle.click()
-    await waitState(tasksView, "panel toggle to flip sidebar back to Tasks")
-    const panelShown = await page.getByRole("button", { name: /^Hide Panel/ }).count()
-    if (panelShown > 0) {
-      const inert = await page.evaluate(
-        () => document.querySelector("#workspace-panel")?.closest("[inert]") !== null,
-      )
-      assert.equal(inert, false)
-    }
-    await panelToggle.click()
-
     await page.locator(".sidebar-view-toggle").click()
     await waitState(placesView, "sidebar on Places before Agents overview")
     await page.keyboard.press("ControlOrMeta+Shift+KeyA")

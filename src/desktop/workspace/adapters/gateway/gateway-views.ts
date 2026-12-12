@@ -767,6 +767,7 @@ export function transcriptFrom(
     let lastTool: ConversationTool | undefined
     for (const attempt of chain) {
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
+      let planMarked = false
       // The provider message the last text part came from, while text is last.
       let textOf: string | undefined
       for (const part of attempt.parts) {
@@ -787,7 +788,10 @@ export function transcriptFrom(
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
-          if (isPlanCall(tool)) continue
+          if (isPlanCall(tool)) {
+            planMarked = true
+            continue
+          }
           lastTool = tool
           parts.push(
             toolStep(tool, {
@@ -800,6 +804,7 @@ export function transcriptFrom(
           if (widget) parts.push(widget)
         }
       }
+      if (planMarked) parts.push({ kind: "plan", executionId: attempt.executionId })
       parts.push(
         ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
       )
