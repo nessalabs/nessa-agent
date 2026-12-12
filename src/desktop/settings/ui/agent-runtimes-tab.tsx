@@ -90,12 +90,6 @@ export function noteText(note: AgentRuntimeNote): string {
   }
 }
 
-function noteCount(status: AgentRuntimeStatus): string | undefined {
-  const count = status.notes?.length ?? 0
-  if (count === 0) return undefined
-  return count === 1 ? "1 note" : `${count} notes`
-}
-
 function seconds(ms: number): string {
   const whole = Math.max(1, Math.ceil(ms / 1000))
   return whole === 1 ? "1 second" : `${whole} seconds`
@@ -273,14 +267,21 @@ export function AgentRuntimesTab() {
                 <span className="agent-runtime-words">
                   <span className="agent-runtime-name">{name}</span>
                   <span className="agent-runtime-detail">
-                    {joined(
-                      status.pinned && status.state === "ready"
-                        ? joined(status.version, "the copy you chose")
-                        : shown[status.state].line(status, where),
-                      noteCount(status),
-                    )}
+                    {status.pinned && status.state === "ready"
+                      ? joined(status.version, "the copy you chose")
+                      : shown[status.state].line(status, where)}
                   </span>
                 </span>
+                {status.notes && status.notes.length > 0 ? (
+                  <span
+                    className="agent-runtime-has-notes"
+                    role="img"
+                    aria-label="Has notes"
+                    title="Has notes"
+                  >
+                    <DesktopIcon name="details" />
+                  </span>
+                ) : null}
                 <StatusLabel tone={label.tone}>{label.word}</StatusLabel>
               </button>
             </li>

@@ -249,6 +249,16 @@
   flex: 1;
 }
 
+.agent-runtime-has-notes {
+  display: inline-flex;
+  color: var(--desktop-muted);
+}
+
+.agent-runtime-has-notes > svg {
+  width: 14px;
+  height: 14px;
+}
+
 .agent-runtime-notes {
   display: flex;
   flex-direction: column;
