@@ -27,7 +27,8 @@ function source(
     | "ready"
     | "not-installed"
     | "needs-authentication"
-    | "not-configured" = "not-installed",
+    | "not-configured"
+    | "unverified" = "not-installed",
 ) {
   return {
     readiness: {
@@ -144,6 +145,16 @@ it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card
   const card = container.querySelector(".agent-mark-card")
   expect(card?.querySelector("h3")?.textContent).toBe("Codex isn’t installed")
   expect(card?.querySelector(".agent-mark-card-mark svg")).not.toBeNull()
+})
+
+it("[AGENTMISS-003|test|unverified-card] says a found agent couldn’t be verified, not that it is missing", async () => {
+  await render(source("unverified"))
+  const card = container.querySelector(".agent-mark-card")
+  expect(card?.querySelector("h3")?.textContent).toBe("Couldn’t verify Claude")
+  expect(container.textContent).not.toContain("isn’t installed")
+  expect(button("Retry")).toBeDefined()
+  expect(button("Close")).toBeDefined()
+  expect(container.querySelectorAll(".agent-mark-card button")).toHaveLength(2)
 })
 
 it("reads readiness again on retry once the agent is installed", async () => {

@@ -81,6 +81,7 @@ pub enum ProbeFailure {
     Unanswered,
     /// A status subprocess may still be using its runtime; release is unconfirmed.
     CleanupUnconfirmed,
+    Unusable,
 }
 
 /// One internally coherent observation of an agent on this host.

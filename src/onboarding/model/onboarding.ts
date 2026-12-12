@@ -34,6 +34,7 @@ export type AgentReadiness =
    * set up to run it. Apart from `not-installed` because installing the agent
    * would change nothing: it may already be on the machine. */
   | "not-configured"
+  | "unverified"
   /** Nessa has no adapter for this agent at all. The one reason that will not
    * change by doing anything on this machine. */
   | "not-supported"

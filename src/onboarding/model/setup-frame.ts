@@ -21,6 +21,7 @@ export function setupFrame({
   if (auditFailure) return "long"
   if (readiness === "ready") return "none"
   if (readiness === "needs-authentication" || loginFailed) return "long"
-  if (readiness === "not-installed" || recovery) return "short"
+  if (readiness === "not-installed" || readiness === "unverified" || recovery)
+    return "short"
   return "none"
 }

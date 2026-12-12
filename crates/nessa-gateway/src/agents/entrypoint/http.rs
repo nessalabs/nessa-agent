@@ -17,7 +17,6 @@ use nessa_protocol::agents::{AgentId, AgentRegistry};
 pub struct AgentReadinessView {
     /// The agent's name, as the interface knows it.
     id: String,
-    /// `ready`, `needs-authentication`, `not-installed`, or `not-configured`.
     readiness: &'static str,
 }
 
@@ -45,6 +44,7 @@ fn readiness_name(readiness: Readiness) -> &'static str {
         Readiness::Ready => "ready",
         Readiness::NeedsAuthentication | Readiness::AuthenticationUnknown => "needs-authentication",
         Readiness::NotInstalled => "not-installed",
+        Readiness::Unverified => "unverified",
         Readiness::NotConfigured => "not-configured",
     }
 }

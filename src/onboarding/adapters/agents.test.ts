@@ -66,6 +66,19 @@ describe("asking the gateway which agents can start", () => {
     })
   })
 
+  it("[AGENTMISS-003|test|unverified-wire] carries a found agent that couldn’t be verified as its own answer", async () => {
+    const fetch = answering({
+      agents: [
+        { id: "claude", readiness: "ready" },
+        { id: "codex", readiness: "unverified" },
+      ],
+    })
+    await expect(httpAgentReadiness({ baseUrl: "", fetch }).read()).resolves.toEqual({
+      ok: true,
+      agents: { claude: "ready", codex: "unverified" },
+    })
+  })
+
   it("drops an entry whose readiness this build does not understand", async () => {
     // A newer gateway naming a state this build cannot act on is not a reason
     // to discard the states it can.

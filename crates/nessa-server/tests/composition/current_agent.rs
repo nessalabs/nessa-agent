@@ -2399,3 +2399,55 @@ fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_re
         );
     }
 }
+
+#[test]
+fn spec_agentmiss_003_a_found_program_that_cannot_be_used_is_unusable_not_missing() {
+    let root = tempfile::tempdir().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
+    let resolver = resolver(root.path(), runtimes.clone(), credentials, HashMap::new());
+
+    for refusal in [
+        RuntimeRefusal::Outdated,
+        RuntimeRefusal::Blocked,
+        RuntimeRefusal::Invalid,
+    ] {
+        runtimes.answer(RuntimeAnswer::Refused(refusal));
+        let refused = resolver.evidence(AgentId::OPENCODE).unwrap();
+        assert_eq!(
+            refused.installed,
+            Err(ProbeFailure::Unusable),
+            "{refusal:?}"
+        );
+    }
+
+    runtimes.answer(RuntimeAnswer::Unknown);
+    let resolving = resolver.evidence(AgentId::OPENCODE).unwrap();
+    assert_eq!(resolving.installed, Err(ProbeFailure::Unanswered));
+
+    runtimes.answer(RuntimeAnswer::Missing);
+    let missing = resolver.evidence(AgentId::OPENCODE).unwrap();
+    assert_eq!(missing.installed, Ok(false));
+}
+
+#[test]
+fn spec_agentmiss_003_each_refusal_maps_to_its_readiness_answer() {
+    for refusal in RuntimeRefusal::ALL {
+        let expected = match refusal {
+            RuntimeRefusal::Missing | RuntimeRefusal::Unresolved => Ok(None),
+            RuntimeRefusal::Resolving => Err(ProbeFailure::Unanswered),
+            _ => Err(ProbeFailure::Unusable),
+        };
+        assert_eq!(
+            super::found_program(HostProgram::NotRunnable(refusal)),
+            expected,
+            "{refusal:?}"
+        );
+    }
+    assert_eq!(super::found_program(HostProgram::Absent), Ok(None));
+    let path = PathBuf::from("/found/opencode");
+    assert_eq!(
+        super::found_program(HostProgram::Ready(path.clone())),
+        Ok(Some(path))
+    );
+}

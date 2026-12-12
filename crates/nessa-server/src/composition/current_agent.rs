@@ -15,6 +15,7 @@ use nessa_gateway::agents::domain::SignInVersion;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
+use nessa_types::agents::runtimes::RuntimeRefusal;
 use tokio::sync::Semaphore;
 
 use super::{
@@ -441,12 +442,12 @@ impl AtCapture {
         if !clear_pending(&mut pending, agent) {
             return unavailable();
         }
-        let program = match self.host.program(agent) {
-            HostProgram::Ready(program) => program,
-            HostProgram::NotRunnable(_) => return unavailable(),
-            HostProgram::Absent => {
+        let program = match found_program(self.host.program(agent)) {
+            Ok(Some(program)) => program,
+            Err(ProbeFailure::Unanswered) => return unavailable(),
+            found => {
                 return AgentProbeEvidence {
-                    installed: Ok(false),
+                    installed: found.map(|_| false),
                     authenticated: None,
                 }
             }
@@ -621,17 +622,17 @@ impl AtCapture {
         }
         let agent = profile.spec().agent;
         if profile.runs_host_program() {
-            return match self.host.program(agent) {
-                HostProgram::Ready(program) => Ok(profile.host_runtime(self.host.use_of(
-                    agent,
-                    program.clone(),
-                    program,
-                    &self.provider.capture,
-                    None,
-                ))),
-                HostProgram::NotRunnable(_) => Err(ProbeFailure::Unanswered),
-                HostProgram::Absent => Ok(None),
-            };
+            return found_program(self.host.program(agent)).map(|found| {
+                found.and_then(|program| {
+                    profile.host_runtime(self.host.use_of(
+                        agent,
+                        program.clone(),
+                        program,
+                        &self.provider.capture,
+                        None,
+                    ))
+                })
+            });
         }
         let runtime = profile
             .explicit_runtime()
@@ -1240,14 +1241,7 @@ impl CurrentAgentResolver {
         if let Some(program) = nessa_eval_control::program(name) {
             return Ok(Some(program));
         }
-        match self.host.program(agent) {
-            HostProgram::Ready(program) => Ok(Some(program)),
-            HostProgram::Absent => Ok(None),
-            HostProgram::NotRunnable(nessa_types::agents::runtimes::RuntimeRefusal::Resolving) => {
-                Err(ProbeFailure::Unanswered)
-            }
-            HostProgram::NotRunnable(_) => Ok(None),
-        }
+        found_program(self.host.program(agent))
     }
 
     async fn standard_session(
@@ -1567,5 +1561,17 @@ fn unknown_probe() -> AgentProbeEvidence {
     AgentProbeEvidence {
         installed: Err(ProbeFailure::Unanswered),
         authenticated: Some(Err(ProbeFailure::Unanswered)),
+    }
+}
+
+fn found_program(program: HostProgram) -> Result<Option<PathBuf>, ProbeFailure> {
+    match program {
+        HostProgram::Ready(program) => Ok(Some(program)),
+        HostProgram::Absent
+        | HostProgram::NotRunnable(RuntimeRefusal::Missing | RuntimeRefusal::Unresolved) => {
+            Ok(None)
+        }
+        HostProgram::NotRunnable(RuntimeRefusal::Resolving) => Err(ProbeFailure::Unanswered),
+        HostProgram::NotRunnable(_) => Err(ProbeFailure::Unusable),
     }
 }
