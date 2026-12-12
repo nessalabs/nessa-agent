@@ -30,12 +30,20 @@ describe("Settings Browser", () => {
     expect(text).toContain("Kept on this computer")
     expect(text).toContain("Sign out of all")
     expect(host.querySelector('[aria-label="Search with: Google"]')).not.toBeNull()
-    for (const absent of ["Allowed sites", "Proxy", "Certificates", "Managed by", "Browser access"]) {
+    for (const absent of [
+      "Allowed sites",
+      "Proxy",
+      "Certificates",
+      "Managed by",
+      "Browser access",
+    ]) {
       expect(text).not.toContain(absent)
     }
-    expect(host.querySelector("[data-setting='browser-sign-out']")?.hasAttribute("data-disabled")).toBe(
-      true,
-    )
+    expect(
+      host
+        .querySelector("[data-setting='browser-sign-out']")
+        ?.hasAttribute("data-disabled"),
+    ).toBe(true)
     act(() => searchEnginePreference.choose({ id: "duckduckgo" }))
     expect(host.querySelector('[aria-label="Search with: DuckDuckGo"]')).not.toBeNull()
   })

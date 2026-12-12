@@ -2,7 +2,11 @@ import { useEffect, useState } from "react"
 import { browserProfile, hasNativeHost } from "../../../host/window"
 import { setting } from "../model/settings-catalogue"
 import { ChoiceMenu } from "../../ui/choice-menu"
-import { searchEngines, useSearchEngine, type SearchEngine } from "../../browser/search-engine"
+import {
+  searchEngines,
+  useSearchEngine,
+  type SearchEngine,
+} from "../../browser/search-engine"
 import { customSearchTemplate } from "../../browser/browser-address"
 import { signOutOfAllSites } from "../../browser/browser-session"
 import { Group, ItemRow, RowAction } from "./settings-controls"

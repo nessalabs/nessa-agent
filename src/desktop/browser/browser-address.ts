@@ -46,7 +46,8 @@ export function parseBrowserInput(
 ): ParsedBrowserInput {
   const input = text.trim()
   if (!input) return { kind: "empty" }
-  if (/\s/.test(input)) return { kind: "search", query: input, url: searchUrl(input, template) }
+  if (/\s/.test(input))
+    return { kind: "search", query: input, url: searchUrl(input, template) }
 
   const isLocal = local.test(input)
   const isHostPort = !isLocal && hostPort.test(input)

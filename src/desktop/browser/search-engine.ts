@@ -14,14 +14,16 @@ export const searchEngines = [
 export type BuiltInSearchId = (typeof searchEngines)[number]["id"]
 
 export type SearchEngine =
-  | { readonly id: BuiltInSearchId }
-  | { readonly id: "custom"; readonly template: string }
+  { readonly id: BuiltInSearchId } | { readonly id: "custom"; readonly template: string }
 
 const google: SearchEngine = { id: "google" }
 
 export function templateOf(engine: SearchEngine): string {
   if (engine.id === "custom") return engine.template
-  return searchEngines.find((entry) => entry.id === engine.id)?.template ?? googleSearchTemplate
+  return (
+    searchEngines.find((entry) => entry.id === engine.id)?.template ??
+    googleSearchTemplate
+  )
 }
 
 export function parseSearchEngine(stored: unknown): SearchEngine {
@@ -37,7 +39,9 @@ export function parseSearchEngine(stored: unknown): SearchEngine {
   const id = (value as { id?: unknown }).id
   if (id === "google" || id === "bing" || id === "duckduckgo") return { id }
   if (id === "custom") {
-    const template = customSearchTemplate(String((value as { template?: unknown }).template ?? ""))
+    const template = customSearchTemplate(
+      String((value as { template?: unknown }).template ?? ""),
+    )
     if (template) return { id: "custom", template }
   }
   return google

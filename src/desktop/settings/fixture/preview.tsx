@@ -278,14 +278,14 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                         : view === "browser"
                           ? "browser"
                           : view === "linked-devices"
-                          ? "devices"
-                          : view === "accounts"
-                            ? "accounts"
-                            : view === "webhooks" || view === "webhooks-disconnected"
-                              ? "webhooks"
-                              : view === "apps"
-                                ? "installed-apps"
-                                : "integrations"
+                            ? "devices"
+                            : view === "accounts"
+                              ? "accounts"
+                              : view === "webhooks" || view === "webhooks-disconnected"
+                                ? "webhooks"
+                                : view === "apps"
+                                  ? "installed-apps"
+                                  : "integrations"
                     }
                     onClose={() => {}}
                   />

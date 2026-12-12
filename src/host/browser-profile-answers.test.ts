@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest"
 import { profileAnswer } from "./window"
 
 const answers = JSON.parse(
-  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "browser-profile-answers.json"), "utf8"),
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "browser-profile-answers.json"),
+    "utf8",
+  ),
 ) as unknown[]
 
 describe("browser profile answers", () => {
