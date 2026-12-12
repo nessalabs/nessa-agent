@@ -79,19 +79,36 @@ fn each_band_names_the_adapter_this_build_ships() {
 fn the_version_pattern_reads_the_version_a_cli_prints() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
-    let claude = snapshot
-        .runtimes()
-        .agent(AgentId::parse("claude").unwrap())
-        .unwrap();
-    let captured = claude
-        .detection
-        .version_pattern
-        .captures("2.1.341 (Claude Code)")
-        .unwrap();
-    assert_eq!(
-        CliVersion::parse(&captured[1]),
-        CliVersion::parse("2.1.341")
-    );
+    let printed: &[(&str, &str, &str)] = &[
+        ("claude", "2.1.346 (Claude Code)\n", "2.1.346"),
+        ("claude", "Claude Code v2.1.346\n", "2.1.346"),
+        (
+            "claude",
+            "\u{1b}[1m2.1.346\u{1b}[0m (Claude Code)\n",
+            "2.1.346",
+        ),
+        (
+            "claude",
+            "Update available!\n2.1.346 (Claude Code)\n",
+            "2.1.346",
+        ),
+        ("codex", "codex-cli 0.177.3\n", "0.177.3"),
+        ("opencode", "1.19.6\n", "1.19.6"),
+        ("opencode", "1.19.0-nightly\n", "1.19.0"),
+        ("kiro", "kiro-cli 3.8.0\n", "3.8.0"),
+        ("antigravity", "agy 1.5.25\n", "1.5.25"),
+    ];
+    for (agent, output, version) in printed {
+        let rules = snapshot
+            .runtimes()
+            .agent(AgentId::parse(agent).unwrap())
+            .unwrap();
+        assert_eq!(
+            rules.detection.version(output),
+            CliVersion::parse(version),
+            "{agent} printed {output:?}"
+        );
+    }
 }
 
 #[test]
