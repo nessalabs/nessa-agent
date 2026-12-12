@@ -97,7 +97,7 @@ impl NativeHooksPreferences {
         create_directory(&directory).map_err(|_| NativeHooksError::Storage)?;
         let stored = match settle_pending(&directory, sync) {
             Ok(Some(settled)) => settled,
-            Ok(None) => read_choice(&directory.join(CHOICE)),
+            Ok(None) => read_choice(&directory),
             // This start uses the choice the audit last recorded, and the
             // marker stays for the next start or command.
             Err((selection, error)) => {
@@ -359,11 +359,12 @@ const MAX_CHOICE_BYTES: u64 = 4096;
 /// `MAX_CHOICE_BYTES` is off. A missing file is the
 /// first start and stays quiet. Every other failure is logged: off is the
 /// safe direction, and it must not stop the gateway.
-fn read_choice(path: &Path) -> NativeHooksSelection {
+fn read_choice(directory: &Path) -> NativeHooksSelection {
+    let path = &directory.join(CHOICE);
     let file = match open(path, OpenMode::Read) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            return NativeHooksSelection::first_start()
+            return NativeHooksSelection::first_start();
         }
         Err(error) => {
             tracing::warn!(%error, path = %path.display(), "native hooks choice file could not be opened; loading as off");
@@ -509,7 +510,7 @@ fn settle_pending(
             return put_back(directory, NativeHooksSelection::off(), sync);
         }
     };
-    let stored = read_choice(&directory.join(CHOICE));
+    let stored = read_choice(directory);
     let Some(agent) = NativeHooksAgent::named(&pending.outcome.target.agent) else {
         return put_back(directory, NativeHooksSelection::off(), sync);
     };
@@ -1552,6 +1553,45 @@ mod tests {
         // The same command can then finish.
         assert!(restarted.set(retry).await.unwrap().get(codex()));
         assert!(!directory.join(PENDING).exists());
+    }
+
+    #[tokio::test]
+    async fn a_first_start_command_stopped_before_its_outcome_is_put_back_to_hooks_on() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("data");
+        let crashed = NativeHooksPreferences::open_with(
+            directory.clone(),
+            Arc::new(StopsBeforeTheOutcome {
+                inner: DurableNativeHooksAudit::new(
+                    directory.join("audit").join("native-hooks"),
+                    Arc::new(FixedClock),
+                )
+                .unwrap(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            crashed
+                .set(change(claude(), false, "request-first"))
+                .await
+                .unwrap_err(),
+            NativeHooksError::Interrupted
+        );
+        assert!(directory.join(PENDING).exists());
+        let restarted =
+            NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
+        assert_eq!(restarted.selection(), NativeHooksSelection::first_start());
+        assert!(!directory.join(PENDING).exists());
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_marker_on_a_first_start_loads_as_off() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("data");
+        create_directory(&directory).unwrap();
+        std::fs::write(directory.join(PENDING), b"{").unwrap();
+        let loaded = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
+        assert_eq!(loaded.selection(), NativeHooksSelection::off());
     }
 
     #[tokio::test]
