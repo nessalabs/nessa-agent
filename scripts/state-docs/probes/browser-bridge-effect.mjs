@@ -11,7 +11,10 @@ function replaceOnce(spec, oldText, newText) {
 }
 
 function replaceAll(spec, pairs) {
-  return pairs.reduce((current, [oldText, newText]) => replaceOnce(current, oldText, newText), spec)
+  return pairs.reduce(
+    (current, [oldText, newText]) => replaceOnce(current, oldText, newText),
+    spec,
+  )
 }
 
 export const probes = [
@@ -26,8 +29,8 @@ export const probes = [
           "          /\\ IF ~Expired(i)\n",
         ],
         [
-          "  /\\ i = cur /\\ out[i] = \"pending\" /\\ i \\notin sent\n",
-          "  /\\ i = cur /\\ out[i] = \"pending\" /\\ i \\notin sent /\\ doc = approved[i]\n",
+          '  /\\ i = cur /\\ out[i] = "pending" /\\ i \\notin sent\n',
+          '  /\\ i = cur /\\ out[i] = "pending" /\\ i \\notin sent /\\ doc = approved[i]\n',
         ],
       ]),
   },
@@ -55,8 +58,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "  /\\ out' = [out EXCEPT ![cur] = \"unconfirmed\"]\n",
-        "  /\\ out' = [out EXCEPT ![cur] = \"refused\"]\n",
+        '  /\\ out\' = [out EXCEPT ![cur] = "unconfirmed"]\n',
+        '  /\\ out\' = [out EXCEPT ![cur] = "refused"]\n',
       ),
   },
   {
@@ -66,8 +69,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "  /\\ r \\in ans /\\ r.id = cur /\\ out[r.id] = \"pending\"\n",
-        "  /\\ r \\in ans /\\ cur # 0 /\\ (IF cur = 0 THEN FALSE ELSE out[cur] = \"pending\")\n",
+        '  /\\ r \\in ans /\\ r.id = cur /\\ out[r.id] = "pending"\n',
+        '  /\\ r \\in ans /\\ cur # 0 /\\ (IF cur = 0 THEN FALSE ELSE out[cur] = "pending")\n',
       ),
   },
 ]

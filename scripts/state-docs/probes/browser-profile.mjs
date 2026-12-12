@@ -11,7 +11,10 @@ function replaceOnce(spec, oldText, newText) {
 }
 
 function replaceAll(spec, pairs) {
-  return pairs.reduce((current, [oldText, newText]) => replaceOnce(current, oldText, newText), spec)
+  return pairs.reduce(
+    (current, [oldText, newText]) => replaceOnce(current, oldText, newText),
+    spec,
+  )
 }
 
 export const probes = [
@@ -41,7 +44,8 @@ export const probes = [
     document,
     name: "pop-up redirect skips the rules",
     expectedRules: ["AllowedOnly"],
-    mutate: (spec) => replaceOnce(spec, "  /\\ popup /\\ h \\in rules\n", "  /\\ popup\n"),
+    mutate: (spec) =>
+      replaceOnce(spec, "  /\\ popup /\\ h \\in rules\n", "  /\\ popup\n"),
   },
   {
     document,
@@ -74,8 +78,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "  /\\ tab = \"closed\" /\\ clearing = \"idle\" /\\ storeCfg = cfg\n",
-        "  /\\ tab = \"closed\" /\\ clearing = \"idle\"\n",
+        '  /\\ tab = "closed" /\\ clearing = "idle" /\\ storeCfg = cfg\n',
+        '  /\\ tab = "closed" /\\ clearing = "idle"\n',
       ),
   },
   {
@@ -96,8 +100,8 @@ export const probes = [
     mutate: (spec) =>
       replaceOnce(
         spec,
-        "Park ==\n  /\\ tab = \"live\"\n  /\\ CloseViews\n",
-        "Park ==\n  /\\ tab = \"live\"\n  /\\ tab' = \"closed\" /\\ host' = Blank /\\ UNCHANGED <<popup, popHost>>\n",
+        'Park ==\n  /\\ tab = "live"\n  /\\ CloseViews\n',
+        'Park ==\n  /\\ tab = "live"\n  /\\ tab\' = "closed" /\\ host\' = Blank /\\ UNCHANGED <<popup, popHost>>\n',
       ),
   },
   {
@@ -106,10 +110,10 @@ export const probes = [
     expectedRules: ["WipeAlone"],
     mutate: (spec) =>
       replaceAll(spec, [
-        ["  /\\ clearing = \"closing\" /\\ ~Views\n", "  /\\ clearing = \"closing\"\n"],
+        ['  /\\ clearing = "closing" /\\ ~Views\n', '  /\\ clearing = "closing"\n'],
         [
-          "  /\\ clearing' = \"closing\"\n  /\\ CloseViews\n  /\\ UNCHANGED <<rules,",
-          "  /\\ clearing' = \"closing\"\n  /\\ UNCHANGED <<tab, host, popup, popHost, rules,",
+          '  /\\ clearing\' = "closing"\n  /\\ CloseViews\n  /\\ UNCHANGED <<rules,',
+          '  /\\ clearing\' = "closing"\n  /\\ UNCHANGED <<tab, host, popup, popHost, rules,',
         ],
       ]),
   },

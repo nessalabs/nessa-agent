@@ -11,7 +11,10 @@ function replaceOnce(spec, oldText, newText) {
 }
 
 function replaceAll(spec, pairs) {
-  return pairs.reduce((current, [oldText, newText]) => replaceOnce(current, oldText, newText), spec)
+  return pairs.reduce(
+    (current, [oldText, newText]) => replaceOnce(current, oldText, newText),
+    spec,
+  )
 }
 
 function pinSite(spec) {
@@ -30,26 +33,40 @@ export const probes = [
     name: "always-allow offered for actions",
     expectedRules: ["ActsAlwaysAsked"],
     mutate: (spec) =>
-      pinSite(replaceOnce(spec, "  /\\ st = \"review\" /\\ kind = \"read\"\n", "  /\\ st = \"review\"\n")),
+      pinSite(
+        replaceOnce(
+          spec,
+          '  /\\ st = "review" /\\ kind = "read"\n',
+          '  /\\ st = "review"\n',
+        ),
+      ),
   },
   {
     document,
     name: "Full access covers actions",
     expectedRules: ["ActsAlwaysAsked"],
     mutate: (spec) =>
-      pinSite(replaceOnce(spec, "ELSE IF kind = \"read\" /\\ mode = \"full\"", "ELSE IF mode = \"full\"")),
+      pinSite(
+        replaceOnce(
+          spec,
+          'ELSE IF kind = "read" /\\ mode = "full"',
+          'ELSE IF mode = "full"',
+        ),
+      ),
   },
   {
     document,
     name: "a rule covers every site (whole-tool rule)",
     expectedRules: ["RulesScopedToSite"],
-    mutate: (spec) => replaceOnce(spec, "RuleCovers(s) == s \\in rules", "RuleCovers(s) == rules # {}"),
+    mutate: (spec) =>
+      replaceOnce(spec, "RuleCovers(s) == s \\in rules", "RuleCovers(s) == rules # {}"),
   },
   {
     document,
     name: "send skips the rule recheck",
     expectedRules: ["RulesScopedToSite"],
-    mutate: (spec) => pinSite(replaceOnce(spec, " /\\ (by = \"rule\" => RuleCovers(site))", "")),
+    mutate: (spec) =>
+      pinSite(replaceOnce(spec, ' /\\ (by = "rule" => RuleCovers(site))', "")),
   },
   {
     document,
@@ -64,8 +81,8 @@ export const probes = [
     mutate: (spec) =>
       replaceAll(spec, [
         [
-          "  /\\ st' = \"granted\" /\\ by' = \"person\"\n  /\\ UNCHANGED <<mode, rules, allowed, rev, hostAllowed, hostRev, kind, site, gRev, bad, late>>",
-          "  /\\ st' = \"granted\" /\\ by' = \"person\" /\\ gRev' = rev\n  /\\ UNCHANGED <<mode, rules, allowed, rev, hostAllowed, hostRev, kind, site, bad, late>>",
+          '  /\\ st\' = "granted" /\\ by\' = "person"\n  /\\ UNCHANGED <<mode, rules, allowed, rev, hostAllowed, hostRev, kind, site, gRev, bad, late>>',
+          '  /\\ st\' = "granted" /\\ by\' = "person" /\\ gRev\' = rev\n  /\\ UNCHANGED <<mode, rules, allowed, rev, hostAllowed, hostRev, kind, site, bad, late>>',
         ],
         ["IF gRev = hostRev /\\ site \\in hostAllowed", "IF site \\in hostAllowed"],
       ]),
@@ -74,6 +91,7 @@ export const probes = [
     document,
     name: "send skips the access-mode recheck",
     expectedRules: ["ModeStillFull"],
-    mutate: (spec) => pinSite(replaceOnce(spec, " /\\ (by = \"mode\" => mode = \"full\")", "")),
+    mutate: (spec) =>
+      pinSite(replaceOnce(spec, ' /\\ (by = "mode" => mode = "full")', "")),
   },
 ]
