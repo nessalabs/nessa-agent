@@ -15,7 +15,6 @@ import "./plan-in-chat.css"
 
 const FOLDED_STEPS = 5
 const SEEN_HEIGHT = 48
-const THRESHOLDS = Array.from({ length: 21 }, (_, step) => step / 20)
 
 type Travel = (row: HTMLElement) => void
 
@@ -45,7 +44,7 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
   const shown = useRef<{
     element: HTMLElement
     card: number
-    observer: IntersectionObserver
+    stop: () => void
   } | null>(null)
   const counter = useRef(0)
   const traveler = useRef<Travel | null>(null)
@@ -53,20 +52,38 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
   const channel = useMemo<Channel>(
     () => ({
       track(element) {
-        shown.current?.observer.disconnect()
+        shown.current?.stop()
         const card = ++counter.current
-        const observer = new IntersectionObserver(
-          (entries) => {
-            const entry = entries.at(-1)
-            if (entry) dispatch({ kind: "observed", card, inView: seenEnough(entry) })
-          },
-          { threshold: THRESHOLDS },
-        )
-        observer.observe(element)
-        shown.current = { element, card, observer }
+        let seenAt = -1
+        let sight: IntersectionObserver | null = null
+        const watch = (height: number) => {
+          const at = height > 0 ? Math.min(1, SEEN_HEIGHT / height) : 1
+          if (at === seenAt) return
+          seenAt = at
+          sight?.disconnect()
+          sight = new IntersectionObserver(
+            (entries) => {
+              const entry = entries.at(-1)
+              if (entry) dispatch({ kind: "observed", card, inView: seenEnough(entry) })
+            },
+            { threshold: [0, Math.max(0, at - 0.001), at, 1] },
+          )
+          sight.observe(element)
+        }
+        const sized = new ResizeObserver((entries) => {
+          const entry = entries.at(-1)
+          if (entry) watch(entry.borderBoxSize[0]?.blockSize ?? entry.contentRect.height)
+        })
+        watch(element.getBoundingClientRect().height)
+        sized.observe(element)
+        const stop = () => {
+          sized.disconnect()
+          sight?.disconnect()
+        }
+        shown.current = { element, card, stop }
         dispatch({ kind: "drawn", card })
         return () => {
-          observer.disconnect()
+          stop()
           if (shown.current?.card !== card) return
           shown.current = null
           dispatch({ kind: "gone", card })
@@ -79,7 +96,7 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  useEffect(() => () => shown.current?.observer.disconnect(), [])
+  useEffect(() => () => shown.current?.stop(), [])
 
   const reveal = useCallback(() => {
     const element = shown.current?.element

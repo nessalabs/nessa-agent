@@ -187,6 +187,29 @@ export default story(
       await transcript.evaluate((node) => {
         node.scrollTop = node.scrollHeight
       })
+      await card.waitFor({ state: "visible", timeout: STEP_MS })
+      await window.page.waitForTimeout(300)
+      assert.equal(await pill.count(), 0)
+
+      await kiro.queueTurn({
+        steps: [
+          { do: "text", chunks: ["Second turn, no plan.", ...LONG_REPLY, ...LONG_REPLY] },
+          { do: "end" },
+        ],
+      })
+      const secondPrompt = "keep going without a plan"
+      const secondSeen = await sendFromDock(client, conversationId, dock, secondPrompt)
+      await waitForTurn(
+        client,
+        conversationId,
+        secondSeen,
+        secondPrompt,
+        abort,
+        "turn without a plan to complete",
+      )
+      await transcript.evaluate((node) => {
+        node.scrollTop = node.scrollHeight
+      })
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await waitFor(
         async () =>
@@ -259,8 +282,53 @@ export default story(
         abort,
       )
       await openChat(window.page, otherId)
-      await openChat(window.page, conversationId)
+      const back = await openChat(window.page, conversationId)
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
+
+      await kiro.queueTurn({
+        steps: [
+          {
+            do: "tool",
+            title: "Update plan (newer turn)",
+            call: {
+              server: "nessa-agents",
+              tool: "update_plan",
+              arguments: {
+                steps: [
+                  { text: "Read the failing test", status: "done" },
+                  { text: "Ship the fix", status: "done" },
+                ],
+              },
+            },
+          },
+          { do: "text", chunks: ["Third turn set a newer plan."] },
+          { do: "end" },
+        ],
+      })
+      const thirdPrompt = "finish the plan"
+      const thirdSeen = await sendFromDock(client, conversationId, back, thirdPrompt)
+      const third = await waitForTurn(
+        client,
+        conversationId,
+        thirdSeen,
+        thirdPrompt,
+        abort,
+        "turn with a newer plan to complete",
+      )
+      assert.ok(third.view.plan?.version.startsWith(`${third.turn.executionId}/`))
+      await waitFor(
+        async () =>
+          (await card.count()) === 1 && (await card.innerText()).includes("Ship the fix"),
+        (moved) => moved,
+        abort,
+        "the newer turn's plan to replace the old card",
+      )
+      assert.equal(await pane.locator("[data-plan-in-chat]").count(), 1)
+      const thirdText = pane.getByText("Third turn set a newer plan.")
+      const textBox = await thirdText.boundingBox()
+      const cardBox = await card.boundingBox()
+      assert.ok(textBox && cardBox && cardBox.y > textBox.y)
+      assert.equal(await pill.count(), 0)
       assert.deepEqual(window.errors(), [])
     } finally {
       await window.close()

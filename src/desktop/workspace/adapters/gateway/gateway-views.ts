@@ -789,10 +789,7 @@ export function transcriptFrom(
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
           if (isPlanCall(tool)) {
-            if (!planMarked) {
-              parts.push({ kind: "plan", executionId: attempt.executionId })
-              planMarked = true
-            }
+            planMarked = true
             continue
           }
           lastTool = tool
@@ -807,6 +804,7 @@ export function transcriptFrom(
           if (widget) parts.push(widget)
         }
       }
+      if (planMarked) parts.push({ kind: "plan", executionId: attempt.executionId })
       parts.push(
         ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
       )

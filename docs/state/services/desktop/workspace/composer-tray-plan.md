@@ -74,9 +74,12 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   calls stay listed in `tools`, since every tool part has its row; the window
   draws them as the plan, never as steps.
 - **Where the plan sits in the chat** is the window's projection
-  (`gateway-views.ts`): one `plan` part at the first plan call that did not
-  fail, in the turn whose execution the plan names (`view.plan.executionId`).
-  The part carries no steps: the steps are `Transcript.plan`, so an update
+  (`gateway-views.ts`): each attempt that called the plan tool, whether the
+  call worked or not, ends with one `plan` part naming its execution, under
+  the attempt's reply. Only the part whose execution the plan names
+  (`view.plan.executionId`) draws the list, so a newer turn's plan moves the
+  list to that turn. The parts never depend on the plan, so nothing around
+  them shifts when it changes. The part carries no steps: the steps are `Transcript.plan`, so an update
   redraws the same place. A plan whose turn or calls the bounded window does
   not list has no place. The row holding the place stays drawn wherever the
   reader scrolls, like a row with an app frame, so the place can always be
@@ -86,7 +89,9 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   registers itself; each registration is a new card number, and an
   intersection reading or a removal for any card but the newest is dropped.
   A card reads as seen once 48px of it (or all of it, if shorter) shows in
-  the scroller, and as unknown until its first reading.
+  the scroller, and as unknown until its first reading. The reading's
+  threshold follows the card's height, so a tall unfolded card crosses at
+  48px too.
 - **Whether the pill shows** is one rule, `planPillShows`: there is a plan,
   and either it has no place in the chat, or its card was read as out of view.
   An unknown card shows no pill, so opening a chat with its plan on screen
@@ -200,8 +205,8 @@ a removed pill stays removed only while the plan is the same record.
   reading of the rule (the newest card drawn and not removed, with its last
   reading since it was drawn), and checks the pill rule over every
   combination of plan, place and sighting. `gateway-views.test.ts` checks
-  the place: one, at the first plan call that did not fail, in the plan's
-  own turn, and none without a plan. nessa_ui's `plan-steps-model.test.ts`
+  the place: one at the end of each attempt that called the plan tool,
+  failed or not, and the same parts with or without a plan. nessa_ui's `plan-steps-model.test.ts`
   checks the fold window (at most the rows asked, the step that matters now
   and the one before it in view, a finished plan from its start) and the
   plan's mark over every plan of up to five steps.
@@ -209,7 +214,9 @@ a removed pill stays removed only while the plan is the same record.
   through the window: the view's plan is done, skipped and five pending, the
   list in the chat shows five rows from the skipped step (with its note),
   Show 2 more shows all seven and Show less folds them, no update_plan row
-  shows in the transcript, scrolled to the end the pill reads Plan 2/7 and is
-  centred on the composer, the scroll button sits at the row's end, pressing
-  the pill brings the list into view and the pill leaves, the × removes it,
-  and leaving the chat and coming back shows it again.
+  shows in the transcript, and no pill shows while the list is on screen.
+  After a long turn without a plan, the pill reads Plan 2/7 and is centred
+  on the composer, the scroll button sits at the row's end, pressing the
+  pill brings the list fully into view across that turn and the pill
+  leaves, the × removes it, and leaving the chat and coming back shows it
+  again. A newer turn that sets a plan moves the one list under its reply.

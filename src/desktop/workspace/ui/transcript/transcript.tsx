@@ -142,18 +142,33 @@ const streamPause = 250
 
 const rowMargin = 16
 
-function rowInView(scroller: HTMLElement, row: HTMLElement): number {
+type RowAlign = "top" | "bottom" | "stay"
+
+function rowAlign(scroller: HTMLElement, row: HTMLElement): RowAlign {
   const frame = scroller.getBoundingClientRect()
   const box = row.getBoundingClientRect()
-  const top = scroller.scrollTop + box.top - frame.top - rowMargin
-  const bottom =
-    scroller.scrollTop + box.bottom - frame.top + rowMargin - scroller.clientHeight
+  if (
+    box.top - rowMargin < frame.top ||
+    box.height + 2 * rowMargin > scroller.clientHeight
+  )
+    return "top"
+  return box.bottom + rowMargin > frame.bottom ? "bottom" : "stay"
+}
+
+function rowOffset(
+  scroller: HTMLElement,
+  row: HTMLElement,
+  align: RowAlign,
+  stay: number,
+): number {
+  const frame = scroller.getBoundingClientRect()
+  const box = row.getBoundingClientRect()
   const wanted =
-    box.top - rowMargin < frame.top || box.height + 2 * rowMargin > scroller.clientHeight
-      ? top
-      : box.bottom + rowMargin > frame.bottom
-        ? bottom
-        : scroller.scrollTop
+    align === "top"
+      ? scroller.scrollTop + box.top - frame.top - rowMargin
+      : align === "bottom"
+        ? scroller.scrollTop + box.bottom - frame.top + rowMargin - scroller.clientHeight
+        : stay
   return Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, wanted))
 }
 
@@ -354,13 +369,16 @@ export const Transcript = memo(function Transcript({
       if (!scroller) return
       returning.current?.()
       const view = scroller.ownerDocument.defaultView ?? window
-      const rowTop = edge instanceof HTMLElement ? rowInView(scroller, edge) : 0
+      const align = edge instanceof HTMLElement ? rowAlign(scroller, edge) : "stay"
+      const stay = scroller.scrollTop
       const target = () =>
         edge === "end"
           ? scroller.scrollHeight - scroller.clientHeight
           : edge === "start"
             ? 0
-            : Math.min(rowTop, scroller.scrollHeight - scroller.clientHeight)
+            : edge.isConnected
+              ? rowOffset(scroller, edge, align, stay)
+              : stay
       const interrupts = ["touchstart", "pointerdown", "keydown"] as const
       let frame = 0
       let quiet = 0

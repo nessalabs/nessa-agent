@@ -210,7 +210,7 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
-  it("marks each attempt's first plan call in place, whatever the call or the plan, so the parts around it never move", () => {
+  it("marks once at the end of each attempt that called the plan tool, whatever the call or the plan, so the parts around it never move", () => {
     const planCall = (
       toolId: string,
       executionId: string,
@@ -268,7 +268,7 @@ describe("a conversation view as a transcript", () => {
       "plan:e1",
       "plan:e2",
     ])
-    expect(withPlan.at(-1)).toEqual(["text", "plan:e2", "step"])
+    expect(withPlan.at(-1)).toEqual(["text", "step", "plan:e2"])
     expect(partsFor(undefined)).toEqual(withPlan)
   })
 
