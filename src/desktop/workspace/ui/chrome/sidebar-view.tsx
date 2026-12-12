@@ -3,6 +3,8 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useCallback,
+  useMemo,
   useReducer,
   useRef,
   type Dispatch,
@@ -15,9 +17,11 @@ import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
+import { projectChosen } from "../../application/usecases/navigation"
 import {
   initialSidebarView,
   nextSidebarView,
+  onPageView,
   sidebarPlaces,
   type SidebarPlaceId,
   type SidebarViewEvent,
@@ -28,16 +32,41 @@ import "./sidebar-view.css"
 
 /**
  * Which view the sidebar shows (`model/sidebar-view.ts`), for the window
- * that draws it. Held here and nowhere else: the sidebar, the mark and the
- * place's page all read it. Whatever brings something else in front of the
- * workspace while a place shows — a chat opened by a key, a notice or an
- * agent, the Agents overview, a new channel — turns the sidebar back to
- * Tasks, so nothing opens out of sight under the place.
+ * that draws it. Held here and nowhere else: the sidebar, the mark, the
+ * titlebar and the place's page all read it. Whatever brings something else
+ * in front of the workspace while a place shows — a chat opened by a key, a
+ * notice or an agent, a project chosen, the Agents overview, a new channel —
+ * turns the sidebar back to Tasks, so nothing opens out of sight under the
+ * place. The window's columns changing does not.
  */
-export function useSidebarViewState(): SidebarView {
-  const [state, dispatch] = useReducer(nextSidebarView, initialSidebarView)
+export function useSidebarViewState(
+  /**
+   * Docks the window's maximized right panel. Work brought in front from a
+   * page (`workspaceMoved`) docks it here, the one place every way back to
+   * Tasks for work passes, so what it brings is never left under the panel.
+   */
+  dockPanel: () => void,
+): SidebarView {
+  const [state, dispatchView] = useReducer(nextSidebarView, initialSidebarView)
   const store = useWorkspaceStore()
-  const places = state.view !== "tasks"
+  const places = onPageView(state)
+  // The reducer's state as of the last event sent, so a leave is seen the
+  // moment it is sent, not a commit later.
+  const sent = useRef(state)
+  const dispatch = useCallback(
+    (event: SidebarViewEvent) => {
+      const next = nextSidebarView(sent.current, event)
+      if (
+        event.type === "workspaceMoved" &&
+        onPageView(sent.current) &&
+        !onPageView(next)
+      )
+        dockPanel()
+      sent.current = next
+      dispatchView(event)
+    },
+    [dockPanel],
+  )
   useEffect(() => {
     if (!places) return
     const held = store.getState()
@@ -45,12 +74,13 @@ export function useSidebarViewState(): SidebarView {
       const now = store.getState()
       if (
         selectInFront(now) !== selectInFront(held) ||
+        projectChosen(now.workspace, held.workspace) ||
         !sameContent(now.workspace.content, held.workspace.content) ||
         selectChannelCreation(now) !== selectChannelCreation(held)
       )
         dispatch({ type: "workspaceMoved" })
     })
-  }, [store, places])
+  }, [store, places, dispatch])
   useEffect(() => {
     const open = (event: Event) => {
       const place = placeToOpen(event)
@@ -58,8 +88,8 @@ export function useSidebarViewState(): SidebarView {
     }
     window.addEventListener(openPlaceEventName, open)
     return () => window.removeEventListener(openPlaceEventName, open)
-  }, [])
-  return { state, dispatch }
+  }, [dispatch])
+  return useMemo(() => ({ state, dispatch }), [state, dispatch])
 }
 
 export interface SidebarView {
@@ -225,12 +255,16 @@ export function PlacesList({ view }: { view: SidebarView }) {
 
 /**
  * Everything a place's page stands over: the panes and list, the Agents
- * overview left open under it, the New channel flow left open, and the
- * docked right panel. All of it stays mounted and out of reach, so nothing
- * hidden takes a key or a click.
+ * overview left open under it, the New channel flow left open, and the right
+ * panel, docked or maximized (`sidebar-view.css` does not draw it on a page). All
+ * of it stays mounted and out of reach, so nothing hidden takes a key or a
+ * click. The panes, list and panel are always mounted, so the covering taken
+ * when the page opens holds whatever the window's columns do after; the
+ * overview and the New channel flow only come with work brought in front,
+ * which turns the window back to Tasks.
  */
 const besideTheSidebar =
-  ".workspace-content, .workspace-overview-layer, .new-channel, .workspace-panel:not([data-maximized])"
+  ".workspace-content, .workspace-overview-layer, .new-channel, .workspace-panel"
 
 /**
  * The place's page, over the content beside the sidebar while Places

@@ -726,6 +726,18 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
 }
 
 #[test]
+fn spec_publish_002_agent_told_to_publish() {
+    let prompt = super::build::system_prompt(&agents_config()).unwrap();
+    let gateway = prompt.contributions().next().unwrap();
+    assert_eq!(gateway.source().name(), "nessa/gateway");
+    assert!(gateway.text().contains(&format!(
+        "show it with the Nessa {} tool",
+        crate::conversation::application::PUBLISH_FILE_TOOL
+    )));
+    assert!(gateway.text().contains("by its name, never by its path"));
+}
+
+#[test]
 fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
     let thread = super::build::system_prompt(&AgentsConfig {
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
