@@ -28,11 +28,12 @@ import "./sidebar-view.css"
 
 /**
  * Which view the sidebar shows (`model/sidebar-view.ts`), for the window
- * that draws it. Held here and nowhere else: the sidebar, the mark and the
- * place's page all read it. Whatever brings something else in front of the
- * workspace while a place shows — a chat opened by a key, a notice or an
- * agent, the Agents overview, a new channel — turns the sidebar back to
- * Tasks, so nothing opens out of sight under the place.
+ * that draws it. Held here and nowhere else: the sidebar, the mark, the
+ * titlebar and the place's page all read it. Whatever brings something else
+ * in front of the workspace while a place shows — a chat opened by a key, a
+ * notice or an agent, the Agents overview, a new channel — turns the sidebar
+ * back to Tasks, so nothing opens out of sight under the place. The window's
+ * columns changing does not.
  */
 export function useSidebarViewState(): SidebarView {
   const [state, dispatch] = useReducer(nextSidebarView, initialSidebarView)
@@ -225,12 +226,16 @@ export function PlacesList({ view }: { view: SidebarView }) {
 
 /**
  * Everything a place's page stands over: the panes and list, the Agents
- * overview left open under it, the New channel flow left open, and the
- * docked right panel. All of it stays mounted and out of reach, so nothing
- * hidden takes a key or a click.
+ * overview left open under it, the New channel flow left open, and the right
+ * panel, docked or maximized (`layouts.css` does not draw it on a page). All
+ * of it stays mounted and out of reach, so nothing hidden takes a key or a
+ * click. The panes, list and panel are always mounted, so the covering taken
+ * when the page opens holds whatever the window's columns do after; the
+ * overview and the New channel flow only come with work brought in front,
+ * which turns the window back to Tasks.
  */
 const besideTheSidebar =
-  ".workspace-content, .workspace-overview-layer, .new-channel, .workspace-panel:not([data-maximized])"
+  ".workspace-content, .workspace-overview-layer, .new-channel, .workspace-panel"
 
 /**
  * The place's page, over the content beside the sidebar while Places

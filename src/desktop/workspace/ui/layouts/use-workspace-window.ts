@@ -84,6 +84,7 @@ import {
   selectView,
 } from "../../adapters/store/selectors"
 import { workspaceSplitPanes } from "../../adapters/store/split-panes-source"
+import { pageKey } from "../../model/sidebar-view"
 import { useSidebarViewState, type SidebarView } from "../chrome/sidebar-view"
 import { panesOf, type Direction } from "../../../split-panes/model/pane-layout"
 import { sameContent } from "../../application/workspace-state"
@@ -131,17 +132,17 @@ const moves: Partial<Record<ShortcutCommand, Direction>> = {
   moveDown: "down",
 }
 
-/** The keys that only ask (the switcher's): what they open is answered by a pick. */
-const asksOnly: ReadonlySet<ShortcutCommand> = new Set(["switcher", "openBeside"])
-
 /**
  * Runs the window's keys: the commands every layout shares, and `own` for
  * the ones the window answers with its own parts (the switcher, the list). A
  * handler may decline an unavailable action; its bound key remains consumed.
- * Every key that acts, but for the ones that only ask, turns the sidebar back
- * to Tasks (`leavePlaces`), so what it brings is never left under a place's
+ * While a page shows (`onPage`), what each key does there is `pageKey`'s
+ * (`model/sidebar-view.ts`): a key that acts on the chats turns the window
+ * back to Tasks (`leavePlaces`), so what it brings is never left under the
  * page, even a change the window cannot see, such as the chat already in
- * front asked for again. A command that declines (`false`) leaves it.
+ * front asked for again; the sidebar's key acts and stays; the right panel's
+ * and the list's are declined; the switcher's only ask. A command that
+ * declines (`false`) leaves the page where it is.
  * Where the caret goes after
  * each is not the keys' business: it follows the focused pane
  * (`adapters/dom/focus.ts`).
@@ -153,6 +154,8 @@ function useWorkspaceKeys(
   /** Runs first for every command the keys bring. */
   before: ((command: ShortcutCommand) => void) | undefined,
   leavePlaces: () => void,
+  /** Whether a page (Places, Shared with you) shows now. */
+  onPage: () => boolean,
 ) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -178,9 +181,15 @@ function useWorkspaceKeys(
   }
   useKeyBindings(workspaceShortcuts, (command) => {
     if (selectWorkspaceKeysSuspended(store.getState())) return false
-    before?.(command)
+    const role = pageKey(command)
+    if (!onPage()) {
+      before?.(command)
+      return run(command)
+    }
+    if (role === "declined") return false
+    if (role === "leaves") before?.(command)
     const done = run(command)
-    if (done !== false && !asksOnly.has(command)) leavePlaces()
+    if (done !== false && role === "leaves") leavePlaces()
     return done
   })
   function run(command: ShortcutCommand): boolean | void {
@@ -377,34 +386,6 @@ function useWorkspaceChrome(region: SidebarRegion) {
 }
 
 /**
- * The window's own columns are what a place's page covers, so any change to
- * them while a place shows (the panel shown, hidden or expanded, a column
- * folded, by a key, a titlebar button or the window's width) turns the
- * sidebar back to Tasks before it paints. The covering is taken once when the
- * page opens and holds only for the columns as they were then.
- */
-function useLeavePlacesOnChrome(
-  chrome: Pick<
-    ReturnType<typeof useWorkspaceChrome>,
-    "sidebarOpen" | "listOpen" | "panelOpen" | "panelMaximized"
-  >,
-  leavePlaces: () => void,
-) {
-  const shape = [
-    chrome.sidebarOpen,
-    chrome.listOpen,
-    chrome.panelOpen,
-    chrome.panelMaximized,
-  ]
-  const held = useRef(shape)
-  useLayoutEffect(() => {
-    const moved = shape.some((value, index) => value !== held.current[index])
-    held.current = shape
-    if (moved) leavePlaces()
-  })
-}
-
-/**
  * The right panel belongs to the chat in front, so expanded it stands for
  * that chat alone. It holds only while that chat stays in front: anything
  * that brings another — a new session, a session opened, another pane
@@ -506,8 +487,10 @@ function useWorkspaceSwitcher(
   togglePanel: () => void,
   /** Docks the expanded right panel, which a window command brings the workspace back from. */
   dockPanel: () => void,
-  /** Turns the sidebar back to Tasks, for every key that acts and every switcher pick. */
+  /** Turns the sidebar back to Tasks, for every key that acts on the chats and every switcher pick. */
   leavePlaces: () => void,
+  /** Whether a page (Places, Shared with you) shows now. */
+  onPage: () => boolean,
 ) {
   const dispatch = useWorkspaceDispatch()
   const [switcher, setSwitcher] = useState<SwitcherMode | null>(null)
@@ -563,6 +546,7 @@ function useWorkspaceSwitcher(
     switcher !== null || inert,
     inert ? undefined : dockPanel,
     leavePlaces,
+    onPage,
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is
@@ -673,7 +657,13 @@ export function useWorkspaceWindow({
     [sidebarViewDispatch],
   )
   useShownPanel(chrome.panelOpen)
-  useLeavePlacesOnChrome(chrome, leavePlaces)
+  // Read by the keys when one comes, after the commit that drew the screen.
+  const shownPage = sidebarView.state.view !== "tasks"
+  const onPage = useRef(shownPage)
+  useLayoutEffect(() => {
+    onPage.current = shownPage
+  }, [shownPage])
+  const isOnPage = useCallback(() => onPage.current, [])
   const dragging = useColumnDrag(region, root, chrome.listOpen, chrome.sidebarWidth)
   const switching = useWorkspaceSwitcher(
     region,
@@ -681,6 +671,7 @@ export function useWorkspaceWindow({
     chrome.togglePanel,
     chrome.dockPanel,
     leavePlaces,
+    isOnPage,
   )
   usePanelEscape(root, chrome.panelMaximized, chrome.setPanelMaximized)
   const panelDrag = usePanelDrag(chrome.panelWidth, chrome.resizePanel, chrome.closePanel)

@@ -1,0 +1,101 @@
+---
+id: desktop-workspace-places-screen
+title: Show Places as a screen of its own
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: nessa's mark turns the window from Tasks (the chats) to Places, a
+  screen of its own with the places in the sidebar and the chosen place's page
+  beside it. Work brought in front turns it back to Tasks; the window's
+  columns changing never does. A page shows no right panel or session list
+  controls and declines their keys.
+sources:
+  - docs/state/tla/services/desktop/workspace/PlacesScreen.tla
+  - src/desktop/workspace/model/sidebar-view.ts
+  - src/desktop/workspace/ui/chrome/sidebar-view.tsx
+  - src/desktop/workspace/ui/layouts/use-workspace-window.ts
+  - src/desktop/workspace/ui/layouts/workspace-layout.tsx
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/PlacesScreen.tla
+  config: tla/services/desktop/workspace/PlacesScreen.cfg
+---
+# Show Places as a screen of its own
+
+The window has two screens. **Tasks** is where a person talks to agents: the
+layout's own sidebar, the session list, the chats and the right panel.
+**Places** is everything else the window holds, one row per place (Devices
+for now) in the sidebar and the chosen place's page beside it. nessa's mark
+at the sidebar's foot flips between them. [Shared with you](shared-with-you.md)
+is a page like a place's, shown beside the Tasks sidebar.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Tasks
+    Tasks --> Places: the mark, a Places row, a place opened by an agent
+    Places --> Tasks: the mark
+    Tasks --> Shared: Shared with you
+    Shared --> Places: the mark
+    Places --> Tasks: work brought in front
+    Shared --> Tasks: work brought in front
+    Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
+    Shared --> Shared: the same
+```
+
+## Who owns what
+
+| Fact | Owner |
+| --- | --- |
+| Which screen shows, and which place | `nextSidebarView` in `workspace/model/sidebar-view.ts`, held once per window by `useSidebarViewState` |
+| What a window key does while a page shows | `pageKey` in the same file: it acts there, it is declined, it only asks, or it turns back to Tasks |
+| The columns (sidebar, list, panel, maximized) | the workspace store, as before; Places reads them and never changes them |
+
+## What turns back to Tasks
+
+Work brought in front, so nothing opens out of sight under a page: a chat
+opened or focused by a key, a notice, an agent or the switcher's pick, the
+Agents overview, a new channel, and any window key that acts on the chats (a
+new chat, a pane closed, focused or split, chat details). A key that asks
+for the chat already in front still turns back, because the person asked to
+see it.
+
+## What does not
+
+The page is not made of the window's columns, so changing them leaves it
+where it is:
+
+- the sidebar's button or key, dragging its edge, and the window's width
+  folding it;
+- the session list or the right panel opened, closed or maximized by an
+  agent or by the window's width;
+- the right panel and session list keys, which a page declines;
+- the switcher's key, which only asks.
+
+On a page the titlebar shows only the sidebar's button. The right panel and
+its maximize button and the session list's button are not drawn, and the
+right panel itself is not drawn, even when it was left maximized. Its state
+is kept: it is there, as it was, when Tasks comes back.
+
+The page is a cover (`ui/cover.ts`): what it stands over (the chats, the
+overview, the New channel flow and the right panel) stays mounted, out of
+reach and unpainted. Those regions are always mounted, so the covering taken
+when the page opens holds whatever the columns do after.
+
+## Model
+
+`PlacesScreen.tla` drives every input above in any order:
+
+- `NothingHiddenUnderPage`: while a page shows, nothing new was brought in
+  front since it opened.
+- `ColumnsKeepScreen`: a column change, a declined key or a key that only
+  asks never changes the screen.
+- `NoColumnControlsOnPage`: a page offers no right panel or session list
+  controls.
+- `PageOwnsTheWindow`: on a page the sidebar can be reached and the right
+  panel is not drawn, maximized or not.
+
+The negative controls in `scripts/state-docs/probes/places-screen.mjs` remove
+each guard and each breaks its rule. `sidebar-view.test.ts` runs every event
+from every state of the reducer and every window key through `pageKey`; the
+stress step `sidebarView` clicks the sidebar's button, drags its edge and
+resizes the window on the Devices page and checks it stays.

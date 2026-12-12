@@ -30,6 +30,7 @@ import {
   showPanelTab,
   setComposerText,
   showContent,
+  toggleSessionList,
   toggleSidebar,
 } from "../../adapters/store/commands"
 import { layoutShape, panesOf } from "../../../split-panes/model/pane-layout"
@@ -46,7 +47,11 @@ import {
 } from "../../testing"
 import { paneItemOf } from "../../model/pane-item"
 import { workspaceActions } from "../../adapters/store/slice"
-import { selectSession } from "../../adapters/store/selectors"
+import {
+  selectSession,
+  selectSessionListChosen,
+  selectSidebarOpen,
+} from "../../adapters/store/selectors"
 import {
   openReviewEvent,
   waitingReviewNotices,
@@ -735,24 +740,50 @@ describe("the sidebar's Places view", () => {
       expect(store.getState().workspace.chatDetails.card).not.toBeNull()
       expect(mark()?.dataset.view).toBe("tasks")
       await act(async () => press("toggleChatDetails"))
-      // The panel expanded from the titlebar while a place shows comes up in reach.
+      // Places is a screen of its own: the window's columns changing leaves
+      // it where it is, and it offers no right panel or session list controls.
       const button = (label: string) =>
-        [
-          ...host.querySelectorAll<HTMLButtonElement>(
-            ".workspace-titlebar-trailing button",
-          ),
-        ].find((each) => each.getAttribute("aria-label")?.startsWith(label))
+        [...host.querySelectorAll<HTMLButtonElement>(".workspace-titlebar button")].find(
+          (each) => each.getAttribute("aria-label")?.startsWith(label),
+        )
       const panel = () => host.querySelector<HTMLElement>("#workspace-panel")
-      // So does the panel shown from the titlebar while a place shows.
-      await act(async () => mark()?.click())
+      const workspace = () => host.querySelector<HTMLElement>("[data-workspace]")
+      // The panel shown and expanded on Tasks first: it waits under the page.
       await act(async () => button("Show Panel")?.click())
-      expect(mark()?.dataset.view).toBe("tasks")
-      expect(panel()?.closest("[inert]")).toBeNull()
-      await act(async () => mark()?.click())
-      expect(panel()?.hasAttribute("inert")).toBe(true)
       await act(async () => button("Expand Panel")?.click())
       expect(panel()?.dataset.maximized).toBe("true")
+      await act(async () => mark()?.click())
+      expect(mark()?.dataset.view).toBe("places")
+      expect(workspace()?.dataset.page).toBe("true")
+      expect(button("Show Panel") ?? button("Hide Panel")).toBeUndefined()
+      expect(button("Expand Panel") ?? button("Collapse Panel")).toBeUndefined()
+      expect(button("Show Session List") ?? button("Hide Session List")).toBeUndefined()
+      expect(button("New Session")).toBeUndefined()
+      // Its sidebar is in reach though the panel is still maximized under it.
+      expect(mark()?.closest("[inert]")).toBeNull()
+      expect(panel()?.closest("[inert]")).not.toBeNull()
+      // The sidebar's button and key act and keep the page.
+      await act(async () => button("Hide Sidebar")?.click())
+      expect(selectSidebarOpen(store.getState())).toBe(false)
+      expect(mark()?.dataset.view).toBe("places")
+      await act(async () => press("toggleSidebar"))
+      expect(selectSidebarOpen(store.getState())).toBe(true)
+      expect(mark()?.dataset.view).toBe("places")
+      // The panel's and the list's keys are declined.
+      const listOpen = selectSessionListChosen(store.getState())
+      await act(async () => press("togglePanel"))
+      await act(async () => press("toggleSessionList"))
+      expect(mark()?.dataset.view).toBe("places")
+      expect(panel()?.dataset.maximized).toBe("true")
+      expect(selectSessionListChosen(store.getState())).toBe(listOpen)
+      // A column changed from elsewhere (an agent, the window's width) keeps it too.
+      await act(async () => store.dispatch(toggleSessionList()))
+      expect(mark()?.dataset.view).toBe("places")
+      // Back by the mark: the panel as it was, still maximized and in reach.
+      await act(async () => mark()?.click())
       expect(mark()?.dataset.view).toBe("tasks")
+      expect(workspace()?.dataset.page).toBeUndefined()
+      expect(panel()?.dataset.maximized).toBe("true")
       expect(panel()?.closest("[inert]")).toBeNull()
       await act(async () => root.unmount())
     })
