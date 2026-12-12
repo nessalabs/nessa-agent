@@ -528,6 +528,7 @@ alone leaves them absent.
 | `fault.slowStore` | E3 | seeded delay at store statements |
 | `fault.flags` | E3 | runtime guard mutations |
 | `fault.loginShell` | E3 | a stand-in login shell the gateway captures from |
+| `fault.catalogAgents` | E3 | a catalog agent layer and stand-in programs the gateway reads |
 | `fault.partition` | E4 | cut a replica off Postgres |
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |

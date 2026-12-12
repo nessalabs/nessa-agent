@@ -469,6 +469,8 @@ jobs:
         run: cargo build -p nessa-device-client --example hosted_phone
       - name: Build the account launch tests
         run: cargo test -p nessa-server --lib --no-run
+      - name: Build the tenancy chaos example
+        run: cargo build -p nessa-postgres --example tenancy_chaos
       # The eval pr tier runs the areas a pull request reaches (each area's
       # reach.json) and reports the rest as not reached; a push runs them all.
       # Its bound is the areas' pr budgets plus the headroom in

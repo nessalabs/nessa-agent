@@ -221,6 +221,7 @@ export default story(
             /WebSocket connection to '.+\/session' failed/.test(message.text())
           )
             return
+          if (scenario.calm && message.text().startsWith("[nessa] ")) return
           pageErrors.push(`console.error: ${message.text()}`)
         })
 

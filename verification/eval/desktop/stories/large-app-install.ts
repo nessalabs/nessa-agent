@@ -97,12 +97,12 @@ export default story(
     await outputsRow.click()
 
     const outputs = page.locator("[data-outputs-view]")
-    const fileRow = outputs.getByRole("treeitem", { name })
+    const fileRow = outputs.locator(`[data-output-row="${name}"]`)
     await waitFor(
       () => fileRow.count(),
       (count) => count > 0,
       abort,
-      `Outputs tree to list ${name}`,
+      `Outputs list to list ${name}`,
     )
     await fileRow.click()
 

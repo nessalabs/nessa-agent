@@ -14,6 +14,21 @@ fn opencode() -> AgentId {
     AgentId::parse("opencode").unwrap()
 }
 
+fn abs_dir(name: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(format!(r"C:\{name}"))
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from(format!("/{name}"))
+    }
+}
+
+fn joined(folder: &str, name: &str) -> String {
+    Path::new(folder).join(name).to_string_lossy().into_owned()
+}
+
 struct FakeEnvironment {
     capture: Mutex<Capture>,
     changes: watch::Sender<CaptureGeneration>,
@@ -256,12 +271,15 @@ async fn the_login_path_copy_wins_and_is_admitted_with_the_captured_environment(
     world.runtimes.recheck(None).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
-    assert_eq!(status.path.as_deref(), Some("/login/opencode"));
+    assert_eq!(
+        status.path.as_deref(),
+        Some(joined("/login", "opencode").as_str())
+    );
     let admitted = world
         .runtimes
         .admit(opencode(), &world.catalog.admission())
         .unwrap();
-    assert_eq!(admitted.executable, PathBuf::from("/login/opencode"));
+    assert_eq!(admitted.executable, Path::new("/login").join("opencode"));
     assert_eq!(
         admitted.environment.search_path(),
         [PathBuf::from("/login")]
@@ -280,7 +298,10 @@ async fn a_failed_capture_falls_back_to_the_process_path_and_says_unresolved_whe
     world.runtimes.recheck(Some(opencode())).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
-    assert_eq!(status.path.as_deref(), Some("/process/opencode"));
+    assert_eq!(
+        status.path.as_deref(),
+        Some(joined("/process", "opencode").as_str())
+    );
     assert!(world
         .runtimes
         .admit(opencode(), &world.catalog.admission())
@@ -545,7 +566,10 @@ async fn an_older_copy_first_on_the_path_is_shadowed_by_a_newer_one_and_never_ad
     world.probe.install("/process/opencode", 2, IN_BAND);
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Shadowed);
-    assert_eq!(status.newer_path.as_deref(), Some("/process/opencode"));
+    assert_eq!(
+        status.newer_path.as_deref(),
+        Some(joined("/process", "opencode").as_str())
+    );
     assert_eq!(
         world
             .runtimes
@@ -629,17 +653,17 @@ async fn spec_hostrt_005_unanswered_version_asked_again() {
 
 #[tokio::test]
 async fn the_version_question_searches_the_folder_the_program_was_found_in_first() {
-    let world = world(login(&[Path::new("/login")]), &["/process"]);
-    world.probe.install("/process/opencode", 1, IN_BAND);
+    let login_dir = abs_dir("login");
+    let process_dir = abs_dir("process");
+    let process_text = process_dir.to_string_lossy().into_owned();
+    let world = world(login(&[login_dir.as_path()]), &[process_text.as_str()]);
+    let binary = process_dir.join("opencode").to_string_lossy().into_owned();
+    world.probe.install(&binary, 1, IN_BAND);
     settle(&world).await;
     let asked = world.probe.search_paths.lock().unwrap().clone();
     assert_eq!(
         asked.last().unwrap(),
-        &[
-            PathBuf::from("/process"),
-            PathBuf::from("/login"),
-            PathBuf::from("/process")
-        ]
+        &[process_dir.clone(), login_dir, process_dir]
     );
 }
 

@@ -11,7 +11,7 @@ export default story(
   {
     rule: "AGENT-042",
     scenario: "registry-enable-from-settings",
-    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    needs: ["world.local", "world.window.chromium", "agent.mock", "fault.catalogAgents"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {

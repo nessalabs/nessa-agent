@@ -55,7 +55,8 @@ export type CapabilityEnv = {
   tool(name: CapabilityTool): Lookup
 }
 
-export type EvalFeature = "sim-clock" | "slow-store" | "flags" | "login-shell"
+export type EvalFeature =
+  "sim-clock" | "slow-store" | "flags" | "login-shell" | "catalog-agents"
 
 export type CapabilityEntry = {
   readonly phase: Phase
@@ -722,6 +723,13 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E3",
     means: "a stand-in login shell (control/login-shell) the gateway captures from",
     evalFeature: "login-shell",
+    absence: evalWorld,
+  },
+  "fault.catalogAgents": {
+    phase: "E3",
+    means:
+      "a catalog agent layer (control/catalog-agents.json) and stand-in programs (control/programs) the gateway reads",
+    evalFeature: "catalog-agents",
     absence: evalWorld,
   },
   "fault.partition": {

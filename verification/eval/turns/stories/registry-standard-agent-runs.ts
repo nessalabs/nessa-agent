@@ -20,7 +20,7 @@ export default story(
   {
     rule: "AGENT-037",
     scenario: "registry-standard-agent-runs",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "fault.catalogAgents"],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex() },
