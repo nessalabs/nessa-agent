@@ -218,8 +218,8 @@
   ],
   "defaultAgent": "claude",
   "nativeHooks": {
-    "claude": "off",
-    "codex": "off"
+    "claude": "on",
+    "codex": "on"
   },
   "launchSources": [],
   "runtimes": [],
