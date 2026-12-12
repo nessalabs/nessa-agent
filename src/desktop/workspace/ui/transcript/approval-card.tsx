@@ -174,12 +174,6 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
   return reason === "" || reason === lead
 }
 
-/**
- * The deadline, quietly: the time left (seconds, minutes:seconds past a
- * minute, hours and minutes past an hour) beside a ring that empties as it runs out. In the last ten seconds it says what will happen ("Denies in
- * 6s"). The whole sentence (`deadlinePendingLine`) is its accessible name
- * and its tooltip.
- */
 function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   const now = useNow(1000)
   const left = Math.max(0, Math.ceil((deadline.dueAtMs - now) / 1000))
