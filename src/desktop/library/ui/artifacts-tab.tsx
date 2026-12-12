@@ -1,0 +1,51 @@
+import { useMemo, useState } from "react"
+import { SearchField } from "@nessa-ui/react/search-field"
+import { everything, QUERY_MAX, type LibraryQuestion } from "../model/library-ask"
+import { LibraryFilters, LibraryResults, type LibraryLayout } from "./library-gallery"
+import { useRowActions, useTypedQuery } from "./library-page"
+import { useConnectedGateways } from "./use-connected-gateways"
+import { useLibraryFeed } from "./use-library-feed"
+import "./library.css"
+
+const stay = () => {}
+
+export function ProjectArtifacts({ project }: { project: string }) {
+  const connected = useConnectedGateways()
+  const [question, setQuestion] = useState<LibraryQuestion>(everything)
+  const [layout, setLayout] = useState<LibraryLayout>("grid")
+  const scoped: LibraryQuestion = useMemo(
+    () => ({ ...question, scope: { kind: "project", project } }),
+    [question, project],
+  )
+  const { feed, wantMore, refresh } = useLibraryFeed(scoped, connected)
+  const actions = useRowActions(refresh, stay)
+  const [typed, setTyped] = useTypedQuery(question, setQuestion)
+  return (
+    <div className="library-page library-in-project" data-project-artifacts={project}>
+      <div className="library-head">
+        <h1 className="library-title">Artifacts</h1>
+        <SearchField
+          className="library-search"
+          aria-label="Search artifacts"
+          placeholder="Search"
+          maxLength={QUERY_MAX}
+          value={typed}
+          onValueChange={setTyped}
+        />
+      </div>
+      <LibraryFilters
+        question={question}
+        onQuestion={setQuestion}
+        layout={layout}
+        onLayout={setLayout}
+      />
+      <LibraryResults
+        feed={feed}
+        layout={layout}
+        scoped
+        actions={actions}
+        onMore={wantMore}
+      />
+    </div>
+  )
+}

@@ -26,9 +26,13 @@ type Asked = { readonly kind: "delete"; readonly file: FilePart }
 export function useOutputsMenu({
   sessionId,
   file,
+  refresh = true,
+  onDeleted,
 }: {
   sessionId: string
   file: FilePart | undefined
+  refresh?: boolean
+  onDeleted?: () => void
 }): { menu: ReactNode; dialogs: ReactNode } {
   const dispatch = useWorkspaceDispatch()
   const pins = useWorkspaceSelector(selectOutputPins)
@@ -43,6 +47,7 @@ export function useOutputsMenu({
     installApp: read !== undefined && install !== undefined,
     pin: true,
     delete: deletable,
+    refresh,
   })
 
   const bytesOf = async (target: FilePart) => {
@@ -162,6 +167,7 @@ export function useOutputsMenu({
                     setDeleting(false)
                     setAsked(null)
                     resolve(key)
+                    onDeleted?.()
                   },
                   () => {
                     setDeleting(false)

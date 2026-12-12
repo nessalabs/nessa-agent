@@ -1,0 +1,63 @@
+export type LibraryKind =
+  | "document"
+  | "page"
+  | "text"
+  | "word"
+  | "spreadsheet"
+  | "slides"
+  | "pdf"
+  | "image"
+  | "video"
+  | "audio"
+  | "code"
+  | "data"
+  | "archive"
+  | "other"
+
+export type LibraryReach = "own" | "group" | "share"
+
+export interface LibraryWireRow {
+  readonly conversationId: string
+  readonly artifactId: string
+  readonly name: string
+  readonly mimeType: string
+  readonly kind: LibraryKind
+  readonly size: number
+  readonly version: number
+  readonly digest: string
+  readonly recordedAt: number
+  readonly publisher: "person" | "agent"
+  readonly reach: LibraryReach
+  readonly channelId?: string
+  readonly chatTitle?: string
+}
+
+export interface LibraryCursor {
+  readonly incarnation: string
+  readonly seq: number
+}
+
+export interface LibraryAsk {
+  readonly sort: "newest"
+  readonly limit: number
+  readonly cursor?: LibraryCursor
+  readonly channelId?: string
+  readonly reach?: LibraryReach
+  readonly kind?: LibraryKind
+  readonly query?: string
+}
+
+export interface LibraryPage {
+  readonly rows: readonly LibraryWireRow[]
+  readonly next?: LibraryCursor
+  readonly whole: boolean
+}
+
+export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "failed"
+
+export class LibraryRefused extends Error {
+  constructor(readonly refusal: LibraryRefusal) {
+    super(refusal)
+    this.name = "LibraryRefused"
+  }
+}

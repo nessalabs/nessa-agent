@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
-import { SidebarFrame, openDecisions } from "../../workspace"
+import { SidebarFrame, openDecisions, useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
 import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
@@ -67,7 +67,8 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const copies = every.filter(({ gatewayId }) => shows(filter, gatewayId))
   const counts = projectCounts(copies, useProjectOf())
   const groups = projectGroups(channels, computers, filter)
-  const current = placeOf(shown)
+  const sidebar = useSidebarView()
+  const current = sidebar?.state.view === "library" ? null : placeOf(shown)
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -106,6 +107,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             current={isPlace(current, "tasks")}
             count={counts.known ? String(counts.total) : ""}
             onClick={() => {
+              sidebar?.dispatch({ type: "workspaceMoved" })
               dispatch(showContent({ content: "panes" }))
               dispatch(issuesActions.allShown())
             }}
@@ -119,6 +121,15 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               countLabel={`${needs} ${needs === 1 ? "waits" : "wait"} on you`}
               tone="ask"
               onClick={() => openDecisions()}
+            />
+          ) : null}
+          {sidebar ? (
+            <PlaceRow
+              glyph="library"
+              label="Library"
+              current={sidebar.state.view === "library"}
+              count=""
+              onClick={() => sidebar.dispatch({ type: "showLibrary" })}
             />
           ) : null}
         </ul>
@@ -151,6 +162,7 @@ function ProjectGroupRows({
   current: Place | null
 }): ReactNode {
   const dispatch = useWorkspaceDispatch()
+  const sidebar = useSidebarView()
   const headId = `issues-side-projects-${computer?.gatewayId ?? "all"}`
   const status =
     computer && computer.kind !== "local" && computer.status !== "connected"
@@ -197,10 +209,12 @@ function ProjectGroupRows({
                 <ChannelSettingsButton channelId={channel.id} name={channel.name} />
               }
               onClick={() => {
+                sidebar?.dispatch({ type: "workspaceMoved" })
                 dispatch(showContent({ content: "panes" }))
                 dispatch(showProject(channel.id))
               }}
               onDoubleClick={() => {
+                sidebar?.dispatch({ type: "workspaceMoved" })
                 dispatch(showLead(channel.id))
                 requestAnimationFrame(() => focusComposer())
               }}

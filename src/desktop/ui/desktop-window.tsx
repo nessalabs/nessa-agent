@@ -26,6 +26,7 @@ import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
+import { LibraryPage, LibraryRow } from "../library"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
@@ -54,6 +55,7 @@ const placeViews = {
     </SurfaceBoundary>
   ),
   shared: <SharedWithYouPage />,
+  library: <LibraryPage />,
 }
 
 /** What the whole window reads: answers to decisions, and what is shared. */
@@ -66,7 +68,12 @@ function WindowProviders({ children }: { children: ReactNode }) {
 }
 
 /** The rows features add to the top of the Tasks sidebar. */
-const sidebarRows = <SharedWithYouRow />
+const sidebarRows = (
+  <>
+    <SharedWithYouRow />
+    <LibraryRow />
+  </>
+)
 
 function PlacesAttention({ children }: { children: ReactNode }) {
   const devices = useWaitingPhoneCount()

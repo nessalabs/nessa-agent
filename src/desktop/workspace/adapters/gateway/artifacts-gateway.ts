@@ -10,6 +10,12 @@ import {
   type ArtifactRefusal,
   type ArtifactVersion,
 } from "../../model/artifacts"
+import {
+  LibraryRefused,
+  type LibraryAsk,
+  type LibraryPage,
+  type LibraryRefusal,
+} from "../../model/artifact-library"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { readAllComments } from "./artifact-comment-pages"
 
@@ -58,6 +64,32 @@ const stagingRefusals: Readonly<
   busy: undefined,
   interrupted: undefined,
   unavailable: undefined,
+}
+
+const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
+  invalid_request: "stale-cursor",
+  forbidden: "forbidden",
+  temporarily_unavailable: "unavailable",
+  method_unavailable: "unavailable",
+}
+
+function libraryRefusalOf(error: unknown): LibraryRefusal {
+  if (error instanceof LibraryRefused) return error.refusal
+  if (error instanceof ArtifactRefused) return "unavailable"
+  if (!(error instanceof NessaRpcError)) return "failed"
+  return Object.hasOwn(libraryRefusals, error.code)
+    ? libraryRefusals[error.code]
+    : "failed"
+}
+
+interface LibraryApi {
+  readonly library: (ask: LibraryAsk) => Promise<LibraryPage>
+}
+
+function libraryOf(artifacts: object): LibraryApi {
+  const candidate = artifacts as Partial<LibraryApi>
+  if (typeof candidate.library !== "function") throw new LibraryRefused("unavailable")
+  return candidate as LibraryApi
 }
 
 function stagingRefusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -193,6 +225,19 @@ export function artifactsGateway(
           resolved,
         })
       }),
+    async library(gatewayId, ask) {
+      try {
+        const api = await client(gatewayId)
+        const page = await libraryOf(api.artifacts).library(ask)
+        return {
+          rows: page.rows,
+          ...(page.next ? { next: page.next } : {}),
+          whole: page.whole,
+        }
+      } catch (error) {
+        throw new LibraryRefused(libraryRefusalOf(error))
+      }
+    },
     async revise(key, commit) {
       try {
         const { api, conversationId } = await on(key)

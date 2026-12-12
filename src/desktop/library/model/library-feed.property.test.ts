@@ -1,0 +1,203 @@
+import { describe, expect, it } from "vitest"
+import { everything, type LibraryQuestion } from "./library-ask"
+import {
+  noFeed,
+  rowsDrawn,
+  stepLibraryFeed,
+  toFetch,
+  type LibraryFeed,
+  type LibraryFeedEvent,
+} from "./library-feed"
+import type { LibraryWireRow } from "./library-row"
+
+const gateways = ["a", "b"] as const
+
+function row(id: string, recordedAt: number): LibraryWireRow {
+  return {
+    conversationId: `c-${id}`,
+    artifactId: id,
+    name: `${id}.md`,
+    mimeType: "text/markdown",
+    kind: "document",
+    size: 1,
+    version: 1,
+    digest: `d-${id}`,
+    recordedAt,
+    publisher: "agent",
+    reach: "own",
+  }
+}
+
+const questions: readonly LibraryQuestion[] = [
+  everything,
+  { ...everything, query: "plan" },
+]
+
+const lists: Readonly<
+  Record<string, Readonly<Record<string, readonly LibraryWireRow[]>>>
+> = {
+  "": { a: [row("a1", 40), row("a2", 20)], b: [row("b1", 30), row("b2", 10)] },
+  plan: { a: [row("p1", 10)], b: [row("q1", 50), row("q2", 20)] },
+}
+
+function listOf(question: LibraryQuestion, gatewayId: string) {
+  return lists[question.query]?.[gatewayId] ?? []
+}
+
+function merged(question: LibraryQuestion): readonly string[] {
+  const queues = gateways.map((id) => [...listOf(question, id)])
+  const out: string[] = []
+  for (;;) {
+    let pick = -1
+    queues.forEach((queue, at) => {
+      const head = queue[0]
+      const best = pick < 0 ? undefined : queues[pick]?.[0]
+      if (head && (!best || head.recordedAt > best.recordedAt)) pick = at
+    })
+    if (pick < 0) return out
+    out.push((queues[pick]?.shift() as LibraryWireRow).artifactId)
+  }
+}
+
+interface Flight {
+  readonly asked: number
+  readonly gatewayId: string
+  readonly from: number
+  readonly question: LibraryQuestion
+}
+
+interface World {
+  readonly feed: LibraryFeed
+  readonly flights: readonly Flight[]
+  readonly asks: number
+}
+
+function cursorAt(from: number) {
+  return { incarnation: "i", seq: from }
+}
+
+function moves(world: World): readonly World[] {
+  const out: World[] = []
+  if (world.asks < 3)
+    for (const [index, question] of questions.entries())
+      for (const keep of [false, true])
+        out.push({
+          ...world,
+          asks: world.asks + 1,
+          feed: stepLibraryFeed(world.feed, {
+            type: "asked",
+            question,
+            gateways,
+            keep: keep && index === 0,
+          }),
+        })
+  for (const gateway of toFetch(world.feed)) {
+    const from = gateway.next === "first" || gateway.next === null ? 0 : gateway.next.seq
+    out.push({
+      ...world,
+      feed: stepLibraryFeed(world.feed, {
+        type: "fetching",
+        asked: world.feed.asked,
+        gatewayId: gateway.gatewayId,
+      }),
+      flights: [
+        ...world.flights,
+        {
+          asked: world.feed.asked,
+          gatewayId: gateway.gatewayId,
+          from,
+          question: world.feed.question,
+        },
+      ],
+    })
+  }
+  world.flights.forEach((flight, index) => {
+    const list = listOf(flight.question, flight.gatewayId)
+    const page = list.slice(flight.from, flight.from + 1)
+    const answer: LibraryFeedEvent = {
+      type: "answered",
+      asked: flight.asked,
+      gatewayId: flight.gatewayId,
+      page: {
+        rows: page,
+        ...(flight.from + 1 < list.length ? { next: cursorAt(flight.from + 1) } : {}),
+        whole: true,
+      },
+    }
+    out.push({
+      ...world,
+      flights: world.flights.filter((_, i) => i !== index),
+      feed: stepLibraryFeed(world.feed, answer),
+    })
+  })
+  out.push({ ...world, feed: stepLibraryFeed(world.feed, { type: "wantMore", rows: 1 }) })
+  return out
+}
+
+function ids(feed: LibraryFeed) {
+  return feed.shown.map((each) => each.artifactId)
+}
+
+function explore(check: (world: World) => void): number {
+  const start: World = {
+    feed: stepLibraryFeed(noFeed, {
+      type: "asked",
+      question: everything,
+      gateways,
+      keep: false,
+    }),
+    flights: [],
+    asks: 1,
+  }
+  const seen = new Set<string>()
+  const queue = [start]
+  while (queue.length > 0) {
+    const world = queue.shift() as World
+    const key = JSON.stringify(world)
+    if (seen.has(key)) continue
+    seen.add(key)
+    check(world)
+    queue.push(...moves(world))
+  }
+  return seen.size
+}
+
+describe("library feed, every ordering of asks, fetches and answers", () => {
+  it("[LIBRARY-022|property|a-late-answer-never-shows] draws only rows of the question asked now", () => {
+    const states = explore(({ feed }) => {
+      const allowed = new Set(
+        gateways.flatMap((id) =>
+          listOf(feed.question, id).map((each) => each.artifactId),
+        ),
+      )
+      for (const each of feed.shown) expect(allowed.has(each.artifactId)).toBe(true)
+    })
+    expect(states).toBeGreaterThan(1000)
+  })
+
+  it("[LIBRARY-020|property|every-ordering-shows-the-start-of-the-merge] draws the start of the whole merged list", () => {
+    explore(({ feed }) => {
+      const whole = merged(feed.question)
+      expect(ids(feed)).toEqual(whole.slice(0, feed.shown.length))
+    })
+  })
+
+  it("[LIBRARY-020|property|every-row-once-when-done] draws every row once no computer has more", () => {
+    explore(({ feed, flights }) => {
+      const shown = ids(feed)
+      expect(new Set(shown).size).toBe(shown.length)
+      const finished =
+        toFetch(feed).length === 0 &&
+        feed.gateways.every((gateway) => gateway.next === null && !gateway.loading)
+      if (finished && flights.length === 0) expect(shown).toEqual(merged(feed.question))
+    })
+  })
+
+  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered", () => {
+    explore(({ feed }) => {
+      const first = feed.gateways.some((gateway) => gateway.next === "first")
+      if (feed.held !== null) expect(first).toBe(true)
+      if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
+    })
+  })
+})

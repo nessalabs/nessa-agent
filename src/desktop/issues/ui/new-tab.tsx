@@ -28,6 +28,7 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
+import { LibraryGlyph } from "../../library"
 import "./new-tab.css"
 
 export function NewTab({
@@ -140,6 +141,11 @@ export function NewTab({
                 icon={<DesktopIcon name="search" />}
                 label="Chats"
                 onOpen={() => choose({ kind: "chats" })}
+              />
+              <Tile
+                icon={<LibraryGlyph />}
+                label="Artifacts"
+                onOpen={() => choose({ kind: "artifacts" })}
               />
               <Tile
                 icon={<DesktopIcon name="newSession" />}

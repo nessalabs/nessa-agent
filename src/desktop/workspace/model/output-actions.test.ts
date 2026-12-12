@@ -23,7 +23,9 @@ const flags = [false, true]
 const hosts: OutputHost[] = flags.flatMap((openWindow) =>
   flags.flatMap((installApp) =>
     flags.flatMap((pin) =>
-      flags.map((del) => ({ openWindow, installApp, pin, delete: del })),
+      flags.flatMap((del) =>
+        flags.map((refresh) => ({ openWindow, installApp, pin, delete: del, refresh })),
+      ),
     ),
   ),
 )
@@ -39,7 +41,7 @@ describe("the Outputs menu", () => {
             const groups = outputActions(file, host)
             const flat = groups.flat()
             expect(groups.every((group) => group.length > 0)).toBe(true)
-            expect(flat.indexOf("refresh")).toBeGreaterThanOrEqual(0)
+            expect(flat.includes("refresh")).toBe(host.refresh)
             expect([...flat].sort((a, b) => order.indexOf(a) - order.indexOf(b))).toEqual(
               flat,
             )
@@ -66,9 +68,9 @@ describe("the Outputs menu", () => {
         }
   })
 
-  it("offers only Refresh with no file open", () => {
+  it("offers only Refresh with no file open, and nothing where it has no list to refresh", () => {
     for (const host of hosts)
-      expect(outputActions(undefined, host)).toEqual([["refresh"]])
+      expect(outputActions(undefined, host)).toEqual(host.refresh ? [["refresh"]] : [])
   })
 
   it("names an app from the file, as the gateway's app ids allow", () => {

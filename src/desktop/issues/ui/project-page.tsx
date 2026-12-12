@@ -74,6 +74,7 @@ import {
   type TabPageEvent,
   type TabPages,
 } from "../model/tab-pages"
+import { LibraryGlyph, ProjectArtifacts } from "../../library"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -193,6 +194,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           />
         ) : front.kind === "chats" ? (
           <ProjectChats project={project} peek={front.peek} panes={panes} />
+        ) : front.kind === "artifacts" ? (
+          <ProjectArtifacts project={project} />
         ) : front.kind === "tasks" ? (
           <IssuesView
             key={`tasks-${project}`}
@@ -705,10 +708,11 @@ function BrowserTabCard({
   )
 }
 
-export function placeTabLabel(kind: "tasks" | "chats"): {
+export function placeTabLabel(kind: "tasks" | "chats" | "artifacts"): {
   text: string
   icon: ReactNode
 } {
+  if (kind === "artifacts") return { text: "Artifacts", icon: <LibraryGlyph /> }
   return kind === "tasks"
     ? { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
     : { text: "Chats", icon: <DesktopIcon name="search" /> }
@@ -725,7 +729,8 @@ function useTabLabel(
       ? root.workspace.sessions[tab.sessionId]
       : undefined,
   )
-  if (tab.kind === "tasks" || tab.kind === "chats") return placeTabLabel(tab.kind)
+  if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
+    return placeTabLabel(tab.kind)
   if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)

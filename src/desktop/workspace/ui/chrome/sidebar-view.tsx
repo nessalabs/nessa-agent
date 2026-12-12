@@ -117,7 +117,7 @@ export function useSidebarView(): SidebarView | null {
 }
 
 /** A page over the content: a place's, or Shared with you's. */
-export type PageId = SidebarPlaceId | "shared"
+export type PageId = SidebarPlaceId | "shared" | "library"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
 const TopRows = createContext<ReactNode>(null)
@@ -276,6 +276,8 @@ export function PlaceView() {
   const views = useContext(PlaceContent)
   if (view?.state.view === "shared")
     return <PlacePage place="shared">{views.shared}</PlacePage>
+  if (view?.state.view === "library")
+    return <PlacePage place="library">{views.library}</PlacePage>
   if (view?.state.view !== "places") return null
   return <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
 }
@@ -293,7 +295,9 @@ function PlacePage({ place, children }: { place: PageId; children: ReactNode }) 
   const name =
     place === "shared"
       ? "Shared with you"
-      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
+      : place === "library"
+        ? "Library"
+        : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
   return (
     <section
       ref={layer}

@@ -48,6 +48,19 @@ Sources, each quoted where a rule below rests on it:
 - **LIBRARY-004**: One table beside `media_type_for` gives every media type the Library's kind (document, page, text, word, spreadsheet, slides, pdf, image, video, audio, code, data, archive, other); "document" (Markdown) and "page" (HTML) mean what the chat's artifact chip means by them. The kind is derived, never stored. Files published before Word, Excel and PowerPoint were named keep `application/octet-stream` and list as other. `media_type_for` names Word, Excel and PowerPoint files.
   Required scenarios: every-published-media-type-has-one-kind, document-and-page-mean-what-the-chat-chip-means
 
+- **LIBRARY-020**: The desktop Library page asks `artifact.library` of every computer the window is connected to and shows one list, newest first, merged by `recordedAt`: a row is drawn only once every computer that may still have a newer one has answered, each row once. Type, From (Anyone, Made for me, Shared with me; never an agent) and the search box are asked of the gateway as `kind`, `reach` and `query`. Opening a row leaves the Library for the chat's focus view.
+  Model rules: desktop-workspace-library-feed#Prefix, desktop-workspace-library-feed#NoTwice, desktop-workspace-library-feed#WholeWhenDone
+  Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway
+- **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer, and a computer it is not on is not asked.
+  Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
+- **LIBRARY-022**: An answer to an earlier question is dropped. Asking again (a changed filter, a refresh) keeps the rows on screen until every computer has answered its first page or refused.
+  Model rules: desktop-workspace-library-feed#Fresh
+  Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered
+- **LIBRARY-023**: The Library and the Artifacts tab ask for page one again when they open and when the window gains focus, so a chat whose share ended leaves the list.
+  Required scenarios: library-drops-expired-share
+- **LIBRARY-024**: A computer that refuses (forbidden, method_unavailable, temporarily_unavailable) is named under the list while the others' rows still show. A stale cursor starts that question again from page one. While a computer's answer is not `whole`, the list says "Some chats are still being added." A page with fewer rows than asked is paged on `next`.
+  Required scenarios: a-refusing-computer-is-named, a-stale-cursor-starts-again, chats-still-being-added
+
 ## Plan
 
 - [x] `model` `ArtifactIndex.tla` updated: the listing's own lock held to the
@@ -62,6 +75,11 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` `verification/eval/desktop/stories/library-listing-repaired-after-fault.ts`,
   with the eval flag `artifact-drain-held`.
 
+- [x] `model` `docs/state/tla/services/desktop/workspace/LibraryFeed.tla` (Fresh, Prefix, WholeWhenDone, NoTwice; 5 negative controls in `scripts/state-docs/probes/library-feed.mjs`) and the Library as a page in `PlacesScreen.tla`.
+- [x] `property` `src/desktop/library/model/library-feed.property.test.ts`: every ordering of asks, fetches and answers over two computers.
+- [x] `unit` `src/desktop/library/model/library-feed.test.ts`, `library-ask.test.ts`.
+- [x] `eval` `verification/eval/desktop/stories/library-lists-and-filters.ts`, `library-project-artifacts-tab.ts`, `verification/eval/enterprise/stories/library-drops-expired-share.ts`.
+
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/artifact_listing.rs`
@@ -73,3 +91,10 @@ Sources, each quoted where a rule below rests on it:
 - `crates/nessa-conversation/tests/fixtures/artifact-kinds.json`, read by `publish_file.rs` and `src/desktop/workspace/model/artifact-kinds.test.ts`
 - `verification/eval/desktop/stories/library-unpublish-removes-row.ts`
 - `verification/eval/desktop/stories/library-listing-repaired-after-fault.ts`
+- `docs/state/services/desktop/workspace/library-feed.md`
+- `src/desktop/library/model/library-feed.property.test.ts`
+- `src/desktop/library/model/library-feed.test.ts`
+- `src/desktop/library/model/library-ask.test.ts`
+- `verification/eval/desktop/stories/library-lists-and-filters.ts`
+- `verification/eval/desktop/stories/library-project-artifacts-tab.ts`
+- `verification/eval/enterprise/stories/library-drops-expired-share.ts`

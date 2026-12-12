@@ -1,6 +1,6 @@
 import type { FilePart } from "../../model/transcript"
 import { models, read, text, type SampleSession } from "./sample-content"
-import type { SeededArtifact } from "./in-memory-artifacts"
+import type { SeededArtifact, SeededListing } from "./in-memory-artifacts"
 
 const planMarkdown = `# Nessa secrets without a passphrase
 
@@ -113,11 +113,151 @@ const prototype = artifact(
   prototypeHtml,
 )
 
+const hour = 3_600_000
+
+function own(
+  kind: SeededListing["kind"],
+  channelId: string,
+  chatTitle: string,
+  agoMs: number,
+): SeededListing {
+  return { kind, reach: "own", publisher: "agent", agoMs, channelId, chatTitle }
+}
+
+function listedDoc(
+  sessionId: string,
+  artifactId: string,
+  name: string,
+  heading: string,
+  listed: SeededListing,
+): SeededArtifact {
+  const body = `# ${heading}\n\n${listed.chatTitle ?? heading}, written up.\n`
+  const mimeType =
+    listed.kind === "page"
+      ? "text/html"
+      : listed.kind === "spreadsheet"
+        ? "text/csv"
+        : "text/markdown"
+  const text =
+    listed.kind === "page"
+      ? `<!doctype html><title>${heading}</title><h1>${heading}</h1>`
+      : listed.kind === "spreadsheet"
+        ? "name,oklab\nsky,0.82 -0.03 -0.08\n"
+        : body
+  return {
+    sessionId,
+    file: artifact(artifactId, name, mimeType, text),
+    text,
+    listed,
+    comments: [],
+  }
+}
+
+const sampleLibrarySeeds: readonly SeededArtifact[] = [
+  listedDoc(
+    "page-mode",
+    "11a0000000000000000000000000adr1",
+    "adr-and-spec-research.md",
+    "ADR and spec research",
+    own("document", "desktop-app", "Composer page mode threshold", 4 * 60_000),
+  ),
+  listedDoc(
+    "split-panes",
+    "11a0000000000000000000000000pan1",
+    "split-panes-layout-notes.md",
+    "Split panes layout notes",
+    own("document", "desktop-app", "Split panes for the chat workspace", hour),
+  ),
+  listedDoc(
+    "reconnect-storm",
+    "11a0000000000000000000000000sto1",
+    "reconnect-storm-report.md",
+    "Reconnect storm report",
+    own("document", "gateway", "Reconnect storm after sleep", 16 * hour),
+  ),
+  listedDoc(
+    "tint",
+    "11a0000000000000000000000000tin1",
+    "window-tint-palette.csv",
+    "Window tint palette",
+    own("spreadsheet", "desktop-app", "Tint the window from a picture", 26 * hour),
+  ),
+  listedDoc(
+    "rate-limit",
+    "11a0000000000000000000000000rat1",
+    "rate-limit-headers-plan.md",
+    "Rate limit headers plan",
+    own("document", "gateway", "Rate limit headers", 30 * hour),
+  ),
+  listedDoc(
+    "status-page-shared",
+    "11a0000000000000000000000000sta1",
+    "gateway-status-page.html",
+    "Gateway status page",
+    {
+      kind: "page",
+      reach: "share",
+      publisher: "agent",
+      agoMs: 60 * hour,
+      chatTitle: "Status page for the team gateway",
+    },
+  ),
+  listedDoc(
+    "session-docs",
+    "11a0000000000000000000000000sdk1",
+    "sdk-lifecycle-guide.md",
+    "SDK lifecycle guide",
+    own("document", "sdk", "Document session lifecycle", 70 * hour),
+  ),
+  listedDoc(
+    "detect-opencode",
+    "11a0000000000000000000000000onb1",
+    "onboarding-flow.html",
+    "Onboarding flow",
+    own("page", "onboarding", "Detect OpenCode on PATH", 96 * hour),
+  ),
+  listedDoc(
+    "intro-sound",
+    "11a0000000000000000000000000snd1",
+    "intro-sound-decision.md",
+    "Intro sound decision",
+    own("document", "onboarding", "Intro sound volume", 98 * hour),
+  ),
+  listedDoc(
+    "release-notes",
+    "11a0000000000000000000000000rel1",
+    "release-notes-0-9.md",
+    "Release notes 0.9",
+    own("document", "release", "Draft 0.9 release notes", 140 * hour),
+  ),
+  listedDoc(
+    "signing",
+    "11a0000000000000000000000000sig1",
+    "signing-on-ci-checklist.md",
+    "Signing on CI checklist",
+    own("document", "desktop-app", "Release build signing fails on CI", 170 * hour),
+  ),
+  listedDoc(
+    "crdt",
+    "11a0000000000000000000000000rdg1",
+    "reading-notes-week-49.md",
+    "Reading notes, week 49",
+    own("document", "reading-list", "Summarise the CRDT paper", 220 * hour),
+  ),
+]
+
 export const sampleArtifactSeeds: readonly SeededArtifact[] = [
+  ...sampleLibrarySeeds,
   {
     sessionId: "vault-passphrase",
     file: plan,
     text: planMarkdown,
+    listed: own(
+      "document",
+      "desktop-app",
+      "Remove the vault passphrase prompt",
+      2 * hour,
+    ),
     comments: [
       {
         quote: "Headless hosts.",
@@ -129,7 +269,18 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
       },
     ],
   },
-  { sessionId: "vault-passphrase", file: prototype, text: prototypeHtml, comments: [] },
+  {
+    sessionId: "vault-passphrase",
+    file: prototype,
+    text: prototypeHtml,
+    listed: own(
+      "page",
+      "desktop-app",
+      "Remove the vault passphrase prompt",
+      2 * hour + 60_000,
+    ),
+    comments: [],
+  },
 ]
 
 export const artifactsSample: SampleSession = {

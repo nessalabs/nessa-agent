@@ -1,0 +1,66 @@
+function replaceExactlyOnce(spec, before, after) {
+  const first = spec.indexOf(before)
+  if (first < 0 || spec.indexOf(before, first + before.length) >= 0)
+    throw new Error("The expected unique library-feed action was not found")
+  return spec.slice(0, first) + after + spec.slice(first + before.length)
+}
+
+const document = "desktop-workspace-library-feed"
+
+export const probes = [
+  {
+    document,
+    name: "An answer to an older question is taken",
+    expectedRules: ["Fresh"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "ELSE UNCHANGED <<buf, loaded, more, loading>>",
+        'ELSE buf\' = [buf EXCEPT ![m.g] = Append(@, [id |-> "x", t |-> 9, asks |-> m.asks])] /\\ UNCHANGED <<loaded, more, loading>>',
+      ),
+  },
+  {
+    document,
+    name: "A row is drawn while a computer with more has nothing waiting",
+    expectedRules: ["Prefix"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "Ready(g) == buf[g] # <<>> \\/ (~more[g] /\\ ~loading[g])",
+        "Ready(g) == TRUE",
+      ),
+  },
+  {
+    document,
+    name: "The first waiting row is drawn, not the newest",
+    expectedRules: ["Prefix"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "(Head(buf[g]).t > Head(buf[h]).t \\/ (Head(buf[g]).t = Head(buf[h]).t /\\ g <= h))",
+        "g <= h",
+      ),
+  },
+  {
+    document,
+    name: "A new question keeps the rows drawn for the old one",
+    expectedRules: ["Fresh"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "  /\\ shown' = <<>>\n  /\\ UNCHANGED inflight",
+        "  /\\ UNCHANGED <<shown, inflight>>",
+      ),
+  },
+  {
+    document,
+    name: "The first drawn row is left waiting too",
+    expectedRules: ["NoTwice"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "buf' = [buf EXCEPT ![g] = Tail(@)]",
+        "buf' = IF shown = <<>> THEN buf ELSE [buf EXCEPT ![g] = Tail(@)]",
+      ),
+  },
+]
