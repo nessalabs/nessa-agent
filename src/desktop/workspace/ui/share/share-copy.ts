@@ -117,7 +117,7 @@ export const presetCopy: Record<
  * gateway's refusal (`changeFailureCopy`).
  */
 export const driveNote =
-  "Calls the agent doesn’t ask about aren’t checked: some agents read files or run commands in their own sandbox without asking. A deny pattern doesn’t stop those."
+  "Calls the agent doesn’t ask about aren’t checked: some agents read files or run commands in their own sandbox without asking. A deny pattern doesn’t stop those, and the agent’s own hooks still run."
 
 function policyLine(policy: ToolPolicy): string {
   return policy.kind === "preset"
