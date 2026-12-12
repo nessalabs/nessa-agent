@@ -246,7 +246,7 @@ function SelectedSetup({
               {primary}
               <AgentActionButton
                 className={frame === "short" ? "is-primary" : undefined}
-                quiet={frame !== "short" && (primary !== null || readiness === "ready")}
+                quiet={frame !== "short"}
                 disabled={checking}
                 onClick={() => void check()}
               >

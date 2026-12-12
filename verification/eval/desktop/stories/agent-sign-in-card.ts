@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeTakesItAway, refusedClaudeSetup } from "../pages/agent-setup.ts"
 
 export default story(
@@ -24,14 +24,19 @@ export default story(
     )
     const { card, pane } = setup
     try {
+      const form = card.locator(".agent-mark-card-steps form")
+      await waitFor(
+        () => form.count(),
+        (count) => count === 1,
+        context.abort,
+        "the key form to show inside the card once the host says it cannot open the sign-in",
+      )
       const actions = card.locator(".agent-mark-card-actions button")
       assert.deepEqual(
         (await actions.allTextContents()).map((each) => each.trim()),
         ["Retry", "Close"],
         "a host that cannot open the sign-in offers no Sign in button",
       )
-      const form = card.locator(".agent-mark-card-steps form")
-      assert.equal(await form.count(), 1, "the key form sits inside the card")
       assert.equal(await form.locator("input").count(), 1)
       const box = await card.boundingBox()
       const paneBox = await pane.boundingBox()
