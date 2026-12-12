@@ -20,6 +20,7 @@ import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
+import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
@@ -152,6 +153,7 @@ const probes = [
   ...projectChats,
   ...projectTabsSplit,
   ...turnProgress,
+  ...agentStartStderr,
   ...midTurnInput,
   ...publishFile,
   ...outputUnpublish,
