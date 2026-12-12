@@ -2,23 +2,34 @@
 id: gateway-named-file-nudge
 title: Ask the agent to show a file its reply names
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
   names a regular file inside the chat's folder that is not among the resolved
-  paths of the chain's own publish_file calls, the gateway queues one Nessa
-  input nudge-{settled execution} asking the agent to publish it; the condition
-  is decided again under the submission lock, a nudge lost in a crash is
-  dropped, and the gateway publishes nothing itself.
+  paths of the chain's own publish_file calls and whose bytes are not the newest
+  version of an artifact in the chat, the gateway queues one Nessa input
+  nudge-{settled execution} asking the agent to publish it; the condition is
+  decided under the submission lock, the first decision for a chain is audited
+  and stands, a nudge lost in a crash is dropped, and the gateway publishes
+  nothing itself.
 sources:
+  - crates/nessa-conversation/src/application/service/settled_turns.rs
+  - crates/nessa-conversation/src/application/ports.rs
+  - crates/nessa-projection/src/projection.rs
+  - src/desktop/workspace/model/named-file-nudge.ts
+  - src/desktop/workspace/adapters/gateway/gateway-views.ts
+  - crates/nessa-conversation/src/application/service/named_file_nudge.rs
   - crates/nessa-conversation/src/application/service/thread_reports.rs
+  - crates/nessa-conversation/src/infrastructure/named_file_nudge_audit.rs
+  - crates/nessa-conversation/src/infrastructure/folder_files.rs
+  - crates/nessa-protocol/src/conversation/nudge.rs
   - crates/nessa-conversation/src/application/service/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -29,7 +40,7 @@ diagramDetails:
       from: Given
       to: Checked
       label: in scope, a file inside the folder, not among the chain's publish_file
-        paths, nothing newer
+        paths
     section: The check
   - diagram: 0
     edge:
@@ -41,14 +52,14 @@ diagramDetails:
     edge:
       from: Checked
       to: Queued
-      label: under the submission lock nothing newer and no input under
-        nudge-{execution}
+      label: under the submission lock not yet decided, no person input, the same
+        lease, not already shown, and no input under nudge-{execution}
     section: Queueing
   - diagram: 0
     edge:
       from: Checked
       to: Done
-      label: stale (dropped, audited), or the input is already held
+      label: stale or already shown (audited), or the input is already held
     section: Queueing
   - diagram: 0
     edge:
@@ -60,12 +71,12 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+  sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
   checker: tlc-1.7.4
-  date: 2026-12-12T11:19:19.197Z
+  date: 2026-12-12T14:06:49.323Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: 6298ee87920e1349b9a55322fed406fcefd33f3d0062fec030292c64aad49354
-  states: 749
+  modelDigest: 2d215cbb3ca70e95898b0e9ed7ce21b14f8914ed1684e457f3b6c1d9dff3e66a
+  states: 871
   held:
     - OneNudgePerChain
     - NoNudgeForANudge
@@ -75,6 +86,7 @@ modelCheck:
     - NotAfterPerson
     - NotAfterLeaseChange
     - NamesOnlyUnpublishedInFolder
+    - NotAlreadyShown
     - ReadsTheFinalReply
     - NudgesEveryNamedFile
   broke: []
@@ -93,7 +105,21 @@ publish rules.
 The nudge owns no fact of its own. When a chain settled comes from the
 settled-turn observer; who started the chain, how it ended and whether a
 question waits come from the chain's saved records; what the chain published
-comes from its own `publish_file` calls. The nudge only reads them.
+comes from its own `publish_file` calls; what the chat already shows comes
+from `published_files`, the newest version of each artifact. The nudge only
+reads them. Who sent a turn, and so whether "a person spoke", is the turn
+origins' reading (`turn_origins.rs`), never the sender alone. Its one fact of
+its own is its decision for a chain, written once to the named-file audit
+(`queued`, `not_queued`, `already_shown`, `person_spoke` or `lease_changed`),
+so a person or an eval can see why a chain was or was not asked about. The
+gateway is that record's initiator, for the person the chain acted for
+(`onBehalfOf`). The nudge turn's input is Nessa's (sender `Internal`), sent
+under the chain's own saved initiation and caller so it runs with the chat's
+own access; its turn-origin record therefore names that person as the
+initiator, with origin kind `nudge` and cause `named_file` saying the gateway
+sent it. Ids under `nudge-` are the nudge's alone: any other writer's
+submission under one is refused as invalid input, so the window may read an
+input under such an id as Nessa's ask.
 
 The chart follows one turn chain of one chat. Its identity is the chain's
 settled execution: the execution id of the chain's last invocation.
@@ -101,24 +127,22 @@ settled execution: the execution id of the chain's last invocation.
 ```mermaid
 stateDiagram-v2
     [*] --> Given: the settled-turn observer gives the chain / final reply read
-    Given --> Checked: in scope, a file inside the folder, not among the chain's publish_file paths, nothing newer
+    Given --> Checked: in scope, a file inside the folder, not among the chain's publish_file paths
     Given --> Done: a check fails
-    Checked --> Queued: under the submission lock nothing newer and no input under nudge-{execution}
-    Checked --> Done: stale (dropped, audited), or the input is already held
+    Checked --> Queued: under the submission lock not yet decided, no person input, the same lease, not already shown, and no input under nudge-{execution}
+    Checked --> Done: stale or already shown (audited), or the input is already held
     Checked --> Lost: gateway restarts
     Queued --> [*]
     Done --> [*]
     Lost --> [*]
 ```
 
-Status: proposed. Nothing on this page is built yet.
-
 ## Settled
 
 "Settled" has one source: a settled-turn observer in nessa-conversation,
-extracted from thread reports' look (`look_for_reports`, `SETTLING_LOOKS`,
-`watched()` and `reply()` in `thread_reports.rs`). Thread reports and the
-nudge both subscribe to it; there is no second watcher.
+in `settled_turns.rs`, extracted from thread reports' look (`SETTLING_LOOKS`,
+`in_record`, `settled()` and `reply()`). One `SettledTurnHook` per opening
+wakes both thread reports and the nudge; there is no second watcher.
 
 The nudge does not take its own `after_invocation` hook as the settle. That
 hook runs before the invocation's settlement is saved, and a successor
@@ -129,14 +153,18 @@ is saved. The final reply is the visible text after the last tool step of
 the chain's last invocation, read by the same `reply()`.
 
 The observer may give one settled chain more than once (two looks that both
-see it settled); the fixed execution id below makes that harmless.
+see it settled). The first decision committed for a chain stands: a later
+look finds it under the lock and does nothing, so a file whose bytes changed
+between two looks is not decided twice, and the fixed execution id below
+makes a second queue impossible.
 
 ## The check
 
 All of these hold, or the chain is Done with no nudge:
 
-1. **In scope (v1).** The chat's owner started the chain: its saved turn
-   origin is `Person`. Not a person the chat is shared with (`Grant`), not
+1. **In scope (v1).** The chat's owner sent the chain's first invocation:
+   its saved turn origin is `Person`. A usage-limit continuation is a chain
+   of its own, with origin `Continued`, and is not asked about. Not a person the chat is shared with (`Grant`), not
    an agent or a thread report (`Agent`), not an internal input such as a
    background command's outcome (`Internal`), not an event, auto-pick or app
    input, and not a nudge (`Nudge`, new). The chain ended `Completed`, not
@@ -144,7 +172,9 @@ All of these hold, or the chain is Done with no nudge:
    Everything else gets no nudge in v1.
 2. **A file inside the folder.** `FolderFiles` resolves the path to a regular
    file inside the chat's folder, with its own canonicalising; `~/` is not
-   expanded. A chat with no folder on this gateway is skipped.
+   expanded. A chat with no folder on this gateway is skipped. A name the
+   nudge's text cannot quote (a backtick or a line break in it) is never a
+   candidate.
 3. **Not among the chain's own publishes.** The resolved path is not among
    the resolved paths of the chain's own `publish_file` calls, read when the
    check runs. The comparison is by resolved path, never by artifact name: a
@@ -152,35 +182,63 @@ All of these hold, or the chain is Done with no nudge:
    published under the same name does not. A publish that was in flight
    when the chain settled and has landed since is seen here. One that lands
    after the check is not, and the agent then finds it already shown when it
-   reads the nudge.
-4. **Nothing newer.** No person input was queued since the settle, and the
-   lease is the one the chain ran under. This read only saves work; the
-   decision that holds is made under the submission lock, below.
+   reads the nudge. When every named file is among them, the decision is
+   `already_shown`, made here, before the lock: it rests only on the chain's
+   own saved records, which nothing after the settle changes.
 
-Up to 4 names that pass go into one nudge.
+The current bytes of each file that passes are read now, for the check under
+the lock. Up to 4 names that pass go into one nudge.
 
 ## Queueing
 
-The gateway queues one input with a typed `Writer::Nudge { initiation }`,
+The gateway queues one input with a typed `Writer::Nudge(initiation)`,
 which copies the settled chain's saved initiation and caller (in v1 scope,
 the owner). Its execution id is `nudge-{settled execution}`, so the held
 invocation is the receipt, as `background-{id}` is for a background
 outcome. The turn's origin is `TurnOrigin::Nudge` and its audit cause
-`named_file`. The text reads "You named report.md in your reply. Show it with
-publish_file and refer to it by name."; the transcript shows a quiet Nessa
-line, "Asked to show report.md", the way background outcomes render.
+`named_file`. The text, built in `nessa-protocol` so the desktop reads it with
+the same rule, reads "[Named files] Your reply names `report.md` but did not
+show them. Show each with publish_file, then refer to it by its name. Do not
+repeat the rest of your reply."; the transcript shows a quiet Nessa line,
+"Asked to show report.md", in place of that text.
 
-Under the conversation's submission lock (`mode_changes().lock`), in one
+Under the conversation's submission lock (thread admission, admission and
+`mode_changes().lock`, in the order scheduled messages take them), in one
 step:
 
-- **Stale.** A person input queued since the settle, or a lease other than
-  the chain's, drops the nudge, and the drop is audited. This is decided
-  under the lock, not only at the check, because the person can queue an
-  input between the two.
 - **Already held.** When the session already holds an input under
   `nudge-{settled execution}`, the answer is that input and nothing is
-  queued.
-- Otherwise the input is queued.
+  queued or audited again, whatever changed since.
+- **Stale.** A lease other than the chain's (`lease_changed`), or an input
+  from a person (the owner or a grant) saved since the chain began
+  (`person_spoke`), drops the nudge, and the drop is audited. This is
+  decided under the lock because the person can queue an input at any
+  moment before it.
+- **Already shown.** A file whose bytes match the newest version of any
+  artifact in the chat, under any name, is dropped from the names. When none
+  is left, the decision is `already_shown`. A file the person already sees,
+  unchanged, is not asked about again; once its bytes change, a later chain
+  that names it is (this chain's decision stands).
+- Otherwise the input is submitted, and the outcome is written. The nudge
+  is for the opening whose lease it just checked: like an app's message, it
+  opens and reopens no agent, so an agent that ended or moved in the
+  meantime refuses it rather than a fresh opening taking it. `queued` once
+  the submission answers with its receipt, `not_queued` when it refuses or
+  fails, with the refusal in `because`. The audit records what happened,
+  never an intent. A record that cannot be written is said in the gateway's
+  log at error level; the durable record of a nudge turn itself is its
+  turn-origin record, written by the submission.
+- A held input under the nudge's id that is not the nudge's (a refused
+  writer cannot make one, but a store written before this rule can) is
+  `not_queued`, saying so in `because`.
+
+Each `person_spoke` and `lease_changed` record says in `because` which input
+or which two leases decided it. A chain the nudge cannot read (its origin, its
+actor, the audit itself), or whose settled id leaves no room for the
+`nudge-` prefix, is said in the log and gets no record. A submission that
+fails after the agent was asked may still have saved the input; its record
+then says `not_queued` while the turn exists, and the turn's own turn-origin
+record is the one that holds.
 
 ## Restart
 
@@ -212,7 +270,8 @@ giving the chain twice, the publish landing late).
 | `NotAfterLeaseChange` | No nudge is queued once the lease changed since the settle. |
 | `NamesOnlyUnpublishedInFolder` | A nudge names only a file inside the chat's folder that the chain had not published when it settled. |
 | `ReadsTheFinalReply` | The nudge read the chain's final reply: no invocation followed it. |
-| `NudgesEveryNamedFile` | A settled chain in scope whose reply names an in-folder file the chain never published, with nothing newer, is nudged, unless a restart dropped it. |
+| `NotAlreadyShown` | No nudge names a file whose current bytes the chat already shows. |
+| `NudgesEveryNamedFile` | A settled chain in scope whose reply names an in-folder file the chain never published and the chat does not already show, with no person input since and the same lease, is nudged, unless a restart dropped it. |
 
 Each negative control in
 [named-file-nudge.mjs](../../../../scripts/state-docs/probes/named-file-nudge.mjs)
@@ -223,13 +282,17 @@ question waits; the folder test, and the folder test that forgets a chat
 with no folder; not reading the chain's publishes; comparing artifact names
 instead of resolved paths; the person input and the lease decided only at
 the check, not under the submission lock; a fresh id each time instead of
-`nudge-{settled execution}`; and the invocation hook taken as the settle
-instead of the observer.
+`nudge-{settled execution}`; the invocation hook taken as the settle
+instead of the observer; and asking about a file whose bytes the chat
+already shows.
 
 The model leaves out the reply's text (one path stands for up to 4, which go
 into the one nudge), what the agent does with the nudge (its own
-`publish_file`, with its own rules), the audit rows, and the eval that counts
-nudges. It makes no progress claim.
+`publish_file`, with its own rules), the audit rows (including a failed
+write and a submission that fails after the decision, written `not_queued`),
+and the names the text cannot quote. The eval stories in
+[named-file-nudge.md](../../../../design/features/desktop/named-file-nudge.md)
+check those against a running gateway. It makes no progress claim.
 
 ## Further reading
 

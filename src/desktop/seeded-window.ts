@@ -48,10 +48,15 @@ export function seededWindow(search: string): SeededWindow {
     const now = () => spec.now
     const coordinated = new URLSearchParams(search).has("coordinators")
     const planned = new URLSearchParams(search).has("plan")
+    const nudged = new URLSearchParams(search).has("nudge")
     return {
       workspace: inMemorySource(schedule(now), {
         index: coordinated ? withCoordinators(built.index) : built.index,
-        transcripts: planned ? withPlan(built.transcripts) : new Map(built.transcripts),
+        transcripts: nudged
+          ? withNudge(built.transcripts)
+          : planned
+            ? withPlan(built.transcripts)
+            : new Map(built.transcripts),
       }),
       now,
       issues: sampleIssues(now, {
@@ -102,6 +107,32 @@ function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Tra
         { text: "Write the summary", status: "pending" },
       ],
     },
+  })
+  return next
+}
+
+function withNudge(
+  transcripts: ReadonlyMap<string, Transcript>,
+): Map<string, Transcript> {
+  const next = new Map(transcripts)
+  const [id, transcript] =
+    [...transcripts].find(([, each]) => each.messages.length > 1) ?? []
+  if (id === undefined || transcript === undefined) return next
+  const replies = transcript.messages.flatMap((message, index) =>
+    message.role === "agent" ? [index] : [],
+  )
+  const reply = replies.at(-2) ?? replies.at(-1) ?? -1
+  const at = transcript.messages[reply]?.at ?? 0
+  next.set(id, {
+    ...transcript,
+    messages: transcript.messages.flatMap((message, index) =>
+      index === reply
+        ? [
+            message,
+            { id: "nudge-seeded", role: "user", at, parts: [], nudge: ["report.md"] },
+          ]
+        : [message],
+    ),
   })
   return next
 }

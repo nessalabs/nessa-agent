@@ -25,9 +25,29 @@ impl FolderFiles for LocalFolderFiles {
                 .map_err(|_| FolderFileRefusal::Unreadable)?
         })
     }
+
+    fn resolve<'a>(
+        &'a self,
+        folder: &'a Path,
+        path: &'a str,
+    ) -> PublishFuture<'a, PathBuf, FolderFileRefusal> {
+        let folder = folder.to_path_buf();
+        let path = path.to_owned();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || resolve_inside(&folder, &path).map(|i| i.real))
+                .await
+                .map_err(|_| FolderFileRefusal::Unreadable)?
+        })
+    }
 }
 
-fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusal> {
+struct Inside {
+    folder: PathBuf,
+    real: PathBuf,
+    name: String,
+}
+
+fn resolve_inside(folder: &Path, path: &str) -> Result<Inside, FolderFileRefusal> {
     if path.is_empty() {
         return Err(FolderFileRefusal::NotFound);
     }
@@ -58,6 +78,11 @@ fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusa
     {
         return Err(FolderFileRefusal::NotAFile);
     }
+    Ok(Inside { folder, real, name })
+}
+
+fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusal> {
+    let Inside { folder, real, name } = resolve_inside(folder, path)?;
     let inside = real
         .strip_prefix(&folder)
         .map_err(|_| FolderFileRefusal::OutsideFolder)?;

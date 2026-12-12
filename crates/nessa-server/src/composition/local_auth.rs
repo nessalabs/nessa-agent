@@ -2375,6 +2375,12 @@ async fn conversations(
     service.bind_folder_files(Arc::new(
         nessa_conversation::infrastructure::LocalFolderFiles,
     ));
+    service.bind_named_file_nudges(Arc::new(
+        nessa_conversation::infrastructure::DurableNamedFileNudgeAudit::new(
+            root.join("audit").join("named-file-nudges"),
+        )
+        .map_err(|error| RunError::Agent(error.to_string()))?,
+    ));
     // This computer's folder grants: one store, decided by Cedar
     // (docs/state/services/gateway/directory-grants.md).
     let directory_path = nessa_conversation::infrastructure::directory_grants_path(namespace);

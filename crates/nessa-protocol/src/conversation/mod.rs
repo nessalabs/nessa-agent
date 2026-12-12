@@ -25,6 +25,7 @@ pub mod catalogue_metadata;
 pub mod catalogue_payload;
 pub mod domain;
 pub mod fence_capture;
+pub mod nudge;
 pub mod plan;
 pub mod read_scope;
 pub mod view;

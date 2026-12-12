@@ -209,6 +209,8 @@ pub use context_drops::audit_context_drops;
 mod evidence_record;
 mod file_link_audit;
 pub use file_link_audit::DurableConversationFileLinkAudit;
+mod named_file_nudge_audit;
+pub use named_file_nudge_audit::DurableNamedFileNudgeAudit;
 mod turn_origin_audit;
 pub use turn_origin_audit::DurableConversationTurnOriginAudit;
 

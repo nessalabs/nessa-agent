@@ -114,6 +114,13 @@ export const probes = [
   },
   {
     document: nudge,
+    name: "Ask about a file whose bytes the conversation already shows",
+    expectedRules: ["NotAlreadyShown"],
+    mutate: (spec) =>
+      replaceOnce(spec, "QueueNotShown == ~shown", "QueueNotShown == TRUE"),
+  },
+  {
+    document: nudge,
     name: "Decide the person input only at the check, not under the submission lock",
     expectedRules: ["NotAfterPerson"],
     mutate: (spec) =>

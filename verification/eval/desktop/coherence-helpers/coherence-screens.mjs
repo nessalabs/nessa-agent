@@ -269,6 +269,28 @@ export const screens = [
     ],
   })),
   {
+    name: "named-file-nudge",
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&nudge`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const line = page.locator('[data-role="nudge"]')
+      await line.waitFor()
+      await line.scrollIntoViewIfNeeded()
+      const box = await page.locator(css.transcript).boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/seeded-window.ts",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/transcript/chat-pill.css",
+      "src/desktop/workspace/model/named-file-nudge.ts",
+      "nessa-ui-revision",
+    ],
+  },
+  {
     name: "team-chat-profile",
     page: "/desktop.html",
     ready: css.workspace,

@@ -3,7 +3,11 @@ use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
-use std::{future::Future, path::Path, pin::Pin};
+use std::{
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+};
 
 pub type PublishFuture<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
@@ -47,6 +51,11 @@ pub trait FolderFiles: Send + Sync {
         folder: &'a Path,
         path: &'a str,
     ) -> PublishFuture<'a, FolderFile, FolderFileRefusal>;
+    fn resolve<'a>(
+        &'a self,
+        folder: &'a Path,
+        path: &'a str,
+    ) -> PublishFuture<'a, PathBuf, FolderFileRefusal>;
 }
 
 pub type PublishRecorded = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;

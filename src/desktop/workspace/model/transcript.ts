@@ -286,6 +286,7 @@ export interface TurnMessage {
   readonly app?: MessageApp
   /** The source turn whose agent wrote this input. */
   readonly agent?: AgentSource
+  readonly nudge?: readonly string[]
   /**
    * The images the person put on a message sent from this window, while it
    * waits in the outbox: drawn from the bytes the window holds, and uploaded

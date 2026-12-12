@@ -48,6 +48,7 @@ import {
   usageLimitOnClientClock,
 } from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
+import { nudgeNames } from "../../model/named-file-nudge"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
@@ -539,6 +540,11 @@ function writtenBy(
   }
 }
 
+function nudgeOf(executionId: string, text: string): { nudge?: readonly string[] } {
+  const names = nudgeNames(executionId, text)
+  return names ? { nudge: names } : {}
+}
+
 /** Input references use the conversation owner's mapping, without reconstructed metadata. */
 function inputParts(
   text: string,
@@ -739,7 +745,9 @@ export function transcriptFrom(
     const ownCard =
       chain.length === 1 &&
       (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
+    const nudge = nudgeOf(first.executionId, first.userText)
     const wordsAlone =
+      nudge.nudge === undefined &&
       first.app === undefined &&
       first.agent === undefined &&
       first.userText.trim() !== "" &&
@@ -761,6 +769,7 @@ export function transcriptFrom(
       turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
       ...writtenBy(first.app, first.agent),
+      ...nudge,
       ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []
@@ -900,6 +909,7 @@ export function transcriptFrom(
         parts,
         // Waiting, it is labelled as it will be once it is a turn (D-H).
         ...writtenBy(waiting.app, waiting.agent),
+        ...nudgeOf(waiting.executionId, waiting.text),
         waiting: true,
       })
     pushUnreadable(unreadable.byWaiting.get(waiting.executionId) ?? [])

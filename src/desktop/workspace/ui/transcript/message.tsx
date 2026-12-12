@@ -34,6 +34,7 @@ import {
   type TurnTerminal,
 } from "../../model/transcript"
 import { reportVerb, threadReportOf } from "../../model/thread-report"
+import { nudgeList } from "../../model/named-file-nudge"
 import { retryCaptionText, type RetryCaption } from "../../model/retry"
 import { ChatPill } from "./chat-pill"
 import { MessageCaption, useRetryEntry, type CaptionEntry } from "./message-caption"
@@ -138,6 +139,20 @@ export const Message = memo(function Message({
     )
   if (message.role === "handoff")
     return <HandoffRow sessionId={sessionId} handoff={message.handoff} isNew={isNew} />
+  if (message.role === "user" && message.nudge)
+    return (
+      <div className="workspace-message" data-role="nudge" data-new={isNew || undefined}>
+        <p className="workspace-thread-report workspace-nudge">
+          Asked to show {nudgeList(message.nudge)}
+        </p>
+        {message.retry?.phase === "failed" ? (
+          <FailedRow sessionId={sessionId} failed={message.retry} />
+        ) : null}
+        {message.terminal && !message.terminal.onMessage ? (
+          <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+        ) : null}
+      </div>
+    )
   if (message.role === "user") {
     // A thread's report reaches the agent whole; here it is one line: the
     // thread, and what it did (`model/thread-report.ts`).
