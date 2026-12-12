@@ -106,11 +106,11 @@ export const ApprovalCard = memo(function ApprovalCard({
       {/* While the review is read, `command` is only the tool's name: nothing to show yet. */}
       {approval.loading === "reading" ? (
         <p className="workspace-approval-loading" role="status">
-          Loading this review before you can answer…
+          Loading…
         </p>
       ) : approval.loading === "failed" ? (
         <p className="workspace-approval-loading" role="status">
-          This review could not be loaded. Trying again…{" "}
+          Couldn’t load the command
           <button
             type="button"
             className="workspace-button workspace-approval-retry"
@@ -177,7 +177,7 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
 /**
  * The deadline, quietly: the time left (seconds, minutes:seconds past a
  * minute, hours and minutes past an hour) beside a ring that empties as it runs out. In the last ten seconds it says what will happen ("Denies in
- * 6s"). The whole sentence (`deadlinePendingLine`) is its accessible name
+ * 6s"), where the head has room for it. The whole sentence (`deadlinePendingLine`) is its accessible name
  * and its tooltip.
  */
 function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
@@ -186,10 +186,9 @@ function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
   const whole = Math.max(1, Math.ceil(deadline.waitMs / 1000))
   const ending = left <= endingSeconds
   const verb = deadline.effect === "allow" ? "Allows" : "Denies"
+  const time = left > 60 ? timeLeft(deadline.dueAtMs, now) : `${left}s`
   const words = !ending
-    ? left > 60
-      ? timeLeft(deadline.dueAtMs, now)
-      : `${left}s`
+    ? time
     : left > 0
       ? `${verb} in ${left}s`
       : deadline.effect === "allow"
@@ -206,7 +205,13 @@ function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
       aria-label={sentence}
       {...tooltip(sentence)}
     >
-      <span aria-hidden="true">{words}</span>
+      <span className="workspace-approval-deadline-long" aria-hidden="true">
+        {words}
+      </span>
+      {/* A narrow card keeps the head on one line: the time alone, the colour saying the rest. */}
+      <span className="workspace-approval-deadline-short" aria-hidden="true">
+        {left > 0 ? time : words}
+      </span>
       <svg viewBox="0 0 14 14" aria-hidden="true">
         <circle className="workspace-approval-deadline-track" cx="7" cy="7" r="5.5" />
         <circle
@@ -292,18 +297,18 @@ function ApprovalScript({ command, gist }: { command: string; gist: CommandGist 
       </div>
       {(gist.script !== undefined && gist.fields.length > 0) || folds ? (
         <div className="workspace-approval-meta-row">
-          <dl className="workspace-approval-meta">
-            {gist.script !== undefined
-              ? gist.fields.map(([name, value]) => (
-                  <div key={name}>
-                    <dt>
-                      <bdi>{shownName(name)}</bdi>
-                    </dt>
-                    <dd>{shownJson(value)}</dd>
-                  </div>
-                ))
-              : null}
-          </dl>
+          {gist.script !== undefined && gist.fields.length > 0 ? (
+            <dl className="workspace-approval-meta">
+              {gist.fields.map(([name, value]) => (
+                <div key={name}>
+                  <dt>
+                    <bdi>{shownName(name)}</bdi>
+                  </dt>
+                  <dd>{shownJson(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
           {folds ? (
             <button
               type="button"

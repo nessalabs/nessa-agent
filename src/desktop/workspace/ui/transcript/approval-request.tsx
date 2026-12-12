@@ -9,17 +9,9 @@
  * drawn, each named by what it does in a word or two — Deny, Always allow,
  * Allow once — with the review's own words as its tooltip; any other the
  * review offers (Always deny, a second always) is in the ⋯ menu beside Deny,
- * in the review's own words. Deny stays at the left; what allows sits at
- * the right. When the review also offers always, the width arranges those:
- *
- * | the answers' width | arrangement                                              |
- * | ------------------ | -------------------------------------------------------- |
- * | 380px or more      | Deny at the left; Always allow and Allow once at the right |
- * | 280–380px          | Deny left, allows right; "Always allow" says its first word  |
- * | under 280px        | Allow once across the width, Always allow in its menu;    |
- * |                    | Deny, quiet, at the left beneath                     |
- *
- * A review that does not offer always has no such button and no menu.
+ * in the review's own words. At every width Deny stays at the left and
+ * what allows sits at the right, so the answers never move between states
+ * or widths; under 380px "Always allow" says its first word.
  *
  * Each button names the option it answers (`data-option`), and each menu
  * trigger the options behind it (`data-options`), so a check can tell what
@@ -145,9 +137,31 @@ function shortOf(label: string): string {
   return space === -1 ? label : label.slice(0, space)
 }
 
-/** The command's words, spaces kept between them. */
+/** Operators that end a step: kept on the line of the word before them. */
+const joiners = new Set(["|", "||", "&&", ";", "&", "\\"])
+
+/**
+ * The command's words, spaces kept between them. An operator that ends a
+ * step stays with the word before it, so a long word never leaves a lone
+ * `|` on a line of its own.
+ */
 function commandWords(text: string, key: string) {
-  return text.split(/( +)/).map((part, index) =>
+  const parts = text.split(/( +)/)
+  const words: string[] = []
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]
+    const next = parts[index + 2]
+    if (
+      part.trim() !== "" &&
+      parts[index + 1] === " " &&
+      next !== undefined &&
+      joiners.has(next.replace(/\n+$/, ""))
+    ) {
+      words.push(part + " " + next)
+      index += 2
+    } else words.push(part)
+  }
+  return words.map((part, index) =>
     part.trim() === "" ? (
       part
     ) : (
@@ -451,24 +465,6 @@ export function ApprovalActions({
               >
                 {answerNames.once}
               </button>
-            ) : null}
-            {allowAlways ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="workspace-button workspace-approval-more"
-                    data-primary
-                    aria-label="More Ways to Allow"
-                    disabled={disabled}
-                  >
-                    <DesktopIcon name="chevronDown" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <MenuItem onSelect={answer(allowAlways)}>{answerNames.always}</MenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
             ) : null}
           </div>
         ) : null}

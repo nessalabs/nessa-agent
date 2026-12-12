@@ -20,8 +20,9 @@
 }
 
 .workspace-approval-top {
+  container: approval-top / inline-size;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
 }
@@ -30,10 +31,11 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   color: var(--foreground);
   font-weight: 600;
+  line-height: 22px;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -61,6 +63,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  height: 22px;
   margin: 0;
   color: var(--desktop-fainter);
   font-size: var(--desktop-text-caption);
@@ -69,6 +72,20 @@
   -webkit-user-select: none;
   user-select: none;
   transition: color var(--desktop-medium) ease;
+}
+
+.workspace-approval-deadline-short {
+  display: none;
+}
+
+@container approval-top (width < 320px) {
+  .workspace-approval-deadline-long {
+    display: none;
+  }
+
+  .workspace-approval-deadline-short {
+    display: inline;
+  }
 }
 
 .workspace-approval-deadline svg {
@@ -255,11 +272,17 @@
   mask-image: linear-gradient(to bottom, #000 70%, rgb(0 0 0 / 0.25));
 }
 
+/* Show All sits at the script's left edge, close under it; beside the tool's input, at the right. */
 .workspace-approval-meta-row {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  margin-top: -4px;
+}
+
+.workspace-approval-meta-row > .workspace-approval-disclose:only-child {
+  margin-left: -6px;
 }
 
 .workspace-approval-meta {
@@ -348,8 +371,35 @@
   mask-image: linear-gradient(to right, transparent, black 24px);
 }
 
+/*
+ * While the review is read, or could not be, its words stand where the
+ * command will: the card keeps the same shape, the answers the same place.
+ */
+.workspace-approval-loading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  margin: 0;
+  padding: 5px 5px 5px 12px;
+  border-radius: var(--desktop-radius-sm);
+  background: color-mix(in oklab, var(--background) 55%, transparent);
+  box-shadow: var(--desktop-card-rim);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.workspace-approval-loading .workspace-approval-retry {
+  flex: none;
+  background: transparent;
+}
+
+.workspace-approval-loading .workspace-approval-retry:hover {
+  background: var(--desktop-hover-strong);
+}
+
 .workspace-approval-reason,
-.workspace-approval-loading,
 .workspace-approval-failure {
   margin: 0;
   color: var(--desktop-muted);
@@ -367,13 +417,11 @@
 }
 
 /*
- * The answers (`approval-request.tsx`), arranged by the width they have.
- * A label wraps inside its button, and options that do not fit continue on
- * the next line. When the review also offers always:
- * wide, Deny at the left and the two ways to allow at the right; narrower,
- * Deny stays left with the allow group right and "Always" shortened; narrowest, the once answer across the
- * width with Always in its menu, and Deny, quiet, aligned left beneath.
- * A review that does not offer always has no such button and no menu.
+ * The answers (`approval-request.tsx`): one row at every width, Deny at
+ * the left and the ways to allow at the right, so the buttons land in the
+ * same place whatever the card's state or width. Narrow, "Always allow"
+ * says its first word. A label wraps inside its button, and options that
+ * do not fit continue on the next line.
  */
 .workspace-approval-answers {
   container: approval-answers / inline-size;
@@ -439,8 +487,7 @@
   background: var(--desktop-hover-strong);
 }
 
-.workspace-approval-short,
-.workspace-approval-actions .workspace-approval-more {
+.workspace-approval-short {
   display: none;
 }
 
@@ -470,6 +517,10 @@
 
 .workspace-approval-actions .workspace-approval-more {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
   height: 28px;
   min-height: 28px;
   padding: 0;
@@ -485,48 +536,15 @@
   .workspace-approval-short {
     display: inline;
   }
+
+  .workspace-approval-actions .workspace-button:not(.workspace-approval-others) {
+    padding-inline: 10px;
+  }
 }
 
-@container approval-answers (width < 280px) {
-  .workspace-approval-actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .workspace-approval-allow {
-    order: -1;
-    gap: 1px;
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .workspace-approval-actions .workspace-approval-always {
-    display: none;
-  }
-
-  .workspace-approval-actions .workspace-approval-once {
-    flex: 1;
-    border-radius: var(--desktop-radius-pill);
-  }
-
-  /* Joined to the menu that holds Always, and only while that menu is there. */
-  .workspace-approval-actions:has(.workspace-approval-more) .workspace-approval-once {
-    border-radius: var(--desktop-radius-pill) 4px 4px var(--desktop-radius-pill);
-  }
-
-  .workspace-approval-actions .workspace-approval-more {
-    display: inline-flex;
-    width: 36px;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border-radius: 4px var(--desktop-radius-pill) var(--desktop-radius-pill) 4px;
-  }
-
-  .workspace-approval-refuse {
-    align-self: flex-start;
-  }
+/* A disabled answer only dims: it does not light up or press. */
+.workspace-approval-actions .workspace-button:disabled {
+  pointer-events: none;
 }
 
 .workspace-approval .workspace-button:focus-visible,

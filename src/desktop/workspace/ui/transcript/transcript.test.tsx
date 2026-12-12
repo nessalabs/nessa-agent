@@ -1015,7 +1015,9 @@ describe("a transcript", () => {
     const deadline = host.querySelector<HTMLElement>("[data-deadline]")
     expect(deadline?.dataset.deadline).toBe("deny")
     // Quiet until its last seconds: the seconds left, the sentence its name.
-    expect(deadline?.textContent).toBe("30s")
+    expect(
+      deadline?.querySelector(".workspace-approval-deadline-long")?.textContent,
+    ).toBe("30s")
     expect(deadline?.getAttribute("aria-label")).toBe(
       "If nobody answers within 30 seconds, this is denied automatically.",
     )
@@ -1042,7 +1044,9 @@ describe("a transcript", () => {
       ],
     })
     const deadline = host.querySelector("[data-deadline]")
-    expect(deadline?.textContent).toBe("23h 52m")
+    expect(
+      deadline?.querySelector(".workspace-approval-deadline-long")?.textContent,
+    ).toBe("23h 52m")
     expect(deadline?.getAttribute("aria-label")).toBe(
       "If nobody answers within 23 hours 52 minutes, this is denied automatically.",
     )
@@ -1081,7 +1085,9 @@ describe("a transcript", () => {
     )
     // The last seconds say what will happen.
     const deadline = card?.querySelector<HTMLElement>("[data-deadline]")
-    expect(deadline?.textContent).toBe("Denies in 6s")
+    expect(
+      deadline?.querySelector(".workspace-approval-deadline-long")?.textContent,
+    ).toBe("Denies in 6s")
     expect(deadline?.hasAttribute("data-ending")).toBe(true)
     // The command is always shown, a step per line, with the tool it calls.
     expect(card?.querySelector(".workspace-approval-command")?.textContent).toBe(
@@ -1191,7 +1197,6 @@ describe("a transcript", () => {
       ["Deny", false],
       ["Always allow", false],
       ["Allow once", false],
-      ["More Ways to Allow", false],
     ])
     await act(async () => {
       host.querySelector<HTMLButtonElement>(".workspace-approval [data-primary]")?.click()
@@ -1211,7 +1216,7 @@ describe("a transcript", () => {
       approvals: [{ ...approval, loading: "reading" }],
     })
     expect(host.querySelector(".workspace-approval-loading")?.textContent).toBe(
-      "Loading this review before you can answer…",
+      "Loading…",
     )
     // Its command is only the tool's name until it is read: not shown as the command.
     expect(host.querySelector(".workspace-approval-command")).toBeNull()
@@ -1225,7 +1230,7 @@ describe("a transcript", () => {
       approvals: [{ ...approval, loading: "failed" }],
     })
     expect(host.querySelector(".workspace-approval-loading")?.textContent).toContain(
-      "This review could not be loaded.",
+      "Couldn’t load the command",
     )
     await act(async () => {
       host.querySelector<HTMLButtonElement>(".workspace-approval-retry")?.click()
@@ -1254,7 +1259,7 @@ describe("a transcript", () => {
     expect(cards()).toHaveLength(3)
     expect(
       cards()[0].querySelector(".workspace-approval-loading")?.textContent,
-    ).toContain("This review could not be loaded.")
+    ).toContain("Couldn’t load the command")
     const allow = (card: HTMLElement) =>
       card.querySelector<HTMLButtonElement>("[data-primary]")
     expect(allow(cards()[0])?.disabled).toBe(true)
