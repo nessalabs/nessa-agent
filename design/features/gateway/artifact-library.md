@@ -112,13 +112,13 @@ Sources, each quoted where a rule below rests on it:
 - **LIBRARY-009**: `artifact.library {sort: recent}` gives admitted rows by key `max(recent_ms, the caller's mark)`, newest first, `seq` breaking ties. A row's `recent_ms` is its first head's `recorded_at`, then the latest of it and each new head's, so a row only moves toward the front: a walk never gives a row twice, and gives every row that did not move during it.
   Model rules: gateway-artifact-recents#WalkNoRepeat, gateway-artifact-recents#WalkMissesNone
   Required scenarios: a-new-head-never-moves-its-row-back-in-recents, rows-tied-on-their-place-page-by-seq
-- **LIBRARY-010**: A `recent` page's cursor is the listing file's incarnation, the last row's key (`at`) and its `seq`; a cursor without `at` for `recent`, or with it for `newest`, is refused with `invalid_request`, and the byte-cut page names the last row kept by its place. Admission, filters, `whole` and the page bounds are those of `newest`. A gateway with no listing bound answers `artifact.opened` with `method_unavailable`.
+- **LIBRARY-010**: A `recent` page's cursor is the listing file's incarnation, the last row's key (`at`) and its `seq`, and each of its rows carries its key as `recentAt` (a `newest` row carries none), so a client that merges pages from several gateways merges by the gateway's own key; a cursor without `at` for `recent`, or with it for `newest`, is refused with `invalid_request`, and the byte-cut page names the last row kept by its place. Admission, filters, `whole` and the page bounds are those of `newest`. A gateway with no listing bound answers `artifact.opened` with `method_unavailable`.
   Model rules: gateway-artifact-recents#WalkNoRepeat
   Required scenarios: a-recent-cursor-carries-its-place-and-a-mismatched-one-is-refused, a-recent-page-names-its-next-by-place-and-says-the-open, a-gateway-with-no-listing-marks-nothing
 
-- **LIBRARY-020**: The desktop Library page asks `artifact.library` of every computer the window is connected to and shows one list, newest first, merged by `recordedAt`: a row is drawn only once every computer that may still have a newer one has answered, each row once. Type, From (Anyone, Made for me, Shared with me; never an agent) and the search box are asked of the gateway as `kind`, `reach` and `query`; each computer's request is fixed when the question is asked, and pages differ only by cursor. Page size (60) stays within the gateway's `limit` cap (1 to 200), and the query length is read from the schema's `query` bound (128 characters); the gateway owns both. Opening a row leaves the Library for the chat's focus view.
+- **LIBRARY-020**: The desktop Library page asks `artifact.library` of every computer the window is connected to and shows one list in the order the question's sort names, merged by the key each computer paged by: `recentAt` for `recent`, `recordedAt` for `newest`. A row is drawn only once every computer that may still have one above it has answered, each row once. Type, From (Anyone, Made for me, Shared with me; never an agent) and the search box are asked of the gateway as `kind`, `reach` and `query`; each computer's request is fixed when the question is asked, and pages differ only by cursor. Page size (60) stays within the gateway's `limit` cap (1 to 200), and the query length is read from the schema's `query` bound (128 characters); the gateway owns both. Opening a row leaves the Library for the chat's focus view.
   Model rules: desktop-workspace-library-feed#Prefix, desktop-workspace-library-feed#NoTwice, desktop-workspace-library-feed#WholeWhenDone
-  Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway
+  Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway, merged-by-the-sorts-key
 - **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer (`default` for the computer's own Conversations), and a computer it is not on is not asked. A row with no `channelId` belongs to that computer's Conversations.
   Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
 - **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until every computer has answered its first page or refused.
@@ -128,6 +128,9 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: library-drops-expired-share
 - **LIBRARY-024**: A computer that refuses (forbidden, method_unavailable, temporarily_unavailable) is named under the list while the others' rows still show. A stale cursor starts that question again from page one. While a computer's answer is not `whole`, the list says "Some chats are still being added." A page with fewer rows than asked is paged on `next`.
   Required scenarios: a-refusing-computer-is-named, a-stale-cursor-starts-again, chats-still-being-added
+- **LIBRARY-025**: The Library page opens on its Recents tab, which asks `sort: recent`; the Artifacts tab and a project folder ask `sort: newest`. A Recents row says "Opened …" when the person's open is its place (`openedAt` not older than `recordedAt`) and "Published …" otherwise; the Artifacts tab says only how long ago it was published. Every time the chat's artifact focus view shows an artifact (from a chat chip, a Library card, Outputs or an agent's window change), the window calls `artifact.opened` for it on that artifact's computer, once per artifact shown; the answer and any failure change nothing on screen, and the gateway alone decides whether a mark is written.
+  Model rules: desktop-workspace-library-feed#Prefix
+  Required scenarios: library-recents-tab, recents-says-opened-or-published, the-focus-view-marks-each-artifact-it-shows
 
 ## Plan
 
@@ -165,6 +168,10 @@ Sources, each quoted where a rule below rests on it:
 - [x] `property` `src/desktop/library/model/library-feed.property.test.ts`: every ordering of asks, fetches and answers over two computers.
 - [x] `unit` `src/desktop/library/model/library-feed.test.ts`, `library-ask.test.ts`.
 - [x] `eval` `verification/eval/desktop/stories/library-lists-and-filters.ts`, `library-project-artifacts-tab.ts`, `verification/eval/enterprise/stories/library-drops-expired-share.ts`.
+- [x] `model` `LibraryFeed.tla` (desktop Recents): a question carries its sort and the merge uses that sort's key; control "Recents is merged by when each was published, not by its place" breaks `Prefix`.
+- [x] `property` `library-feed.property.test.ts` adds a Recents question whose `recordedAt` order differs from its `recentAt` order.
+- [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the focus view marks each artifact it shows), gateway `artifact_library.rs` (`recentAt` only on recent rows).
+- [x] `eval` `verification/eval/desktop/stories/library-recents-tab.ts`.
 
 ## Verification
 
@@ -192,3 +199,6 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/library-lists-and-filters.ts`
 - `verification/eval/desktop/stories/library-project-artifacts-tab.ts`
 - `verification/eval/enterprise/stories/library-drops-expired-share.ts`
+- `src/desktop/library/model/library-row.test.ts`
+- `src/desktop/workspace/ui/artifacts/use-mark-opened.test.tsx`
+- `verification/eval/desktop/stories/library-recents-tab.ts`

@@ -3,10 +3,11 @@ import type {
   LibraryCursor,
   LibraryPage,
   LibraryRefusal,
+  LibrarySort,
 } from "../../workspace/model/artifact-library"
 import type { LibraryQuestion } from "./library-ask"
 import { everything } from "./library-ask"
-import { rowKey, type LibraryRow } from "./library-row"
+import { placeOf, rowKey, type LibraryRow } from "./library-row"
 
 export type { LibraryPage, LibraryRefusal }
 
@@ -88,6 +89,7 @@ function ready(gateway: GatewayFeed): boolean {
 function drawn(
   gateways: readonly GatewayFeed[],
   shown: readonly LibraryRow[],
+  sort: LibrarySort,
 ): { gateways: readonly GatewayFeed[]; shown: readonly LibraryRow[] } {
   let current = gateways
   const added: LibraryRow[] = []
@@ -97,7 +99,7 @@ function drawn(
       const head = gateway.waiting[0]
       if (head === undefined) return
       const best = pick < 0 ? undefined : current[pick]?.waiting[0]
-      if (best === undefined || head.recordedAt > best.recordedAt) pick = at
+      if (best === undefined || placeOf(head, sort) > placeOf(best, sort)) pick = at
     })
     if (pick < 0) break
     const from = current[pick] as GatewayFeed
@@ -112,7 +114,7 @@ function drawn(
 }
 
 function settled(state: LibraryFeed): LibraryFeed {
-  const next = drawn(state.gateways, state.shown)
+  const next = drawn(state.gateways, state.shown, state.question.sort)
   const answeredAll = next.gateways.every(
     (gateway) => gateway.next !== "first" || gateway.refused !== null,
   )

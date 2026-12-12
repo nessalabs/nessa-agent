@@ -239,6 +239,14 @@ export function artifactsGateway(
         throw new LibraryRefused(libraryRefusalOf(error, ask))
       }
     },
+    async opened(key) {
+      try {
+        const { api, conversationId } = await on(key)
+        await api.artifacts.opened({ conversationId, artifactId: key.artifactId })
+      } catch {
+        return
+      }
+    },
     async revise(key, commit) {
       try {
         const { api, conversationId } = await on(key)

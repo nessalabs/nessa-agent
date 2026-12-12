@@ -868,6 +868,12 @@ export interface ArtifactSource {
   ): Promise<ArtifactCommentAnswer>
   revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
   library(gatewayId: string, ask: LibraryAsk): Promise<LibraryPage>
+  /**
+   * Tells the artifact's gateway the person opened it, so their Library's
+   * Recents puts it first. Fire and forget: it never rejects, and the
+   * gateway decides whether a mark is written.
+   */
+  opened(key: ArtifactKey): Promise<void>
 }
 
 export interface ArtifactChanges {

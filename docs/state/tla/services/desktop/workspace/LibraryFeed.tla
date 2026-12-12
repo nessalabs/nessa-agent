@@ -1,8 +1,12 @@
 ---- MODULE LibraryFeed ----
 \* The desktop Library (and a project's Artifacts tab) reads artifact.library
 \* from every computer the window shows, one page at a time, and draws one
-\* list, newest first. Each computer pages its own rows in its own order;
-\* the window merges them by when each was recorded.
+\* list. Each computer pages its own rows in the order the question's sort
+\* names; the window merges them by the same key: when each was recorded
+\* for Artifacts (sort newest), and the place the gateway gives each row for
+\* Recents (sort recent: the latest of its publish and the person's open).
+\* A merge by any other key than the one the computers paged by draws a row
+\* that a later page must slot above.
 \*
 \* The feed reducer (`library/model/library-feed.ts`) is the one owner of
 \* what the list draws. Two things can go wrong:
@@ -24,25 +28,33 @@ CONSTANT MaxAsks
 Gateways == {1, 2}
 Asks == {1, 2}
 
-\* What each computer lists for each question, in its own paging order. The
-\* times interleave, so the merge needs rows from both.
+\* Question 1 is the Artifacts tab (sort newest), question 2 Recents (sort
+\* recent). A row has its recorded time t and its Recents place p (never
+\* below t). What each computer lists for each question, in its own paging
+\* order. The keys interleave, so the merge needs rows from both; under
+\* Recents the order by t differs from the order by p.
+Sort == [a \in Asks |-> IF a = 1 THEN "newest" ELSE "recent"]
+
 Lists ==
   [a \in Asks |->
     [g \in Gateways |->
       IF a = 1
-        THEN (IF g = 1 THEN <<[id |-> "a", t |-> 4], [id |-> "b", t |-> 2]>>
-                       ELSE <<[id |-> "c", t |-> 3], [id |-> "d", t |-> 1]>>)
-        ELSE (IF g = 1 THEN <<[id |-> "e", t |-> 1]>>
-                       ELSE <<[id |-> "f", t |-> 5], [id |-> "g", t |-> 2]>>)]]
+        THEN (IF g = 1 THEN <<[id |-> "a", t |-> 4, p |-> 4], [id |-> "b", t |-> 2, p |-> 6]>>
+                       ELSE <<[id |-> "c", t |-> 3, p |-> 3], [id |-> "d", t |-> 1, p |-> 1]>>)
+        ELSE (IF g = 1 THEN <<[id |-> "e", t |-> 1, p |-> 6], [id |-> "h", t |-> 3, p |-> 3]>>
+                       ELSE <<[id |-> "f", t |-> 5, p |-> 5], [id |-> "g", t |-> 2, p |-> 2]>>)]]
 
-RECURSIVE MergeOf(_, _)
-MergeOf(x, y) ==
+\* The key the window merges by: the one the question's sort pages by.
+Key(a, row) == IF Sort[a] = "recent" THEN row.p ELSE row.t
+
+RECURSIVE MergeOf(_, _, _)
+MergeOf(a, x, y) ==
   IF x = <<>> THEN y
   ELSE IF y = <<>> THEN x
-  ELSE IF Head(x).t >= Head(y).t THEN <<Head(x)>> \o MergeOf(Tail(x), y)
-  ELSE <<Head(y)>> \o MergeOf(x, Tail(y))
+  ELSE IF Key(a, Head(x)) >= Key(a, Head(y)) THEN <<Head(x)>> \o MergeOf(a, Tail(x), y)
+  ELSE <<Head(y)>> \o MergeOf(a, x, Tail(y))
 
-Merged(a) == MergeOf(Lists[a][1], Lists[a][2])
+Merged(a) == MergeOf(a, Lists[a][1], Lists[a][2])
 
 VARIABLES ask, asks, loaded, buf, more, loading, inflight, shown
 vars == <<ask, asks, loaded, buf, more, loading, inflight, shown>>
@@ -81,19 +93,21 @@ Answer(m) ==
   /\ inflight' = inflight \ {m}
   /\ IF m.asks = asks
        THEN LET row == Lists[m.a][m.g][m.from + 1] IN
-            /\ buf' = [buf EXCEPT ![m.g] = Append(@, [id |-> row.id, t |-> row.t, asks |-> m.asks])]
+            /\ buf' = [buf EXCEPT ![m.g] = Append(@, [id |-> row.id, t |-> row.t, p |-> row.p, asks |-> m.asks])]
             /\ loaded' = [loaded EXCEPT ![m.g] = m.from + 1]
             /\ more' = [more EXCEPT ![m.g] = m.from + 1 < Len(Lists[m.a][m.g])]
             /\ loading' = [loading EXCEPT ![m.g] = FALSE]
        ELSE UNCHANGED <<buf, loaded, more, loading>>
   /\ UNCHANGED <<ask, asks, shown>>
 
-\* Draw the newest waiting row, only while every computer that may still
-\* hold rows above it has one waiting.
+\* Draw the first waiting row by the question's key, only while every
+\* computer that may still hold rows above it has one waiting.
 Ready(g) == buf[g] # <<>> \/ (~more[g] /\ ~loading[g])
 Newest(g) ==
   /\ buf[g] # <<>>
-  /\ \A h \in Gateways : buf[h] # <<>> => (Head(buf[g]).t > Head(buf[h]).t \/ (Head(buf[g]).t = Head(buf[h]).t /\ g <= h))
+  /\ \A h \in Gateways : buf[h] # <<>> =>
+       (Key(ask, Head(buf[g])) > Key(ask, Head(buf[h]))
+        \/ (Key(ask, Head(buf[g])) = Key(ask, Head(buf[h])) /\ g <= h))
 
 Emit ==
   /\ \A h \in Gateways : Ready(h)

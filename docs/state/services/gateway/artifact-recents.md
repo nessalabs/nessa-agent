@@ -101,7 +101,9 @@ caller's mark)`, newest first, with `seq` breaking ties. The cursor is the
 file's incarnation, the last row's key (`at`) and its `seq`; a page asked
 with another incarnation's cursor is refused, as for `sort: newest`, and a
 cursor without `at` (or one with `at` for `sort: newest`) is refused with
-`invalid_request`. Each row says the caller's `openedAt` when there is one.
+`invalid_request`. Each row says the caller's `openedAt` when there is one, and its key as
+`recentAt`, so a client merging Recents pages from several gateways merges by
+the key the gateway ordered by rather than working it out.
 Admission, the filters, the bounds of a page and `whole` are the same as for
 `sort: newest`.
 

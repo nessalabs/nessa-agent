@@ -22,6 +22,13 @@ export function useArtifactPorts(): ArtifactPorts {
   return useMemo(() => dispatch(artifactPorts()), [dispatch])
 }
 
+export function useMarkOpened(sessionId: string, artifactId: string): void {
+  const { source } = useArtifactPorts()
+  useEffect(() => {
+    void source?.opened({ sessionId, artifactId })
+  }, [source, sessionId, artifactId])
+}
+
 export function versionOfFile(file: FilePart): ArtifactVersion {
   return {
     artifactId: file.artifactId,

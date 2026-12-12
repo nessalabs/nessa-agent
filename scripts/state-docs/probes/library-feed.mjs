@@ -16,7 +16,7 @@ export const probes = [
       replaceExactlyOnce(
         spec,
         "ELSE UNCHANGED <<buf, loaded, more, loading>>",
-        'ELSE buf\' = [buf EXCEPT ![m.g] = Append(@, [id |-> "x", t |-> 9, asks |-> m.asks])] /\\ UNCHANGED <<loaded, more, loading>>',
+        'ELSE buf\' = [buf EXCEPT ![m.g] = Append(@, [id |-> "x", t |-> 9, p |-> 9, asks |-> m.asks])] /\\ UNCHANGED <<loaded, more, loading>>',
       ),
   },
   {
@@ -37,8 +37,19 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "(Head(buf[g]).t > Head(buf[h]).t \\/ (Head(buf[g]).t = Head(buf[h]).t /\\ g <= h))",
+        "(Key(ask, Head(buf[g])) > Key(ask, Head(buf[h]))\n        \\/ (Key(ask, Head(buf[g])) = Key(ask, Head(buf[h])) /\\ g <= h))",
         "g <= h",
+      ),
+  },
+  {
+    document,
+    name: "Recents is merged by when each was published, not by its place",
+    expectedRules: ["Prefix"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "Newest(g) ==\n  /\\ buf[g] # <<>>\n  /\\ \\A h \\in Gateways : buf[h] # <<>> =>\n       (Key(ask, Head(buf[g])) > Key(ask, Head(buf[h]))\n        \\/ (Key(ask, Head(buf[g])) = Key(ask, Head(buf[h])) /\\ g <= h))",
+        "Newest(g) ==\n  /\\ buf[g] # <<>>\n  /\\ \\A h \\in Gateways : buf[h] # <<>> =>\n       (Head(buf[g]).t > Head(buf[h]).t\n        \\/ (Head(buf[g]).t = Head(buf[h]).t /\\ g <= h))",
       ),
   },
   {

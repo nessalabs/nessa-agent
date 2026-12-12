@@ -180,7 +180,10 @@ const sampleLibrarySeeds: readonly SeededArtifact[] = [
     "11a0000000000000000000000000tin1",
     "window-tint-palette.csv",
     "Window tint palette",
-    own("spreadsheet", "desktop-app", "Tint the window from a picture", 26 * hour),
+    {
+      ...own("spreadsheet", "desktop-app", "Tint the window from a picture", 26 * hour),
+      openedAgoMs: 2 * hour,
+    },
   ),
   listedDoc(
     "rate-limit",
@@ -207,7 +210,10 @@ const sampleLibrarySeeds: readonly SeededArtifact[] = [
     "11a0000000000000000000000000sdk1",
     "sdk-lifecycle-guide.md",
     "SDK lifecycle guide",
-    own("document", "sdk", "Document session lifecycle", 70 * hour),
+    {
+      ...own("document", "sdk", "Document session lifecycle", 70 * hour),
+      openedAgoMs: 20 * hour,
+    },
   ),
   listedDoc(
     "detect-opencode",

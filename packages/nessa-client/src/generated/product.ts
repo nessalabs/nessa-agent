@@ -986,6 +986,8 @@ export interface ArtifactLibraryRow {
   chatTitle?: string
   /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made. */
   openedAt?: number
+  /** Sort recent only: the row's place in the order, in milliseconds since the Unix epoch, the key the page is ordered by. A client that merges recent pages from several gateways merges by it. Absent for sort newest. */
+  recentAt?: number
 }
 /** One page of the Library, in the order the params asked for. */
 export interface ArtifactLibraryResult {
