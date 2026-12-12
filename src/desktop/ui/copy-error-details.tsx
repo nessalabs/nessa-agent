@@ -1,24 +1,6 @@
 import { useEffect, useState } from "react"
 import { useClipboardWrite } from "../../conversation"
 import { IconButton } from "./icon-button"
-import "./error-note.css"
-
-export function ErrorNote({
-  said,
-  details,
-  ...data
-}: {
-  said: string
-  details: string
-  [data: `data-${string}`]: string | undefined
-}) {
-  return (
-    <span className="desktop-error-note" title={details} {...data}>
-      <span className="desktop-error-note-said">{said}</span>
-      <CopyErrorDetails className="desktop-error-note-copy" details={details} />
-    </span>
-  )
-}
 
 export function CopyErrorDetails({
   details,

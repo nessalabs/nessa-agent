@@ -70,8 +70,6 @@ export interface SshHostRow {
   readonly said: string
   readonly resolves?: string
   readonly version?: string
-  readonly failed?: string
-  readonly failedWord?: string
   readonly gatewayId?: string
   readonly detail: string
   readonly command?: string
@@ -127,11 +125,11 @@ const busyWords: Record<SshHostAction, (alias: string, version?: string) => stri
   remove: () => "Removing…",
 }
 
-const failedWords: Record<SshHostAction | "open", string> = {
-  open: "Could not open",
-  add: "Could not add",
-  update: "Could not update",
-  remove: "Could not remove",
+const failedTitles: Record<SshHostAction | "open", (alias: string) => string> = {
+  open: (alias) => `Couldn’t open ${alias}`,
+  add: (alias) => `Couldn’t add ${alias}`,
+  update: (alias) => `Couldn’t update ${alias}`,
+  remove: (alias) => `Couldn’t remove ${alias}`,
 }
 
 export const refusalWords: Readonly<Record<string, string>> = {
@@ -142,8 +140,31 @@ export const refusalWords: Readonly<Record<string, string>> = {
   bundle_unavailable: "No Nessa build for it",
 }
 
-export function failureWord(code: string, action: SshHostAction | "open"): string {
-  return Object.hasOwn(refusalWords, code) ? refusalWords[code] : failedWords[action]
+export interface SshHostFailure {
+  readonly alias: string
+  readonly action: SshHostAction | "open"
+  readonly code: string
+  readonly detail: string
+}
+
+export function failureKey(alias: string, action: SshHostAction | "open"): string {
+  return `ssh-host:${alias}:${action}`
+}
+
+export function failureNote(failure: SshHostFailure): {
+  readonly key: string
+  readonly title: string
+  readonly body?: string
+  readonly details: string
+} {
+  return {
+    key: failureKey(failure.alias, failure.action),
+    title: failedTitles[failure.action](failure.alias),
+    ...(Object.hasOwn(refusalWords, failure.code)
+      ? { body: `${refusalWords[failure.code]}.` }
+      : {}),
+    details: failure.detail,
+  }
 }
 
 const stateWords: Record<Exclude<SshHostState, "busy">, string> = {
@@ -202,16 +223,9 @@ function rowOf(
       busy: run.action,
     }
   }
-  const failed =
-    run?.kind === "failed" ? `${failedWords[run.action]}: ${run.detail}` : undefined
-  const failure =
-    run?.kind === "failed" && failed
-      ? { failed, failedWord: failureWord(run.code, run.action) }
-      : {}
   if (!gateway) {
     return {
       ...known,
-      ...failure,
       alias: host.name,
       added: false,
       state: "notAdded",
@@ -225,7 +239,6 @@ function rowOf(
   }
   const base = {
     ...known,
-    ...failure,
     alias: host.name,
     added: true,
     gatewayId: gateway.gatewayId,

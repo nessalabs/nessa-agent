@@ -200,6 +200,13 @@ export const nessaIcons: DesktopIconFamily = {
       <Dot x={10} y={12.9} r={0.95} />
     </>,
   ),
+  failed: drawn(
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M10 6.75v3.75" />
+      <Dot x={10} y={13.1} r={0.95} />
+    </>,
+  ),
   // A box with its lid, and the slot of its handle.
   archive: drawn(
     <>

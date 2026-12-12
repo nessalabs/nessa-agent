@@ -5,7 +5,7 @@ import {
   newerForward,
   olderVersion,
   readHostListing,
-  failureWord,
+  failureNote,
   refusalOf,
   refusalWords,
   shellWord,
@@ -79,7 +79,6 @@ describe("SSH host rows", () => {
       }),
     ).toMatchObject({
       state: "connected",
-      failed: "Could not update: busy",
       detail: expect.not.stringContaining("Could not"),
     })
     const pi = sshHostRows(input()).find((row) => row.alias === "pi")
@@ -140,7 +139,7 @@ describe("SSH host rows", () => {
     expect(entry.buttons).toEqual(["remove"])
   })
 
-  it("shows a press under way with no buttons, and a refusal on the row after", () => {
+  it("shows a press under way with no buttons, and nothing of a refusal on the row after", () => {
     const [, busy] = sshHostRows(
       input({ runs: new Map([["pi", { kind: "running", action: "add" }]]) }),
     )
@@ -160,12 +159,8 @@ describe("SSH host rows", () => {
         ]),
       }),
     )
-    expect(failed).toMatchObject({
-      detail: "",
-      failed: "Could not add: musl is not supported",
-      failedWord: "Not supported",
-      buttons: ["add"],
-    })
+    expect(failed).toMatchObject({ detail: "", buttons: ["add"] })
+    expect(JSON.stringify(failed)).not.toContain("musl")
   })
 
   it("lists a host added but gone from the config after the config's own", () => {
@@ -237,8 +232,26 @@ describe("versions and receipts", () => {
       code: "unreachable",
       text: "unreachable",
     })
-    expect(failureWord("unsupported_platform", "add")).toBe("Not supported")
-    expect(failureWord("locked", "update")).toBe("Could not update")
+    expect(
+      failureNote({
+        alias: "pi",
+        action: "add",
+        code: "unsupported_platform",
+        detail: "musl",
+      }),
+    ).toEqual({
+      key: "ssh-host:pi:add",
+      title: "Couldn’t add pi",
+      body: "Not supported.",
+      details: "musl",
+    })
+    expect(
+      failureNote({ alias: "lab", action: "update", code: "locked", detail: "held" }),
+    ).toEqual({
+      key: "ssh-host:lab:update",
+      title: "Couldn’t update lab",
+      details: "held",
+    })
   })
 })
 
@@ -294,7 +307,6 @@ describe("a host not added yet that needs sign-in", () => {
     })
     expect(rows[0]).toMatchObject({
       state: "notAdded",
-      failedWord: "Needs sign-in",
       command: "ssh fresh",
       afterSignIn: "add",
     })

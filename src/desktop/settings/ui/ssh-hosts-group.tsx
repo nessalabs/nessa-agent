@@ -5,7 +5,6 @@ import {
   type SshHostRow,
   type SshHostsController,
 } from "../../workspace"
-import { ErrorNote } from "../../ui/error-note"
 import { Working } from "../../ui/working"
 import type { DesktopIconRole } from "../../ui/icons"
 import { DesktopIcon } from "../../ui/icons"
@@ -49,25 +48,15 @@ export function SshHostNotes({
   id?: string
   onSignedIn: (next: SshHostButton) => void
 }) {
-  const failed = row.failed && row.failedWord
-  if (!failed && !row.command) return null
+  if (!row.command) return null
   return (
     <span className="settings-row-notes" id={id}>
-      {failed ? (
-        <ErrorNote
-          said={row.failedWord ?? ""}
-          details={row.failed ?? ""}
-          data-ssh-host-failed={row.alias}
-        />
-      ) : null}
-      {row.command ? (
-        <CommandTerminal
-          command={row.command}
-          label="Sign in"
-          onClosed={() => onSignedIn(row.afterSignIn ?? "retry")}
-          data-ssh-host-sign-in={row.alias}
-        />
-      ) : null}
+      <CommandTerminal
+        command={row.command}
+        label="Sign in"
+        onClosed={() => onSignedIn(row.afterSignIn ?? "retry")}
+        data-ssh-host-sign-in={row.alias}
+      />
     </span>
   )
 }
@@ -76,7 +65,7 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
   const notes = useId()
   return (
     <ItemRow
-      describedBy={row.failed || row.command ? notes : undefined}
+      describedBy={row.command ? notes : undefined}
       data-ssh-host={row.alias}
       data-ssh-host-added={row.added ? "" : undefined}
       data-ssh-host-busy={row.busy}

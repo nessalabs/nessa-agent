@@ -50,10 +50,15 @@ export const cleanRust = [
   "crates/nessa-server/tests/composition/issue_tools.rs",
 ]
 
-export const cleanCss = ["src/desktop/issues/", "src/desktop/teams/"]
+export const cleanCss = [
+  "src/desktop/issues/",
+  "src/desktop/teams/",
+  "src/desktop/toasts/",
+]
 
 export const cleanScripts = [
   "src/desktop/issues/",
+  "src/desktop/toasts/",
   "src/desktop/teams/",
   "src/desktop/settings/model/settings-catalogue.ts",
   "src/desktop/settings/model/settings-catalogue.test.ts",

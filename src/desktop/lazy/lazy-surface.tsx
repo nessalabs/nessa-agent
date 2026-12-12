@@ -8,7 +8,7 @@ import {
 } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
-import { CopyErrorDetails } from "../ui/error-note"
+import { CopyErrorDetails } from "../ui/copy-error-details"
 import {
   idleSurface,
   surfaceLoadStep,

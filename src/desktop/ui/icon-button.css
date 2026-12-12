@@ -23,6 +23,12 @@
     opacity var(--desktop-base) ease;
 }
 
+.desktop-icon-button[data-size="xs"] {
+  --icon-button-size: 20px;
+  --icon-button-glyph: 10px;
+  border-radius: var(--desktop-radius-sm);
+}
+
 .desktop-icon-button[data-size="sm"] {
   --icon-button-size: 26px;
   --icon-button-glyph: 14px;

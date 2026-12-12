@@ -429,7 +429,7 @@ describe("NessaCloudRow device list line", () => {
           account,
           directory: { state: "notListed", reason: "linkingOff" },
         },
-        "Turn on Native linking so your iPhone can find this Mac.",
+        "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
       ],
       [
         {
@@ -437,7 +437,7 @@ describe("NessaCloudRow device list line", () => {
           account,
           directory: { state: "notListed", reason: "noRelay" },
         },
-        "Turn on Native linking so your iPhone can find this Mac.",
+        "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
       ],
       [
         {

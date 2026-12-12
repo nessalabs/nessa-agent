@@ -1,0 +1,71 @@
+# Failure toasts
+
+## User intent
+
+Saurav (2026-12-12, project thread "Add failure notifications and simplify
+phone linking"): "whenever we encounter issues ... I saw the error message
+printed like right below that card, which looks like super weird ... every
+single failure should pop up as that small [card] ... right corner down. We
+might make it configurable for users later on." On the mock: the title,
+subtext, copy and close together "feels off"; the approved v2 shows a mark
+and words at rest, with copy and a close badge only on hover.
+
+Sources:
+
+- [Failure toasts state page](../../../docs/state/services/desktop/failure-toasts.md)
+  owns the chart and the TLA+ model.
+- [Devices dashboard](../../../docs/state/services/desktop/workspace/devices-dashboard.md)
+  for the SSH host rows whose failures move here.
+
+## Decisions
+
+- Saurav approved mock v2 (2026-12-12 08:23Z): a card at rest is a mark and
+  words; on pointer or focus it shows a copy button (right) and a round close
+  badge (top-left). The close badge dismisses the notice and is not a row
+  action, as the phone notice's close is not (`data-notice-dismiss`, which
+  the coherence probe leaves out of its one-action rule). Title weight 500.
+- The toast and the phone notice share one notice card
+  (`src/desktop/ui/notice-card.css`): same padding, mark on the first line,
+  title weight and words. The toast's fill is near opaque, because cards
+  stack over one another and the ones behind must not show through.
+
+## Observations and assumptions
+
+- One store per window (`createToasts` in `src/desktop/dependencies.ts`)
+  holds every toast; places that fail call `raise` with a key naming the
+  failing thing, so a repeat folds instead of stacking.
+- Time comes only from the injected `now` and `after`; the model keeps time
+  as what is left, and the model tests' property test covers a pause part-way
+  through a countdown.
+- The position is bottom-right for now. Making it configurable is later work.
+- A failure inside a dialog that stays open for its answer (a confirm whose
+  question is still being asked) is not a failure of the window: only the
+  failures that used to be printed under rows, in a notice dialog, or under a
+  terminal pill move here.
+
+## Requirements
+
+- **TOAST-001** [model]: In the model of every order of raises, closes, holds, ticks and late timers, one card per failure key and at most the kept number; the failure raised last is in front until closed; no countdown runs while anything holds and all run once nothing holds; no timer closes a card early or while held; the soonest running card always has a timer coming.
+  Model rules: desktop-failure-toasts#OneToastPerKey, desktop-failure-toasts#LastRaisedInFront, desktop-failure-toasts#HeldStandsStill, desktop-failure-toasts#NeverEarly, desktop-failure-toasts#SoonestHasTimer
+- **TOAST-002**: The store folds a repeat into its card and counts it, closes each card once its eight seconds have run, never early and never for an older version, stands every countdown still while held, keeps one timer for the soonest, and closes the card of a failure that later succeeded.
+  Required scenarios: repeat-folds, never-early, held-stands-still, one-timer, resolved-closes, any-order
+- **TOAST-003**: A refused SSH host action raises a toast naming the host and the short reason, with the full reason behind copy, and prints nothing under the host's row. The same action going through later closes that toast.
+  Required scenarios: ssh-action-refused, ssh-retry-succeeds, ssh-host-add-refused-raises-a-toast
+- **TOAST-004**: A command terminal that does not open, and an Outputs action that fails (open in a window, install, delete), raise a toast instead of a line under the pill or a notice dialog. An Outputs card is keyed by its action, chat and file id; the same action going through later closes its card, as does a terminal that opens on a later press.
+  Required scenarios: terminal-does-not-open, terminal-opens-later, output-open-window-fails, output-install-fails, output-delete-fails, output-delete-succeeds
+- **TOAST-005**: The window draws nothing until a failure; a card holds every countdown while the pointer or focus is on the stack or the window is hidden, and closes from its badge.
+  Required scenarios: shown-held-and-closed, keyboard-close-of-one, hidden-window-holds
+
+## Plan
+
+- [x] `model` State page, TLA+ model and negative controls before the store.
+- [x] `store` Pure reducer and one-timer store in `src/desktop/toasts/`.
+- [x] `move` SSH hosts (Settings › Gateways and Devices), command terminal and Outputs menu raise toasts; `ErrorNote` is gone.
+- [x] `eval` Story `ssh-host-add-failure-toast` through Settings › Gateways.
+
+## Verification
+
+- Model: `docs/state/tla/services/desktop/DesktopFailureToasts.tla`, negative controls in `scripts/state-docs/probes/desktop-failure-toasts.mjs`.
+- `src/desktop/toasts/model/toasts.test.ts`, `src/desktop/toasts/application/toasts.test.ts`, `src/desktop/toasts/ui/toaster.test.tsx`.
+- `src/desktop/workspace/application/ssh-hosts.test.ts`, `src/desktop/workspace/ui/terminals/command-terminal.test.tsx`, `src/desktop/workspace/ui/chat-views/outputs-menu.test.tsx`.
+- `verification/eval/desktop/stories/ssh-host-add-failure-toast.ts`.

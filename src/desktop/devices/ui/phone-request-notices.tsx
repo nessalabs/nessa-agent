@@ -15,6 +15,7 @@ import {
 } from "../model/introduced-phones"
 import { AllowPhoneDialog } from "./allow-phone-dialog"
 import { DevicesGatewayContext } from "./devices-context"
+import "../../ui/notice-card.css"
 import "./phone-request-notices.css"
 
 export function PhoneRequestNotices({
@@ -104,17 +105,19 @@ function PhoneRequestNotice({
 }) {
   return (
     <div
-      className="phone-request desktop-popover"
+      className="phone-request desktop-notice desktop-popover"
       data-state="open"
       data-phone-request={phone.invitationId}
       role="status"
     >
-      <span className="phone-request-icon" aria-hidden="true">
-        <DesktopIcon name="phone" />
+      <span className="phone-request-icon desktop-notice-mark" aria-hidden="true">
+        <DesktopIcon name="phone" size={16} />
       </span>
-      <div className="phone-request-words">
-        <p className="phone-request-title">{allowPhoneText.notice(phone.deviceName)}</p>
-        <p className="phone-request-body">{allowPhoneText.noticeBody}</p>
+      <div className="desktop-notice-words">
+        <p className="phone-request-title desktop-notice-title">
+          {allowPhoneText.notice(phone.deviceName)}
+        </p>
+        <p className="desktop-notice-body">{allowPhoneText.noticeBody}</p>
       </div>
       <Button
         type="button"
@@ -131,6 +134,7 @@ function PhoneRequestNotice({
         label={allowPhoneText.dismiss}
         onClick={onDismiss}
         data-phone-request-action="dismiss"
+        data-notice-dismiss=""
       />
     </div>
   )

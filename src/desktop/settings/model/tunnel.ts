@@ -1,17 +1,4 @@
-/**
- * Settings › Linked devices › Web tunnel: the gateway's tunnel, which lets a
- * paired phone reach it from anywhere (`docs/design/auth/tunnel.md`). One
- * reducer, as the linking switch beside it has: the tab sends the one
- * request the state names, and an answer for a request since replaced
- * changes nothing.
- *
- * Nothing is shown optimistically. A change reads again, and that read is
- * what is shown. A change the gateway applies by restarting holds the switch
- * at its new value until the gateway that comes back answers a read, as the
- * Native linking switch does. The token is typed here and sent once; no read
- * ever brings it back, only whether one is saved.
- */
-import { noticeText, sentences as linkingSentences } from "./linked-devices"
+import { noticeText } from "./linked-devices"
 import type { FailureKind, LinkingApply, Outcome, Switching } from "./linked-devices"
 
 /** How the tunnel is carried: a free quick address, or the person's own hostname. */
@@ -132,30 +119,25 @@ export function initialTunnelState(): TunnelState {
 export const tunnelSentences = {
   title: "Web tunnel",
   moreOptions: "More options…",
-  checking: "Checking the tunnel.",
-  off: "Your phone reaches this gateway only on the same network.",
-  offRelayed: (relay: string) =>
-    `Off. Paired devices already connect through ${relay}; turn on to also expose a Cloudflare web tunnel.`,
+  checking: "Checking…",
+  off: "Reach this Mac from anywhere.",
+  offRelayed: (relay: string) => `Off. Phones already connect through ${relay}.`,
   nessaRelay: "the Nessa relay",
   otherRelay: (address: string) => `the relay at ${address}`,
-  savedOn: "The tunnel is on and starts with the gateway.",
-  starting: "Starting the tunnel.",
-  ready: "Your paired phone reaches this gateway from anywhere.",
+  savedOn: "On",
+  starting: "Starting…",
+  ready: "On. Works from anywhere.",
   retried: "It is tried again.",
   address: "Address",
   mode: "Kind",
   quick: "Quick",
   named: "Named",
-  quickNote:
-    "A free address from Cloudflare, with no account. It changes whenever cloudflared has to start again; a gateway restart keeps it.",
-  namedNote:
-    "Your own hostname, from a tunnel in your Cloudflare account. Its address never changes.",
   hostname: "Hostname",
   hostnamePlaceholder: "https://nessa.example.com",
   token: "Token",
-  tokenPlaceholder: "Paste the tunnel's token from Cloudflare",
-  tokenSavedPlaceholder: "Saved. Paste a new one to replace it",
-  route: (ingress: string) => `In Cloudflare, route this hostname to http://${ingress}.`,
+  tokenPlaceholder: "Paste the token from Cloudflare",
+  tokenSavedPlaceholder: "Saved",
+  route: (ingress: string) => `Route it to http://${ingress}`,
   apply: "Apply",
   unapplied: "Not applied yet",
   restarting: "Restarting the gateway to apply this.",
@@ -220,11 +202,8 @@ function offDetail(relay: ServedRelay | undefined): string {
 }
 
 /** The footnote under the group: the last change's notice, else the mode's note. */
-export function tunnelFootnote(state: TunnelState): string {
-  if (state.notice && state.read) return tunnelNoticeText[state.notice]
-  const note =
-    state.draft.mode === "named" ? tunnelSentences.namedNote : tunnelSentences.quickNote
-  return `${note} ${linkingSentences.restartNote}`
+export function tunnelFootnote(state: TunnelState): string | undefined {
+  return state.notice && state.read ? tunnelNoticeText[state.notice] : undefined
 }
 
 /* ——— What may be done now ——— */

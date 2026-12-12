@@ -2343,7 +2343,7 @@ already saved either way.
 | Row | Event or ordering | Result | Test |
 | --- | --- | --- | --- |
 | L1 | No gateway (the sample preview) | Pending card, no pair control | `linked-devices-tab.test.tsx`; `linked-devices.mjs` `pending` |
-| L2 | Read answers linking off | Switch off and enabled, no config hint, no pair | `linked-devices.test.ts`; `linked-devices-gateway.test.ts`; `linked-devices.mjs` `off` |
+| L2 | Read answers linking off | Pair is offered; no switch, no config hint. The Phone linking switch is under More options while linking is on | `linked-devices.test.ts`; `linked-devices-gateway.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |
 | L3 | Read answers refused | Recover-owner sentence, no devices, no pair | `linked-devices.test.ts`; `linked-devices.mjs` `refused` |
 | L4 | Linking on, nothing open | Pair a device | `linked-devices.test.ts` |
 | L5 | Create answers with a code | The code opens in a modal inside Settings: the code once, one live signal orb (no QR orb), New code and Cancel; the page's row no longer offers Pair a device and draws no code | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `pair` |
@@ -2375,3 +2375,4 @@ already saved either way.
 | L31 | The poll settles before Cancel is admitted | A captured A command remains admissible only while A is held. Removing A or replacing it with B rejects the stale A command; a fresh B gesture explicitly targets B. Cancel buttons change DOM identity with their invitation so a pressed A target cannot be rebound to B | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx`; `linked-devices.mjs` `cancel-retarget` |
 | L32 | Initial/reconciliation read, mutation, status, restart, disconnected state or revoke confirmation | Cancel stays held. An unanswered cancellation reconciles through the existing read; reconnect never replays the mutation | `linked-devices-cancel.test.ts`; `linked-devices-tab.test.tsx` |
 | L33 | A quiet poll is pending for a hidden invitation whose code is not held | Cancel captures that invitation without inventing a secret; its old poll cannot restore it after cancellation | `linked-devices-cancel.test.ts` |
+| L34 | Pair is pressed while linking is off | One `pairing.setLinking` on, which restarts the gateway; the row says it is turning on. The first read for the gateway that came back settles it: linking on with nothing open creates one code (the modal opens); off, a code already open, a refusal or a stalled restart ends the wait with no create. A read before the drop keeps waiting | `linked-devices.test.ts`; `linked-devices-tab.test.tsx`; eval `linked-devices` |

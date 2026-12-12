@@ -18,7 +18,6 @@
 import type { IntroducedPhone } from "../../devices/model/introduced-phones"
 import type { LinkedDevice as LinkedCredential } from "../../model/linked-device"
 
-/** Whether native linking is on, as `pairing.pending` last answered. */
 export type Linking = "unknown" | "off" | "on" | "refused"
 
 /** What the host knows about a code it was shown. Expiry is the clock's. */
@@ -208,6 +207,7 @@ export interface LinkedDevicesState {
   readonly switching: Switching | null
   /** What the switch's last change said. */
   readonly linkingNotice: LinkingNoticeKind | null
+  readonly pairAfterLinking: boolean
 }
 
 export type LinkedDevicesEvent =
@@ -229,7 +229,6 @@ export type LinkedDevicesEvent =
   | { readonly type: "cancelRevoke" }
   | { readonly type: "confirmRevoke" }
   | { readonly type: "poll" }
-  /** The person flipped the Native linking switch. */
   | { readonly type: "setLinking"; readonly enabled: boolean }
   /** A restart has not been seen through within its wait. */
   | { readonly type: "switchStalled" }
@@ -248,6 +247,7 @@ export function initialLinkedDevicesState(): LinkedDevicesState {
     seq: 0,
     switching: null,
     linkingNotice: null,
+    pairAfterLinking: false,
   }
 }
 
@@ -256,23 +256,23 @@ export function initialLinkedDevicesState(): LinkedDevicesState {
 export const sentences = {
   /** A paired phone that reads and writes every chat as the owner. */
   fullAccessDevice: "Your phone · full access",
-  checking: "Checking whether linking is on.",
-  notConfigured: "Linking is off on this gateway.",
-  restartNote:
-    "Changing this restarts the gateway. Running agents pick up where they left off.",
-  restarting: "Restarting the gateway to apply this.",
-  stalled:
-    "The gateway has not come back yet. The change is saved and applies when it starts.",
-  addressInUse:
-    "Linking could not start: another program is using its port. Nothing was changed.",
-  auditUnavailable:
-    "The gateway could not record this change. The switch shows where linking stands now.",
-  linkingBusy: "The gateway is applying another change. Try again in a moment.",
-  linkingOff: "Turn on native linking first. Nothing was changed.",
-  tunnelIncomplete: "A named tunnel needs a hostname and its token. Nothing was changed.",
-  unconfirmed:
-    "The gateway has not answered yet. The switch shows where linking stood when it last did.",
-  on: "Devices can pair with this gateway.",
+  checking: "Checking…",
+  notConfigured: "Off",
+  restarting: "Restarting the gateway…",
+  stalled: "The gateway has not come back yet. The change is saved.",
+  addressInUse: "Another app is using the linking port. Nothing changed.",
+  auditUnavailable: "The gateway couldn’t record this change. Nothing changed.",
+  linkingBusy: "Another change is still applying. Try again in a moment.",
+  linkingOff: "Turn on phone linking first.",
+  turnOnLinking:
+    "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
+  linkingForGateway:
+    "So the other gateway can reach this Mac, press Pair in Settings › Connections › Linked devices. That turns on linking.",
+  linkingForOrganization: (name: string) =>
+    `To link this Mac to ${name}, press Pair in Settings › Connections › Linked devices. That turns on linking.`,
+  tunnelIncomplete: "A named tunnel needs a hostname and a token.",
+  unconfirmed: "The gateway hasn’t answered yet.",
+  on: "Phones can find this Mac.",
   refused:
     "This sign-in cannot manage credentials and read conversations. Run auth recover-owner, then sign in again.",
   tryAgain: "Approval is saved. Activation stopped. Try again.",
@@ -299,12 +299,14 @@ export const sentences = {
   unreachable: "Cannot reach the gateway.",
   empty: "No linked devices.",
   pair: "Pair a device",
-  pairDetail: "Shows a one-use code for the device to enter or scan.",
+  pairButton: "Pair",
+  pairDetail: "Scan a one-time code on your phone.",
+  turningOn: "Turning on phone linking…",
   pairingTitle: "Pair a device",
   pairingDetail: "Enter the code on the device, or scan the orb.",
-  codeOpen: "A code is open. Show it again, or cancel it.",
-  codeUsed: "A device used this code. Show it to approve the device.",
-  codeCancelled: "This code was cancelled. Show it to open a new one.",
+  codeOpen: "A code is open.",
+  codeUsed: "A device used this code.",
+  codeCancelled: "Code cancelled.",
   showCode: "Show code",
   cancel: "Cancel",
   refresh: "New code",
@@ -411,6 +413,10 @@ export function canPair(state: LinkedDevicesState): boolean {
     state.hiddenInvitation === null &&
     state.confirmRevoke === null
   )
+}
+
+export function canStartPairing(state: LinkedDevicesState): boolean {
+  return canPair(state) || (state.linking === "off" && canToggle(state))
 }
 
 const openInvitation = (state: LinkedDevicesState) =>
@@ -690,6 +696,13 @@ function answeredRead(
   return project(state, outcome.value, pending.poll === true)
 }
 
+function continuePairing(state: LinkedDevicesState): LinkedDevicesState {
+  if (!state.pairAfterLinking || state.switching !== null || state.pending !== null)
+    return state
+  const settled = { ...state, pairAfterLinking: false }
+  return canPair(settled) ? begin(settled, { kind: "create" }, null) : settled
+}
+
 function answeredCreate(
   state: LinkedDevicesState,
   outcome: Outcome<CreatedCode>,
@@ -814,7 +827,7 @@ function answered(
   if (pending === null || pending.seq !== seq) return state
   switch (pending.kind) {
     case "read":
-      return answeredRead(state, pending, outcome as Outcome<ReadValue>)
+      return continuePairing(answeredRead(state, pending, outcome as Outcome<ReadValue>))
     case "create":
     case "refresh":
       return answeredCreate(state, outcome as Outcome<CreatedCode>)
@@ -905,6 +918,12 @@ export function linkedDevicesReducer(
     case "answered":
       return answered(state, event.seq, event.outcome)
     case "pair":
+      if (state.linking === "off" && canToggle(state))
+        return begin(
+          { ...state, linkingNotice: null, pairAfterLinking: true },
+          { kind: "setLinking", enabled: true },
+          state.notice,
+        )
       if (!canPair(state)) return state
       return begin(state, { kind: "create" }, null)
     case "cancel": {
@@ -970,7 +989,7 @@ export function linkedDevicesReducer(
     case "setLinking":
       if (!canToggle(state) || event.enabled === (state.linking === "on")) return state
       return begin(
-        { ...state, linkingNotice: null },
+        { ...state, linkingNotice: null, pairAfterLinking: false },
         { kind: "setLinking", enabled: event.enabled },
         state.notice,
       )
@@ -989,6 +1008,7 @@ export function linkedDevicesReducer(
       const stalled: LinkedDevicesState = {
         ...state,
         switching: null,
+        pairAfterLinking: false,
         linkingNotice: state.switching.confirmed ? "stalled" : "unconfirmed",
       }
       return stalled.connection === "connected" && stalled.pending === null

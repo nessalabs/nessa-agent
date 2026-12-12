@@ -1,0 +1,7 @@
+.settings-row-leading {
+  display: flex;
+}
+
+.settings-row:has([data-slot="settings-row-detail"]) :has(> .settings-row-leading) {
+  align-self: flex-start;
+}

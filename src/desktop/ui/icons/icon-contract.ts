@@ -69,6 +69,7 @@ const desktopRoles = [
   "channel",
   "privateChannel",
   "needsYou",
+  "failed",
   "archive",
   "delete",
   // Composer
