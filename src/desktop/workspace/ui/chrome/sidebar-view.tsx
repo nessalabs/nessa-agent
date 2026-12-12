@@ -17,6 +17,7 @@ import { openPlaceEventName, placeToOpen } from "../../adapters/open-place"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectChannelCreation, selectInFront } from "../../adapters/store/selectors"
 import { sameContent } from "../../application/workspace-state"
+import { projectChosen } from "../../application/usecases/navigation"
 import {
   initialSidebarView,
   nextSidebarView,
@@ -73,7 +74,7 @@ export function useSidebarViewState(
       const now = store.getState()
       if (
         selectInFront(now) !== selectInFront(held) ||
-        now.workspace.view.channelId !== held.workspace.view.channelId ||
+        projectChosen(now.workspace, held.workspace) ||
         !sameContent(now.workspace.content, held.workspace.content) ||
         selectChannelCreation(now) !== selectChannelCreation(held)
       )

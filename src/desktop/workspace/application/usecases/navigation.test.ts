@@ -13,6 +13,7 @@ import {
   fitToWindow,
   navigated,
   openChannel,
+  projectChosen,
   resizeSessionList,
   resizeSidebar,
   revealSession,
@@ -69,6 +70,26 @@ describe("choosing what the list shows", () => {
     const state = loaded()
     expect(selectChannel(state, { channelId: "toString" })).toBe(state)
     expect(openChannel(state, { channelId: "missing", draftId: "x" })).toBe(state)
+  })
+})
+
+describe("telling a chosen project from a fallen-back one", () => {
+  it("is a choice when the project before is still listed", () => {
+    const before = loaded()
+    expect(projectChosen(selectChannel(before, { channelId: "gateway" }), before)).toBe(
+      true,
+    )
+    expect(projectChosen(before, before)).toBe(false)
+  })
+
+  it("is not a choice when the index dropped the project before", () => {
+    const before = selectChannel(loaded(), { channelId: "gateway" })
+    const dropped = {
+      ...before,
+      channels: before.channels.filter((channel) => channel.id !== "gateway"),
+      view: { channelId: "desktop" },
+    }
+    expect(projectChosen(dropped, before)).toBe(false)
   })
 })
 
