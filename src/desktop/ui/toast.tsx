@@ -105,6 +105,7 @@ function Toast({
       </div>
       {toast.details && write ? (
         <IconButton
+          className="desktop-toast-copy"
           icon={copied ? "check" : "copy"}
           label={copied ? "Copied" : "Copy details"}
           size="sm"
@@ -118,14 +119,15 @@ function Toast({
           data-toast-action="copy"
         />
       ) : null}
-      <IconButton
-        icon="close"
-        label="Close"
-        size="sm"
-        tone="faint"
+      <button
+        type="button"
+        className="desktop-toast-close"
+        aria-label="Close"
         onClick={onDismiss}
         data-toast-action="close"
-      />
+      >
+        <DesktopIcon name="close" size={10} />
+      </button>
     </li>
   )
 }

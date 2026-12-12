@@ -146,8 +146,6 @@ export const tunnelSentences = {
   mode: "Kind",
   quick: "Quick",
   named: "Named",
-  quickNote: "Free Cloudflare address. It can change.",
-  namedNote: "Your own Cloudflare hostname.",
   hostname: "Hostname",
   hostnamePlaceholder: "https://nessa.example.com",
   token: "Token",
@@ -218,11 +216,8 @@ function offDetail(relay: ServedRelay | undefined): string {
 }
 
 /** The footnote under the group: the last change's notice, else the mode's note. */
-export function tunnelFootnote(state: TunnelState): string {
-  if (state.notice && state.read) return tunnelNoticeText[state.notice]
-  const note =
-    state.draft.mode === "named" ? tunnelSentences.namedNote : tunnelSentences.quickNote
-  return note
+export function tunnelFootnote(state: TunnelState): string | undefined {
+  return state.notice && state.read ? tunnelNoticeText[state.notice] : undefined
 }
 
 /* ——— What may be done now ——— */

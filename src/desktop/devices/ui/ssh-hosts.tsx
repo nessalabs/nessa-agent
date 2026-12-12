@@ -162,7 +162,7 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
           data-ssh-host-action="remove"
         >
           <DesktopIcon name="delete" size={14} />
-          Remove from Nessa
+          Remove
         </Button>
       ) : null}
     </div>

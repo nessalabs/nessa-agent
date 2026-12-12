@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
@@ -84,14 +84,27 @@ const sshHosts: SshHostsController | undefined = params.has("ssh")
   ? {
       sync: async () => {},
       list: async () => {},
-      view: () => ({
-        listed: true,
-        rows: [
-          params.has("toast")
-            ? { ...sshFailed, failed: undefined, failedWord: undefined }
-            : sshFailed,
-        ],
-      }),
+      view: () => {
+        const row: SshHostRow =
+          params.get("ssh") === "add"
+            ? { ...sshFailed, added: false, state: "notAdded", said: "Not added", buttons: ["add"] }
+            : sshFailed
+        return {
+          listed: true,
+          rows: [
+            params.has("toast") ? { ...row, failed: undefined, failedWord: undefined } : row,
+            {
+              alias: "build-arm",
+              added: false,
+              state: "notAdded",
+              said: "Not added",
+              resolves: "10.0.4.12",
+              detail: "Not added",
+              buttons: ["add"],
+            },
+          ],
+        }
+      },
       subscribe: () => () => {},
       press: async () => {},
       dispose: () => {},
@@ -129,15 +142,63 @@ const toastSets: Record<string, readonly ToastView[]> = {
   ],
 }
 
+const demo: readonly { at: number; toast: ToastView }[] = [
+  { at: 2000, toast: toastSets.stack[0] },
+  { at: 3600, toast: toastSets.stack[1] },
+  { at: 5200, toast: toastSets.stack[0] },
+  { at: 6800, toast: toastSets.stack[2] },
+]
+const SHOWN_MS = 8_000
+
 function Toasts() {
   const [toasts, setToasts] = useState(toastSets[params.get("toast") ?? ""] ?? [])
   const [expanded, setExpanded] = useState(params.has("expanded"))
+  const hovering = useRef(false)
+  const left = useRef(new Map<string, number>())
+  useEffect(() => {
+    if (params.get("toast") !== "demo") return
+    const timers = demo.map(({ at, toast }) =>
+      window.setTimeout(() => {
+        left.current.set(toast.id, SHOWN_MS)
+        setToasts((last) => {
+          const same = last.find((each) => each.title === toast.title)
+          if (same)
+            return [
+              ...last.filter((each) => each !== same),
+              { ...same, repeats: (same.repeats ?? 0) + 1 },
+            ]
+          return [...last, { ...toast, repeats: undefined }]
+        })
+      }, at),
+    )
+    const tick = window.setInterval(() => {
+      if (hovering.current) return
+      const gone: string[] = []
+      for (const [id, ms] of left.current) {
+        if (ms <= 100) gone.push(id)
+        else left.current.set(id, ms - 100)
+      }
+      if (gone.length === 0) return
+      for (const id of gone) left.current.delete(id)
+      setToasts((last) => last.filter((each) => !gone.includes(each.id)))
+    }, 100)
+    return () => {
+      timers.forEach(window.clearTimeout)
+      window.clearInterval(tick)
+    }
+  }, [])
   return (
     <ToastStack
       toasts={toasts}
       expanded={expanded}
-      onExpanded={(next) => setExpanded(params.has("expanded") || next)}
-      onDismiss={(id) => setToasts((last) => last.filter((toast) => toast.id !== id))}
+      onExpanded={(next) => {
+        hovering.current = next
+        setExpanded(params.has("expanded") || next)
+      }}
+      onDismiss={(id) => {
+        left.current.delete(id)
+        setToasts((last) => last.filter((toast) => toast.id !== id))
+      }}
     />
   )
 }
