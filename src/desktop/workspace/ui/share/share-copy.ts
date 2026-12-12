@@ -31,7 +31,7 @@ export const changeFailureCopy: Record<SharingFailure, string> = {
   refused: "This sign-in isn’t allowed to share conversations.",
   "signed-out": "The gateway no longer accepts this window’s sign-in. Sign in again.",
   unenforceable:
-    "The gateway can’t hold Drive to its tool policy in this conversation: it needs Ask mode, the agent’s own hooks off, and an agent that asks before every tool call.",
+    "The gateway can’t hold Drive to its tool policy in this conversation: it needs Ask mode and an agent that asks before every tool call.",
   changed:
     "This device’s sharing changed since this list was read, so nothing was changed here. Reading the list again shows what it holds now.",
   other: "The gateway refused this change.",
