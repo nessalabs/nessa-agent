@@ -29,9 +29,10 @@ export const probes = [
   },
   {
     document: index,
-    name: "Drain without the session lock",
+    name: "Drain without the listing's lock of the chat",
     expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) => replaceOnce(spec, 'DrainLock == sv = "idle"', "DrainLock == TRUE"),
+    mutate: (spec) =>
+      replaceOnce(spec, 'DrainLock == sv \\in {"idle", "loose"}', "DrainLock == TRUE"),
   },
   {
     document: index,
@@ -48,23 +49,9 @@ export const probes = [
   },
   {
     document: index,
-    name: "Skip the start check by head digest, so a failed owed write is never repaired",
-    expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) => replaceOnce(spec, "StartCheck == TRUE", "StartCheck == FALSE"),
-  },
-  {
-    document: index,
-    name: "Say whole after a failed owed write, before the drain",
-    expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) =>
-      replaceOnce(spec, "Whole == owed = 0 /\\ memOwed = 0", "Whole == owed = 0"),
-  },
-  {
-    document: index,
     name: "Say whole while a chat is owed",
     expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) =>
-      replaceOnce(spec, "Whole == owed = 0 /\\ memOwed = 0", "Whole == TRUE"),
+    mutate: (spec) => replaceOnce(spec, "Whole == owed = 0", "Whole == TRUE"),
   },
   {
     document: index,
@@ -112,5 +99,34 @@ export const probes = [
     expectedRules: ["MarkWrittenOnlyWhenReadable"],
     mutate: (spec) =>
       replaceOnce(spec, "Readable == shared /\\ Visible(MarkArt)", "Readable == TRUE"),
+  },
+  {
+    document: index,
+    name: "Let a save go on when its owed mark cannot be written",
+    expectedRules: ["WholeOnlyWhenNothingOwed"],
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        '\\/ mode = "outbox" /\\ sv\' = "idle" /\\ UNCHANGED owed',
+        '\\/ mode = "outbox" /\\ sv\' = w /\\ UNCHANGED owed',
+      ),
+  },
+  {
+    document: index,
+    name: "Let the lock go when the save's caller stops waiting, while the save still runs",
+    expectedRules: ["WholeOnlyWhenNothingOwed"],
+    mutate: (spec) => replaceOnce(spec, "HoldsGuard == TRUE", "HoldsGuard == FALSE"),
+  },
+  {
+    document: index,
+    name: "Erase or discard a chat's history without marking it owed",
+    expectedRules: ["WholeOnlyWhenNothingOwed"],
+    mutate: (spec) => replaceOnce(spec, "EraseMarks == TRUE", "EraseMarks == FALSE"),
+  },
+  {
+    document: index,
+    name: "Create a new listing file without marking every chat owed",
+    expectedRules: ["WholeOnlyWhenNothingOwed"],
+    mutate: (spec) => replaceOnce(spec, "RebuildMarks == TRUE", "RebuildMarks == FALSE"),
   },
 ]

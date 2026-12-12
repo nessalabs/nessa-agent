@@ -5,18 +5,25 @@
 \* published_files; the listing is a copy written only by the drain, which
 \* reads state, never events.
 \* A save whose batch holds an artifact change (a publish, a new version, an
-\* unpublish, or one retained from an earlier failed save) only marks the
-\* chat owed with a fresh token and wakes the drain; the owed write can fail
-\* and the save still proceeds. Then it commits the snapshot under the
-\* session lock; the commit can fail, and the change stays pending for the
-\* next save. The drain reads the committed heads and the owed token under
-\* the session lock, then replaces the chat's listing rows in one
+\* unpublish, or one retained from an earlier failed save) takes the
+\* listing's own lock of the chat, marks the chat owed with a fresh token,
+\* commits the snapshot while still holding the lock (in a task of its own,
+\* so a caller that stops waiting does not let it go), and wakes the drain.
+\* If the owed write fails, the save is refused and its change stays
+\* pending for the next save; a commit can fail the same way. An erase of
+\* the chat's history, or a discard of history this build cannot read, is
+\* marked owed first in the same way. The drain reads the committed heads
+\* and the owed token under that lock, then replaces the chat's listing
+\* rows in one
 \* metadata-DB transaction: an unchanged head keeps its seq, a changed one
 \* takes the next seq, a removed artifact's row is deleted with its opened
 \* marks, and the owed row is cleared only if it still holds the token read.
 \* One drain of a chat runs at a time. The gateway can stop at any point;
-\* the owed row survives, and at start every chat whose listing head digest
-\* differs from its committed snapshot's is marked owed.
+\* the owed row survives, and at start the drain takes every owed chat. A
+\* listing file that is new (first run, a restore, a reset, or another
+\* version replaced) is created with every chat owed in the transaction
+\* that creates it, while the gateway is stopped; a restore can bring any
+\* snapshot.
 \* One reader walks the listing newest first by seq, one row a page,
 \* admitting the chat lazily with Cedar ArtifactRead once per request; the
 \* reader opens an artifact and its opened mark is written; the share can
@@ -25,10 +32,10 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Arts, MaxV, MaxSaves, MaxFaults
 
-VARIABLES mode, snap, obs, sv, tok, owed, memOwed, dr, again, row, seq, gone,
+VARIABLES mode, snap, obs, sv, tok, owed, erased, dr, again, row, seq, gone,
           up, faults, shared, mark, opening, badMark,
           wst, cur, seen, stable, dup, walkShared, leak
-vars == <<mode, snap, obs, sv, tok, owed, memOwed, dr, again, row, seq, gone,
+vars == <<mode, snap, obs, sv, tok, owed, erased, dr, again, row, seq, gone,
           up, faults, shared, mark, opening, badMark,
           wst, cur, seen, stable, dup, walkShared, leak>>
 
@@ -43,13 +50,15 @@ Shown(h) == h \in 1..MaxV
 \* snap[a]: its head in the committed snapshot, as published_files reads it.
 \* obs[a]: its head in the SDK's observed conversation (snap plus the
 \*   pending changes), held in memory.
-\* sv: the save in progress under the session lock: "idle", "owed".
-\* tok: the metadata DB's owed-token sequence.
+\* sv: the write in progress after its owed mark: "idle" none; "owed" a
+\*   save holding the listing's lock of the chat; "erase" an erase or a
+\*   discard holding it; "loose" a save still running whose lock was let go
+\*   (only when the guard is not held to the end, a control).
+\* tok: the listing file's owed-token sequence.
 \* owed: the chat's owed row: 0 none, else the token last written to it.
-\* memOwed: the owed write of a save failed; the wake is held in memory,
-\*   with that save's token: 0 none.
+\* erased: the chat's history was erased; its identity is not used again.
 \* dr: listing writes read but not yet written, in memory: [h |-> heads,
-\*   t |-> owed token, m |-> memOwed token]. Only the drain makes them,
+\*   t |-> owed token]. Only the drain makes them,
 \*   unless the listing is fed from the heads a save emits (a control).
 \* again: the walk's one repeated drain over a chat that owes nothing ran.
 \* row[a]: the listing row: [h |-> head, s |-> seq]; head 0 is no row.
@@ -67,8 +76,8 @@ Shown(h) == h \in 1..MaxV
 
 \* mode: which part of the world moves, chosen once, so each part is
 \* followed in full within the state bound. "outbox": unpublish, failed
-\* owed writes and commits, a gateway stop at any point, the start check
-\* and the drain. "walk": a reader's walk over two artifacts with second
+\* owed writes and commits, erase and discard, a gateway stop at any
+\* point, a new listing file and the drain. "walk": a reader's walk over two artifacts with second
 \* versions landing and a revoke during it. "marks": opened marks, a
 \* revoke and an unpublish.
 Modes == {"outbox", "walk", "marks"}
@@ -76,7 +85,7 @@ Modes == {"outbox", "walk", "marks"}
 Init ==
   /\ mode \in Modes
   /\ snap = [a \in Arts |-> 0] /\ obs = [a \in Arts |-> 0]
-  /\ sv = "idle" /\ tok = 0 /\ owed = 0 /\ memOwed = 0
+  /\ sv = "idle" /\ tok = 0 /\ owed = 0 /\ erased = FALSE
   /\ dr = {} /\ again = FALSE
   /\ row = [a \in Arts |-> [h |-> 0, s |-> 0]] /\ seq = 0
   /\ gone = [a \in Arts |-> FALSE]
@@ -87,7 +96,7 @@ Init ==
 
 Reader == <<wst, cur, seen, dup, walkShared, leak>>
 Marks == <<mark, opening, badMark>>
-Store == <<snap, obs, sv, tok, owed, memOwed, dr, again>>
+Store == <<snap, obs, sv, tok, owed, erased, dr, again>>
 
 Visible(a) == Shown(row[a].h)
 RowExists(a) == row[a].h # 0
@@ -102,15 +111,17 @@ NextHeads(h) ==
   IF mode = "walk" THEN (IF h < MaxV THEN {h + 1} ELSE {})
   ELSE (IF h = 0 THEN {1} ELSE {Rm})
 
-\* The save marks the chat owed with a fresh token and wakes the drain.
+\* The write marks the chat owed with a fresh token, under the listing's
+\* lock of the chat, before it touches the snapshot.
 OweRow == owed' = tok + 1
 
-\* The owed write either lands, or fails in the outbox and the save still
-\* proceeds, with the wake held in memory.
-Owe ==
-  /\ sv' = "owed" /\ tok' = tok + 1
-  /\ \/ OweRow /\ UNCHANGED memOwed
-     \/ mode = "outbox" /\ memOwed' = tok + 1 /\ UNCHANGED owed
+\* The owed write either lands and the write w goes on holding the lock,
+\* or fails in the outbox and the write is refused: the lock is let go
+\* and the snapshot is not touched.
+Owe(w) ==
+  /\ tok' = tok + 1
+  /\ \/ OweRow /\ sv' = w
+     \/ mode = "outbox" /\ sv' = "idle" /\ UNCHANGED owed
 
 \* Outside the walk one artifact is followed: the rules there are about
 \* one artifact's heads, and a second only multiplies the states.
@@ -119,26 +130,39 @@ OneArt(a) == mode = "walk" \/ a = MarkArt
 \* One drain of a chat at a time.
 DrainOne == dr = {}
 
-\* The drain reads under the session lock: no save of the chat is between
-\* its owed write and its commit while the drain reads.
-DrainLock == sv = "idle"
+\* The drain reads under the listing's lock of the chat: no write of the
+\* chat is between its owed mark and its end while the drain reads.
+DrainLock == sv \in {"idle", "loose"}
+
+\* A save's task holds the lock until the inner save ends, even when its
+\* caller stops waiting.
+HoldsGuard == TRUE
 
 \* publish_file or unpublish records a change in the observed
-\* conversation and saves it, under the session lock.
+\* conversation and saves it. A refused save leaves it pending.
 Change(a) ==
   /\ up /\ sv = "idle" /\ tok < MaxSaves /\ obs[a] # Rm /\ OneArt(a)
+  /\ ~erased
   /\ \E n \in NextHeads(obs[a]) : obs' = [obs EXCEPT ![a] = n]
-  /\ Owe
-  /\ UNCHANGED <<again, snap, dr, row, seq, gone, up, faults, shared, Marks,
-                 stable, Reader>>
+  /\ Owe("owed")
+  /\ UNCHANGED <<again, snap, erased, dr, row, seq, gone, up, faults, shared,
+                 Marks, stable, Reader>>
 
 \* Any later save carries a change an earlier failed save left pending,
 \* and marks the chat owed for it too.
 SaveRetained ==
   /\ up /\ sv = "idle" /\ obs # snap /\ tok < MaxSaves
-  /\ Owe
-  /\ UNCHANGED <<again, snap, obs, dr, row, seq, gone, up, faults, shared,
-                 Marks, stable, Reader>>
+  /\ Owe("owed")
+  /\ UNCHANGED <<again, snap, obs, erased, dr, row, seq, gone, up, faults,
+                 shared, Marks, stable, Reader>>
+
+\* The save's caller stops waiting. Only a guard not held to the end lets
+\* the lock go with it while the inner save still runs.
+CallerLeaves ==
+  /\ up /\ sv = "owed" /\ ~HoldsGuard
+  /\ sv' = "loose"
+  /\ UNCHANGED <<again, snap, obs, tok, owed, erased, dr, row, seq, gone, up,
+                 faults, shared, Marks, stable, Reader>>
 
 \* The listing is fed from the state the drain reads, not from the heads a
 \* save emits.
@@ -146,18 +170,46 @@ EventFed == FALSE
 
 \* The snapshot commit.
 SaveCommit ==
-  /\ up /\ sv = "owed"
+  /\ up /\ sv \in {"owed", "loose"}
   /\ snap' = obs /\ sv' = "idle"
-  /\ dr' = IF EventFed THEN dr \cup {[h |-> obs, t |-> tok, m |-> 0]} ELSE dr
-  /\ UNCHANGED <<again, obs, tok, owed, memOwed, row, seq, gone, up, faults,
+  /\ dr' = IF EventFed THEN dr \cup {[h |-> obs, t |-> tok]} ELSE dr
+  /\ UNCHANGED <<again, obs, tok, owed, erased, row, seq, gone, up, faults,
                  shared, Marks, stable, Reader>>
 
 \* The commit fails: the snapshot is unchanged; the change stays pending.
 SaveFails ==
-  /\ up /\ sv = "owed" /\ mode = "outbox"
+  /\ up /\ sv \in {"owed", "loose"} /\ mode = "outbox"
   /\ sv' = "idle"
-  /\ UNCHANGED <<again, snap, obs, tok, owed, memOwed, dr, row, seq, gone, up,
+  /\ UNCHANGED <<again, snap, obs, tok, owed, erased, dr, row, seq, gone, up,
                  faults, shared, Marks, stable, Reader>>
+
+\* An erase, or a discard of unreadable history, is marked owed first.
+EraseMarks == TRUE
+
+EraseStart ==
+  /\ up /\ sv = "idle" /\ mode = "outbox" /\ ~erased /\ tok < MaxSaves
+  /\ IF EraseMarks THEN Owe("erase")
+     ELSE sv' = "erase" /\ UNCHANGED <<tok, owed>>
+  /\ UNCHANGED <<again, snap, obs, erased, dr, row, seq, gone, up, faults,
+                 shared, Marks, stable, Reader>>
+
+\* The erase empties the history; pending changes go with it.
+Empty == [a \in Arts |-> 0]
+
+EraseCommit ==
+  /\ up /\ sv = "erase"
+  /\ snap' = Empty /\ obs' = Empty /\ erased' = TRUE /\ sv' = "idle"
+  /\ UNCHANGED <<again, tok, owed, dr, row, seq, gone, up, faults, shared,
+                 Marks, stable, Reader>>
+
+\* An erase that fails may have reset the history already, or not.
+EraseFails ==
+  /\ up /\ sv = "erase"
+  /\ sv' = "idle"
+  /\ \/ UNCHANGED <<snap, obs>>
+     \/ snap' = Empty /\ obs' = Empty
+  /\ UNCHANGED <<again, tok, owed, erased, dr, row, seq, gone, up, faults,
+                 shared, Marks, stable, Reader>>
 
 \* An unchanged head keeps its row and seq.
 KeepsSeq(a, e) == row[a].h = e.h[a]
@@ -180,16 +232,15 @@ Replace(e) ==
                             ELSE [h |-> RowOf(e.h[a]), s |-> 0]]
   /\ seq' = seq + Cardinality(Ch(e))
   /\ owed' = IF Clears(e) THEN 0 ELSE owed
-  /\ memOwed' = IF memOwed = e.m THEN 0 ELSE memOwed
   /\ gone' = [a \in Arts |-> gone[a] \/ e.h[a] = Rm]
   /\ mark' = (mark /\ MarkStays(e))
   /\ stable' = stable \ {a \in Arts : row'[a].h # row[a].h}
 
 DrainRead ==
-  /\ up /\ (owed > 0 \/ memOwed > 0) /\ DrainOne /\ DrainLock /\ mode = "outbox"
-  /\ dr' = dr \cup {[h |-> snap, t |-> owed, m |-> memOwed]}
-  /\ UNCHANGED <<again, snap, obs, sv, tok, owed, memOwed, row, seq, gone, up, faults,
-                 shared, Marks, stable, Reader>>
+  /\ up /\ owed > 0 /\ DrainOne /\ DrainLock /\ mode = "outbox"
+  /\ dr' = dr \cup {[h |-> snap, t |-> owed]}
+  /\ UNCHANGED <<again, snap, obs, sv, tok, owed, erased, row, seq, gone, up,
+                 faults, shared, Marks, stable, Reader>>
 
 \* Outside the outbox the drain runs whole at once, under the lock. In the
 \* walk it can also run once over a chat that owes nothing, as a repeated
@@ -198,15 +249,15 @@ DrainNow ==
   /\ up /\ sv = "idle" /\ dr = {} /\ mode # "outbox"
   /\ \/ owed > 0 /\ UNCHANGED again
      \/ owed = 0 /\ mode = "walk" /\ ~again /\ again' = TRUE
-  /\ Replace([h |-> snap, t |-> owed, m |-> memOwed])
-  /\ UNCHANGED <<snap, obs, sv, tok, dr, up, faults, shared,
+  /\ Replace([h |-> snap, t |-> owed])
+  /\ UNCHANGED <<snap, obs, sv, tok, erased, dr, up, faults, shared,
                  opening, badMark, Reader>>
 
 DrainWrite(e) ==
   /\ up /\ e \in dr
   /\ Replace(e)
   /\ dr' = dr \ {e}
-  /\ UNCHANGED <<again, snap, obs, sv, tok, up, faults, shared,
+  /\ UNCHANGED <<again, snap, obs, sv, tok, erased, up, faults, shared,
                  opening, badMark, Reader>>
 
 \* The gateway stops: everything in memory is lost, pending changes too.
@@ -214,22 +265,33 @@ Stop ==
   /\ up /\ faults < MaxFaults /\ mode = "outbox"
   /\ up' = FALSE /\ faults' = faults + 1
   /\ obs' = snap /\ sv' = "idle" /\ dr' = {}
-  /\ memOwed' = 0 /\ opening' = FALSE
-  /\ UNCHANGED <<again, snap, tok, owed, row, seq, gone, shared, mark, badMark,
-                 stable, Reader>>
+  /\ opening' = FALSE
+  /\ UNCHANGED <<again, snap, tok, owed, erased, row, seq, gone, shared, mark,
+                 badMark, stable, Reader>>
 
-\* At start, a chat whose listing head digest differs from its committed
-\* snapshot's is marked owed, before any page is read.
-StartCheck == TRUE
-Differs == \E a \in Arts : RowOf(snap[a]) # row[a].h
-
+\* At start the drain takes every owed chat; the drain actions above are
+\* enabled by the owed row alone.
 Start ==
   /\ ~up /\ up' = TRUE
-  /\ IF StartCheck /\ Differs /\ owed = 0
-     THEN owed' = tok + 1 /\ tok' = tok + 1
+  /\ UNCHANGED <<again, snap, obs, sv, tok, owed, erased, dr, row, seq, gone,
+                 faults, shared, Marks, stable, Reader>>
+
+\* While the gateway is stopped the listing file is new: first run, a
+\* restore (which can bring any snapshot back), a store reset, or a file of
+\* another version replaced. The file is created empty with every chat
+\* owed, in the transaction that creates it.
+RebuildMarks == TRUE
+
+Rebuild ==
+  /\ ~up /\ mode = "outbox" /\ tok < MaxSaves
+  /\ \E s \in [Arts -> 0..Rm] :
+       /\ \A a \in Arts : ~OneArt(a) => s[a] = 0
+       /\ snap' = s /\ obs' = s
+  /\ row' = [a \in Arts |-> [h |-> 0, s |-> 0]] /\ seq' = 0
+  /\ gone' = [a \in Arts |-> FALSE] /\ erased' = FALSE
+  /\ IF RebuildMarks THEN owed' = tok + 1 /\ tok' = tok + 1
      ELSE UNCHANGED <<owed, tok>>
-  /\ UNCHANGED <<again, snap, obs, sv, memOwed, dr, row, seq, gone, faults,
-                 shared, Marks, stable, Reader>>
+  /\ UNCHANGED <<again, sv, dr, up, faults, shared, Marks, stable, Reader>>
 
 \* The share is revoked. The reader's marks stay; they are shown only
 \* through the listing join and the admission.
@@ -268,8 +330,8 @@ After(k) == cur = 0 \/ k < cur
 \* Each request admits the chat lazily with Cedar ArtifactRead, memoised
 \* for that request only.
 PageAdmit == shared
-\* whole: no admitted chat is owed, nor waiting on a failed owed write.
-Whole == owed = 0 /\ memOwed = 0
+\* whole: no admitted chat is owed.
+Whole == owed = 0
 
 StartWalk ==
   /\ up /\ wst = "idle" /\ mode = "walk"
@@ -295,8 +357,9 @@ Page ==
 
 Next ==
   /\ UNCHANGED mode
-  /\ \/ SaveRetained \/ SaveCommit \/ SaveFails \/ DrainRead \/ DrainNow
-     \/ Stop \/ Start
+  /\ \/ SaveRetained \/ CallerLeaves \/ SaveCommit \/ SaveFails
+     \/ EraseStart \/ EraseCommit \/ EraseFails
+     \/ DrainRead \/ DrainNow \/ Stop \/ Start \/ Rebuild
      \/ Revoke \/ OpenAdmit \/ MarkWrite \/ StartWalk \/ Page
      \/ \E a \in Arts : Change(a)
      \/ \E e \in dr : DrainWrite(e)

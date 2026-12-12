@@ -6,7 +6,7 @@
   "faults": {
     "jitter": { "seed": 7, "maxMs": 40 },
     "slowStore": { "seed": 7, "maxMs": 40 },
-    "flags": ["store-fence-off"],
+    "flags": ["store-fence-off", "artifact-drain-held"],
     "frames": { "delayMs": [0, 40] },
     "seq": 1
   },

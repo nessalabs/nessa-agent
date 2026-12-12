@@ -2,16 +2,17 @@
 id: gateway-artifact-index
 title: Index a catalogue's artifacts for the Library
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
-summary: The Library's artifact listing in the metadata DB is a copy of each
+summary: The Library's artifact listing, in its own file, is a copy of each
   chat's committed artifact heads, written only by a drain that reads state,
-  never events. A save holding an artifact change only marks the chat owed with
-  a fresh token and wakes the drain; the drain reads the heads through
-  published_files under the session lock and replaces the chat's rows in one
-  transaction, keeping an unchanged head's seq and deleting a removed artifact's
-  row, and clears owed only if the token is unchanged. A start check by head
-  digest repairs a failed owed write. artifact.library walks rows by seq
+  never events. A write that can change a chat's artifacts takes the listing's
+  lock of the chat, marks it owed with a fresh token, and runs to its end
+  holding the lock, or is refused when the mark cannot be written; the drain
+  reads the token and the heads under that lock and replaces the chat's rows in
+  one transaction, keeping an unchanged head's seq and deleting a removed
+  artifact's row, and clears owed only if the token is unchanged. A new listing
+  file is seeded with every chat owed. artifact.library walks rows by seq
   admitting each chat lazily per request and says whole only when nothing is
   owed; an opened mark is shown only through its listing row and admission and
   goes with its row.
@@ -23,18 +24,25 @@ sources:
   - crates/nessa-conversation/src/application/service/unpublish.rs
   - crates/nessa-conversation/src/application/publish_file.rs
   - crates/nessa-conversation/src/application/service.rs
-sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+  - crates/nessa-conversation/src/application/artifact_listing/mod.rs
+  - crates/nessa-conversation/src/application/artifact_listing/storage.rs
+  - crates/nessa-conversation/src/application/service/artifact_listing.rs
+  - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
+  - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
+  - crates/nessa-server/src/composition/local_auth.rs
+  - crates/nessa-server/src/composition/restore_command.rs
+sourceRevision: "b433ab98739e744c242ab9720084c41aa461cac1"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
   config: tla/services/gateway/ArtifactIndex.cfg
 modelCheck:
-  sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+  sourceRevision: "b433ab98739e744c242ab9720084c41aa461cac1"
   checker: tlc-1.7.4
-  date: 2026-12-12T11:26:11.228Z
+  date: 2026-12-12T13:14:56.874Z
   config: tla/services/gateway/ArtifactIndex.cfg
-  modelDigest: c1bb36667a3b6082a03e365087e94d23e67c119e229eed39992800ca23b2a192
-  states: 1294
+  modelDigest: 40de8a2cb1197f1ebe56ede9ea68630478cfac2357d76beaa617945cc0c3679b
+  states: 1266
   held:
     - Converges
     - WholeOnlyWhenNothingOwed
@@ -54,7 +62,8 @@ The Library lists artifacts across every chat a person can read. Each
 artifact lives in its chat's session snapshot, and reading a cold chat's
 artifacts loads its whole session, so the Library cannot read every
 snapshot on each page. This page owns a cheaper place to read them from:
-the `artifact_listing` table in the metadata DB, one row per artifact.
+the `artifact_listing` table in its own file,
+`conversations/artifact-listing.sqlite3`, one row per artifact.
 
 The snapshot stays the owner of every fact, read through the existing head
 owner `published_files`. The listing is a copy, and one thing writes it: a
@@ -64,70 +73,125 @@ undo a newer one.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Owed: save holds an artifact change / owed row with a fresh token, drain woken
-    [*] --> Woken: owed write fails / save proceeds, wake held in memory
-    Owed --> Owed: commit fails / change stays pending for the next save
-    Woken --> Owed: gateway restarts / start check finds the head digest differs
-    Owed --> Draining: drain under the session lock / heads and token read
-    Woken --> Draining: drain under the session lock / heads read
+    [*] --> Owed: write that can change artifacts / chat lock taken, owed row with a fresh token
+    [*] --> Refused: owed row cannot be written / write refused, change stays pending
+    Owed --> Owed: inner write fails / change stays pending for the next save
+    Owed --> Committed: inner write ends, lock still held / lock let go, drain woken
+    Committed --> Draining: drain takes the chat lock / token and heads read, lock let go
     Draining --> Listed: rows replaced in one transaction / owed cleared if the token is unchanged
     Draining --> Owed: token changed / drain again
     Listed --> [*]
 ```
 
-Status: proposed. Nothing on this page is built yet.
+Status: implemented for the listing (phase 3a-i). `artifact.library` and
+opened marks are described here and built in later phases.
 
-## The wake: owed, from the save
+## The wake: owed, from the write
 
-A gateway decorator around the injected `SessionStorageLease` (the session
-manager's `storage_lease`) sees every save. When a saved batch holds an
-artifact change, it writes `artifact_owed(conversation, token)` with a fresh
-token from a metadata-DB sequence, then lets the save commit, then wakes the
-drain. That includes a change the save did not make: when a publish's own
-save fails, the record stays pending and the next save of any kind commits
-it, and marks the chat owed for it. The save carries no heads to the
-listing.
+`ListingStorage`, a decorator around the conversation service's
+`SessionStorage`, sees every write. A write that can change a chat's
+artifacts is a save whose units hold `SessionChange::Artifact` or
+`SessionChange::ArtifactRemoved`, a lease's `erase`, or the backend's
+`discard_unreadable`. A save that failed keeps its units pending and the SDK
+sends them again with its next save, so the next save of any kind carries an
+earlier artifact change and marks the chat owed for it.
 
-If the owed write fails, the save still proceeds. The wake is then held in
-memory, with that save's token, so the drain still runs and a page still
-says the chat is not whole until it has. A gateway stop loses that memory;
-the start check below finds the chat.
+Two writes go around the decorator, both after an accepted restore:
+
+- Opening a deferred chat that is not fetched yet fetches its history and
+  merges it straight into the session file (`GatewayDeferredOpen`), and a
+  deferred chat fenced by a delete loses its imported stream. The service
+  runs such an open preparation through the same owed write
+  (`ArtifactListingIndex::owed_write`), so a chat the seed drained while its
+  history was still deferred is owed again before the merge and drained once
+  it ends. A mark that cannot be written refuses the open. The preparation
+  says first whether it would write (`OpenPreparation::writes`, answered
+  from the same decision its open acts on); an open, a view or an event read
+  of any other chat marks nothing. A delete fenced between that answer and
+  the open removes the stream unmarked; its erase, or the next start, marks
+  the chat. The model has no such ask-then-mark step: it treats every such
+  write as marked.
+- Each start of a restored gateway removes, before it listens, the stream of
+  every chat with a deletion row (`exclude_deleted_streams`), and a deletion
+  left unfinished then finds no history to erase. So at every start, before
+  the service runs, the listing marks owed each chat with a deletion row that
+  still has listed rows (`ArtifactListingIndex::owe_deleted`); drained, it
+  lists nothing.
+
+For each such write the decorator takes the listing's own lock of the chat
+(one async mutex per chat, kept while anyone holds it; not a gate of
+`ConversationRecords` nor the SDK session's lock, because the decorator sits
+below the service, under every lease and erase, and an erase or a discard can
+run on a chat that is not loaded), writes
+`artifact_owed(conversation, token)` with a fresh token from the file's
+sequence, runs the inner write in a task of its own that holds the lock until
+the write ends, even if its caller stops waiting, and then wakes the drain.
+
+If the owed row cannot be written, the write is refused with
+`StorageError::Io`, and a refused save's change stays pending. So the
+snapshot never moves past what the listing knows it owes. There is no
+in-memory wake that outlives a stop, and no head digest: the owed row is the
+one freshness owner.
 
 ## The drain
 
-Under the session lock, so no save of the chat sits between its owed write
-and its commit, the drain reads the committed snapshot's heads through
-`published_files` and the owed token. Then, in one metadata-DB transaction,
-it replaces that chat's listing rows:
+`ConversationService::run_artifact_listing`, one task per gateway, takes
+every owed chat, then each chat a write wakes it for, and looks again at
+least every 30 s. A chat whose drain fails (its history is of another
+version, damaged, or its freshness not known yet; or the listing could not be
+written) keeps its last rows and stays owed. It is tried again at once when
+a write marks it with a new token, and otherwise after a wait that starts at
+30 s and doubles to 10 min, with one warning per run of failures. That pacing
+is in memory only; a restart tries every owed chat again. It drains one chat
+at a time; two drains of one chat at once could land out of
+order, and the older read would put back a row the newer one deleted.
 
-- An unchanged head keeps its row and its `seq`. Giving it a new one would
-  move an unchanged row past a reader's cursor.
-- A changed head takes the next `seq`.
+Under the chat's lock, so no write of the chat sits between its owed mark
+and its end, the drain reads the owed token and the committed snapshot's
+heads through `committed_artifacts`. It waits at most 5 s for the lock: a
+write still running past that leaves the chat owed for a later pass, so one
+stuck save never stops the drain of every other chat. It lets the lock go,
+then, in one transaction, replaces that chat's listing rows:
+
+- An unchanged head (same version and digest) keeps its row and its `seq`.
+  Giving it a new one would move an unchanged row past a reader's cursor.
+- A changed head takes the next `seq`, in the order the snapshot published
+  the heads.
 - A removed artifact's row is deleted, with its opened marks. Because the
   drain writes what the snapshot says and not what a message said, nothing
-  can bring the row back.
-- The owed row is cleared only if it still holds the token read. A save
-  that landed after the read wrote a newer token, and the chat stays owed
-  for the next drain.
+  can bring the row back. A chat with no history left (erased, discarded or
+  never saved) lists nothing.
+- The owed row is cleared only if it still holds the token read. A write
+  that marked the chat after the read wrote a newer token, and the chat
+  stays owed for the next drain.
 
-One drain of a chat runs at a time. Two at once could land out of order, and
-the older read would put back a row the newer one deleted.
+## The file, and a new one
 
-## The start check
+The listing is a cache of the snapshots, so it is not kept across builds,
+backups or resets. A file that is absent, of another version, or that SQLite
+cannot read is removed and made again with a new incarnation. Before the
+gateway serves anything, it marks every chat its metadata holds owed in the
+transaction that records the file seeded (`listing_identity.seeded`), once
+per file. One rule covers the first run, a restore (a backup does not copy
+the file), a reset of the conversations folder, and a file of another
+version.
 
-At start, before any page is read, every chat whose listing keeps an
-`artifact head digest` different from its committed snapshot's is marked
-owed. This repairs a save whose owed write failed and whose in-memory wake
-was lost. The one-time migration marks every chat owed.
+On a shared store (a team deployment's Postgres under one leader) no listing
+is bound: the replicas would each keep their own file, and `seq` would not be
+unique across them. There nothing lists artifacts across chats until the
+listing has a Postgres adapter.
 
 ## The table
 
 `artifact_listing(conversation, artifact, name, name_folded, media_type,
-size, version, recorded_at_ms, actor_kind, turn, seq)`. `seq` comes from the
-org store's sequence; a cursor carries the store incarnation, and a stale
-cursor is refused. The kind is derived from `media_type` through one
-published table beside `media_type_for`, never stored. Rows and marks are
-deleted with the chat.
+size, version, digest, recorded_at_ms, actor_kind, turn, seq)`. `seq` comes
+from the file's own sequence; a cursor carries the file's incarnation, and a
+stale cursor is refused. The kind is derived from `media_type` through one
+published table beside `media_type_for` (`artifact_kind`), never stored. Its
+"document" and "page" mean what the chat's artifact chip means (Markdown and
+HTML), held there by a test. `media_type_for` now names Word, Excel and
+PowerPoint files; ones published before that keep `application/octet-stream`
+and list as other.
 
 ## Paged reads
 
@@ -144,10 +208,9 @@ whole walk is given. A cursor of `recorded_at` fails on ties: two versions
 recorded in one millisecond, split by a page boundary, lose the second
 (strictly after) or give one twice (at or after).
 
-The answer says `whole: false` while any admitted chat is owed, or holds an
-in-memory wake after a failed owed write. Since the owed row is written
-before the commit and cleared only by a drain that read that commit, a chat
-with neither is listed exactly as its snapshot says.
+The answer says `whole: false` while any admitted chat is owed. Since the
+owed row is written before the write and cleared only by a drain that read
+its end, a chat that is not owed is listed exactly as its snapshot says.
 
 ## Opened marks
 
@@ -157,17 +220,22 @@ is listed. There is no erase on revoke. A mark is shown only through the
 join with its listing row and the reader's admission, so a revoked reader's
 mark is never shown, and it is deleted when its listing row is deleted.
 
+Marks live in the listing file beside their rows. A new file drops them, and
+a backup does not carry them: they are a hint for the recent sort, not a
+record.
+
 ## Rules the model checks
 
 The model follows one chat and one reader with a share of it. Saves carry a
-first version, a second version or an unpublish, two saves in all. Three
+first version, a second version or an unpublish, two writes in all. Three
 parts are followed one at a time, so each fits the state bound: the outbox
-(one artifact, an owed write that fails, a commit that fails and leaves its
-change pending, a gateway stop at any point, the start check, a drain read
-under the lock and written after it); the walk (two artifacts, second
-versions landing, a repeated drain over a chat that owes nothing, and a
-revoke during a walk of one row a page); and the marks (an open, a revoke,
-an unpublish).
+(one artifact, an owed write that fails and refuses its write, a commit that
+fails and leaves its change pending, an erase or discard and its failure, a
+gateway stop at any point, a new listing file with any restored snapshot,
+and a drain read under the lock and written after it); the walk (two
+artifacts, second versions landing, a repeated drain over a chat that owes
+nothing, and a revoke during a walk of one row a page); and the marks (an
+open, a revoke, an unpublish).
 
 | Rule | Meaning |
 |---|---|
@@ -183,20 +251,32 @@ an unpublish).
 
 Each negative control in
 [artifact-index.mjs](../../../../scripts/state-docs/probes/artifact-index.mjs)
-breaks a rule: no owed row; the listing fed from the heads each save emits
-(a late event brings back a removed artifact); owed cleared whatever token
-it holds; the drain without the session lock; two drains of one chat at
-once; an unchanged head given a new `seq`; no start check; whole after a
-failed owed write, and whole while owed; a cursor of `recorded_at`, strict
-and inclusive; the chat admitted once per walk instead of once per request;
-a mark shown after a revoke; a mark kept after its row is deleted; and a mark
-written without checking admission again.
+breaks a rule: no owed row; a save that goes on when its owed mark fails;
+the listing fed from the heads each save emits (a late event brings back a
+removed artifact); owed cleared whatever token it holds; the drain without
+the chat lock; the lock let go when a save's caller stops waiting; two drains
+of one chat at once; an unchanged head given a new `seq`; an erase or discard
+not marked owed; a new listing file not seeded; whole while owed; a cursor of
+`recorded_at`, strict and inclusive; the chat admitted once per walk instead
+of once per request; a mark shown after a revoke; a mark kept after its row
+is deleted; and a mark written without checking admission again.
 
 The model leaves out the row's fields other than its head, other chats
 (each is admitted and drained on its own), the recent sort and its cursor,
-the 60 s mark threshold, the store incarnation in the cursor, chat deletion,
-and page size: one row a page has the most page boundaries. It makes no
-progress claim.
+the 60 s mark threshold, the file incarnation in the cursor, and page size:
+one row a page has the most page boundaries. It makes no progress claim; the
+drain's retry, from 30 s doubling to 10 min or at once on a new write, is
+what brings a chat whose drain failed back.
+
+## Evidence
+
+Rules LIBRARY-001 to LIBRARY-004 in
+[artifact-library.md](../../../../design/features/gateway/artifact-library.md):
+unit tests of the decorator, the SQLite store and the drain over a real
+record store, and eval stories `library-unpublish-removes-row` and
+`library-listing-repaired-after-fault` (the drain held by the eval flag
+`artifact-drain-held`, the gateway killed between the commit and any drain,
+the row listed after the restart).
 
 ## Further reading
 
