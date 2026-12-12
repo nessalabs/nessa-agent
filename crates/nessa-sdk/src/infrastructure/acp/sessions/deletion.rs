@@ -237,6 +237,7 @@ async fn exchange<P: AcpProfile>(
             config.clock.now() + config.launch_timeout,
         )
         .await?;
+    connection.scope.stop_keeping_stderr();
     check_initialize(profile, &init, admitted_version)?;
     if !advertises(&init, "delete") {
         return Ok(AcpSessionDeletion::NotAdvertised);

@@ -149,6 +149,15 @@ def configs():
     ]}
 
 
+if mode == "dies-at-start":
+    sys.stderr.write("sandbox: nested sandbox refused under " + os.environ["HOME"] + "\n")
+    sys.stderr.flush()
+    sys.exit(3)
+if mode == "talks-on-stderr":
+    sys.stderr.write("starting under " + os.environ["HOME"] + "\n")
+    sys.stderr.flush()
+
+
 def model_id():
     return os.environ.get("NESSA_EXPECTED_OPENCODE_MODEL", "exact-fixture-model")
 

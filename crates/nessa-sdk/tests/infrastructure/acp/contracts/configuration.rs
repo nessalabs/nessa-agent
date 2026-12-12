@@ -1557,3 +1557,55 @@ fn claude_haiku_does_not_offer_auto_that_the_adapter_applies_as_accept_edits() {
         Err(AgentError::Unsupported(_))
     ));
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_043_a_start_past_its_deadline_logs_what_it_holds_at_once() {
+    let _process_slot = process_test_slot().await;
+    let captured = CapturedLog::default();
+    let _logging = captured.install();
+    let (root, mut config, model) = test_acp_configuration("startup-stall", 16);
+    config.launch_timeout = Duration::from_secs(30);
+    config.startup_timeout = Duration::from_secs(30);
+    let clock = manual_clock(&mut config);
+    let binding = AcpBinding::<Claude>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let opening = tokio::spawn(async move {
+        binding
+            .open(ProviderOpenRequest::without_startup_control(None))
+            .await
+    });
+    wait_for_file(&root, "pid").await;
+    clock.advance(Duration::from_secs(31));
+    let result = timeout(Duration::from_secs(5), opening)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(result.is_err());
+    let log = captured.text();
+    assert!(
+        log.contains("agent failed before it answered initialize"),
+        "{log}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_043_a_start_refused_for_another_reason_logs_nothing() {
+    let _process_slot = process_test_slot().await;
+    let captured = CapturedLog::default();
+    let _logging = captured.install();
+    let (_root, binding) = test_opencode_binding("wrong-version", 16);
+    assert!(binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .is_err());
+    let log = captured.text();
+    assert!(
+        !log.contains("agent failed before it answered initialize"),
+        "{log}"
+    );
+}
