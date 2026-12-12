@@ -1,5 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { agentChoices } from "../../../onboarding/model/onboarding"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
+import {
+  agentChoices,
+  describedStamp,
+  subscribeAgents,
+  subscribeDescribedStamp,
+} from "../../../onboarding/model/onboarding"
 import {
   LOCAL_GATEWAY_ID,
   selectGatewayRuntimes,
@@ -11,6 +24,16 @@ import type {
   RecheckAnswer,
   RuntimeCommandProblem,
 } from "../adapters/agent-runtimes-gateway"
+import {
+  applied,
+  catalogLaunches,
+  described,
+  isEnabling,
+  noEnables,
+  pressed,
+  refused,
+  type EnableFlows,
+} from "../model/catalog-enable"
 import {
   answered,
   asked,
@@ -47,11 +70,34 @@ export function useAgentRuntimesSource(options: {
     latest.current = held
     if (held) update((now) => settled(now, held))
   }, [held, update])
+  const choices = useSyncExternalStore(subscribeAgents, agentChoices)
+  const [enables, setShownEnables] = useState<EnableFlows>(noEnables)
+  const enablesNow = useRef<EnableFlows>(noEnables)
+  const enableWaiters = useRef(new Map<string, () => void>())
+  const stepEnables = useCallback((step: (flows: EnableFlows) => EnableFlows) => {
+    const before = enablesNow.current
+    enablesNow.current = step(before)
+    setShownEnables(enablesNow.current)
+    for (const agent of before.keys()) {
+      if (enablesNow.current.has(agent)) continue
+      enableWaiters.current.get(agent)?.()
+      enableWaiters.current.delete(agent)
+    }
+  }, [])
+  useEffect(() => {
+    const waiters = enableWaiters.current
+    const stop = subscribeDescribedStamp(() =>
+      stepEnables((now) => described(now, describedStamp())),
+    )
+    return () => {
+      stop()
+      for (const resolve of waiters.values()) resolve()
+      waiters.clear()
+    }
+  }, [stepEnables])
   return useMemo(() => {
     if (!gateway) return undefined
-    const names = Object.fromEntries(
-      agentChoices().map((choice) => [choice.id, choice.name]),
-    )
+    const names = Object.fromEntries(choices.map((choice) => [choice.id, choice.name]))
     const command = async <Answer extends RecheckAnswer | PinAnswer>(
       agents: readonly string[],
       send: () => Promise<Answer>,
@@ -104,8 +150,42 @@ export function useAgentRuntimesSource(options: {
         )
       },
       ...(pickFile && { pickFile }),
+      catalog: catalogLaunches(choices),
+      isEnabling: (agent) => isEnabling(enables, agent),
+      setEnabled: async (agent, enabled, launchDigest) => {
+        if (isEnabling(enablesNow.current, agent)) return { kind: "in-progress" }
+        stepEnables((now) => pressed(now, agent, describedStamp()))
+        const answer = await gateway
+          .setEnabled(agent, enabled ? launchDigest : undefined, newId())
+          .catch(() => undefined)
+        if (!answer?.ok) {
+          stepEnables((now) => refused(now, agent))
+          return answer ? answer.problem : { kind: "unanswered" }
+        }
+        const seen = new Promise<void>((resolve) =>
+          enableWaiters.current.set(agent, resolve),
+        )
+        const target = {
+          gatewayEpoch: answer.gatewayEpoch,
+          snapshotId: answer.snapshotId,
+        }
+        stepEnables((now) => applied(now, agent, target, describedStamp()))
+        await seen
+        return undefined
+      },
     }
-  }, [gateway, held, checks, host, pickFile, newId, update])
+  }, [
+    gateway,
+    held,
+    checks,
+    host,
+    pickFile,
+    newId,
+    update,
+    choices,
+    enables,
+    stepEnables,
+  ])
 }
 
 export function AgentRuntimesProvider({

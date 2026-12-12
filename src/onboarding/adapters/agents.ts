@@ -1,5 +1,11 @@
 import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client"
-import { agentChoice, agentChoices, learnAgents } from "../model/onboarding"
+import {
+  agentChoice,
+  agentChoices,
+  describedAtOrAfter,
+  learnAgents,
+  type DescribedStamp,
+} from "../model/onboarding"
 import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
 import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/ports"
 
@@ -9,16 +15,31 @@ import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/
  * so a window that never opens setup still knows its agents.
  */
 export function learnAgentsFrom(
-  follow: (
-    listener: (client: { agents: { describe(): Promise<AgentsDescribeResult> } }) => void,
-  ) => () => void,
+  follow: (listener: (client: DescribingClient) => void) => () => void,
+  listed?: (listener: (stamp: DescribedStamp) => void) => () => void,
 ): () => void {
-  return follow((client) => {
+  let current: DescribingClient | undefined
+  const describe = (client: DescribingClient) => {
     void Promise.resolve()
       .then(() => client.agents.describe())
       .then(learnAgents)
       .catch(() => undefined)
+  }
+  const stopClients = follow((client) => {
+    current = client
+    describe(client)
   })
+  const stopListed = listed?.((stamp) => {
+    if (current && !describedAtOrAfter(stamp)) describe(current)
+  })
+  return () => {
+    stopClients()
+    stopListed?.()
+  }
+}
+
+interface DescribingClient {
+  readonly agents: { describe(): Promise<AgentsDescribeResult> }
 }
 
 /** The gateway's pre-authentication surface, relative to wherever it answers. */

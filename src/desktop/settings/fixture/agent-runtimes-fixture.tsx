@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react"
 import type { AgentRuntimeStatus } from "@nessa/client"
+import type { CatalogLaunch } from "../model/catalog-enable"
 import {
-  type CatalogAgentLaunch,
   AgentRuntimesContext,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
@@ -16,7 +16,7 @@ const names = {
   quokka: "Quokka",
 }
 
-const quokkaLaunch = (catalog: string): CatalogAgentLaunch => ({
+const quokkaLaunch = (catalog: string): CatalogLaunch => ({
   agent: "quokka",
   program: "quokka",
   arguments: ["acp"],
@@ -131,7 +131,7 @@ export function AgentRuntimesFixture({
     const found = catalog ? quokkaFound(catalog) : undefined
     return [...agentRuntimesFixtureStatuses(claude), ...(found ? [found] : [])]
   })
-  const [launches, setLaunches] = useState<CatalogAgentLaunch[]>(() =>
+  const [launches, setLaunches] = useState<CatalogLaunch[]>(() =>
     catalog ? [quokkaLaunch(catalog)] : [],
   )
   const [moved, setMoved] = useState(catalog === "changed")

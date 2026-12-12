@@ -7,7 +7,7 @@ import {
 } from "@nessa/client"
 
 export interface AgentRuntimesClient {
-  readonly agents: Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath">
+  readonly agents: Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath" | "setEnabled">
 }
 
 export type RuntimeCommandProblem =
@@ -43,9 +43,23 @@ export type PinAnswer =
     }
   | { readonly ok: false; readonly problem: RuntimeCommandProblem }
 
+export type EnableAnswer =
+  | {
+      readonly ok: true
+      readonly enabled: boolean
+      readonly gatewayEpoch: string
+      readonly snapshotId: number
+    }
+  | { readonly ok: false; readonly problem: RuntimeCommandProblem }
+
 export interface AgentRuntimesGateway {
   recheck(agent: string | undefined, requestId: string): Promise<RecheckAnswer>
   setPath(agent: string, path: string | null, requestId: string): Promise<PinAnswer>
+  setEnabled(
+    agent: string,
+    launchDigest: string | undefined,
+    requestId: string,
+  ): Promise<EnableAnswer>
 }
 
 const invalidReasons: ReadonlySet<string> = new Set(
@@ -70,7 +84,7 @@ function detail(details: unknown, key: string): unknown {
     : undefined
 }
 
-type RuntimeCommand = "recheck" | "pin"
+type RuntimeCommand = "recheck" | "pin" | "enable"
 
 function problemFor(
   command: RuntimeCommand,
@@ -102,8 +116,9 @@ function problemFor(
       return { kind: "busy" }
     case "invalid_request":
       return command === "pin" ? { kind: "not-a-path" } : { kind: "refused" }
-    case "not_a_catalog_agent":
     case "launch_changed":
+      return { kind: "launch-changed" }
+    case "not_a_catalog_agent":
       return { kind: "refused" }
     case "conversations_not_configured":
       return { kind: "no-agents" }
@@ -143,6 +158,26 @@ export function agentRuntimesGateway(options: {
         return { ok: true, gatewayEpoch: answer.gatewayEpoch, status: answer.status }
       } catch (error) {
         return { ok: false, problem: runtimeProblemOf("pin", error) }
+      }
+    },
+    setEnabled: async (agent, launchDigest, requestId) => {
+      try {
+        const client = await options.connected()
+        const answer = await client.agents.setEnabled(
+          agent,
+          launchDigest === undefined
+            ? { enabled: false }
+            : { enabled: true, launchDigest },
+          requestId,
+        )
+        return {
+          ok: true,
+          enabled: answer.enabled,
+          gatewayEpoch: answer.gatewayEpoch,
+          snapshotId: answer.snapshotId,
+        }
+      } catch (error) {
+        return { ok: false, problem: runtimeProblemOf("enable", error) }
       }
     },
   }

@@ -1,5 +1,8 @@
+import type { AgentsDescribeResult } from "@nessa/client"
 import { describe, expect, it, vi } from "vitest"
-import { httpAgentReadiness } from "./agents"
+import described from "../../../protocol/defaults/agents-described.json"
+import { describedAtOrAfter } from "../model/onboarding"
+import { httpAgentReadiness, learnAgentsFrom } from "./agents"
 
 function answering(body: unknown, init: { status?: number } = {}) {
   return vi.fn(async () =>
@@ -232,5 +235,45 @@ describe("the readiness request deadline", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe("learning agent descriptions from the gateway", () => {
+  const answer = (snapshotId: number) =>
+    ({
+      ...(described as AgentsDescribeResult),
+      gatewayEpoch: "learn-from",
+      snapshotId,
+    }) satisfies AgentsDescribeResult
+
+  it("reads the description again when a listing is newer than the one held", async () => {
+    const snapshots = [5, 7]
+    const describe = vi.fn(async () => answer(snapshots.shift() ?? 7))
+    let listed: (stamp: { gatewayEpoch: string; snapshotId: number }) => void = () => {}
+    const stop = learnAgentsFrom(
+      (listener) => {
+        listener({ agents: { describe } })
+        return () => {}
+      },
+      (listener) => {
+        listed = listener
+        return () => {}
+      },
+    )
+    await vi.waitFor(() =>
+      expect(describedAtOrAfter({ gatewayEpoch: "learn-from", snapshotId: 5 })).toBe(
+        true,
+      ),
+    )
+    listed({ gatewayEpoch: "learn-from", snapshotId: 5 })
+    expect(describe).toHaveBeenCalledTimes(1)
+    listed({ gatewayEpoch: "learn-from", snapshotId: 7 })
+    await vi.waitFor(() =>
+      expect(describedAtOrAfter({ gatewayEpoch: "learn-from", snapshotId: 7 })).toBe(
+        true,
+      ),
+    )
+    expect(describe).toHaveBeenCalledTimes(2)
+    stop()
   })
 })

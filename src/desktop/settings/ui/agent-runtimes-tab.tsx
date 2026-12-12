@@ -12,6 +12,7 @@ import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { Power } from "lucide-react"
 import type { AgentRuntimeInvalidReason, AgentRuntimeStatus } from "@nessa/client"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
+import type { CatalogLaunch } from "../model/catalog-enable"
 import { MARKS } from "../../../agents/vendors/marks"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
@@ -21,14 +22,6 @@ import "./agent-runtimes.css"
 export interface AgentRuntimesHost {
   readonly kind: "local" | "remote"
   readonly name: string
-}
-
-export interface CatalogAgentLaunch {
-  readonly agent: string
-  readonly program: string
-  readonly arguments: readonly string[]
-  readonly launchDigest: string
-  readonly enabled: boolean
 }
 
 export interface AgentRuntimesSource {
@@ -43,8 +36,9 @@ export interface AgentRuntimesSource {
     path: string | null,
   ): Promise<RuntimeCommandProblem | undefined>
   readonly pickFile?: () => Promise<string | null>
-  readonly catalog?: readonly CatalogAgentLaunch[]
+  readonly catalog?: readonly CatalogLaunch[]
   readonly canManage?: boolean
+  isEnabling?(agent: string): boolean
   setEnabled?(
     agent: string,
     enabled: boolean,
@@ -348,7 +342,7 @@ function waiting(source: AgentRuntimesSource, agent: string): boolean {
   return (source.catalog ?? []).some((each) => each.agent === agent && !each.enabled)
 }
 
-function launchText(launch: CatalogAgentLaunch): string {
+function launchText(launch: CatalogLaunch): string {
   return [launch.program, ...launch.arguments].join(" ")
 }
 
@@ -357,16 +351,20 @@ function EnableDialog({
   source,
   onOpenChange,
 }: {
-  launch: CatalogAgentLaunch
+  launch: CatalogLaunch
   source: AgentRuntimesSource
   onOpenChange: (open: boolean) => void
 }) {
   const name = nameOf(source, launch.agent)
   const where = whereOf(source.host)
-  const [busy, setBusy] = useState(false)
+  const [asking, setBusy] = useState(false)
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   const status = source.agents.find((each) => each.agent === launch.agent)
-  const admin = source.canManage === true && source.setEnabled !== undefined
+  const busy = asking || source.isEnabling?.(launch.agent) === true
+  const admin =
+    source.setEnabled !== undefined &&
+    source.canManage !== false &&
+    refused?.kind !== "forbidden"
   const enable = async () => {
     if (!source.setEnabled) return
     setBusy(true)
@@ -418,7 +416,9 @@ function EnableDialog({
         {admin ? null : (
           <p className="agent-runtime-note">Only an admin can enable it.</p>
         )}
-        {refused ? <Problem text={problemText(refused)} /> : null}
+        {refused && refused.kind !== "forbidden" ? (
+          <Problem text={problemText(refused)} />
+        ) : null}
       </div>
     </Dialog>
   )
@@ -769,11 +769,11 @@ function AgentRuntimeDialog({
                 Find it automatically instead
               </button>
             ) : null}
-            {enabledLaunch && source.canManage && source.setEnabled ? (
+            {enabledLaunch && source.canManage !== false && source.setEnabled ? (
               <button
                 type="button"
                 className="agent-runtime-link"
-                disabled={checking}
+                disabled={checking || source.isEnabling?.(status.agent) === true}
                 onClick={() => {
                   setRefused(undefined)
                   void source
