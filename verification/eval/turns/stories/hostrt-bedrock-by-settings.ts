@@ -76,6 +76,8 @@ export default story(
     })
 
     const client = await people.owner.app()
+    // Hooks are on at a first start; this story checks the off path.
+    await client.agents.setNativeHooks("claude", false, "eval-native-hooks-off")
     const status = JSON.stringify(await client.agents.runtimeStatus())
     for (const value of [SHELL_PROFILE, SETTINGS_REGION, OVERRIDE])
       assert.ok(!status.includes(value), "runtime status names no provider value")

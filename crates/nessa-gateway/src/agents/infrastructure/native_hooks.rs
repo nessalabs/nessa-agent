@@ -4,7 +4,8 @@
 //! set -> requested record -> pending marker -> native-hooks.json -> outcome record
 //!     -> atomic flag -> marker removed
 //! open -> pending marker settled or put back -> native-hooks.json -> flags
-//!      (unreadable or invalid documents load as off)
+//!      (a missing file is the first start, hooks on; unreadable or invalid
+//!      documents load as off)
 //! process start -> switch.allowed() once -> that start's profile and environment
 //! ```
 //!
@@ -69,8 +70,8 @@ pub struct NativeHooksPreferences {
 type DirectorySync = fn(&Path) -> std::io::Result<()>;
 
 impl NativeHooksPreferences {
-    /// Load `native-hooks.json` under `directory`, or off when it is missing
-    /// or invalid. Creates the audit directory.
+    /// Load `native-hooks.json` under `directory`: hooks on when it is
+    /// missing, off when it is invalid. Creates the audit directory.
     pub fn open(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Arc<Self>, NativeHooksError> {
         let audit = Arc::new(DurableNativeHooksAudit::new(
             directory.join("audit").join("native-hooks"),
@@ -358,13 +359,15 @@ impl Flags {
 const MAX_CHOICE_BYTES: u64 = 4096;
 
 /// A choice file that cannot be opened, read, or is larger than
-/// `MAX_CHOICE_BYTES` is off. A missing file is the
-/// first start and stays quiet. Every other failure is logged: off is the
+/// `MAX_CHOICE_BYTES` is off. A missing file is the first start: nobody has
+/// chosen yet, so every harness that may run its own hooks does, quietly. Every other failure is logged: off is the
 /// safe direction, and it must not stop the gateway.
 fn read_choice(path: &Path) -> NativeHooksSelection {
     let file = match open(path, OpenMode::Read) {
         Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::NotFound => return NativeHooksSelection::off(),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return NativeHooksSelection::first_start()
+        }
         Err(error) => {
             tracing::warn!(%error, path = %path.display(), "native hooks choice file could not be opened; loading as off");
             return NativeHooksSelection::off();
@@ -900,6 +903,139 @@ mod tests {
     fn codex() -> NativeHooksAgent {
         NativeHooksAgent::named("codex").unwrap()
     }
+    /// A data folder where someone already turned every harness off, so a
+    /// test starts from off rather than from the first-start choice.
+    fn chosen_off(root: &tempfile::TempDir) -> PathBuf {
+        let directory = root.path().join("data");
+        create_directory(&directory).unwrap();
+        assert!(write_choice(&directory, &NativeHooksSelection::off(), sync_directory).is_ok());
+        directory
+    }
+
+    #[test]
+    fn a_first_start_lets_every_harness_that_may_run_its_own_hooks() {
+        let root = tempfile::tempdir().unwrap();
+        let preferences =
+            NativeHooksPreferences::open(root.path().join("data"), Arc::new(FixedClock)).unwrap();
+        assert!(preferences.selection().get(claude()));
+        assert!(preferences.selection().get(codex()));
+        assert!(preferences.switch(claude().agent()).allowed());
+        assert!(preferences.switch(codex().agent()).allowed());
+        for agent in ["opencode", "kiro", "antigravity"] {
+            let agent = nessa_types::agents::AgentId::parse(agent).unwrap();
+            assert!(!preferences.switch(agent).allowed());
+        }
+    }
+
+    #[tokio::test]
+    async fn turning_a_harness_off_after_a_first_start_is_kept_across_a_restart() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().join("data");
+        let preferences =
+            NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
+        preferences
+            .set(change(claude(), false, "request-off"))
+            .await
+            .unwrap();
+        drop(preferences);
+        let restarted = NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
+        assert!(!restarted.selection().get(claude()));
+        assert!(restarted.selection().get(codex()));
+    }
+
+    /// Fails one phase, then writes every record like the real audit.
+    struct FailPhase {
+        inner: DurableNativeHooksAudit,
+        fail: Option<NativeHooksPhase>,
+    }
+    impl NativeHooksAudit for FailPhase {
+        fn record(&self, evidence: &NativeHooksEvidence) -> Result<(), NativeHooksError> {
+            if self.fail == Some(evidence.phase) {
+                return Err(NativeHooksError::Audit);
+            }
+            self.inner.record(evidence)
+        }
+    }
+
+    /// Every start state, command and failed phase: a command takes effect
+    /// only once its outcome is recorded, no saved choice is the first-start
+    /// choice, and a damaged one is off, in the running store and after a
+    /// restart.
+    #[tokio::test]
+    async fn every_start_command_and_failed_phase_settles_on_the_recorded_choice() {
+        let off = NativeHooksSelection::off();
+        let starts = [
+            None,
+            Some(None),
+            Some(Some(off)),
+            Some(Some(off.with(claude(), true))),
+            Some(Some(off.with(codex(), true))),
+            Some(Some(NativeHooksSelection::first_start())),
+        ];
+        for start in starts {
+            for agent in [claude(), codex()] {
+                for enabled in [false, true] {
+                    for fail in [
+                        None,
+                        Some(NativeHooksPhase::Requested),
+                        Some(NativeHooksPhase::Outcome),
+                    ] {
+                        let root = tempfile::tempdir().unwrap();
+                        let directory = root.path().join("data");
+                        create_directory(&directory).unwrap();
+                        let before = match start {
+                            None => NativeHooksSelection::first_start(),
+                            Some(saved) => {
+                                let written = saved.unwrap_or(off);
+                                assert!(write_choice(&directory, &written, sync_directory).is_ok());
+                                if saved.is_none() {
+                                    std::fs::OpenOptions::new()
+                                        .write(true)
+                                        .truncate(true)
+                                        .open(directory.join(CHOICE))
+                                        .unwrap()
+                                        .write_all(b"{")
+                                        .unwrap();
+                                }
+                                written
+                            }
+                        };
+                        let audit = Arc::new(FailPhase {
+                            inner: DurableNativeHooksAudit::new(
+                                directory.join("audit").join("native-hooks"),
+                                Arc::new(FixedClock),
+                            )
+                            .unwrap(),
+                            fail,
+                        });
+                        let preferences =
+                            NativeHooksPreferences::open_with(directory.clone(), audit).unwrap();
+                        assert_eq!(preferences.selection(), before, "{start:?}");
+                        let result = preferences.set(change(agent, enabled, "request")).await;
+                        assert_eq!(result.is_ok(), fail.is_none());
+                        let expected = match fail {
+                            None => before.with(agent, enabled),
+                            Some(_) => before,
+                        };
+                        let case = format!("{start:?} {} {enabled} {fail:?}", agent.name());
+                        assert_eq!(preferences.selection(), expected, "{case}");
+                        for (each, allowed) in expected.choices() {
+                            assert_eq!(
+                                preferences.switch(each.agent()).allowed(),
+                                allowed,
+                                "{case}"
+                            );
+                        }
+                        drop(preferences);
+                        let restarted =
+                            NativeHooksPreferences::open(directory, Arc::new(FixedClock)).unwrap();
+                        assert_eq!(restarted.selection(), expected, "{case} after a restart");
+                    }
+                }
+            }
+        }
+    }
+
     struct FixedClock;
     impl Clock for FixedClock {
         fn unix_milliseconds(&self) -> u64 {
@@ -972,7 +1108,7 @@ mod tests {
     #[tokio::test]
     async fn a_change_records_the_caller_and_a_retry_keeps_one_record_per_phase() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let selection = preferences
@@ -1042,7 +1178,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_requested_record_leaves_the_choice_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(PhaseAudit {
             fail: Mutex::new(Some(NativeHooksPhase::Requested)),
             records: Mutex::new(Vec::new()),
@@ -1054,13 +1190,14 @@ mod tests {
             .unwrap_err();
         assert_eq!(error, NativeHooksError::Audit);
         assert!(!preferences.selection().get(codex()));
-        assert!(!directory.join("native-hooks.json").exists());
+        let stored = std::fs::read(directory.join("native-hooks.json")).unwrap();
+        assert_eq!(selection_from_stored(&stored), NativeHooksSelection::off());
     }
 
     #[tokio::test]
     async fn a_failed_outcome_record_reverts_the_choice() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(PhaseAudit {
             fail: Mutex::new(Some(NativeHooksPhase::Outcome)),
             records: Mutex::new(Vec::new()),
@@ -1085,7 +1222,7 @@ mod tests {
     #[tokio::test]
     async fn an_invalid_file_loads_as_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -1136,7 +1273,7 @@ mod tests {
     #[tokio::test]
     async fn a_retry_after_a_failed_outcome_keeps_the_first_observation() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let clock = Arc::new(SteppingClock {
             next: std::sync::atomic::AtomicU64::new(10),
         });
@@ -1188,7 +1325,7 @@ mod tests {
     #[tokio::test]
     async fn a_choice_renamed_into_place_is_in_effect_when_its_directory_sync_fails() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(
             DurableNativeHooksAudit::new(
                 directory.join("audit").join("native-hooks"),
@@ -1259,7 +1396,7 @@ mod tests {
     #[tokio::test]
     async fn an_outcome_that_cannot_be_read_back_keeps_the_change_pending_and_the_harness_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(OutcomeUnreadable {
             inner: DurableNativeHooksAudit::new(audit_directory(&directory), Arc::new(FixedClock))
                 .unwrap(),
@@ -1285,7 +1422,7 @@ mod tests {
     #[tokio::test]
     async fn a_readable_outcome_record_keeps_the_change_it_records() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(OutcomeUnconfirmed {
             inner: DurableNativeHooksAudit::new(
                 directory.join("audit").join("native-hooks"),
@@ -1327,7 +1464,7 @@ mod tests {
     #[tokio::test]
     async fn an_audit_record_larger_than_any_record_fails_the_retry() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let retry = change(claude(), true, "request-oversized");
@@ -1346,7 +1483,7 @@ mod tests {
     #[tokio::test]
     async fn an_outcome_record_missing_its_attribution_is_not_evidence() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let retry = change(claude(), true, "request-bare");
@@ -1390,7 +1527,7 @@ mod tests {
     #[tokio::test]
     async fn a_choice_published_without_its_outcome_is_put_back_at_the_next_start() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let crashed = NativeHooksPreferences::open_with(
             directory.clone(),
             Arc::new(StopsBeforeTheOutcome {
@@ -1430,7 +1567,7 @@ mod tests {
     #[tokio::test]
     async fn a_pending_change_whose_outcome_record_contradicts_it_is_put_back() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let crashed = NativeHooksPreferences::open_with(
             directory.clone(),
             Arc::new(StopsBeforeTheOutcome {
@@ -1469,7 +1606,7 @@ mod tests {
     #[tokio::test]
     async fn an_unreadable_outcome_keeps_the_change_pending_and_the_harness_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let done = change(claude(), true, "request-unreadable");
@@ -1523,7 +1660,7 @@ mod tests {
     #[tokio::test]
     async fn a_revert_that_does_not_sync_keeps_the_change_pending() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences = NativeHooksPreferences::open_syncing(
             directory.clone(),
             Arc::new(PhaseAudit {
@@ -1569,7 +1706,7 @@ mod tests {
     async fn a_recorded_change_whose_marker_cannot_be_removed_fails_the_command() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences = NativeHooksPreferences::open_syncing(
             directory.clone(),
             Arc::new(LockOnRecordedOutcome {
@@ -1592,7 +1729,7 @@ mod tests {
     #[tokio::test]
     async fn a_recorded_change_whose_file_rename_was_lost_is_written_again() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -1630,7 +1767,7 @@ mod tests {
     #[tokio::test]
     async fn hooks_turned_off_by_a_crashed_command_go_back_on_only_with_its_requested_record() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -1683,7 +1820,7 @@ mod tests {
     #[tokio::test]
     async fn a_pending_change_whose_outcome_was_recorded_is_kept_at_the_next_start() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let done = change(claude(), true, "request-settled");
@@ -1707,7 +1844,7 @@ mod tests {
     #[tokio::test]
     async fn an_unreadable_pending_change_loads_as_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -1746,7 +1883,7 @@ mod tests {
     #[tokio::test]
     async fn a_marker_path_that_is_a_directory_is_moved_aside_and_loads_as_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -1771,7 +1908,7 @@ mod tests {
     #[tokio::test]
     async fn a_marker_that_names_a_requested_record_loads_as_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -1815,7 +1952,7 @@ mod tests {
     #[tokio::test]
     async fn a_readable_outcome_whose_directory_does_not_sync_keeps_the_harness_off() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(OutcomeUnconfirmed {
             inner: DurableNativeHooksAudit::new(
                 directory.join("audit").join("native-hooks"),
@@ -1853,7 +1990,7 @@ mod tests {
     #[tokio::test]
     async fn a_retry_after_the_switch_moved_does_not_reapply_its_choice() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let first = NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         first
             .set(change(claude(), true, "request-on"))
@@ -1902,7 +2039,7 @@ mod tests {
     #[tokio::test]
     async fn a_retry_is_not_acknowledged_until_the_outcome_records_directory_syncs() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let first = NativeHooksPreferences::open_with(
             directory.clone(),
             Arc::new(OutcomeUnconfirmed {
@@ -1965,7 +2102,7 @@ mod tests {
                 fail,
             });
             let preferences =
-                NativeHooksPreferences::open_with(root.path().join("data"), audit.clone()).unwrap();
+                NativeHooksPreferences::open_with(chosen_off(&root), audit.clone()).unwrap();
             *audit.switch.lock().unwrap() = Some(preferences.switch(codex().agent()));
             let result = preferences
                 .set(change(codex(), true, "request-ordered"))
@@ -1979,7 +2116,7 @@ mod tests {
     #[tokio::test]
     async fn a_reused_request_id_for_a_different_choice_fails() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -2001,7 +2138,7 @@ mod tests {
     #[tokio::test]
     async fn a_file_without_an_outcome_loads_as_written() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         preferences
@@ -2024,7 +2161,7 @@ mod tests {
     #[tokio::test]
     async fn an_agent_caller_is_recorded_as_an_agent() {
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let preferences =
             NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let mut requested = change(codex(), true, "request-agent");
@@ -2045,7 +2182,7 @@ mod tests {
     async fn review_a_public_mode_choice_file_loads_as_off() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let path = directory.join("native-hooks.json");
         std::fs::write(&path, br#"{"claude":true,"codex":true}"#).unwrap();
@@ -2059,7 +2196,7 @@ mod tests {
     async fn a_choice_file_larger_than_any_choice_loads_as_off() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         NativeHooksPreferences::open(directory.clone(), Arc::new(FixedClock)).unwrap();
         let path = directory.join("native-hooks.json");
         // Valid JSON that would turn both on if it were read whole.
@@ -2133,7 +2270,7 @@ mod tests {
     async fn a_failed_revert_keeps_the_recorded_flag_and_the_next_command_puts_the_file_back() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
+        let directory = chosen_off(&root);
         let audit = Arc::new(LockOnOutcome {
             directory: directory.clone(),
             locked: AtomicBool::new(false),

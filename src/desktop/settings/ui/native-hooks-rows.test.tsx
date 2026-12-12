@@ -37,7 +37,7 @@ it("rests both rows when this window has no gateway", async () => {
     expect(toggle(id)).toBeNull()
   }
   expect(host.textContent).toContain(
-    "Hooks can approve or change tool calls without asking. Turn on only for projects you trust.",
+    "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust.",
   )
 })
 

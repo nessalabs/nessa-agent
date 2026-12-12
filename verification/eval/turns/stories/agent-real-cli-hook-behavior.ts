@@ -85,17 +85,25 @@ export default story(
         assert.ok(replyText(turn).trim().length > 0)
       }
 
+      await runClaudeTurn("Run echo first-start-probe using bash and reply done.")
+      assert.ok(
+        readHookEvents(logPath).some((event) => event.event === "PreToolUse"),
+        "a first start, with no saved choice, runs project hooks",
+      )
+
+      await client.agents.setNativeHooks("claude", false, "eval-native-hooks-off")
+      const seenWhileOn = readHookEvents(logPath).length
       await runClaudeTurn("Run echo suppressed-probe using bash and reply done.")
-      assert.deepEqual(
-        readHookEvents(logPath),
-        [],
-        "default launch must suppress project PreToolUse hooks",
+      assert.equal(
+        readHookEvents(logPath).length,
+        seenWhileOn,
+        "with native hooks off the launch must suppress project PreToolUse hooks",
       )
 
       await client.agents.setNativeHooks("claude", true, "eval-native-hooks-on")
 
       await runClaudeTurn("Run echo native-hooks-probe using bash and reply done.")
-      const events = readHookEvents(logPath)
+      const events = readHookEvents(logPath).slice(seenWhileOn)
       assert.ok(
         events.some(
           (event) => event.hook_source === "project" && event.event === "PreToolUse",

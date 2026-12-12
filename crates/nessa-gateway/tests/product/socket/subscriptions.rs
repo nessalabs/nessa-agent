@@ -4973,20 +4973,27 @@ impl CatalogFixture {
         )
         .unwrap();
         inner.state = inner.state.clone().with_native_hooks(hooks.clone());
-        Self {
+        let fixture = Self {
             inner,
             hooks,
             _hooks_directory: hooks_directory,
-        }
+        };
+        // A first start has hooks on; these rows start from off.
+        fixture.change(false, "fixture-off").await;
+        fixture
     }
 
     /// Claude's native hooks switched on or off, by one command.
     async fn switch(&self, on: bool) {
+        self.change(on, &format!("request-{on}")).await;
+    }
+
+    async fn change(&self, on: bool, request_id: &str) {
         self.hooks
             .set(crate::agents::application::NativeHooksChange {
                 agent: crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
                 enabled: on,
-                request_id: format!("request-{on}"),
+                request_id: request_id.to_owned(),
                 organization_id: "organization".into(),
                 principal_id: "principal".into(),
                 surface_id: "surface".into(),

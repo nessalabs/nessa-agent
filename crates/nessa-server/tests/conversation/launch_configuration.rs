@@ -516,11 +516,11 @@ impl crate::agents::application::AgentCredentialSource for NoCredentials {
 /// Composition used to build Claude and Codex with a switch that ignored the
 /// stored choice: replacing `.with_native_hooks(...)` with
 /// `NativeHooksSwitch::off()` still passed every test. The provider this
-/// module's `build::provider` returns is the one a launch reads, so turning
-/// the stored choice on has to show up on that provider, and OpenCode, which
-/// is given no switch, stays off.
+/// module's `build::provider` returns is the one a launch reads, so the
+/// first-start choice and each stored change have to show up on that
+/// provider, and OpenCode, which is given no switch, stays off.
 #[tokio::test]
-async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
+async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provider() {
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).unwrap();
@@ -549,37 +549,30 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
         &workspace,
         &executable,
     );
-    assert!(!claude.native_hooks_allowed());
-    assert!(!codex.native_hooks_allowed());
-    assert!(!opencode.native_hooks_allowed());
-
-    for (agent, request_id) in [
-        (
-            crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
-            "claude-on",
-        ),
-        (
-            crate::agents::application::NativeHooksAgent::named("codex").unwrap(),
-            "codex-on",
-        ),
-    ] {
-        preferences
-            .set(crate::agents::application::NativeHooksChange {
-                agent,
-                enabled: true,
-                request_id: request_id.into(),
-                organization_id: "organization".into(),
-                principal_id: "principal".into(),
-                surface_id: "credential".into(),
-                caller_kind: "person".into(),
-            })
-            .await
-            .unwrap();
-    }
-
+    // A first start, with no saved choice, has Claude's and Codex's hooks on.
     assert!(claude.native_hooks_allowed());
     assert!(codex.native_hooks_allowed());
     assert!(!opencode.native_hooks_allowed());
+
+    for enabled in [false, true] {
+        for name in ["claude", "codex"] {
+            preferences
+                .set(crate::agents::application::NativeHooksChange {
+                    agent: crate::agents::application::NativeHooksAgent::named(name).unwrap(),
+                    enabled,
+                    request_id: format!("{name}-{enabled}"),
+                    organization_id: "organization".into(),
+                    principal_id: "principal".into(),
+                    surface_id: "credential".into(),
+                    caller_kind: "person".into(),
+                })
+                .await
+                .unwrap();
+        }
+        assert_eq!(claude.native_hooks_allowed(), enabled);
+        assert_eq!(codex.native_hooks_allowed(), enabled);
+        assert!(!opencode.native_hooks_allowed());
+    }
 }
 
 /// The desktop app writes the launch of its bundled adapters (`configure`), and
@@ -634,7 +627,7 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
 }
 
 /// What `build::provider` needs, with nothing configured: no images, no
-/// credentials, native hooks off, and idle permission rules and notices.
+/// credentials, native hooks at their first-start choice, and idle permission rules and notices.
 fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
     let providers = root.join("providers");
     std::fs::create_dir(&providers).unwrap();
