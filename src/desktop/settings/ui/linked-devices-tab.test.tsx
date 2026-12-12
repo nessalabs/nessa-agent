@@ -295,7 +295,8 @@ describe("Linked devices", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
-    const pair = () => host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
+    const pair = () =>
+      host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
     await act(async () => pair()?.click())
     expect(gate.linkings).toEqual([true])
     expect(gate.creates).toBe(0)
@@ -326,7 +327,9 @@ describe("Linked devices", () => {
     const toggle = () =>
       host.querySelector<HTMLButtonElement>("[data-linking-switch] [role='switch']")
     expect(toggle()).toBeNull()
-    await act(async () => host.querySelector<HTMLButtonElement>("[data-tunnel-more]")?.click())
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("[data-tunnel-more]")?.click(),
+    )
     await act(async () => toggle()?.click())
     expect(gate.linkings).toEqual([false])
     on = false
@@ -350,7 +353,8 @@ describe("Linked devices", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
-    const pair = () => host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
+    const pair = () =>
+      host.querySelector<HTMLButtonElement>("[data-linked-action='pair']")
     await act(async () => pair()?.click())
     await act(async () => gate.tell({ type: "unreachable" }))
     await act(async () => new Promise((done) => setTimeout(done, 60)))

@@ -50,7 +50,7 @@
   }
 }
 
-.desktop-toast[data-depth]:not([data-depth="0"], [data-depth="1"], [data-depth="2"]) {
+.desktop-toast[data-buried] {
   opacity: 0;
   pointer-events: none;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useClipboardWrite } from "../../../conversation"
 import { IconButton } from "../../ui/icon-button"
+import { STACKED } from "../model/toasts"
 import { DesktopIcon } from "../../ui/icons"
 import "./toast-stack.css"
 
@@ -81,6 +82,7 @@ function Toast({
       role="alert"
       data-toast={toast.id}
       data-depth={depth}
+      data-buried={depth >= STACKED ? "" : undefined}
       style={{ "--toast-depth": depth } as React.CSSProperties}
     >
       <span className="desktop-toast-mark" aria-hidden="true">

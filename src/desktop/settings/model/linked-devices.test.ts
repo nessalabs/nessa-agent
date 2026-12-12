@@ -723,12 +723,19 @@ describe("linked devices", () => {
           outcome: { ok: true, value: { enabled: true, applies: "restarting" } },
         },
       )
-    const onAgain = { ok: true, value: { kind: "on", enrollments: [], devices: [] } } as const
+    const onAgain = {
+      ok: true,
+      value: { kind: "on", enrollments: [], devices: [] },
+    } as const
 
     it("L34: Pair while off opens a code once the restarted gateway reads on", () => {
       const restarting = restartingToPair()
       expect(restarting.pairAfterLinking).toBe(true)
-      expect(restarting.switching).toEqual({ enabled: true, dropped: false, confirmed: true })
+      expect(restarting.switching).toEqual({
+        enabled: true,
+        dropped: false,
+        confirmed: true,
+      })
       const back = reduce(restarting, { type: "unreachable" }, { type: "connected" })
       expect(back.pending).toEqual({ kind: "read", seq: 3 })
       const read = reduce(back, { type: "answered", seq: 3, outcome: onAgain })
@@ -749,7 +756,11 @@ describe("linked devices", () => {
     })
 
     it("L34: a gateway that comes back off, or a code already open, ends the wait without a create", () => {
-      const back = reduce(restartingToPair(), { type: "unreachable" }, { type: "connected" })
+      const back = reduce(
+        restartingToPair(),
+        { type: "unreachable" },
+        { type: "connected" },
+      )
       const off = reduce(back, {
         type: "answered",
         seq: 3,
@@ -799,7 +810,11 @@ describe("linked devices", () => {
         off(),
         { type: "pair" },
         { type: "unreachable" },
-        { type: "answered", seq: 2, outcome: { ok: false, failure: { kind: "unanswered" } } },
+        {
+          type: "answered",
+          seq: 2,
+          outcome: { ok: false, failure: { kind: "unanswered" } },
+        },
         { type: "connected" },
         { type: "answered", seq: 3, outcome: onAgain },
       )

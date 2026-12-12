@@ -92,9 +92,10 @@ stateDiagram-v2
     }
     Ready --> Unreachable: Transport unavailable / withhold controls
     Unreachable --> Checking: Reconnected
-    Off --> Switching: Enable linking / request gateway change
+    Off --> Switching: Pair / request linking on, remember to pair after
     Ready --> Switching: Disable linking / request gateway change
     Switching --> Checking: Gateway drops and returns / read after reconnect
+    Checking --> Ready: Read answers on [pair was pressed and nothing is open] / create a code
     Switching --> Unavailable: Wait expires / show saved or unconfirmed outcome
 ```
 
@@ -104,7 +105,13 @@ The reducer owns one current result and gives its request a sequence number. Onl
 
 Cancel carries the invitation identity displayed by the control. The reducer accepts it only while that invitation is still held. If a poll removes invitation A or replaces it with B before cancellation is admitted, the old A command is ignored. Cancel controls also change DOM identity with the invitation, so a gesture begun on A cannot be rebound to B. The adapter sends the captured identity to the gateway, which remains the cancellation authority.
 
-Turning native linking on or off can restart the gateway. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
+Linking is turned on by pressing Pair while it is off; there is no switch
+for it then. The reducer sends one linking change and keeps
+`pairAfterLinking`; the first read that answers for the gateway that came
+back settles it: on with nothing open creates a code, and off, an open code,
+a refusal or a stalled restart drop the wait without a create (row L34 in
+[device pairing](../../../../design/auth/device-pairing.md)). Turning phone
+linking off is the switch under More options. Either change can restart the gateway. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
 
 ```mermaid
 stateDiagram-v2

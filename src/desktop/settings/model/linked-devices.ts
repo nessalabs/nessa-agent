@@ -267,6 +267,8 @@ export const sentences = {
   auditUnavailable: "The gateway couldn’t record this change. Nothing changed.",
   linkingBusy: "Another change is still applying. Try again in a moment.",
   linkingOff: "Turn on phone linking first.",
+  turnOnLinking:
+    "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
   tunnelIncomplete: "A named tunnel needs a hostname and a token.",
   unconfirmed: "The gateway hasn’t answered yet.",
   on: "Phones can find this Mac.",

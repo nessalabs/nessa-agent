@@ -8,6 +8,7 @@ import {
   type NessaCloudDirectoryState,
   type NessaCloudStatus,
 } from "@nessa/client"
+import { sentences } from "../model/linked-devices"
 
 export interface NessaCloudClient {
   readonly nessaCloud?: NessaCloudApi
@@ -137,7 +138,7 @@ export function nessaCloudDetail(
   return defaultDetail
 }
 
-const turnOnLinking = "Turn on Native linking so your iPhone can find this Mac."
+const turnOnLinking = sentences.turnOnLinking
 
 const notListedText: Record<
   NonNullable<NessaCloudDirectoryState["reason"]>,

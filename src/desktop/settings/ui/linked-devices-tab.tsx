@@ -380,14 +380,14 @@ function PairingGroup({
           state.pairAfterLinking
             ? sentences.turningOn
             : state.code?.state === "used"
-            ? sentences.codeUsed
-            : state.code?.state === "cancelled"
-              ? sentences.codeCancelled
-              : state.code
-                ? sentences.codeOpen
-                : state.hiddenInvitation
-                  ? sentences.codeHidden
-                  : sentences.pairDetail
+              ? sentences.codeUsed
+              : state.code?.state === "cancelled"
+                ? sentences.codeCancelled
+                : state.code
+                  ? sentences.codeOpen
+                  : state.hiddenInvitation
+                    ? sentences.codeHidden
+                    : sentences.pairDetail
         }
         data-pairing-row
         tabIndex={-1}

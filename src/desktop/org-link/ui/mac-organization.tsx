@@ -5,6 +5,7 @@ import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { useTeamRead } from "../../teams/ui/use-team-read"
 import { linkMac, type OrgLinkPorts } from "../application/link-mac"
 import { fingerprint, macLinkView, type OrganizationFacts } from "../model/mac-link"
+import { sentences } from "../../settings/model/linked-devices"
 import { linkRefusalText } from "./refusal-text"
 import { useOrgLink } from "./org-link-context"
 import "./org-link.css"
@@ -122,7 +123,7 @@ function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () =>
             <SettingsRow
               key={organization.gatewayId}
               label="Not linked"
-              detail={`Turn on Native linking in Settings › Linked devices to link this Mac to ${organization.name}`}
+              detail={sentences.turnOnLinking}
             />
           ))
         ) : (

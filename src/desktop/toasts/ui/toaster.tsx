@@ -24,7 +24,6 @@ export function useRaiseFailure(): (failure: Failure) => void {
 export function Toaster() {
   const toasts = useContext(ToastsContext)
   const [state, setState] = useState(() => toasts?.state())
-  const [expanded, setExpanded] = useState(false)
   useEffect(() => {
     if (!toasts) return
     setState(toasts.state())
@@ -44,22 +43,16 @@ export function Toaster() {
     }
   }, [toasts])
   const shown = state?.toasts ?? []
+  const expanded = state?.holds.includes("hover") ?? false
   useEffect(() => {
-    if (shown.length === 0 && expanded) {
-      setExpanded(false)
-      toasts?.release("hover")
-    }
+    if (shown.length === 0 && expanded) toasts?.release("hover")
   }, [shown.length, expanded, toasts])
   if (!toasts || shown.length === 0) return null
   return (
     <ToastStack
       toasts={shown}
       expanded={expanded}
-      onExpanded={(next) => {
-        setExpanded(next)
-        if (next) toasts.hold("hover")
-        else toasts.release("hover")
-      }}
+      onExpanded={(next) => (next ? toasts.hold("hover") : toasts.release("hover"))}
       onDismiss={(id) => toasts.close(id)}
     />
   )
