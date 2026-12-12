@@ -74,6 +74,9 @@ struct FakeProbe {
     asked: Mutex<Vec<PathBuf>>,
     search_paths: Mutex<Vec<Vec<PathBuf>>>,
     silent: Mutex<HashSet<PathBuf>>,
+    links: Mutex<BTreeMap<PathBuf, PathBuf>>,
+    by_name_only: Mutex<HashSet<PathBuf>>,
+    move_on_ask: Mutex<Option<(PathBuf, PathBuf)>>,
 }
 
 impl FakeProbe {
@@ -92,6 +95,22 @@ impl FakeProbe {
         );
     }
 
+    fn link(&self, path: &str, target: &str) {
+        self.links
+            .lock()
+            .unwrap()
+            .insert(PathBuf::from(path), PathBuf::from(target));
+    }
+
+    fn file_of(&self, path: &Path) -> PathBuf {
+        self.links
+            .lock()
+            .unwrap()
+            .get(path)
+            .cloned()
+            .unwrap_or_else(|| path.to_path_buf())
+    }
+
     fn remove(&self, path: &str) {
         self.files.lock().unwrap().remove(Path::new(path));
     }
@@ -105,27 +124,23 @@ impl FakeProbe {
 
 impl RuntimeProbe for FakeProbe {
     fn inspect(&self, path: &Path) -> Inspection {
-        match self.files.lock().unwrap().get(path) {
+        let file = self.file_of(path);
+        match self.files.lock().unwrap().get(&file) {
             Some((identity, _)) => Inspection::File {
-                executable: path.to_path_buf(),
+                executable: file.clone(),
                 identity: *identity,
             },
             None => Inspection::Absent,
         }
     }
 
-    fn identity(&self, executable: &Path) -> Option<FileIdentity> {
-        self.files
-            .lock()
-            .unwrap()
-            .get(executable)
-            .map(|(identity, _)| *identity)
-    }
-
-    fn version(&self, executable: &Path, _: &[String], search_path: &[PathBuf]) -> VersionAnswer {
-        self.asked.lock().unwrap().push(executable.to_path_buf());
+    fn version(&self, program: &Path, _: &[String], search_path: &[PathBuf]) -> VersionAnswer {
+        self.asked.lock().unwrap().push(program.to_path_buf());
         self.search_paths.lock().unwrap().push(search_path.to_vec());
-        let silent = self.silent.lock().unwrap().contains(executable);
+        let executable = &self.file_of(program);
+        let silent = self.silent.lock().unwrap().contains(executable)
+            || (program == executable.as_path()
+                && self.by_name_only.lock().unwrap().contains(executable));
         let answer = self
             .files
             .lock()
@@ -134,6 +149,9 @@ impl RuntimeProbe for FakeProbe {
             .filter(|_| !silent)
             .map(|(_, version)| format!("opencode {version}"));
         let held = self.held.lock().unwrap().remove(executable);
+        if let Some((link, target)) = self.move_on_ask.lock().unwrap().take() {
+            self.links.lock().unwrap().insert(link, target);
+        }
         Box::pin(async move {
             if let Some(held) = held {
                 let _ = held.await;
@@ -189,6 +207,15 @@ fn world(state: CaptureState, process_path: &[&str]) -> World {
 }
 
 fn world_on(catalog: Catalog, state: CaptureState, process_path: &[&str]) -> World {
+    world_capped(catalog, state, process_path, 16)
+}
+
+fn world_capped(
+    catalog: Catalog,
+    state: CaptureState,
+    process_path: &[&str],
+    max_candidates: usize,
+) -> World {
     let environment = FakeEnvironment::new(state);
     let probe = Arc::new(FakeProbe::default());
     let pins = Arc::new(FixedPins(Mutex::new(None)));
@@ -205,7 +232,7 @@ fn world_on(catalog: Catalog, state: CaptureState, process_path: &[&str]) -> Wor
             process_path: process_path.iter().map(PathBuf::from).collect(),
             adapters: BTreeMap::new(),
             probe_permits: 2,
-            max_candidates: 16,
+            max_candidates,
         },
     });
     World {
@@ -786,4 +813,105 @@ async fn spec_hostrt_027_a_settings_note_is_read_again_on_check_again() {
         [RuntimeNoteKind::ModelInSettings]
     );
     assert_eq!(after.state, RuntimeState::Ready);
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_multiplexer_answers_by_name() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/tools/launcher", 4, IN_BAND);
+    world
+        .probe
+        .by_name_only
+        .lock()
+        .unwrap()
+        .insert(PathBuf::from("/tools/launcher"));
+    world.probe.link("/login/opencode", "/tools/launcher");
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    assert_eq!(status.path.as_deref(), Some("/login/opencode"));
+    assert!(world
+        .probe
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|asked| asked != Path::new("/tools/launcher")));
+    let admitted = world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .unwrap();
+    assert_eq!(admitted.program, PathBuf::from("/login/opencode"));
+    assert_eq!(admitted.executable, PathBuf::from("/tools/launcher"));
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_link_moved_before_spawn() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/tools/a", 4, IN_BAND);
+    world.probe.install("/tools/b", 5, "0.1.0");
+    world.probe.link("/login/opencode", "/tools/a");
+    world.runtimes.recheck(None).unwrap();
+    let before = settle(&world).await;
+    assert_eq!(before.state, RuntimeState::Ready);
+    world.probe.link("/login/opencode", "/tools/b");
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Changed
+    );
+    let after = settle(&world).await;
+    assert!(after.generation > before.generation);
+    assert_ne!(after.state, RuntimeState::Ready);
+    assert!(world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .is_err());
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_link_moved_while_its_version_is_asked() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    settle(&world).await;
+    world.probe.asked.lock().unwrap().clear();
+    world.probe.install("/tools/a", 4, IN_BAND);
+    world.probe.install("/tools/b", 5, "0.1.0");
+    world.probe.link("/login/opencode", "/tools/a");
+    *world.probe.move_on_ask.lock().unwrap() =
+        Some((PathBuf::from("/login/opencode"), PathBuf::from("/tools/b")));
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_ne!(status.state, RuntimeState::Ready);
+    assert_eq!(world.probe.asked.lock().unwrap().len(), 2);
+    world.probe.link("/login/opencode", "/tools/a");
+    world.runtimes.after_pin_change(opencode());
+    let back = settle(&world).await;
+    assert_eq!(back.state, RuntimeState::Ready);
+    assert_eq!(world.probe.asked.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn spec_hostrt_041_fallback_past_long_path() {
+    let folders: Vec<PathBuf> = (0..24)
+        .map(|n| PathBuf::from(format!("/path{n}")))
+        .collect();
+    let borrowed: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
+    let world = world_capped(baseline().unwrap(), login(&borrowed), &["/process"], 4);
+    world
+        .probe
+        .install("/home/person/.opencode/bin/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    assert_eq!(
+        status.path.as_deref(),
+        Some("/home/person/.opencode/bin/opencode")
+    );
+    let asked = world.probe.asked.lock().unwrap().clone();
+    assert!(!asked.is_empty());
+    assert!(asked
+        .iter()
+        .all(|path| path == Path::new("/home/person/.opencode/bin/opencode")));
 }

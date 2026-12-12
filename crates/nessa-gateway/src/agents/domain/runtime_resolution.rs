@@ -244,10 +244,7 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         notes,
     } = inputs;
     let chosen = decision.chosen.and_then(|index| candidates.get(index));
-    let shown = |candidate: &ProbedCandidate| match &candidate.probed {
-        Probed::Verified { executable, .. } => executable.display().to_string(),
-        Probed::Absent | Probed::Invalid(_) => candidate.path.display().to_string(),
-    };
+    let shown = |candidate: &ProbedCandidate| candidate.path.display().to_string();
     AgentRuntimeStatus {
         agent,
         state: decision.state,

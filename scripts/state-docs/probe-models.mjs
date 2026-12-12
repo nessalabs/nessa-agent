@@ -29,6 +29,8 @@ import { probes as artifactComments } from "./probes/artifact-comments.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
+import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
+import { probes as artifactIndex } from "./probes/artifact-index.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
@@ -57,6 +59,7 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as placesScreen } from "./probes/places-screen.mjs"
 import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
@@ -157,6 +160,8 @@ const probes = [
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,
+  ...namedFileNudge,
+  ...artifactIndex,
   ...chatDetails,
   ...changesService,
   ...projectPlace,
@@ -183,6 +188,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...placesScreen,
   ...desktopCatalogFollow,
   ...orgOfferKeeper,
   ...teammateReach,

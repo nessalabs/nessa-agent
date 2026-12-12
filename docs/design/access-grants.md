@@ -168,12 +168,13 @@ these targets, and these targets do not grant access.
 
 ### Native hooks (#768)
 
-[ADR 768](../adr/done/768-native-harness-hooks.md): Claude and Codex run
-their own hooks only when the owner opts in, per harness, off by default.
-OpenCode stays suppressed. A hook can approve, deny, or change a tool call
-inside the harness. Nessa's Drive admission refuses a turn when those hooks
-are allowed to answer first, because the grant's tool policy would not be
-the check.
+[ADR 768](../adr/done/768-native-harness-hooks.md), amended by
+[ADR 2177](../adr/done/2177-native-hooks-on-by-default.md): Claude and Codex
+run their own hooks unless the owner turns them off, per harness. OpenCode
+stays suppressed. A hook can approve, deny, or change a tool call inside the
+harness. Drive and shared-use turns still run with those hooks on: the hooks
+are the owner's, the share dialog says they still run, and a call a hook
+answers never reaches the grant's tool policy.
 
 ### Owner phone (#811)
 
@@ -1831,10 +1832,9 @@ marker revokes the grants and records the resource, the before and after,
 the marker cause, and the open as initiator. An unavailable audit sink
 still revokes, and the refusal says the audit was not recorded. The next successful write of the audit sink records that same evidence, with the open as initiator. Another unavailable sink leaves the gap.
 
-An opted-in Claude or Codex harness still runs its own hooks. The gateway
-cannot write a wider `grants.json` than the machine's owner wrote. A
-constraint that must cover every call is still refused when native hooks
-would answer first.
+A Claude or Codex harness with native hooks on still runs its own hooks. The
+gateway cannot write a wider `grants.json` than the machine's owner wrote. A
+call a hook answers first is not checked against a constraint.
 
 ## Depends on
 

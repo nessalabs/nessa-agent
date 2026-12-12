@@ -59,7 +59,7 @@ stateDiagram-v2
     [*] --> Validating: setExecutablePath(agent, path)
     [*] --> Storing: setExecutablePath(agent, null)
     Validating --> Refused: invalid / agent_executable_invalid + reason
-    Validating --> Storing: valid / canonical path
+    Validating --> Storing: valid / the path as asked
     Storing --> Refused: request id used for another setting / request_reused
     Storing --> Announced: requested record, file replaced, outcome record / after_pin_change
     Storing --> Announced: file replaced, sync or outcome record fails / after_pin_change, answer the failure
@@ -74,16 +74,17 @@ stateDiagram-v2
 ## Order inside one command
 
 1. A managed gateway answers `agent_runtime_managed` before anything is read.
-2. A path is validated on the gateway's own computer; the canonical file is
-   what is stored. `null` clears the pin and validates nothing.
+2. A path that cannot be kept (not absolute, longer than the schema's path
+   bound, or holding control characters) is `invalid_request` before anything
+   is read: `ExecutablePin` takes the generated bound, and the schema's pattern
+   refuses the same control characters. A path that can is validated on the
+   gateway's own computer, through every link it passes, and the path as asked
+   is what is stored, because the program is started by that path
+   (HOSTRT-042). `null` clears the pin and validates nothing.
 3. A request id (per agent and principal) already used is looked up first, by
-   the path the caller typed: the same path reuses the canonical file its first
-   attempt validated, without validating again; another path or setting is
-   `request_reused`. A canonical file whose path cannot be kept (not UTF-8,
-   longer than the schema's path bound, or holding control characters) is
-   refused as `agent_executable_invalid` with reason `path_unstorable`. The
-   path rule is the schema's: `ExecutablePin` takes the generated bound, and
-   the schema's pattern refuses the same control characters.
+   the path the caller typed: the same path reuses its first attempt's stored
+   pin without validating again; another path or setting is
+   `request_reused`.
    A retry of an unfinished command is judged by its own agent's setting: each
    setting (an agent's source, an agent's pin) keeps its own revision and last
    writer in `launch-sources.json`, so a change to another agent or to the

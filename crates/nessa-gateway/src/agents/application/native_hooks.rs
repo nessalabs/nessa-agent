@@ -63,6 +63,10 @@ impl NativeHooksSelection {
         Self { allowed: 0 }
     }
 
+    pub fn first_start() -> Self {
+        NativeHooksAgent::all().fold(Self::off(), |selection, agent| selection.with(agent, true))
+    }
+
     /// The choice for one harness. True omits that harness's suppression
     /// request.
     pub fn get(self, agent: NativeHooksAgent) -> bool {

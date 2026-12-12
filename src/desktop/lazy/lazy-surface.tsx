@@ -1,6 +1,14 @@
-import { Component, lazy, type ComponentType, type ReactNode } from "react"
+import {
+  Component,
+  createContext,
+  lazy,
+  type ComponentType,
+  type ErrorInfo,
+  type ReactNode,
+} from "react"
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
+import { CopyErrorDetails } from "../ui/copy-error-details"
 import {
   idleSurface,
   surfaceLoadStep,
@@ -89,20 +97,82 @@ export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
   | { readonly place: "inline"; readonly onClose?: never }
 )
 
+export interface WindowFailure {
+  readonly message: string
+  readonly details: string
+}
+
+export type RecordWindowFailure = (failure: WindowFailure) => Promise<void>
+
+export const WindowFailureLog = createContext<RecordWindowFailure>(() =>
+  Promise.resolve(),
+)
+
+type Failure = { readonly error: unknown; readonly details: string }
+
+const MOST_CAUSES = 5
+
+function said(value: unknown): string {
+  try {
+    return value instanceof Error ? `${value.name}: ${value.message}` : String(value)
+  } catch {
+    return "(a value that cannot be written as text)"
+  }
+}
+
+function written(value: unknown): string[] {
+  const first = said(value)
+  const stack =
+    value instanceof Error && typeof value.stack === "string" ? value.stack : ""
+  if (!stack) return [first]
+  return stack.startsWith(first) ? [stack] : [first, stack]
+}
+
+export function windowFailure(
+  error: unknown,
+  componentStack?: string | null,
+): WindowFailure {
+  let message: string
+  try {
+    message = String(error instanceof Error ? error.message : error)
+  } catch {
+    message = said(error)
+  }
+  const lines = written(error)
+  if (componentStack) lines.push(`Drawn in:${componentStack}`)
+  const seen = new Set<unknown>([error])
+  let cause = error instanceof Error ? error.cause : undefined
+  for (let depth = 0; cause !== undefined && depth < MOST_CAUSES; depth++) {
+    if (seen.has(cause)) break
+    seen.add(cause)
+    lines.push(`Caused by: ${written(cause).join("\n")}`)
+    cause = cause instanceof Error ? cause.cause : undefined
+  }
+  return { message, details: lines.join("\n") }
+}
+
 export class SurfaceBoundary extends Component<
   SurfaceBoundaryProps,
-  { failure: { error: unknown } | null }
+  { failure: Failure | null }
 > {
-  state = { failure: null as { error: unknown } | null }
+  static contextType = WindowFailureLog
+  declare context: RecordWindowFailure
+  state = { failure: null as Failure | null }
 
   static getDerivedStateFromError(error: unknown) {
-    return { failure: { error } }
+    return { failure: { error, details: windowFailure(error).details } }
   }
 
-  componentDidCatch(error: unknown) {
-    console.error(
-      `[nessa] ${error instanceof Error ? error.message : String(error)}`,
-      error,
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    const failure = windowFailure(error, info.componentStack)
+    console.error(`[nessa] ${failure.message}`, error)
+    this.setState((state) =>
+      state.failure?.error === error
+        ? { failure: { error, details: failure.details } }
+        : state,
+    )
+    void this.context(failure).catch((cause: unknown) =>
+      console.error("[nessa] the host did not keep the window failure", cause),
     )
   }
 
@@ -165,6 +235,7 @@ export class SurfaceBoundary extends Component<
           }
           action={
             <div className="desktop-surface-failure-actions">
+              <CopyErrorDetails details={failure.details} />
               {onClose ? (
                 <Button variant="ghost" size="sm" onClick={() => this.close()}>
                   Close

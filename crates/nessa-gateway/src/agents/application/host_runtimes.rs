@@ -21,15 +21,9 @@ pub enum CandidateRefusal {
     Unavailable,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CandidateFacts {
-    pub executable: PathBuf,
-    pub identity: FileIdentity,
-    pub version: String,
-}
-
 #[derive(Clone, Debug)]
 pub struct AdmittedRuntime {
+    pub program: PathBuf,
     pub executable: PathBuf,
     pub identity: FileIdentity,
     pub version: VerifiedVersion,
@@ -43,11 +37,7 @@ pub trait HostRuntimes: Send + Sync {
     fn changes(&self) -> watch::Receiver<()>;
     fn recheck(&self, agent: Option<AgentId>)
         -> Result<Vec<(AgentId, u64)>, RuntimeCommandRefusal>;
-    fn validate_candidate(
-        &self,
-        agent: AgentId,
-        path: &Path,
-    ) -> Result<CandidateFacts, CandidateRefusal>;
+    fn validate_candidate(&self, agent: AgentId, path: &Path) -> Result<(), CandidateRefusal>;
     fn after_pin_change(&self, agent: AgentId) -> u64;
     fn admit(
         &self,
@@ -87,7 +77,7 @@ impl HostRuntimes for UnresolvedHostRuntimes {
         Err(RuntimeCommandRefusal::Unavailable)
     }
 
-    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<CandidateFacts, CandidateRefusal> {
+    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
         Err(CandidateRefusal::Unavailable)
     }
 

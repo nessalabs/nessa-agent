@@ -126,10 +126,12 @@ pub(super) async fn set_executable_path(
     let Ok(params) = serde_json::from_value::<AgentsSetExecutablePathParams>(frame.params) else {
         return failure(&frame.id, "invalid_request");
     };
-    let path_fits = params
+    let pin = params
         .path
         .as_deref()
-        .is_none_or(|path| ExecutablePin::new(Path::new(path)).is_some());
+        .map(|path| ExecutablePin::new(Path::new(path)));
+    let path_fits = pin.as_ref().is_none_or(Option::is_some);
+    let pin = pin.flatten();
     let agent = AgentId::parse(&params.agent);
     let (true, true, Some(agent)) = (request_id_fits(&params.request_id), path_fits, agent) else {
         return failure(&frame.id, "invalid_request");
@@ -172,7 +174,7 @@ pub(super) async fn set_executable_path(
             runtimes.as_ref(),
             sources.as_ref(),
             agent,
-            asked.as_deref(),
+            pin.as_ref(),
             change,
         )
         .map(|status| (status, catalog.wire()))
@@ -355,6 +357,5 @@ fn wire_reason(reason: InvalidReason) -> AgentRuntimeInvalidReason {
         InvalidReason::TemporaryFolder => AgentRuntimeInvalidReason::TemporaryFolder,
         InvalidReason::UnsupportedShim => AgentRuntimeInvalidReason::UnsupportedShim,
         InvalidReason::VersionUnreadable => AgentRuntimeInvalidReason::VersionUnreadable,
-        InvalidReason::PathUnstorable => AgentRuntimeInvalidReason::PathUnstorable,
     }
 }

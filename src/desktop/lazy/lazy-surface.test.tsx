@@ -2,7 +2,15 @@
 import { act, Suspense, type ComponentType } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { lazySurface, SurfaceBoundary, type SurfaceModule } from "./lazy-surface"
+import { ClipboardProvider } from "../../conversation"
+import {
+  lazySurface,
+  SurfaceBoundary,
+  WindowFailureLog,
+  windowFailure,
+  type SurfaceModule,
+  type WindowFailure,
+} from "./lazy-surface"
 import { everySurface } from "./surface-registry"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -179,4 +187,109 @@ it("draws an overlay's failure over the whole window, not in the layout's flow",
   )
   const failure = host.querySelector('[data-surface-place="overlay"]')
   expect(failure?.classList.contains("desktop-surface-failure-overlay")).toBe(true)
+})
+
+it("copies the failure's details and keeps them in the window failure log once", async () => {
+  const Broken = () => {
+    throw new TypeError("Cannot read properties of undefined (reading 'body')")
+  }
+  const copied: string[] = []
+  const recorded: WindowFailure[] = []
+  act(() =>
+    root.render(
+      <WindowFailureLog.Provider
+        value={(failure) => {
+          recorded.push(failure)
+          return Promise.resolve()
+        }}
+      >
+        <ClipboardProvider
+          write={(text) => {
+            copied.push(text)
+            return Promise.resolve()
+          }}
+        >
+          <SurfaceBoundary place="inline">
+            <Broken />
+          </SurfaceBoundary>
+        </ClipboardProvider>
+      </WindowFailureLog.Provider>,
+    ),
+  )
+  const copy = host.querySelector<HTMLButtonElement>("[data-error-copy]")
+  expect(copy?.getAttribute("aria-label")).toBe("Copy error details")
+  await act(async () => copy?.click())
+  expect(copy?.getAttribute("aria-label")).toBe("Copied")
+  expect(copied).toHaveLength(1)
+  expect(copied[0]).toMatch(
+    /^TypeError: Cannot read properties of undefined \(reading 'body'\)/,
+  )
+  expect(copied[0]?.split("TypeError: Cannot read").length).toBe(2)
+  expect(copied[0]).toContain("Drawn in:")
+  expect(copied[0]).toContain("Broken")
+  expect(recorded).toEqual([
+    {
+      message: "Cannot read properties of undefined (reading 'body')",
+      details: copied[0],
+    },
+  ])
+})
+
+it("draws its card and says so when the failure log refuses", async () => {
+  const Broken = () => {
+    throw new Error("broken")
+  }
+  const said = vi.mocked(console.error)
+  await act(async () =>
+    root.render(
+      <WindowFailureLog.Provider value={() => Promise.reject(new Error("no host"))}>
+        <SurfaceBoundary place="inline">
+          <Broken />
+        </SurfaceBoundary>
+      </WindowFailureLog.Provider>,
+    ),
+  )
+  expect(host.querySelector('[data-surface-load="crashed"]')).not.toBeNull()
+  expect(said).toHaveBeenCalledWith(
+    "[nessa] the host did not keep the window failure",
+    expect.objectContaining({ message: "no host" }),
+  )
+})
+
+it("offers no copy where there is no clipboard", () => {
+  const Broken = () => {
+    throw new Error("broken")
+  }
+  act(() =>
+    root.render(
+      <SurfaceBoundary place="inline">
+        <Broken />
+      </SurfaceBoundary>,
+    ),
+  )
+  expect(host.querySelector('[data-surface-load="crashed"]')).not.toBeNull()
+  expect(host.querySelector("[data-error-copy]")).toBeNull()
+})
+
+it("writes any thrown value, follows causes without looping, and stops at a depth", () => {
+  expect(windowFailure("plain words")).toEqual({
+    message: "plain words",
+    details: "plain words",
+  })
+  const outer = new Error("outer", { cause: new RangeError("inner") })
+  expect(windowFailure(outer).details).toContain("Caused by: RangeError: inner")
+  const looped = new Error("looped")
+  looped.cause = looped
+  expect(windowFailure(looped).details).not.toContain("Caused by")
+  let chain: Error = new Error("deepest")
+  for (let depth = 0; depth < 20; depth++)
+    chain = new Error(`level ${depth}`, { cause: chain })
+  expect(windowFailure(chain).details.split("Caused by:").length - 1).toBe(5)
+  const odd = new Error("x")
+  Object.defineProperty(odd, "message", { value: 42 })
+  expect(windowFailure(odd).message).toBe("42")
+  const unprintable = Object.create(null) as object
+  expect(windowFailure(unprintable).message).toBe(
+    "(a value that cannot be written as text)",
+  )
 })
