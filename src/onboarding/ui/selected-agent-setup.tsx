@@ -39,7 +39,6 @@ export function AgentSetupProvider({
   return <Setup.Provider value={source}>{children}</Setup.Provider>
 }
 
-/** Each answer in a few words: the card's mark already says which agent. */
 const readinessTitle = (name: string): Record<AgentReadiness, string> => ({
   ready: `${name} is ready`,
   "needs-authentication": "The runtime is installed. Sign in to your agent account next.",
@@ -118,7 +117,6 @@ function SelectedSetup({
   const credentials = useAgentApiKeySave(source.apiKeys)
   const [readiness, setReadiness] = React.useState<AgentReadiness>("unknown")
   const [checking, setChecking] = React.useState(true)
-  // False until this agent's first answer, so no frame shows before it is known.
   const [answered, setAnswered] = React.useState(false)
   // Undefined until the host answers, so neither sign-in nor key entry flashes.
   const [loginAvailable, setLoginAvailable] = React.useState<boolean>()
@@ -172,7 +170,6 @@ function SelectedSetup({
     loginFailed,
   })
   const title = frame === "none" ? "" : readinessTitle(name)[readiness]
-  // Mounted before the card, so a reader hears the title when it arrives.
   const spoken = (
     <span role="status" aria-live="polite" className="sr-only">
       {title}
@@ -213,7 +210,6 @@ function SelectedSetup({
       </AgentActionButton>
     ) : null
   if (frame === "short")
-    // Nothing to fill in: the agent's mark, a few words, Retry and Close.
     return (
       <>
         {spoken}

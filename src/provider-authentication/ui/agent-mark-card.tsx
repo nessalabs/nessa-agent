@@ -5,11 +5,6 @@ import { signInArt } from "../model/recovery"
 import { SignInLight } from "./sign-in-light"
 import "./agent-mark-card.css"
 
-/**
- * The card an agent asks for something with: its mark on its own light, a
- * short title, an optional line under it, and its actions. Sign-in recovery
- * and a missing agent both use it, so every agent asks the same way.
- */
 export function AgentMarkCard({
   agent,
   name,
@@ -21,7 +16,6 @@ export function AgentMarkCard({
 }: {
   agent: string
   name: string
-  /** The card's accessible name; without one, its title names it. */
   label?: string
   title: ReactNode
   line?: ReactNode
