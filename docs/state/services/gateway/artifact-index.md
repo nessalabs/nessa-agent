@@ -34,7 +34,7 @@ sources:
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
+sourceRevision: "98599c2381361efb3d29e140b33c9b2f94948936"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
