@@ -178,6 +178,7 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod browser_policy;
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
@@ -290,6 +291,11 @@ pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
     UnreviewedMessage,
 };
+pub use browser_policy::{
+    open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserDecision, BrowserFacts,
+    BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
+    OpenBrowserBridge,
+};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
@@ -302,7 +308,7 @@ pub use model_changes::{
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
     PermissionRuleUnavailable, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    StoredPermissionRule,
+    RuleSubject, StoredPermissionRule,
 };
 pub use ports::{
     AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,

@@ -5067,6 +5067,8 @@ export interface PermissionRule {
   source: "claude" | "codex"
   /** Tool name the rule answers. */
   tool: string
+  /** Host this rule is scoped to. Present for a browser read of one site, and absent for every other rule. */
+  site?: string
   /** Allow or deny. */
   effect: PermissionRuleEffect
 }

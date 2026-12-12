@@ -2597,6 +2597,7 @@ impl<P: AcpProfile> Worker<P> {
                 workspace,
                 source,
                 tool: &tool,
+                site: None,
                 effect,
                 granted_by: answer.attribution.actor(),
                 caller,
@@ -3441,6 +3442,7 @@ impl<P: AcpProfile> Worker<P> {
                     workspace,
                     source,
                     &tool_name,
+                    None,
                 )
             })
         } else {
@@ -3566,10 +3568,10 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             PermissionCaller::Grant
         };
-        let rule = self
-            .config
-            .permission_rules
-            .settle(caller, workspace, source, &context.tool)?;
+        let rule =
+            self.config
+                .permission_rules
+                .settle(caller, workspace, source, &context.tool, None)?;
         let once = match rule.effect() {
             PermissionEffect::Allow => context.once_allow.clone(),
             PermissionEffect::Deny => context.once_deny.clone(),

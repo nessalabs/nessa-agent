@@ -5,8 +5,8 @@
 //! its evidence and evidence is never stored for a change that did not
 //! commit. Nothing here migrates an older file: a different `user_version`
 //! is refused, the same as every other local dataset. This build is version
-//! 2. Version 1 stored a provisional column and no audit table; that file is
-//! refused rather than read or rewritten.
+//! 3. Version 2 had no site column. Version 1 stored a provisional column and
+//! no audit table. Those files are refused rather than read or rewritten.
 
 use nessa_local_database::rusqlite::{params, OptionalExtension};
 use nessa_local_database::{rusqlite, OpenError, Schema};
@@ -17,7 +17,7 @@ use std::path::Path;
 use crate::application::StoredPermissionRule;
 
 const DEFINITION: &str = "
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE permission_rule (
     id TEXT PRIMARY KEY NOT NULL,
@@ -25,11 +25,12 @@ CREATE TABLE permission_rule (
     workspace TEXT NOT NULL,
     source TEXT NOT NULL,
     tool TEXT NOT NULL,
+    site TEXT NOT NULL,
     effect TEXT NOT NULL,
     granted_principal TEXT NOT NULL,
     granted_surface TEXT NOT NULL,
     granted_request TEXT NOT NULL,
-    UNIQUE (workspace, source, tool)
+    UNIQUE (workspace, source, tool, site)
 );
 
 CREATE TABLE permission_rule_audit (
@@ -39,6 +40,7 @@ CREATE TABLE permission_rule_audit (
     workspace TEXT NOT NULL,
     source TEXT NOT NULL,
     tool TEXT NOT NULL,
+    site TEXT NOT NULL,
     before_effect TEXT NOT NULL,
     after_effect TEXT NOT NULL,
     cause TEXT NOT NULL,
@@ -71,6 +73,7 @@ pub(super) struct StoredRuleAudit {
     pub cause: String,
     pub principal_id: String,
     pub request_id: String,
+    pub site: String,
 }
 
 fn failed(cause: rusqlite::Error) -> WriteError {
@@ -102,6 +105,7 @@ struct RawRule {
     workspace: String,
     source: String,
     tool: String,
+    site: String,
     effect: String,
     granted_principal: String,
     granted_surface: String,
@@ -113,6 +117,7 @@ pub(super) struct RememberWrite<'a> {
     pub workspace: &'a str,
     pub source: &'a str,
     pub tool: &'a str,
+    pub site: &'a str,
     pub effect: PermissionEffect,
     pub granted_by: &'a ActionContext,
     pub fresh_id: String,
@@ -125,6 +130,7 @@ struct AuditWrite<'a> {
     workspace: &'a str,
     source: &'a str,
     tool: &'a str,
+    site: &'a str,
     before_effect: &'a str,
     after_effect: &'a str,
     cause: &'a str,
@@ -156,7 +162,7 @@ impl RuleStore {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT id, revision, workspace, source, tool, effect,
+                "SELECT id, revision, workspace, source, tool, site, effect,
                         granted_principal, granted_surface, granted_request
                  FROM permission_rule ORDER BY rowid",
             )
@@ -180,9 +186,9 @@ impl RuleStore {
     pub(super) fn insert_not_a_rule(&mut self) -> Result<(), rusqlite::Error> {
         self.connection.execute(
             "INSERT INTO permission_rule (
-                id, revision, workspace, source, tool, effect,
+                id, revision, workspace, source, tool, site, effect,
                 granted_principal, granted_surface, granted_request
-             ) VALUES ('pr_not_a_rule', '1', '/work', 'claude', 'Bash', 'sometimes',
+             ) VALUES ('pr_not_a_rule', '1', '/work', 'claude', 'Bash', '', 'sometimes',
                        'owner', 'surface', 'request')",
             [],
         )?;
@@ -194,7 +200,7 @@ impl RuleStore {
     pub(super) fn audits(&self) -> Result<Vec<StoredRuleAudit>, rusqlite::Error> {
         let mut statement = self.connection.prepare(
             "SELECT rule_id, revision, before_effect, after_effect, cause,
-                    principal_id, request_id
+                    principal_id, request_id, site
              FROM permission_rule_audit ORDER BY rowid",
         )?;
         let rows = statement.query_map([], |row| {
@@ -206,12 +212,13 @@ impl RuleStore {
                 cause: row.get(4)?,
                 principal_id: row.get(5)?,
                 request_id: row.get(6)?,
+                site: row.get(7)?,
             })
         })?;
         rows.collect()
     }
 
-    /// Insert a rule, or replace the one for this tool in this workspace.
+    /// Insert a rule, or replace the one for this tool and site in this workspace.
     ///
     /// A replacement keeps the id and bumps the revision. The audit row is
     /// inserted in the same transaction. Nothing is committed when either
@@ -224,18 +231,23 @@ impl RuleStore {
             workspace,
             source,
             tool,
+            site,
             effect,
             granted_by,
             fresh_id,
             observed_at_ms,
         } = write;
+        if !site.is_empty() && crate::domain::Site::parse(site).is_none() {
+            return Err(WriteError::Database);
+        }
         let transaction = self.connection.transaction().map_err(failed)?;
         let existing = transaction
             .query_row(
-                "SELECT id, revision, workspace, source, tool, effect,
+                "SELECT id, revision, workspace, source, tool, site, effect,
                         granted_principal, granted_surface, granted_request
-                 FROM permission_rule WHERE workspace = ?1 AND source = ?2 AND tool = ?3",
-                params![workspace, source, tool],
+                 FROM permission_rule
+                 WHERE workspace = ?1 AND source = ?2 AND tool = ?3 AND site = ?4",
+                params![workspace, source, tool, site],
                 read_raw,
             )
             .optional()
@@ -274,6 +286,7 @@ impl RuleStore {
                     workspace: workspace.to_owned(),
                     source: source.to_owned(),
                     tool: tool.to_owned(),
+                    site: stored_site(site),
                     effect,
                     granted_by: granted_by.clone(),
                 };
@@ -285,6 +298,7 @@ impl RuleStore {
                         workspace,
                         source,
                         tool,
+                        site,
                         before_effect: effect_text(current.effect),
                         after_effect: effect_text(effect),
                         cause: "replace",
@@ -298,14 +312,15 @@ impl RuleStore {
                 transaction
                     .execute(
                         "INSERT INTO permission_rule (
-                            id, revision, workspace, source, tool, effect,
+                            id, revision, workspace, source, tool, site, effect,
                             granted_principal, granted_surface, granted_request
-                         ) VALUES (?1, '1', ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                         ) VALUES (?1, '1', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                         params![
                             fresh_id,
                             workspace,
                             source,
                             tool,
+                            site,
                             effect_text(effect),
                             granted_by.principal_id(),
                             granted_by.surface_id(),
@@ -319,6 +334,7 @@ impl RuleStore {
                     workspace: workspace.to_owned(),
                     source: source.to_owned(),
                     tool: tool.to_owned(),
+                    site: stored_site(site),
                     effect,
                     granted_by: granted_by.clone(),
                 };
@@ -330,6 +346,7 @@ impl RuleStore {
                         workspace,
                         source,
                         tool,
+                        site,
                         before_effect: "absent",
                         after_effect: effect_text(effect),
                         cause: "grant",
@@ -363,7 +380,7 @@ impl RuleStore {
         let transaction = self.connection.transaction().map_err(failed)?;
         let existing = transaction
             .query_row(
-                "SELECT id, revision, workspace, source, tool, effect,
+                "SELECT id, revision, workspace, source, tool, site, effect,
                         granted_principal, granted_surface, granted_request
                  FROM permission_rule WHERE id = ?1",
                 params![id],
@@ -391,6 +408,7 @@ impl RuleStore {
                 workspace: &rule.workspace,
                 source: &rule.source,
                 tool: &rule.tool,
+                site: rule.site.as_deref().unwrap_or(""),
                 before_effect: effect_text(rule.effect),
                 after_effect: "absent",
                 cause: "revoke",
@@ -416,10 +434,10 @@ fn insert_audit(
     transaction
         .execute(
             "INSERT INTO permission_rule_audit (
-                record_id, rule_id, revision, workspace, source, tool,
+                record_id, rule_id, revision, workspace, source, tool, site,
                 before_effect, after_effect, cause,
                 principal_id, surface_id, request_id, observed_at_ms
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 record_id,
                 audit.rule_id,
@@ -427,6 +445,7 @@ fn insert_audit(
                 audit.workspace,
                 audit.source,
                 audit.tool,
+                audit.site,
                 audit.before_effect,
                 audit.after_effect,
                 audit.cause,
@@ -447,11 +466,20 @@ fn read_raw(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRule> {
         workspace: row.get(2)?,
         source: row.get(3)?,
         tool: row.get(4)?,
-        effect: row.get(5)?,
-        granted_principal: row.get(6)?,
-        granted_surface: row.get(7)?,
-        granted_request: row.get(8)?,
+        site: row.get(5)?,
+        effect: row.get(6)?,
+        granted_principal: row.get(7)?,
+        granted_surface: row.get(8)?,
+        granted_request: row.get(9)?,
     })
+}
+
+fn stored_site(site: &str) -> Option<String> {
+    if site.is_empty() {
+        None
+    } else {
+        Some(site.to_owned())
+    }
 }
 
 fn validate(raw: RawRule) -> Option<StoredPermissionRule> {
@@ -468,6 +496,13 @@ fn validate(raw: RawRule) -> Option<StoredPermissionRule> {
         "deny" => PermissionEffect::Deny,
         _ => return None,
     };
+    let site = if raw.site.is_empty() {
+        None
+    } else if crate::domain::Site::parse(&raw.site).is_some() {
+        Some(raw.site)
+    } else {
+        return None;
+    };
     let granted_by = ActionContext::new(
         raw.granted_principal,
         raw.granted_surface,
@@ -480,6 +515,7 @@ fn validate(raw: RawRule) -> Option<StoredPermissionRule> {
         workspace: raw.workspace,
         source: raw.source,
         tool: raw.tool,
+        site,
         effect,
         granted_by,
     })

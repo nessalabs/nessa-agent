@@ -36,6 +36,16 @@ pub enum RuleChange {
     List,
 }
 
+/// The tool and site a grant would store. Absent site means the rule is not
+/// scoped to a host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuleSubject<'a> {
+    /// Tool name.
+    pub tool: &'a str,
+    /// Site host, when the rule is for one site.
+    pub site: Option<&'a str>,
+}
+
 /// One stored rule the evaluator is asked about. The text is the row; the
 /// evaluator does not trust a Rust verdict beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +60,8 @@ pub struct StoredPermissionRule {
     pub source: String,
     /// Tool name.
     pub tool: String,
+    /// Site host, when the rule is for one site.
+    pub site: Option<String>,
     /// Allow or deny.
     pub effect: PermissionEffect,
     /// Who granted this revision.
@@ -75,22 +87,27 @@ pub struct PermissionRuleUnavailable;
 /// Whether stored rules answer a review, and whether the caller may change them.
 pub trait PermissionRulePolicyEvaluator: Send + Sync {
     /// What `rules` decide for this tool in this workspace, asked as
-    /// `principal`. A policy error is [`PermissionRuleUnavailable`], which
-    /// the caller treats as ask. `principal` is the caller of the turn.
+    /// `principal`. `site` is the host when the review names one. A policy
+    /// error is [`PermissionRuleUnavailable`], which the caller treats as
+    /// ask. `principal` is the caller of the turn.
     fn settle(
         &self,
         principal: RulePrincipal,
         workspace: &str,
         source: &str,
         tool: &str,
+        site: Option<&str>,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable>;
 
-    /// Whether `principal` may make `change`. A policy error is unavailable.
+    /// Whether `principal` may make `change`. A grant passes the tool and
+    /// site it would store; list and revoke pass none. A policy error is
+    /// unavailable.
     fn may(
         &self,
         principal: RulePrincipal,
         change: RuleChange,
+        grant: Option<RuleSubject<'_>>,
     ) -> Result<bool, PermissionRuleUnavailable>;
 }
 
@@ -107,6 +124,8 @@ pub struct ListedPermissionRule {
     pub source: String,
     /// Tool name.
     pub tool: String,
+    /// Site host, when the rule is for one site.
+    pub site: Option<String>,
     /// `allow` or `deny`.
     pub effect: &'static str,
 }

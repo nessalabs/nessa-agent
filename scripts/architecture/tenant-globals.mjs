@@ -72,6 +72,12 @@ export const TENANT_GLOBALS = {
       "the directory policy and schema, compiled in, with the last validated rule set, handed back only for rules equal to the ones it was built from; deployments with different rules rebuild it in turn",
     ),
   },
+  "crates/nessa-conversation/src/infrastructure/browser_policy/cedar/evaluator.rs": {
+    SHIPPED: cache(
+      "LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>>",
+      "the browser policy bundle, compiled in, shared across deployments",
+    ),
+  },
   "crates/nessa-conversation/src/infrastructure/permission_rules/cedar/evaluator.rs": {
     SHIPPED: cache(
       "LazyLock<Result<Arc<Loaded>, PermissionRuleUnavailable>>",
