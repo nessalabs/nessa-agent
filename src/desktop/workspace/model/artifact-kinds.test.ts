@@ -1,0 +1,19 @@
+import { readFileSync } from "node:fs"
+import { expect, it } from "vitest"
+import { artifactKindOf } from "./artifacts"
+
+const shared = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../../crates/nessa-conversation/tests/fixtures/artifact-kinds.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+) as { cases: { mediaType: string; chip: string; library: string }[] }
+
+it("calls a published file what the Library's kind table expects of the chip", () => {
+  for (const case_ of shared.cases) {
+    expect(artifactKindOf({ mimeType: case_.mediaType, name: "file" })).toBe(case_.chip)
+  }
+})

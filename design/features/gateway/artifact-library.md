@@ -70,5 +70,6 @@ Sources, each quoted where a rule below rests on it:
 - `crates/nessa-conversation/tests/conversation/publish_file.rs`
 - `crates/nessa-server/tests/backup/gateway_restore.rs` (the restore opener says when its open writes)
 - `crates/nessa-conversation/src/application/publish_file.rs`
+- `crates/nessa-conversation/tests/fixtures/artifact-kinds.json`, read by `publish_file.rs` and `src/desktop/workspace/model/artifact-kinds.test.ts`
 - `verification/eval/desktop/stories/library-unpublish-removes-row.ts`
 - `verification/eval/desktop/stories/library-listing-repaired-after-fault.ts`

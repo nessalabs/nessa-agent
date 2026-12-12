@@ -260,27 +260,26 @@ mod tests {
 
     #[test]
     fn spec_library_004_document_and_page_mean_what_the_chat_chip_means() {
-        let source = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../src/desktop/workspace/model/artifacts.ts"),
-        )
-        .unwrap();
-        let body = source
-            .split("export function artifactKindOf(")
-            .nth(1)
-            .and_then(|rest| rest.split("\n}\n").next())
-            .expect("artifactKindOf is in the desktop's artifacts model");
+        let shared: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/artifact-kinds.json")).unwrap();
+        let cases = shared["cases"].as_array().unwrap();
+        for case in cases {
+            let media_type = case["mediaType"].as_str().unwrap();
+            let library = case["library"].as_str().unwrap();
+            let chip = case["chip"].as_str().unwrap();
+            assert_eq!(artifact_kind(media_type).as_str(), library, "{media_type}");
+            assert!(chip == "file" || chip == library, "{media_type}");
+        }
         for kind in [ArtifactKind::Document, ArtifactKind::Page] {
-            let line = body
-                .lines()
-                .find(|line| line.contains(&format!("return \"{}\"", kind.as_str())))
-                .unwrap_or_else(|| panic!("artifactKindOf has no {} line", kind.as_str()));
-            let mut chip: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
-            chip.retain(|text| *text != kind.as_str());
-            chip.sort_unstable();
-            let mut library = kind.media_types().to_vec();
-            library.sort_unstable();
-            assert_eq!(chip, library, "{}", kind.as_str());
+            for media_type in kind.media_types() {
+                assert!(
+                    cases
+                        .iter()
+                        .any(|case| case["mediaType"] == *media_type
+                            && case["chip"] == kind.as_str()),
+                    "{media_type}"
+                );
+            }
         }
     }
 
