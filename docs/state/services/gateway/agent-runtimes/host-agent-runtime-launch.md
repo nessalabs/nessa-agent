@@ -6,9 +6,9 @@ status: proposed
 summary: "HostRuntimes::admit runs at spawn under a synchronous catalog read
   guard, after the AccountGate lease, and starts a process, by the path it was
   found at, only if the verified entry is for the current pin, that path still
-  resolves to the verified file with the identity that was verified, the version satisfies the current snapshot, and the launch
-  environment of the current capture is ready. A wrapped agent's CLI is checked
-  again at session creation."
+  resolves to the verified file with the identity that was verified, the version
+  satisfies the current snapshot, and the launch environment of the current
+  capture is ready. A wrapped agent's CLI is checked again at session creation."
 parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-server/src/composition/host_adapter.rs
@@ -17,31 +17,37 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
   - crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs
   - crates/nessa-sdk/src/application/agent_execution/providers/executable_use.rs
-sourceRevision: "602275e3e5062e8ddfb91d2f9aec63e611bc9425"
+sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeLaunch.tla
   config: tla/services/gateway/HostRuntimeLaunch.cfg
   steps:
     Init: The agent's program on PATH is a link to a file at some version; no pin.
-    ProbeStart: The gateway reads the file the pinned or found path resolves to, and its identity, and asks the path its version.
-    ProbeFinish: The answer arrives; the file and identity are read again, and the answer becomes the verified entry only if they are unchanged.
+    ProbeStart: The gateway reads the file the pinned or found path resolves to, and
+      its identity, and asks the path its version.
+    ProbeFinish: The answer arrives; the file and identity are read again, and the
+      answer becomes the verified entry only if they are unchanged.
     FileChange: The program on PATH is replaced or removed.
-    Retarget: The link on PATH is moved to another tool's file, while the version is asked or after it was verified.
+    Retarget: The link on PATH is moved to another tool's file, while the version is
+      asked or after it was verified.
     Publish: A snapshot raises the minimum and blocks a version.
     SetPin: An admin pins another copy; the old entry is dropped.
     Recheck: A Re-check starts a new capture; the launch environment is not ready
       until it lands.
     CaptureDone: The capture landed.
-    Spawn: admit at spawn; start it by its path, or refuse and re-probe if the path or identity moved.
-    SessionNew: The adapter starts the CLI by the same path; path, identity and snapshot are checked again.
+    Spawn: admit at spawn; start it by its path, or refuse and re-probe if the path
+      or identity moved.
+    SessionNew: The adapter starts the CLI by the same path; path, identity and
+      snapshot are checked again.
     Exit: The process ends.
 modelCheck:
+  sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:52.707Z
+  date: 2026-12-12T11:27:24.145Z
   config: tla/services/gateway/HostRuntimeLaunch.cfg
-  modelDigest: 2e63704cefc54635eff8f62d9782ae5d462ae25c06611ec566a0eebc4ba60e0c
-  states: 1704
+  modelDigest: 3817fd82b740fa83138bfa11567ca183d826ac41ad270c8b1699fb0664433809
+  states: 1928
   held:
     - TypeOK
     - LaunchVerified

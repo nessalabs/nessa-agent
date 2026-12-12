@@ -29,7 +29,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/launch_sources.rs
   - crates/nessa-gateway/src/agents/application/readiness.rs
   - crates/nessa-gateway/src/agents/entrypoint/http.rs
-sourceRevision: "f8cac9d081f3a362e11857003d23f6ac632556d8"
+sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/HostRuntimeResolution.tla
