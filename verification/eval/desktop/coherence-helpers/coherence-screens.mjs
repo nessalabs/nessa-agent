@@ -197,6 +197,45 @@ export const screens = [
       "nessa-ui-revision",
     ],
   },
+  ...[
+    ["plan-in-chat", "top"],
+    ["plan-in-chat-unfolded", "unfold"],
+    ["plan-pill", "end"],
+  ].map(([name, view]) => ({
+    name,
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&plan`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      if (view === "end") {
+        await scroller.evaluate((element) => {
+          element.scrollTop = element.scrollHeight
+        })
+        await page.locator('[data-slot="tray-item"][data-value="plan"]').waitFor()
+      } else {
+        const card = page.locator("[data-plan-in-chat]")
+        await card.scrollIntoViewIfNeeded()
+        if (view === "unfold") await card.locator('[data-slot="plan-steps-more"]').click()
+      }
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/seeded-window.ts",
+      "src/desktop/workspace/ui/transcript/plan-in-chat.tsx",
+      "src/desktop/workspace/ui/transcript/plan-in-chat.css",
+      "src/desktop/workspace/ui/transcript/transcript.css",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/tray/chat-tray.tsx",
+      "src/desktop/workspace/ui/tray/chat-tray.css",
+      "nessa-ui-revision",
+    ],
+  })),
   {
     name: "team-chat-profile",
     page: "/desktop.html",

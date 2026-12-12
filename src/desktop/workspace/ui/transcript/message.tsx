@@ -1,4 +1,5 @@
 import { Fragment, memo, type ReactNode } from "react"
+import { PlanInChat } from "./plan-in-chat"
 import { ArtifactChips, isArtifact } from "../artifacts/artifact-chip"
 import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import { KeptState } from "@nessa-ui/react/lib/kept-state"
@@ -254,6 +255,14 @@ export const Message = memo(function Message({
                 runs={{ conversationId: sessionId, messageId: message.id, part: index }}
               />
             ) : null
+          if (group.kind === "plan")
+            return (
+              <PlanInChat
+                key={index}
+                sessionId={sessionId}
+                executionId={group.executionId}
+              />
+            )
           if (group.kind === "code")
             return (
               <pre key={index} className="workspace-code">

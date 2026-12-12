@@ -1,4 +1,5 @@
 .workspace-tray {
+  --composer-tray-side: var(--desktop-control-size);
   margin-bottom: 8px;
 }
 
