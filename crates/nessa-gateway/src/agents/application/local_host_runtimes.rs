@@ -9,7 +9,9 @@ use crate::agents::domain::runtime_resolution::{
 };
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{AgentRuntimeRules, BandAdapter, CliVersion, Platform};
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal};
+use nessa_types::agents::runtimes::{
+    AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeRefusal,
+};
 use nessa_types::agents::AgentId;
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -43,6 +45,18 @@ pub trait RuntimeProbe: Send + Sync {
 
 pub trait RuntimePins: Send + Sync {
     fn pin(&self, agent: AgentId) -> Option<PathBuf>;
+}
+
+pub trait RuntimeNotes: Send + Sync {
+    fn notes(&self, agent: AgentId, capture: &Capture) -> Vec<RuntimeNote>;
+}
+
+pub struct NoRuntimeNotes;
+
+impl RuntimeNotes for NoRuntimeNotes {
+    fn notes(&self, _: AgentId, _: &Capture) -> Vec<RuntimeNote> {
+        Vec::new()
+    }
 }
 
 pub struct NoRuntimePins;
@@ -95,6 +109,7 @@ pub struct HostRuntimeParts {
     pub catalog: Arc<dyn CatalogReader>,
     pub probe: Arc<dyn RuntimeProbe>,
     pub pins: Arc<dyn RuntimePins>,
+    pub notes: Arc<dyn RuntimeNotes>,
     pub settings: HostRuntimeSettings,
 }
 
@@ -107,6 +122,7 @@ struct Shared {
     catalog: Arc<dyn CatalogReader>,
     probe: Arc<dyn RuntimeProbe>,
     pins: Arc<dyn RuntimePins>,
+    notes: Arc<dyn RuntimeNotes>,
     settings: HostRuntimeSettings,
     entries: Mutex<BTreeMap<AgentId, Entry>>,
     versions: Mutex<VersionAnswers>,
@@ -134,6 +150,7 @@ struct Resolved {
     pin: Option<PathBuf>,
     detection: Option<DetectionKey>,
     candidates: Vec<ProbedCandidate>,
+    notes: Vec<RuntimeNote>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -180,6 +197,7 @@ impl LocalHostRuntimes {
             catalog: parts.catalog,
             probe: parts.probe,
             pins: parts.pins,
+            notes: parts.notes,
             settings: parts.settings,
             entries: Mutex::new(entries),
             versions: Mutex::new(VersionAnswers::default()),
@@ -341,6 +359,7 @@ impl Shared {
             band: rules.as_ref().and_then(|rules| rules.band(&adapter)),
             platform: self.settings.platform,
             pinned: resolved.pin.is_some(),
+            notes: &resolved.notes,
         })
     }
 
@@ -469,6 +488,16 @@ fn view(state: &CaptureState) -> CaptureView {
 async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
     let capture = shared.environment.current();
     let pin = shared.pins.pin(agent);
+    let notes = {
+        let source = shared.notes.clone();
+        let captured = capture.clone();
+        tokio::task::spawn_blocking(move || source.notes(agent, &captured))
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(agent = agent.name(), %error, "reading readiness notes failed");
+                Vec::new()
+            })
+    };
     let snapshot = shared.catalog.current();
     let Some(rules) = snapshot.runtimes().agent(agent).cloned() else {
         shared.settle(
@@ -479,6 +508,7 @@ async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
                 pin,
                 detection: None,
                 candidates: Vec::new(),
+                notes,
             },
         );
         return;
@@ -536,6 +566,7 @@ async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
             pin,
             detection: Some(DetectionKey::of(&rules)),
             candidates,
+            notes,
         },
     );
 }

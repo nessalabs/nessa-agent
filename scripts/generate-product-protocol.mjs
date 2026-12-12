@@ -848,6 +848,10 @@ const bounds = {
   maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
   maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
+  maxRuntimeNotes: schema.$defs.AgentRuntimeStatus.properties.notes.maxItems,
+  maxRuntimeNoteNames: schema.$defs.AgentRuntimeNote.properties.names.maxItems,
+  maxRuntimeNoteNameBytes:
+    schema.$defs.AgentRuntimeNote.properties.names.items["x-utf8MaxBytes"],
   // A drive grant's tool policy, as the share dialog budgets it: each list of
   // patterns.
   maxToolPolicyPatterns: agreeing("tool policy allow and deny lengths", [
@@ -1084,6 +1088,8 @@ for (const name of [
   "maxVoiceReadPathCharacters",
   "maxVoiceReadQueryCharacters",
   "maxVoiceReadOffset",
+  "maxRuntimeNotes",
+  "maxRuntimeNoteNames",
 ]) {
   rs += `pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }

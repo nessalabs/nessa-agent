@@ -3724,6 +3724,27 @@ impl AgentRuntimeInvalidReason {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeNote {
+    pub kind: AgentRuntimeNoteKind,
+    pub names: Vec<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeNoteKind {
+    #[serde(rename = "anthropic_model_in_settings")]
+    AnthropicModelInSettings,
+    #[serde(rename = "provider_credentials_in_shell")]
+    ProviderCredentialsInShell,
+}
+impl AgentRuntimeNoteKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AnthropicModelInSettings => "anthropic_model_in_settings",
+            Self::ProviderCredentialsInShell => "provider_credentials_in_shell",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeStatus {
     pub agent: String,
     pub state: AgentRuntimeState,
@@ -3743,6 +3764,8 @@ pub struct AgentRuntimeStatus {
     pub install_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<AgentRuntimeNote>>,
     pub generation: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -9645,6 +9668,8 @@ pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;
 pub const MAX_VOICE_READ_PATH_CHARACTERS: usize = 1024;
 pub const MAX_VOICE_READ_QUERY_CHARACTERS: usize = 200;
 pub const MAX_VOICE_READ_OFFSET: usize = 9007199254740991;
+pub const MAX_RUNTIME_NOTES: usize = 4;
+pub const MAX_RUNTIME_NOTE_NAMES: usize = 8;
 pub const RECHECKS_PER_WINDOW: usize = 6;
 pub const REMEMBERED_RECHECKS: usize = 64;
 pub const RECHECK_WINDOW_MS: u64 = 60000;

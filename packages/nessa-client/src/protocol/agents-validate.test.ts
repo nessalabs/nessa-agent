@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { agentsList, runtimeRequestId } from "./agents-validate.js"
+import { agentsList, agentsRuntimeStatus, runtimeRequestId } from "./agents-validate.js"
 import { checkedShape } from "./product-shape.js"
 
 describe("runtime request ID", () => {
@@ -60,6 +60,41 @@ describe("the agent catalog", () => {
           "AgentsListResult",
         ),
       ),
+    ).toThrow()
+  })
+})
+
+describe("runtime status notes", () => {
+  const answer = (notes: unknown) => ({
+    agents: [
+      {
+        agent: "claude",
+        state: "ready",
+        provisional: false,
+        pinned: false,
+        generation: 1,
+        notes,
+      },
+    ],
+    snapshotId: "s",
+    gatewayEpoch: "e",
+  })
+
+  it("HOSTRT-030: keeps known notes and refuses an unknown kind, no names or too many", () => {
+    const notes = [
+      { kind: "provider_credentials_in_shell", names: ["AWS_ACCESS_KEY_ID"] },
+    ]
+    expect(agentsRuntimeStatus(answer(notes)).agents[0]?.notes).toEqual(notes)
+    expect(() =>
+      agentsRuntimeStatus(answer([{ kind: "later_kind", names: ["A"] }])),
+    ).toThrow()
+    expect(() =>
+      agentsRuntimeStatus(
+        answer([{ kind: "provider_credentials_in_shell", names: Array(9).fill("A") }]),
+      ),
+    ).toThrow()
+    expect(() =>
+      agentsRuntimeStatus(answer([{ kind: "provider_credentials_in_shell", names: [] }])),
     ).toThrow()
   })
 })

@@ -4,8 +4,8 @@ use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapsho
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
     search_path, settled_status, AccountLaunch, AccountSignIn, AdmittedRuntime, BandVersion,
-    Capture, GatewayCatalog, HostEnvironment, HostRuntimeParts, HostRuntimeSettings, HostRuntimes,
-    LocalHostRuntimes, ProgramUnknown, RuntimePins,
+    Capture, CaptureState, GatewayCatalog, HostEnvironment, HostRuntimeParts, HostRuntimeSettings,
+    HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimeNotes, RuntimePins,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
 use nessa_protocol::agents::AgentId;
@@ -13,7 +13,7 @@ use nessa_sdk::application::agent_execution::providers::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
     ExecutableUseSnapshot, ReportedVersion,
 };
-use nessa_types::agents::runtimes::{RuntimeRefusal, RuntimeState};
+use nessa_types::agents::runtimes::{RuntimeNote, RuntimeRefusal, RuntimeState};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
@@ -102,6 +102,7 @@ impl HostLaunch {
             catalog: reader.clone(),
             probe: Arc::new(probe),
             pins: pins.clone(),
+            notes: Arc::new(LaunchRuntimeNotes),
             settings,
         });
         Self::with_pins(Arc::new(runtimes), reader, environment, pins)
@@ -524,3 +525,19 @@ pub(super) fn host_arguments(agent: AgentId) -> Vec<String> {
 #[cfg(test)]
 #[path = "../../tests/composition/host_adapter.rs"]
 mod tests;
+
+struct LaunchRuntimeNotes;
+
+impl RuntimeNotes for LaunchRuntimeNotes {
+    fn notes(&self, agent: AgentId, capture: &Capture) -> Vec<RuntimeNote> {
+        let shell_credentials = match &capture.state {
+            CaptureState::Ready(environment) => environment.credential_names(),
+            CaptureState::InFlight | CaptureState::Failed(_) => &[],
+        };
+        crate::agents::infrastructure::runtime_notes(
+            agent,
+            &super::agent::launch_environment(agent, capture),
+            shell_credentials,
+        )
+    }
+}

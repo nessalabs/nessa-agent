@@ -1,6 +1,7 @@
 import {
   AgentAccountKind,
   AgentLaunchSource,
+  AgentRuntimeNoteKind,
   AgentRuntimeState,
   AgentStartedSource,
   NativeHooksAgent,
@@ -257,7 +258,32 @@ function runtimeStatus(value: unknown): AgentRuntimeStatus {
     throw new Error("Invalid runtime status")
   if ((status.newerPath !== undefined) !== (status.state === AgentRuntimeState.Shadowed))
     throw new Error("Invalid runtime status")
+  if (status.notes !== undefined) runtimeNotes(status.notes)
   return status
+}
+
+const noteKinds = new Set<unknown>(Object.values(AgentRuntimeNoteKind))
+
+function runtimeNotes(value: unknown): void {
+  if (!Array.isArray(value) || value.length > bounds.maxRuntimeNotes)
+    throw new Error("Invalid runtime notes")
+  for (const entry of value) {
+    const note = object(entry)
+    if (!noteKinds.has(note.kind)) throw new Error("Invalid runtime note")
+    const names = note.names
+    if (
+      !Array.isArray(names) ||
+      names.length === 0 ||
+      names.length > bounds.maxRuntimeNoteNames ||
+      !names.every(
+        (name) =>
+          typeof name === "string" &&
+          name !== "" &&
+          utf8.encode(name).byteLength <= bounds.maxRuntimeNoteNameBytes,
+      )
+    )
+      throw new Error("Invalid runtime note")
+  }
 }
 
 function runtimeStatuses(value: unknown): void {

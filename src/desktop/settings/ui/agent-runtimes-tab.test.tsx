@@ -138,6 +138,30 @@ describe("Settings › Connections › Agents", () => {
       expect(label(agent)?.textContent, agent).toBe(word)
   })
 
+  it("HOSTRT-027/030: marks a row with notes and lists each note as one line", async () => {
+    await render(idle)
+    await listed(
+      "a",
+      status("claude", 1, {
+        notes: [
+          { kind: "anthropic_model_in_settings", names: ["ANTHROPIC_MODEL"] },
+          { kind: "provider_credentials_in_shell", names: ["AWS_ACCESS_KEY_ID"] },
+        ],
+      }),
+      status("codex", 1),
+    )
+    expect(row("claude")?.querySelector('[aria-label="Has notes"]')).not.toBeNull()
+    expect(row("codex")?.querySelector('[aria-label="Has notes"]')).toBeNull()
+    await click(row("claude"))
+    const lines = [...(dialog()?.querySelectorAll('[aria-label="Notes"] li') ?? [])].map(
+      (each) => each.textContent,
+    )
+    expect(lines).toEqual([
+      "ANTHROPIC_MODEL in settings is ignored. Use modelOverrides.",
+      "AWS_ACCESS_KEY_ID set only in your shell isn't passed on.",
+    ])
+  })
+
   it("RUNUPD-021: checks until a status at or after the answered generation, never going back", async () => {
     let answer: (value: RecheckAnswer) => void = () => undefined
     const recheck = vi.fn(

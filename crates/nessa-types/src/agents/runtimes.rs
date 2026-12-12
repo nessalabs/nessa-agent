@@ -210,8 +210,30 @@ pub struct AgentRuntimeStatus {
     pub install_command: Option<String>,
     /// The catalog's update command for this platform; display only.
     pub update_command: Option<String>,
+    /// What in the person's own setup the launch does not use.
+    pub notes: Vec<RuntimeNote>,
     /// Grows with every input that can change this status.
     pub generation: u64,
+}
+
+/// What a runtime note is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RuntimeNoteKind {
+    /// The account's settings `env` names the model variable, which a launch
+    /// replaces with the chat's own model (HOSTRT-027).
+    ModelInSettings,
+    /// Credential variables are set only in the login shell, and a launch
+    /// never passes their values on (HOSTRT-030).
+    CredentialsInShell,
+}
+
+/// One thing in the person's own setup that a launch does not use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeNote {
+    /// What the note is about.
+    pub kind: RuntimeNoteKind,
+    /// The variable names it is about, never their values.
+    pub names: Vec<String>,
 }
 
 impl AgentRuntimeStatus {
@@ -229,6 +251,7 @@ impl AgentRuntimeStatus {
             invalid_reason: None,
             install_command: None,
             update_command: None,
+            notes: Vec::new(),
             generation,
         }
     }

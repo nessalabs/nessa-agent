@@ -437,6 +437,8 @@ export type {
   AgentsApplyLaunchSourcesResult,
   AgentCatalogStatus,
   AgentRuntimeState,
+  AgentRuntimeNote,
+  AgentRuntimeNoteKind,
   AgentRuntimeStatus,
   AgentRuntimeGeneration,
   AgentsRuntimeStatusResult,

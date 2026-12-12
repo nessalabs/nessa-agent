@@ -1,5 +1,5 @@
 use nessa_catalog::domain::{AgentRuntimeRules, Band, CliVersion, Platform};
-use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeState};
+use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeNote, RuntimeState};
 use nessa_types::agents::AgentId;
 use std::path::PathBuf;
 
@@ -228,6 +228,7 @@ pub struct StatusInputs<'a> {
     pub band: Option<&'a Band>,
     pub platform: Platform,
     pub pinned: bool,
+    pub notes: &'a [RuntimeNote],
 }
 
 pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
@@ -240,6 +241,7 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         band,
         platform,
         pinned,
+        notes,
     } = inputs;
     let chosen = decision.chosen.and_then(|index| candidates.get(index));
     let shown = |candidate: &ProbedCandidate| match &candidate.probed {
@@ -261,6 +263,7 @@ pub fn status(inputs: StatusInputs<'_>) -> AgentRuntimeStatus {
         invalid_reason: decision.invalid_reason,
         install_command: rules.map(|rules| rules.display.install_command.on(platform).to_owned()),
         update_command: rules.map(|rules| rules.display.update_command.on(platform).to_owned()),
+        notes: notes.to_vec(),
         generation,
     }
 }

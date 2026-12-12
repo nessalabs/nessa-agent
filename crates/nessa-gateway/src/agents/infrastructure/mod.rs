@@ -52,6 +52,7 @@ pub use native_hooks::NativeHooksPreferences;
 #[cfg(unix)]
 pub use runtime_probe::LocalRuntimeProbe;
 pub use vendors::{
-    account_folder, account_settings, provider_credentials, sign_in_provider, UserSettings,
+    account_folder, account_settings, provider_credentials, runtime_notes, sign_in_provider,
+    UserSettings,
 };
 pub use vendors::{own_sign_in, OwnSignIn};

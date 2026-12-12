@@ -9221,6 +9221,35 @@
       ],
       "description": "Why a candidate program cannot be run. path_unstorable: the program's real path is not UTF-8, is longer than a pin may be, or holds control characters, so it cannot be pinned."
     },
+    "AgentRuntimeNote": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One note on an agent's runtime status.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AgentRuntimeNoteKind",
+          "description": "What the note is about."
+        },
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "x-utf8MaxBytes": 64
+          },
+          "description": "The variable names the note is about, never their values."
+        }
+      },
+      "required": ["kind", "names"]
+    },
+    "AgentRuntimeNoteKind": {
+      "type": "string",
+      "enum": ["anthropic_model_in_settings", "provider_credentials_in_shell"],
+      "description": "anthropic_model_in_settings: the account's settings env names ANTHROPIC_MODEL, which Nessa does not use because each chat picks its model; the remedy is modelOverrides (HOSTRT-027). provider_credentials_in_shell: credential variables this agent reads are set only in the login shell, its launch does not carry them, and their values are never passed to the agent; the note names them (HOSTRT-030)."
+    },
     "AgentRuntimeStatus": {
       "type": "object",
       "additionalProperties": false,
@@ -9290,6 +9319,12 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "The catalog's update command for this platform, to show and copy. Nessa never runs it."
+        },
+        "notes": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/AgentRuntimeNote" },
+          "description": "Things in the person's own setup that the agent's launch does not use, each shown as one line. A note never stops a launch."
         },
         "generation": {
           "type": "integer",

@@ -7,10 +7,11 @@ use crate::agents::application::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     AgentExecutableInvalidDetails, AgentRuntimeCommandErrorCode as Code, AgentRuntimeGeneration,
-    AgentRuntimeInvalidReason, AgentRuntimeRateLimitedDetails, AgentRuntimeState,
-    AgentRuntimeStatus, AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult,
-    AgentsRuntimeStatusResult, AgentsSetEnabledParams, AgentsSetEnabledResult,
-    AgentsSetExecutablePathParams, AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
+    AgentRuntimeInvalidReason, AgentRuntimeNote, AgentRuntimeNoteKind,
+    AgentRuntimeRateLimitedDetails, AgentRuntimeState, AgentRuntimeStatus,
+    AgentsRecheckRuntimesParams, AgentsRecheckRuntimesResult, AgentsRuntimeStatusResult,
+    AgentsSetEnabledParams, AgentsSetEnabledResult, AgentsSetExecutablePathParams,
+    AgentsSetExecutablePathResult, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::agents::runtimes::{self, InvalidReason, RuntimeState};
@@ -300,7 +301,34 @@ pub(super) fn wire_status(status: &runtimes::AgentRuntimeStatus) -> AgentRuntime
         invalid_reason: status.invalid_reason.map(wire_reason),
         install_command: status.install_command.clone(),
         update_command: status.update_command.clone(),
+        notes: (!status.notes.is_empty()).then(|| {
+            status
+                .notes
+                .iter()
+                .take(nessa_protocol::agents::MAX_RUNTIME_NOTES)
+                .map(wire_note)
+                .collect()
+        }),
         generation: status.generation,
+    }
+}
+
+fn wire_note(note: &runtimes::RuntimeNote) -> AgentRuntimeNote {
+    AgentRuntimeNote {
+        kind: match note.kind {
+            runtimes::RuntimeNoteKind::ModelInSettings => {
+                AgentRuntimeNoteKind::AnthropicModelInSettings
+            }
+            runtimes::RuntimeNoteKind::CredentialsInShell => {
+                AgentRuntimeNoteKind::ProviderCredentialsInShell
+            }
+        },
+        names: note
+            .names
+            .iter()
+            .take(nessa_protocol::agents::MAX_RUNTIME_NOTE_NAMES)
+            .cloned()
+            .collect(),
     }
 }
 

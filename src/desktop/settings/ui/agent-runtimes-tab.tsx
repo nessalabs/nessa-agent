@@ -10,7 +10,11 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
 import { Power } from "lucide-react"
-import type { AgentRuntimeInvalidReason, AgentRuntimeStatus } from "@nessa/client"
+import type {
+  AgentRuntimeInvalidReason,
+  AgentRuntimeNote,
+  AgentRuntimeStatus,
+} from "@nessa/client"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import type { CatalogLaunch } from "../model/catalog-enable"
 import { MARKS } from "../../../agents/vendors/marks"
@@ -77,6 +81,20 @@ const invalidReasons: Record<AgentRuntimeInvalidReason, string> = {
   unsupported_shim: "It starts another program.",
   version_unreadable: "Its version can't be read.",
   path_unstorable: "That path can't be saved.",
+}
+
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("")
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+}
+
+export function noteText(note: AgentRuntimeNote): string {
+  switch (note.kind) {
+    case "anthropic_model_in_settings":
+      return `${listed(note.names)} in settings is ignored. Use modelOverrides.`
+    case "provider_credentials_in_shell":
+      return `${listed(note.names)} set only in your shell ${note.names.length === 1 ? "isn't" : "aren't"} passed on.`
+  }
 }
 
 function seconds(ms: number): string {
@@ -290,6 +308,16 @@ export function AgentRuntimesTab() {
                       )}
                     </span>
                   </span>
+                  {status.notes && status.notes.length > 0 ? (
+                    <span
+                      className="agent-runtime-has-notes"
+                      role="img"
+                      aria-label="Has notes"
+                      title="Has notes"
+                    >
+                      <DesktopIcon name="details" />
+                    </span>
+                  ) : null}
                   <StatusMark
                     tone={label.tone}
                     word={label.word}
@@ -517,6 +545,19 @@ function Problem({ text }: { text: string }) {
   )
 }
 
+function Notes({ notes }: { notes: readonly AgentRuntimeNote[] }) {
+  return (
+    <ul className="agent-runtime-notes" aria-label="Notes">
+      {notes.map((note) => (
+        <li key={note.kind} className="agent-runtime-note" data-note={note.kind}>
+          <DesktopIcon name="details" />
+          <span>{noteText(note)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="agent-runtime-fact">
@@ -727,6 +768,9 @@ function AgentRuntimeDialog({
                   </Fact>
                 ) : null}
               </div>
+            ) : null}
+            {status.notes && status.notes.length > 0 ? (
+              <Notes notes={status.notes} />
             ) : null}
             {status.state === "shadowed" && status.newerPath ? (
               <div className="agent-runtime-newer">
