@@ -133,9 +133,6 @@ pub(super) async fn catalogue_reader(
     })
 }
 
-/// The Library's reader: only a person's own window, because its reads
-/// span every chat that person can open and no paired party is given that.
-/// `artifact.library` and `artifact.opened` both ask here.
 pub(super) async fn library_reader(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
