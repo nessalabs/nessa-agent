@@ -67,6 +67,20 @@ impl ListedArtifact {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WalkedRow {
+    pub conversation: String,
+    pub seq: i64,
+    pub artifact: ListedArtifact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Walk {
+    pub below: Option<i64>,
+    pub name_holds: Option<String>,
+    pub limit: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Replaced {
     Cleared,
@@ -85,6 +99,8 @@ pub trait ArtifactListingStore: Send + Sync {
     ) -> ConversationFuture<'_, Replaced>;
     fn seed(&self, conversations: Vec<String>) -> ConversationFuture<'_, bool>;
     fn owe_listed(&self, conversations: Vec<String>) -> ConversationFuture<'_, usize>;
+    fn incarnation(&self) -> ConversationFuture<'_, String>;
+    fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>>;
 }
 
 pub struct ArtifactListingIndex {

@@ -536,6 +536,7 @@ alone leaves them absent.
 | `artifact.comments` | artifacts-B | comment threads on artifacts, their store and its tombstones |
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
+| `artifact.library` | library-3a | the Library listing of every chat's artifacts and `artifact.library` |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat, runTurn } from "../artifacts.ts"
-import { listedRows, listingFile, owed } from "../library.ts"
+import { chatRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
 export default story(
@@ -15,7 +15,6 @@ export default story(
     const owner = await people.owner.app()
     const agent = world.agent("codex")
     const chat = await openChat(owner)
-    const listing = listingFile(world.server.directory)
 
     await world.faults.flags.set(["artifact-drain-held"])
     await runTurn(
@@ -34,26 +33,26 @@ export default story(
       true,
       "the publish committed",
     )
-    assert.equal(owed(listing, chat), true, "the commit left its chat owed")
-    assert.deepEqual(listedRows(listing, chat), [], "nothing is listed before a drain")
+    const held = await chatRows(owner, chat)
+    assert.equal(
+      held.whole,
+      false,
+      "the commit left its chat owed, so the Library is not whole",
+    )
+    assert.deepEqual(held.rows, [], "nothing is listed before a drain")
 
     await world.faults.kill("gateway", "SIGKILL")
     await world.faults.flags.clear()
     await world.faults.restart("gateway")
 
-    const rows = await waitFor(
-      () => listedRows(listing, chat),
-      (found) => found.length === 1,
+    const restarted = await people.owner.app()
+    const { rows } = await waitFor(
+      () => chatRows(restarted, chat),
+      (read) => read.rows.length === 1 && read.whole,
       abort,
-      "the restarted gateway to list the report",
+      "the restarted gateway to list the report, whole",
     )
     assert.equal(rows[0]?.name, "report.md")
     assert.equal(rows[0]?.version, 1)
-    await waitFor(
-      () => owed(listing, chat),
-      (still) => !still,
-      abort,
-      "the drain to clear the owed mark",
-    )
   },
 )

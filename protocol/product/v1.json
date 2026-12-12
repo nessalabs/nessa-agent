@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 305,
+          "maxItems": 306,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -2152,6 +2152,211 @@
         }
       },
       "required": ["artifact", "change"]
+    },
+    "ArtifactKind": {
+      "type": "string",
+      "enum": [
+        "document",
+        "page",
+        "text",
+        "word",
+        "spreadsheet",
+        "slides",
+        "pdf",
+        "image",
+        "video",
+        "audio",
+        "code",
+        "data",
+        "archive",
+        "other"
+      ],
+      "description": "What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other."
+    },
+    "ArtifactReach": {
+      "type": "string",
+      "enum": ["own", "group", "share"],
+      "description": "How the caller reaches the chat an artifact is in: own, a chat the caller owns; group, a chat a team the caller is in owns; share, a chat someone shared with the caller or a team of theirs, or that is in a project shared so."
+    },
+    "ArtifactLibrarySort": {
+      "type": "string",
+      "enum": ["newest"],
+      "description": "newest: the most recently published or changed artifacts first, by the listing's sequence."
+    },
+    "ArtifactLibraryCursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the next page starts: the listing file the walk began in and the sequence of the last row given. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page.",
+      "properties": {
+        "incarnation": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The listing file's identity."
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The last row's sequence; the next page gives rows below it."
+        }
+      },
+      "required": ["incarnation", "seq"]
+    },
+    "ArtifactLibraryParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of the artifacts in every chat the caller may read, across chats and projects, newest first. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count.",
+      "properties": {
+        "sort": {
+          "$ref": "#/$defs/ArtifactLibrarySort",
+          "description": "The order of the rows."
+        },
+        "cursor": {
+          "$ref": "#/$defs/ArtifactLibraryCursor",
+          "description": "The previous page's next; absent for the first page."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "Only artifacts of chats in this project's channel."
+        },
+        "reach": {
+          "$ref": "#/$defs/ArtifactReach",
+          "description": "Only artifacts of chats the caller reaches this way."
+        },
+        "kind": {
+          "$ref": "#/$defs/ArtifactKind",
+          "description": "Only artifacts of this kind."
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Only artifacts whose name holds this text, case folded; at most 128 characters."
+        }
+      },
+      "required": ["sort"]
+    },
+    "ArtifactLibraryRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One artifact as the Library lists it: its newest version.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat the artifact is in."
+        },
+        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The file name its newest version was published under."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 127,
+          "x-utf8MaxBytes": 127,
+          "description": "Its newest version's media type."
+        },
+        "kind": {
+          "$ref": "#/$defs/ArtifactKind",
+          "description": "Its kind, from mimeType."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864,
+          "description": "Its newest version's length in bytes."
+        },
+        "version": {
+          "$ref": "#/$defs/ArtifactVersion",
+          "description": "Its newest version."
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 71,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 of its newest version's bytes."
+        },
+        "recordedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When its newest version was recorded, in milliseconds since the Unix epoch."
+        },
+        "publisher": {
+          "$ref": "#/$defs/ArtifactActorKind",
+          "description": "Who recorded its newest version."
+        },
+        "reach": {
+          "$ref": "#/$defs/ArtifactReach",
+          "description": "How the caller reaches its chat."
+        },
+        "channelId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^ch_[a-z2-7]{10}$",
+          "description": "The project channel its chat is in. Absent for a chat in the default channel."
+        },
+        "chatTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Its chat's title. Absent when none is on record."
+        }
+      },
+      "required": [
+        "conversationId",
+        "artifactId",
+        "name",
+        "mimeType",
+        "kind",
+        "size",
+        "version",
+        "digest",
+        "recordedAt",
+        "publisher",
+        "reach"
+      ]
+    },
+    "ArtifactLibraryResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One page of the Library, newest first.",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/ArtifactLibraryRow" },
+          "description": "This page's artifacts, newest first, at most limit of them."
+        },
+        "next": {
+          "$ref": "#/$defs/ArtifactLibraryCursor",
+          "description": "Present when later rows may remain: pass it as cursor for the next page."
+        },
+        "whole": {
+          "type": "boolean",
+          "description": "False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way."
+        }
+      },
+      "required": ["rows", "whole"]
     },
     "ArtifactVersionsParams": {
       "type": "object",

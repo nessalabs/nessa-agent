@@ -3177,6 +3177,9 @@ async fn dispatch_authorized(
         ProductMethod::ArtifactRead => {
             super::attachment::dispatch_read(state, session, frame).await
         }
+        ProductMethod::ArtifactLibrary => {
+            super::artifact_library::dispatch(state, session, frame).await
+        }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
         | ProductMethod::ChangesGuideRead

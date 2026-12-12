@@ -72,6 +72,13 @@ export const probes = [
   },
   {
     document: index,
+    name: "Take a cursor from a listing file that was made again",
+    expectedRules: ["WalkNoRepeat"],
+    mutate: (spec) =>
+      replaceOnce(spec, "CursorFresh == cur = 0 \\/ walkInc = inc", "CursorFresh == TRUE"),
+  },
+  {
+    document: index,
     name: "Admit the chat once per walk instead of once per request",
     expectedRules: ["PagesOnlyWhileShared"],
     mutate: (spec) => replaceOnce(spec, "PageAdmit == shared", "PageAdmit == walkShared"),

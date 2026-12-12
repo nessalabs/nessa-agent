@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
-import { listedRows, listingFile, owed } from "../library.ts"
+import { chatRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
 
 export default story(
@@ -15,7 +15,6 @@ export default story(
     const owner = await people.owner.app()
     const agent = world.agent("codex")
     const chat = await openChat(owner)
-    const listing = listingFile(world.server.directory)
 
     await runTurn(
       owner,
@@ -31,11 +30,11 @@ export default story(
       "published both",
       abort,
     )
-    const both = await waitFor(
-      () => listedRows(listing, chat),
-      (rows) => rows.length === 2 && !owed(listing, chat),
+    const { rows: both } = await waitFor(
+      () => chatRows(owner, chat),
+      (read) => read.rows.length === 2 && read.whole,
       abort,
-      "both artifacts listed and the chat no longer owed",
+      "artifact.library to list both artifacts, whole",
     )
     assert.deepEqual(
       both.map((row) => row.name),
@@ -49,16 +48,20 @@ export default story(
     const [listedPlan] = await artifactsNamed(owner, chat, "plan.md")
     assert.equal(
       listedPlan?.artifactId,
-      plan.artifact,
+      plan.artifactId,
       "a row is keyed by the artifact id",
     )
-    await owner.conversation.unpublish(chat, plan.artifact)
-    const after = await waitFor(
-      () => listedRows(listing, chat),
-      (rows) => rows.length === 1 && !owed(listing, chat),
+    assert.equal(plan.reach, "own")
+    assert.equal(plan.kind, "document")
+    assert.equal(page.kind, "page")
+    assert.equal(plan.publisher, "agent")
+    await owner.conversation.unpublish(chat, plan.artifactId)
+    const { rows: after } = await waitFor(
+      () => chatRows(owner, chat),
+      (read) => read.rows.length === 1 && read.whole,
       abort,
-      "the unpublished artifact's row to go",
+      "the unpublished artifact's row to go from artifact.library",
     )
-    assert.deepEqual(after, [page], "the other row stays, with its seq")
+    assert.deepEqual(after, [page], "the other row stays as it was")
   },
 )

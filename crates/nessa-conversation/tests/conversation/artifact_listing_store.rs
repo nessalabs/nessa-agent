@@ -97,7 +97,7 @@ async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_o
     let directory = tempfile::tempdir().unwrap();
     let path = private(&directory).join("listing.sqlite3");
     let store = LocalArtifactListing::open(&path).unwrap();
-    let incarnation = store.incarnation().unwrap();
+    let incarnation = store.incarnation().await.unwrap();
     assert!(store.seed(vec!["c1".into(), "c2".into()]).await.unwrap());
     assert_eq!(store.owed().await.unwrap(), ["c1", "c2"]);
     assert!(
@@ -111,7 +111,7 @@ async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_o
     drop(store);
 
     let store = LocalArtifactListing::open(&path).unwrap();
-    assert_eq!(store.incarnation().unwrap(), incarnation);
+    assert_eq!(store.incarnation().await.unwrap(), incarnation);
     assert_eq!(store.owed().await.unwrap(), ["c2"]);
     drop(store);
 
@@ -120,7 +120,7 @@ async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_o
         connection.pragma_update(None, "user_version", 99).unwrap();
     }
     let store = LocalArtifactListing::open(&path).unwrap();
-    assert_ne!(store.incarnation().unwrap(), incarnation);
+    assert_ne!(store.incarnation().await.unwrap(), incarnation);
     assert!(rows(&store).is_empty());
     assert!(store.owed().await.unwrap().is_empty());
     assert!(
@@ -160,5 +160,100 @@ async fn spec_library_002_a_deleted_chat_still_listed_is_owed_at_start() {
     assert!(
         rows(&store).is_empty(),
         "drained with no history, it lists nothing"
+    );
+}
+
+fn walk(below: Option<i64>, name_holds: Option<&str>, limit: usize) -> Walk {
+    Walk {
+        below,
+        name_holds: name_holds.map(str::to_owned),
+        limit,
+    }
+}
+
+fn walked(rows: &[WalkedRow]) -> Vec<(&str, &str, i64)> {
+    rows.iter()
+        .map(|row| {
+            (
+                row.conversation.as_str(),
+                row.artifact.artifact.as_str(),
+                row.seq,
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_library_005_the_walk_gives_rows_below_the_cursor_newest_first() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    let token = store.owe("c1").await.unwrap();
+    store
+        .replace(
+            "c1",
+            vec![
+                head("a", "Plan.md", 1, "d1"),
+                head("b", "Notes.md", 1, "d2"),
+            ],
+            token,
+        )
+        .await
+        .unwrap();
+    let token = store.owe("c2").await.unwrap();
+    store
+        .replace("c2", vec![head("c", "Deck.md", 1, "d3")], token)
+        .await
+        .unwrap();
+
+    let first = store.walk(walk(None, None, 2)).await.unwrap();
+    assert_eq!(walked(&first), [("c2", "c", 3), ("c1", "b", 2)]);
+    let second = store.walk(walk(Some(2), None, 2)).await.unwrap();
+    assert_eq!(
+        walked(&second),
+        [("c1", "a", 1)],
+        "strictly below the cursor"
+    );
+    assert_eq!(second[0].artifact, head("a", "Plan.md", 1, "d1"));
+    assert!(store.walk(walk(Some(1), None, 2)).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_library_005_a_name_query_matches_the_folded_name_with_like_characters_escaped() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    let token = store.owe("c1").await.unwrap();
+    store
+        .replace(
+            "c1",
+            vec![
+                head("a", "Q3_Plan.md", 1, "d1"),
+                head("b", "Q3-Plan.md", 1, "d2"),
+                head("c", "100%.md", 1, "d3"),
+                head("d", "back\\slash.md", 1, "d4"),
+            ],
+            token,
+        )
+        .await
+        .unwrap();
+    let names = |rows: Vec<WalkedRow>| -> Vec<String> {
+        rows.into_iter().map(|row| row.artifact.name).collect()
+    };
+    assert_eq!(
+        names(store.walk(walk(None, Some("q3_"), 10)).await.unwrap()),
+        ["Q3_Plan.md"],
+        "_ matches only itself"
+    );
+    assert_eq!(
+        names(store.walk(walk(None, Some("%"), 10)).await.unwrap()),
+        ["100%.md"],
+        "% matches only itself"
+    );
+    assert_eq!(
+        names(store.walk(walk(None, Some("k\\s"), 10)).await.unwrap()),
+        ["back\\slash.md"]
+    );
+    assert_eq!(
+        names(store.walk(walk(None, Some("plan"), 10)).await.unwrap()),
+        ["Q3-Plan.md", "Q3_Plan.md"]
     );
 }

@@ -59,6 +59,12 @@ impl ArtifactListingStore for Marks {
     fn owe_listed(&self, _: Vec<String>) -> ConversationFuture<'_, usize> {
         Box::pin(async { Ok(0) })
     }
+    fn incarnation(&self) -> ConversationFuture<'_, String> {
+        Box::pin(async { Ok(String::new()) })
+    }
+    fn walk(&self, _: Walk) -> ConversationFuture<'_, Vec<WalkedRow>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
 }
 
 struct Inner {
