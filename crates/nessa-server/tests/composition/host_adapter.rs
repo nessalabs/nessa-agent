@@ -3,8 +3,7 @@ use nessa_catalog::application::{Catalog, CatalogReader};
 use nessa_catalog::domain::CatalogSource;
 use nessa_catalog::infrastructure::baseline;
 use nessa_gateway::agents::application::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
-    RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, RuntimeCommandRefusal,
 };
 use nessa_sdk::application::agent_execution::providers::VersionFit;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, CatalogRevision, SnapshotId};
@@ -13,6 +12,7 @@ use tokio::sync::watch;
 
 struct FakeRuntimes {
     program: Mutex<PathBuf>,
+    inode: Mutex<u64>,
     status: Mutex<AgentRuntimeStatus>,
     changes: watch::Sender<()>,
     pin_changes: Mutex<Vec<AgentId>>,
@@ -22,6 +22,7 @@ impl FakeRuntimes {
     fn ready(agent: AgentId, program: &str) -> Arc<Self> {
         Arc::new(Self {
             program: Mutex::new(PathBuf::from(program)),
+            inode: Mutex::new(1),
             status: Mutex::new(AgentRuntimeStatus {
                 state: RuntimeState::Ready,
                 path: Some(program.to_owned()),
@@ -50,7 +51,7 @@ impl HostRuntimes for FakeRuntimes {
         Err(RuntimeCommandRefusal::Unavailable)
     }
 
-    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<CandidateFacts, CandidateRefusal> {
+    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
         Err(CandidateRefusal::Unavailable)
     }
 
@@ -67,11 +68,14 @@ impl HostRuntimes for FakeRuntimes {
         if admission.snapshot().id() > SnapshotId::FIRST {
             return Err(RuntimeRefusal::Blocked);
         }
+        let program = self.program.lock().unwrap().clone();
         Ok(AdmittedRuntime {
-            executable: self.program.lock().unwrap().clone(),
+            executable: Path::new("/resolved")
+                .join(program.strip_prefix("/").expect("an absolute program")),
+            program,
             identity: FileIdentity {
                 device: 1,
-                inode: 1,
+                inode: *self.inode.lock().unwrap(),
                 length: 1,
                 modified_nanoseconds: 1,
             },
@@ -205,12 +209,11 @@ fn spec_hostrt_019_adapter_cli_rechecked() {
     );
     let mut guard = command.admit().unwrap();
     guard.spawned();
+    let process = guard.reported_version().unwrap();
     assert!(command.check_session().is_ok());
+    assert_eq!(process.check_session(), Ok(()));
     publish(&catalog);
-    assert_eq!(
-        command.check_session().unwrap_err().to_string(),
-        "agent_runtime_blocked"
-    );
+    assert_eq!(process.check_session(), Err(RuntimeRefusal::Blocked));
     assert_eq!(
         command.admit().err().unwrap().error().to_string(),
         "agent_runtime_blocked"
@@ -235,15 +238,39 @@ fn spec_hostrt_003_moved_program_changed() {
         ),
         None,
     );
+    let process = command.admit().unwrap().reported_version().unwrap();
     *runtimes.program.lock().unwrap() = PathBuf::from("/other/cli");
     assert_eq!(
         command.admit().err().unwrap().error().to_string(),
         "agent_runtime_changed"
     );
-    assert_eq!(
-        command.check_session().unwrap_err().to_string(),
-        "agent_runtime_changed"
+    assert_eq!(process.check_session(), Err(RuntimeRefusal::Changed));
+}
+
+#[test]
+fn spec_hostrt_042_file_changed_behind_its_path_after_spawn() {
+    let catalog = baseline().unwrap();
+    let runtimes = FakeRuntimes::ready(AgentId::OPENCODE, "/bin/opencode");
+    let environment = crate::agents::application::UncapturedEnvironment::default();
+    let launch = HostLaunch::new(
+        runtimes.clone(),
+        Arc::new(catalog),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
     );
+    let command = launch.use_of(
+        AgentId::OPENCODE,
+        PathBuf::from("/bin/opencode"),
+        PathBuf::from("/bin/opencode"),
+        &crate::agents::application::HostEnvironment::current(&environment),
+        None,
+    );
+    let first = command.admit().unwrap().reported_version().unwrap();
+    assert_eq!(first.check_session(), Ok(()));
+    *runtimes.inode.lock().unwrap() = 2;
+    let second = command.admit().unwrap().reported_version().unwrap();
+    assert!(command.check_session().is_ok());
+    assert_eq!(first.check_session(), Err(RuntimeRefusal::Changed));
+    assert_eq!(second.check_session(), Ok(()));
 }
 
 #[test]

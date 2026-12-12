@@ -80,7 +80,6 @@ const invalidReasons: Record<AgentRuntimeInvalidReason, string> = {
   temporary_folder: "It's in a temporary folder.",
   unsupported_shim: "It starts another program.",
   version_unreadable: "Its version can't be read.",
-  path_unstorable: "That path can't be saved.",
 }
 
 function listed(names: readonly string[]): string {

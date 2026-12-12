@@ -1378,6 +1378,16 @@ impl<P: AcpProfile> Worker<P> {
             .executable
             .check_session()
             .map_err(|error| executable_refused("session check", &error))?;
+        if let Some(admitted) = &self.admitted_version {
+            admitted.check_session().map_err(|refusal| {
+                executable_refused(
+                    "session check",
+                    &crate::application::agent_execution::providers::ExecutableUseError::new(
+                        refusal.code(),
+                    ),
+                )
+            })?;
+        }
         let result = self
             .rpc(method, params, deadline, None)
             .await

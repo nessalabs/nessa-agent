@@ -249,9 +249,13 @@ In order (C1): the pin from `launch-sources.json`, the captured login-shell
 PATH, the process PATH, the catalog fallback paths for this platform. The
 first candidate that is present wins; a later candidate only matters for
 Shadowed. Each candidate is canonicalized and checked (regular executable,
-safe ancestors, no version-manager shim, resolved with HOME as working
-directory) before it is probed; a refused candidate is `invalid` with its
-reason when nothing else is usable. Relative and empty PATH entries are
+safe ancestors, no version-manager shim) before it is probed, and then asked
+its version by the path it was found at, with HOME as working directory, so
+a launcher that dispatches on its name answers as it does in a shell
+(HOSTRT-042); a refused candidate is `invalid` with its reason when nothing
+else is usable. The two PATHs together give at most `max_candidates` (16)
+candidates; the catalog's fallback paths (at most four) come after them and
+are never cut (HOSTRT-041), so a long PATH cannot hide `~/.claude/local/claude`. Relative and empty PATH entries are
 dropped (`crates/nessa-login-shell/src/search_path.rs`), and `SearchPath::excluding(staged runtime)` keeps Nessa's own
 node off the list.
 

@@ -5,7 +5,6 @@ use nessa_timer::clock::Instant;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeState};
 use nessa_types::agents::AgentId;
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -39,7 +38,7 @@ pub fn pin_executable(
     runtimes: &dyn HostRuntimes,
     pins: &dyn PinStore,
     agent: AgentId,
-    asked: Option<&str>,
+    asked: Option<&ExecutablePin>,
     change: impl Fn(Option<ExecutablePin>) -> LaunchSourceChange,
 ) -> Result<AgentRuntimeStatus, PinRefusal> {
     if runtimes.status(agent).state == RuntimeState::Managed {
@@ -56,17 +55,14 @@ pub fn pin_executable(
                 return Err(PinRefusal::Stored(PinStoreFailure::RequestReused))
             }
             None => {
-                let facts = runtimes
-                    .validate_candidate(agent, Path::new(asked))
-                    .map_err(|refusal| match refusal {
+                runtimes.validate_candidate(agent, asked.path()).map_err(
+                    |refusal| match refusal {
                         CandidateRefusal::Invalid(reason) => PinRefusal::Invalid(reason),
                         CandidateRefusal::Managed => PinRefusal::Managed,
                         CandidateRefusal::Unavailable => PinRefusal::Unavailable,
-                    })?;
-                Some(
-                    ExecutablePin::new(&facts.executable)
-                        .ok_or(PinRefusal::Invalid(InvalidReason::PathUnstorable))?,
-                )
+                    },
+                )?;
+                Some(asked.clone())
             }
         },
     };
@@ -279,9 +275,10 @@ mod tests {
         }
     }
 
-    use super::super::host_runtimes::{AdmittedRuntime, CandidateFacts};
+    use super::super::host_runtimes::AdmittedRuntime;
     use nessa_catalog::application::CatalogAdmission;
     use nessa_types::agents::runtimes::RuntimeRefusal;
+    use std::path::Path;
     use std::sync::mpsc;
     use tokio::sync::watch;
 
@@ -322,11 +319,7 @@ mod tests {
             answer.unwrap_or_else(|| panic!("the resolver failed"))
         }
 
-        fn validate_candidate(
-            &self,
-            _: AgentId,
-            _: &Path,
-        ) -> Result<CandidateFacts, CandidateRefusal> {
+        fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
             Err(CandidateRefusal::Unavailable)
         }
 

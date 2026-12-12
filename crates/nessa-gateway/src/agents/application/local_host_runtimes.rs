@@ -1,6 +1,6 @@
 use super::host_environment::{Capture, CaptureState, CapturedEnvironment, HostEnvironment};
 use super::host_runtimes::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, HostRuntimes, RuntimeCommandRefusal,
 };
 use super::reported_version::VerifiedVersion;
 use crate::agents::domain::runtime_resolution::{
@@ -34,10 +34,9 @@ pub type VersionAnswer = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
 
 pub trait RuntimeProbe: Send + Sync {
     fn inspect(&self, path: &Path) -> Inspection;
-    fn identity(&self, executable: &Path) -> Option<FileIdentity>;
     fn version(
         &self,
-        executable: &Path,
+        program: &Path,
         arguments: &[String],
         search_path: &[PathBuf],
     ) -> VersionAnswer;
@@ -131,7 +130,7 @@ struct Shared {
     handle: tokio::runtime::Handle,
 }
 
-type VersionKey = (PathBuf, FileIdentity, Vec<String>, Vec<PathBuf>);
+type VersionKey = (PathBuf, PathBuf, FileIdentity, Vec<String>, Vec<PathBuf>);
 
 #[derive(Default)]
 struct VersionAnswers {
@@ -412,13 +411,16 @@ impl Shared {
         .filter_map(|path| expand(path, self.settings.home.as_deref()))
         .map(|path| (CandidateRank::Fallback, path));
         let mut seen = std::collections::HashSet::new();
-        on(CandidateRank::LoginPath, &login)
+        let searched: Vec<_> = on(CandidateRank::LoginPath, &login)
             .into_iter()
             .chain(on(CandidateRank::ProcessPath, &self.settings.process_path))
-            .chain(fallback)
             .filter(|(_, path)| seen.insert(path.clone()))
             .take(self.settings.max_candidates)
-            .collect()
+            .collect();
+        let fallback: Vec<_> = fallback
+            .filter(|(_, path)| seen.insert(path.clone()))
+            .collect();
+        searched.into_iter().chain(fallback).collect()
     }
 
     fn launch_search_path(&self, capture: &Capture) -> Vec<PathBuf> {
@@ -427,12 +429,14 @@ impl Shared {
 
     async fn version(
         self: &Arc<Self>,
+        program: &Path,
         executable: &Path,
         identity: FileIdentity,
         rules: &AgentRuntimeRules,
         search_path: Vec<PathBuf>,
-    ) -> Option<CliVersion> {
+    ) -> Result<Option<CliVersion>, FileMoved> {
         let key = (
+            program.to_path_buf(),
             executable.to_path_buf(),
             identity,
             rules.detection.version_arguments.clone(),
@@ -445,11 +449,19 @@ impl Shared {
         let text = match known {
             Some(text) => text,
             None => {
-                let _permit = self.permits.clone().acquire_owned().await.ok()?;
-                let text = self
+                let Ok(_permit) = self.permits.clone().acquire_owned().await else {
+                    return Ok(None);
+                };
+                let answer = self
                     .probe
-                    .version(executable, &rules.detection.version_arguments, &key.3)
-                    .await?;
+                    .version(program, &rules.detection.version_arguments, &key.4)
+                    .await;
+                if !same_file(&self.probe.inspect(program), executable, identity) {
+                    return Err(FileMoved);
+                }
+                let Some(text) = answer else {
+                    return Ok(None);
+                };
                 let mut versions = self.versions.lock().unwrap_or_else(PoisonError::into_inner);
                 if versions.epoch == epoch {
                     versions.known.insert(key, text.clone());
@@ -457,8 +469,20 @@ impl Shared {
                 text
             }
         };
-        rules.detection.version(&text)
+        Ok(rules.detection.version(&text))
     }
+}
+
+struct FileMoved;
+
+const PROBE_ATTEMPTS: usize = 3;
+
+fn same_file(inspection: &Inspection, executable: &Path, identity: FileIdentity) -> bool {
+    matches!(
+        inspection,
+        Inspection::File { executable: now, identity: now_identity }
+            if now == executable && *now_identity == identity
+    )
 }
 
 fn probe_search_path(found: &Path, search_path: &[PathBuf]) -> Vec<PathBuf> {
@@ -514,44 +538,45 @@ async fn resolve(shared: Arc<Shared>, agent: AgentId, generation: u64) {
         return;
     };
     let search_path = shared.launch_search_path(&capture);
-    let mut probed: HashMap<PathBuf, Probed> = HashMap::new();
     let mut candidates = Vec::new();
     for (rank, path) in shared.candidates(&rules, pin.as_deref(), &capture) {
-        let probe = shared.probe.clone();
-        let inspected = path.clone();
-        let inspection = tokio::task::spawn_blocking(move || probe.inspect(&inspected))
-            .await
-            .unwrap_or(Inspection::Invalid(InvalidReason::VersionUnreadable));
-        let result = match inspection {
-            Inspection::Absent => Probed::Absent,
-            Inspection::Invalid(reason) => Probed::Invalid(reason),
-            Inspection::File {
-                executable,
-                identity,
-            } => match probed.get(&executable) {
-                Some(known) => known.clone(),
-                None => {
-                    let answer = match shared
-                        .version(
-                            &executable,
-                            identity,
-                            &rules,
-                            probe_search_path(&path, &search_path),
-                        )
-                        .await
-                    {
-                        Some(version) => Probed::Verified {
-                            executable: executable.clone(),
-                            identity,
-                            version,
-                        },
-                        None => Probed::Invalid(InvalidReason::VersionUnreadable),
-                    };
-                    probed.insert(executable, answer.clone());
-                    answer
-                }
-            },
-        };
+        let mut result = Probed::Invalid(InvalidReason::VersionUnreadable);
+        for _ in 0..PROBE_ATTEMPTS {
+            let probe = shared.probe.clone();
+            let inspected = path.clone();
+            let inspection = tokio::task::spawn_blocking(move || probe.inspect(&inspected))
+                .await
+                .unwrap_or(Inspection::Invalid(InvalidReason::VersionUnreadable));
+            result = match inspection {
+                Inspection::Absent => Probed::Absent,
+                Inspection::Invalid(reason) => Probed::Invalid(reason),
+                Inspection::File {
+                    executable,
+                    identity,
+                } => match shared
+                    .version(
+                        &path,
+                        &executable,
+                        identity,
+                        &rules,
+                        probe_search_path(&path, &search_path),
+                    )
+                    .await
+                {
+                    Ok(Some(version)) => Probed::Verified {
+                        executable,
+                        identity,
+                        version,
+                    },
+                    Ok(None) => Probed::Invalid(InvalidReason::VersionUnreadable),
+                    Err(FileMoved) => {
+                        result = Probed::Invalid(InvalidReason::VersionUnreadable);
+                        continue;
+                    }
+                },
+            };
+            break;
+        }
         candidates.push(ProbedCandidate {
             rank,
             path,
@@ -601,11 +626,7 @@ impl HostRuntimes for LocalHostRuntimes {
         Ok(self.shared.reprobe(&agents, true))
     }
 
-    fn validate_candidate(
-        &self,
-        agent: AgentId,
-        path: &Path,
-    ) -> Result<CandidateFacts, CandidateRefusal> {
+    fn validate_candidate(&self, agent: AgentId, path: &Path) -> Result<(), CandidateRefusal> {
         let (executable, identity) = match self.shared.probe.inspect(path) {
             Inspection::Absent => {
                 return Err(CandidateRefusal::Invalid(InvalidReason::PinnedMissing))
@@ -626,7 +647,7 @@ impl HostRuntimes for LocalHostRuntimes {
             .shared
             .launch_search_path(&self.shared.environment.current());
         let answer = self.shared.probe.version(
-            &executable,
+            path,
             &rules.detection.version_arguments,
             &probe_search_path(path, &search_path),
         );
@@ -643,15 +664,13 @@ impl HostRuntimes for LocalHostRuntimes {
                 .ok()
                 .flatten()
         });
-        let version = text
-            .as_deref()
+        if !same_file(&self.shared.probe.inspect(path), &executable, identity) {
+            return Err(CandidateRefusal::Invalid(InvalidReason::VersionUnreadable));
+        }
+        text.as_deref()
             .and_then(|text| rules.detection.version(text))
-            .ok_or(CandidateRefusal::Invalid(InvalidReason::VersionUnreadable))?;
-        Ok(CandidateFacts {
-            executable,
-            identity,
-            version: version.to_string(),
-        })
+            .map(drop)
+            .ok_or(CandidateRefusal::Invalid(InvalidReason::VersionUnreadable))
     }
 
     fn after_pin_change(&self, agent: AgentId) -> u64 {
@@ -708,18 +727,28 @@ impl HostRuntimes for LocalHostRuntimes {
                 .refusal()
                 .unwrap_or(RuntimeRefusal::Resolving));
         }
-        let Some(Probed::Verified {
-            executable,
-            identity,
-            version,
-        }) = decision
+        let Some((
+            program,
+            Probed::Verified {
+                executable,
+                identity,
+                version,
+            },
+        )) = decision
             .chosen
             .and_then(|index| resolved.candidates.get(index))
-            .map(|candidate| &candidate.probed)
+            .map(|candidate| (&candidate.path, &candidate.probed))
         else {
             return Err(RuntimeRefusal::Unresolved);
         };
-        if self.shared.probe.identity(executable) != Some(*identity) {
+        let still = match self.shared.probe.inspect(program) {
+            Inspection::File {
+                executable: now,
+                identity: now_identity,
+            } => now == *executable && now_identity == *identity,
+            Inspection::Absent | Inspection::Invalid(_) => false,
+        };
+        if !still {
             self.shared.reprobe(&[agent], false);
             return Err(RuntimeRefusal::Changed);
         }
@@ -730,6 +759,7 @@ impl HostRuntimes for LocalHostRuntimes {
             .cloned()
             .ok_or(RuntimeRefusal::Unresolved)?;
         Ok(AdmittedRuntime {
+            program: program.clone(),
             executable: executable.clone(),
             identity: *identity,
             version: VerifiedVersion {

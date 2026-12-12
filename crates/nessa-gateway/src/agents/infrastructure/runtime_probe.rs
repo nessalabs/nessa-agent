@@ -14,6 +14,7 @@ use tokio::io::AsyncReadExt;
 const VERSION_DEADLINE: Duration = Duration::from_secs(3);
 const MAX_VERSION_OUTPUT: u64 = 64 * 1024;
 const SHIM_PROGRAMS: [&str; 1] = ["volta-shim"];
+const MAX_LINK_HOPS: usize = 40;
 
 pub struct LocalRuntimeProbe {
     home: Option<PathBuf>,
@@ -67,6 +68,33 @@ impl LocalRuntimeProbe {
     fn temporary(&self, path: &Path) -> bool {
         self.temporary.iter().any(|folder| path.starts_with(folder))
     }
+
+    fn file(&self, hop: &Path) -> Inspection {
+        let executable = match std::fs::canonicalize(hop) {
+            Ok(executable) => executable,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Inspection::Absent,
+            Err(_) => return Inspection::Invalid(InvalidReason::NotRegularFile),
+        };
+        if shim(&executable) {
+            return Inspection::Invalid(InvalidReason::UnsupportedShim);
+        }
+        let Ok(metadata) = std::fs::metadata(&executable) else {
+            return Inspection::Invalid(InvalidReason::NotRegularFile);
+        };
+        if !metadata.is_file() {
+            return Inspection::Invalid(InvalidReason::NotRegularFile);
+        }
+        if !executable_by_user(&executable, &metadata) {
+            return Inspection::Invalid(InvalidReason::NotExecutable);
+        }
+        if !self.safe_owner(&metadata) {
+            return Inspection::Invalid(InvalidReason::UnsafeFolder);
+        }
+        Inspection::File {
+            identity: identity_of(&metadata),
+            executable,
+        }
+    }
 }
 
 fn current_user() -> u32 {
@@ -112,65 +140,46 @@ impl RuntimeProbe for LocalRuntimeProbe {
             Err(error) if error.kind() == ErrorKind::NotFound => return Inspection::Absent,
             Err(_) => return Inspection::Invalid(InvalidReason::NotRegularFile),
         }
-        if shim(path) {
-            return Inspection::Invalid(InvalidReason::UnsupportedShim);
+        let mut hop = path.to_path_buf();
+        for _ in 0..MAX_LINK_HOPS {
+            if shim(&hop) {
+                return Inspection::Invalid(InvalidReason::UnsupportedShim);
+            }
+            let Some(folder) = hop.parent() else {
+                return Inspection::Invalid(InvalidReason::NotRegularFile);
+            };
+            let real_folder = match std::fs::canonicalize(folder) {
+                Ok(real) => real,
+                Err(error) if error.kind() == ErrorKind::NotFound => return Inspection::Absent,
+                Err(_) => return Inspection::Invalid(InvalidReason::NotRegularFile),
+            };
+            if self.temporary(folder) || self.temporary(&real_folder) {
+                return Inspection::Invalid(InvalidReason::TemporaryFolder);
+            }
+            if !self.safe_folder(folder) || !self.safe_folder(&real_folder) {
+                return Inspection::Invalid(InvalidReason::UnsafeFolder);
+            }
+            match std::fs::symlink_metadata(&hop) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {}
+                Ok(_) => return self.file(&hop),
+                Err(error) if error.kind() == ErrorKind::NotFound => return Inspection::Absent,
+                Err(_) => return Inspection::Invalid(InvalidReason::NotRegularFile),
+            }
+            let Ok(target) = std::fs::read_link(&hop) else {
+                return Inspection::Invalid(InvalidReason::NotRegularFile);
+            };
+            hop = folder.join(target);
         }
-        let executable = match std::fs::canonicalize(path) {
-            Ok(executable) => executable,
-            Err(error) if error.kind() == ErrorKind::NotFound => return Inspection::Absent,
-            Err(_) => return Inspection::Invalid(InvalidReason::NotRegularFile),
-        };
-        if shim(&executable) {
-            return Inspection::Invalid(InvalidReason::UnsupportedShim);
-        }
-        let found_in = path
-            .parent()
-            .and_then(|folder| std::fs::canonicalize(folder).ok());
-        if self.temporary(&executable)
-            || found_in
-                .as_deref()
-                .is_some_and(|folder| self.temporary(folder))
-        {
-            return Inspection::Invalid(InvalidReason::TemporaryFolder);
-        }
-        let Ok(metadata) = std::fs::metadata(&executable) else {
-            return Inspection::Invalid(InvalidReason::NotRegularFile);
-        };
-        if !metadata.is_file() {
-            return Inspection::Invalid(InvalidReason::NotRegularFile);
-        }
-        if !executable_by_user(&executable, &metadata) {
-            return Inspection::Invalid(InvalidReason::NotExecutable);
-        }
-        let folders_safe = executable
-            .parent()
-            .is_some_and(|folder| self.safe_folder(folder))
-            && found_in
-                .as_deref()
-                .is_none_or(|folder| self.safe_folder(folder));
-        if !self.safe_owner(&metadata) || !folders_safe {
-            return Inspection::Invalid(InvalidReason::UnsafeFolder);
-        }
-        Inspection::File {
-            identity: identity_of(&metadata),
-            executable,
-        }
-    }
-
-    fn identity(&self, executable: &Path) -> Option<FileIdentity> {
-        std::fs::metadata(executable)
-            .ok()
-            .filter(std::fs::Metadata::is_file)
-            .map(|metadata| identity_of(&metadata))
+        Inspection::Invalid(InvalidReason::NotRegularFile)
     }
 
     fn version(
         &self,
-        executable: &Path,
+        program: &Path,
         arguments: &[String],
         search_path: &[PathBuf],
     ) -> VersionAnswer {
-        let mut command = tokio::process::Command::new(executable);
+        let mut command = tokio::process::Command::new(program);
         command
             .args(arguments)
             .env_clear()

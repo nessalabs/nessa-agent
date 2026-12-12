@@ -1,6 +1,6 @@
 const resolutionInit = '/\\ ver["P"] = 2 /\\ ver["B"] /= 1'
 
-const launchInit = '/\\ ver \\in [Files -> Versions] /\\ ver["Y"] = 2'
+const launchInit = '/\\ ver \\in [Files -> Versions] /\\ ver["A"] /= 0 /\\ ver["Y"] = 2 /\\ ver["B"] = 0'
 
 const updateScope =
   "ControlScope == crashes + auditFails <= 1 /\\ (crashes = 0 \\/ pathSets = 0)"
@@ -148,7 +148,10 @@ const controls = [
     name: "L-spawn-skips-identity",
     expectedRules: ["LaunchVerified"],
     mutate: (spec) =>
-      swap(spec, [["CheckIdentityAtSpawn == TRUE", "CheckIdentityAtSpawn == FALSE"]]),
+      swap(spec, [
+        ["CheckIdentityAtSpawn == TRUE", "CheckIdentityAtSpawn == FALSE"],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
+      ]),
   },
   {
     document: "gateway-host-agent-runtime-launch",
@@ -157,7 +160,7 @@ const controls = [
     mutate: (spec) =>
       swap(spec, [
         ["CheckIdentityAtSession == TRUE", "CheckIdentityAtSession == FALSE"],
-        [launchInit, `${launchInit} /\\ ver["X"] = 2`],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
       ]),
   },
   {
@@ -170,6 +173,7 @@ const controls = [
           "(CheckSnapshotAtSpawn => Satisfies(verified.v, snap))",
           "(CheckSnapshotAtSpawn => Satisfies(verified.v, 1))",
         ],
+        [launchInit, `${launchInit} /\\ ver["A"] = 3`],
       ]),
   },
   {
@@ -179,7 +183,37 @@ const controls = [
     mutate: (spec) =>
       swap(spec, [
         ["CheckEnvAtSpawn == TRUE", "CheckEnvAtSpawn == FALSE"],
-        [launchInit, `${launchInit} /\\ ver["X"] = 2`],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
+      ]),
+  },
+  {
+    document: "gateway-host-agent-runtime-launch",
+    name: "L-spawn-skips-link",
+    expectedRules: ["LaunchVerified"],
+    mutate: (spec) =>
+      swap(spec, [
+        ["CheckLinkAtSpawn == TRUE", "CheckLinkAtSpawn == FALSE"],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
+      ]),
+  },
+  {
+    document: "gateway-host-agent-runtime-launch",
+    name: "L-session-skips-link",
+    expectedRules: ["CliIsVerified"],
+    mutate: (spec) =>
+      swap(spec, [
+        ["CheckLinkAtSession == TRUE", "CheckLinkAtSession == FALSE"],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
+      ]),
+  },
+  {
+    document: "gateway-host-agent-runtime-launch",
+    name: "L-spawn-by-resolved-file",
+    expectedRules: ["LaunchRunsPinnedFile"],
+    mutate: (spec) =>
+      swap(spec, [
+        ["SpawnByName == TRUE", "SpawnByName == FALSE"],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
       ]),
   },
   {
@@ -187,7 +221,10 @@ const controls = [
     name: "L-session-skips-snapshot",
     expectedRules: ["CliSatisfiesSnapshotAtExec"],
     mutate: (spec) =>
-      swap(spec, [["CheckSnapshotAtSession == TRUE", "CheckSnapshotAtSession == FALSE"]]),
+      swap(spec, [
+        ["CheckSnapshotAtSession == TRUE", "CheckSnapshotAtSession == FALSE"],
+        [launchInit, `${launchInit} /\\ ver["A"] = 3`],
+      ]),
   },
   {
     document: "gateway-host-agent-runtime-launch",
@@ -196,19 +233,17 @@ const controls = [
     mutate: (spec) =>
       swap(spec, [
         ["CheckPin == TRUE", "CheckPin == FALSE"],
-        [launchInit, `${launchInit} /\\ ver["X"] = 2`],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
       ]),
   },
   {
     document: "gateway-host-agent-runtime-launch",
-    name: "L-probe-stamps-identity-at-finish",
+    name: "L-probe-skips-file-check",
     expectedRules: ["VerifiedIsCurrent"],
     mutate: (spec) =>
       swap(spec, [
-        [
-          "/\\ probe /= None /\\ probe' = None /\\ verified' = probe",
-          "/\\ probe /= None /\\ probe' = None /\\ verified' = [probe EXCEPT !.id = fid[probe.f]]",
-        ],
+        ["CheckFileAfterAnswer == TRUE", "CheckFileAfterAnswer == FALSE"],
+        [launchInit, `${launchInit} /\\ ver["A"] = 2`],
       ]),
   },
   {
