@@ -366,6 +366,25 @@ export const screens = [
       "src/desktop/workspace/ui/transcript/owner-ask.tsx",
     ],
   })),
+  ...[
+    ["crashed", "inline"],
+    ["crashed", "overlay"],
+    ["unloaded", "inline"],
+  ].map(([state, place]) => ({
+    name: `surface-failure-${state}-${place}`,
+    page: `/surface-failure-preview.html?state=${state}&place=${place}`,
+    ready: "[data-surface-load]",
+    size: { width: 1100, height: 760 },
+    sources: [
+      "surface-failure-preview.html",
+      "src/desktop/lazy/surface-failure-preview.tsx",
+      "src/desktop/lazy/surface-failure-card.tsx",
+      "src/desktop/lazy/lazy-surface.states.tsx",
+      "src/desktop/lazy/lazy-surface.tsx",
+      "src/desktop/lazy/lazy-surface.css",
+      "src/desktop/ui/error-note.tsx",
+    ],
+  })),
   {
     name: "settings-terminal-overflow",
     page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
