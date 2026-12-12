@@ -1365,7 +1365,7 @@ async function openProjectNewTab(page) {
   await page.locator(css.settings).waitFor({ state: "detached" })
   await page.locator(css.issuesProjectRow).first().click()
   await page.locator(css.projectPage).waitFor()
-  await page.keyboard.press(keys.newTab)
+  await page.locator(".project-tabs-add").first().click()
   await page.locator(".project-new-tab-field input").waitFor()
 }
 
