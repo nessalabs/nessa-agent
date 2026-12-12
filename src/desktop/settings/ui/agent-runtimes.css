@@ -4,18 +4,9 @@
   gap: 14px;
 }
 
-.agent-runtimes-head {
+.agent-runtimes-foot {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-}
-
-.agent-runtimes-head p {
-  margin: 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-  line-height: 1.45;
+  margin-inline-start: -12px;
 }
 
 .agent-runtimes-list {

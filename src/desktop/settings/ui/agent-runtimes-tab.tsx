@@ -237,20 +237,6 @@ export function AgentRuntimesTab() {
   const all = source.agents.some((each) => source.isChecking(each.agent))
   return (
     <div className="agent-runtimes">
-      <header className="agent-runtimes-head">
-        <IconButton
-          icon="refresh"
-          label="Check all again"
-          size="sm"
-          tone="faint"
-          data-spinning={all || undefined}
-          disabled={all || !source.listed}
-          onClick={() => {
-            setRefused(undefined)
-            void source.recheck().then(setRefused)
-          }}
-        />
-      </header>
       {refused ? <Problem text={problemText(refused)} /> : null}
       {source.listed ? null : (
         <div aria-label={`Looking for agents ${where}`} role="status">
@@ -319,6 +305,23 @@ export function AgentRuntimesTab() {
             )
           })}
       </ul>
+      <div className="agent-runtimes-foot">
+        <Button
+          variant="plain"
+          size="28"
+          className="agent-runtime-recheck"
+          aria-label="Check all again"
+          data-spinning={all || undefined}
+          disabled={all || !source.listed}
+          onClick={() => {
+            setRefused(undefined)
+            void source.recheck().then(setRefused)
+          }}
+        >
+          <DesktopIcon name="refresh" />
+          {all ? "Checking…" : "Check all again"}
+        </Button>
+      </div>
       {offered ? (
         <EnableDialog
           launch={offered}
