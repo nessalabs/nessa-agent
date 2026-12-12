@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use serde::Serialize;
 use tauri::{Emitter, WebviewWindow};
@@ -69,6 +69,11 @@ impl Popups {
         self.announce();
     }
 
+    pub(super) fn release(&self) {
+        self.suppressing.set(true);
+        self.list.borrow_mut().clear();
+    }
+
     fn announce(&self) {
         let open = self
             .list
@@ -87,9 +92,12 @@ impl Popups {
 
 impl Drop for Popups {
     fn drop(&mut self) {
-        self.suppressing.set(true);
-        self.list.borrow_mut().clear();
+        self.release();
     }
+}
+
+fn sheet_owner<T>(owner: &Rc<T>) -> Weak<T> {
+    Rc::downgrade(owner)
 }
 
 pub(super) fn accept(
@@ -150,7 +158,7 @@ fn build(
     features: NewWindowFeatures,
     sheet: PaneRect,
 ) -> Result<Browser, String> {
-    let nested = Rc::clone(popups);
+    let nested = sheet_owner(popups);
     let builder = WebViewBuilder::new()
         .with_bounds(as_rect(sheet))
         .with_visible(true);
@@ -174,7 +182,12 @@ fn build(
     let builder = builder
         .with_navigation_handler(|target| website(&target).is_ok())
         .with_download_started_handler(super::decide_started)
-        .with_new_window_req_handler(move |url, features| accept(&nested, url, features));
+        .with_new_window_req_handler(move |url, features| {
+            let Some(popups) = nested.upgrade() else {
+                return NewWindowResponse::Deny;
+            };
+            accept(&popups, url, features)
+        });
     #[cfg(target_os = "linux")]
     {
         super::linux::attach(&popups.window, builder, Some(bounds_of(sheet)))
@@ -231,8 +244,11 @@ fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
     {
         use webkit2gtk::WebViewExt;
         use wry::WebViewExtUnix;
-        let popups = Rc::clone(popups);
+        let popups = sheet_owner(popups);
         view.webview().connect_close(move |_| {
+            let Some(popups) = popups.upgrade() else {
+                return;
+            };
             if popups.suppressing.get() {
                 return;
             }
@@ -244,12 +260,46 @@ fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
             };
             let popup = list.remove(index);
             drop(list);
-            super::linux::release_destroyed(popup.view);
             popups.announce();
+            drop(popup);
         });
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (view, popups, id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sheet_owner;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn sheet_owner_does_not_keep_the_tab_alive() {
+        let drops = Rc::new(Cell::new(0));
+        struct Tab(Rc<Cell<u8>>);
+        impl Drop for Tab {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+        let tab = Rc::new(Tab(Rc::clone(&drops)));
+        let sheet = sheet_owner(&tab);
+        assert!(sheet.upgrade().is_some());
+        drop(tab);
+        assert!(sheet.upgrade().is_none());
+        assert_eq!(drops.get(), 1);
+    }
+
+    #[test]
+    fn a_sheet_handler_does_not_store_a_strong_owner() {
+        let source = include_str!("popup.rs");
+        let strong = format!("{}{}", "Rc::clone", "(popups)");
+        assert!(!source.contains(&strong));
+        let linux = include_str!("linux.rs");
+        let forgotten = format!("{}{}", "mem::", "forget");
+        assert!(!linux.contains(&forgotten));
     }
 }

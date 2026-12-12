@@ -570,6 +570,12 @@ struct BrowserChild {
     view: Browser,
     process: ContentProcess,
 }
+
+impl Drop for BrowserChild {
+    fn drop(&mut self) {
+        self.popups.release();
+    }
+}
 impl NativeBrowser for WryBrowser {
     type View = BrowserChild;
     type Parent = WebviewWindow;

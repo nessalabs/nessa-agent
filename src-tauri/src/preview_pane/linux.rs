@@ -92,15 +92,6 @@ pub(super) fn attach(
     Ok(browser)
 }
 
-pub(super) fn release_destroyed(mut browser: Browser) {
-    if let Some(signal) = browser.signal.take() {
-        browser.overlay.disconnect(signal);
-    }
-    if let Some(view) = browser.view.take() {
-        std::mem::forget(view);
-    }
-}
-
 pub(super) fn place(browser: &Browser, rect: wry::Rect) {
     let position = rect.position.to_logical::<i32>(1.0);
     let size = rect.size.to_logical::<i32>(1.0);

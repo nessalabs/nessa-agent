@@ -40,7 +40,11 @@ not the data store. Every view in the install uses one store id,
   drops it.
 - Pop-up navigations and redirects use the same `website()` rule as a tab:
   http or https, a host, and no userinfo.
-- Sign-out closes every view (and therefore every pop-up) first.
+- A pop-up's navigation handler holds a weak link to the tab's sheet list.
+  The list owns the pop-up view. A strong link there would keep the list, and
+  the view, alive after the tab closed. Closing the tab releases every sheet
+  before the tab view itself drops.
+- Sign-out closes every view, which releases its sheets, before it wipes.
   `sign_out_allowed` refuses while any view or pop-up count is above zero.
   The store is removed only after that count is zero. Tabs then open again on
   the new empty store.
@@ -79,9 +83,11 @@ not the data store. Every view in the install uses one store id,
   webview window and takes no app callback. The fork seam is a close handler
   before that destroy, and it must not destroy the desktop window for a child.
 - Linux. WebKitGTK emits `close`. The pop-up connects a second handler. A
-  page-initiated close forgets the wry handle, because wry's own handler
-  already destroyed the widget. An owner-initiated close suppresses that
-  handler and drops the handle once.
+  page-initiated close drops the wry handle. wry's own handler has already
+  destroyed the widget, and `gtk_widget_destroy` returns when the widget is
+  already in destruction, so the second destroy does not run dispose again.
+  The handle is not leaked. An owner-initiated close suppresses that handler
+  and drops the handle once.
 
 Closing the owning tab still drops the pop-up on every platform, because the
 app owns the view.
@@ -96,7 +102,8 @@ app owns the view.
   Check: `cargo test -p nessa-app --no-default-features sign_in_survives`.
 - **BPROFILE-003**: A pop-up follows an allowed redirect, refuses a
   non-http redirect, closes on its own close, and closes when its owner closes.
-  Check: `cargo test -p nessa-app --no-default-features sign_in_survives`.
+  Check: `cargo test -p nessa-app --no-default-features sign_in_survives`
+  and `sheet_owner_does_not_keep_the_tab_alive`.
 - **BPROFILE-004**: Sign-out does not remove the cookie while a view is
   open, and removes it once every view is closed.
   Check: `cargo test -p nessa-app --no-default-features sign_in_survives`.
