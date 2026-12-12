@@ -268,6 +268,28 @@ impl Feed {
         }
     }
 
+    async fn sends(&self, request: &str, method: &str, project: &ProjectId) -> Result<bool, Stop> {
+        let (current, _) = self.admitted(request).await?;
+        let current = match admit_now(&self.state, &current, method).await {
+            Ok(current) => current,
+            Err("forbidden") => return Ok(false),
+            Err(code) => return Err(Stop::Refused(code.to_owned())),
+        };
+        let access = match super::super::issues::board_access(
+            &self.service,
+            &current,
+            &self.owner,
+            method,
+        ) {
+            Ok(Some(access)) => access,
+            Ok(None) => return Ok(false),
+            Err(_) => return Err(Stop::SourceClosed),
+        };
+        project_allowed(&self.state, &current, request, &self.owner, access, project)
+            .await
+            .map_err(|_| Stop::SourceClosed)
+    }
+
     async fn allowed(
         &self,
         (current, access): &(AuthenticatedSession, BoardAccess),
@@ -397,7 +419,10 @@ impl Feed {
         else {
             return Ok(());
         };
-        if self.admitted(request).await?.1 != BoardAccess::Owner {
+        if !self
+            .sends(request, product_method::ISSUE_READ_SOURCE, &project)
+            .await?
+        {
             return Ok(());
         }
         let Ok(view) = sources.view(self.owner.clone(), project.clone()).await else {
@@ -434,7 +459,10 @@ impl Feed {
             self.github_position = head;
             return Ok(());
         }
-        if self.admitted(request).await?.1 != BoardAccess::Owner {
+        if !self
+            .sends(request, product_method::ISSUE_READ_GITHUB, &project)
+            .await?
+        {
             self.github_position = head;
             return Ok(());
         }
