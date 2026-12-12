@@ -2,7 +2,7 @@
 id: gateway-named-file-nudge
 title: Ask the agent to show a file its reply names
 kind: statechart
-status: built
+status: implemented
 parent: gateway
 summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
