@@ -14,7 +14,7 @@
 //! send ──▶ command_standing ─ owner? ─▶ owner turn
 //!                 └─ drive through a share ─▶ Initiation::shared(person)
 //!                                               │
-//! submit ─▶ admit_shared_turn (Ask mode, Claude/Codex, drive now)
+//! submit ─▶ admit_shared_turn (Ask mode, Claude/Codex, no native hooks, drive now)
 //!   └─▶ saved as checked ─▶ settle_shared_turns asks again after the save
 //! tool call ─▶ hook ─▶ shared_call (steady + guard + drive) ─ refused ─▶ end the turn
 //! share write ─▶ guard write ─▶ change ─▶ stop every shared turn nothing lets run
