@@ -104,6 +104,15 @@ export async function forwardWebviewConsole(entry: WebviewConsoleEntry): Promise
   await invoke("plugin:dev-console|forward_webview_console", { entry })
 }
 
+export async function recordWindowFailure(failure: {
+  message: string
+  details: string
+}): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("record_window_failure", { failure })
+}
+
 /**
  * Whether the host could put itself together at launch (ADR 221). Asked before
  * anything else is mounted; the browser has no native host and is always ready.

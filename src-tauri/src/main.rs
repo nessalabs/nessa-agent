@@ -148,6 +148,7 @@ fn main() {
             platform::panel_size,
             platform::flush_compositor,
             desktop_window::desktop_zoom,
+            diagnostics::record_window_failure,
             preview_pane::preview_pane,
             preview_forward::start_forward,
             preview_forward::stop_forward,
