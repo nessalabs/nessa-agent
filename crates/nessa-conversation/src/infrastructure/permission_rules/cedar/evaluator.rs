@@ -638,6 +638,16 @@ mod tests {
                 Decision::Deny,
             ));
         }
+        rows.push(Row::new(
+            "owner grant Bash for one site",
+            Ask {
+                who: RulePrincipal::Owner,
+                change: RuleChange::Grant,
+                tool: "Bash",
+                site: wiki,
+            },
+            Decision::Deny,
+        ));
         let report = nessa_policy_table::check(
             RULES,
             |rules| CedarPermissionRuleEvaluator::from_sources(SCHEMA, rules),

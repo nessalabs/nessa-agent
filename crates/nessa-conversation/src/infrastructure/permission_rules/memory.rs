@@ -349,9 +349,6 @@ impl PermissionRules for PermissionMemory {
                 site
             }
         };
-        if !site.is_empty() && crate::domain::BrowserTool::parse(request.tool).is_none() {
-            return Err(RememberError::Refused);
-        }
         if !self.offers_remember(request.conversation_id, request.execution_id)
             || request.workspace.is_empty()
             || request.tool.is_empty()

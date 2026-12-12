@@ -204,6 +204,10 @@ fn navigate_act_an_unsited_browser_tool_and_a_site_on_bash_are_not_stored() {
         ("browser_screenshot", None),
         ("browser_tabs", None),
         ("Bash", Some("wiki.corp.example")),
+        ("browser_read", Some("localhost")),
+        ("browser_read", Some("app.localhost")),
+        ("browser_read", Some("127.0.0.1")),
+        ("browser_read", Some("[::1]")),
     ] {
         assert_eq!(
             remember(&memory, tool, site, PermissionEffect::Allow).unwrap_err(),
@@ -268,6 +272,57 @@ fn a_site_that_is_not_a_host_refuses_the_file_and_leaves_it() {
         )
         .unwrap();
     assert_eq!(site, "not a host");
+}
+
+#[test]
+fn a_smuggled_site_on_bash_is_listed_and_does_not_settle() {
+    let (directory, memory) = open();
+    drop(memory);
+    let path = path_of(&directory);
+    let db = Connection::open(&path).unwrap();
+    db.execute(
+        "INSERT INTO permission_rule (
+            id, revision, workspace, source, tool, site, effect,
+            granted_principal, granted_surface, granted_request
+         ) VALUES (
+            'pr_bash', '1', '/work', 'claude', 'Bash', 'wiki.corp.example', 'allow',
+            'owner', 'surface', 'request'
+         )",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let memory = PermissionMemory::open(&path, clock()).unwrap();
+    assert!(memory
+        .settle(
+            PermissionCaller::Owner,
+            "/work",
+            "claude",
+            "Bash",
+            Some("wiki.corp.example"),
+        )
+        .is_none());
+    assert!(memory
+        .settle(PermissionCaller::Owner, "/work", "claude", "Bash", None)
+        .is_none());
+    let listed = memory.list(RulePrincipal::Owner).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, "pr_bash");
+    assert_eq!(listed[0].tool, "Bash");
+    assert_eq!(listed[0].site.as_deref(), Some("wiki.corp.example"));
+    assert!(memory
+        .revoke("pr_bash", RulePrincipal::Owner, &actor())
+        .unwrap());
+    assert!(memory.list(RulePrincipal::Owner).unwrap().is_empty());
+    let audits = lock(&memory.rules).store.audits().unwrap();
+    assert_eq!(audits.len(), 1);
+    assert_eq!(audits[0].cause, "revoke");
+    assert_eq!(audits[0].before_effect, "allow");
+    assert_eq!(audits[0].after_effect, "absent");
+    assert_eq!(audits[0].principal_id, "owner");
+    assert_eq!(audits[0].request_id, "request");
+    assert_eq!(audits[0].rule_id, "pr_bash");
+    assert_eq!(audits[0].site, "wiki.corp.example");
 }
 
 #[test]

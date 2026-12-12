@@ -30,6 +30,17 @@ when {
   ["browser_navigate", "browser_act"].contains(resource.name)
 };
 
+@id("rule.grant.site_only_on_reads")
+forbid (
+  principal,
+  action == Nessa::Action::"rule.grant",
+  resource is Nessa::Tool
+)
+when {
+  resource has site &&
+  !(["browser_tabs", "browser_read", "browser_screenshot"].contains(resource.name))
+};
+
 @id("rule.revoke")
 permit (
   principal is Nessa::Owner,

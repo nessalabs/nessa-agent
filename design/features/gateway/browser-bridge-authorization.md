@@ -28,6 +28,11 @@ It does not open a webview, draw Settings, or change `docs/state/`.
 - This build does not migrate a version-2 rules file. Opening one is a
   version error. A row whose site is not a host refuses the file, the same
   way any other unreadable rule row does, and does not panic.
+- A host is one DNS name of at least two labels. `localhost`, a name ending
+  in `.localhost`, and a numeric loopback address are the machine, not a
+  site. A hosts-file name such as `wiki.test` is a site and can be
+  allowlisted. Names that resolve to loopback through a public suffix, such
+  as `lvh.me`, stay ordinary DNS names; the allowlist is what admits them.
 - The host bridge that calls these decisions is another track. Nothing here
   sends a browser action. The evaluation suite cannot play the card until
   that call exists.
@@ -108,6 +113,16 @@ leave the store deciding. The store now only rejects a site it cannot read as
 a host. A well-formed row the grant policy forbids is left in the file, omitted
 from settle by asking that policy, and still listed so it can be removed.
 
+A later cut also refused a site on a non-browser tool in `remember`, before
+Cedar. `rule.grant.site_only_on_reads` owns that refusal. A smuggled `Bash`
+row with a site opens, does not settle, and can be removed.
+
+`localhost`, `127.0.0.1`, and `[::1]` are not sites: one remembered rule would
+name the machine. `app.localhost` is the same fact. Browsers resolve
+`*.localhost` to loopback, and a public origin already rejects that shape.
+`Site::parse` rejects it too. Local development uses a two-label hosts-file
+name such as `wiki.test`.
+
 A send that only re-ran `browser.use` would accept a new revision that still
 lists the site. The stamp is compared first, and a mismatch is its own
 refusal, before Cedar is asked. The grant has no way to replace its revision.
@@ -129,6 +144,7 @@ listing them in both forbids is a change the mutation table cannot see.
 - `crates/nessa-conversation/tests/conversation/browser_bridge_grant.rs`
 - `crates/nessa-conversation/tests/conversation/browser_policy_table.rs`
 - `crates/nessa-conversation/tests/conversation/permission_rule_site.rs`
+- `crates/nessa-conversation/tests/conversation/browser_site.rs`
 - The `rule.grant` rows in `permission_rules/cedar/evaluator.rs`.
 
 No evaluation story: the host bridge that would open a card from a chat is

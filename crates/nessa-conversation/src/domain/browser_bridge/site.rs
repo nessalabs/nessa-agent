@@ -19,7 +19,10 @@ impl Site {
         {
             return None;
         }
-        if !matches!(parsed.host(), Some(url::Host::Domain(_))) {
+        let Some(url::Host::Domain(name)) = parsed.host() else {
+            return None;
+        };
+        if names_loopback(name) {
             return None;
         }
         let labels: Vec<&str> = text.split('.').collect();
@@ -34,6 +37,11 @@ impl Site {
     }
 }
 
+fn names_loopback(name: &str) -> bool {
+    let name = name.trim_end_matches('.');
+    name == "localhost" || name.ends_with(".localhost")
+}
+
 fn label(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.is_empty() || bytes.len() > 63 {
@@ -44,3 +52,7 @@ fn label(text: &str) -> bool {
         && edge(bytes[bytes.len() - 1])
         && bytes.iter().all(|byte| edge(*byte) || *byte == b'-')
 }
+
+#[cfg(test)]
+#[path = "../../../tests/conversation/browser_site.rs"]
+mod browser_site;
