@@ -150,9 +150,9 @@ describe("Settings › Connections › Agents", () => {
     expect(row("claude")?.querySelector('[aria-label="Has notes"]')).not.toBeNull()
     expect(row("codex")?.querySelector('[aria-label="Has notes"]')).toBeNull()
     await click(row("claude"))
-    const lines = [
-      ...(dialog()?.querySelectorAll('[aria-label="Notes"] li') ?? []),
-    ].map((each) => each.textContent)
+    const lines = [...(dialog()?.querySelectorAll('[aria-label="Notes"] li') ?? [])].map(
+      (each) => each.textContent,
+    )
     expect(lines).toEqual([
       "ANTHROPIC_MODEL in settings is ignored. Use modelOverrides.",
       "Keys set only in your shell aren't passed on. Use an AWS profile.",
