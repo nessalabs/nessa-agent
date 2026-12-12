@@ -75,7 +75,7 @@ registry keeps an answer only when it is from another process or a later
 snapshot; an older read that lands after a newer one is dropped. A listing
 frame with a newer snapshot makes `learnAgentsFrom` read describe again, so
 once every frame and read has arrived the window shows the catalog's launch
-now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.describe`: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected.
+now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.describe`: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected. It assumes the gateway answers describe at or after the snapshot it last listed, so it asks once per listing; a reader keeps the last client it was given until another is adopted.
 
 ## Enabling
 

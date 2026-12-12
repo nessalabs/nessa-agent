@@ -496,4 +496,37 @@ describe("AGENT-042: enabling a catalog agent from Settings", () => {
     expect(dialog()?.textContent).toContain("Claude")
     expect(host.textContent).toContain("Couldn't save. Try again.")
   })
+
+  it("says a refusal on the tab when the same agent's dialog was opened again", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-f", 1, quokka(false))
+    await click(offered())
+    await click(button("Enable", dialog() ?? document))
+    await click(button("Not now", dialog() ?? document))
+    await click(offered())
+    await act(async () => answer({ ok: false, problem: { kind: "not-saved" } }))
+    expect(host.textContent).toContain("Couldn't save. Try again.")
+  })
+
+  it("says a Turn off refusal on the tab once its dialog has closed", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-g", 1, quokka(true))
+    await listed("enable-g", status("quokka", 1, { state: "ready", path: "/q" }))
+    await click(row("quokka"))
+    await click(button("Turn off Quokka on this Mac", dialog() ?? document))
+    await click(
+      button("Done", dialog() ?? document) ?? button("Close", dialog() ?? document),
+    )
+    await act(async () => answer({ ok: false, problem: { kind: "forbidden" } }))
+    expect(dialog()).toBeNull()
+    expect(host.textContent).toContain("Only an admin can change this.")
+  })
 })

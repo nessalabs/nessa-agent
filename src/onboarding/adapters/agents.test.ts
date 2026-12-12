@@ -347,6 +347,8 @@ describe("learning agent descriptions from the gateway", () => {
     list({ gatewayEpoch: "learn-f", snapshotId: 4 })
     await vi.waitFor(() => expect(gateway.describe).toHaveBeenCalledTimes(2))
     await new Promise((resolve) => setTimeout(resolve, 20))
+    list({ gatewayEpoch: "learn-f", snapshotId: 4 })
+    await new Promise((resolve) => setTimeout(resolve, 20))
     expect(gateway.describe).toHaveBeenCalledTimes(2)
     stop()
   })

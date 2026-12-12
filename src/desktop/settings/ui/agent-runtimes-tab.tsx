@@ -245,6 +245,10 @@ export function AgentRuntimesTab() {
     )
   const where = whereOf(source.host)
   const all = source.agents.some((each) => source.isChecking(each.agent))
+  const refusedAfterClose =
+    (shown: OpenDialog | undefined) => (problem: RuntimeCommandProblem) => {
+      if (opened.current !== shown) setRefused(problem)
+    }
   return (
     <div className="agent-runtimes">
       {refused ? <Problem text={problemText(refused)} /> : null}
@@ -343,9 +347,7 @@ export function AgentRuntimesTab() {
           onOpenChange={(next) => {
             if (!next) setOpen(undefined)
           }}
-          onRefusedAfterClose={(problem) => {
-            if (opened.current?.agent !== offered.agent) setRefused(problem)
-          }}
+          onRefusedAfterClose={refusedAfterClose(open)}
         />
       ) : null}
       {current ? (
@@ -355,6 +357,7 @@ export function AgentRuntimesTab() {
           onOpenChange={(next) => {
             if (!next) setOpen(undefined)
           }}
+          onRefusedAfterClose={refusedAfterClose(open)}
         />
       ) : null}
     </div>
@@ -585,10 +588,12 @@ function AgentRuntimeDialog({
   status,
   source,
   onOpenChange,
+  onRefusedAfterClose,
 }: {
   status: AgentRuntimeStatus
   source: AgentRuntimesSource
   onOpenChange: (open: boolean) => void
+  onRefusedAfterClose: (problem: RuntimeCommandProblem) => void
 }) {
   const name = nameOf(source, status.agent)
   const where = whereOf(source.host)
@@ -803,7 +808,10 @@ function AgentRuntimeDialog({
                   setRefused(undefined)
                   void source
                     .setEnabled?.(status.agent, false, enabledLaunch.launchDigest)
-                    .then(setRefused)
+                    .then((answer) => {
+                      setRefused(answer)
+                      if (answer) onRefusedAfterClose(answer)
+                    })
                 }}
               >
                 {turningOff ? "Turning off…" : `Turn off ${name} ${where}`}

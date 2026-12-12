@@ -69,7 +69,7 @@ export function learnAgentsFrom(
     read()
   })
   const stopListed = listed((stamp) => {
-    if (supersedes(wanted, stamp)) wanted = stamp
+    if (supersedes(wanted, stamp) && !sameStamp(wanted, stamp)) wanted = stamp
     read()
   })
   return () => {
@@ -78,6 +78,10 @@ export function learnAgentsFrom(
     stopClients()
     stopListed()
   }
+}
+
+function sameStamp(held: DescribedStamp | undefined, next: DescribedStamp): boolean {
+  return held?.gatewayEpoch === next.gatewayEpoch && held.snapshotId === next.snapshotId
 }
 
 export const neverListed = (): (() => void) => () => undefined
