@@ -19,8 +19,8 @@ import {
   type ArtifactVersionsResult,
   type ArtifactWriteResult,
   maxLibraryPage,
+  maxLibraryQueryCharacters,
 } from "../generated/product.js"
-import { productShapeSources } from "../generated/product-shapes.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export const artifactBounds = {
@@ -30,15 +30,8 @@ export const artifactBounds = {
   commentTextBytes: bounds.maxArtifactCommentTextBytes,
   commentTextPattern: bounds.artifactCommentTextPattern,
   libraryPage: maxLibraryPage,
-  libraryQueryCharacters: libraryQueryCharactersOf(
-    productShapeSources.ArtifactLibraryParams,
-  ),
+  libraryQueryCharacters: maxLibraryQueryCharacters,
 } as const
-
-function libraryQueryCharactersOf(schema: string): number {
-  const shape = JSON.parse(schema) as { properties: { query: { maxLength: number } } }
-  return shape.properties.query.maxLength
-}
 
 export type ArtifactsApi = {
   get(params: ArtifactGetParams): Promise<ArtifactGetResult>

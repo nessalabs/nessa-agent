@@ -26,8 +26,6 @@ export type { LibraryAsk }
 
 export const LIBRARY_PAGE = 60
 
-export const QUERY_MAX = 128
-
 export const everything: LibraryQuestion = {
   scope: { kind: "all" },
   from: "anyone",
@@ -86,14 +84,15 @@ export const typeChoices = Object.keys(typeNames) as readonly LibraryType[]
 
 export const fromChoices = Object.keys(fromNames) as readonly LibraryFrom[]
 
-export function queryOf(typed: string): string {
-  return [...typed.trim()].slice(0, QUERY_MAX).join("")
+export function queryOf(typed: string, queryCharacters: number): string {
+  return [...typed.trim()].slice(0, queryCharacters).join("")
 }
 
 export function askFor(
   question: LibraryQuestion,
   gatewayId: string,
   channels: readonly Pick<Channel, "id" | "places">[],
+  queryCharacters: number,
 ): LibraryAsk | null {
   let channelId: string | undefined
   if (question.scope.kind === "project") {
@@ -104,7 +103,7 @@ export function askFor(
     channelId = parseQualifiedId(placed).rawId
   }
   const reach = reachOf[question.from]
-  const query = queryOf(question.query)
+  const query = queryOf(question.query, queryCharacters)
   return {
     sort: "newest",
     limit: LIBRARY_PAGE,

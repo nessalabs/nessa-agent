@@ -1,3 +1,4 @@
+import { artifactBounds } from "@nessa/client"
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
@@ -32,7 +33,7 @@ export function useLibraryFeed(
     () =>
       gateways.map((gatewayId) => ({
         gatewayId,
-        ask: askFor(question, gatewayId, channels),
+        ask: askFor(question, gatewayId, channels, artifactBounds.libraryQueryCharacters),
       })),
     [question, gateways, channels],
   )

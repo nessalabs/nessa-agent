@@ -1,3 +1,4 @@
+import { artifactBounds } from "@nessa/client"
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
@@ -13,7 +14,7 @@ import {
   selectChannels,
   selectReadableGateways,
 } from "../../workspace/adapters/store/selectors"
-import { everything, QUERY_MAX, type LibraryQuestion } from "../model/library-ask"
+import { everything, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
 import {
   LibraryFilters,
@@ -108,7 +109,7 @@ export function LibraryPage() {
           className="library-search"
           aria-label="Search artifacts"
           placeholder="Search"
-          maxLength={QUERY_MAX}
+          maxLength={artifactBounds.libraryQueryCharacters}
           value={typed}
           onValueChange={setTyped}
         />

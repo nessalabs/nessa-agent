@@ -1,8 +1,9 @@
+import { artifactBounds } from "@nessa/client"
 import { useMemo, useState } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectReadableGateways } from "../../workspace/adapters/store/selectors"
-import { everything, QUERY_MAX, type LibraryQuestion } from "../model/library-ask"
+import { everything, type LibraryQuestion } from "../model/library-ask"
 import { LibraryFilters, LibraryResults } from "./library-gallery"
 import { layoutPreference, useRowActions, useTypedQuery } from "./library-page"
 import { useLibraryFeed } from "./use-library-feed"
@@ -29,7 +30,7 @@ export function ProjectArtifacts({ project }: { project: string }) {
           className="library-search"
           aria-label="Search artifacts"
           placeholder="Search"
-          maxLength={QUERY_MAX}
+          maxLength={artifactBounds.libraryQueryCharacters}
           value={typed}
           onValueChange={setTyped}
         />
