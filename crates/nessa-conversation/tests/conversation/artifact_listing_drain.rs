@@ -3,9 +3,6 @@ use crate::application::ArtifactListingStore;
 
 const CHAT: &str = "6f1c2c9e-5a0b-4b5e-9a39-7c2f1d0e8b11";
 
-/// A chat whose history cannot be read keeps its rows and stays owed, but
-/// is not read again on every wake: only after its wait, or once a write
-/// marks it with a new token.
 #[tokio::test]
 async fn spec_library_001_a_chat_whose_drain_fails_waits_unless_it_is_written_again() {
     let directory = tempfile::tempdir().unwrap();
@@ -49,8 +46,6 @@ async fn spec_library_001_a_chat_whose_drain_fails_waits_unless_it_is_written_ag
     assert!(failed.0.is_empty(), "a chat no longer owed is forgotten");
 }
 
-/// The pacing keeps the token the drain read, not one a later write marked:
-/// that write is due at once.
 #[tokio::test]
 async fn spec_library_001_a_write_after_a_failed_drain_read_is_due_at_once() {
     let directory = tempfile::tempdir().unwrap();

@@ -2108,12 +2108,6 @@ async fn conversations(
         Some(sandboxes) => sandboxes.environments(environment),
         None => environment,
     };
-    // The Library's listing of every chat's artifacts
-    // (docs/state/services/gateway/artifact-index.md). Its own file, a cache of
-    // the session snapshots: a new one (first run, a restore, a reset, another
-    // version) is seeded with every chat owed before anything reads it. Only
-    // on a local store: a shared store's replicas would each keep their own
-    // listing, so there nothing lists artifacts across chats.
     let artifact_listing = if leader.is_local() {
         let path = root.join("artifact-listing.sqlite3");
         let store = Arc::new(
@@ -2133,10 +2127,6 @@ async fn conversations(
             .seed(conversations)
             .await
             .map_err(|error| RunError::Agent(error.to_string()))?;
-        // A restored gateway's start removed every deleted chat's history
-        // below the session storage (`exclude_deleted_streams`), where no
-        // erase marks it owed: drain each one still listed so no row
-        // outlives it.
         let deleted = metadata
             .deleted_conversation_ids()
             .await

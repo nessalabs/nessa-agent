@@ -883,8 +883,6 @@ fn open_served(
     GatewayDeferredOpen::new(namespace.to_path_buf(), binding.clone(), policy).open(conversation_id)
 }
 
-/// Whether the opener says its open of `conversation_id` would write: the
-/// Library listing marks the chat owed only then.
 fn writes_served(
     namespace: &std::path::Path,
     binding: &AcceptedBinding,

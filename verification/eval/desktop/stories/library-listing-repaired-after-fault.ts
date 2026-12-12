@@ -17,7 +17,6 @@ export default story(
     const chat = await openChat(owner)
     const listing = listingFile(world.server.directory)
 
-    // The drain is held back: the publish commits and its chat stays owed.
     await world.faults.flags.set(["artifact-drain-held"])
     await runTurn(
       owner,
@@ -38,7 +37,6 @@ export default story(
     assert.equal(owed(listing, chat), true, "the commit left its chat owed")
     assert.deepEqual(listedRows(listing, chat), [], "nothing is listed before a drain")
 
-    // The gateway dies between the commit and any drain of it.
     await world.faults.kill("gateway", "SIGKILL")
     await world.faults.flags.clear()
     await world.faults.restart("gateway")

@@ -21,8 +21,6 @@ async fn published() -> Published {
     published_with(None).await
 }
 
-/// [`published`], its storage marking the Library's listing owed and the
-/// listing bound for the drain.
 async fn published_with(
     listing: Option<Arc<crate::application::ArtifactListingIndex>>,
 ) -> Published {
@@ -1075,7 +1073,6 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
     assert_eq!(saved.request.user_message.text_str(), "make it clearer");
 }
 
-/// The Library listing's rows, newest first: (name, version, seq).
 fn listed(path: &std::path::Path, conversation: &ConversationId) -> Vec<(String, i64, i64)> {
     let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
     let mut statement = connection
@@ -1131,7 +1128,6 @@ async fn spec_library_001_a_publish_a_new_version_and_an_unpublish_reach_the_lis
     );
     assert_eq!(store.owed_token(&chat).await.unwrap(), None);
 
-    // A drain over a chat that owes nothing changes nothing.
     assert_eq!(
         fixture.service.drain_listing(&index, &chat).await.unwrap(),
         Replaced::Cleared
@@ -1197,10 +1193,6 @@ async fn spec_library_001_a_publish_a_new_version_and_an_unpublish_reach_the_lis
     let _ = release.send(());
 }
 
-/// A deferred restore's fetch writes the chat's history straight into the
-/// session store, below the storage decorator: the service runs it as a
-/// write that marks the chat owed first, so a chat the seed drained empty is
-/// drained again once its history arrives.
 #[tokio::test]
 async fn spec_library_002_a_deferred_restore_marks_its_chat_owed_before_it_merges() {
     use crate::application::{ArtifactListingIndex, ArtifactListingStore, OpenPreparation};

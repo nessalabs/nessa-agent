@@ -1,11 +1,3 @@
-//! The Library's listing in its own private SQLite file
-//! (`artifact-listing.sqlite3`, `artifact_listing.sql`).
-//!
-//! It is a cache of the session snapshots, so it is not carried across
-//! builds or backups: a file of another version, or one SQLite cannot read,
-//! is removed and made again, and the gateway then seeds it, marking every
-//! chat owed before anything reads it.
-
 use crate::application::{
     ArtifactListingStore, ConversationError, ConversationFuture, ListedArtifact, OwedToken,
     Replaced,
@@ -20,19 +12,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 const DEFINITION: &str = include_str!("artifact_listing.sql");
 
-/// Longest a write waits for another connection's lock on the file.
 const BUSY: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The listing's rows and owed marks, one connection held one call at a
-/// time, off the async runtime.
 pub struct LocalArtifactListing {
     connection: Arc<Mutex<Connection>>,
 }
 
 impl LocalArtifactListing {
-    /// Open the file at `path`, in a private directory owned by this OS
-    /// user. A file that is absent, of another version, or unreadable is
-    /// made new, unseeded.
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let schema = Schema::new(DEFINITION)?;
         let connection = match nessa_local_database::open(path, &schema) {
@@ -46,9 +32,6 @@ impl LocalArtifactListing {
             }
             opened => opened?,
         };
-        // A reader outside the gateway (an eval story) can hold the file's
-        // shared lock for a moment; a write waits it out instead of refusing
-        // the save it marks owed for.
         connection
             .busy_timeout(BUSY)
             .map_err(|error| OpenError::File(std::io::Error::other(error)))?;
@@ -57,7 +40,6 @@ impl LocalArtifactListing {
         })
     }
 
-    /// The file's incarnation: a new one each time it is made.
     pub fn incarnation(&self) -> Result<String, ConversationError> {
         let connection = self
             .connection
@@ -86,8 +68,6 @@ impl LocalArtifactListing {
     }
 }
 
-/// Remove the database file and the rollback journal SQLite may have left
-/// beside it; an absent one is no error.
 fn remove_database(path: &Path) -> std::io::Result<()> {
     let mut journal = path.as_os_str().to_owned();
     journal.push("-journal");
@@ -111,7 +91,6 @@ fn begin(connection: &mut Connection) -> Result<Transaction<'_>, ConversationErr
         .map_err(failed)
 }
 
-/// The next value of one of the file's sequences, inside `transaction`.
 fn next(transaction: &Transaction<'_>, column: &str, by: i64) -> Result<i64, ConversationError> {
     let last: i64 = transaction
         .query_row(
@@ -127,7 +106,6 @@ fn sql_u64(value: u64) -> Result<i64, ConversationError> {
     i64::try_from(value).map_err(|_| ConversationError::Metadata)
 }
 
-/// What a kept row says about its head: version and digest.
 type KeptHead = (i64, String);
 
 impl ArtifactListingStore for LocalArtifactListing {
@@ -201,7 +179,6 @@ impl ArtifactListingStore for LocalArtifactListing {
                     .map_err(failed)?;
                 rows
             };
-            // A row whose artifact the snapshot no longer publishes goes.
             for artifact in kept.keys() {
                 if !heads.iter().any(|head| &head.artifact == artifact) {
                     transaction
@@ -212,8 +189,6 @@ impl ArtifactListingStore for LocalArtifactListing {
                         .map_err(failed)?;
                 }
             }
-            // An unchanged head keeps its row and seq; a changed one takes
-            // the next seq, in the order the snapshot published them.
             let changed: Vec<&ListedArtifact> = heads
                 .iter()
                 .filter(|head| {

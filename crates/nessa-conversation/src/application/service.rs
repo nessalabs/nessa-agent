@@ -1236,8 +1236,6 @@ struct Inner {
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,
-    /// The Library's listing, drained by `run_artifact_listing`; unbound on a
-    /// shared store, where nothing lists artifacts across chats.
     artifact_listing: OnceLock<Arc<super::ArtifactListingIndex>>,
     ownership: OnceLock<owned_threads::Ownership>,
     thread_admission: Arc<Mutex<()>>,
@@ -1410,9 +1408,6 @@ struct Inner {
 pub trait OpenPreparation: Send + Sync {
     fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError>;
 
-    /// Whether [`Self::prepare`] of `conversation_id` would write its
-    /// history now. Only then is the preparation run as a write that marks
-    /// the chat owed in the Library listing. Answer true when unsure.
     fn writes(&self, _conversation_id: &str) -> bool {
         true
     }
@@ -3996,14 +3991,6 @@ impl ConversationService {
         }
         self.run_open_preparation(id).await
     }
-    /// Run the installed open preparation for `id`, if there is one.
-    ///
-    /// The preparation can write the chat's restored history straight into
-    /// the session store, below the storage decorator, so with the Library's
-    /// listing bound, a preparation that says it [writes](OpenPreparation::writes)
-    /// runs as a write that marks the chat owed first
-    /// (`ArtifactListingIndex::owed_write`): a mark that cannot be written
-    /// refuses the open. One that writes nothing marks nothing.
     pub(crate) async fn run_open_preparation(
         &self,
         id: &ConversationId,
@@ -4013,8 +4000,6 @@ impl ConversationService {
         };
         let conversation_id = id.to_string();
         let prepare = Arc::clone(prepare);
-        // The check reads files, so it runs off the async threads, and only
-        // when there is a listing to mark.
         let prepare_writes = match self.inner.artifact_listing.get() {
             Some(_) => {
                 let prepare = Arc::clone(&prepare);

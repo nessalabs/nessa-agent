@@ -10,15 +10,12 @@ export type ListedRow = {
   readonly seq: number
 }
 
-/** The Library listing's own file in the gateway's conversations folder. */
 export function listingFile(directory: string): string {
   return join(namespaceOf(directory), "conversations", "artifact-listing.sqlite3")
 }
 
 function read<T>(path: string, query: (database: DatabaseSync) => T, empty: T): T {
   if (!existsSync(path)) return empty
-  // The gateway holds the file locked while it commits; wait that out
-  // rather than throw out of a waitFor poll.
   const database = new DatabaseSync(path, { readOnly: true, timeout: 5000 })
   try {
     return query(database)
@@ -27,7 +24,6 @@ function read<T>(path: string, query: (database: DatabaseSync) => T, empty: T): 
   }
 }
 
-/** One chat's listing rows, newest first. */
 export function listedRows(path: string, conversationId: string): readonly ListedRow[] {
   return read(
     path,
@@ -47,7 +43,6 @@ export function listedRows(path: string, conversationId: string): readonly Liste
   )
 }
 
-/** Whether the listing owes this chat a drain. */
 export function owed(path: string, conversationId: string): boolean {
   return read(
     path,

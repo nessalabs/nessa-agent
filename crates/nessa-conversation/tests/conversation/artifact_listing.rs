@@ -12,7 +12,6 @@ use tokio::sync::Notify;
 
 const CHAT: &str = "6f1c2c9e-5a0b-4b5e-9a39-7c2f1d0e8b11";
 
-/// Owed marks in memory; `fail` refuses every mark.
 #[derive(Default)]
 struct Marks {
     owed: Mutex<HashMap<String, i64>>,
@@ -62,8 +61,6 @@ impl ArtifactListingStore for Marks {
     }
 }
 
-/// An inner storage that records each write, whether the chat was owed when
-/// the write began, and can hold a write until it is let go.
 struct Inner {
     marks: Arc<Marks>,
     writes: Mutex<Vec<(&'static str, bool)>>,

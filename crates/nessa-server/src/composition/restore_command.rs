@@ -693,18 +693,11 @@ fn deferred_membership(live: &Path) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// What opening one conversation on the accepted restore does now: the one
-/// decision both [`GatewayDeferredOpen::may_write`] and
-/// [`DeferredConversationOpen::open`] act on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DeferredStep {
-    /// Not deferred, or already fetched: nothing is written.
     Nothing,
-    /// A delete fenced it: its imported stream, if any, is removed.
     RemoveImported,
-    /// Deferred and not fetched yet: its history is fetched and merged.
     Fetch,
-    /// Whether a delete fenced it could not be read: the open fails.
     Unknown,
 }
 
@@ -715,7 +708,6 @@ impl GatewayDeferredOpen {
         }
         // A delete that already fenced this id must not be followed by the
         // backup's history. A stream committed before that exclusion finished
-        // is removed, before a later open can treat it as fetched.
         match deletion_fenced(&self.namespace, conversation_id) {
             Ok(true) => DeferredStep::RemoveImported,
             Ok(false) if serving_has_stream(&self.namespace, conversation_id) => {
@@ -726,14 +718,6 @@ impl GatewayDeferredOpen {
         }
     }
 
-    /// Whether [`DeferredConversationOpen::open`] of `conversation_id` would
-    /// write its serving history now, from the same decision it acts on. The
-    /// service marks the chat owed in the Library listing only then, so an
-    /// open, a view or an event read of any other chat writes nothing. The
-    /// state can move between this answer and the open: towards a merge or
-    /// removal by another open, which marked the chat itself, or a delete
-    /// fenced in between, whose removal is unmarked until the delete's erase
-    /// or the next start (`ArtifactListingIndex::owe_deleted`) marks it.
     pub(crate) fn may_write(&self, conversation_id: &str) -> bool {
         self.step(conversation_id) != DeferredStep::Nothing
     }

@@ -83,11 +83,6 @@ const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessing
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
-/// What kind of file an artifact is, as the Library's Type filter shows it.
-/// Derived from the media type through [`artifact_kind`], never stored.
-/// `Document` and `Page` mean what the chat's artifact chip means by them
-/// (`artifactKindOf` in `src/desktop/workspace/model/artifacts.ts`, held to
-/// this table by a test): a Markdown document and an HTML page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ArtifactKind {
     Document,
@@ -107,7 +102,6 @@ pub enum ArtifactKind {
 }
 
 impl ArtifactKind {
-    /// Every kind, in the order a filter lists them.
     pub const ALL: [Self; 14] = [
         Self::Document,
         Self::Page,
@@ -125,7 +119,6 @@ impl ArtifactKind {
         Self::Other,
     ];
 
-    /// Its wire spelling.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Document => "document",
@@ -145,9 +138,6 @@ impl ArtifactKind {
         }
     }
 
-    /// The media types [`media_type_for`] gives that are this kind; a
-    /// media type no entry names is [`Self::Other`], or by its top-level
-    /// type an image, video or audio file.
     pub fn media_types(self) -> &'static [&'static str] {
         match self {
             Self::Document => &[crate::domain::ANCHORABLE_MEDIA_TYPE],
@@ -165,8 +155,6 @@ impl ArtifactKind {
     }
 }
 
-/// The one table from a media type to the kind the Library shows, beside
-/// [`media_type_for`], which gives the media types it reads.
 pub fn artifact_kind(media_type: &str) -> ArtifactKind {
     let essence = media_type
         .split(';')
@@ -270,8 +258,6 @@ mod tests {
         assert_eq!(listed.len(), before, "a media type is in one kind only");
     }
 
-    /// The chat's artifact chip decides "document" and "page" in
-    /// `artifactKindOf`; the Library must mean the same by them.
     #[test]
     fn spec_library_004_document_and_page_mean_what_the_chat_chip_means() {
         let source = std::fs::read_to_string(

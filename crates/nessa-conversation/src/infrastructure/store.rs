@@ -329,10 +329,6 @@ impl LocalConversationStore {
             .unwrap_or_else(PoisonError::into_inner) = Some((entered, resume));
     }
 
-    /// Every conversation with a deletion row, finished or not: chats whose
-    /// history a restored gateway's start removes below the session storage
-    /// (`exclude_deleted_streams`), which the Library listing marks owed at
-    /// every start.
     pub fn deleted_conversation_ids(&self) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.run(|connection| {
             let mut statement = connection
@@ -351,8 +347,6 @@ impl LocalConversationStore {
         })
     }
 
-    /// Every conversation this file holds a record of, deleted ones too:
-    /// what a new Library listing marks owed when it is seeded.
     pub fn conversation_ids(&self) -> ConversationFuture<'_, Vec<ConversationId>> {
         self.run(|connection| {
             let mut statement = connection

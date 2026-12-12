@@ -29,7 +29,6 @@ fn rows(store: &LocalArtifactListing) -> Vec<(String, String, i64, i64)> {
         .unwrap()
 }
 
-/// A private directory, as the gateway's own data folder is.
 fn private(directory: &tempfile::TempDir) -> std::path::PathBuf {
     let path = directory.path().join("data");
     nessa_local_storage::create_directory(&path).unwrap();
@@ -49,7 +48,6 @@ async fn spec_library_001_a_drain_keeps_unchanged_heads_and_clears_only_its_own_
     assert!(second > first, "a later mark takes a newer token");
     assert_eq!(store.owed_token("c1").await.unwrap(), Some(second));
 
-    // A drain that read the older token leaves the newer mark.
     let replaced = store
         .replace("c1", vec![head("a", "A.md", 1, "d1")], first)
         .await
@@ -58,7 +56,6 @@ async fn spec_library_001_a_drain_keeps_unchanged_heads_and_clears_only_its_own_
     assert_eq!(store.owed().await.unwrap(), ["c1"]);
     assert_eq!(rows(&store), [row("c1", "a", 1, 1)]);
 
-    // The same heads again keep their seq; the newer token is cleared.
     let replaced = store
         .replace("c1", vec![head("a", "A.md", 1, "d1")], second)
         .await
@@ -67,8 +64,6 @@ async fn spec_library_001_a_drain_keeps_unchanged_heads_and_clears_only_its_own_
     assert!(store.owed().await.unwrap().is_empty());
     assert_eq!(rows(&store), [row("c1", "a", 1, 1)]);
 
-    // A new version takes the next seq; a removed artifact's row goes; an
-    // unchanged head of another chat is not touched.
     store
         .replace("c2", vec![head("x", "X.md", 1, "dx")], OwedToken(0))
         .await
@@ -115,13 +110,11 @@ async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_o
         .unwrap();
     drop(store);
 
-    // Reopened at this version: kept as it was.
     let store = LocalArtifactListing::open(&path).unwrap();
     assert_eq!(store.incarnation().unwrap(), incarnation);
     assert_eq!(store.owed().await.unwrap(), ["c2"]);
     drop(store);
 
-    // Another version: made again, unseeded, with a new incarnation.
     {
         let connection = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
         connection.pragma_update(None, "user_version", 99).unwrap();
@@ -136,7 +129,6 @@ async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_o
     );
     drop(store);
 
-    // Not a database at all: made again too.
     std::fs::write(
         &path,
         b"not a database, just bytes long enough to be read as a header",
@@ -146,9 +138,6 @@ async fn spec_library_003_a_new_or_other_version_file_is_made_again_and_seeded_o
     assert!(store.owed().await.unwrap().is_empty());
 }
 
-/// At every start, a deleted chat whose rows are still listed is owed again,
-/// so a history removed below the session storage cannot leave its rows; a
-/// deleted chat already listed as nothing is not marked.
 #[tokio::test]
 async fn spec_library_002_a_deleted_chat_still_listed_is_owed_at_start() {
     let directory = tempfile::tempdir().unwrap();

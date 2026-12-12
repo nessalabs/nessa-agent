@@ -1,6 +1,3 @@
-//! The decorator around the conversation service's `SessionStorage`: every
-//! write that can change a chat's artifacts marks the chat owed first.
-
 use super::{ArtifactListingIndex, OwedFailure};
 use crate::application::session_conversation;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -12,19 +9,6 @@ use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::future::Future;
 use std::sync::Arc;
 
-/// `SessionStorage` that marks a chat owed in the Library's listing before
-/// any write that can change its artifacts: a save whose units hold an
-/// artifact record or removal (a unit a failed save left pending is sent
-/// again with the next save, so it is seen there), an erase, and a discard
-/// of unreadable history.
-///
-/// Each such write takes the listing's lock of the chat, writes the owed
-/// mark, then runs the inner write in a task of its own that holds the lock
-/// until the write ends, even if its caller stops waiting, and wakes the
-/// drain. A mark that cannot be written refuses the write with
-/// [`StorageError::Io`]: the SDK keeps a refused save's units pending and
-/// sends them again with its next save. Every other call goes straight to the
-/// inner storage.
 pub struct ListingStorage {
     inner: Arc<dyn SessionStorage>,
     index: Arc<ArtifactListingIndex>,
@@ -35,8 +19,6 @@ impl ListingStorage {
         Self { inner, index }
     }
 
-    /// A lease whose artifact writes mark its conversation owed; a session
-    /// that names no conversation lists nothing and is left as it is.
     fn lease(
         &self,
         id: SessionId,
@@ -53,7 +35,6 @@ impl ListingStorage {
     }
 }
 
-/// Whether a save of `units` can change the chat's artifacts.
 fn changes_artifacts(units: &[SessionSaveUnit]) -> bool {
     units
         .iter()
@@ -66,7 +47,6 @@ fn changes_artifacts(units: &[SessionSaveUnit]) -> bool {
         })
 }
 
-/// [`ArtifactListingIndex::owed_write`], answered as storage answers.
 async fn owed_write<T, F>(
     index: Arc<ArtifactListingIndex>,
     conversation: String,
