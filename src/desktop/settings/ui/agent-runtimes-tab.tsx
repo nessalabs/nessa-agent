@@ -37,7 +37,6 @@ export interface AgentRuntimesSource {
   ): Promise<RuntimeCommandProblem | undefined>
   readonly pickFile?: () => Promise<string | null>
   readonly catalog?: readonly CatalogLaunch[]
-  readonly canManage?: boolean
   isEnabling?(agent: string): boolean
   setEnabled?(
     agent: string,
@@ -164,13 +163,21 @@ function StatusMark({
   tone,
   word,
   icon,
+  spoken = true,
 }: {
   tone: StatusLabelTone
   word: string
   icon?: ReactNode
+  spoken?: boolean
 }) {
   return (
-    <StatusLabel tone={tone} icon={icon} title={word} className="agent-runtime-status">
+    <StatusLabel
+      tone={tone}
+      icon={icon}
+      title={word}
+      className="agent-runtime-status"
+      aria-hidden={spoken ? undefined : true}
+    >
       <span className="sr-only">{word}</span>
     </StatusLabel>
   )
@@ -210,15 +217,24 @@ function statusOf(status: AgentRuntimeStatus, checking: boolean) {
 
 export function AgentRuntimesTab() {
   const source = useContext(AgentRuntimesContext)
-  const [open, setOpen] = useState<string | undefined>(undefined)
+  const [open, setOpen] = useState<OpenDialog | undefined>(undefined)
+  const opened = useRef(open)
+  opened.current = open
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   useFadingProblem(refused, setRefused)
-  const current = source?.agents.find(
-    (each) => each.agent === open && !waiting(source, each.agent),
-  )
-  const offered = source?.catalog?.find((each) => each.agent === open && !each.enabled)
+  const current =
+    open?.kind === "runtime"
+      ? source?.agents.find(
+          (each) => each.agent === open.agent && !waiting(source, each.agent),
+        )
+      : undefined
+  const offered =
+    open?.kind === "enable"
+      ? source?.catalog?.find((each) => each.agent === open.agent && !each.enabled)
+      : undefined
   useEffect(() => {
-    if (open !== undefined && source?.listed && !current && !offered) setOpen(undefined)
+    if (open === undefined || current || offered) return
+    if (open.kind === "enable" || source?.listed) setOpen(undefined)
   }, [open, source, current, offered])
   if (!source)
     return (
@@ -258,7 +274,7 @@ export function AgentRuntimesTab() {
                   data-agent-runtime={status.agent}
                   data-generation={status.generation}
                   data-checking={checking || undefined}
-                  onClick={() => setOpen(status.agent)}
+                  onClick={() => setOpen({ kind: "runtime", agent: status.agent })}
                 >
                   <Mark agent={status.agent} name={name} />
                   <span className="agent-runtime-words">
@@ -270,7 +286,11 @@ export function AgentRuntimesTab() {
                       )}
                     </span>
                   </span>
-                  <StatusMark tone={label.tone} word={label.word} />
+                  <StatusMark
+                    tone={label.tone}
+                    word={label.word}
+                    spoken={label.tone !== "bad" && label.tone !== "warning"}
+                  />
                 </button>
               </li>
             )
@@ -286,7 +306,7 @@ export function AgentRuntimesTab() {
                   className="agent-runtime-row"
                   data-state="not-enabled"
                   data-agent-runtime={launch.agent}
-                  onClick={() => setOpen(launch.agent)}
+                  onClick={() => setOpen({ kind: "enable", agent: launch.agent })}
                 >
                   <Mark agent={launch.agent} name={name} />
                   <span className="agent-runtime-words">
@@ -323,6 +343,9 @@ export function AgentRuntimesTab() {
           onOpenChange={(next) => {
             if (!next) setOpen(undefined)
           }}
+          onRefusedAfterClose={(problem) => {
+            if (opened.current?.agent !== offered.agent) setRefused(problem)
+          }}
         />
       ) : null}
       {current ? (
@@ -338,6 +361,8 @@ export function AgentRuntimesTab() {
   )
 }
 
+type OpenDialog = { readonly kind: "enable" | "runtime"; readonly agent: string }
+
 function waiting(source: AgentRuntimesSource, agent: string): boolean {
   return (source.catalog ?? []).some((each) => each.agent === agent && !each.enabled)
 }
@@ -350,10 +375,12 @@ function EnableDialog({
   launch,
   source,
   onOpenChange,
+  onRefusedAfterClose,
 }: {
   launch: CatalogLaunch
   source: AgentRuntimesSource
   onOpenChange: (open: boolean) => void
+  onRefusedAfterClose: (problem: RuntimeCommandProblem) => void
 }) {
   const name = nameOf(source, launch.agent)
   const where = whereOf(source.host)
@@ -361,10 +388,7 @@ function EnableDialog({
   const [refused, setRefused] = useState<RuntimeCommandProblem | undefined>(undefined)
   const status = source.agents.find((each) => each.agent === launch.agent)
   const busy = asking || source.isEnabling?.(launch.agent) === true
-  const admin =
-    source.setEnabled !== undefined &&
-    source.canManage !== false &&
-    refused?.kind !== "forbidden"
+  const admin = source.setEnabled !== undefined && refused?.kind !== "forbidden"
   const enable = async () => {
     if (!source.setEnabled) return
     setBusy(true)
@@ -372,7 +396,7 @@ function EnableDialog({
     const answer = await source.setEnabled(launch.agent, true, launch.launchDigest)
     setBusy(false)
     setRefused(answer)
-    if (!answer) onOpenChange(false)
+    if (answer) onRefusedAfterClose(answer)
   }
   return (
     <Dialog
@@ -576,6 +600,7 @@ function AgentRuntimeDialog({
   const enabledLaunch = source.catalog?.find(
     (each) => each.agent === status.agent && each.enabled,
   )
+  const turningOff = source.isEnabling?.(status.agent) === true
   const managed = status.state === "managed"
   const resolving = status.state === "resolving"
   const choose = async () => {
@@ -769,11 +794,11 @@ function AgentRuntimeDialog({
                 Find it automatically instead
               </button>
             ) : null}
-            {enabledLaunch && source.canManage !== false && source.setEnabled ? (
+            {enabledLaunch && source.setEnabled ? (
               <button
                 type="button"
                 className="agent-runtime-link"
-                disabled={checking || source.isEnabling?.(status.agent) === true}
+                disabled={checking || turningOff}
                 onClick={() => {
                   setRefused(undefined)
                   void source
@@ -781,7 +806,7 @@ function AgentRuntimeDialog({
                     .then(setRefused)
                 }}
               >
-                Turn off {name} {where}
+                {turningOff ? "Turning off…" : `Turn off ${name} ${where}`}
               </button>
             ) : null}
             {typing ? (

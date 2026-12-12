@@ -23,9 +23,9 @@ model:
   config: tla/services/desktop/workspace/DesktopAgentEnable.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T04:08:38.058Z
+  date: 2026-12-12T04:29:36.183Z
   config: tla/services/desktop/workspace/DesktopAgentEnable.cfg
-  modelDigest: a8e80f1feb771e178fb6a5f8efb3eaae34a967c6f4465f524e10a024296a184d
+  modelDigest: b2162414e6c3af6c1473853a31f172d56f23c358dc135860373b655c9e51b41a
   states: 344
   held:
     - TypeOK
@@ -75,7 +75,7 @@ registry keeps an answer only when it is from another process or a later
 snapshot; an older read that lands after a newer one is dropped. A listing
 frame with a newer snapshot makes `learnAgentsFrom` read describe again, so
 once every frame and read has arrived the window shows the catalog's launch
-now and whether it is enabled.
+now and whether it is enabled. `learnAgentsFrom` is the one reader of `agents.describe`: one read at a time per client, an answer from a client it has since replaced is dropped, and a failed read is asked again with backoff while the description is behind the newest listing or none came from the current client yet. The panel surface (`src/composition/dependencies.ts`) follows no listings (`neverListed`) and keeps the description read when its client connected.
 
 ## Enabling
 

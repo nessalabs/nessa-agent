@@ -144,9 +144,10 @@ import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
-import { supersedes, type ModelCatalog } from "../../../model/model-catalog"
+import type { ModelCatalog } from "../../../model/model-catalog"
 import {
   subscribeAgents,
+  supersedes,
   type DescribedStamp,
 } from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"

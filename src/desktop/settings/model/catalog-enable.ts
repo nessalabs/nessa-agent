@@ -1,4 +1,8 @@
-import type { AgentChoice, DescribedStamp } from "../../../onboarding/model/onboarding"
+import {
+  supersedes,
+  type AgentChoice,
+  type DescribedStamp,
+} from "../../../onboarding/model/onboarding"
 
 export interface CatalogLaunch {
   readonly agent: string
@@ -65,8 +69,7 @@ export function seen(
   pressedEpoch: string | undefined,
 ): boolean {
   if (!held) return false
-  if (held.gatewayEpoch === target.gatewayEpoch)
-    return held.snapshotId >= target.snapshotId
+  if (held.gatewayEpoch === target.gatewayEpoch) return supersedes(target, held)
   return held.gatewayEpoch !== pressedEpoch
 }
 

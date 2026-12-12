@@ -78,6 +78,17 @@ export interface DescribedStamp {
   readonly snapshotId: number
 }
 
+export function supersedes(
+  held: DescribedStamp | undefined,
+  next: DescribedStamp,
+): boolean {
+  return (
+    held === undefined ||
+    next.gatewayEpoch !== held.gatewayEpoch ||
+    next.snapshotId >= held.snapshotId
+  )
+}
+
 /**
  * Keep the gateway's description of every agent its build knows, in its order.
  *
@@ -85,11 +96,7 @@ export interface DescribedStamp {
  * needs; the panel keeps only the newest answer it was given.
  */
 export function learnAgents(answer: AgentsDescribeResult): void {
-  if (
-    describedAt?.gatewayEpoch === answer.gatewayEpoch &&
-    answer.snapshotId < describedAt.snapshotId
-  )
-    return
+  if (!supersedes(describedAt, answer)) return
   describedAt = { gatewayEpoch: answer.gatewayEpoch, snapshotId: answer.snapshotId }
   if (!sameDescriptions(answer)) learnDescriptions(answer)
   for (const watcher of stampWatchers) watcher()
@@ -131,7 +138,7 @@ export function describedAtOrAfter(stamp: DescribedStamp): boolean {
   return (
     describedAt !== undefined &&
     describedAt.gatewayEpoch === stamp.gatewayEpoch &&
-    describedAt.snapshotId >= stamp.snapshotId
+    supersedes(stamp, describedAt)
   )
 }
 

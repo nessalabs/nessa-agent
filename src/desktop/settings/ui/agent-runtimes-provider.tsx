@@ -74,6 +74,7 @@ export function useAgentRuntimesSource(options: {
   const [enables, setShownEnables] = useState<EnableFlows>(noEnables)
   const enablesNow = useRef<EnableFlows>(noEnables)
   const enableWaiters = useRef(new Map<string, () => void>())
+  const mounted = useRef(false)
   const stepEnables = useCallback((step: (flows: EnableFlows) => EnableFlows) => {
     const before = enablesNow.current
     enablesNow.current = step(before)
@@ -86,10 +87,12 @@ export function useAgentRuntimesSource(options: {
   }, [])
   useEffect(() => {
     const waiters = enableWaiters.current
+    mounted.current = true
     const stop = subscribeDescribedStamp(() =>
       stepEnables((now) => described(now, describedStamp())),
     )
     return () => {
+      mounted.current = false
       stop()
       for (const resolve of waiters.values()) resolve()
       waiters.clear()
@@ -158,6 +161,7 @@ export function useAgentRuntimesSource(options: {
         const answer = await gateway
           .setEnabled(agent, enabled ? launchDigest : undefined, newId())
           .catch(() => undefined)
+        if (!mounted.current) return answer?.ok === false ? answer.problem : undefined
         if (!answer?.ok) {
           stepEnables((now) => refused(now, agent))
           return answer ? answer.problem : { kind: "unanswered" }

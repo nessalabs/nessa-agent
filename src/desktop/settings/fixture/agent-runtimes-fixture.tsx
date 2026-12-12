@@ -180,9 +180,9 @@ export function AgentRuntimesFixture({
       },
       ...(catalog && {
         catalog: launches,
-        canManage: catalog !== "member",
         setEnabled: async (agent, enabled, launchDigest) => {
           await new Promise((resolve) => setTimeout(resolve, 700))
+          if (catalog === "member") return { kind: "forbidden" }
           if (moved) {
             setMoved(false)
             setLaunches((all) =>

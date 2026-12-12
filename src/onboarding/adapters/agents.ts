@@ -4,6 +4,7 @@ import {
   agentChoices,
   describedAtOrAfter,
   learnAgents,
+  supersedes,
   type DescribedStamp,
 } from "../model/onboarding"
 import type { AgentId, AgentReadiness, AgentReadinessReport } from "../model/onboarding"
@@ -16,27 +17,77 @@ import type { AgentReadinessAnswer, AgentReadinessSource } from "../application/
  */
 export function learnAgentsFrom(
   follow: (listener: (client: DescribingClient) => void) => () => void,
-  listed?: (listener: (stamp: DescribedStamp) => void) => () => void,
+  listed: (listener: (stamp: DescribedStamp) => void) => () => void,
+  after: (ms: number, run: () => void) => () => void,
 ): () => void {
+  let stopped = false
   let current: DescribingClient | undefined
-  const describe = (client: DescribingClient) => {
+  let learnedFrom: DescribingClient | undefined
+  let wanted: DescribedStamp | undefined
+  let answeredFor: DescribedStamp | undefined
+  let reading = false
+  let failures = 0
+  let cancelRetry: (() => void) | undefined
+  const owed = () =>
+    current !== undefined &&
+    (learnedFrom !== current ||
+      (wanted !== undefined && wanted !== answeredFor && !describedAtOrAfter(wanted)))
+  const read = () => {
+    const client = current
+    if (stopped || !client || reading || cancelRetry || !owed()) return
+    reading = true
+    const askedFor = wanted
     void Promise.resolve()
       .then(() => client.agents.describe())
-      .then(learnAgents)
-      .catch(() => undefined)
+      .then(
+        (answer) => {
+          reading = false
+          if (stopped || client !== current) return read()
+          failures = 0
+          learnAgents(answer)
+          learnedFrom = client
+          answeredFor = askedFor
+          read()
+        },
+        () => {
+          reading = false
+          if (stopped) return
+          if (client !== current) return read()
+          failures += 1
+          cancelRetry = after(retryDelay(failures), () => {
+            cancelRetry = undefined
+            read()
+          })
+        },
+      )
   }
   const stopClients = follow((client) => {
     current = client
-    describe(client)
+    failures = 0
+    cancelRetry?.()
+    cancelRetry = undefined
+    read()
   })
-  const stopListed = listed?.((stamp) => {
-    if (current && !describedAtOrAfter(stamp)) describe(current)
+  const stopListed = listed((stamp) => {
+    if (supersedes(wanted, stamp)) wanted = stamp
+    read()
   })
   return () => {
+    stopped = true
+    cancelRetry?.()
     stopClients()
-    stopListed?.()
+    stopListed()
   }
 }
+
+export const neverListed = (): (() => void) => () => undefined
+
+function retryDelay(failures: number): number {
+  return Math.min(DESCRIBE_RETRY_MS * 2 ** (failures - 1), DESCRIBE_RETRY_MAX_MS)
+}
+
+const DESCRIBE_RETRY_MS = 1000
+const DESCRIBE_RETRY_MAX_MS = 30_000
 
 interface DescribingClient {
   readonly agents: { describe(): Promise<AgentsDescribeResult> }

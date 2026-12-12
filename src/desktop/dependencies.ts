@@ -418,6 +418,7 @@ export function createDesktopDependencies(
     learnAgentsFrom(
       (listener) => source.followClient(listener),
       (listener) => source.followListings(listener),
+      after,
     )
   let readinessClient: WindowGatewayClient | undefined
   if (source)

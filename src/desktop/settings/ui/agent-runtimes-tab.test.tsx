@@ -475,5 +475,25 @@ describe("AGENT-042: enabling a catalog agent from Settings", () => {
     await click(row("quokka"))
     await click(button("Turn off Quokka on this Mac", dialog() ?? document))
     expect(setEnabled).toHaveBeenCalledWith("quokka", undefined, "request-1")
+    await describe("enable-d", 2, quokka(false))
+    expect(dialog()).toBeNull()
+    expect(offered()).not.toBeNull()
+  })
+
+  it("leaves another dialog open and says a refusal that lands after closing", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-e", 1, quokka(false))
+    await listed("enable-e", status("claude", 1, { state: "ready", path: "/c" }))
+    await click(offered())
+    await click(button("Enable", dialog() ?? document))
+    await click(button("Not now", dialog() ?? document))
+    await click(row("claude"))
+    await act(async () => answer({ ok: false, problem: { kind: "not-saved" } }))
+    expect(dialog()?.textContent).toContain("Claude")
+    expect(host.textContent).toContain("Couldn't save. Try again.")
   })
 })

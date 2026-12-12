@@ -239,41 +239,129 @@ describe("the readiness request deadline", () => {
 })
 
 describe("learning agent descriptions from the gateway", () => {
-  const answer = (snapshotId: number) =>
+  const answer = (gatewayEpoch: string, snapshotId: number) =>
     ({
       ...(described as AgentsDescribeResult),
-      gatewayEpoch: "learn-from",
+      gatewayEpoch,
       snapshotId,
     }) satisfies AgentsDescribeResult
+  type Stamp = { gatewayEpoch: string; snapshotId: number }
+  type Client = { agents: { describe(): Promise<AgentsDescribeResult> } }
 
-  it("reads the description again when a listing is newer than the one held", async () => {
-    const snapshots = [5, 7]
-    const describe = vi.fn(async () => answer(snapshots.shift() ?? 7))
-    let listed: (stamp: { gatewayEpoch: string; snapshotId: number }) => void = () => {}
+  function harness() {
+    let adopt: (client: Client) => void = () => undefined
+    let listed: (stamp: Stamp) => void = () => undefined
+    const timers: (() => void)[] = []
     const stop = learnAgentsFrom(
       (listener) => {
-        listener({ agents: { describe } })
-        return () => {}
+        adopt = listener
+        return () => undefined
       },
       (listener) => {
         listed = listener
-        return () => {}
+        return () => undefined
+      },
+      (_ms, run) => {
+        timers.push(run)
+        return () => undefined
       },
     )
-    await vi.waitFor(() =>
-      expect(describedAtOrAfter({ gatewayEpoch: "learn-from", snapshotId: 5 })).toBe(
-        true,
-      ),
+    return {
+      adopt: (client: Client) => adopt(client),
+      list: (stamp: Stamp) => listed(stamp),
+      timers,
+      stop,
+    }
+  }
+
+  function answering(...answers: (AgentsDescribeResult | Error)[]) {
+    const pending: ((value: AgentsDescribeResult | Error) => void)[] = []
+    const describe = vi.fn(
+      () =>
+        new Promise<AgentsDescribeResult>((resolve, reject) => {
+          const next = answers.shift()
+          if (next) return next instanceof Error ? reject(next) : resolve(next)
+          pending.push((value) =>
+            value instanceof Error ? reject(value) : resolve(value),
+          )
+        }),
     )
-    listed({ gatewayEpoch: "learn-from", snapshotId: 5 })
-    expect(describe).toHaveBeenCalledTimes(1)
-    listed({ gatewayEpoch: "learn-from", snapshotId: 7 })
-    await vi.waitFor(() =>
-      expect(describedAtOrAfter({ gatewayEpoch: "learn-from", snapshotId: 7 })).toBe(
-        true,
-      ),
+    return { client: { agents: { describe } }, describe, pending }
+  }
+
+  const held = (gatewayEpoch: string, snapshotId: number) =>
+    describedAtOrAfter({ gatewayEpoch, snapshotId })
+
+  it("reads again only when a listing is newer than the description held", async () => {
+    const gateway = answering(answer("learn-a", 5), answer("learn-a", 7))
+    const { adopt, list, stop } = harness()
+    adopt(gateway.client)
+    await vi.waitFor(() => expect(held("learn-a", 5)).toBe(true))
+    list({ gatewayEpoch: "learn-a", snapshotId: 5 })
+    expect(gateway.describe).toHaveBeenCalledTimes(1)
+    list({ gatewayEpoch: "learn-a", snapshotId: 7 })
+    await vi.waitFor(() => expect(held("learn-a", 7)).toBe(true))
+    expect(gateway.describe).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it("asks once for a burst of listings while a read is on its way", async () => {
+    const gateway = answering(answer("learn-b", 1))
+    const { adopt, list, stop } = harness()
+    adopt(gateway.client)
+    await vi.waitFor(() => expect(held("learn-b", 1)).toBe(true))
+    for (const snapshotId of [2, 2, 3, 3]) list({ gatewayEpoch: "learn-b", snapshotId })
+    await vi.waitFor(() => expect(gateway.pending).toHaveLength(1))
+    gateway.pending[0]?.(answer("learn-b", 3))
+    await vi.waitFor(() => expect(held("learn-b", 3)).toBe(true))
+    expect(gateway.describe).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it("reads again after a failed read while the listing is newer", async () => {
+    const gateway = answering(
+      answer("learn-c", 1),
+      new Error("lost"),
+      answer("learn-c", 2),
     )
-    expect(describe).toHaveBeenCalledTimes(2)
+    const { adopt, list, timers, stop } = harness()
+    adopt(gateway.client)
+    await vi.waitFor(() => expect(held("learn-c", 1)).toBe(true))
+    list({ gatewayEpoch: "learn-c", snapshotId: 2 })
+    await vi.waitFor(() => expect(timers).toHaveLength(1))
+    expect(held("learn-c", 2)).toBe(false)
+    timers[0]?.()
+    await vi.waitFor(() => expect(held("learn-c", 2)).toBe(true))
+    stop()
+  })
+
+  it("asks once per listing when the gateway answers an older snapshot", async () => {
+    const gateway = answering(
+      answer("learn-f", 1),
+      answer("learn-f", 1),
+      answer("learn-f", 1),
+    )
+    const { adopt, list, stop } = harness()
+    adopt(gateway.client)
+    await vi.waitFor(() => expect(held("learn-f", 1)).toBe(true))
+    list({ gatewayEpoch: "learn-f", snapshotId: 4 })
+    await vi.waitFor(() => expect(gateway.describe).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(gateway.describe).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
+  it("drops an answer from a client it has since replaced", async () => {
+    const old = answering()
+    const { adopt, list, stop } = harness()
+    adopt(old.client)
+    await vi.waitFor(() => expect(old.pending).toHaveLength(1))
+    const next = answering(answer("learn-e", 1))
+    adopt(next.client)
+    list({ gatewayEpoch: "learn-e", snapshotId: 1 })
+    old.pending[0]?.(answer("learn-d", 9))
+    await vi.waitFor(() => expect(held("learn-e", 1)).toBe(true))
+    expect(held("learn-d", 9)).toBe(false)
     stop()
   })
 })

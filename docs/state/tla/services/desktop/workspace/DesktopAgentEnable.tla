@@ -110,6 +110,13 @@ Learn(r) ==
                   !.target = IF met THEN None ELSE @]
      /\ UNCHANGED <<epoch, snap, launch, stored, requests, answers>>
 
+\* A read fails. The window reads again, with backoff, while the listing is
+\* newer than what it holds (Ask stays enabled); a read on a client the
+\* window has replaced is dropped, which Restart models by emptying reads.
+Fail(r) ==
+  /\ reads' = reads \ {r}
+  /\ UNCHANGED <<epoch, snap, launch, stored, requests, answers, win>>
+
 \* Enable: shown only for an agent the held description says is not
 \* enabled, and it names the launch the window shows.
 Press ==
@@ -160,7 +167,7 @@ Restart ==
 
 Next ==
   \/ CatalogChange \/ Ask \/ Press \/ Restart
-  \/ \E r \in reads : Learn(r)
+  \/ \E r \in reads : Learn(r) \/ Fail(r)
   \/ \E d \in requests : Apply(d)
   \/ \E a \in answers : Hear(a)
 
