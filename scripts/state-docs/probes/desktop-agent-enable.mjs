@@ -36,11 +36,7 @@ export const probes = [
     name: "Stop saying Enabling as soon as the enable is answered",
     expectedRules: ["DoneMeansSeen"],
     mutate: (spec) =>
-      replaceOnce(
-        spec,
-        "IN IF Met(StampOf(win.desc), t, win.pressed)",
-        "IN IF TRUE",
-      ),
+      replaceOnce(spec, "IN IF Met(StampOf(win.desc), t, win.pressed)", "IN IF TRUE"),
   },
   {
     document,
@@ -58,17 +54,13 @@ export const probes = [
     name: "Wait on an answer from a gateway process already replaced",
     expectedRules: ["EnablingEnds"],
     mutate: (spec) =>
-      replaceOnce(
-        spec,
-        "  \\/ h.epoch # t.epoch /\\ h.epoch # pressed",
-        "  \\/ FALSE",
-      ),
+      replaceOnce(spec, "  \\/ h.epoch # t.epoch /\\ h.epoch # pressed", "  \\/ FALSE"),
   },
   {
     document,
     name: "Witness: an enable's answer arrives before its description",
     expectedRules: ["Witness"],
-    mutate: (spec) => witness(spec, "win.phase # \"waiting\""),
+    mutate: (spec) => witness(spec, 'win.phase # "waiting"'),
   },
   {
     document,
