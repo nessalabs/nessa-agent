@@ -134,7 +134,7 @@ impl BiometricStore for TouchIdKeychain {
 
 fn domain_state(context: &LAContext) -> Option<Vec<u8>> {
     // Deprecated in favour of `domainState`, which needs macOS 15; this app
-    // supports 14.0. Its value may change once across a major OS update,
+    // supports 13.5. Its value may change once across a major OS update,
     // which costs one typed passphrase.
     #[allow(deprecated)]
     let data = unsafe { context.evaluatedPolicyDomainState() }?;
