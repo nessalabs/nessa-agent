@@ -904,6 +904,93 @@ export interface ArtifactGetResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
+/** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other. */
+export const ArtifactKind = {
+  Document: "document",
+  Page: "page",
+  Text: "text",
+  Word: "word",
+  Spreadsheet: "spreadsheet",
+  Slides: "slides",
+  Pdf: "pdf",
+  Image: "image",
+  Video: "video",
+  Audio: "audio",
+  Code: "code",
+  Data: "data",
+  Archive: "archive",
+  Other: "other",
+} as const
+export type ArtifactKind = (typeof ArtifactKind)[keyof typeof ArtifactKind]
+/** How the caller reaches the chat an artifact is in: own, a chat the caller owns; group, a chat a team the caller is in owns; share, a chat someone shared with the caller or a team of theirs, or that is in a project shared so. */
+export const ArtifactReach = { Own: "own", Group: "group", Share: "share" } as const
+export type ArtifactReach = (typeof ArtifactReach)[keyof typeof ArtifactReach]
+/** newest: the most recently published or changed artifacts first, by the listing's sequence. */
+export const ArtifactLibrarySort = { Newest: "newest" } as const
+export type ArtifactLibrarySort =
+  (typeof ArtifactLibrarySort)[keyof typeof ArtifactLibrarySort]
+/** Where the next page starts: the listing file the walk began in and the sequence of the last row given. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. */
+export interface ArtifactLibraryCursor {
+  /** The listing file's identity. */
+  incarnation: string
+  /** The last row's sequence; the next page gives rows below it. */
+  seq: number
+}
+/** One page of the artifacts in every chat the caller may read, across chats and projects, newest first. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
+export interface ArtifactLibraryParams {
+  /** The order of the rows. */
+  sort: ArtifactLibrarySort
+  /** The previous page's next; absent for the first page. */
+  cursor?: ArtifactLibraryCursor
+  /** The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB. */
+  limit?: number
+  /** Only artifacts of chats in this project's channel; default is the default channel. */
+  channelId?: string
+  /** Only artifacts of chats the caller reaches this way. */
+  reach?: ArtifactReach
+  /** Only artifacts of this kind. */
+  kind?: ArtifactKind
+  /** Only artifacts whose name holds this text, case folded; at most 128 characters. */
+  query?: string
+}
+/** One artifact as the Library lists it: its newest version. */
+export interface ArtifactLibraryRow {
+  /** The chat the artifact is in. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The file name its newest version was published under. */
+  name: string
+  /** Its newest version's media type. */
+  mimeType: string
+  /** Its kind, from mimeType. */
+  kind: ArtifactKind
+  /** Its newest version's length in bytes. */
+  size: number
+  /** Its newest version. */
+  version: ArtifactVersion
+  /** SHA-256 of its newest version's bytes. */
+  digest: string
+  /** When its newest version was recorded, in milliseconds since the Unix epoch. */
+  recordedAt: number
+  /** Who recorded its newest version. */
+  publisher: ArtifactActorKind
+  /** How the caller reaches its chat. */
+  reach: ArtifactReach
+  /** The project channel its chat is in. Absent for a chat in the default channel. */
+  channelId?: string
+  /** Its chat's title. Absent when none is on record. */
+  chatTitle?: string
+}
+/** One page of the Library, newest first. */
+export interface ArtifactLibraryResult {
+  /** This page's artifacts, newest first, at most limit of them. */
+  rows: ArtifactLibraryRow[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ArtifactLibraryCursor
+  /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
+  whole: boolean
+}
 /** List every version of one artifact. */
 export interface ArtifactVersionsParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
@@ -8517,6 +8604,7 @@ export const subscriptionLimits = {
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
 export const maxViewCursorIncarnationLength = 128 as const
+export const maxLibraryPage = 200 as const
 export const transcriptStates = [
   "not_loaded",
   "partial",
@@ -8579,7 +8667,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 305,
+  maxReadyMethods: 306,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8878,6 +8966,7 @@ export const ProductMethod = {
   ArtifactUnpublish: "artifact.unpublish",
   ArtifactGet: "artifact.get",
   ArtifactVersions: "artifact.versions",
+  ArtifactLibrary: "artifact.library",
   ArtifactRevise: "artifact.revise",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
@@ -9208,6 +9297,7 @@ export const productReadyMethods = [
   "artifact.unpublish",
   "artifact.get",
   "artifact.versions",
+  "artifact.library",
   "artifact.revise",
   "artifact.comments",
   "artifact.replies",
@@ -9517,6 +9607,7 @@ export const productMethodGrants = {
   "artifact.unpublish": "conversation.write",
   "artifact.get": "conversation.read",
   "artifact.versions": "conversation.read",
+  "artifact.library": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",

@@ -27,17 +27,20 @@
 \* One reader walks the listing newest first by seq, one row a page,
 \* admitting the chat lazily with Cedar ArtifactRead once per request; the
 \* reader opens an artifact and its opened mark is written; the share can
-\* be revoked.
+\* be revoked. The listing file can be made again between two pages (a
+\* restart that finds it of another version or unreadable); its rows come
+\* back with new seqs, so a cursor carries the file's incarnation and a page
+\* asked with another file's cursor is refused, and the reader starts again.
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Arts, MaxV, MaxSaves, MaxFaults
 
 VARIABLES mode, snap, obs, sv, tok, owed, erased, dr, again, row, seq, gone,
           up, faults, shared, mark, opening, badMark,
-          wst, cur, seen, stable, dup, walkShared, leak
+          wst, cur, seen, stable, dup, walkShared, leak, inc, walkInc
 vars == <<mode, snap, obs, sv, tok, owed, erased, dr, again, row, seq, gone,
           up, faults, shared, mark, opening, badMark,
-          wst, cur, seen, stable, dup, walkShared, leak>>
+          wst, cur, seen, stable, dup, walkShared, leak, inc, walkInc>>
 
 \* An artifact's head: 0 never published, 1..MaxV its newest version, Rm
 \* removed. Heads of one artifact only move up; an id is never listed
@@ -68,19 +71,22 @@ Shown(h) == h \in 1..MaxV
 \*   opened mark of MarkArt. opening: an Open admitted, its mark not yet
 \*   written. badMark: a mark was written while the reader could not read
 \*   the artifact (ghost).
-\* The reader's walk: wst ("idle", "walk", "done"), cur its seq cursor
+\* The reader's walk: wst ("idle", "walk", "done", "refused"), cur its seq cursor
 \*   (0 before the first page), seen the rows given, stable the rows shown
 \*   with one head since the walk began, dup a row given twice,
 \*   walkShared the share as admitted when the walk began, leak a row
 \*   given while the reader held no share (ghost).
+\* inc: the listing file's incarnation; walkInc the incarnation the walk's
+\*   cursor carries.
 
 \* mode: which part of the world moves, chosen once, so each part is
 \* followed in full within the state bound. "outbox": unpublish, failed
 \* owed writes and commits, erase and discard, a gateway stop at any
 \* point, a new listing file and the drain. "walk": a reader's walk over two artifacts with second
 \* versions landing and a revoke during it. "marks": opened marks, a
-\* revoke and an unpublish.
-Modes == {"outbox", "walk", "marks"}
+\* revoke and an unpublish. "remake": a reader's walk over two artifacts'
+\* first versions while the listing file is made again between pages.
+Modes == {"outbox", "walk", "marks", "remake"}
 
 Init ==
   /\ mode \in Modes
@@ -93,10 +99,11 @@ Init ==
   /\ shared = TRUE /\ mark = FALSE /\ opening = FALSE /\ badMark = FALSE
   /\ wst = "idle" /\ cur = 0 /\ seen = {} /\ stable = {} /\ dup = FALSE
   /\ walkShared = FALSE /\ leak = FALSE
+  /\ inc = 0 /\ walkInc = 0
 
-Reader == <<wst, cur, seen, dup, walkShared, leak>>
+Reader == <<wst, cur, seen, dup, walkShared, leak, walkInc>>
 Marks == <<mark, opening, badMark>>
-Store == <<snap, obs, sv, tok, owed, erased, dr, again>>
+Store == <<snap, obs, sv, tok, owed, erased, dr, again, inc>>
 
 Visible(a) == Shown(row[a].h)
 RowExists(a) == row[a].h # 0
@@ -109,6 +116,7 @@ Match == \A a \in Arts : /\ Visible(a) = Shown(snap[a])
 \* A first version; in the walk a second version, elsewhere an unpublish.
 NextHeads(h) ==
   IF mode = "walk" THEN (IF h < MaxV THEN {h + 1} ELSE {})
+  ELSE IF mode = "remake" THEN (IF h = 0 THEN {1} ELSE {})
   ELSE (IF h = 0 THEN {1} ELSE {Rm})
 
 \* The write marks the chat owed with a fresh token, under the listing's
@@ -125,7 +133,7 @@ Owe(w) ==
 
 \* Outside the walk one artifact is followed: the rules there are about
 \* one artifact's heads, and a second only multiplies the states.
-OneArt(a) == mode = "walk" \/ a = MarkArt
+OneArt(a) == mode \in {"walk", "remake"} \/ a = MarkArt
 
 \* One drain of a chat at a time.
 DrainOne == dr = {}
@@ -145,7 +153,7 @@ Change(a) ==
   /\ ~erased
   /\ \E n \in NextHeads(obs[a]) : obs' = [obs EXCEPT ![a] = n]
   /\ Owe("owed")
-  /\ UNCHANGED <<again, snap, erased, dr, row, seq, gone, up, faults, shared,
+  /\ UNCHANGED <<again, inc, snap, erased, dr, row, seq, gone, up, faults, shared,
                  Marks, stable, Reader>>
 
 \* Any later save carries a change an earlier failed save left pending,
@@ -153,7 +161,7 @@ Change(a) ==
 SaveRetained ==
   /\ up /\ sv = "idle" /\ obs # snap /\ tok < MaxSaves
   /\ Owe("owed")
-  /\ UNCHANGED <<again, snap, obs, erased, dr, row, seq, gone, up, faults,
+  /\ UNCHANGED <<again, inc, snap, obs, erased, dr, row, seq, gone, up, faults,
                  shared, Marks, stable, Reader>>
 
 \* The save's caller stops waiting. Only a guard not held to the end lets
@@ -161,26 +169,27 @@ SaveRetained ==
 CallerLeaves ==
   /\ up /\ sv = "owed" /\ ~HoldsGuard
   /\ sv' = "loose"
-  /\ UNCHANGED <<again, snap, obs, tok, owed, erased, dr, row, seq, gone, up,
+  /\ UNCHANGED <<again, inc, snap, obs, tok, owed, erased, dr, row, seq, gone, up,
                  faults, shared, Marks, stable, Reader>>
 
 \* The listing is fed from the state the drain reads, not from the heads a
-\* save emits.
+\* save emits. Only the outbox, where a removal races its own event, is
+\* followed fed that way (a control).
 EventFed == FALSE
 
 \* The snapshot commit.
 SaveCommit ==
   /\ up /\ sv \in {"owed", "loose"}
   /\ snap' = obs /\ sv' = "idle"
-  /\ dr' = IF EventFed THEN dr \cup {[h |-> obs, t |-> tok]} ELSE dr
-  /\ UNCHANGED <<again, obs, tok, owed, erased, row, seq, gone, up, faults,
+  /\ dr' = IF EventFed /\ mode = "outbox" THEN dr \cup {[h |-> obs, t |-> tok]} ELSE dr
+  /\ UNCHANGED <<again, inc, obs, tok, owed, erased, row, seq, gone, up, faults,
                  shared, Marks, stable, Reader>>
 
 \* The commit fails: the snapshot is unchanged; the change stays pending.
 SaveFails ==
   /\ up /\ sv \in {"owed", "loose"} /\ mode = "outbox"
   /\ sv' = "idle"
-  /\ UNCHANGED <<again, snap, obs, tok, owed, erased, dr, row, seq, gone, up,
+  /\ UNCHANGED <<again, inc, snap, obs, tok, owed, erased, dr, row, seq, gone, up,
                  faults, shared, Marks, stable, Reader>>
 
 \* An erase, or a discard of unreadable history, is marked owed first.
@@ -190,7 +199,7 @@ EraseStart ==
   /\ up /\ sv = "idle" /\ mode = "outbox" /\ ~erased /\ tok < MaxSaves
   /\ IF EraseMarks THEN Owe("erase")
      ELSE sv' = "erase" /\ UNCHANGED <<tok, owed>>
-  /\ UNCHANGED <<again, snap, obs, erased, dr, row, seq, gone, up, faults,
+  /\ UNCHANGED <<again, inc, snap, obs, erased, dr, row, seq, gone, up, faults,
                  shared, Marks, stable, Reader>>
 
 \* The erase empties the history; pending changes go with it.
@@ -199,7 +208,7 @@ Empty == [a \in Arts |-> 0]
 EraseCommit ==
   /\ up /\ sv = "erase"
   /\ snap' = Empty /\ obs' = Empty /\ erased' = TRUE /\ sv' = "idle"
-  /\ UNCHANGED <<again, tok, owed, dr, row, seq, gone, up, faults, shared,
+  /\ UNCHANGED <<again, inc, tok, owed, dr, row, seq, gone, up, faults, shared,
                  Marks, stable, Reader>>
 
 \* An erase that fails may have reset the history already, or not.
@@ -208,7 +217,7 @@ EraseFails ==
   /\ sv' = "idle"
   /\ \/ UNCHANGED <<snap, obs>>
      \/ snap' = Empty /\ obs' = Empty
-  /\ UNCHANGED <<again, tok, owed, erased, dr, row, seq, gone, up, faults,
+  /\ UNCHANGED <<again, inc, tok, owed, erased, dr, row, seq, gone, up, faults,
                  shared, Marks, stable, Reader>>
 
 \* An unchanged head keeps its row and seq.
@@ -239,7 +248,7 @@ Replace(e) ==
 DrainRead ==
   /\ up /\ owed > 0 /\ DrainOne /\ DrainLock /\ mode = "outbox"
   /\ dr' = dr \cup {[h |-> snap, t |-> owed]}
-  /\ UNCHANGED <<again, snap, obs, sv, tok, owed, erased, row, seq, gone, up,
+  /\ UNCHANGED <<again, inc, snap, obs, sv, tok, owed, erased, row, seq, gone, up,
                  faults, shared, Marks, stable, Reader>>
 
 \* Outside the outbox the drain runs whole at once, under the lock. In the
@@ -250,14 +259,14 @@ DrainNow ==
   /\ \/ owed > 0 /\ UNCHANGED again
      \/ owed = 0 /\ mode = "walk" /\ ~again /\ again' = TRUE
   /\ Replace([h |-> snap, t |-> owed])
-  /\ UNCHANGED <<snap, obs, sv, tok, erased, dr, up, faults, shared,
+  /\ UNCHANGED <<snap, obs, sv, tok, erased, dr, inc, up, faults, shared,
                  opening, badMark, Reader>>
 
 DrainWrite(e) ==
   /\ up /\ e \in dr
   /\ Replace(e)
   /\ dr' = dr \ {e}
-  /\ UNCHANGED <<again, snap, obs, sv, tok, erased, up, faults, shared,
+  /\ UNCHANGED <<again, inc, snap, obs, sv, tok, erased, up, faults, shared,
                  opening, badMark, Reader>>
 
 \* The gateway stops: everything in memory is lost, pending changes too.
@@ -266,14 +275,14 @@ Stop ==
   /\ up' = FALSE /\ faults' = faults + 1
   /\ obs' = snap /\ sv' = "idle" /\ dr' = {}
   /\ opening' = FALSE
-  /\ UNCHANGED <<again, snap, tok, owed, erased, row, seq, gone, shared, mark,
+  /\ UNCHANGED <<again, inc, snap, tok, owed, erased, row, seq, gone, shared, mark,
                  badMark, stable, Reader>>
 
 \* At start the drain takes every owed chat; the drain actions above are
 \* enabled by the owed row alone.
 Start ==
   /\ ~up /\ up' = TRUE
-  /\ UNCHANGED <<again, snap, obs, sv, tok, owed, erased, dr, row, seq, gone,
+  /\ UNCHANGED <<again, inc, snap, obs, sv, tok, owed, erased, dr, row, seq, gone,
                  faults, shared, Marks, stable, Reader>>
 
 \* While the gateway is stopped the listing file is new: first run, a
@@ -291,12 +300,12 @@ Rebuild ==
   /\ gone' = [a \in Arts |-> FALSE] /\ erased' = FALSE
   /\ IF RebuildMarks THEN owed' = tok + 1 /\ tok' = tok + 1
      ELSE UNCHANGED <<owed, tok>>
-  /\ UNCHANGED <<again, sv, dr, up, faults, shared, Marks, stable, Reader>>
+  /\ UNCHANGED <<again, inc, sv, dr, up, faults, shared, Marks, stable, Reader>>
 
 \* The share is revoked. The reader's marks stay; they are shown only
 \* through the listing join and the admission.
 Revoke ==
-  /\ up /\ shared /\ mode # "outbox"
+  /\ up /\ shared /\ mode \in {"walk", "marks"}
   /\ shared' = FALSE
   /\ UNCHANGED <<Store, row, seq, gone, up, faults, Marks, stable, Reader>>
 
@@ -332,15 +341,26 @@ After(k) == cur = 0 \/ k < cur
 PageAdmit == shared
 \* whole: no admitted chat is owed.
 Whole == owed = 0
+\* A cursor is taken only in the file whose incarnation it carries.
+CursorFresh == cur = 0 \/ walkInc = inc
 
 StartWalk ==
-  /\ up /\ wst = "idle" /\ mode = "walk"
+  /\ up /\ wst = "idle" /\ mode \in {"walk", "remake"}
   /\ wst' = "walk" /\ cur' = 0 /\ seen' = {} /\ walkShared' = shared
+  /\ walkInc' = inc
   /\ stable' = {a \in Arts : Visible(a)}
   /\ UNCHANGED <<Store, row, seq, gone, up, faults, shared, Marks, dup, leak>>
 
+\* A page asked with another file's cursor is refused; the reader starts
+\* again from the first page.
+Refused ==
+  /\ up /\ wst = "walk" /\ ~CursorFresh
+  /\ wst' = "refused"
+  /\ UNCHANGED <<Store, row, seq, gone, up, faults, shared, Marks, stable,
+                 cur, seen, dup, walkShared, leak, walkInc>>
+
 Page ==
-  /\ up /\ wst = "walk"
+  /\ up /\ wst = "walk" /\ CursorFresh
   /\ LET rows == {a \in Arts : Visible(a) /\ After(Key(a))}
      IN IF rows = {} \/ ~PageAdmit
         THEN /\ wst' = "done"
@@ -353,7 +373,19 @@ Page ==
                /\ cur' = Key(r)
                /\ UNCHANGED wst
   /\ UNCHANGED <<Store, row, seq, gone, up, faults, shared, Marks, stable,
-                 walkShared>>
+                 walkShared, walkInc>>
+
+\* In the remake part, once, the listing file is made again between two pages (a
+\* restart found it of another version or unreadable): a new incarnation,
+\* no rows, seq from 0, the chat owed until the drain lists it again.
+Remake ==
+  /\ up /\ mode = "remake" /\ inc = 0 /\ sv = "idle" /\ wst = "walk" /\ cur # 0
+  /\ inc' = 1
+  /\ row' = [a \in Arts |-> [h |-> 0, s |-> 0]] /\ seq' = 0
+  /\ owed' = tok + 1 /\ tok' = tok + 1
+  /\ stable' = {}
+  /\ UNCHANGED <<snap, obs, sv, erased, dr, again, gone, up, faults, shared,
+                 Marks, Reader>>
 
 Next ==
   /\ UNCHANGED mode
@@ -361,6 +393,7 @@ Next ==
      \/ EraseStart \/ EraseCommit \/ EraseFails
      \/ DrainRead \/ DrainNow \/ Stop \/ Start \/ Rebuild
      \/ Revoke \/ OpenAdmit \/ MarkWrite \/ StartWalk \/ Page
+     \/ Refused \/ Remake
      \/ \E a \in Arts : Change(a)
      \/ \E e \in dr : DrainWrite(e)
 

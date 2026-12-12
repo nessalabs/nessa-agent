@@ -561,6 +561,13 @@
       "destructive": false
     },
     {
+      "name": "artifact.library",
+      "params": "ArtifactLibraryParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "artifact.revise",
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",

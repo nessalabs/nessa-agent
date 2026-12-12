@@ -27,7 +27,7 @@ import {
 } from "./capabilities.ts"
 import type { ProcessPort } from "./process.ts"
 import { AGENT_HANDLES } from "./agents.ts"
-import { bridgePresent, CLOCK_CLEAN } from "./layout.ts"
+import { bridgePresent, CLOCK_CLEAN, ENGINE_PHASES, FEATURE_PHASES } from "./layout.ts"
 import { systemProcesses } from "./process.ts"
 import { realTimer } from "./time.ts"
 import { impliedNeeds, startWorld } from "./world.ts"
@@ -129,8 +129,9 @@ describe("capability registry", () => {
   test("names exactly the capabilities of the contract's table", () => {
     const doc = readFileSync(join(repoRoot, "docs/design/eval-suite.md"), "utf8")
     const table = doc.slice(doc.indexOf("## Capabilities"), doc.indexOf("## Clock seam"))
+    const phases = [...ENGINE_PHASES, ...FEATURE_PHASES].join("|")
     const named = [
-      ...table.matchAll(/^\| (.+?) \| (E0|E2a|E2b|E3|E4|S1|artifacts-[A-D]) \|/gm),
+      ...table.matchAll(new RegExp(`^\\| (.+?) \\| (${phases}) \\|`, "gm")),
     ].flatMap((row) =>
       [...row[1].matchAll(/`([^`]+)`/g)].map((name) => [name[1], row[2]] as const),
     )

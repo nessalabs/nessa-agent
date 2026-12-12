@@ -1,6 +1,6 @@
 use crate::application::{
-    ArtifactListingStore, ConversationError, ConversationFuture, ListedArtifact, OwedToken,
-    Replaced,
+    ArtifactListingStore, ConversationError, ConversationFuture, ListedActor, ListedArtifact,
+    OwedToken, Replaced, Walk, WalkedRow,
 };
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior},
@@ -38,18 +38,6 @@ impl LocalArtifactListing {
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
-    }
-
-    pub fn incarnation(&self) -> Result<String, ConversationError> {
-        let connection = self
-            .connection
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        connection
-            .query_row("SELECT incarnation FROM listing_identity", [], |row| {
-                row.get(0)
-            })
-            .map_err(failed)
     }
 
     fn run<T: Send + 'static>(
@@ -137,6 +125,21 @@ impl ArtifactListingStore for LocalArtifactListing {
                 )
                 .optional()
                 .map_err(failed)
+        })
+    }
+
+    fn owed_first(&self, limit: usize) -> ConversationFuture<'_, Vec<String>> {
+        self.run(move |connection| {
+            let limit = i64::try_from(limit).map_err(|_| ConversationError::Metadata)?;
+            let mut statement = connection
+                .prepare("SELECT conversation FROM artifact_owed ORDER BY token LIMIT ?1")
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([limit], |row| row.get(0))
+                .map_err(failed)?
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(failed)?;
+            Ok(rows)
         })
     }
 
@@ -304,6 +307,65 @@ impl ArtifactListingStore for LocalArtifactListing {
             Ok(marked)
         })
     }
+
+    fn incarnation(&self) -> ConversationFuture<'_, String> {
+        self.run(|connection| {
+            connection
+                .query_row("SELECT incarnation FROM listing_identity", [], |row| {
+                    row.get(0)
+                })
+                .map_err(failed)
+        })
+    }
+
+    fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>> {
+        self.run(move |connection| {
+            let limit = i64::try_from(walk.limit).map_err(|_| ConversationError::Metadata)?;
+            let mut statement = connection
+                .prepare(
+                    "SELECT conversation, artifact, name, name_folded, media_type, size, version, \
+                     digest, recorded_at_ms, actor_kind, turn, seq FROM artifact_listing \
+                     WHERE (?1 IS NULL OR seq < ?1) ORDER BY seq DESC LIMIT ?2",
+                )
+                .map_err(failed)?;
+            let rows = statement
+                .query_map(params![walk.below, limit], |row| {
+                    let actor: String = row.get(9)?;
+                    let size: i64 = row.get(5)?;
+                    let recorded: i64 = row.get(8)?;
+                    Ok(WalkedRow {
+                        conversation: row.get(0)?,
+                        seq: row.get(11)?,
+                        artifact: ListedArtifact {
+                            artifact: row.get(1)?,
+                            name: row.get(2)?,
+                            name_folded: row.get(3)?,
+                            media_type: row.get(4)?,
+                            size: decoded(5, u64::try_from(size).ok())?,
+                            version: row.get(6)?,
+                            digest: row.get(7)?,
+                            recorded_at_ms: decoded(8, u64::try_from(recorded).ok())?,
+                            actor: decoded(9, ListedActor::parse(&actor))?,
+                            turn: row.get(10)?,
+                        },
+                    })
+                })
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            Ok(rows)
+        })
+    }
+}
+
+fn decoded<T>(column: usize, value: Option<T>) -> nessa_local_database::rusqlite::Result<T> {
+    value.ok_or_else(|| {
+        nessa_local_database::rusqlite::Error::FromSqlConversionFailure(
+            column,
+            nessa_local_database::rusqlite::types::Type::Integer,
+            "listing column out of range".into(),
+        )
+    })
 }
 
 #[cfg(test)]
