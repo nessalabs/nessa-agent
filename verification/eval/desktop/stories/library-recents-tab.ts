@@ -66,6 +66,8 @@ export default story(
     )
     assert.ok(marked.rows[0]?.recentAt !== undefined, "a recent row carries its place")
 
+    await page.keyboard.press("Escape")
+    await page.locator("[data-artifact-view]").first().waitFor({ state: "detached" })
     await openLibrary(page)
     await waitForCards(
       page,
