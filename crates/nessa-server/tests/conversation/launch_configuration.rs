@@ -516,9 +516,9 @@ impl crate::agents::application::AgentCredentialSource for NoCredentials {
 /// Composition used to build Claude and Codex with a switch that ignored the
 /// stored choice: replacing `.with_native_hooks(...)` with
 /// `NativeHooksSwitch::off()` still passed every test. The provider this
-/// module's `build::provider` returns is the one a launch reads, so the
-/// first-start choice and each stored change have to show up on that
-/// provider, and OpenCode, which is given no switch, stays off.
+/// module's `build::provider` returns is the one a launch reads, so turning
+/// the stored choice on has to show up on that provider, and OpenCode, which
+/// is given no switch, stays off.
 #[tokio::test]
 async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provider() {
     let root = tempfile::tempdir().unwrap();
@@ -549,7 +549,6 @@ async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provide
         &workspace,
         &executable,
     );
-    // A first start, with no saved choice, has Claude's and Codex's hooks on.
     assert!(claude.native_hooks_allowed());
     assert!(codex.native_hooks_allowed());
     assert!(!opencode.native_hooks_allowed());
@@ -626,8 +625,6 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     assert_eq!(identity("Nessa-1.1.app"), before);
 }
 
-/// What `build::provider` needs, with nothing configured: no images, no
-/// credentials, native hooks at their first-start choice, and idle permission rules and notices.
 fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
     let providers = root.join("providers");
     std::fs::create_dir(&providers).unwrap();

@@ -4978,7 +4978,6 @@ impl CatalogFixture {
             hooks,
             _hooks_directory: hooks_directory,
         };
-        // A first start has hooks on; these rows start from off.
         fixture.change(false, "fixture-off").await;
         fixture
     }

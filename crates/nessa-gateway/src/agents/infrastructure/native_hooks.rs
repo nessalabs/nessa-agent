@@ -4,8 +4,7 @@
 //! set -> requested record -> pending marker -> native-hooks.json -> outcome record
 //!     -> atomic flag -> marker removed
 //! open -> pending marker settled or put back -> native-hooks.json -> flags
-//!      (a missing file is the first start, hooks on; unreadable or invalid
-//!      documents load as off)
+//!      (unreadable or invalid documents load as off)
 //! process start -> switch.allowed() once -> that start's profile and environment
 //! ```
 //!
@@ -70,8 +69,6 @@ pub struct NativeHooksPreferences {
 type DirectorySync = fn(&Path) -> std::io::Result<()>;
 
 impl NativeHooksPreferences {
-    /// Load `native-hooks.json` under `directory`: hooks on when it is
-    /// missing, off when it is invalid. Creates the audit directory.
     pub fn open(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Arc<Self>, NativeHooksError> {
         let audit = Arc::new(DurableNativeHooksAudit::new(
             directory.join("audit").join("native-hooks"),
@@ -359,8 +356,8 @@ impl Flags {
 const MAX_CHOICE_BYTES: u64 = 4096;
 
 /// A choice file that cannot be opened, read, or is larger than
-/// `MAX_CHOICE_BYTES` is off. A missing file is the first start: nobody has
-/// chosen yet, so every harness that may run its own hooks does, quietly. Every other failure is logged: off is the
+/// `MAX_CHOICE_BYTES` is off. A missing file is the
+/// first start and stays quiet. Every other failure is logged: off is the
 /// safe direction, and it must not stop the gateway.
 fn read_choice(path: &Path) -> NativeHooksSelection {
     let file = match open(path, OpenMode::Read) {
@@ -903,8 +900,6 @@ mod tests {
     fn codex() -> NativeHooksAgent {
         NativeHooksAgent::named("codex").unwrap()
     }
-    /// A data folder where someone already turned every harness off, so a
-    /// test starts from off rather than from the first-start choice.
     fn chosen_off(root: &tempfile::TempDir) -> PathBuf {
         let directory = root.path().join("data");
         create_directory(&directory).unwrap();
@@ -943,7 +938,6 @@ mod tests {
         assert!(restarted.selection().get(codex()));
     }
 
-    /// Fails one phase, then writes every record like the real audit.
     struct FailPhase {
         inner: DurableNativeHooksAudit,
         fail: Option<NativeHooksPhase>,
@@ -957,10 +951,6 @@ mod tests {
         }
     }
 
-    /// Every start state, command and failed phase: a command takes effect
-    /// only once its outcome is recorded, no saved choice is the first-start
-    /// choice, and a damaged one is off, in the running store and after a
-    /// restart.
     #[tokio::test]
     async fn every_start_command_and_failed_phase_settles_on_the_recorded_choice() {
         let off = NativeHooksSelection::off();

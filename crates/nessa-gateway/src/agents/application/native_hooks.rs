@@ -58,13 +58,11 @@ pub struct NativeHooksSelection {
 }
 
 impl NativeHooksSelection {
-    /// Every harness keeps Nessa's suppression request.
+    /// Every harness keeps today's suppression.
     pub fn off() -> Self {
         Self { allowed: 0 }
     }
 
-    /// The choice before anyone has made one: every harness a person may
-    /// let run its own hooks runs them.
     pub fn first_start() -> Self {
         NativeHooksAgent::all().fold(Self::off(), |selection, agent| selection.with(agent, true))
     }
