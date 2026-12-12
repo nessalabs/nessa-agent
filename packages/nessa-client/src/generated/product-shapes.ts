@@ -1263,7 +1263,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   AgentRuntimeInvalidReason:
     '{"type":["string"],"enum":["pinned_missing","not_regular_file","not_executable","unsafe_folder","temporary_folder","unsupported_shim","version_unreadable","path_unstorable"]}',
   AgentRuntimeNote:
-    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"AgentRuntimeNoteKind"},"names":{"type":["array"],"maxItems":8,"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}},"file":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}},"required":["kind","names","file"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"AgentRuntimeNoteKind"},"names":{"type":["array"],"maxItems":8,"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}}},"required":["kind","names"]}',
   AgentRuntimeNoteKind:
     '{"type":["string"],"enum":["anthropic_model_in_settings","provider_credentials_in_shell"]}',
   AgentRuntimeRateLimitedDetails:

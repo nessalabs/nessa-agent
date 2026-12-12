@@ -3576,8 +3576,6 @@ export interface AgentRuntimeNote {
   kind: AgentRuntimeNoteKind
   /** The variable names the note is about, never their values. */
   names: string[]
-  /** Absolute path of the agent's settings file that the remedy edits. */
-  file: string
 }
 /** anthropic_model_in_settings: the account's settings env names ANTHROPIC_MODEL, which Nessa does not use because each chat picks its model; the remedy is modelOverrides (HOSTRT-027). provider_credentials_in_shell: provider credential variables are set only in the login shell and their values are never passed to the agent; the remedy is an AWS profile or SSO, awsCredentialExport, or settings env (HOSTRT-030). */
 export const AgentRuntimeNoteKind = {

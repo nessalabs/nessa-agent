@@ -3727,7 +3727,6 @@ impl AgentRuntimeInvalidReason {
 pub struct AgentRuntimeNote {
     pub kind: AgentRuntimeNoteKind,
     pub names: Vec<String>,
-    pub file: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentRuntimeNoteKind {

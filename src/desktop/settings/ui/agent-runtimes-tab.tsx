@@ -81,25 +81,12 @@ function listed(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 }
 
-type NoteText = {
-  readonly said: string
-  readonly remedy: string
-  readonly example?: string
-}
-
-export function noteText(note: AgentRuntimeNote, name: string): NoteText {
+export function noteText(note: AgentRuntimeNote): string {
   switch (note.kind) {
     case "anthropic_model_in_settings":
-      return {
-        said: `Your ${name} settings set ${listed(note.names)}, which Nessa doesn't use: each chat picks its own model.`,
-        remedy: `To send a model to your provider under another name, map it in modelOverrides in ${shortPath(note.file)}.`,
-        example: '"modelOverrides": { "<model>": "<id>" }',
-      }
+      return `${listed(note.names)} in settings is ignored. Use modelOverrides.`
     case "provider_credentials_in_shell":
-      return {
-        said: `${listed(note.names)} ${note.names.length === 1 ? "is" : "are"} set only in your shell profile, so ${name} doesn't get ${note.names.length === 1 ? "it" : "them"}.`,
-        remedy: `Sign in with an AWS profile or SSO, set awsCredentialExport, or put them under env in ${shortPath(note.file)}.`,
-      }
+      return "Keys set only in your shell aren't passed on. Use an AWS profile."
   }
 }
 
@@ -379,27 +366,15 @@ function Problem({ text }: { text: string }) {
   )
 }
 
-function Notes({ notes, name }: { notes: readonly AgentRuntimeNote[]; name: string }) {
+function Notes({ notes }: { notes: readonly AgentRuntimeNote[] }) {
   return (
     <ul className="agent-runtime-notes" aria-label="Notes">
-      {notes.map((note) => {
-        const text = noteText(note, name)
-        return (
-          <li key={note.kind} className="agent-runtime-note" data-note={note.kind}>
-            <DesktopIcon name="details" />
-            <div>
-              <p>{text.said}</p>
-              <p className="agent-runtime-muted">{text.remedy}</p>
-              {text.example ? (
-                <div className="agent-runtime-code">
-                  <code>{text.example}</code>
-                  <Copyable text={text.example} label="Copy example" />
-                </div>
-              ) : null}
-            </div>
-          </li>
-        )
-      })}
+      {notes.map((note) => (
+        <li key={note.kind} className="agent-runtime-note" data-note={note.kind}>
+          <DesktopIcon name="details" />
+          <span>{noteText(note)}</span>
+        </li>
+      ))}
     </ul>
   )
 }
@@ -612,7 +587,7 @@ function AgentRuntimeDialog({
               </div>
             ) : null}
             {status.notes && status.notes.length > 0 ? (
-              <Notes notes={status.notes} name={name} />
+              <Notes notes={status.notes} />
             ) : null}
             {status.state === "shadowed" && status.newerPath ? (
               <div className="agent-runtime-newer">
