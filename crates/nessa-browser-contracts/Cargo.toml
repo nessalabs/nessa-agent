@@ -1,0 +1,18 @@
+[package]
+name = "nessa-browser-contracts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Shared in-process seams for the in-app browser phases: hooks, view lifecycle, the agent bridge, policy reads, and everyday stores."
+
+[features]
+test-doubles = []
+
+[dependencies]
+nessa-timer = { path = "../nessa-timer", default-features = false }
+percent-encoding = "2.3"
+url = "2.5"
+
+[lints]
+workspace = true
