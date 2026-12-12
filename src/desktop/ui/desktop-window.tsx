@@ -26,12 +26,13 @@ import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
 import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
-import { LibraryPage, LibraryRow } from "../library"
+import { LibraryRow, loadLibraryPage } from "../library"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
 export const devicesView = lazySurface("Devices", loadDevicesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
+export const libraryPage = lazySurface("Library", loadLibraryPage)
 
 const preloadAfterMs = 1500
 
@@ -55,7 +56,13 @@ const placeViews = {
     </SurfaceBoundary>
   ),
   shared: <SharedWithYouPage />,
-  library: <LibraryPage />,
+  library: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <libraryPage.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
 }
 
 /** What the whole window reads: answers to decisions, and what is shared. */

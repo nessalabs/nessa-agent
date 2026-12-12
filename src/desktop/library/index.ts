@@ -1,3 +1,3 @@
-export { LibraryPage } from "./ui/library-page"
+export const loadLibraryPage = () => import("./ui/library-page")
 export { LibraryRow } from "./ui/library-row"
-export { ProjectArtifacts } from "./ui/artifacts-tab"
+export const loadProjectArtifacts = () => import("./ui/artifacts-tab")

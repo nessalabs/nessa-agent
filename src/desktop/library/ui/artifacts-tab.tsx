@@ -52,3 +52,5 @@ export function ProjectArtifacts({ project }: { project: string }) {
     </div>
   )
 }
+
+export default ProjectArtifacts

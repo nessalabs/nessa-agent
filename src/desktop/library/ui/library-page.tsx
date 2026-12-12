@@ -202,3 +202,5 @@ function ProjectFolders({
     </ul>
   )
 }
+
+export default LibraryPage
