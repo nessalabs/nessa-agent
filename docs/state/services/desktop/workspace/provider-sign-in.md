@@ -6,7 +6,7 @@ status: implemented
 summary: A provider login launch leaves the refused input visible until source
   evidence changes.
 parent: desktop-workspace
-sourceRevision: "3fb58a04e6772b9dc71a0b7aa89a76d088f6aa75"
+sourceRevision: "905912842a0724fe292740f3f8e837edb8b77e7a"
 sources:
   - src/provider-authentication/model/recovery.ts
   - src/provider-authentication/ui/provider-sign-in.tsx
