@@ -11,11 +11,11 @@ summary: The Library's artifact listing, in its own file, is a copy of each
   holding the lock, or is refused when the mark cannot be written; the drain
   reads the token and the heads under that lock and replaces the chat's rows in
   one transaction, keeping an unchanged head's seq and deleting a removed
-  artifact's row, and clears owed only if the token is unchanged. A new
-  listing file is seeded with every chat owed. artifact.library walks rows by
-  seq admitting each chat lazily per request and says whole only when nothing
-  is owed; an opened mark is shown only through its listing row and admission
-  and goes with its row.
+  artifact's row, and clears owed only if the token is unchanged. A new listing
+  file is seeded with every chat owed. artifact.library walks rows by seq
+  admitting each chat lazily per request and says whole only when nothing is
+  owed; an opened mark is shown only through its listing row and admission and
+  goes with its row.
 sources:
   - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
@@ -31,18 +31,18 @@ sources:
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+sourceRevision: "2e6aaedd573e70155742b42af7b9a0fe27e64bff"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
   config: tla/services/gateway/ArtifactIndex.cfg
 modelCheck:
-  sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+  sourceRevision: "2e6aaedd573e70155742b42af7b9a0fe27e64bff"
   checker: tlc-1.7.4
-  date: 2026-12-12T11:26:11.228Z
+  date: 2026-12-12T13:06:58.773Z
   config: tla/services/gateway/ArtifactIndex.cfg
-  modelDigest: c1bb36667a3b6082a03e365087e94d23e67c119e229eed39992800ca23b2a192
-  states: 1294
+  modelDigest: 40de8a2cb1197f1ebe56ede9ea68630478cfac2357d76beaa617945cc0c3679b
+  states: 1266
   held:
     - Converges
     - WholeOnlyWhenNothingOwed
