@@ -21,7 +21,7 @@ const quokkaLaunch = (catalog: string): CatalogLaunch => ({
   program: "quokka",
   arguments: ["acp"],
   launchDigest: "a".repeat(64),
-  enabled: catalog === "enabled",
+  enabled: catalog === "enabled" || catalog === "turning-off",
 })
 
 const quokkaFound = (catalog: string): AgentRuntimeStatus | undefined =>
@@ -136,6 +136,7 @@ export function AgentRuntimesFixture({
   )
   const [moved, setMoved] = useState(catalog === "changed")
   const [checking, setChecking] = useState<ReadonlySet<string>>(new Set())
+  const [enabling, setEnabling] = useState<ReadonlySet<string>>(new Set())
   const source = useMemo<AgentRuntimesSource>(() => {
     const settle = (ids: readonly string[]) => {
       setChecking(new Set(ids))
@@ -180,8 +181,12 @@ export function AgentRuntimesFixture({
       },
       ...(catalog && {
         catalog: launches,
+        isEnabling: (agent) => enabling.has(agent),
         setEnabled: async (agent, enabled, launchDigest) => {
+          setEnabling((now) => new Set([...now, agent]))
+          if (catalog === "turning-off") await new Promise(() => undefined)
           await new Promise((resolve) => setTimeout(resolve, 700))
+          setEnabling((now) => new Set([...now].filter((each) => each !== agent)))
           if (catalog === "member") return { kind: "forbidden" }
           if (moved) {
             setMoved(false)
@@ -212,7 +217,7 @@ export function AgentRuntimesFixture({
         pickFile: async () => "/opt/tools/claude/bin/claude",
       }),
     }
-  }, [agents, checking, host, listed, catalog, launches, moved])
+  }, [agents, checking, enabling, host, listed, catalog, launches, moved])
   return (
     <AgentRuntimesContext.Provider value={source}>
       {children}
