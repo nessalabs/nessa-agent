@@ -64,7 +64,12 @@ export default story(
     await page.setViewportSize({ width: 1600, height: 900 })
     await openArtifactInWindow(page, chat, "report.md", abort)
     const artifact = page.locator("[data-artifact-view]")
-    await waitFor(() => artifact.locator("table").count(), (n) => n > 0, abort, "the table")
+    await waitFor(
+      () => artifact.locator("table").count(),
+      (n) => n > 0,
+      abort,
+      "the table",
+    )
 
     await artifact.locator('[data-artifact-action="edit"]').click()
     await artifact.locator("td").first().hover()
@@ -87,8 +92,14 @@ export default story(
     )
     const wide = await measure(artifact)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/wide-table.png` })
-    assert.ok(Math.abs(wide.table - wide.page) < 2, `the table fills the wide page: ${JSON.stringify(wide)}`)
-    assert.ok(Math.abs(wide.share - standard.share) < 0.01, "the resized column keeps its share")
+    assert.ok(
+      Math.abs(wide.table - wide.page) < 2,
+      `the table fills the wide page: ${JSON.stringify(wide)}`,
+    )
+    assert.ok(
+      Math.abs(wide.share - standard.share) < 0.01,
+      "the resized column keeps its share",
+    )
 
     await choose(page, artifact, "Standard")
     await waitFor(
@@ -98,7 +109,10 @@ export default story(
       "the page to narrow",
     )
     const back = await measure(artifact)
-    assert.ok(Math.abs(back.table - back.page) < 2, `the table fits the standard page again: ${JSON.stringify(back)}`)
+    assert.ok(
+      Math.abs(back.table - back.page) < 2,
+      `the table fits the standard page again: ${JSON.stringify(back)}`,
+    )
     assert.deepEqual(window.errors(), [])
   },
 )
