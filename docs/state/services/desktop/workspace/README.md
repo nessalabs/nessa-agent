@@ -150,6 +150,10 @@ flowchart TB
 - [Follow a change and its files](change-versions.md)
 - [Follow the guide for a change](change-guide-view.md)
 - [Mark files of a change reviewed](change-review-marks.md)
+- [Keep one browser profile across views](browser-profile.md)
+- [Restore tabs, list a download, and remember a site's answer](browser-everyday.md)
+- [Grant an agent the use of a page](browser-bridge-grant.md)
+- [Run a browser effect on the approved document](browser-bridge-effect.md)
 
 ## Model coverage
 

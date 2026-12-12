@@ -1,0 +1,126 @@
+---
+id: desktop-workspace-browser-everyday
+title: Restore tabs, list a download, and remember a site's answer
+kind: statechart
+status: proposed
+summary: After a restart each tab gets its own back and forward stack back. A
+  finished download is listed once, and a failed one is not listed as saved. A
+  permission answer is stored for the site that was asked, and that site is not
+  asked again.
+parent: desktop-workspace
+sources:
+  - design/features/desktop/browser.md
+  - docs/state/tla/services/desktop/workspace/BrowserEveryday.tla
+  - src/desktop/browser/browser-surface.tsx
+  - src/desktop/browser/browser-residency.ts
+  - src-tauri/src/preview_pane.rs
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/BrowserEveryday.tla
+  config: tla/services/desktop/workspace/BrowserEveryday.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-12T21:15:26.963Z
+  config: tla/services/desktop/workspace/BrowserEveryday.cfg
+  modelDigest: acc75709f9147e2082057b4e6521c88ba991cd0922a81bf4c43117f2bca10c93
+  states: 235
+  held:
+    - TypeOK
+    - HistoryRestored
+    - DownloadListed
+    - AnswerIsPerSite
+    - PromptRemembered
+  broke: []
+  unchecked: []
+---
+# Restore tabs, list a download, and remember a site's answer
+
+This is the everyday browser on top of the kept profile: tabs that come back
+with their back and forward history, a downloads list, and a permission
+prompt that remembers the answer per site. The feature file is
+[In-app browser](../../../../../design/features/desktop/browser.md).
+
+The three owners are followed one at a time. `mode` is chosen in the initial
+state and never changes, so a history step, a download and a permission answer
+do not interleave. The model checks safety only. A restored window, a finished
+download and an answered prompt are places the chart can rest, so deadlock
+checking is off.
+
+The stacks record a length and a cursor, up to three visits (`MaxVisit = 3`).
+They do not record URLs. The download is one slot and a count. The permission
+prompt covers two sites.
+
+## History
+
+The desktop tab owns the stacks. Visit, back and forward act on the front
+tab. A new visit drops the entries that were ahead of the cursor. Switching
+tabs exchanges which stack is front. Suspending saves both stacks. Restoring
+copies each tab's own saved stack back.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Browsing
+    Browsing --> Browsing: visit, back, forward, or switch tab
+    Browsing --> Suspended: each tab's stack is saved
+    Suspended --> Restored: each tab gets its own stack back
+```
+
+**HistoryRestored.** A restored window shows each tab's own saved length and
+cursor.
+
+## Downloads
+
+The downloads list owns the slot. A download goes from empty to going, then
+to saved or failed. A saved download is listed once. A failed download is not
+listed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Empty
+    Empty --> Going: a download starts
+    Going --> Saved: it finishes and the list holds it once
+    Going --> Failed: it fails and the list does not hold it
+```
+
+**DownloadListed.** The list holds at most one row for this download. The row
+is present exactly when the download saved, and absent when it failed.
+
+## Permission answers
+
+The prompt memory owns the answer for each site. Asking is offered when that
+site has no answer. The answer, allow or deny, is stored for the site that
+was asked. That site is not asked again.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Quiet
+    Quiet --> Asking: this site has no answer
+    Asking --> Quiet: the answer is stored for this site
+```
+
+- **AnswerIsPerSite.** The answer is recorded for the site that was asked.
+- **PromptRemembered.** A site that has been answered keeps that answer, and
+  the prompt does not return for it.
+
+## What this model leaves out
+
+Command-click and `target=_blank`, the context menu, pinning a site, find,
+zoom, print, full screen video, the file picker, and registering Nessa as the
+default browser are in the feature file as later scenarios. They are not
+states here. Search-with is a setting on the address field, also outside this
+model.
+
+## Negative controls
+
+The probes are `scripts/state-docs/probes/browser-everyday.mjs`. Each one
+turns one flag off. The confirming run stays near 235 states, and each control
+breaks only the rule it names.
+
+| Control | Rule it breaks |
+| --- | --- |
+| restore drops the current history entry | HistoryRestored |
+| restore shares one history across tabs | HistoryRestored |
+| a finished download is listed twice | DownloadListed |
+| a failed download is listed as saved | DownloadListed |
+| one site's answer is copied onto the other | AnswerIsPerSite |
+| a denial is forgotten and the prompt returns | PromptRemembered |
