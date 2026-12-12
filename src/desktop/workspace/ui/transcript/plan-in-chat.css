@@ -11,6 +11,6 @@
 }
 
 .workspace-plan:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: var(--desktop-focus-outline);
   outline-offset: 2px;
 }
