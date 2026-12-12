@@ -320,7 +320,10 @@ export default story(
         abort,
         "Web tunnel group to load in off state",
       )
-      assert.equal(await page.locator(LINKING_SWITCH).getAttribute("aria-checked"), "true")
+      assert.equal(
+        await page.locator(LINKING_SWITCH).getAttribute("aria-checked"),
+        "true",
+      )
       await page.locator(TUNNEL_SWITCH).click()
       await waitFor(
         () => page.locator(TUNNEL_ADDRESS).count(),

@@ -85,7 +85,7 @@ const start = async (host: HTMLElement) => {
 
 const peek = () => document.querySelector<HTMLElement>("[data-command-terminal-peek]")
 
-it("a terminal that does not open raises a failure toast and calls nothing back", async () => {
+it("[TOAST-004|test|terminal-does-not-open] a terminal that does not open raises a failure toast and calls nothing back", async () => {
   let calledBack = 0
   const fake = fakeSource(async () => {
     throw new TerminalOpenError("limit")

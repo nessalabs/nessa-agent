@@ -8,10 +8,10 @@
  * Nothing is shown optimistically. A change reads again, and that read is
  * what is shown. A change the gateway applies by restarting holds the switch
  * at its new value until the gateway that comes back answers a read, as the
- * Native linking switch does. The token is typed here and sent once; no read
+ * Phone linking switch does. The token is typed here and sent once; no read
  * ever brings it back, only whether one is saved.
  */
-import { noticeText, sentences as linkingSentences } from "./linked-devices"
+import { noticeText } from "./linked-devices"
 import type { FailureKind, LinkingApply, Outcome, Switching } from "./linked-devices"
 
 /** How the tunnel is carried: a free quick address, or the person's own hostname. */

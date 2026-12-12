@@ -129,6 +129,7 @@ import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
+import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
 
 const probes = [
   ...desktop,
@@ -256,6 +257,7 @@ const probes = [
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,
+  ...desktopFailureToasts,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

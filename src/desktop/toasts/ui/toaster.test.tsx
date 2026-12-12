@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, expect, it } from "vitest"
+import { ClipboardProvider } from "../../../conversation"
+import { createToasts } from "../application/toasts"
+import { Toaster, ToastsProvider } from "./toaster"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
+
+async function mount() {
+  const toasts = createToasts({ now: () => 0, after: () => () => {} })
+  const host = document.createElement("div")
+  document.body.append(host)
+  await act(async () =>
+    createRoot(host).render(
+      <ClipboardProvider write={async () => {}}>
+        <ToastsProvider toasts={toasts}>
+          <Toaster />
+        </ToastsProvider>
+      </ClipboardProvider>,
+    ),
+  )
+  return { toasts, host }
+}
+
+it("[TOAST-005|test|shown-held-and-closed] draws nothing until a failure, holds while focused, and closes from its badge", async () => {
+  const { toasts, host } = await mount()
+  expect(host.querySelector("[data-toasts]")).toBeNull()
+  await act(async () => toasts.raise({ key: "k", title: "Couldn’t add devbox" }))
+  expect(host.querySelector("[data-toast]")?.textContent).toContain("Couldn’t add devbox")
+  const close = host.querySelector<HTMLButtonElement>("[data-toast-action='close']")
+  await act(async () => close?.focus())
+  expect(toasts.state().holds).toContain("hover")
+  await act(async () => close?.click())
+  expect(host.querySelector("[data-toasts]")).toBeNull()
+  expect(toasts.state().holds).not.toContain("hover")
+})
+
+it("[TOAST-005|test|hidden-window-holds] holds every countdown while the window is hidden", async () => {
+  const { toasts } = await mount()
+  const visibility = Object.getOwnPropertyDescriptor(
+    Document.prototype,
+    "visibilityState",
+  )
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "hidden",
+  })
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+  expect(toasts.state().holds).toEqual(["hidden"])
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => "visible",
+  })
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+  expect(toasts.state().holds).toEqual([])
+  if (visibility) delete (document as { visibilityState?: unknown }).visibilityState
+})

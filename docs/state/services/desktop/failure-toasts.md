@@ -1,0 +1,108 @@
+---
+id: desktop-failure-toasts
+title: Failure toasts in the desktop window
+kind: statechart
+status: implemented
+summary: Every failure the window reports pops up as a small card in the
+  bottom-right corner. The same failure again folds into its card; cards close
+  themselves after eight seconds unless the pointer is over them or the window
+  is hidden.
+parent: desktop
+sources:
+  - src/desktop/toasts/model/toasts.ts
+  - src/desktop/toasts/application/toasts.ts
+  - src/desktop/toasts/ui/toaster.tsx
+  - src/desktop/toasts/ui/toast-stack.tsx
+  - src/desktop/dependencies.ts
+  - src/desktop/workspace/application/ssh-hosts.ts
+  - src/desktop/workspace/model/ssh-hosts.ts
+  - src/desktop/workspace/ui/terminals/command-terminal.tsx
+  - src/desktop/workspace/ui/chat-views/outputs-menu.tsx
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/DesktopFailureToasts.tla
+  config: tla/services/desktop/DesktopFailureToasts.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-12T09:03:39.606Z
+  config: tla/services/desktop/DesktopFailureToasts.cfg
+  modelDigest: eaad0222f34a20bfb098568f6fa56d78687f0c27d59943784f0dbc16424345d0
+  states: 906
+  held:
+    - TypeOK
+    - OneToastPerKey
+    - LastRaisedInFront
+    - HeldStandsStill
+    - NeverEarly
+    - SoonestHasTimer
+    - Witness
+  broke: []
+  unchecked: []
+---
+# Failure toasts in the desktop window
+
+A failure used to be said where it happened, as a line under a row. Now
+every failure the window reports is raised as a toast: a small card in the
+bottom-right corner with a mark, a short title and, when there is one, a
+short reason. Hovering a card shows a copy button (the full details) and a
+close badge. Up to three cards stack; hovering fans them out.
+
+## Who owns what
+
+| Fact | Owner | How others learn it |
+| --- | --- | --- |
+| Which toasts are shown, in what order, and each one's countdown | the window's one toast store (`createToasts`, `toasts/application/toasts.ts`), made in `dependencies.ts` | `subscribe`; the `Toaster` draws what it says |
+| What a failure says | the place that failed: `failureNote` for SSH hosts, the terminal's own words, the Outputs menu's | `raise(failure)` with a key that names the failing thing |
+| Whether the countdowns stand still | the `Toaster`: `hover` while the stack is open, `hidden` while the document is hidden | `hold` / `release` |
+| The clock and timers | injected `now` and `after` | the store reads the time only through them |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Empty
+    Empty --> Shown: raised / new card in front
+    Shown --> Shown: raised, same key / fold, count again, move to front
+    Shown --> Shown: raised, new key / new card in front, oldest past five leaves
+    Shown --> Held: hover or window hidden / every countdown stands still
+    Held --> Held: raised / card in front, its countdown waits
+    Held --> Shown: last hold ends / every countdown runs from where it stood
+    Shown --> Shown: timer for the soonest fires [same version, time up] / close it
+    Shown --> Shown: timer fires [older version or not yet due] / nothing
+    Shown --> Empty: last card closed or timed out
+    Held --> Empty: last card closed
+```
+
+## Countdowns and the one timer
+
+A card's countdown is `leftMs` from `since`; holding sets `leftMs` to what
+is left and `since` to nothing. After every event the store cancels its
+timer and asks for one at the soonest running deadline. That timer's expiry
+names the card's id and version and the time it fired. The reducer closes
+the card only when the version still matches and the deadline has come, so
+a timer that lands after a fold, a hold or a close changes nothing even if
+the cancel did not happen. The model assumes no cancel at all.
+
+## Rules (checked by DesktopFailureToasts)
+
+| Rule | Invariant |
+| --- | --- |
+| TOAST-001 One card per failure key, ids never shared, at most five kept | `OneToastPerKey` |
+| TOAST-002 The failure raised last is in front until it is closed | `LastRaisedInFront` |
+| TOAST-003 While the pointer is over the stack or the window is hidden, no countdown runs; once neither holds, all run | `HeldStandsStill` |
+| TOAST-004 A timer never closes a card before its time or while held, however late it lands | `NeverEarly` |
+| TOAST-005 Every running card has a timer coming: the soonest has one for its version and deadline | `SoonestHasTimer` |
+
+Bounds: three keys, two kept, a one-tick countdown, three raises, both
+holds; keys and holds are checked up to symmetry. Time is kept as what is
+left on each countdown and each timer, so a pause part-way through a
+countdown is left to the model tests' random-order property test. Probes:
+`scripts/state-docs/probes/desktop-failure-toasts.mjs` (seven controls, each
+breaking its rule, and two witnesses: a timer for an older version lands
+after a fold, and a card is held while its timer comes due).
+
+## Evidence
+
+[Model tests](../../../../src/desktop/toasts/model/toasts.test.ts) (with a
+random-order property test over the same rules),
+[store tests](../../../../src/desktop/toasts/application/toasts.test.ts) and
+the eval story
+[`ssh-host-add-failure-toast`](../../../../verification/eval/desktop/stories/ssh-host-add-failure-toast.ts).

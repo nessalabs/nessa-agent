@@ -12,7 +12,11 @@ import {
   type ToastsState,
 } from "./toasts"
 
-const devbox: Failure = { key: "ssh-host:devbox", title: "Couldn’t add devbox", details: "a" }
+const devbox: Failure = {
+  key: "ssh-host:devbox",
+  title: "Couldn’t add devbox",
+  details: "a",
+}
 const code: Failure = { key: "pairing:code", title: "Couldn’t open the code" }
 
 const run = (events: readonly ToastsEvent[], from: ToastsState = initialToasts) =>
@@ -25,10 +29,12 @@ describe("failure toasts", () => {
       { type: "raised", failure: code, at: 10 },
     ])
     expect(state.toasts.map((toast) => toast.key)).toEqual([devbox.key, code.key])
-    expect(run([{ type: "closed", id: state.toasts[0].id }], state).toasts).toHaveLength(1)
+    expect(run([{ type: "closed", id: state.toasts[0].id }], state).toasts).toHaveLength(
+      1,
+    )
   })
 
-  it("folds the same failure into one toast, counts it and moves it to the front", () => {
+  it("[TOAST-002|test|repeat-folds] folds the same failure into one toast, counts it and moves it to the front", () => {
     const state = run([
       { type: "raised", failure: devbox, at: 0 },
       { type: "raised", failure: code, at: 10 },
@@ -41,18 +47,22 @@ describe("failure toasts", () => {
     expect(state.toasts[1]).toMatchObject({ details: "b", version: 2, since: 20 })
   })
 
-  it("closes a toast when its time is up, never early and never for an older version", () => {
+  it("[TOAST-002|test|never-early] closes a toast when its time is up, never early and never for an older version", () => {
     const raised = run([{ type: "raised", failure: devbox, at: 0 }])
     const id = raised.toasts[0].id
-    expect(run([{ type: "expired", id, version: 1, at: SHOWN_MS - 1 }], raised).toasts).toHaveLength(1)
+    expect(
+      run([{ type: "expired", id, version: 1, at: SHOWN_MS - 1 }], raised).toasts,
+    ).toHaveLength(1)
     const bumped = run([{ type: "raised", failure: devbox, at: 5_000 }], raised)
-    expect(run([{ type: "expired", id, version: 1, at: SHOWN_MS }], bumped).toasts).toHaveLength(1)
+    expect(
+      run([{ type: "expired", id, version: 1, at: SHOWN_MS }], bumped).toasts,
+    ).toHaveLength(1)
     expect(
       run([{ type: "expired", id, version: 2, at: 5_000 + SHOWN_MS }], bumped).toasts,
     ).toHaveLength(0)
   })
 
-  it("stops every countdown while held and resumes with the time left", () => {
+  it("[TOAST-002|test|held-stands-still] stops every countdown while held and resumes with the time left", () => {
     const state = run([
       { type: "raised", failure: devbox, at: 0 },
       { type: "held", reason: "hover", at: 3_000 },
@@ -97,12 +107,12 @@ function mulberry32(seed: number) {
 }
 
 describe("failure toasts under any order of events", () => {
-  it("hold the model's rules", () => {
+  it("[TOAST-002|test|any-order] hold the model's rules", () => {
     const keys = ["a", "b", "c"]
     const reasons: HoldReason[] = ["hover", "hidden"]
     for (let seed = 1; seed <= 300; seed += 1) {
       const random = mulberry32(seed)
-      const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)]
+      const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)]
       let state = initialToasts
       let at = 0
       const issued: { id: string; version: number }[] = []
@@ -124,15 +134,19 @@ describe("failure toasts under any order of events", () => {
         } else continue
         const before = state
         state = toastsReducer(state, event)
-        for (const toast of state.toasts) issued.push({ id: toast.id, version: toast.version })
+        for (const toast of state.toasts)
+          issued.push({ id: toast.id, version: toast.version })
 
         const seen = new Set(state.toasts.map((toast) => toast.key))
-        if (seen.size !== state.toasts.length) throw new Error(`seed ${seed}: one key, two toasts`)
+        if (seen.size !== state.toasts.length)
+          throw new Error(`seed ${seed}: one key, two toasts`)
         if (state.toasts.length > KEPT) throw new Error(`seed ${seed}: more than kept`)
         const holding = state.holds.length > 0
         for (const toast of state.toasts) {
           if (holding !== (toast.since === null))
-            throw new Error(`seed ${seed}: a countdown runs while held, or stops while free`)
+            throw new Error(
+              `seed ${seed}: a countdown runs while held, or stops while free`,
+            )
           if (toast.leftMs < 0 || toast.leftMs > SHOWN_MS)
             throw new Error(`seed ${seed}: time left out of range`)
         }
@@ -142,7 +156,9 @@ describe("failure toasts under any order of events", () => {
           if (gone) {
             const deadline = deadlineOf(target)
             if (target.version !== event.version)
-              throw new Error(`seed ${seed}: an older version's timer closed a newer toast`)
+              throw new Error(
+                `seed ${seed}: an older version's timer closed a newer toast`,
+              )
             if (deadline === null || event.at < deadline)
               throw new Error(`seed ${seed}: closed before its time or while held`)
           }

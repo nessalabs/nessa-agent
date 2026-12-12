@@ -17,7 +17,9 @@ function fakeTimers() {
     advance(ms: number) {
       now += ms
       for (;;) {
-        const due = timers.filter((timer) => timer.at <= now).sort((a, b) => a.at - b.at)[0]
+        const due = timers
+          .filter((timer) => timer.at <= now)
+          .sort((a, b) => a.at - b.at)[0]
         if (!due) return
         timers = timers.filter((timer) => timer !== due)
         due.run()
@@ -27,7 +29,7 @@ function fakeTimers() {
   }
 }
 
-it("closes a toast after its time and keeps one timer for the soonest", () => {
+it("[TOAST-002|test|one-timer] closes a toast after its time and keeps one timer for the soonest", () => {
   const clock = fakeTimers()
   const toasts = createToasts(clock)
   toasts.raise({ key: "a", title: "A" })

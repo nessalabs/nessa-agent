@@ -21,11 +21,7 @@ import { appIdFor, outputActions, type OutputAction } from "../../model/output-a
 import { isPinned } from "../../model/output-pins"
 import type { FilePart } from "../../model/transcript"
 
-type Asked = {
-  readonly kind: "delete"
-  readonly file: FilePart
-  readonly failed: boolean
-}
+type Asked = { readonly kind: "delete"; readonly file: FilePart }
 
 export function useOutputsMenu({
   sessionId,
@@ -89,7 +85,7 @@ export function useOutputsMenu({
           )
         return
       case "delete":
-        setAsked({ kind: "delete", file, failed: false })
+        setAsked({ kind: "delete", file })
         return
     }
   }
@@ -130,11 +126,7 @@ export function useOutputsMenu({
         }}
         size="sm"
         title={`Delete ${asked.file.name}?`}
-        description={
-          asked.failed
-            ? "It wasn’t deleted. Try again."
-            : "It leaves this chat’s Outputs, with its earlier versions. It can’t be brought back."
-        }
+        description="It leaves this chat’s Outputs, with its earlier versions. It can’t be brought back."
         showCloseButton={false}
         data-delete-output=""
         footer={
@@ -158,7 +150,12 @@ export function useOutputsMenu({
                   },
                   () => {
                     setDeleting(false)
-                    setAsked({ kind: "delete", file: target, failed: true })
+                    setAsked(null)
+                    raise({
+                      key: `output:delete:${target.name}`,
+                      title: `Couldn’t delete ${target.name}`,
+                      body: "Try again.",
+                    })
                   },
                 )
               }}

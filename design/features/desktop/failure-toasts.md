@@ -1,0 +1,59 @@
+# Failure toasts
+
+## User intent
+
+Saurav (2026-12-12, project thread "Add failure notifications and simplify
+phone linking"): "whenever we encounter issues ... I saw the error message
+printed like right below that card, which looks like super weird ... every
+single failure should pop up as that small [card] ... right corner down. We
+might make it configurable for users later on." On the mock: the title,
+subtext, copy and close together "feels off"; the approved v2 shows a mark
+and words at rest, with copy and a close badge only on hover.
+
+Sources:
+
+- [Failure toasts state page](../../../docs/state/services/desktop/failure-toasts.md)
+  owns the chart and the TLA+ model.
+- [Devices dashboard](../../../docs/state/services/desktop/workspace/devices-dashboard.md)
+  for the SSH host rows whose failures move here.
+
+## Observations and assumptions
+
+- One store per window (`createToasts` in `src/desktop/dependencies.ts`)
+  holds every toast; places that fail call `raise` with a key naming the
+  failing thing, so a repeat folds instead of stacking.
+- Time comes only from the injected `now` and `after`; the model keeps time
+  as what is left, and the model tests' property test covers a pause part-way
+  through a countdown.
+- The position is bottom-right for now. Making it configurable is later work.
+- A failure inside a dialog that stays open for its answer (a confirm whose
+  question is still being asked) is not a failure of the window: only the
+  failures that used to be printed under rows, in a notice dialog, or under a
+  terminal pill move here.
+
+## Requirements
+
+- **TOAST-001** [model]: In the model of every order of raises, closes, holds, ticks and late timers, one card per failure key and at most the kept number; the failure raised last is in front until closed; no countdown runs while anything holds and all run once nothing holds; no timer closes a card early or while held; the soonest running card always has a timer coming.
+  Model rules: desktop-failure-toasts#OneToastPerKey, desktop-failure-toasts#LastRaisedInFront, desktop-failure-toasts#HeldStandsStill, desktop-failure-toasts#NeverEarly, desktop-failure-toasts#SoonestHasTimer
+- **TOAST-002**: The store folds a repeat into its card and counts it, closes each card once its eight seconds have run, never early and never for an older version, stands every countdown still while held, and keeps one timer for the soonest.
+  Required scenarios: repeat-folds, never-early, held-stands-still, one-timer, any-order
+- **TOAST-003**: A refused SSH host action raises a toast naming the host and the short reason, with the full reason behind copy, and prints nothing under the host's row.
+  Required scenarios: ssh-action-refused, ssh-host-add-refused-raises-a-toast
+- **TOAST-004**: A command terminal that does not open, and an Outputs action that fails (open in a window, install, delete), raise a toast instead of a line under the pill or a notice dialog.
+  Required scenarios: terminal-does-not-open, output-delete-fails
+- **TOAST-005**: The window draws nothing until a failure; a card holds every countdown while the pointer or focus is on the stack or the window is hidden, and closes from its badge.
+  Required scenarios: shown-held-and-closed, hidden-window-holds
+
+## Plan
+
+- [x] `model` State page, TLA+ model and negative controls before the store.
+- [x] `store` Pure reducer and one-timer store in `src/desktop/toasts/`.
+- [x] `move` SSH hosts (Settings › Gateways and Devices), command terminal and Outputs menu raise toasts; `ErrorNote` is gone.
+- [x] `eval` Story `ssh-host-add-failure-toast` through Settings › Gateways.
+
+## Verification
+
+- Model: `docs/state/tla/services/desktop/DesktopFailureToasts.tla`, negative controls in `scripts/state-docs/probes/desktop-failure-toasts.mjs`.
+- `src/desktop/toasts/model/toasts.test.ts`, `src/desktop/toasts/application/toasts.test.ts`, `src/desktop/toasts/ui/toaster.test.tsx`.
+- `src/desktop/workspace/application/ssh-hosts.test.ts`, `src/desktop/workspace/ui/terminals/command-terminal.test.tsx`, `src/desktop/workspace/ui/chat-views/outputs-menu.test.tsx`.
+- `verification/eval/desktop/stories/ssh-host-add-failure-toast.ts`.

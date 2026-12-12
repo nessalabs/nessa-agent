@@ -179,7 +179,7 @@ describe("SSH hosts controller", () => {
     expect(ports.registrations).toHaveBeenCalledTimes(3)
   })
 
-  it("shows a press while it runs, ignores another, and hands a refusal to the failure port", async () => {
+  it("[TOAST-003|test|ssh-action-refused] shows a press while it runs, ignores another, and hands a refusal to the failure port", async () => {
     const gate = deferred<unknown>()
     const run = vi.fn(async (action: string) =>
       action === "list" ? { hosts: [{ name: "lab" }, { name: "pi" }] } : gate.promise,
