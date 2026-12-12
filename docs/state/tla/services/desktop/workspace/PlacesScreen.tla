@@ -17,26 +17,33 @@
 \*   agent or a fold. The page is not made of those columns, so it stays.
 \*
 \* On a page the titlebar offers no right panel or session list controls,
-\* and their keys are declined. A maximized right panel neither covers the
-\* page nor makes its sidebar unreachable; it is still maximized when Tasks
-\* comes back.
+\* and their keys and Escape leave the panel alone. A maximized right panel
+\* neither covers the page nor makes its sidebar unreachable; it is still
+\* maximized when Tasks comes back. NoColumnControlsOnPage and
+\* PageOwnsTheWindow restate what the window draws (OnPage, ColumnControls,
+\* SidebarInert, PanelDrawn) so a probe that redraws it is caught.
 EXTENDS Naturals
 
 MaxFront == 1
 
-VARIABLES view, sidebar, list, panel, maxed, front, entryFront, step, was
-vars == <<view, sidebar, list, panel, maxed, front, entryFront, step, was>>
+VARIABLES view, sidebar, list, panel, maxed, front, entryFront, step, was, wasMaxed
+vars == <<view, sidebar, list, panel, maxed, front, entryFront, step, was, wasMaxed>>
 
 Views == {"tasks", "places", "shared"}
 
 \* The steps that change only the window's columns, or only ask.
 ColumnSteps ==
-  {"sidebarToggle", "listByAgent", "panelByAgent", "panelKey", "listKey", "ask"}
+  {"sidebarToggle", "listByAgent", "panelByAgent", "panelKey", "listKey", "ask",
+   "escape", "declinedWork"}
+
+\* The person's own steps that must leave a hidden panel as it was.
+PersonSteps ==
+  {"sidebarToggle", "panelKey", "listKey", "ask", "escape", "declinedWork"}
 
 TypeOK ==
   /\ view \in Views /\ was \in Views
   /\ sidebar \in BOOLEAN /\ list \in BOOLEAN
-  /\ panel \in BOOLEAN /\ maxed \in BOOLEAN
+  /\ panel \in BOOLEAN /\ maxed \in BOOLEAN /\ wasMaxed \in BOOLEAN
   /\ front \in 0..MaxFront /\ entryFront \in 0..MaxFront
   /\ step \in ColumnSteps \cup {"init", "flip", "pick", "shared", "front", "workKey",
                                  "panelButton", "maxButton", "listButton"}
@@ -54,9 +61,9 @@ Init ==
   /\ view = "tasks" /\ was = "tasks"
   /\ sidebar = TRUE /\ list = TRUE /\ panel = FALSE /\ maxed = FALSE
   /\ front = 0 /\ entryFront = 0
-  /\ step = "init"
+  /\ step = "init" /\ wasMaxed = FALSE
 
-Go(s, v, e) == step' = s /\ was' = view /\ view' = v /\ entryFront' = e
+Go(s, v, e) == step' = s /\ was' = view /\ view' = v /\ entryFront' = e /\ wasMaxed' = maxed
 
 \* nessa's mark: Tasks or a shared page to Places, Places to Tasks.
 Flip ==
@@ -83,11 +90,27 @@ BringInFront ==
 
 \* A window key that acts on the chats: a new chat, a pane closed or
 \* focused, a split. It may bring nothing new (the chat in front asked for
-\* again); it still turns back to Tasks, where it acted.
+\* again); it still turns back to Tasks, where it acted, and docks a
+\* maximized panel, as every acting key does on Tasks.
 WorkKey ==
   /\ front' \in {front, IF front < MaxFront THEN front + 1 ELSE front}
+  /\ maxed' = FALSE
   /\ Go("workKey", "tasks", entryFront)
-  /\ UNCHANGED <<sidebar, list, panel, maxed>>
+  /\ UNCHANGED <<sidebar, list, panel>>
+
+\* The same kind of key declining (a fourth pane that is not there): on a
+\* page nothing changes, the page and the panel under it stay as they were.
+DeclinedWorkKey ==
+  /\ OnPage
+  /\ Go("declinedWork", view, entryFront)
+  /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
+
+\* Escape docks a maximized panel on Tasks; on a page the panel is not
+\* drawn and Escape leaves it alone.
+Escape ==
+  /\ maxed' = (maxed /\ OnPage)
+  /\ Go("escape", view, entryFront)
+  /\ UNCHANGED <<sidebar, list, panel, front>>
 
 \* The sidebar shown or hidden by its button or key, dragged narrow until
 \* it folds, or folded by the window's width.
@@ -146,7 +169,7 @@ Ask ==
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
 Next ==
-  \/ Flip \/ Pick \/ ShowShared \/ BringInFront \/ WorkKey
+  \/ Flip \/ Pick \/ ShowShared \/ BringInFront \/ WorkKey \/ DeclinedWorkKey \/ Escape
   \/ SidebarToggle \/ ListByAgent \/ PanelByAgent
   \/ PanelButton \/ MaxButton \/ ListButton \/ PanelKey \/ ListKey \/ Ask
 
@@ -162,4 +185,6 @@ NoColumnControlsOnPage == OnPage => ~ColumnControls
 \* On a page the sidebar can be reached and the right panel is not drawn,
 \* even when it was left maximized.
 PageOwnsTheWindow == OnPage => ~SidebarInert /\ ~PanelDrawn
+\* What the person does on a page never changes the panel waiting under it.
+PanelWaitsUnderPage == OnPage /\ step \in PersonSteps => maxed = wasMaxed
 ====

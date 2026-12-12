@@ -3,7 +3,6 @@ import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
-/** What the window shows: which screen, its titlebar buttons, and the right panel. */
 async function screen(page: Page) {
   return page.evaluate(() => {
     const workspace = document.querySelector<HTMLElement>("[data-workspace]")
@@ -22,7 +21,6 @@ async function screen(page: Page) {
       ),
       panelOpen: workspace?.dataset.panel ?? null,
       panelVisible: panel ? getComputedStyle(panel).visibility : null,
-      // The page reaches from the sidebar's edge to the window's right edge.
       coverLeft: cover ? Math.round(cover.getBoundingClientRect().left) : null,
       coverRight: cover ? Math.round(cover.getBoundingClientRect().right) : null,
       sidebarRight: sidebar ? Math.round(sidebar.getBoundingClientRect().right) : null,
@@ -30,6 +28,14 @@ async function screen(page: Page) {
     }
   })
 }
+
+const frames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
 
 export default story(
   {
@@ -60,16 +66,13 @@ export default story(
     const onDevices = (now: Awaited<ReturnType<typeof screen>>) =>
       now.view === "places" && now.place === "devices" && now.page === "true"
 
-    // The right panel open on Tasks first: it waits under the page.
     await page.getByRole("button", { name: /^Show Panel/ }).click()
     await until((now) => now.panelOpen === "open", "the right panel open on Tasks")
 
     await page.locator(".sidebar-view-toggle").click()
     const entered = await until(onDevices, "Devices in front")
-    // Only the sidebar's button in the titlebar; the panel is not drawn.
     assert.deepEqual(entered.titlebar, ["Hide Sidebar"])
     assert.equal(entered.panelVisible, "hidden")
-    // The page spans from the sidebar to the window's edge, over the panel's room.
     assert.ok(
       entered.coverRight !== null && entered.coverRight >= entered.windowWidth - 24,
     )
@@ -77,7 +80,6 @@ export default story(
       entered.coverLeft !== null && entered.coverLeft >= (entered.sidebarRight ?? 0),
     )
 
-    // The sidebar's button hides and shows the sidebar; Devices stays.
     await page.getByRole("button", { name: /^Hide Sidebar/ }).click()
     const hidden = await until(
       (now) => now.sidebar === "closed" && onDevices(now),
@@ -90,7 +92,7 @@ export default story(
       "Devices kept with the sidebar shown",
     )
 
-    // Dragging the sidebar's edge narrower keeps Devices.
+    const before = await screen(page)
     const edge = page.locator('[role="separator"][aria-label="Resize Sidebar"]')
     const box = await edge.boundingBox()
     assert.ok(box)
@@ -98,21 +100,28 @@ export default story(
     await page.mouse.down()
     await page.mouse.move(box.x - 40, box.y + box.height / 2, { steps: 6 })
     await page.mouse.up()
+    await until(
+      (now) => now.sidebarRight !== null && now.sidebarRight < (before.sidebarRight ?? 0),
+      "the sidebar dragged narrower",
+    )
+    await frames(page)
     await until(onDevices, "Devices kept after dragging the sidebar's edge")
 
-    // Narrowing the window, which folds columns for room, keeps Devices.
     await page.setViewportSize({ width: 820, height: 760 })
+    await until((now) => now.windowWidth === 820, "the window narrowed")
+    await frames(page)
     await until(onDevices, "Devices kept in a narrow window")
     await page.setViewportSize({ width: 1440, height: 900 })
+    await until((now) => now.windowWidth === 1440, "the window widened")
+    await frames(page)
     await until(onDevices, "Devices kept when the window widens again")
 
-    // The right panel's key is declined on a page.
     await page.keyboard.press("ControlOrMeta+Alt+KeyB")
+    await frames(page)
     const declined = await until(onDevices, "Devices kept after the panel's key")
     assert.equal(declined.panelOpen, "open")
     assert.equal(declined.panelVisible, "hidden")
 
-    // Back by the mark: the chats, with the panel as it was.
     await page.locator(".sidebar-view-toggle").click()
     const back = await until(
       (now) => now.view === "tasks" && now.page === null,

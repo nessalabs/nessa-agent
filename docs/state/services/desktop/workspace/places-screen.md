@@ -6,9 +6,9 @@ status: implemented
 parent: desktop-workspace
 summary: nessa's mark turns the window from Tasks (the chats) to Places, a
   screen of its own with the places in the sidebar and the chosen place's page
-  beside it. Work brought in front turns it back to Tasks; the window's
-  columns changing never does. A page shows no right panel or session list
-  controls and declines their keys.
+  beside it. Work brought in front turns it back to Tasks; the window's columns
+  changing never does. A page shows no right panel or session list controls and
+  declines their keys.
 sources:
   - docs/state/tla/services/desktop/workspace/PlacesScreen.tla
   - src/desktop/workspace/model/sidebar-view.ts
@@ -19,6 +19,21 @@ diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/PlacesScreen.tla
   config: tla/services/desktop/workspace/PlacesScreen.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-12T08:10:40.802Z
+  config: tla/services/desktop/workspace/PlacesScreen.cfg
+  modelDigest: 50ab7ae29b4d910d66b518df73bd0f0fee4578f7b5d9f81e4a3117728f6bf641
+  states: 1093
+  held:
+    - TypeOK
+    - NothingHiddenUnderPage
+    - ColumnsKeepScreen
+    - NoColumnControlsOnPage
+    - PageOwnsTheWindow
+    - PanelWaitsUnderPage
+  broke: []
+  unchecked: []
 ---
 # Show Places as a screen of its own
 
@@ -68,13 +83,18 @@ where it is:
   folding it;
 - the session list or the right panel opened, closed or maximized by an
   agent or by the window's width;
-- the right panel and session list keys, which a page declines;
+- the right panel and session list keys, which a page declines, and Escape,
+  which docks a maximized panel only on Tasks;
+- a key that acts on the chats but declines (a fourth pane that is not
+  there): it turns nothing back and docks nothing;
 - the switcher's key, which only asks.
 
 On a page the titlebar shows only the sidebar's button. The right panel and
 its maximize button and the session list's button are not drawn, and the
 right panel itself is not drawn, even when it was left maximized. Its state
-is kept: it is there, as it was, when Tasks comes back.
+is kept: it is there, as it was, when Tasks comes back. Whatever does turn
+back to Tasks (an acting key, the switcher's pick) docks a maximized panel
+as it would on Tasks, so the chat it brings is seen.
 
 The page is a cover (`ui/cover.ts`): what it stands over (the chats, the
 overview, the New channel flow and the right panel) stays mounted, out of
@@ -93,9 +113,15 @@ when the page opens holds whatever the columns do after.
   controls.
 - `PageOwnsTheWindow`: on a page the sidebar can be reached and the right
   panel is not drawn, maximized or not.
+- `PanelWaitsUnderPage`: nothing the person does on a page (the sidebar's
+  button, a declined key, Escape, the switcher's key) changes the panel
+  waiting under it.
 
 The negative controls in `scripts/state-docs/probes/places-screen.mjs` remove
 each guard and each breaks its rule. `sidebar-view.test.ts` runs every event
-from every state of the reducer and every window key through `pageKey`; the
-stress step `sidebarView` clicks the sidebar's button, drags its edge and
-resizes the window on the Devices page and checks it stays.
+from every state of the reducer and every window key through `pageKey`.
+`layouts.test.tsx` drives the window's keys, buttons and Escape on a page
+over a maximized panel. The eval story SIDEBAR-002
+(`verification/eval/desktop/stories/places-screen.ts`) clicks the sidebar's
+button, drags its edge, narrows the window and presses the panel's key on
+Devices in a real browser and checks it stays.

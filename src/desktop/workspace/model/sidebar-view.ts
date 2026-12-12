@@ -61,6 +61,11 @@ export type SidebarViewEvent =
   /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
 
+/** Whether a page (a place's, or Shared with you) shows: the window's Places screen. */
+export function onPageView(state: SidebarViewState): boolean {
+  return state.view !== "tasks"
+}
+
 export const initialSidebarView: SidebarViewState = {
   view: "tasks",
   place: sidebarPlaces[0].id,

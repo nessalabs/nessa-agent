@@ -776,6 +776,14 @@ describe("the sidebar's Places view", () => {
       expect(mark()?.dataset.view).toBe("places")
       expect(panel()?.dataset.maximized).toBe("true")
       expect(selectSessionListChosen(store.getState())).toBe(listOpen)
+      // Escape, and a key that acts on the chats but declines (no fourth
+      // pane), leave the page and the maximized panel under it as they were.
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+      })
+      await act(async () => press("focusPane4"))
+      expect(mark()?.dataset.view).toBe("places")
+      expect(panel()?.dataset.maximized).toBe("true")
       // A column changed from elsewhere (an agent, the window's width) keeps it too.
       await act(async () => store.dispatch(toggleSessionList()))
       expect(mark()?.dataset.view).toBe("places")

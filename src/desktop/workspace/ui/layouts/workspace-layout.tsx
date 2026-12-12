@@ -21,6 +21,7 @@ import { SessionList } from "../session-list/session-list"
 import { ShareDialogHost } from "../share/share-dialog-host"
 import { ChatViews } from "../chat-views/chat-views"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
+import { onPageView } from "../../model/sidebar-view"
 import { PlaceView, SidebarViewProvider } from "../chrome/sidebar-view"
 import { DeleteSessionHost } from "../session-row-actions"
 import { OverviewQuietProvider } from "../source-list/overview-quiet"
@@ -107,7 +108,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
   // Places (or Shared with you) is a screen of its own: the sidebar and the
   // page beside it. The right panel and the session list are not on it, nor
   // their buttons; a maximized panel waits under it, still maximized.
-  const onPage = sidebarView.state.view !== "tasks"
+  const onPage = onPageView(sidebarView.state)
   const covered = panelMaximized && !onPage
   return (
     <OverviewQuietProvider store={store} root={root}>

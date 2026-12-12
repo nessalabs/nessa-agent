@@ -84,7 +84,7 @@ import {
   selectView,
 } from "../../adapters/store/selectors"
 import { workspaceSplitPanes } from "../../adapters/store/split-panes-source"
-import { pageKey } from "../../model/sidebar-view"
+import { onPageView, pageKey } from "../../model/sidebar-view"
 import { useSidebarViewState, type SidebarView } from "../chrome/sidebar-view"
 import { panesOf, type Direction } from "../../../split-panes/model/pane-layout"
 import { sameContent } from "../../application/workspace-state"
@@ -187,9 +187,14 @@ function useWorkspaceKeys(
       return run(command)
     }
     if (role === "declined") return false
-    if (role === "leaves") before?.(command)
     const done = run(command)
-    if (done !== false && role === "leaves") leavePlaces()
+    // Only a key that acted turns back to Tasks, and only then is the
+    // maximized panel docked, as a key does on Tasks: one that declined
+    // leaves the page, and the panel waiting under it, as they were.
+    if (done !== false && role === "leaves") {
+      before?.(command)
+      leavePlaces()
+    }
     return done
   })
   function run(command: ShortcutCommand): boolean | void {
@@ -553,6 +558,9 @@ function useWorkspaceSwitcher(
   // never lost.
   const onPickSwitcher = (row: SwitcherRow, asked: boolean) => {
     setSwitcher(null)
+    // From a page the switcher opened without docking (its key only asks):
+    // the pick is the turn back to the chats, so the panel docks with it.
+    if (onPage()) dockPanel()
     leavePlaces()
     const beside = asked && dispatch(canOpenBeside())
     if (row.kind === "session") {
@@ -658,7 +666,7 @@ export function useWorkspaceWindow({
   )
   useShownPanel(chrome.panelOpen)
   // Read by the keys when one comes, after the commit that drew the screen.
-  const shownPage = sidebarView.state.view !== "tasks"
+  const shownPage = onPageView(sidebarView.state)
   const onPage = useRef(shownPage)
   useLayoutEffect(() => {
     onPage.current = shownPage
@@ -673,7 +681,7 @@ export function useWorkspaceWindow({
     leavePlaces,
     isOnPage,
   )
-  usePanelEscape(root, chrome.panelMaximized, chrome.setPanelMaximized)
+  usePanelEscape(root, chrome.panelMaximized, chrome.setPanelMaximized, isOnPage)
   const panelDrag = usePanelDrag(chrome.panelWidth, chrome.resizePanel, chrome.closePanel)
   useFocusFollowsPane(store, root, performanceFocusClock)
   // The panes' drag spans the window: sessions are picked up from its lists.
@@ -739,18 +747,20 @@ export function useWorkspaceWindow({
 /**
  * Escape leaves the maximized panel — what covers the workspace, so nothing
  * under it answers — unless a dialog, menu or list over it takes Escape
- * first, or the window itself is under Settings, whose keys are its own.
+ * first, the window itself is under Settings, whose keys are its own, or a
+ * page shows: the panel is not drawn there, and waits as it was for Tasks.
  */
 function usePanelEscape(
   root: RefObject<HTMLElement | null>,
   maximized: boolean,
   setMaximized: (value: boolean) => void,
+  onPage: () => boolean,
 ) {
   useEffect(() => {
     if (!maximized) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return
-      if (root.current?.closest("[inert]")) return
+      if (root.current?.closest("[inert]") || onPage()) return
       if (
         event.target instanceof Element &&
         event.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
@@ -762,7 +772,7 @@ function usePanelEscape(
     }
     window.addEventListener("keydown", onKeyDown, true)
     return () => window.removeEventListener("keydown", onKeyDown, true)
-  }, [root, maximized, setMaximized])
+  }, [root, maximized, setMaximized, onPage])
 }
 
 /** The panel's edge, on its left: dragged left it widens, and far enough right it folds. */

@@ -71,4 +71,24 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(`PanelDrawn == panel /\\ ~OnPage`, `PanelDrawn == panel`),
   },
+  {
+    document,
+    name: "Escape on a page docks the hidden maximized panel",
+    expectedRules: ["PanelWaitsUnderPage"],
+    mutate: (spec) =>
+      spec.replace(`  /\\ maxed' = (maxed /\\ OnPage)`, `  /\\ maxed' = FALSE`),
+  },
+  {
+    document,
+    name: "A key that declines on a page still docks the panel",
+    expectedRules: ["PanelWaitsUnderPage"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ Go("declinedWork", view, entryFront)
+  /\\ UNCHANGED <<sidebar, list, panel, maxed, front>>`,
+        `  /\\ maxed' = FALSE
+  /\\ Go("declinedWork", view, entryFront)
+  /\\ UNCHANGED <<sidebar, list, panel, front>>`,
+      ),
+  },
 ]
