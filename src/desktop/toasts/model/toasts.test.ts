@@ -65,9 +65,9 @@ describe("failure toasts", () => {
   it("[TOAST-002|test|held-stands-still] stops every countdown while held and resumes with the time left", () => {
     const state = run([
       { type: "raised", failure: devbox, at: 0 },
-      { type: "held", reason: "hover", at: 3_000 },
+      { type: "held", reason: "pointer", at: 3_000 },
       { type: "held", reason: "hidden", at: 4_000 },
-      { type: "released", reason: "hover", at: 50_000 },
+      { type: "released", reason: "pointer", at: 50_000 },
     ])
     expect(state.toasts[0]).toMatchObject({ leftMs: SHOWN_MS - 3_000, since: null })
     expect(nextDeadline(state)).toBeUndefined()
@@ -77,7 +77,7 @@ describe("failure toasts", () => {
 
   it("keeps a held toast raised while held paused until released", () => {
     const state = run([
-      { type: "held", reason: "hover", at: 0 },
+      { type: "held", reason: "pointer", at: 0 },
       { type: "raised", failure: devbox, at: 1 },
     ])
     expect(state.toasts[0]).toMatchObject({ since: null, leftMs: SHOWN_MS })
@@ -109,7 +109,7 @@ function mulberry32(seed: number) {
 describe("failure toasts under any order of events", () => {
   it("[TOAST-002|test|any-order] hold the model's rules", () => {
     const keys = ["a", "b", "c"]
-    const reasons: HoldReason[] = ["hover", "hidden"]
+    const reasons: HoldReason[] = ["pointer", "focus", "hidden"]
     for (let seed = 1; seed <= 300; seed += 1) {
       const random = mulberry32(seed)
       const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)]

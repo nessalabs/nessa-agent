@@ -24,9 +24,9 @@ model:
   config: tla/services/desktop/DesktopFailureToasts.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T09:03:39.606Z
+  date: 2026-12-12T09:30:07.279Z
   config: tla/services/desktop/DesktopFailureToasts.cfg
-  modelDigest: eaad0222f34a20bfb098568f6fa56d78687f0c27d59943784f0dbc16424345d0
+  modelDigest: 18c588c46afe30e69629552dcc9536b018a0a7602054e7eee0368f6b16144fdf
   states: 906
   held:
     - TypeOK

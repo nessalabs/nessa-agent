@@ -92,9 +92,11 @@ const modes: readonly { id: TunnelMode; label: string }[] = [
 export function TunnelGroup({
   gateway,
   children,
+  keepOpen = false,
 }: {
   gateway: LinkedDevicesGateway
   children?: ReactNode
+  keepOpen?: boolean
 }) {
   const [state, dispatch] = useReducer(tunnelReducer, undefined, initialTunnelState)
   useEffect(() => gateway.follow(dispatch), [gateway])
@@ -104,7 +106,7 @@ export function TunnelGroup({
   const ids = { hostname: useId(), token: useId(), group: useId() }
   const group = useRef<HTMLElement>(null)
   const focusOnOpen = useRef(false)
-  const open = tunnelGroupOpen(state)
+  const open = keepOpen || tunnelGroupOpen(state)
   useEffect(() => {
     if (!open || !focusOnOpen.current) return
     focusOnOpen.current = false

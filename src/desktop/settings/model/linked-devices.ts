@@ -208,7 +208,6 @@ export interface LinkedDevicesState {
   readonly switching: Switching | null
   /** What the switch's last change said. */
   readonly linkingNotice: LinkingNoticeKind | null
-  /** Pair was pressed while linking was off: open a code once it is on. */
   readonly pairAfterLinking: boolean
 }
 
@@ -414,7 +413,6 @@ export function canPair(state: LinkedDevicesState): boolean {
   )
 }
 
-/** Pair may be pressed: a code can open now, or linking turns on first. */
 export function canStartPairing(state: LinkedDevicesState): boolean {
   return canPair(state) || (state.linking === "off" && canToggle(state))
 }
@@ -696,11 +694,6 @@ function answeredRead(
   return project(state, outcome.value, pending.poll === true)
 }
 
-/**
- * Pair pressed while linking was off waits for the restart. The first read
- * that answers for the gateway that came back settles it: a code opens when
- * linking is on and nothing else is open, and the wait ends either way.
- */
 function continuePairing(state: LinkedDevicesState): LinkedDevicesState {
   if (!state.pairAfterLinking || state.switching !== null || state.pending !== null)
     return state

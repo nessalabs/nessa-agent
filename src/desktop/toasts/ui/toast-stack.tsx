@@ -16,12 +16,14 @@ export interface ToastView {
 export function ToastStack({
   toasts,
   expanded,
-  onExpanded,
+  onPointer,
+  onFocusWithin,
   onDismiss,
 }: {
   toasts: readonly ToastView[]
   expanded: boolean
-  onExpanded: (expanded: boolean) => void
+  onPointer: (over: boolean) => void
+  onFocusWithin: (within: boolean) => void
   onDismiss: (id: string) => void
 }) {
   const list = useRef<HTMLOListElement>(null)
@@ -42,12 +44,12 @@ export function ToastStack({
       aria-label="Notifications"
       data-toasts=""
       data-expanded={expanded ? "" : undefined}
-      onPointerEnter={() => onExpanded(true)}
-      onPointerLeave={() => onExpanded(false)}
-      onFocus={() => onExpanded(true)}
+      onPointerEnter={() => onPointer(true)}
+      onPointerLeave={() => onPointer(false)}
+      onFocus={() => onFocusWithin(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          onExpanded(false)
+          onFocusWithin(false)
       }}
     >
       <ol ref={list} className="desktop-toasts-list">
@@ -79,16 +81,16 @@ function Toast({
   return (
     <li
       className="desktop-toast desktop-popover"
-      role="alert"
       data-toast={toast.id}
       data-depth={depth}
       data-buried={depth >= STACKED ? "" : undefined}
+      inert={depth >= STACKED}
       style={{ "--toast-depth": depth } as React.CSSProperties}
     >
       <span className="desktop-toast-mark" aria-hidden="true">
         <DesktopIcon name="failed" size={16} />
       </span>
-      <div className="desktop-toast-words">
+      <div className="desktop-toast-words" role="alert">
         <p className="desktop-toast-title">
           {toast.title}
           {toast.repeats ? (

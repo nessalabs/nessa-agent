@@ -297,13 +297,12 @@ function ManagedDevices({
           <DevicesGroup state={state} dispatch={dispatch} />
           {/* Said under the devices it is about, not after the tunnel's group. */}
           {shown === null ? notice : null}
-          {state.switching === null ? (
-            <TunnelGroup gateway={gateway}>
-              <LinkingGroup state={state} dispatch={dispatch} />
-            </TunnelGroup>
-          ) : (
+          <TunnelGroup
+            gateway={gateway}
+            keepOpen={state.switching !== null || state.linkingNotice !== null}
+          >
             <LinkingGroup state={state} dispatch={dispatch} />
-          )}
+          </TunnelGroup>
         </>
       ) : (
         notice

@@ -43,16 +43,25 @@ export function Toaster() {
     }
   }, [toasts])
   const shown = state?.toasts ?? []
-  const expanded = state?.holds.includes("hover") ?? false
+  const holds = state?.holds ?? []
+  const expanded = holds.includes("pointer") || holds.includes("focus")
+  const ids = shown.map((toast) => toast.id).join(" ")
   useEffect(() => {
-    if (shown.length === 0 && expanded) toasts?.release("hover")
-  }, [shown.length, expanded, toasts])
+    if (!toasts) return
+    const now = toasts.state()
+    if (now.toasts.length === 0) toasts.release("pointer")
+    if (now.holds.includes("focus") && !document.activeElement?.closest("[data-toasts]"))
+      toasts.release("focus")
+  }, [ids, toasts])
   if (!toasts || shown.length === 0) return null
   return (
     <ToastStack
       toasts={shown}
       expanded={expanded}
-      onExpanded={(next) => (next ? toasts.hold("hover") : toasts.release("hover"))}
+      onPointer={(over) => (over ? toasts.hold("pointer") : toasts.release("pointer"))}
+      onFocusWithin={(within) =>
+        within ? toasts.hold("focus") : toasts.release("focus")
+      }
       onDismiss={(id) => toasts.close(id)}
     />
   )

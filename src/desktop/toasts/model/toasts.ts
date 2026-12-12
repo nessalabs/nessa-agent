@@ -13,7 +13,7 @@ export interface Toast extends Failure {
   readonly since: number | null
 }
 
-export type HoldReason = "hover" | "hidden"
+export type HoldReason = "pointer" | "focus" | "hidden"
 
 export interface ToastsState {
   readonly toasts: readonly Toast[]
@@ -60,8 +60,8 @@ export function toastsReducer(state: ToastsState, event: ToastsEvent): ToastsSta
       const rest = state.toasts.filter((toast) => toast !== same)
       const raised: Toast = same
         ? {
-            ...same,
             ...event.failure,
+            id: same.id,
             repeats: same.repeats + 1,
             version: same.version + 1,
             leftMs: SHOWN_MS,

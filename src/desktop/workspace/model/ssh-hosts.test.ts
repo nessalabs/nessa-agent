@@ -240,14 +240,18 @@ describe("versions and receipts", () => {
         detail: "musl",
       }),
     ).toEqual({
-      key: "ssh-host:pi",
+      key: "ssh-host:pi:add",
       title: "Couldn’t add pi",
       body: "Not supported.",
       details: "musl",
     })
     expect(
       failureNote({ alias: "lab", action: "update", code: "locked", detail: "held" }),
-    ).toEqual({ key: "ssh-host:lab", title: "Couldn’t update lab", details: "held" })
+    ).toEqual({
+      key: "ssh-host:lab:update",
+      title: "Couldn’t update lab",
+      details: "held",
+    })
   })
 })
 

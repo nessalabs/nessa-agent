@@ -50,7 +50,7 @@
   }
 }
 
-.desktop-toast[data-buried] {
+.desktop-toasts .desktop-toasts-list .desktop-toast[data-buried] {
   opacity: 0;
   pointer-events: none;
 }
@@ -65,7 +65,7 @@
 }
 
 .desktop-toast > * {
-  transition: opacity 160ms ease;
+  transition: opacity var(--desktop-medium) ease;
 }
 
 .desktop-toasts[data-expanded] .desktop-toasts-list {
@@ -125,7 +125,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .desktop-toast {
-    transition: opacity 160ms ease;
+    transition: opacity var(--desktop-medium) ease;
   }
   @starting-style {
     .desktop-toast {
@@ -138,7 +138,7 @@
 .desktop-toast .desktop-toast-copy,
 .desktop-toast-close {
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--desktop-fast) ease;
 }
 
 .desktop-toast:is(:hover, :focus-within) .desktop-toast-copy,
@@ -157,7 +157,7 @@
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--desktop-radius-pill);
   background: var(--popover);
   box-shadow:
     inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 18%, transparent),
@@ -165,8 +165,8 @@
   color: var(--desktop-muted);
   cursor: pointer;
   transition:
-    opacity 120ms ease,
-    transform 160ms ease-out;
+    opacity var(--desktop-fast) ease,
+    transform var(--desktop-medium) ease-out;
 }
 
 .desktop-toast-close:hover {

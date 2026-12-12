@@ -40,10 +40,24 @@ it("[TOAST-005|test|shown-held-and-closed] draws nothing until a failure, holds 
   expect(host.querySelector("[data-toast]")?.textContent).toContain("Couldn’t add devbox")
   const close = host.querySelector<HTMLButtonElement>("[data-toast-action='close']")
   await act(async () => close?.focus())
-  expect(toasts.state().holds).toContain("hover")
+  expect(toasts.state().holds).toContain("focus")
   await act(async () => close?.click())
   expect(host.querySelector("[data-toasts]")).toBeNull()
-  expect(toasts.state().holds).not.toContain("hover")
+  expect(toasts.state().holds).toEqual([])
+})
+
+it("[TOAST-005|test|keyboard-close-of-one] closing one of two cards from the keyboard lets the other count down", async () => {
+  const { toasts, host } = await mount()
+  await act(async () => toasts.raise({ key: "a", title: "Couldn’t add a" }))
+  await act(async () => toasts.raise({ key: "b", title: "Couldn’t add b" }))
+  const front = host.querySelector<HTMLButtonElement>(
+    `[data-toast="${toasts.state().toasts[1]?.id}"] [data-toast-action='close']`,
+  )
+  await act(async () => front?.focus())
+  expect(toasts.state().holds).toEqual(["focus"])
+  await act(async () => front?.click())
+  expect(host.querySelectorAll("[data-toast]")).toHaveLength(1)
+  expect(toasts.state().holds).toEqual([])
 })
 
 it("[TOAST-005|test|hidden-window-holds] holds every countdown while the window is hidden", async () => {

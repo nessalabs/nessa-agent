@@ -154,7 +154,7 @@ export function failureNote(failure: SshHostFailure): {
   readonly details: string
 } {
   return {
-    key: `ssh-host:${failure.alias}`,
+    key: `ssh-host:${failure.alias}:${failure.action}`,
     title: failedTitles[failure.action](failure.alias),
     ...(Object.hasOwn(refusalWords, failure.code)
       ? { body: `${refusalWords[failure.code]}.` }
