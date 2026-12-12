@@ -325,6 +325,7 @@ function SettingsPage({
 function useSettingsTabPill(
   listRef: RefObject<HTMLDivElement | null>,
   selected: SettingsTabId,
+  tabs: readonly SettingsTab[],
 ) {
   useLayoutEffect(() => {
     const list = listRef.current
@@ -339,11 +340,12 @@ function useSettingsTabPill(
     const frame = requestAnimationFrame(() => list.setAttribute("data-placed", ""))
     const observer = new ResizeObserver(place)
     observer.observe(list)
+    for (const tab of list.querySelectorAll<HTMLElement>('[role="tab"]')) observer.observe(tab)
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [listRef, selected])
+  }, [listRef, selected, tabs])
 }
 
 /**
@@ -360,7 +362,7 @@ function SettingsTabStrip({
   onSelect: (tab: SettingsTab) => void
 }) {
   const listRef = useRef<HTMLDivElement>(null)
-  useSettingsTabPill(listRef, selected)
+  useSettingsTabPill(listRef, selected, tabs)
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const index = tabs.findIndex((tab) => tab.id === selected)

@@ -59,10 +59,9 @@ describe("web tunnel", () => {
     expect(tunnelDetail(initialTunnelState())).toContain("Checking")
     const state = connectedWith(off)
     expect(state.read).toEqual(off)
-    expect(tunnelDetail(state)).toContain("only on the same network")
-    expect(tunnelDetail(state)).not.toContain("relay")
+    expect(tunnelDetail(state)).toBe("Reach this Mac from anywhere.")
     expect(canToggle(state)).toBe(true)
-    expect(tunnelFootnote(state)).toContain("changes whenever cloudflared")
+    expect(tunnelFootnote(state)).toBeUndefined()
   })
 
   it("turning a quick tunnel on sends one change and holds the switch through the restart", () => {
@@ -185,7 +184,7 @@ describe("web tunnel", () => {
     state = answer(state, { ok: false, failure: { kind: "linkingOff" } })
     expect(state.notice).toBe("linkingOff")
     expect(state.pending?.kind).toBe("read")
-    expect(tunnelFootnote(state)).toContain("Turn on native linking first")
+    expect(tunnelFootnote(state)).toContain("Turn on phone linking first")
     state = answer(state, { ok: true, value: off })
     expect(tunnelShown(state)).toBe(false)
     const busy = answer(run(connectedWith(off), { type: "toggle", enabled: true }), {
@@ -265,7 +264,7 @@ describe("web tunnel", () => {
     expect(other).not.toContain("Nessa")
     const none = tunnelDetail(connectedWith(off))
     expect(none).not.toContain("relay")
-    expect(none).toContain("only on the same network")
+    expect(none).toBe("Reach this Mac from anywhere.")
   })
 
   it("the group is folded while off, open while on, moving or speaking, and stays open once shown", () => {

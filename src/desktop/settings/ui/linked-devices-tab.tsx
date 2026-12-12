@@ -36,7 +36,7 @@ import {
   busy,
   canAct,
   canCancel,
-  canPair,
+  canStartPairing,
   canPoll,
   canReplace,
   canToggle,
@@ -259,7 +259,11 @@ function ManagedDevices({
       data-connection={state.connection}
       aria-busy={busy(state) || undefined}
     >
-      {state.linking !== "on" ? <LinkingGroup state={state} dispatch={dispatch} /> : null}
+      {state.linking === "off" ? (
+        <PairingGroup state={state} dispatch={dispatch} onShow={() => setClosed(null)} />
+      ) : state.linking !== "on" ? (
+        <LinkingGroup state={state} dispatch={dispatch} />
+      ) : null}
       {state.linking === "on" ? (
         <>
           <PairingGroup
@@ -309,7 +313,7 @@ function ManagedDevices({
 }
 
 /**
- * The Native linking switch. Flipping it saves the choice on the gateway,
+ * The Phone linking switch. Flipping it saves the choice on the gateway,
  * which restarts itself to apply it; the switch holds the new value until
  * the gateway that comes back says where it stands. No group title: the
  * row's own label names it.
@@ -362,12 +366,20 @@ function PairingGroup({
   onShow: () => void
 }) {
   const open = state.code?.invitationId ?? state.hiddenInvitation
+  const footnote =
+    state.linking === "off" &&
+    state.linkingNotice &&
+    !(state.pairAfterLinking && state.linkingNotice === "restarting")
+      ? linkingNoticeText[state.linkingNotice]
+      : undefined
   return (
-    <SettingsGroup surface="flat">
+    <SettingsGroup surface="flat" footnote={footnote}>
       <SettingsRow
         label={sentences.pair}
         detail={
-          state.code?.state === "used"
+          state.pairAfterLinking
+            ? sentences.turningOn
+            : state.code?.state === "used"
             ? sentences.codeUsed
             : state.code?.state === "cancelled"
               ? sentences.codeCancelled
@@ -385,7 +397,7 @@ function PairingGroup({
               type="button"
               className="settings-button settings-button-primary"
               data-linked-action="pair"
-              disabled={!canPair(state)}
+              disabled={!canStartPairing(state)}
               onClick={() => dispatch({ type: "pair" })}
             >
               {sentences.pairButton}

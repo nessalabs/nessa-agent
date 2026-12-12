@@ -73,7 +73,7 @@ function assertNoWireCodes(text: string): void {
 export default story(
   {
     rule: "LINKED-001",
-    scenario: "linked-devices-off-toggle-tunnel-refused-pair-and-revoke",
+    scenario: "linked-devices-pair-turns-linking-on-tunnel-refused-and-revoke",
     needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -242,48 +242,26 @@ export default story(
       await openLinkedDevicesTab(page, abort)
 
       assert.equal(await page.locator(LINKED).getAttribute("data-linked"), "off")
-      const toggle = page.locator(LINKING_SWITCH)
-      assert.equal(await toggle.getAttribute("aria-checked"), "false")
-      assert.equal(await page.locator(linkedAction("pair")).count(), 0)
-      assertNoWireCodes(await page.locator(SETTINGS_PANEL).innerText())
-
-      await toggle.click()
       await waitFor(
-        async () => {
-          const root = page.locator(LINKED)
-          if ((await root.count()) === 0) return null
-          return root.getAttribute("data-linked")
-        },
-        (phase) => phase === "on",
+        () =>
+          page.evaluate(async () => {
+            await document.fonts.ready
+            const list = document.querySelector<HTMLElement>(".settings-tabs")
+            const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]')
+            if (!list || !tab) return null
+            const style = getComputedStyle(list)
+            return (
+              style.getPropertyValue("--settings-tab-x") === `${tab.offsetLeft}px` &&
+              style.getPropertyValue("--settings-tab-w") === `${tab.offsetWidth}px`
+            )
+          }),
+        (placed) => placed === true,
         abort,
-        "Linked devices to return on after gateway restart",
+        "the selected tab's pill to sit exactly under Linked devices once fonts load",
       )
-      assert.equal(await toggle.getAttribute("aria-checked"), "true")
+      assert.equal(await page.locator(LINKING_SWITCH).count(), 0)
       assert.equal(await page.locator(linkedAction("pair")).count(), 1)
-
-      assert.equal(await page.locator(TUNNEL).count(), 0)
-      await page.locator(TUNNEL_MORE).click()
-      await waitFor(
-        async () => {
-          const group = page.locator(TUNNEL)
-          if ((await group.count()) === 0) return null
-          return group.getAttribute("data-tunnel-enabled")
-        },
-        (enabled) => enabled === "false",
-        abort,
-        "Web tunnel group to load in off state",
-      )
-      await page.locator(TUNNEL_SWITCH).click()
-      await waitFor(
-        () => page.locator(TUNNEL_ADDRESS).count(),
-        (count) => count === 1,
-        abort,
-        "Web tunnel address to appear after restart",
-      )
-      assert.equal(
-        await page.locator(TUNNEL_ADDRESS).innerText(),
-        "https://linked-check.trycloudflare.com",
-      )
+      assertNoWireCodes(await page.locator(SETTINGS_PANEL).innerText())
 
       await page.locator(linkedAction("pair")).click()
       const dialog = page.locator(PAIRING_DIALOG)
@@ -291,8 +269,9 @@ export default story(
         () => dialog.locator('[data-slot="pairing-code-value"]').count(),
         (count) => count === 1,
         abort,
-        "pairing modal to show code",
+        "Pair to turn linking on, restart the gateway, and show a code",
       )
+      assert.equal(await page.locator(LINKED).getAttribute("data-linked"), "on")
       const shownCode = (
         await dialog.locator('[data-slot="pairing-code-value"]').innerText()
       ).replace(/\s+/g, "")
@@ -326,6 +305,32 @@ export default story(
         (count) => count === 1,
         abort,
         "Pair action to return after cancelling invitation",
+      )
+
+      assert.equal(await page.locator(TUNNEL).count(), 0)
+      assert.equal(await page.locator(LINKING_SWITCH).count(), 0)
+      await page.locator(TUNNEL_MORE).click()
+      await waitFor(
+        async () => {
+          const group = page.locator(TUNNEL)
+          if ((await group.count()) === 0) return null
+          return group.getAttribute("data-tunnel-enabled")
+        },
+        (enabled) => enabled === "false",
+        abort,
+        "Web tunnel group to load in off state",
+      )
+      assert.equal(await page.locator(LINKING_SWITCH).getAttribute("aria-checked"), "true")
+      await page.locator(TUNNEL_SWITCH).click()
+      await waitFor(
+        () => page.locator(TUNNEL_ADDRESS).count(),
+        (count) => count === 1,
+        abort,
+        "Web tunnel address to appear after restart",
+      )
+      assert.equal(
+        await page.locator(TUNNEL_ADDRESS).innerText(),
+        "https://linked-check.trycloudflare.com",
       )
 
       const creds = page.locator("[data-credential]")

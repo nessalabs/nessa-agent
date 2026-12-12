@@ -260,8 +260,8 @@ export function AddGateway({
         </p>
       </div>
       <p className="devices-muted">
-        First enable Native linking in Settings → Connections → Linked devices so the
-        other gateway can reach this one.
+        Turn on Phone linking first, under Settings → Connections → Linked devices →
+        More options.
       </p>
       {!signedIn && !status && (
         <form

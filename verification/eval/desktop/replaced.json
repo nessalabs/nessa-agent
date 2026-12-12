@@ -841,7 +841,7 @@
       "cases": [
         {
           "rule": "LINKED-001",
-          "scenario": "linked-devices-off-toggle-tunnel-refused-pair-and-revoke",
+          "scenario": "linked-devices-pair-turns-linking-on-tunnel-refused-and-revoke",
           "tier": "pr"
         }
       ]

@@ -9,6 +9,7 @@ import {
   approvable,
   canPair,
   canPoll,
+  canStartPairing,
   canToggle,
   initialLinkedDevicesState,
   linkedDevicesReducer,
@@ -72,14 +73,18 @@ const wireCodes = [
 ]
 
 describe("linked devices", () => {
-  it("L2: linking off offers the switch, and does not offer pairing", () => {
+  it("L2: linking off offers Pair, which turns linking on before it opens a code", () => {
     const state = connected({ ok: true, value: { kind: "off" } })
     expect(state.linking).toBe("off")
     expect(state.pending).toBeNull()
     expect(canPair(state)).toBe(false)
-    expect(sentences.notConfigured).toMatch(/off/)
+    expect(canStartPairing(state)).toBe(true)
     expect(canToggle(state)).toBe(true)
     expect(linkingShown(state)).toBe(false)
+    const asked = reduce(state, { type: "pair" })
+    expect(asked.pending).toEqual({ kind: "setLinking", enabled: true, seq: 2 })
+    expect(asked.pairAfterLinking).toBe(true)
+    expect(canStartPairing(asked)).toBe(false)
   })
 
   it("L3: a refused owner is said in plain words, with no devices", () => {
@@ -671,7 +676,7 @@ describe("linked devices", () => {
     expect(cancelling.pending).toMatchObject({ kind: "cancel", invitationId: other })
   })
 
-  describe("the Native linking switch", () => {
+  describe("the Phone linking switch", () => {
     const off = () => connected({ ok: true, value: { kind: "off" } })
 
     it("L23: restarting holds the new value until a read after the drop", () => {
@@ -706,6 +711,100 @@ describe("linked devices", () => {
       expect(read.linkingNotice).toBeNull()
       expect(canPair(read)).toBe(true)
       expect(canToggle(read)).toBe(true)
+    })
+
+    const restartingToPair = () =>
+      reduce(
+        off(),
+        { type: "pair" },
+        {
+          type: "answered",
+          seq: 2,
+          outcome: { ok: true, value: { enabled: true, applies: "restarting" } },
+        },
+      )
+    const onAgain = { ok: true, value: { kind: "on", enrollments: [], devices: [] } } as const
+
+    it("L34: Pair while off opens a code once the restarted gateway reads on", () => {
+      const restarting = restartingToPair()
+      expect(restarting.pairAfterLinking).toBe(true)
+      expect(restarting.switching).toEqual({ enabled: true, dropped: false, confirmed: true })
+      const back = reduce(restarting, { type: "unreachable" }, { type: "connected" })
+      expect(back.pending).toEqual({ kind: "read", seq: 3 })
+      const read = reduce(back, { type: "answered", seq: 3, outcome: onAgain })
+      expect(read.linking).toBe("on")
+      expect(read.switching).toBeNull()
+      expect(read.pairAfterLinking).toBe(false)
+      expect(read.pending).toEqual({ kind: "create", seq: 4 })
+    })
+
+    it("L34: a read before the drop keeps waiting, and opens nothing", () => {
+      const restarting = restartingToPair()
+      const early = linkedDevicesReducer(
+        { ...restarting, pending: { kind: "read", seq: 3 }, seq: 3 },
+        { type: "answered", seq: 3, outcome: onAgain },
+      )
+      expect(early.pairAfterLinking).toBe(true)
+      expect(early.pending).toBeNull()
+    })
+
+    it("L34: a gateway that comes back off, or a code already open, ends the wait without a create", () => {
+      const back = reduce(restartingToPair(), { type: "unreachable" }, { type: "connected" })
+      const off = reduce(back, {
+        type: "answered",
+        seq: 3,
+        outcome: { ok: true, value: { kind: "off" } },
+      })
+      expect(off.pairAfterLinking).toBe(false)
+      expect(off.pending).toBeNull()
+      const open = reduce(back, {
+        type: "answered",
+        seq: 3,
+        outcome: {
+          ok: true,
+          value: {
+            kind: "on",
+            enrollments: [enrollment({ phase: "available", invitationId: invitation })],
+            devices: [],
+          },
+        },
+      })
+      expect(open.pairAfterLinking).toBe(false)
+      expect(open.hiddenInvitation).toBe(invitation)
+      expect(open.pending).toBeNull()
+    })
+
+    it("L34: a refused change or a stalled restart ends the wait", () => {
+      const refused = reduce(
+        off(),
+        { type: "pair" },
+        {
+          type: "answered",
+          seq: 2,
+          outcome: { ok: false, failure: { kind: "addressInUse" } },
+        },
+        { type: "answered", seq: 3, outcome: { ok: true, value: { kind: "off" } } },
+      )
+      expect(refused.pairAfterLinking).toBe(false)
+      expect(refused.linkingNotice).toBe("addressInUse")
+      expect(refused.pending).toBeNull()
+      const stalled = reduce(restartingToPair(), { type: "switchStalled" })
+      expect(stalled.pairAfterLinking).toBe(false)
+      const late = reduce(stalled, { type: "answered", seq: 3, outcome: onAgain })
+      expect(late.pending).toBeNull()
+    })
+
+    it("L34: an answer lost to the restart still opens a code after it", () => {
+      const lost = reduce(
+        off(),
+        { type: "pair" },
+        { type: "unreachable" },
+        { type: "answered", seq: 2, outcome: { ok: false, failure: { kind: "unanswered" } } },
+        { type: "connected" },
+        { type: "answered", seq: 3, outcome: onAgain },
+      )
+      expect(lost.pending).toEqual({ kind: "create", seq: 4 })
+      expect(lost.pairAfterLinking).toBe(false)
     })
 
     it("L23: a read before the drop does not end the restart", () => {
