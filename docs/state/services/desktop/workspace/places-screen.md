@@ -21,9 +21,9 @@ model:
   config: tla/services/desktop/workspace/PlacesScreen.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T08:10:40.802Z
+  date: 2026-12-12T09:16:07.966Z
   config: tla/services/desktop/workspace/PlacesScreen.cfg
-  modelDigest: 50ab7ae29b4d910d66b518df73bd0f0fee4578f7b5d9f81e4a3117728f6bf641
+  modelDigest: b9902ff5cc0a54877741c2a86f6bf83647a1758bde6a7552ae4039085a5f4039
   states: 1093
   held:
     - TypeOK
@@ -32,6 +32,7 @@ modelCheck:
     - NoColumnControlsOnPage
     - PageOwnsTheWindow
     - PanelWaitsUnderPage
+    - WorkSeen
   broke: []
   unchecked: []
 ---
@@ -63,7 +64,8 @@ stateDiagram-v2
 | --- | --- |
 | Which screen shows, and which place | `nextSidebarView` in `workspace/model/sidebar-view.ts`, held once per window by `useSidebarViewState` |
 | What a window key does while a page shows | `pageKey` in the same file: it acts there, it is declined, it only asks, or it turns back to Tasks |
-| The columns (sidebar, list, panel, maximized) | the workspace store, as before; Places reads them and never changes them |
+| The columns (sidebar, list, panel, maximized) | the workspace store and the window, as before; Places reads them and changes one thing only: |
+| Docking a maximized panel when work brings the window back from a page | `useSidebarViewState`'s dispatch, the one way every `workspaceMoved` passes (keys, the switcher's pick, Shared with you, the store watching what is in front) |
 
 ## What turns back to Tasks
 
@@ -92,9 +94,13 @@ where it is:
 On a page the titlebar shows only the sidebar's button. The right panel and
 its maximize button and the session list's button are not drawn, and the
 right panel itself is not drawn, even when it was left maximized. Its state
-is kept: it is there, as it was, when Tasks comes back. Whatever does turn
-back to Tasks (an acting key, the switcher's pick) docks a maximized panel
-as it would on Tasks, so the chat it brings is seen.
+is kept: it is there, as it was, when Tasks comes back. Whatever turns
+back to Tasks for work (an acting key, the switcher's pick, Shared with you,
+anything the store brings in front) docks a maximized panel, so what it
+brings is seen; the mark alone brings the panel back as it was. The columns
+are still fitted around an open panel on a page, so a narrow window may fold
+the sidebar for a panel the page does not draw; Tasks needs the same fit
+back the moment it returns.
 
 The page is a cover (`ui/cover.ts`): what it stands over (the chats, the
 overview, the New channel flow and the right panel) stays mounted, out of
@@ -116,6 +122,8 @@ when the page opens holds whatever the columns do after.
 - `PanelWaitsUnderPage`: nothing the person does on a page (the sidebar's
   button, a declined key, Escape, the switcher's key) changes the panel
   waiting under it.
+- `WorkSeen`: work brought in front from a page is never left under a
+  maximized panel.
 
 The negative controls in `scripts/state-docs/probes/places-screen.mjs` remove
 each guard and each breaks its rule. `sidebar-view.test.ts` runs every event

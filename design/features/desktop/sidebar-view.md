@@ -35,7 +35,7 @@ Sources, each quoted where a rule below rests on it:
 
 - **SIDEBAR-001**: The window draws no side rail and offers no side-rail switch in Settings; Nessa's mark flips the sidebar between Tasks and Places with Devices covering inert workspace content; opening Agents overview from Places returns the sidebar to Tasks; a message sent afterward is answered.
   Required scenarios: sidebar-flips-between-tasks-and-places
-- **SIDEBAR-002**: Places is a screen of its own: on Devices the titlebar offers no right panel, maximize or session list button and a right panel left open is not drawn; hiding and showing the sidebar, dragging its edge and narrowing the window keep Devices in front, and the right panel's key is declined there.
+- **SIDEBAR-002**: Places is a screen of its own: on Devices the titlebar offers no right panel, maximize or session list button and a right panel left open is not drawn; hiding and showing the sidebar, dragging its edge and narrowing the window keep Devices in front, and the right panel's key is declined there. (The session list key, Escape, declined keys and the dock on the way back for work are checked by `layouts.test.tsx` and `PlacesScreen.tla`.)
   Required scenarios: places-keeps-its-screen
 
 ## Plan

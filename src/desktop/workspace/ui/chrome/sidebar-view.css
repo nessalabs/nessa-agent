@@ -99,3 +99,15 @@
   visibility: hidden;
   transition: none;
 }
+
+/*
+ * Nor is what the page stands over: the page sits inset by the window's
+ * gutter, and a chat's drawing that reaches into that gutter (the night
+ * scene, a column's edge) would show past the page's edge. Hidden, never
+ * removed, so their boxes keep the room a pane command measures; the night
+ * scene sets itself visible once measured, so it is named.
+ */
+.workspace[data-page] .workspace-content,
+.workspace[data-page] .workspace-content .desktop-night-scene[data-measured] {
+  visibility: hidden;
+}

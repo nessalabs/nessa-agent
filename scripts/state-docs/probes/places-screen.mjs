@@ -91,4 +91,11 @@ export const probes = [
   /\\ UNCHANGED <<sidebar, list, panel, front>>`,
       ),
   },
+  {
+    document,
+    name: "Work brought in front from a page leaves the panel maximized over it",
+    expectedRules: ["WorkSeen"],
+    mutate: (spec) =>
+      spec.replace(`  /\\ maxed' = (maxed /\\ ~OnPage)`, `  /\\ UNCHANGED maxed`),
+  },
 ]

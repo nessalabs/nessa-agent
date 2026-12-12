@@ -794,6 +794,13 @@ describe("the sidebar's Places view", () => {
       expect(mark()?.dataset.view).toBe("tasks")
       expect(workspace()?.dataset.page).toBeUndefined()
       expect(panel()?.dataset.maximized).toBe("true")
+      // Work brought in front from a page turns back to Tasks and docks the
+      // panel, so what it brings is seen, even when nothing new comes in
+      // front (here chat details on the chat already there).
+      await act(async () => mark()?.click())
+      await act(async () => press("toggleChatDetails"))
+      expect(mark()?.dataset.view).toBe("tasks")
+      expect(panel()?.dataset.maximized).toBeUndefined()
       expect(panel()?.closest("[inert]")).toBeNull()
       await act(async () => root.unmount())
     })

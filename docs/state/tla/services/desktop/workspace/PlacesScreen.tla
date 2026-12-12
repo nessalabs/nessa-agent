@@ -81,12 +81,15 @@ ShowShared ==
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
 \* Something else brought in front by a notice, an agent, the switcher's
-\* pick, the overview or a new channel.
+\* pick, Shared with you, the overview or a new channel. From a page the
+\* turn back docks a maximized panel (one owner, `useSidebarViewState`), so
+\* what it brings is seen; on Tasks the panel's own rules apply.
 BringInFront ==
   /\ front < MaxFront
   /\ front' = front + 1
+  /\ maxed' = (maxed /\ ~OnPage)
   /\ Go("front", "tasks", entryFront)
-  /\ UNCHANGED <<sidebar, list, panel, maxed>>
+  /\ UNCHANGED <<sidebar, list, panel>>
 
 \* A window key that acts on the chats: a new chat, a pane closed or
 \* focused, a split. It may bring nothing new (the chat in front asked for
@@ -187,4 +190,6 @@ NoColumnControlsOnPage == OnPage => ~ColumnControls
 PageOwnsTheWindow == OnPage => ~SidebarInert /\ ~PanelDrawn
 \* What the person does on a page never changes the panel waiting under it.
 PanelWaitsUnderPage == OnPage /\ step \in PersonSteps => maxed = wasMaxed
+\* Work brought in front from a page is never left under a maximized panel.
+WorkSeen == step \in {"front", "workKey"} /\ was # "tasks" => ~maxed
 ====

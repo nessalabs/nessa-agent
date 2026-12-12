@@ -188,13 +188,10 @@ function useWorkspaceKeys(
     }
     if (role === "declined") return false
     const done = run(command)
-    // Only a key that acted turns back to Tasks, and only then is the
-    // maximized panel docked, as a key does on Tasks: one that declined
-    // leaves the page, and the panel waiting under it, as they were.
-    if (done !== false && role === "leaves") {
-      before?.(command)
-      leavePlaces()
-    }
+    // Only a key that acted turns back to Tasks, which docks the maximized
+    // panel (`useSidebarViewState`): one that declined leaves the page, and
+    // the panel waiting under it, as they were.
+    if (done !== false && role === "leaves") leavePlaces()
     return done
   })
   function run(command: ShortcutCommand): boolean | void {
@@ -501,9 +498,9 @@ function useWorkspaceSwitcher(
   const [switcher, setSwitcher] = useState<SwitcherMode | null>(null)
   const frame = useWindowFrame(root, workspaceShortcuts, setSwitcher)
   // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
-  // Any window
-  // key docks the expanded panel first, one it declines included: a key is
-  // the person turning back to the workspace, and what it opens is seen.
+  // On Tasks any window key docks the expanded panel first, one it declines
+  // included: a key is the person turning back to the workspace, and what it
+  // opens is seen. On a page a key acts as `pageKey` says.
   const viewOpen = useWorkspaceSelector(selectWorkspaceKeysSuspended)
   const inert = viewOpen
   useWorkspaceKeys(
@@ -558,9 +555,6 @@ function useWorkspaceSwitcher(
   // never lost.
   const onPickSwitcher = (row: SwitcherRow, asked: boolean) => {
     setSwitcher(null)
-    // From a page the switcher opened without docking (its key only asks):
-    // the pick is the turn back to the chats, so the panel docks with it.
-    if (onPage()) dockPanel()
     leavePlaces()
     const beside = asked && dispatch(canOpenBeside())
     if (row.kind === "session") {
@@ -658,7 +652,7 @@ export function useWorkspaceWindow({
   const [theme] = useThemePreference()
   const store = useWorkspaceStore()
   const chrome = useWorkspaceChrome(region)
-  const sidebarView = useSidebarViewState()
+  const sidebarView = useSidebarViewState(chrome.dockPanel)
   const { dispatch: sidebarViewDispatch } = sidebarView
   const leavePlaces = useCallback(
     () => sidebarViewDispatch({ type: "workspaceMoved" }),
