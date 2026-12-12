@@ -1,7 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { useEffect, useRef, useState } from "react"
-import { useRaiseFailure } from "../../../toasts"
+import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { DesktopIcon } from "../../../ui/icons"
 import { TerminalOpenError, type TerminalFit } from "../../application/ports"
 import { useTerminalSource } from "./terminal-source"
@@ -48,6 +48,7 @@ export function CommandTerminal({
 }) {
   const source = useTerminalSource()
   const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
   const [shown, setShown] = useState<Shown>({ kind: "closed" })
   const round = useRef(0)
   const live = useRef<string | undefined>(undefined)
@@ -79,6 +80,7 @@ export function CommandTerminal({
       live.current = entry.id
       source.input(entry.id, new TextEncoder().encode(`${command}\r`))
       setShown({ kind: "open", round: mine, terminalId: entry.id })
+      resolve(`command-terminal:${command}`)
     } catch (error) {
       if (round.current !== mine) return
       setShown({ kind: "closed" })

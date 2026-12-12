@@ -51,10 +51,10 @@ Sources:
   Required scenarios: repeat-folds, never-early, held-stands-still, one-timer, resolved-closes, any-order
 - **TOAST-003**: A refused SSH host action raises a toast naming the host and the short reason, with the full reason behind copy, and prints nothing under the host's row. The same action going through later closes that toast.
   Required scenarios: ssh-action-refused, ssh-retry-succeeds, ssh-host-add-refused-raises-a-toast
-- **TOAST-004**: A command terminal that does not open, and an Outputs action that fails (open in a window, install, delete), raise a toast instead of a line under the pill or a notice dialog. An Outputs card is keyed by its chat and file, and a delete that then goes through closes it.
-  Required scenarios: terminal-does-not-open, output-delete-fails, output-delete-succeeds
+- **TOAST-004**: A command terminal that does not open, and an Outputs action that fails (open in a window, install, delete), raise a toast instead of a line under the pill or a notice dialog. An Outputs card is keyed by its action, chat and file id; the same action going through later closes its card, as does a terminal that opens on a later press.
+  Required scenarios: terminal-does-not-open, terminal-opens-later, output-open-window-fails, output-install-fails, output-delete-fails, output-delete-succeeds
 - **TOAST-005**: The window draws nothing until a failure; a card holds every countdown while the pointer or focus is on the stack or the window is hidden, and closes from its badge.
-  Required scenarios: shown-held-and-closed, hidden-window-holds
+  Required scenarios: shown-held-and-closed, keyboard-close-of-one, hidden-window-holds
 
 ## Plan
 

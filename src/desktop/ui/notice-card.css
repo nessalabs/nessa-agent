@@ -1,5 +1,5 @@
 .desktop-notice.desktop-popover {
-  --desktop-material-fill: color-mix(in oklab, var(--popover) 96%, transparent);
+  --desktop-material-fill: var(--popover);
 }
 
 .desktop-notice {

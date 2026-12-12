@@ -1,13 +1,3 @@
-/**
- * Settings › Linked devices › Web tunnel. The rules are the reducer's
- * (`model/tunnel.ts`); this draws its state and sends the one request it
- * names, through the same gateway as the rest of the tab. It is drawn only
- * while native linking is on, since the tunnel carries the native listener.
- *
- * A quick tunnel needs nothing typed. A named one takes the hostname the
- * person made in Cloudflare and its token; the token field is never filled
- * from the gateway, which keeps it and only says whether one is saved.
- */
 import { useEffect, useId, useReducer, useRef } from "react"
 import {
   SegmentedControl,

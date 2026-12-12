@@ -53,8 +53,8 @@ export function useOutputsMenu({
   }
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
-  const notice = (key: string, title: string, body: string) =>
-    raise({ key: `output:${key}:${sessionId}:${file?.name ?? ""}`, title, body })
+  const keyOf = (action: OutputAction, target: FilePart) =>
+    `output:${action}:${sessionId}:${target.artifactId}`
 
   const choose = (action: OutputAction) => {
     if (action === "refresh") {
@@ -68,8 +68,14 @@ export function useOutputsMenu({
           .then((bytes) =>
             openOutputWindow({ name: file.name, mimeType: file.mimeType, bytes }),
           )
-          .catch(() =>
-            notice("open-window", "Couldn’t open a window", "Try again in a moment."),
+          .then(
+            () => resolve(keyOf(action, file)),
+            () =>
+              raise({
+                key: keyOf(action, file),
+                title: "Couldn’t open a window",
+                body: "Try again in a moment.",
+              }),
           )
         return
       case "pin":
@@ -81,8 +87,14 @@ export function useOutputsMenu({
         if (!install) return
         void bytesOf(file)
           .then((bytes) => install(appIdFor(file.name), toBase64(bytes)))
-          .catch((cause: unknown) =>
-            notice("install", "Couldn’t install this page", refusalWords(cause)),
+          .then(
+            () => resolve(keyOf(action, file)),
+            (cause: unknown) =>
+              raise({
+                key: keyOf(action, file),
+                title: "Couldn’t install this page",
+                body: refusalWords(cause),
+              }),
           )
         return
       case "delete":
@@ -143,7 +155,7 @@ export function useOutputsMenu({
               disabled={deleting}
               onClick={() => {
                 const target = asked.file
-                const key = `output:delete:${sessionId}:${target.name}`
+                const key = keyOf("delete", target)
                 setDeleting(true)
                 void dispatch(unpublishOutput({ sessionId, file: target })).then(
                   () => {

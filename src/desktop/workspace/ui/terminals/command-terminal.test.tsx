@@ -101,6 +101,22 @@ it("[TOAST-004|test|terminal-does-not-open] a terminal that does not open raises
   await act(async () => root.unmount())
 })
 
+it("[TOAST-004|test|terminal-opens-later] a terminal that opens on a later press closes the card its failure raised", async () => {
+  let tries = 0
+  const fake = fakeSource(async () => {
+    tries += 1
+    if (tries === 1) throw new TerminalOpenError("limit")
+    return entry("t_2")
+  })
+  const { host, root } = await mount(fake.source)
+  await start(host)
+  expect(raised).toHaveLength(1)
+  await start(host)
+  expect(peek()).not.toBeNull()
+  expect(raised).toEqual([])
+  await act(async () => root.unmount())
+})
+
 it("a terminal that opens after the pill is gone is closed, not shown", async () => {
   let answer: (value: TerminalEntry) => void = () => {}
   const fake = fakeSource(

@@ -18,7 +18,6 @@
 import type { IntroducedPhone } from "../../devices/model/introduced-phones"
 import type { LinkedDevice as LinkedCredential } from "../../model/linked-device"
 
-/** Whether native linking is on, as `pairing.pending` last answered. */
 export type Linking = "unknown" | "off" | "on" | "refused"
 
 /** What the host knows about a code it was shown. Expiry is the clock's. */

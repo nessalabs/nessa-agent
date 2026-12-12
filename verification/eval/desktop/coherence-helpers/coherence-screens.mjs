@@ -89,6 +89,8 @@ const SSH_HOSTS = [
   "src/desktop/devices/ui/ssh-hosts.tsx",
   "src/desktop/devices/ui/devices-view.tsx",
   "src/desktop/settings/ui/ssh-hosts-group.tsx",
+  "src/desktop/settings/ui/item-row.css",
+  "src/desktop/settings/ui/settings-controls.tsx",
   "src/desktop/workspace/ui/terminals/command-terminal.tsx",
 ]
 
