@@ -409,6 +409,7 @@
 }
 
 .workspace-approval-failure {
+  padding-inline: 12px;
   color: var(--desktop-needs);
 }
 
