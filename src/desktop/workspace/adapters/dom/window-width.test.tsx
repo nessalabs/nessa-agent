@@ -65,3 +65,24 @@ it("fits a new pane column from the next animation frame", async () => {
     window.cancelAnimationFrame = cancel
   }
 })
+
+it("set aside, keeps the room it last saw, and fits again only if it changed", async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const order: string[] = []
+  function Window({ width, active }: { width: number; active: boolean }) {
+    useFitOnResize(width, 1, (at) => order.push(`fit ${at}`), active)
+    return null
+  }
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  await act(async () => root.render(<Window width={900} active />))
+  await act(async () => root.render(<Window width={900} active={false} />))
+  await act(async () => root.render(<Window width={700} active={false} />))
+  expect(order).toEqual(["fit 900"])
+  await act(async () => root.render(<Window width={900} active />))
+  expect(order).toEqual(["fit 900"])
+  await act(async () => root.render(<Window width={900} active={false} />))
+  await act(async () => root.render(<Window width={800} active />))
+  expect(order).toEqual(["fit 900", "fit 800"])
+  await act(async () => root.unmount())
+})

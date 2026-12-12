@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
-import { drawn } from "../../../model/side-column"
+import { drawn, type SideColumn } from "../../../model/side-column"
 import { useFitOnResize } from "../../adapters/dom/window-width"
 import { fitToWindow } from "../../adapters/store/commands"
 import {
@@ -96,22 +96,57 @@ export function ListMeasureHold({ root }: { root: RefObject<HTMLElement | null> 
  * window. The count is a layout selector, so the click that changes it
  * does not render this: the count arrives the next frame, and the fit
  * runs the frame after that.
+ *
+ * Tasks and a page are fitted apart, each remembering the room it last saw,
+ * so a trip to a page never refits Tasks unless the room changed: a sidebar
+ * the person showed in a narrow window stays shown. The one thing the two
+ * share is the stored sidebar: a page fits it on every arrival, and when
+ * it is not as Tasks left it, going back fits Tasks again before paint.
  */
 export function ColumnFit({
   windowWidth,
+  fullWidth,
   sidebarWidth,
   listWidth,
+  page,
 }: {
   windowWidth: number
+  /** The whole window, the right panel's room included: a page has no panel. */
+  fullWidth: number
   sidebarWidth: number
   listWidth: number
+  /** Whether a page shows. */
+  page: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
   const columns = useWorkspaceSelector(selectColumnCount)
-  useFitOnResize(windowWidth, columns, (width) =>
+  const fitTasks = (width: number) =>
     dispatch(
       fitToWindow({ windowWidth: width, sidebarWidth, sessionListWidth: listWidth }),
-    ),
-  )
+    )
+  const fitPage = (width: number) =>
+    dispatch(
+      fitToWindow({ windowWidth: width, sidebarWidth, sessionListWidth: 0, page: true }),
+    )
+  // The sidebar as Tasks left it, kept while a page shows.
+  const tasksSidebar = useRef<SideColumn | null>(null)
+  const wasPage = useRef(page)
+  useLayoutEffect(() => {
+    const entered = !wasPage.current && page
+    const left = wasPage.current && !page
+    wasPage.current = page
+    if (entered) {
+      tasksSidebar.current = selectChrome(store.getState()).sidebar
+      fitPage(fullWidth)
+    }
+    if (left) {
+      if (selectChrome(store.getState()).sidebar !== tasksSidebar.current)
+        fitTasks(windowWidth)
+      tasksSidebar.current = null
+    }
+  })
+  useFitOnResize(windowWidth, columns, fitTasks, !page)
+  useFitOnResize(fullWidth, 1, fitPage, page)
   return null
 }

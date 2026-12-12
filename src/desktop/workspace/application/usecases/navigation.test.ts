@@ -299,6 +299,27 @@ describe("the side columns", () => {
     ).toBe(wide)
   })
 
+  it("fits a page as the sidebar beside one page, with no list or panes", () => {
+    const split = loaded()
+    const twoColumns = {
+      ...split,
+      panes: split.panes && {
+        ...split.panes,
+        columns: [...split.panes.columns, ...split.panes.columns],
+      },
+    }
+    const sizes = { windowWidth: 820, sidebarWidth: 300, sessionListWidth: 312 }
+    expect(drawnColumns(fitToWindow(twoColumns, sizes).chrome).sidebar).toBe(false)
+    const page = fitToWindow(twoColumns, { ...sizes, page: true })
+    expect(drawnColumns(page.chrome).sidebar).toBe(true)
+    expect(page.chrome.sessionList).toEqual(twoColumns.chrome.sessionList)
+    expect(
+      drawnColumns(
+        fitToWindow(twoColumns, { ...sizes, windowWidth: 300, page: true }).chrome,
+      ).sidebar,
+    ).toBe(false)
+  })
+
   it("brings a column it folded back once the window has room again", () => {
     const narrow = fitToWindow(loaded(), {
       windowWidth: 600,
