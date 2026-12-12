@@ -76,6 +76,7 @@ const HOST_EVENTS = {
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
   installedAppsChanged: "nessa://installed-apps-changed",
+  browserPopup: "nessa://browser-popup",
 } as const
 
 /** How many staged runtime files have finished `sync_all`.
@@ -1929,6 +1930,72 @@ export type BrowserPage = {
   canGoForward: boolean
 }
 
+export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" }
+export type ProfileAnswer =
+  | { kind: "kept" }
+  | { kind: "noneSignedIn" }
+  | { kind: "wiped" }
+  | {
+      kind: "refused"
+      code: "needs-macos-14" | "views-open" | "unavailable"
+      message: string
+    }
+
+export function profileAnswer(value: unknown): ProfileAnswer | null {
+  if (!value || typeof value !== "object") return null
+  const kind = (value as { kind?: unknown }).kind
+  if (kind === "kept" || kind === "noneSignedIn" || kind === "wiped") return { kind }
+  if (kind !== "refused") return null
+  const code = (value as { code?: unknown }).code
+  const message = (value as { message?: unknown }).message
+  if (
+    (code === "needs-macos-14" || code === "views-open" || code === "unavailable") &&
+    typeof message === "string"
+  ) {
+    return { kind, code, message }
+  }
+  return null
+}
+
+export async function browserProfile(query: ProfileQuery): Promise<ProfileAnswer> {
+  if (!inTauri) {
+    return {
+      kind: "refused",
+      code: "unavailable",
+      message: "Sign-out runs in the desktop app.",
+    }
+  }
+  const unreachable: ProfileAnswer = {
+    kind: "refused",
+    code: "unavailable",
+    message: "The browser profile could not be reached.",
+  }
+  try {
+    const { invoke } = await import("@tauri-apps/api/core")
+    return profileAnswer(await invoke("browser_profile", { query })) ?? unreachable
+  } catch {
+    return unreachable
+  }
+}
+
+export interface BrowserPopup {
+  key: string
+  open: boolean
+}
+
+export async function listenBrowserPopup(
+  handler: (popup: BrowserPopup) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>(HOST_EVENTS.browserPopup, ({ payload }) => {
+    if (!payload || typeof payload !== "object") return
+    const key = (payload as { key?: unknown }).key
+    const open = (payload as { open?: unknown }).open
+    if (typeof key === "string" && typeof open === "boolean") handler({ key, open })
+  })
+}
+
 export async function previewPane(
   key: string,
   action:
@@ -1937,7 +2004,14 @@ export async function previewPane(
     | { kind: "place"; bounds: PreviewBounds | null }
     | {
         kind:
-          "read" | "snapshot" | "back" | "forward" | "reload" | "openInBrowser" | "close"
+          | "read"
+          | "snapshot"
+          | "back"
+          | "forward"
+          | "reload"
+          | "openInBrowser"
+          | "close"
+          | "closePopup"
       },
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")

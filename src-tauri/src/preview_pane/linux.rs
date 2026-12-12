@@ -7,10 +7,10 @@ use std::{cell::Cell, ops::Deref, rc::Rc};
 use tauri::WebviewWindow;
 use wry::{WebView, WebViewBuilderExtUnix, WebViewExtUnix};
 
-use super::{browser_builder, Bounds};
+use super::Bounds;
 
 pub(super) struct Browser {
-    view: WebView,
+    view: Option<WebView>,
     overlay: gtk::Overlay,
     position: Rc<Cell<(i32, i32, i32, i32)>>,
     signal: Option<gtk::glib::SignalHandlerId>,
@@ -19,7 +19,7 @@ pub(super) struct Browser {
 impl Deref for Browser {
     type Target = WebView;
     fn deref(&self) -> &WebView {
-        &self.view
+        self.view.as_ref().expect("browser view")
     }
 }
 
@@ -31,9 +31,9 @@ impl Drop for Browser {
     }
 }
 
-pub(super) fn create(
+pub(super) fn attach(
     window: &WebviewWindow,
-    url: &str,
+    builder: wry::WebViewBuilder<'_>,
     bounds: Option<Bounds>,
 ) -> Result<Browser, String> {
     let window = window.gtk_window().map_err(|err| err.to_string())?;
@@ -66,9 +66,7 @@ pub(super) fn create(
         .transpose()?
         .unwrap_or_default();
     let staging = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let view = browser_builder(url, rect, false)
-        .build_gtk(&staging)
-        .map_err(|err| err.to_string())?;
+    let view = builder.build_gtk(&staging).map_err(|err| err.to_string())?;
     let widget = view.webview();
     staging.remove(&widget);
     overlay.add_overlay(&widget);
@@ -84,7 +82,7 @@ pub(super) fn create(
         Some(gtk::gdk::Rectangle::new(x, y, w, h))
     });
     let browser = Browser {
-        view,
+        view: Some(view),
         overlay,
         position,
         signal: Some(signal),
@@ -92,6 +90,15 @@ pub(super) fn create(
     place(&browser, rect);
     widget.set_visible(visible);
     Ok(browser)
+}
+
+pub(super) fn release_destroyed(mut browser: Browser) {
+    if let Some(signal) = browser.signal.take() {
+        browser.overlay.disconnect(signal);
+    }
+    if let Some(view) = browser.view.take() {
+        std::mem::forget(view);
+    }
 }
 
 pub(super) fn place(browser: &Browser, rect: wry::Rect) {

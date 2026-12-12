@@ -774,6 +774,13 @@ export const screens = [
     ],
   },
   {
+    name: "settings-browser",
+    page: "/settings-preview.html?view=browser",
+    ready: '[aria-label="Search with: Google"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/browser-settings.tsx"],
+  },
+  {
     name: "settings-webhooks-disconnected",
     page: "/settings-preview.html?view=webhooks-disconnected",
     ready: '[data-webhooks="sign-in"]',

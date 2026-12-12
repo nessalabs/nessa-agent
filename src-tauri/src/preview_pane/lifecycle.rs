@@ -13,6 +13,7 @@ pub(super) trait NativeBrowser {
     fn create(
         &self,
         parent: &Self::Parent,
+        key: &str,
         url: &Url,
         bounds: Option<Bounds>,
     ) -> Result<Self::View, String>;
@@ -46,7 +47,7 @@ impl<B: NativeBrowser> Children<B> {
                     return Err("Browser view already exists".into());
                 }
                 let url = website(&url)?;
-                let child = native_call(&key, || self.backend.create(parent, &url, bounds))??;
+                let child = native_call(&key, || self.backend.create(parent, &key, &url, bounds))??;
                 self.live.insert(key, child);
             }
             Action::Close => self.close(&key)?,
@@ -83,6 +84,14 @@ impl<B: NativeBrowser> Children<B> {
         Ok(())
     }
 
+    pub(super) fn is_clear(&self) -> bool {
+        self.live.is_empty()
+    }
+
+    pub(super) fn backend_mut(&mut self) -> &mut B {
+        &mut self.backend
+    }
+
     pub(super) fn close_all(&mut self) -> Result<(), String> {
         let mut failure = None;
         for key in self.live.keys().cloned().collect::<Vec<_>>() {
@@ -112,7 +121,7 @@ mod tests {
     impl NativeBrowser for &Fake {
         type Parent = ();
         type View = String;
-        fn create(&self, _: &(), url: &Url, _: Option<Bounds>) -> Result<String, String> {
+        fn create(&self, _: &(), _: &str, url: &Url, _: Option<Bounds>) -> Result<String, String> {
             if self.fail.get() == "create" {
                 return Err("create failed".into());
             }

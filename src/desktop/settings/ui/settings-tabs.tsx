@@ -70,6 +70,7 @@ import { GatewaysTab } from "./gateways-tab"
 import { WebhooksTab } from "./webhooks-tab"
 import { DecisionSettingsRows } from "./decision-settings-rows"
 import { TerminalResumeRows } from "./terminal-resume-rows"
+import { BrowserTab } from "./browser-settings"
 import { NativeHooksRows } from "./native-hooks-rows"
 import { LaunchSourceRows } from "./launch-source-rows"
 import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
@@ -111,6 +112,7 @@ export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
   devices: LinkedDevicesTab,
   gateways: GatewaysTab,
   webhooks: WebhooksTab,
+  browser: BrowserTab,
   access: AccessTab,
   teams: TeamsTab,
   usage: UsageTab,

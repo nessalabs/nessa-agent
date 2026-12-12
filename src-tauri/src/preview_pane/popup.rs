@@ -1,0 +1,255 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use serde::Serialize;
+use tauri::{Emitter, WebviewWindow};
+use wry::{
+    dpi::{LogicalPosition, LogicalSize},
+    NewWindowFeatures, NewWindowResponse, Rect, WebViewBuilder,
+};
+
+use super::profile::{sheet_rect, PaneRect};
+use super::{website, Bounds, Browser};
+
+struct Popup {
+    id: u64,
+    view: Browser,
+}
+
+pub(super) struct Popups {
+    window: WebviewWindow,
+    key: String,
+    sheet: Cell<Option<PaneRect>>,
+    next: Cell<u64>,
+    list: RefCell<Vec<Popup>>,
+    suppressing: Cell<bool>,
+}
+
+#[derive(Clone, Serialize)]
+struct PopupNotice<'a> {
+    key: &'a str,
+    open: bool,
+}
+
+impl Popups {
+    pub(super) fn new(window: WebviewWindow, key: String, bounds: Option<&Bounds>) -> Rc<Self> {
+        let popups = Rc::new(Self {
+            window,
+            key,
+            sheet: Cell::new(None),
+            next: Cell::new(1),
+            list: RefCell::new(Vec::new()),
+            suppressing: Cell::new(false),
+        });
+        popups.place(bounds);
+        popups
+    }
+
+    pub(super) fn place(&self, bounds: Option<&Bounds>) {
+        self.sheet.set(bounds.and_then(pane_of));
+        let sheet = self.sheet.get().and_then(sheet_rect);
+        let Ok(list) = self.list.try_borrow() else {
+            return;
+        };
+        for popup in list.iter() {
+            if let Some(sheet) = sheet {
+                place_view(&popup.view, as_rect(sheet));
+                let _ = popup.view.set_visible(true);
+            } else {
+                let _ = popup.view.set_visible(false);
+            }
+        }
+    }
+
+    pub(super) fn close_one(&self) {
+        self.suppressing.set(true);
+        let removed = self.list.borrow_mut().pop();
+        drop(removed);
+        self.suppressing.set(false);
+        self.announce();
+    }
+
+    fn announce(&self) {
+        let open = self
+            .list
+            .try_borrow()
+            .map(|list| !list.is_empty())
+            .unwrap_or(false);
+        let _ = self.window.emit(
+            crate::host::BROWSER_POPUP,
+            PopupNotice {
+                key: &self.key,
+                open,
+            },
+        );
+    }
+}
+
+impl Drop for Popups {
+    fn drop(&mut self) {
+        self.suppressing.set(true);
+        self.list.borrow_mut().clear();
+    }
+}
+
+pub(super) fn accept(
+    popups: &Rc<Popups>,
+    url: String,
+    features: NewWindowFeatures,
+) -> NewWindowResponse {
+    if website(&url).is_err() {
+        return NewWindowResponse::Deny;
+    }
+    let Some(sheet) = popups.sheet.get().and_then(sheet_rect) else {
+        return NewWindowResponse::Deny;
+    };
+    let Ok(mut list) = popups.list.try_borrow_mut() else {
+        return NewWindowResponse::Deny;
+    };
+    let Ok(view) = build(popups, features, sheet) else {
+        return NewWindowResponse::Deny;
+    };
+    let id = popups.next.get();
+    popups.next.set(id.wrapping_add(1));
+    watch_page_close(&view, popups, id);
+    let response = created(&view);
+    list.push(Popup { id, view });
+    drop(list);
+    popups.announce();
+    response
+}
+
+fn pane_of(bounds: &Bounds) -> Option<PaneRect> {
+    bounds.rect().ok()?;
+    Some(PaneRect {
+        left: bounds.left,
+        top: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+    })
+}
+
+fn as_rect(pane: PaneRect) -> Rect {
+    Rect {
+        position: LogicalPosition::new(pane.left, pane.top).into(),
+        size: LogicalSize::new(pane.width, pane.height).into(),
+    }
+}
+
+fn bounds_of(pane: PaneRect) -> Bounds {
+    Bounds {
+        left: pane.left,
+        top: pane.top,
+        width: pane.width,
+        height: pane.height,
+    }
+}
+
+fn build(
+    popups: &Rc<Popups>,
+    features: NewWindowFeatures,
+    sheet: PaneRect,
+) -> Result<Browser, String> {
+    let nested = Rc::clone(popups);
+    let builder = WebViewBuilder::new()
+        .with_bounds(as_rect(sheet))
+        .with_visible(true);
+    #[cfg(target_os = "linux")]
+    let builder = {
+        use wry::WebViewBuilderExtUnix;
+        builder.with_related_view(features.opener.webview)
+    };
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder.with_environment(features.opener.environment)
+    };
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use wry::WebViewBuilderExtMacos;
+        builder.with_webview_configuration(features.opener.target_configuration)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    let _ = features;
+    let builder = builder
+        .with_navigation_handler(|target| website(&target).is_ok())
+        .with_download_started_handler(super::decide_started)
+        .with_new_window_req_handler(move |url, features| accept(&nested, url, features));
+    #[cfg(target_os = "linux")]
+    {
+        super::linux::attach(&popups.window, builder, Some(bounds_of(sheet)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder
+            .build_as_child(&popups.window)
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn place_view(view: &Browser, rect: Rect) {
+    #[cfg(target_os = "linux")]
+    super::linux::place(view, rect);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = view.set_bounds(rect);
+    }
+}
+
+fn created(view: &Browser) -> NewWindowResponse {
+    #[cfg(target_os = "linux")]
+    {
+        use wry::WebViewExtUnix;
+        NewWindowResponse::Create {
+            webview: view.webview(),
+        }
+    }
+    #[cfg(windows)]
+    {
+        use wry::WebViewExtWindows;
+        NewWindowResponse::Create {
+            webview: view.webview(),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::rc::Retained;
+        use wry::{WebViewExtMacOS, WryWebView};
+        NewWindowResponse::Create {
+            webview: Retained::<WryWebView>::into_super(view.webview()),
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = view;
+        NewWindowResponse::Deny
+    }
+}
+
+fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::WebViewExt;
+        use wry::WebViewExtUnix;
+        let popups = Rc::clone(popups);
+        view.webview().connect_close(move |_| {
+            if popups.suppressing.get() {
+                return;
+            }
+            let Ok(mut list) = popups.list.try_borrow_mut() else {
+                return;
+            };
+            let Some(index) = list.iter().position(|popup| popup.id == id) else {
+                return;
+            };
+            let popup = list.remove(index);
+            drop(list);
+            super::linux::release_destroyed(popup.view);
+            popups.announce();
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (view, popups, id);
+    }
+}
