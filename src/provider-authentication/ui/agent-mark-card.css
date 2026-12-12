@@ -77,7 +77,7 @@
   gap: 10px;
   min-width: 0;
 }
-:where(.agent-mark-card-steps > p) {
+:where(.agent-mark-card-steps > p:not([role="alert"])) {
   margin: 0;
   color: var(--desktop-muted, color-mix(in oklab, var(--foreground) 56%, transparent));
   font-size: var(--desktop-text-footnote, 12px);
