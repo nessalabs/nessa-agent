@@ -131,15 +131,21 @@ describe("what a window key does while a page shows", () => {
     showOverview: "leaves",
     toggleChatDetails: "leaves",
   } as const satisfies Record<ShortcutCommand, PageKeyRole>
+  const withList = { sessionList: true }
 
   for (const [command, role] of Object.entries(expected))
     it(`${command} ${role}`, () => {
-      expect(pageKey(command)).toBe(role)
+      expect(pageKey(command, withList)).toBe(role)
     })
 
   it("an unknown name, or one off Object's prototype, acts on the chats", () => {
-    expect(pageKey("constructor")).toBe("leaves")
-    expect(pageKey("toString")).toBe("leaves")
+    expect(pageKey("constructor", withList)).toBe("leaves")
+    expect(pageKey("toString", withList)).toBe("leaves")
+  })
+
+  it("search only asks where no session list shows, since there it opens the switcher", () => {
+    expect(pageKey("search", { sessionList: false })).toBe("asks")
+    expect(pageKey("search", withList)).toBe("leaves")
   })
 
   it("the sidebar's key is the only one that acts and keeps the page", () => {

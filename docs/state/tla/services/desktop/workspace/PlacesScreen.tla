@@ -81,13 +81,16 @@ ShowShared ==
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
 \* Something else brought in front by a notice, an agent, the switcher's
-\* pick, Shared with you, the overview or a new channel. From a page the
-\* turn back docks a maximized panel (one owner, `useSidebarViewState`), so
-\* what it brings is seen; on Tasks the panel's own rules apply.
+\* pick, a chat opened from the Shared with you page, a project chosen in
+\* the Tasks sidebar (drawn on Tasks and beside Shared with you), the
+\* overview or a new channel. It docks a maximized panel, so what it brings
+\* is seen: from a page the turn back docks it (one owner,
+\* `useSidebarViewState`); on Tasks the panel docks for a new chat in front
+\* (`usePanelHeldByChat`).
 BringInFront ==
   /\ front < MaxFront
   /\ front' = front + 1
-  /\ maxed' = (maxed /\ ~OnPage)
+  /\ maxed' = FALSE
   /\ Go("front", "tasks", entryFront)
   /\ UNCHANGED <<sidebar, list, panel>>
 
@@ -166,7 +169,8 @@ ListKey ==
   /\ Go("listKey", view, entryFront)
   /\ UNCHANGED <<sidebar, panel, maxed, front>>
 
-\* The switcher's key only asks; its pick is BringInFront.
+\* The switcher's keys only ask, and so does search where the layout has no
+\* session list (it opens the switcher there); the pick is BringInFront.
 Ask ==
   /\ Go("ask", view, entryFront)
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>

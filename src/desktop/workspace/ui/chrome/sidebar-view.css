@@ -93,9 +93,11 @@
 /*
  * A page is a screen of its own: the right panel is not on it, docked or
  * maximized (a maximized panel stands above the page's layer). It stays
- * mounted and keeps its state for when Tasks comes back.
+ * mounted and keeps its state for when Tasks comes back. Its resize edge
+ * goes with it: hidden, the keyboard cannot reach it under the page either.
  */
-.workspace[data-page] .workspace-panel {
+.workspace[data-page] .workspace-panel,
+.workspace[data-page] .workspace-panel-edge {
   visibility: hidden;
   transition: none;
 }

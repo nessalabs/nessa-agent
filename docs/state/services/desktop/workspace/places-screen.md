@@ -21,9 +21,9 @@ model:
   config: tla/services/desktop/workspace/PlacesScreen.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T09:16:07.966Z
+  date: 2026-12-12T09:29:53.850Z
   config: tla/services/desktop/workspace/PlacesScreen.cfg
-  modelDigest: b9902ff5cc0a54877741c2a86f6bf83647a1758bde6a7552ae4039085a5f4039
+  modelDigest: 3a143bb5a8fdd601d74d6967652c94a427197b14f4d4f8f602bf7418ec8b178c
   states: 1093
   held:
     - TypeOK
@@ -63,7 +63,7 @@ stateDiagram-v2
 | Fact | Owner |
 | --- | --- |
 | Which screen shows, and which place | `nextSidebarView` in `workspace/model/sidebar-view.ts`, held once per window by `useSidebarViewState` |
-| What a window key does while a page shows | `pageKey` in the same file: it acts there, it is declined, it only asks, or it turns back to Tasks |
+| What a window key does while a page shows | `pageKey` in the same file, given what the layout has (a session list or not): it acts there, it is declined, it only asks, or it turns back to Tasks |
 | The columns (sidebar, list, panel, maximized) | the workspace store and the window, as before; Places reads them and changes one thing only: |
 | Docking a maximized panel when work brings the window back from a page | `useSidebarViewState`'s dispatch, the one way every `workspaceMoved` passes (keys, the switcher's pick, Shared with you, the store watching what is in front) |
 
@@ -71,7 +71,8 @@ stateDiagram-v2
 
 Work brought in front, so nothing opens out of sight under a page: a chat
 opened or focused by a key, a notice, an agent or the switcher's pick, the
-Agents overview, a new channel, and any window key that acts on the chats (a
+Agents overview, a new channel, a project chosen in the Tasks sidebar (it
+shows beside Shared with you), and any window key that acts on the chats (a
 new chat, a pane closed, focused or split, chat details). A key that asks
 for the chat already in front still turns back, because the person asked to
 see it.
@@ -89,11 +90,13 @@ where it is:
   which docks a maximized panel only on Tasks;
 - a key that acts on the chats but declines (a fourth pane that is not
   there): it turns nothing back and docks nothing;
-- the switcher's key, which only asks.
+- the switcher's keys, which only ask, and search where the layout has no
+  session list, since there it opens the switcher.
 
 On a page the titlebar shows only the sidebar's button. The right panel and
 its maximize button and the session list's button are not drawn, and the
-right panel itself is not drawn, even when it was left maximized. Its state
+right panel itself is not drawn, even when it was left maximized, nor its
+resize edge, so the keyboard cannot reach it under the page. Its state
 is kept: it is there, as it was, when Tasks comes back. Whatever turns
 back to Tasks for work (an acting key, the switcher's pick, Shared with you,
 anything the store brings in front) docks a maximized panel, so what it

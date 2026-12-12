@@ -34,9 +34,9 @@ import "./sidebar-view.css"
  * that draws it. Held here and nowhere else: the sidebar, the mark, the
  * titlebar and the place's page all read it. Whatever brings something else
  * in front of the workspace while a place shows — a chat opened by a key, a
- * notice or an agent, the Agents overview, a new channel — turns the sidebar
- * back to Tasks, so nothing opens out of sight under the place. The window's
- * columns changing does not.
+ * notice or an agent, a project chosen, the Agents overview, a new channel —
+ * turns the sidebar back to Tasks, so nothing opens out of sight under the
+ * place. The window's columns changing does not.
  */
 export function useSidebarViewState(
   /**
@@ -73,6 +73,7 @@ export function useSidebarViewState(
       const now = store.getState()
       if (
         selectInFront(now) !== selectInFront(held) ||
+        now.workspace.view.channelId !== held.workspace.view.channelId ||
         !sameContent(now.workspace.content, held.workspace.content) ||
         selectChannelCreation(now) !== selectChannelCreation(held)
       )

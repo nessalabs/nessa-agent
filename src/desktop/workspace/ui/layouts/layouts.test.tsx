@@ -27,6 +27,7 @@ import {
   openSession,
   openWidget,
   closePanelTab,
+  selectChannel,
   showPanelTab,
   setComposerText,
   showContent,
@@ -802,6 +803,24 @@ describe("the sidebar's Places view", () => {
       expect(mark()?.dataset.view).toBe("tasks")
       expect(panel()?.dataset.maximized).toBeUndefined()
       expect(panel()?.closest("[inert]")).toBeNull()
+      // Search is a jump where no session list shows: it only asks, and the
+      // page stays until the switcher's pick. With a list it searches the
+      // list, which is on Tasks, so it turns back.
+      await act(async () => mark()?.click())
+      await act(async () => press("search"))
+      expect(mark()?.dataset.view).toBe(Layout === SessionsInSidebar ? "places" : "tasks")
+      if (Layout === SessionsInSidebar) await act(async () => press("switcher"))
+      // A project chosen (from the Tasks sidebar beside Shared with you, say)
+      // is work asked for: it turns back.
+      if (mark()?.dataset.view === "tasks") await act(async () => mark()?.click())
+      const other = store
+        .getState()
+        .workspace.channels.find(
+          (channel) => channel.id !== store.getState().workspace.view.channelId,
+        )
+      expect(other).toBeDefined()
+      await act(async () => store.dispatch(selectChannel({ channelId: other?.id ?? "" })))
+      expect(mark()?.dataset.view).toBe("tasks")
       await act(async () => root.unmount())
     })
   for (const [name, Layout] of [

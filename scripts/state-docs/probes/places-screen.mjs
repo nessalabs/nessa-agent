@@ -96,6 +96,19 @@ export const probes = [
     name: "Work brought in front from a page leaves the panel maximized over it",
     expectedRules: ["WorkSeen"],
     mutate: (spec) =>
-      spec.replace(`  /\\ maxed' = (maxed /\\ ~OnPage)`, `  /\\ UNCHANGED maxed`),
+      spec.replace(
+        `  /\\ maxed' = FALSE\n  /\\ Go("front", "tasks", entryFront)`,
+        `  /\\ UNCHANGED maxed\n  /\\ Go("front", "tasks", entryFront)`,
+      ),
+  },
+  {
+    document,
+    name: "Search with no session list leaves the page before any pick",
+    expectedRules: ["ColumnsKeepScreen"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ Go("ask", view, entryFront)`,
+        `  /\\ Go("ask", "tasks", entryFront)`,
+      ),
   },
 ]

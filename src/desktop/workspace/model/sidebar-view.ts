@@ -112,6 +112,8 @@ function sameOpen(held: SharedOpen | null, next: SharedOpen | null): boolean {
  *   not drawn there).
  * - `asks`: it opens the switcher and the page stays; the switcher's pick
  *   is what brings work in front (`workspaceMoved`). Asks on Tasks too.
+ *   Search is one of these where the layout has no session list to search,
+ *   since there it opens the switcher.
  * - `leaves`: every other key acts on the chats, so it turns the window back
  *   to Tasks, where it acted, even when it brings nothing new.
  */
@@ -125,6 +127,12 @@ const pageKeyRoles: Readonly<Record<string, PageKeyRole>> = {
   openBeside: "asks",
 }
 
-export function pageKey(command: string): PageKeyRole {
+/** What the window has that changes a key's role: search is a jump where no list shows. */
+export interface PageKeyContext {
+  readonly sessionList: boolean
+}
+
+export function pageKey(command: string, context: PageKeyContext): PageKeyRole {
+  if (command === "search" && !context.sessionList) return "asks"
   return Object.hasOwn(pageKeyRoles, command) ? pageKeyRoles[command] : "leaves"
 }

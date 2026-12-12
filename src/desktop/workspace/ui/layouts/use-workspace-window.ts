@@ -84,7 +84,7 @@ import {
   selectView,
 } from "../../adapters/store/selectors"
 import { workspaceSplitPanes } from "../../adapters/store/split-panes-source"
-import { onPageView, pageKey } from "../../model/sidebar-view"
+import { onPageView, pageKey, type PageKeyContext } from "../../model/sidebar-view"
 import { useSidebarViewState, type SidebarView } from "../chrome/sidebar-view"
 import { panesOf, type Direction } from "../../../split-panes/model/pane-layout"
 import { sameContent } from "../../application/workspace-state"
@@ -156,6 +156,8 @@ function useWorkspaceKeys(
   leavePlaces: () => void,
   /** Whether a page (Places, Shared with you) shows now. */
   onPage: () => boolean,
+  /** What the layout has that changes a key's role on a page. */
+  pageContext: PageKeyContext,
 ) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -181,7 +183,7 @@ function useWorkspaceKeys(
   }
   useKeyBindings(workspaceShortcuts, (command) => {
     if (selectWorkspaceKeysSuspended(store.getState())) return false
-    const role = pageKey(command)
+    const role = pageKey(command, pageContext)
     if (!onPage()) {
       before?.(command)
       return run(command)
@@ -549,6 +551,7 @@ function useWorkspaceSwitcher(
     inert ? undefined : dockPanel,
     leavePlaces,
     onPage,
+    { sessionList: region.sessionList },
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is
