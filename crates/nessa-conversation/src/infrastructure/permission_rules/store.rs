@@ -1,14 +1,3 @@
-//! One private SQLite file of remembered permission rules and their audit.
-//!
-//! A rule change and the audit row that records it commit in the same
-//! transaction. A failure rolls both back, so a rule is never stored without
-//! its evidence and evidence is never stored for a change that did not
-//! commit. Nothing here migrates an older file: a different `user_version`
-//! is refused, the same as every other local dataset. This build is version
-//! 3. A version 2 file has no site column. A version 1 file stored a
-//! provisional column and no audit table. Those files are refused rather
-//! than read or rewritten.
-
 use nessa_local_database::rusqlite::{params, OptionalExtension};
 use nessa_local_database::{rusqlite, OpenError, Schema};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
