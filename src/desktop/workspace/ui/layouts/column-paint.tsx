@@ -99,19 +99,34 @@ export function ListMeasureHold({ root }: { root: RefObject<HTMLElement | null> 
  */
 export function ColumnFit({
   windowWidth,
+  fullWidth,
   sidebarWidth,
   listWidth,
+  page,
 }: {
   windowWidth: number
+  /** The whole window, the right panel's room included: a page has no panel. */
+  fullWidth: number
   sidebarWidth: number
   listWidth: number
+  /** Whether a page shows, so only the sidebar and the page are fitted. */
+  page: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
   const columns = useWorkspaceSelector(selectColumnCount)
-  useFitOnResize(windowWidth, columns, (width) =>
-    dispatch(
-      fitToWindow({ windowWidth: width, sidebarWidth, sessionListWidth: listWidth }),
-    ),
+  useFitOnResize(
+    page ? fullWidth : windowWidth,
+    page ? 1 : columns,
+    (width) =>
+      dispatch(
+        fitToWindow({
+          windowWidth: width,
+          sidebarWidth,
+          sessionListWidth: listWidth,
+          page,
+        }),
+      ),
+    page ? "page" : "tasks",
   )
   return null
 }

@@ -298,16 +298,27 @@ export function resizeSessionList(
  * chose is left as it is. Run when the window's width or the number of pane
  * columns changes. The widths are the ones drawn, which the layout
  * measured; a layout without a session list passes zero for it.
+ *
+ * A page (Places, Shared with you) is fitted as what it draws: the sidebar
+ * beside one page, with no session list and no panes, so the sidebar folds
+ * only when the page itself has no room.
  */
 export function fitToWindow(
   state: WorkspaceState,
   {
     windowWidth,
     sidebarWidth,
-    sessionListWidth,
-  }: { windowWidth: number; sidebarWidth: number; sessionListWidth: number },
+    sessionListWidth: drawnListWidth,
+    page = false,
+  }: {
+    windowWidth: number
+    sidebarWidth: number
+    sessionListWidth: number
+    page?: boolean
+  },
 ): WorkspaceState {
-  const columns = state.panes?.columns.length ?? 1
+  const columns = page ? 1 : (state.panes?.columns.length ?? 1)
+  const sessionListWidth = page ? 0 : drawnListWidth
   const hasList = sessionListWidth > 0
   // What fits is asked of the columns the person has open.
   const room = foldToFit(

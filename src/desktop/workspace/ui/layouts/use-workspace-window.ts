@@ -377,6 +377,7 @@ function useWorkspaceChrome(region: SidebarRegion) {
     sidebarWidth,
     listWidth,
     windowWidth,
+    fullWidth,
     panelOpen,
     panelMaximized,
     panelWidth: panelDrawnWidth,
@@ -619,6 +620,8 @@ export interface WorkspaceWindowModel {
   listWidth: number
   /** The width the side columns are fitted to: the window, less an open right panel. */
   windowWidth: number
+  /** The whole window, the right panel's room included: what a page is fitted to. */
+  fullWidth: number
   switcher: SwitcherMode | null
   onToggleSidebar: () => void
   onToggleSessionList: () => void
@@ -724,6 +727,7 @@ export function useWorkspaceWindow({
     sidebarWidth: chrome.sidebarWidth,
     listWidth: chrome.listWidth,
     windowWidth: chrome.windowWidth,
+    fullWidth: chrome.fullWidth,
     switcher: switching.switcher,
     onToggleSidebar,
     onToggleSessionList,

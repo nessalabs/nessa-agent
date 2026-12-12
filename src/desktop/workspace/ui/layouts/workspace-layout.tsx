@@ -86,6 +86,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
     sidebarWidth,
     listWidth,
     windowWidth,
+    fullWidth,
     switcher,
     onToggleSidebar,
     onToggleSessionList,
@@ -211,6 +212,8 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       <ContentMark root={root} />
                       <ColumnFit
                         windowWidth={windowWidth}
+                        fullWidth={fullWidth}
+                        page={onPage}
                         sidebarWidth={sidebarWidth}
                         listWidth={listWidth}
                       />
@@ -233,6 +236,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       <WorkspacePanel
                         open={panelOpen}
                         maximized={panelMaximized}
+                        hidden={onPage}
                         width={panelWidth}
                         onDragStart={onPanelDragStart}
                         onDragMove={onPanelDragMove}

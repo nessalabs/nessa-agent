@@ -791,10 +791,15 @@ describe("the sidebar's Places view", () => {
       await act(async () => store.dispatch(toggleSessionList()))
       expect(mark()?.dataset.view).toBe("places")
       // Back by the mark: the panel as it was, still maximized and in reach.
-      await act(async () => mark()?.click())
+      await act(async () => {
+        mark()?.focus()
+        mark()?.click()
+      })
       expect(mark()?.dataset.view).toBe("tasks")
       expect(workspace()?.dataset.page).toBeUndefined()
       expect(panel()?.dataset.maximized).toBe("true")
+      // The caret comes into it, not left on the mark under the panel.
+      expect(panel()?.contains(document.activeElement)).toBe(true)
       // Work brought in front from a page turns back to Tasks and docks the
       // panel, so what it brings is seen, even when nothing new comes in
       // front (here chat details on the chat already there).

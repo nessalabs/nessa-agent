@@ -100,10 +100,13 @@ resize edge, so the keyboard cannot reach it under the page. Its state
 is kept: it is there, as it was, when Tasks comes back. Whatever turns
 back to Tasks for work (an acting key, the switcher's pick, Shared with you,
 anything the store brings in front) docks a maximized panel, so what it
-brings is seen; the mark alone brings the panel back as it was. The columns
-are still fitted around an open panel on a page, so a narrow window may fold
-the sidebar for a panel the page does not draw; Tasks needs the same fit
-back the moment it returns.
+brings is seen; the mark alone brings the panel back as it was, with the
+caret in it.
+
+A page is fitted to the window as what it draws: the sidebar beside one
+page, with no session list, no panes and no right panel, so a narrow window
+folds the sidebar only when the page itself has no room. Going back to
+Tasks fits the window again before paint, for the columns Tasks draws.
 
 The page is a cover (`ui/cover.ts`): what it stands over (the chats, the
 overview, the New channel flow and the right panel) stays mounted, out of
