@@ -32,6 +32,7 @@ import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as artifactIndex } from "./probes/artifact-index.mjs"
+import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
@@ -169,6 +170,7 @@ const probes = [
   ...artifactAsk,
   ...namedFileNudge,
   ...artifactIndex,
+  ...artifactRecents,
   ...chatDetails,
   ...changesService,
   ...projectPlace,

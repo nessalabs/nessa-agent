@@ -170,7 +170,8 @@ pub use artifact_comments::{
 };
 pub use artifact_listing::{
     fold_name, ArtifactListingIndex, ArtifactListingStore, ListedActor, ListedArtifact,
-    ListingStorage, OwedToken, Replaced, Walk, WalkedRow,
+    ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
+    WalkedRow,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -375,8 +376,9 @@ pub use service::{
 };
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactText, CommentAnswer, CommentAsk,
-    CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow,
-    ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
+    CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,

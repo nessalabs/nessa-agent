@@ -36,10 +36,12 @@ mod artifact_comments;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactText, ReadArtifactError};
 mod artifact_library;
+mod artifact_opened;
 pub use artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LIBRARY_SCAN_BUDGET,
-    OWNER_ARTIFACT_READ, SHARE_READ,
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
 };
+pub use artifact_opened::OPENED_MARK_FORWARD_MS;
 mod records;
 mod reply_styles;
 mod resource_shares;

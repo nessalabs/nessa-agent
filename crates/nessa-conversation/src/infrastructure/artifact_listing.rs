@@ -1,6 +1,6 @@
 use crate::application::{
     ArtifactListingStore, ConversationError, ConversationFuture, ListedActor, ListedArtifact,
-    OwedToken, Replaced, Walk, WalkedRow,
+    Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder, WalkedRow,
 };
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior},
@@ -184,12 +184,16 @@ impl ArtifactListingStore for LocalArtifactListing {
             };
             for artifact in kept.keys() {
                 if !heads.iter().any(|head| &head.artifact == artifact) {
-                    transaction
-                        .execute(
-                            "DELETE FROM artifact_listing WHERE conversation = ?1 AND artifact = ?2",
-                            params![conversation, artifact],
-                        )
-                        .map_err(failed)?;
+                    for table in ["artifact_listing", "artifact_opened"] {
+                        transaction
+                            .execute(
+                                &format!(
+                                    "DELETE FROM {table} WHERE conversation = ?1 AND artifact = ?2"
+                                ),
+                                params![conversation, artifact],
+                            )
+                            .map_err(failed)?;
+                    }
                 }
             }
             let changed: Vec<&ListedArtifact> = heads
@@ -200,22 +204,24 @@ impl ArtifactListingStore for LocalArtifactListing {
                 })
                 .collect();
             if !changed.is_empty() {
-                let count = i64::try_from(changed.len()).map_err(|_| ConversationError::Metadata)?;
+                let count =
+                    i64::try_from(changed.len()).map_err(|_| ConversationError::Metadata)?;
                 let first = next(&transaction, "last_seq", count)?;
                 for (offset, head) in (0_i64..).zip(changed) {
                     transaction
                         .execute(
                             "INSERT INTO artifact_listing (conversation, artifact, name, \
                              name_folded, media_type, size, version, digest, recorded_at_ms, \
-                             actor_kind, turn, seq) \
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
+                             actor_kind, turn, seq, recent_ms) \
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?9) \
                              ON CONFLICT (conversation, artifact) DO UPDATE SET \
                              name = excluded.name, name_folded = excluded.name_folded, \
                              media_type = excluded.media_type, size = excluded.size, \
                              version = excluded.version, digest = excluded.digest, \
                              recorded_at_ms = excluded.recorded_at_ms, \
                              actor_kind = excluded.actor_kind, turn = excluded.turn, \
-                             seq = excluded.seq",
+                             seq = excluded.seq, \
+                             recent_ms = max(artifact_listing.recent_ms, excluded.recent_ms)",
                             params![
                                 conversation,
                                 head.artifact,
@@ -321,41 +327,149 @@ impl ArtifactListingStore for LocalArtifactListing {
     fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>> {
         self.run(move |connection| {
             let limit = i64::try_from(walk.limit).map_err(|_| ConversationError::Metadata)?;
-            let mut statement = connection
-                .prepare(
-                    "SELECT conversation, artifact, name, name_folded, media_type, size, version, \
-                     digest, recorded_at_ms, actor_kind, turn, seq FROM artifact_listing \
-                     WHERE (?1 IS NULL OR seq < ?1) ORDER BY seq DESC LIMIT ?2",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map(params![walk.below, limit], |row| {
-                    let actor: String = row.get(9)?;
-                    let size: i64 = row.get(5)?;
-                    let recorded: i64 = row.get(8)?;
-                    Ok(WalkedRow {
-                        conversation: row.get(0)?,
-                        seq: row.get(11)?,
-                        artifact: ListedArtifact {
-                            artifact: row.get(1)?,
-                            name: row.get(2)?,
-                            name_folded: row.get(3)?,
-                            media_type: row.get(4)?,
-                            size: decoded(5, u64::try_from(size).ok())?,
-                            version: row.get(6)?,
-                            digest: row.get(7)?,
-                            recorded_at_ms: decoded(8, u64::try_from(recorded).ok())?,
-                            actor: decoded(9, ListedActor::parse(&actor))?,
-                            turn: row.get(10)?,
-                        },
-                    })
-                })
-                .map_err(failed)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(failed)?;
-            Ok(rows)
+            let rows = match walk.order {
+                WalkOrder::Newest { below: None } => connection
+                    .prepare_cached(NEWEST_FIRST)
+                    .map_err(failed)?
+                    .query_map(params![walk.person, limit], walked_row)
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>(),
+                WalkOrder::Newest { below: Some(seq) } => connection
+                    .prepare_cached(NEWEST_BELOW)
+                    .map_err(failed)?
+                    .query_map(params![walk.person, limit, seq], walked_row)
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>(),
+                WalkOrder::Recent { below: None } => connection
+                    .prepare_cached(RECENT_FIRST)
+                    .map_err(failed)?
+                    .query_map(params![walk.person, limit], walked_row)
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>(),
+                WalkOrder::Recent { below: Some(place) } => connection
+                    .prepare_cached(RECENT_BELOW)
+                    .map_err(failed)?
+                    .query_map(
+                        params![walk.person, limit, sql_u64(place.at)?, place.seq],
+                        walked_row,
+                    )
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>(),
+            };
+            rows.map_err(failed)
         })
     }
+
+    fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked> {
+        self.run(move |connection| {
+            let at = sql_u64(mark.at_ms)?;
+            let forward = sql_u64(mark.forward_ms)?;
+            let transaction = begin(connection)?;
+            let listed: bool = transaction
+                .query_row(
+                    "SELECT EXISTS (SELECT 1 FROM artifact_listing \
+                     WHERE conversation = ?1 AND artifact = ?2)",
+                    params![mark.conversation, mark.artifact],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?;
+            if !listed {
+                return Ok(Marked::NotListed);
+            }
+            let written = transaction
+                .execute(
+                    "INSERT INTO artifact_opened (person, conversation, artifact, opened_at_ms) \
+                     VALUES (?1, ?2, ?3, ?4) \
+                     ON CONFLICT (person, conversation, artifact) DO UPDATE \
+                     SET opened_at_ms = excluded.opened_at_ms \
+                     WHERE excluded.opened_at_ms >= artifact_opened.opened_at_ms + ?5",
+                    params![mark.person, mark.conversation, mark.artifact, at, forward],
+                )
+                .map_err(failed)?;
+            transaction.commit().map_err(failed)?;
+            Ok(if written == 1 {
+                Marked::Written
+            } else {
+                Marked::Kept
+            })
+        })
+    }
+}
+
+macro_rules! newest {
+    ($below:literal) => {
+        concat!(
+            "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
+            "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
+            "max(l.recent_ms, coalesce(o.opened_at_ms, 0)), o.opened_at_ms ",
+            "FROM artifact_listing l LEFT JOIN artifact_opened o ",
+            "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
+            $below,
+            "ORDER BY l.seq DESC LIMIT ?2",
+        )
+    };
+}
+
+macro_rules! recent {
+    ($own:literal, $marked:literal) => {
+        concat!(
+            "SELECT * FROM (",
+            "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
+            "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
+            "l.recent_ms AS at, o.opened_at_ms ",
+            "FROM artifact_listing l LEFT JOIN artifact_opened o ",
+            "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
+            "WHERE (o.opened_at_ms IS NULL OR o.opened_at_ms <= l.recent_ms) ",
+            $own,
+            "UNION ALL ",
+            "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
+            "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
+            "o.opened_at_ms AS at, o.opened_at_ms ",
+            "FROM artifact_opened o JOIN artifact_listing l ",
+            "ON o.conversation = l.conversation AND o.artifact = l.artifact ",
+            "WHERE o.person = ?1 AND o.opened_at_ms > l.recent_ms ",
+            $marked,
+            ") ORDER BY at DESC, seq DESC LIMIT ?2",
+        )
+    };
+}
+
+const NEWEST_FIRST: &str = newest!("");
+const NEWEST_BELOW: &str = newest!("WHERE l.seq < ?3 ");
+const RECENT_FIRST: &str = recent!("", "");
+const RECENT_BELOW: &str = recent!(
+    "AND (l.recent_ms, l.seq) < (?3, ?4) ",
+    "AND (o.opened_at_ms, l.seq) < (?3, ?4)"
+);
+
+fn walked_row(
+    row: &nessa_local_database::rusqlite::Row<'_>,
+) -> nessa_local_database::rusqlite::Result<WalkedRow> {
+    let actor: String = row.get(9)?;
+    let size: i64 = row.get(5)?;
+    let recorded: i64 = row.get(8)?;
+    let at: i64 = row.get(12)?;
+    let opened: Option<i64> = row.get(13)?;
+    Ok(WalkedRow {
+        conversation: row.get(0)?,
+        seq: row.get(11)?,
+        artifact: ListedArtifact {
+            artifact: row.get(1)?,
+            name: row.get(2)?,
+            name_folded: row.get(3)?,
+            media_type: row.get(4)?,
+            size: decoded(5, u64::try_from(size).ok())?,
+            version: row.get(6)?,
+            digest: row.get(7)?,
+            recorded_at_ms: decoded(8, u64::try_from(recorded).ok())?,
+            actor: decoded(9, ListedActor::parse(&actor))?,
+            turn: row.get(10)?,
+        },
+        at: decoded(12, u64::try_from(at).ok())?,
+        opened_at_ms: opened
+            .map(|opened| decoded(13, u64::try_from(opened).ok()))
+            .transpose()?,
+    })
 }
 
 fn decoded<T>(column: usize, value: Option<T>) -> nessa_local_database::rusqlite::Result<T> {

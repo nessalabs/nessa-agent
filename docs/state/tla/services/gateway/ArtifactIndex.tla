@@ -69,8 +69,8 @@ Shown(h) == h \in 1..MaxV
 \* gone[a]: the listing applied a's removed head (ghost).
 \* shared: the reader holds a share of the chat. mark: the reader's
 \*   opened mark of MarkArt. opening: an Open admitted, its mark not yet
-\*   written. badMark: a mark was written while the reader could not read
-\*   the artifact (ghost).
+\*   written. badMark: a mark was written while its row was not listed
+\*   (ghost).
 \* The reader's walk: wst ("idle", "walk", "done", "refused"), cur its seq cursor
 \*   (0 before the first page), seen the rows given, stable the rows shown
 \*   with one head since the walk began, dup a row given twice,
@@ -316,14 +316,16 @@ OpenAdmit ==
   /\ UNCHANGED <<Store, row, seq, gone, up, faults, shared, mark, badMark,
                  stable, Reader>>
 
-\* The mark write checks admission again in its own transaction: the share
-\* is held and the row is listed.
-Readable == shared /\ Visible(MarkArt)
+\* The mark write checks in its own listing transaction that the row is
+\* still listed. The share lives in another store, so a revoke can land
+\* between the admission and the write: the mark is then written but, as
+\* every mark, shown only through the reader's admission.
+Listed == Visible(MarkArt)
 
 MarkWrite ==
   /\ up /\ opening
-  /\ mark' = (mark \/ Readable)
-  /\ badMark' = (badMark \/ (Readable /\ ~(shared /\ Visible(MarkArt))))
+  /\ mark' = (mark \/ Listed)
+  /\ badMark' = (badMark \/ (Listed /\ ~Visible(MarkArt)))
   /\ opening' = FALSE
   /\ UNCHANGED <<Store, row, seq, gone, up, faults, shared, stable, Reader>>
 
@@ -429,6 +431,6 @@ MarkShownOnlyWhileReadable == MarkShown => shared /\ Visible(MarkArt)
 \* An opened mark goes with its listing row.
 MarkGoesWithItsRow == mark => RowExists(MarkArt)
 
-\* A mark is written only while the reader can read the artifact.
-MarkWrittenOnlyWhenReadable == ~badMark
+\* A mark is written only while its row is listed.
+MarkWrittenOnlyWhileListed == ~badMark
 ====

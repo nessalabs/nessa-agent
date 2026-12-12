@@ -27,7 +27,8 @@ CREATE TABLE artifact_owed (
 CREATE INDEX artifact_owed_token ON artifact_owed (token);
 
 -- One row per artifact: its newest version. `seq` is unique and only grows;
--- an unchanged head keeps its seq across drains.
+-- an unchanged head keeps its seq across drains. `recent_ms` and
+-- `artifact_opened`: docs/state/services/gateway/artifact-recents.md.
 CREATE TABLE artifact_listing (
     conversation TEXT NOT NULL,
     artifact TEXT NOT NULL,
@@ -41,6 +42,18 @@ CREATE TABLE artifact_listing (
     actor_kind TEXT NOT NULL CHECK (actor_kind IN ('agent', 'person')),
     turn TEXT,
     seq INTEGER NOT NULL UNIQUE,
+    recent_ms INTEGER NOT NULL,
     PRIMARY KEY (conversation, artifact)
 ) STRICT;
-PRAGMA user_version = 2;
+CREATE INDEX artifact_listing_recent ON artifact_listing (recent_ms, seq);
+
+CREATE TABLE artifact_opened (
+    person TEXT NOT NULL,
+    conversation TEXT NOT NULL,
+    artifact TEXT NOT NULL,
+    opened_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (person, conversation, artifact)
+) STRICT;
+CREATE INDEX artifact_opened_recent ON artifact_opened (person, opened_at_ms);
+CREATE INDEX artifact_opened_row ON artifact_opened (conversation, artifact);
+PRAGMA user_version = 3;
