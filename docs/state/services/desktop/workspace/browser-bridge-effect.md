@@ -82,8 +82,8 @@ told as "refused". The gateway takes only the answer whose id is the request
 it is waiting on.
 
 Nothing the page holds is sent along: cookies, storage, headers and
-credentials stay on the machine. Every request is audited. Those two are
-implementation rules. The model does not carry the bytes.
+credentials stay on the machine (BROWSER-031). Every request is audited
+(BROWSER-030). The model does not carry those bytes.
 
 ## The model
 

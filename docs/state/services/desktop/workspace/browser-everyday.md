@@ -104,11 +104,11 @@ stateDiagram-v2
 
 ## What this model leaves out
 
-Command-click and `target=_blank`, the context menu, pinning a site, find,
-zoom, print, full screen video, the file picker, and registering Nessa as the
-default browser are in the feature file as later scenarios. They are not
-states here. Search-with is a setting on the address field, also outside this
-model.
+Command-click, the context menu, pinning a site, the file upload picker, find,
+zoom, print, full screen video, and registering Nessa as the default browser
+are BROWSER-012. Searchable history is BROWSER-026. The download prompt,
+before a file is listed, is BROWSER-025. Search-with is BROWSER-007. None of
+those are states here.
 
 ## Negative controls
 

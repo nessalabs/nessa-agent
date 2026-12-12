@@ -83,7 +83,8 @@ against the rules installed on that view. A page's subresource fetch uses the
 store's network setup, and the installed rules are what stand in front of it.
 
 WebRTC and some service-worker fetches skip the rules. The proxy is the
-backstop for those.
+backstop for those. That backstop is BROWSER-034. It is not an invariant of
+this model.
 
 ## A smaller allowlist
 

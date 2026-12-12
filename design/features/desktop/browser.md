@@ -80,8 +80,8 @@ Sources this file rests on:
   Model rules: desktop-workspace-browser-everyday#AnswerIsPerSite
 - **BROWSER-011** [model]: A site that has been allowed or denied keeps that answer, and the prompt does not return for it.
   Model rules: desktop-workspace-browser-everyday#PromptRemembered
-- **BROWSER-012**: Command-click and `target=_blank` open a new tab. The context menu can open a link in a new tab, copy a link, and save an image. A site can be pinned to the project. Find, per-site zoom, print and full screen video work in the tab. Nessa can be registered for http and https so an outside link opens in a tab.
-  Required scenarios: cmd-click-opens-tab, context-menu-opens-tab, pin-site-to-project, find-in-page, per-site-zoom, print-page, fullscreen-video, default-browser-opens-link
+- **BROWSER-012**: Command-click and `target=_blank` open a new tab. The context menu can open a link in a new tab, copy a link, and save an image. A site can be pinned to the project. The person can choose a file to upload. Find, per-site zoom, print and full screen video work in the tab. Nessa can be registered for http and https so an outside link opens in a tab.
+  Required scenarios: cmd-click-opens-tab, context-menu-opens-tab, context-menu-copies-link, context-menu-saves-image, pin-site-to-project, file-upload-picker, find-in-page, per-site-zoom, print-page, fullscreen-video, default-browser-opens-link
 - **BROWSER-013**: On a build that holds the passkey entitlement, the site's WebAuthn request reaches the platform. On a build that does not, the app tells the site it is not available in this build and offers to open the page in the system browser. The entitlement file is added only by official signing.
   Required scenarios: passkey-unavailable-fallback
 - **BROWSER-014**: A client certificate and an extra CA from the browser policy are used for the site that asks, and a custom CA in the stack is trusted for that site.
@@ -90,7 +90,7 @@ Sources this file rests on:
   Required scenarios: shrink-closes-and-proxy-keeps-signin
 - **BROWSER-016** [model]: Navigate and act are always asked. A remembered rule never covers an action, and Full access never covers an action.
   Model rules: desktop-workspace-browser-bridge-grant#ActsAlwaysAsked
-- **BROWSER-017** [model]: A remembered allow covers one site. A rule with no site, and a rule that would cover every site, is refused. A rule that no longer stands is not used when the gateway sends.
+- **BROWSER-017** [model]: A remembered allow covers one site. A rule that would cover every site fails that check. A rule that no longer stands is not used when the gateway sends. A rule with no site is refused by the later `forbid` on `rule.grant`. The model has no site-less rule.
   Model rules: desktop-workspace-browser-bridge-grant#RulesScopedToSite
 - **BROWSER-018** [model]: The grant keeps the policy revision from the decision. A site removed while the card is open is refused at send time, and the host refuses a grant whose revision it has not applied.
   Model rules: desktop-workspace-browser-bridge-grant#HostFollowsPolicy
@@ -106,6 +106,26 @@ Sources this file rests on:
   Model rules: desktop-workspace-browser-bridge-effect#OkIsItsOwn
 - **BROWSER-024** [model]: After the agent is told unconfirmed, the host does not run that command.
   Model rules: desktop-workspace-browser-bridge-effect#NoRunAfterGiveUp
+- **BROWSER-025**: A download the page starts is offered to the person. macOS does not cancel it. Windows does not show Edge's own download UI.
+  Required scenarios: download-prompt
+- **BROWSER-026**: The address field can search the history of pages this profile has opened.
+  Required scenarios: address-field-searches-history
+- **BROWSER-027**: Kerberos is checked on macOS. On Windows, WebView2's `AuthServerAllowlist` is set from the browser policy.
+  Required scenarios: kerberos-from-policy
+- **BROWSER-028**: The window publication gains browser tabs as title and site only. `browser_tabs` does not include the URL query or fragment.
+  Required scenarios: published-tabs-are-title-and-site
+- **BROWSER-029**: Cedar `browser.use` is granted only for the person's own chats. The org can turn it off, and the site must be allowed. This check is not in the grant model.
+  Required scenarios: browser-use-own-chats
+- **BROWSER-030**: Every browser request is audited, with the request, the site, and the outcome.
+  Required scenarios: browser-request-audited
+- **BROWSER-031**: A browser tool result never includes cookies, storage, headers, or credentials.
+  Required scenarios: read-omits-credentials
+- **BROWSER-032**: While an agent uses a tab, the tab takes a light accent tint and its favicon a soft accent ring.
+  Required scenarios: agent-tab-accent
+- **BROWSER-033**: The agent can open, switch, and close tabs, follow a pop-up sign-in, upload a chat file into a page, and hand a download back to the chat. A page alert or confirm is shown to the person.
+  Required scenarios: agent-opens-tab, agent-follows-popup, agent-uploads-chat-file, download-handed-to-chat, page-dialog-shown-to-person
+- **BROWSER-034**: A WebRTC or service-worker fetch that skips the navigation rules still goes through the proxy.
+  Required scenarios: webrtc-uses-proxy
 
 ## Plan
 
@@ -116,19 +136,22 @@ Sources this file rests on:
 - [ ] `unit` A small host-pattern matcher crate that the browser policy and egress can both adopt.
 - [ ] `unit` A `site` attribute on the permission-rule row, and a `forbid` on `rule.grant` in `rules.cedar` that refuses a `browser_*` rule with no site and any remembered rule for navigate or act. The site is in the evaluator context.
 - [ ] `unit` wry patches, sent upstream and pinned on a fork: authentication challenge, pop-up close on three operating systems, Windows `FrameNavigationStarting`, and isolated content worlds.
-- [ ] `eval` P1 scenarios: a cookie survives restart and park, the address field searches the chosen engine, a pop-up redirects and closes with `window.close()` and with its tab.
-- [ ] `eval` P1b scenarios named on BROWSER-012, plus a download in the list and a remembered permission answer.
-- [ ] `eval` P2 scenarios named on BROWSER-013 and BROWSER-014.
-- [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`.
-- [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, and `local-read-under-300ms`.
-- [ ] `eval` P5: a mock agent acts after approval, and a resend does not act twice.
+- [ ] `eval` P1 scenarios: a cookie survives restart and park, the address field searches the chosen engine, a pop-up redirects and closes with `window.close()` and with its tab, and `download-prompt`.
+- [ ] `eval` P1b scenarios named on BROWSER-012 and BROWSER-026, plus a download in the list and a remembered permission answer.
+- [ ] `eval` P2 scenarios named on BROWSER-013, BROWSER-014, and BROWSER-027.
+- [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.
+- [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
+- [ ] `eval` P5: a mock agent acts after approval, a resend does not act twice, and the scenarios named on BROWSER-033.
 
 ## Adversarial review
 
 Rounds 1 and 2 reviewed the plan and the three copied models, and their
-fixes are already in those files. This round reviews the pages in this
-repository, the probes, and the everyday model. It was done by the same
-author that added the pages.
+fixes are already in those files. A later pass by the author of these pages
+recorded the model limits below. A separate reviewer then read the same diff
+and tried to break the models, the rules, and the probe wiring. The models
+held. The missing rules that reviewer named are BROWSER-025 through
+BROWSER-034, the file-picker and context-menu scenarios on BROWSER-012, and
+the split in BROWSER-017 between the model and the later `forbid`.
 
 - SignInKept holds because only `Wipe` writes `signedIn`. The control
   "network change recreates the store" clears that flag on `ApplyNetwork`. It
