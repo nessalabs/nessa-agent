@@ -2,7 +2,8 @@ use super::*;
 use std::fs;
 
 fn process(home: &std::path::Path) -> BTreeMap<OsString, OsString> {
-    BTreeMap::from([(OsString::from("HOME"), home.as_os_str().to_owned())])
+    let variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    BTreeMap::from([(OsString::from(variable), home.as_os_str().to_owned())])
 }
 
 fn settings(home: &std::path::Path, text: &str) {
