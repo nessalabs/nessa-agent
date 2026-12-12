@@ -34,17 +34,17 @@ sources:
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "593715e8b2187ea7c2f4b32e6c1e08817134691a"
+sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
   config: tla/services/gateway/ArtifactIndex.cfg
 modelCheck:
-  sourceRevision: "593715e8b2187ea7c2f4b32e6c1e08817134691a"
+  sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
   checker: tlc-1.7.4
-  date: 2026-12-12T20:19:20.134Z
+  date: 2026-12-12T22:23:34.821Z
   config: tla/services/gateway/ArtifactIndex.cfg
-  modelDigest: f692de993cf97f9693742bc693dce156dd48c66be0454ae35d69e1c3111411d2
+  modelDigest: 3015f062ed8b21fcb6057ef1316ca9afed0876b37607909c4cfa6198fbdcce53
   states: 1402
   held:
     - Converges

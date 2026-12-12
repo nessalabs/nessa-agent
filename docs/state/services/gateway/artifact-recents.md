@@ -6,11 +6,11 @@ status: implemented
 parent: gateway
 summary: artifact.opened writes the person's opened mark of an artifact in the
   listing file, from the gateway clock, only when it moves forward by 60 s and
-  only while the row is listed. artifact.library with sort recent walks rows
-  by max(the row's recent_ms, the person's mark), newest first, seq breaking
-  ties, with a cursor of that key and seq. A row's recent_ms and a mark only
-  move forward, and a new head takes a new seq, so a row only moves toward the
-  front; a walk never gives a row twice and gives every row that did not move.
+  only while the row is listed. artifact.library with sort recent walks rows by
+  max(the row's recent_ms, the person's mark), newest first, seq breaking ties,
+  with a cursor of that key and seq. A row's recent_ms and a mark only move
+  forward, and a new head takes a new seq, so a row only moves toward the front;
+  a walk never gives a row twice and gives every row that did not move.
 sources:
   - crates/nessa-conversation/src/application/artifact_listing/mod.rs
   - crates/nessa-conversation/src/application/service/artifact_library.rs
@@ -19,11 +19,24 @@ sources:
   - crates/nessa-gateway/src/product/artifact_opened.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
-sourceRevision: "b7cb01149ec8fbd1d6a5b5d24f5b1e7a0e2bb1f8"
+sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactRecents.tla
   config: tla/services/gateway/ArtifactRecents.cfg
+modelCheck:
+  sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
+  checker: tlc-1.7.4
+  date: 2026-12-12T22:23:35.641Z
+  config: tla/services/gateway/ArtifactRecents.cfg
+  modelDigest: 40af4ccc220cf093736af29fd0cf458d3a194d764160370bd439c31c143984bb
+  states: 1529
+  held:
+    - TypeOK
+    - WalkNoRepeat
+    - WalkMissesNone
+  broke: []
+  unchecked: []
 ---
 # Order the Library by when each artifact was last opened or published
 
