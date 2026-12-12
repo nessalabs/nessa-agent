@@ -51,9 +51,11 @@ export async function claudeWithNotes(
     answer.agents.find((each) => each.agent === "claude")
   const answer = await waitFor(
     () => client.agents.runtimeStatus(),
-    (each) => (claudeOf(each)?.notes?.length ?? 0) > 0,
+    (each) =>
+      (claudeOf(each)?.notes?.length ?? 0) > 0 &&
+      each.agents.every((status) => status.state !== "resolving" && !status.provisional),
     abort,
-    "claude's readiness notes",
+    "claude's readiness notes, every agent settled",
   )
   const claude = claudeOf(answer)
   if (claude === undefined) throw new Error("runtime status lists no claude")

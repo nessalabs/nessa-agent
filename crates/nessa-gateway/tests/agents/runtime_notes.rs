@@ -99,6 +99,7 @@ fn spec_hostrt_030_every_credential_an_agent_reads_from_the_shell_fits_one_note(
             .map(str::to_owned)
             .collect();
         for note in runtime_notes(agent, &process(home.path()), &shell) {
+            assert!(note.names.iter().all(|name| name.len() <= 64));
             assert!(
                 note.names.len() <= nessa_protocol::agents::MAX_RUNTIME_NOTE_NAMES,
                 "{} names {} credentials",

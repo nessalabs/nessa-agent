@@ -80,18 +80,21 @@ describe("runtime status notes", () => {
     gatewayEpoch: "e",
   })
 
-  it("HOSTRT-030: keeps known notes and refuses an unknown kind or too many names", () => {
+  it("HOSTRT-030: keeps known notes and refuses an unknown kind, no names or too many", () => {
     const notes = [
       { kind: "provider_credentials_in_shell", names: ["AWS_ACCESS_KEY_ID"] },
     ]
     expect(agentsRuntimeStatus(answer(notes)).agents[0]?.notes).toEqual(notes)
     expect(() =>
-      agentsRuntimeStatus(answer([{ kind: "later_kind", names: [] }])),
+      agentsRuntimeStatus(answer([{ kind: "later_kind", names: ["A"] }])),
     ).toThrow()
     expect(() =>
       agentsRuntimeStatus(
         answer([{ kind: "provider_credentials_in_shell", names: Array(9).fill("A") }]),
       ),
+    ).toThrow()
+    expect(() =>
+      agentsRuntimeStatus(answer([{ kind: "provider_credentials_in_shell", names: [] }])),
     ).toThrow()
   })
 })

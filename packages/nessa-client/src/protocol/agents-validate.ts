@@ -273,6 +273,7 @@ function runtimeNotes(value: unknown): void {
     const names = note.names
     if (
       !Array.isArray(names) ||
+      names.length === 0 ||
       names.length > bounds.maxRuntimeNoteNames ||
       !names.every(
         (name) =>
