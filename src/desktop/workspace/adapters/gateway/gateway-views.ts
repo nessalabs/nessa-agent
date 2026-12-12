@@ -746,7 +746,9 @@ export function transcriptFrom(
     const ownCard =
       chain.length === 1 &&
       (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
+    const nudge = nudgeOf(first.executionId, first.userText)
     const wordsAlone =
+      nudge.nudge === undefined &&
       first.app === undefined &&
       first.agent === undefined &&
       first.userText.trim() !== "" &&
@@ -768,7 +770,7 @@ export function transcriptFrom(
       turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
       ...writtenBy(first.app, first.agent),
-      ...nudgeOf(first.executionId, first.userText),
+      ...nudge,
       ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []

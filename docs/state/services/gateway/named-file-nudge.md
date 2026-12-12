@@ -217,8 +217,12 @@ step:
 - **Already shown.** A file whose bytes match the newest version of any
   artifact in the chat, under any name, is dropped from the names. When none
   is left, the decision is `already_shown`. A file the person already sees,
-  unchanged, is not asked about again; once its bytes change it is.
-- Otherwise the input is submitted, and the outcome is written: `queued` once
+  unchanged, is not asked about again; once its bytes change, a later chain
+  that names it is (this chain's decision stands).
+- Otherwise the input is submitted, and the outcome is written. The nudge
+  is for the opening whose lease it just checked: like an app's message, it
+  opens and reopens no agent, so an agent that ended or moved in the
+  meantime refuses it rather than a fresh opening taking it. `queued` once
   the submission answers with its receipt, `not_queued` when it refuses or
   fails, with the refusal in `because`. The audit records what happened,
   never an intent. A record that cannot be written is said in the gateway's
@@ -230,7 +234,11 @@ step:
 
 Each `person_spoke` and `lease_changed` record says in `because` which input
 or which two leases decided it. A chain the nudge cannot read (its origin, its
-actor, the audit itself) is said in the log and gets no record.
+actor, the audit itself), or whose settled id leaves no room for the
+`nudge-` prefix, is said in the log and gets no record. A submission that
+fails after the agent was asked may still have saved the input; its record
+then says `not_queued` while the turn exists, and the turn's own turn-origin
+record is the one that holds.
 
 ## Restart
 

@@ -952,6 +952,12 @@ impl Writer {
     fn is_app(&self) -> bool {
         matches!(self, Self::App { .. })
     }
+    /// It is for the live opening it was decided against, and opens or
+    /// reopens none: an app's message, and a named-file nudge, whose lease
+    /// was checked under the submission lock.
+    fn opens_nothing(&self) -> bool {
+        matches!(self, Self::App { .. } | Self::Nudge(_))
+    }
     fn is_person(&self) -> bool {
         matches!(self, Self::Person(_, _))
     }
@@ -4818,7 +4824,7 @@ impl ConversationService {
                 .get()
                 .map(|steps| steps.sending(&id, &execution_id));
             let (mut owner, mut live) = service
-                .resolve_opening(&id, &caller, !writer.is_app())
+                .resolve_opening(&id, &caller, !writer.opens_nothing())
                 .await?;
             // A message is use: an agent is not parked from under it.
             owner.touch(service.inner.clock.unix_milliseconds());
@@ -4841,7 +4847,9 @@ impl ConversationService {
                 // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
                 // An app's message opens nothing, and is refused below as
                 // before.
-                let reopen = if reopened || writer.is_app() || owner.stopping.load(Ordering::SeqCst)
+                let reopen = if reopened
+                    || writer.opens_nothing()
+                    || owner.stopping.load(Ordering::SeqCst)
                 {
                     None
                 } else if live.agent.awaits_close()
@@ -4939,7 +4947,10 @@ impl ConversationService {
                     // above, or it has not settled yet: offered again (see
                     // `submit_as`), it is found settled and stuck, and the
                     // conversation opened again.
-                    if !reopened && !writer.is_app() && !owner.stopping.load(Ordering::SeqCst) {
+                    if !reopened
+                        && !writer.opens_nothing()
+                        && !owner.stopping.load(Ordering::SeqCst)
+                    {
                         return Err(Halt::Again(ConversationError::ApprovalModeNotApplied));
                     }
                     return Err(ConversationError::ApprovalModeNotApplied.into());
@@ -5525,7 +5536,7 @@ impl ConversationService {
                 delivery,
                 Err(ConversationError::ApprovalModeNotApplied
                     | ConversationError::Agent(AgentError::Closed))
-            ) && !writer.is_app()
+            ) && !writer.opens_nothing()
                 && !owner.stopping.load(Ordering::SeqCst);
             if let Some(unadmitted) = unadmitted.take() {
                 unadmitted.answered(delivery.as_ref().map(|_| ()), again);

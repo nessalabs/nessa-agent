@@ -971,9 +971,10 @@ pub enum NamedFileNudgeDecision {
     /// The nudge input was queued: written only once the submission
     /// answered with its receipt.
     Queued,
-    /// A nudge was owed and could not be queued: the submission refused it
-    /// or failed, or an input that is not the nudge's holds its id. No nudge
-    /// turn exists for the chain.
+    /// A nudge was owed and the submission gave no receipt: it refused or
+    /// failed, or an input that is not the nudge's holds its id. A failure
+    /// after the agent was asked may still have saved the input; its
+    /// turn-origin record then holds.
     NotQueued,
     /// Every named file was already shown: published by the chain's own
     /// `publish_file`, or its bytes are the newest version of an artifact of

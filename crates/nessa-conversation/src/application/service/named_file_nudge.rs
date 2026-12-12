@@ -293,7 +293,9 @@ impl ConversationService {
             observed_at_ms: 0,
         };
         if unshown.is_empty() {
-            self.commit_decision(audit, record).await;
+            if let Ok(false) = audit.decided(conversation, &record.settled_execution).await {
+                self.commit_decision(audit, record).await;
+            }
             return;
         }
         let mut unshown = unshown;
@@ -480,7 +482,7 @@ impl ConversationService {
         let conversation = record.conversation_id.clone();
         let decision = record.decision.name();
         if let Err(error) = audit.record(record).await {
-            tracing::warn!(conversation_id = %conversation, decision, %error, "a named-file nudge decision could not be committed");
+            tracing::error!(conversation_id = %conversation, decision, %error, "a named-file nudge decision could not be committed");
         }
     }
 }

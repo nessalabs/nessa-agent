@@ -764,6 +764,35 @@ describe("a conversation view as a transcript", () => {
     ).toEqual([false, true])
   })
 
+  it("offers no Send again for a failed Nessa nudge: its words are Nessa's, not the person's", () => {
+    const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
+      turn({
+        executionId,
+        userText:
+          "[Named files] Your reply names `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
+        status: "failed",
+        error: "Provider overloaded (529).",
+        ...(resumedFrom ? { retried: true, resumedFrom, resumeAttempt } : {}),
+      })
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          failed("nudge-e1"),
+          failed("r1", "nudge-e1", 1),
+          failed("r2", "r1", 2),
+          failed("r3", "r2", 3),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.nudge).toEqual(["report.md"])
+    expect(user?.retry?.phase).toBe("failed")
+    expect(user?.retry && "resend" in user.retry).toBe(false)
+  })
+
   it("draws a Nessa nudge waiting behind a turn as its quiet line, as it will be once listed", () => {
     const nudge = {
       executionId: "nudge-e1",
