@@ -31,7 +31,9 @@ export function AgentMarkCard({
   const light = agentLight(agent)
   return (
     <div
-      className={className ? `agent-mark-card ${className}` : "agent-mark-card"}
+      className={["agent-mark-card", line ? null : "is-short", className]
+        .filter(Boolean)
+        .join(" ")}
       role="group"
       aria-label={label}
     >

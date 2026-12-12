@@ -75,6 +75,37 @@ it("[AGENTMISS-001|test|short-card] says a missing agent is not installed in a f
   expect(container.textContent).not.toContain("Codex")
 })
 
+it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, so a sign-in card never starts as the short one", async () => {
+  const value = source("needs-authentication")
+  let answer: (value: AgentReadinessAnswer) => void = () => undefined
+  value.readiness.read.mockImplementation(
+    () => new Promise<AgentReadinessAnswer>((resolve) => (answer = resolve)),
+  )
+  await render(value)
+  expect(container.textContent).toBe("")
+  await React.act(async () =>
+    answer({ ok: true, agents: { claude: "needs-authentication" } }),
+  )
+  expect(container.querySelector(".agent-mark-card")).toBeNull()
+  expect(button("Sign in to Claude")).toBeDefined()
+})
+
+it("[AGENTMISS-001|test|retry-keeps-frame] keeps the card's words while Retry reads again, with Retry held", async () => {
+  const value = source()
+  await render(value)
+  let answer: (value: AgentReadinessAnswer) => void = () => undefined
+  value.readiness.read.mockImplementation(
+    () => new Promise<AgentReadinessAnswer>((resolve) => (answer = resolve)),
+  )
+  await React.act(async () => button("Retry").click())
+  expect(container.querySelector(".agent-mark-card h3")?.textContent).toBe(
+    "Claude isn’t installed",
+  )
+  expect(button("Retry").disabled).toBe(true)
+  await React.act(async () => answer({ ok: true, agents: { claude: "ready" } }))
+  expect(container.textContent).toBe("")
+})
+
 it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card, in its own mark", async () => {
   const value = source()
   await render(value, "codex")
@@ -97,7 +128,7 @@ it("reads readiness again on retry once the agent is installed", async () => {
 
 it("does not infer a missing runtime when readiness is ready or not configured", async () => {
   await render(source("ready"))
-  expect(container.textContent).toContain("Claude is ready")
+  expect(container.textContent).toBe("")
   expect(container.textContent).not.toContain("isn’t installed")
   await render(source("not-configured"))
   expect(container.textContent).toContain("Claude can’t run here")

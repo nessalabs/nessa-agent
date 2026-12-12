@@ -50,21 +50,20 @@ function isRequest(frame: unknown): frame is { id: string; method: string } {
 }
 
 function sends(frame: { method: string }, text: string): boolean {
-  return frame.method === "conversation.submit" && JSON.stringify(frame).includes(text)
+  return frame.method === "conversation.send" && JSON.stringify(frame).includes(text)
 }
 
-async function claudeReadiness(page: Page): Promise<(readiness: string) => void> {
-  let current = "not-installed"
-  await page.route("**/onboarding/agents", (route: Route) =>
-    route.fulfill({
+async function claudeMissing(page: Page): Promise<() => number> {
+  let reads = 0
+  await page.route("**/onboarding/agents", (route: Route) => {
+    reads += 1
+    return route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ agents: [{ id: "claude", readiness: current }] }),
-    }),
-  )
-  return (readiness) => {
-    current = readiness
-  }
+      body: JSON.stringify({ agents: [{ id: "claude", readiness: "not-installed" }] }),
+    })
+  })
+  return () => reads
 }
 
 export default story(
@@ -92,7 +91,7 @@ export default story(
     const window = await people.owner.window("chromium", { host: "desktop" })
     try {
       const { page } = window
-      const answer = await claudeReadiness(page)
+      const reads = await claudeMissing(page)
       const refusals = await refuseSendOnce(page)
       await page.reload()
       await page.setViewportSize({ width: 1000, height: 760 })
@@ -102,7 +101,7 @@ export default story(
       await dock.getByRole("button", { name: "Send" }).click({ timeout: STEP_MS })
 
       const pane = page.locator(chat.focusedPane)
-      const card = pane.locator('.agent-mark-card[aria-label="Claude setup steps"]')
+      const card = pane.locator('section[aria-label="Claude setup"] .agent-mark-card')
       const title = card.locator("h3")
       await waitFor(
         async () =>
@@ -128,17 +127,22 @@ export default story(
         box.x >= paneBox.x - 1 && box.x + box.width <= paneBox.x + paneBox.width + 1,
         "the card stays inside its pane",
       )
-      await page
-        .screenshot({ path: process.env.AGENT_MISSING_SHOT ?? "/dev/null" })
-        .catch(() => undefined)
 
-      answer("ready")
+      const before = reads()
       await card.getByRole("button", { name: "Retry" }).click({ timeout: STEP_MS })
       await waitFor(
-        async () => (await title.textContent({ timeout: 1_000 }).catch(() => "")) ?? "",
-        (text) => text === "Claude is ready",
+        async () => ({
+          reads: reads(),
+          title: (await title.textContent({ timeout: 1_000 }).catch(() => "")) ?? "",
+          held: await card
+            .getByRole("button", { name: "Retry" })
+            .isDisabled()
+            .catch(() => true),
+        }),
+        (seen) =>
+          seen.reads > before && seen.title === "Claude isn’t installed" && !seen.held,
         abort,
-        "Retry to read Claude as installed",
+        "Retry to read readiness again and keep the short card",
       )
 
       await card.getByRole("button", { name: "Close" }).click({ timeout: STEP_MS })

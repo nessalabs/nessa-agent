@@ -10,6 +10,7 @@ sourceRevision: "77a6b620af4d94b234294f6d273fd74b3dfb44c7"
 sources:
   - src/provider-authentication/model/recovery.ts
   - src/provider-authentication/ui/provider-sign-in.tsx
+  - src/provider-authentication/ui/agent-mark-card.tsx
   - src/provider-authentication/ui/provider-sign-in.test.tsx
   - src/conversation/adapters/store/authentication-recovery.test.tsx
 diagramLinks: {}

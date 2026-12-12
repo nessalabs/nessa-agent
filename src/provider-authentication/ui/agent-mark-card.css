@@ -75,9 +75,16 @@
     background: var(--foreground);
   }
 }
-/* A narrow card puts its actions on their own line under the text. */
+/* A narrow card puts its actions on their own line under the text. A card
+ * with only a title fits one row in less room. */
 @container (max-width: 460px) {
-  .agent-mark-card-actions {
+  .agent-mark-card:not(.is-short) .agent-mark-card-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+}
+@container (max-width: 320px) {
+  .agent-mark-card.is-short .agent-mark-card-actions {
     grid-column: 1 / -1;
     justify-content: flex-end;
   }

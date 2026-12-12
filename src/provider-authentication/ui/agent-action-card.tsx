@@ -1,9 +1,9 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import "./agent-action-card.css"
 
-/** The quiet card an agent's next step sits in: one headline, its actions,
- * and any notes underneath. Sign-in recovery and setup (download, sign in)
- * share it so every agent prompt looks the same wherever it appears. */
+/** The quiet card for a setup step that needs filling in (a sign-in, a key
+ * form): one headline, its actions, and the notes and forms underneath. A
+ * step with nothing to fill in uses `AgentMarkCard`. */
 export function AgentActionCard({
   label,
   title,

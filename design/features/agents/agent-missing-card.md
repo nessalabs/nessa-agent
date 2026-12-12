@@ -16,14 +16,17 @@ and then agent not installed").
   optional line, actions) is one component, `AgentMarkCard`
   (`src/provider-authentication/ui/agent-mark-card.tsx`). The expired sign-in
   card and the setup card both draw it, so they cannot drift apart.
-- The setup card uses that frame whenever nothing needs filling in: not
-  installed, can't run here, couldn't check, ready, and while it checks. It
-  keeps the long card only when the agent needs signing in, because that
-  state carries the sign-in button and the key form.
+- The frame is chosen from a settled answer that still asks something of the
+  person. Not installed, can't run here and couldn't check use the short
+  frame. A needed sign-in keeps the long card, because it carries the
+  sign-in button and the key form. Before the first answer no card shows, so
+  a sign-in card never starts as the short one and jumps. While Retry reads
+  again the card keeps its words and holds Retry. Ready leaves nothing to do:
+  the card goes, and the unsent message's own Send again is what sends it.
 - The mark already names the agent, so the title is the few words alone:
   "Claude isn’t installed", "Claude can’t run here", "Couldn’t check Claude",
-  "Claude is ready". There is no second line.
-- Retry is the card's one strong button; Close stays to its right
+  There is no second line.
+- Retry is the short card's one strong button; Close stays to its right
   (KIROSI-006 in [kiro-sign-in](kiro-sign-in.md) owns where Close sits and
   what it does).
 - Nothing about readiness changes. The card's states, the checks that set
@@ -34,14 +37,16 @@ and then agent not installed").
 
 - **AGENTMISS-001**: When a described agent's program is not installed, its
   setup card shows the agent's mark, the title "{name} isn’t installed" and no
-  other line, and offers only **Retry** and **Close**. Retry reads readiness
-  again; Close hides the card.
-  Required scenarios: short-card, any-agent, short-card-in-chat
+  other line, and offers only **Retry** and **Close**. No card shows before
+  the first answer. Retry reads readiness again and keeps the card's words
+  until the answer; a ready answer removes the card. Close hides it.
+  Required scenarios: short-card, any-agent, no-swap, retry-keeps-frame, short-card-in-chat
 
 ## Verification
 
 - AGENTMISS-001: `[AGENTMISS-001|test|short-card]` and
-  `[AGENTMISS-001|test|any-agent]` in
+  `[AGENTMISS-001|test|any-agent]`, `[AGENTMISS-001|test|no-swap]` and
+  `[AGENTMISS-001|test|retry-keeps-frame]` in
   `src/onboarding/ui/selected-agent-setup.test.tsx`; the story
   `verification/eval/desktop/stories/agent-missing-card.ts`
   (`short-card-in-chat`) refuses a send in a real window and checks the card,

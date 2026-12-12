@@ -117,6 +117,8 @@ function SelectedSetup({
   const credentials = useAgentApiKeySave(source.apiKeys)
   const [readiness, setReadiness] = React.useState<AgentReadiness>("unknown")
   const [checking, setChecking] = React.useState(true)
+  // False until this agent's first answer, so no frame shows before it is known.
+  const [answered, setAnswered] = React.useState(false)
   // Undefined until the host answers, so neither sign-in nor key entry flashes.
   const [loginAvailable, setLoginAvailable] = React.useState<boolean>()
   const [signingIn, setSigningIn] = React.useState(false)
@@ -138,6 +140,7 @@ function SelectedSetup({
         : "unknown",
     )
     setChecking(false)
+    setAnswered(true)
     // Login-launch availability is independent of a runtime readiness answer.
     void source
       .loginAvailable(agent)
@@ -150,6 +153,7 @@ function SelectedSetup({
   React.useEffect(() => {
     generation.current += 1
     setReadiness("unknown")
+    setAnswered(false)
     loginWorking.current = false
     setSigningIn(false)
     setLoginFailed(false)
@@ -158,7 +162,8 @@ function SelectedSetup({
       generation.current += 1
     }
   }, [check])
-  if (closed) return null
+  if (closed || !answered) return null
+  if (readiness === "ready" && !credentials.auditFailure && !loginFailed) return null
   if (
     !recovery &&
     readiness !== "not-installed" &&
@@ -200,9 +205,10 @@ function SelectedSetup({
         {signingIn ? "Opening sign-in…" : `Sign in to ${name}`}
       </AgentActionButton>
     ) : null
+  const title = readinessTitle(name)[readiness]
   const status = (
     <span role="status" aria-live="polite">
-      {checking ? `Checking ${name}…` : readinessTitle(name)[readiness]}
+      {title}
     </span>
   )
   if (readiness !== "needs-authentication" && !credentials.auditFailure && !loginFailed)
@@ -212,7 +218,7 @@ function SelectedSetup({
         <AgentMarkCard
           agent={agent}
           name={name}
-          label={`${name} setup steps`}
+          label={title}
           title={status}
           actions={
             <>
