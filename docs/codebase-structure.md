@@ -2207,11 +2207,10 @@ open file rather than a path, so what is hashed is what is unpacked.
 refusal recovery through one provider. `ui/agent-api-key-save.tsx` keeps the
 existing API-key save audit warning visible after a successful save retires its
 form, shared with onboarding. It reuses readiness;
-sign-in and Retry are explicit and never replay a message. When nothing needs
-filling in (not installed, can't run here, couldn't check) it draws
+sign-in and Retry are explicit and never replay a message. Every step draws
 `provider-authentication/ui/agent-mark-card.tsx`, the agent's mark and a few
-words with Retry and Close, the same frame the expired sign-in card draws; a
-needed sign-in keeps the `agent-action-card.tsx` card for its button and key form. Which
+words with its actions, the same frame the expired sign-in card draws; a
+needed sign-in adds its key form and notes under the title row. Which
 card shows is one pure rule, `model/setup-frame.ts`. An agent whose
 description says `ownSignIn` (it runs on the login its terminal command makes
 when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
