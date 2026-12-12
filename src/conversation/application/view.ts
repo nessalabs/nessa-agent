@@ -169,7 +169,13 @@ export type ConversationView = {
   lifecycle: {
     phase: "absent" | "starting" | "attached" | "failed"
     failure?: {
-      code: "audit" | "provider" | "storage" | "cleanup" | "agent_unavailable"
+      code:
+        | "audit"
+        | "provider"
+        | "storage"
+        | "cleanup"
+        | "agent_unavailable"
+        | "context_not_restored"
       message: string
     }
     evidenceFailure?: {

@@ -3061,6 +3061,7 @@ function reasonFor(
     case ConversationErrorCode.AgentUnavailable:
       return "agent-unavailable"
     case ConversationErrorCode.AgentUnsupported:
+    case ConversationErrorCode.ContextNotRestored:
     case ConversationErrorCode.ConversationsNotConfigured:
     case ConversationErrorCode.ChannelNotFound:
     case ConversationErrorCode.EnvironmentNotConfigured:

@@ -722,6 +722,8 @@ pub enum ConversationStartupFailureCode {
     Cleanup,
     #[serde(rename = "agent_unavailable")]
     AgentUnavailable,
+    #[serde(rename = "context_not_restored")]
+    ContextNotRestored,
 }
 impl ConversationStartupFailureCode {
     pub fn as_str(self) -> &'static str {
@@ -731,6 +733,7 @@ impl ConversationStartupFailureCode {
             Self::Storage => "storage",
             Self::Cleanup => "cleanup",
             Self::AgentUnavailable => "agent_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
         }
     }
 }
@@ -5605,6 +5608,12 @@ pub struct ConversationSetModelParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationStartFreshParams {
+    pub conversation_id: String,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSwitchAgentParams {
     pub conversation_id: String,
     pub request_id: String,
@@ -10007,6 +10016,7 @@ pub mod product_method {
     pub const CONVERSATION_PEEK: &str = "conversation.peek";
     pub const CONVERSATION_SET_MODEL: &str = "conversation.setModel";
     pub const CONVERSATION_SWITCH_AGENT: &str = "conversation.switchAgent";
+    pub const CONVERSATION_START_FRESH: &str = "conversation.startFresh";
     pub const CONVERSATION_FORK: &str = "conversation.fork";
     pub const VAULT_STATUS: &str = "vault.status";
     pub const VAULT_SETUP: &str = "vault.setup";
@@ -10344,7 +10354,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 306
+                items.len() <= 307
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10550,6 +10560,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.peek",
     "conversation.setModel",
     "conversation.switchAgent",
+    "conversation.startFresh",
     "conversation.fork",
     "vault.status",
     "vault.setup",
@@ -10924,6 +10935,7 @@ pub enum ProductMethod {
     ConversationPeek,
     ConversationSetModel,
     ConversationSwitchAgent,
+    ConversationStartFresh,
     ConversationFork,
     VaultStatus,
     VaultSetup,
@@ -11236,6 +11248,7 @@ impl ProductMethod {
         ProductMethod::ConversationPeek,
         ProductMethod::ConversationSetModel,
         ProductMethod::ConversationSwitchAgent,
+        ProductMethod::ConversationStartFresh,
         ProductMethod::ConversationFork,
         ProductMethod::VaultStatus,
         ProductMethod::VaultSetup,
@@ -11555,6 +11568,7 @@ impl ProductMethod {
             "conversation.peek" => Some(ProductMethod::ConversationPeek),
             "conversation.setModel" => Some(ProductMethod::ConversationSetModel),
             "conversation.switchAgent" => Some(ProductMethod::ConversationSwitchAgent),
+            "conversation.startFresh" => Some(ProductMethod::ConversationStartFresh),
             "conversation.fork" => Some(ProductMethod::ConversationFork),
             "vault.status" => Some(ProductMethod::VaultStatus),
             "vault.setup" => Some(ProductMethod::VaultSetup),
@@ -11873,6 +11887,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => "conversation.peek",
             ProductMethod::ConversationSetModel => "conversation.setModel",
             ProductMethod::ConversationSwitchAgent => "conversation.switchAgent",
+            ProductMethod::ConversationStartFresh => "conversation.startFresh",
             ProductMethod::ConversationFork => "conversation.fork",
             ProductMethod::VaultStatus => "vault.status",
             ProductMethod::VaultSetup => "vault.setup",
@@ -12187,6 +12202,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => Some("conversation.write"),
             ProductMethod::ConversationSetModel => Some("conversation.write"),
             ProductMethod::ConversationSwitchAgent => Some("conversation.write"),
+            ProductMethod::ConversationStartFresh => Some("conversation.write"),
             ProductMethod::ConversationFork => Some("conversation.write"),
             ProductMethod::VaultStatus => Some("credential.manage"),
             ProductMethod::VaultSetup => Some("credential.manage"),
@@ -12502,6 +12518,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => true,
             ProductMethod::ConversationSetModel => false,
             ProductMethod::ConversationSwitchAgent => false,
+            ProductMethod::ConversationStartFresh => false,
             ProductMethod::ConversationFork => false,
             ProductMethod::VaultStatus => false,
             ProductMethod::VaultSetup => false,
@@ -12815,6 +12832,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => ProductLane::Requests,
             ProductMethod::ConversationSetModel => ProductLane::Requests,
             ProductMethod::ConversationSwitchAgent => ProductLane::Requests,
+            ProductMethod::ConversationStartFresh => ProductLane::Requests,
             ProductMethod::ConversationFork => ProductLane::Requests,
             ProductMethod::VaultStatus => ProductLane::Requests,
             ProductMethod::VaultSetup => ProductLane::Requests,
@@ -13147,6 +13165,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
             ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
             ProductMethod::ConversationSwitchAgent => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationStartFresh => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
             ProductMethod::VaultStatus => Some(&["VaultStatus"]),
             ProductMethod::VaultSetup => Some(&["VaultStatus"]),
@@ -13871,6 +13890,9 @@ impl ProductMethod {
             ProductMethod::ConversationSwitchAgent => ProductParams::ConversationSwitchAgent(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ConversationStartFresh => ProductParams::ConversationStartFresh(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationFork => ProductParams::ConversationFork(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -14473,6 +14495,7 @@ pub enum ProductParams {
     ConversationPeek(ConversationReadParams),
     ConversationSetModel(ConversationSetModelParams),
     ConversationSwitchAgent(ConversationSwitchAgentParams),
+    ConversationStartFresh(ConversationStartFreshParams),
     ConversationFork(ConversationForkParams),
     VaultStatus,
     VaultSetup(VaultPassphraseParams),
@@ -14810,6 +14833,7 @@ impl ProductParams {
             ProductParams::ConversationPeek(_) => ProductMethod::ConversationPeek,
             ProductParams::ConversationSetModel(_) => ProductMethod::ConversationSetModel,
             ProductParams::ConversationSwitchAgent(_) => ProductMethod::ConversationSwitchAgent,
+            ProductParams::ConversationStartFresh(_) => ProductMethod::ConversationStartFresh,
             ProductParams::ConversationFork(_) => ProductMethod::ConversationFork,
             ProductParams::VaultStatus => ProductMethod::VaultStatus,
             ProductParams::VaultSetup(_) => ProductMethod::VaultSetup,

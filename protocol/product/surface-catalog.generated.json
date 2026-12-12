@@ -1268,6 +1268,13 @@
       "destructive": false
     },
     {
+      "name": "conversation.startFresh",
+      "params": "ConversationStartFreshParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "conversation.fork",
       "params": "ConversationForkParams",
       "grant": "conversation.write",

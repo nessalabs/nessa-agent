@@ -234,6 +234,10 @@ export type ConversationApi = {
     model: string,
     options?: ConversationActionOptions,
   ) => Promise<ConversationMutationResult>
+  startFresh: (
+    conversationId: string,
+    options?: ConversationActionOptions,
+  ) => Promise<ConversationMutationResult>
   /**
    * Start a new conversation from a copy of `sourceConversationId`'s turns, on
    * its agent, model, approval preset and environment. The source must be
@@ -1017,6 +1021,16 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationSwitchAgent,
         { conversationId: id, requestId, agent, model },
+        (value) => conversationMutation(value, requestId),
+        false,
+      )
+    },
+    startFresh: (id, options = {}) => {
+      validConversationId(id)
+      const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
+      return mutate(
+        ProductMethod.ConversationStartFresh,
+        { conversationId: id, requestId },
         (value) => conversationMutation(value, requestId),
         false,
       )

@@ -874,7 +874,7 @@ async fn failed_restoration_clears_previously_negotiated_operation_support() {
             .execute(prompt("restore"), Arc::new(|| Ok(())))
             .await
             .into_result(),
-        Err(AgentError::Unsupported(_))
+        Err(AgentError::ContextNotRestored { diagnostic: None })
     ));
     assert_eq!(
         opened.session.operation_capabilities(),

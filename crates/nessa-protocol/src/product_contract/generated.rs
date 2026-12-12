@@ -267,6 +267,8 @@ pub enum ConversationErrorCode {
     CommentTargetGone,
     #[serde(rename = "rate_limited")]
     RateLimited,
+    #[serde(rename = "context_not_restored")]
+    ContextNotRestored,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -359,6 +361,7 @@ impl ConversationErrorCode {
             Self::OutputsFull => "outputs_full",
             Self::CommentTargetGone => "comment_target_gone",
             Self::RateLimited => "rate_limited",
+            Self::ContextNotRestored => "context_not_restored",
         }
     }
 }

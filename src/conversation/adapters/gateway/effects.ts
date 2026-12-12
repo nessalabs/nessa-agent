@@ -185,6 +185,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   agent_not_configured: "agent-not-configured",
   agent_unsupported: "agent-unsupported",
   agent_unavailable: "agent-unavailable",
+  context_not_restored: "context-not-restored",
   model_unavailable: "model-unavailable",
   approval_mode_unavailable: "approval-mode-unavailable",
   approval_mode_not_applied: "approval-mode-not-applied",
@@ -303,6 +304,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   // to whoever owns those codes.
   agent_unsupported: "unavailable",
   agent_unavailable: "unavailable",
+  context_not_restored: "unavailable",
   conversations_not_configured: "unavailable",
   agent_startup_deadline: "unavailable",
   // No lease was granted for the agent's run. Whether one will be later

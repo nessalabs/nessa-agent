@@ -228,6 +228,7 @@ pub enum ConversationStartupFailureCode {
     Storage,
     Cleanup,
     AgentUnavailable,
+    ContextNotRestored,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1890,6 +1891,7 @@ fn is_zero(value: &u32) -> bool {
 #[serde(rename_all = "snake_case")]
 pub enum ConversationHandoffKind {
     Switch,
+    Restart,
     Fork,
 }
 /// An agent and model a switch left or went to.
