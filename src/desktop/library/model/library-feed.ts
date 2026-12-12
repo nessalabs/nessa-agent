@@ -1,4 +1,5 @@
 import type {
+  LibraryAsk,
   LibraryCursor,
   LibraryPage,
   LibraryRefusal,
@@ -9,8 +10,14 @@ import { rowKey, type LibraryRow } from "./library-row"
 
 export type { LibraryPage, LibraryRefusal }
 
+export interface LibraryTarget {
+  readonly gatewayId: string
+  readonly ask: LibraryAsk | null
+}
+
 export interface GatewayFeed {
   readonly gatewayId: string
+  readonly ask: LibraryAsk | null
   readonly waiting: readonly LibraryRow[]
   readonly next: LibraryCursor | "first" | null
   readonly loading: boolean
@@ -31,7 +38,7 @@ export type LibraryFeedEvent =
   | {
       readonly type: "asked"
       readonly question: LibraryQuestion
-      readonly gateways: readonly string[]
+      readonly gateways: readonly LibraryTarget[]
       readonly keep: boolean
     }
   | { readonly type: "fetching"; readonly asked: number; readonly gatewayId: string }
@@ -58,11 +65,12 @@ export const noFeed: LibraryFeed = {
   wanted: 0,
 }
 
-function fresh(gatewayId: string): GatewayFeed {
+function fresh({ gatewayId, ask }: LibraryTarget): GatewayFeed {
   return {
     gatewayId,
+    ask,
     waiting: [],
-    next: "first",
+    next: ask === null ? null : "first",
     loading: false,
     whole: true,
     refused: null,
@@ -140,7 +148,7 @@ export function stepLibraryFeed(
         gateways: event.gateways.map(fresh),
         shown: [],
         held: event.keep ? (state.held ?? state.shown) : null,
-        wanted: Math.max(state.wanted, 1),
+        wanted: event.keep ? Math.max(state.wanted, 1) : 1,
       })
     case "fetching": {
       const index = at(state, event.gatewayId)
@@ -204,6 +212,11 @@ export function toFetch(state: LibraryFeed): readonly GatewayFeed[] {
       gateway.waiting.length === 0 &&
       (gateway.next === "first" || state.shown.length < state.wanted),
   )
+}
+
+export function requestOf(gateway: GatewayFeed): LibraryAsk | null {
+  if (gateway.ask === null || gateway.next === null) return null
+  return gateway.next === "first" ? gateway.ask : { ...gateway.ask, cursor: gateway.next }
 }
 
 export function rowsDrawn(state: LibraryFeed): readonly LibraryRow[] {

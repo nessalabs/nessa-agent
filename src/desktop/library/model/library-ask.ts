@@ -3,7 +3,6 @@ import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway
 import type { Channel } from "../../workspace/model/workspace-index"
 import type {
   LibraryAsk,
-  LibraryCursor,
   LibraryKind,
   LibraryReach,
 } from "../../workspace/model/artifact-library"
@@ -23,7 +22,7 @@ export interface LibraryQuestion {
   readonly query: string
 }
 
-export type { LibraryAsk, LibraryCursor }
+export type { LibraryAsk }
 
 export const LIBRARY_PAGE = 60
 
@@ -91,22 +90,10 @@ export function queryOf(typed: string): string {
   return [...typed.trim()].slice(0, QUERY_MAX).join("")
 }
 
-export function sameQuestion(a: LibraryQuestion, b: LibraryQuestion): boolean {
-  return (
-    a.from === b.from &&
-    a.type === b.type &&
-    a.query === b.query &&
-    a.scope.kind === b.scope.kind &&
-    (a.scope.kind === "all" ||
-      (b.scope.kind === "project" && a.scope.project === b.scope.project))
-  )
-}
-
 export function askFor(
   question: LibraryQuestion,
   gatewayId: string,
   channels: readonly Pick<Channel, "id" | "places">[],
-  cursor?: LibraryCursor,
 ): LibraryAsk | null {
   let channelId: string | undefined
   if (question.scope.kind === "project") {
@@ -121,7 +108,6 @@ export function askFor(
   return {
     sort: "newest",
     limit: LIBRARY_PAGE,
-    ...(cursor ? { cursor } : {}),
     ...(channelId !== undefined ? { channelId } : {}),
     ...(reach ? { reach } : {}),
     ...(question.type !== "any" ? { kind: question.type } : {}),

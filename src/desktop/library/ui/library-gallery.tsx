@@ -15,6 +15,7 @@ import {
 } from "../../ui/menu"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels, selectGateways } from "../../workspace/adapters/store/selectors"
+import { pageNames } from "../../workspace/model/sidebar-view"
 import { ago } from "../../workspace/model/decisions"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
@@ -158,15 +159,16 @@ export function LibraryResults({
   const rows = rowsDrawn(feed)
   const now = useNow(60_000)
   const channels = useWorkspaceSelector(selectChannels)
+  const whereOf = (row: LibraryRow) =>
+    scoped
+      ? ""
+      : (projectOf(row, channels)?.name ??
+        (row.reach === "share" ? pageNames.shared : ""))
   const metaOf = (row: LibraryRow) => {
     const when = ago(row.recordedAt, now)
-    if (scoped) return when
-    const project = projectOf(row, channels)
-    const where = project?.name ?? (row.reach === "share" ? "Shared with you" : null)
+    const where = whereOf(row)
     return where ? `${where} · ${when}` : when
   }
-  const projectName = (row: LibraryRow) =>
-    projectOf(row, channels)?.name ?? (row.reach === "share" ? "Shared" : "")
   const loading = reading(feed)
   return (
     <>
@@ -193,7 +195,7 @@ export function LibraryResults({
             <li key={rowKey(row)}>
               <ArtifactListRow
                 row={row}
-                project={scoped ? "" : projectName(row)}
+                project={whereOf(row)}
                 when={ago(row.recordedAt, now)}
                 actions={actions}
               />

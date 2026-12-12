@@ -239,7 +239,7 @@
   flex-direction: column;
   gap: 7px;
   padding: 16px 16px 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--desktop-radius-xs) var(--desktop-radius-xs) 0 0;
   background: var(--library-sheet);
 }
 
@@ -447,7 +447,7 @@
   left: 50%;
   width: 46%;
   height: 92px;
-  border-radius: 6px;
+  border-radius: var(--desktop-radius-xs);
   background: var(--library-sheet);
 }
 

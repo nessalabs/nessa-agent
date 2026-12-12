@@ -14,7 +14,7 @@ import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
-import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
 import {
   type Channel,
   type ModelRef,
@@ -97,10 +97,7 @@ export const selectGateways = createSelector([selectGatewaysById], (gateways) =>
 export const selectReadableGateways = createSelector([selectGateways], (gateways) => [
   LOCAL_GATEWAY_ID,
   ...gateways
-    .filter(
-      (gateway) =>
-        gateway.gatewayId !== LOCAL_GATEWAY_ID && gateway.status === "connected",
-    )
+    .filter((gateway) => gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway))
     .map((gateway) => gateway.gatewayId),
 ])
 export const selectGateway = (state: Root, gatewayId: string) =>

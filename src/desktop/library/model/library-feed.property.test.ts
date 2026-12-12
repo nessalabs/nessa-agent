@@ -12,6 +12,13 @@ import type { LibraryWireRow } from "./library-row"
 
 const gateways = ["a", "b"] as const
 
+function targets(ids: readonly string[]) {
+  return ids.map((gatewayId) => ({
+    gatewayId,
+    ask: { sort: "newest" as const, limit: 1 },
+  }))
+}
+
 function row(id: string, recordedAt: number): LibraryWireRow {
   return {
     conversationId: `c-${id}`,
@@ -87,7 +94,7 @@ function moves(world: World): readonly World[] {
           feed: stepLibraryFeed(world.feed, {
             type: "asked",
             question,
-            gateways,
+            gateways: targets(gateways),
             keep: keep && index === 0,
           }),
         })
@@ -143,7 +150,7 @@ function explore(check: (world: World) => void): number {
     feed: stepLibraryFeed(noFeed, {
       type: "asked",
       question: everything,
-      gateways,
+      gateways: targets(gateways),
       keep: false,
     }),
     flights: [],

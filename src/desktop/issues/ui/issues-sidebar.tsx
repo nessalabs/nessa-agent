@@ -25,7 +25,7 @@ import { showLead, showProject } from "../adapters/store/project-tabs-commands"
 import { PlaceGlyph, type PlaceGlyphName } from "./issue-glyphs"
 import { EveryProjectFeeds, useEveryCopies, useProjectOf } from "./every-project"
 import { projectGroups, shows, type Computer } from "../model/computers"
-import { gatewayStatusLabel } from "../../workspace/model/gateway-id"
+import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
 import "./issues-sidebar.css"
@@ -165,9 +165,7 @@ function ProjectGroupRows({
   const sidebar = useSidebarView()
   const headId = `issues-side-projects-${computer?.gatewayId ?? "all"}`
   const status =
-    computer && computer.kind !== "local" && computer.status !== "connected"
-      ? gatewayStatusLabel(computer.status)
-      : null
+    computer && !readsFrom(computer) ? gatewayStatusLabel(computer.status) : null
   const name = heading === "computer" && computer ? computer.label : "Projects"
   const addLabel = heading === "computer" ? `New project on ${name}` : "New project"
   const add = status === null && heading !== null

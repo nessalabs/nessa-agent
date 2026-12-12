@@ -9,7 +9,7 @@ import {
   MenuSeparator,
   MenuShortcut,
 } from "../../ui/menu"
-import { gatewayStatusLabel } from "../../workspace/model/gateway-id"
+import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ALL_COMPUTERS, type Computer, type ComputerFilter } from "../model/computers"
 import { computerIcon } from "./computers"
 
@@ -60,12 +60,12 @@ export function ComputerSwitch({
             <MenuRadioItem
               key={computer.gatewayId}
               value={computer.gatewayId}
-              disabled={computer.kind !== "local" && computer.status !== "connected"}
+              disabled={!readsFrom(computer)}
               data-computer={computer.gatewayId}
             >
               <DesktopIcon name={computerIcon(computer)} />
               {computer.label}
-              {computer.kind !== "local" && computer.status !== "connected" ? (
+              {!readsFrom(computer) ? (
                 <MenuShortcut>{gatewayStatusLabel(computer.status)}</MenuShortcut>
               ) : null}
             </MenuRadioItem>

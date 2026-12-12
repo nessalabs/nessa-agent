@@ -6,10 +6,12 @@ import { LibraryRefused } from "../../workspace/model/artifact-library"
 import { askFor, LIBRARY_PAGE, type LibraryQuestion } from "../model/library-ask"
 import {
   noFeed,
+  requestOf,
   staleCursor,
   stepLibraryFeed,
   toFetch,
   type LibraryFeed,
+  type LibraryTarget,
 } from "../model/library-feed"
 
 export interface LibraryFeedView {
@@ -25,19 +27,26 @@ export function useLibraryFeed(
   const { source } = useArtifactPorts()
   const channels = useWorkspaceSelector(selectChannels)
   const [feed, dispatch] = useReducer(stepLibraryFeed, noFeed)
-  const held = useRef({ question, gateways, channels })
-  held.current = { question, gateways, channels }
-  const gatewaysKey = gateways.join("\n")
-  const questionKey = JSON.stringify(question)
+  const held = useRef({ question, targets: [] as readonly LibraryTarget[] })
+  const targets = useMemo(
+    () =>
+      gateways.map((gatewayId) => ({
+        gatewayId,
+        ask: askFor(question, gatewayId, channels),
+      })),
+    [question, gateways, channels],
+  )
+  const targetsKey = JSON.stringify(targets)
+  held.current = { question, targets }
 
   const ask = useCallback((keep: boolean) => {
-    const { question: now, gateways: on } = held.current
+    const { question: now, targets: on } = held.current
     dispatch({ type: "asked", question: now, gateways: on, keep })
   }, [])
 
   useEffect(() => {
     ask(false)
-  }, [ask, questionKey, gatewaysKey])
+  }, [ask, targetsKey])
 
   useEffect(() => {
     const refresh = () => ask(true)
@@ -54,18 +63,9 @@ export function useLibraryFeed(
       const asked = feed.asked
       const gatewayId = gateway.gatewayId
       dispatch({ type: "fetching", asked, gatewayId })
-      const cursor =
-        gateway.next === "first" || gateway.next === null ? undefined : gateway.next
-      const wire = askFor(feed.question, gatewayId, held.current.channels, cursor)
+      const wire = requestOf(gateway)
       if (wire === null || !source) {
-        if (wire === null)
-          dispatch({
-            type: "answered",
-            asked,
-            gatewayId,
-            page: { rows: [], whole: true },
-          })
-        else dispatch({ type: "refused", asked, gatewayId, refusal: "unavailable" })
+        dispatch({ type: "refused", asked, gatewayId, refusal: "unavailable" })
         continue
       }
       source.library(gatewayId, wire).then(

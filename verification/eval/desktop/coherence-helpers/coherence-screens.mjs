@@ -1022,6 +1022,22 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "issues-library",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await chooseIssuesLayout(page)
+      await page.locator(".issues-side").getByText("Library", { exact: true }).click()
+      await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+    },
+    sources: [
+      ...librarySources,
+      "src/desktop/issues/ui/issues-sidebar.tsx",
+      "src/desktop/issues/ui/issue-glyphs.tsx",
+    ],
+  },
+  {
     name: "project-artifacts",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1356,13 +1372,17 @@ async function openLibrary(page) {
   await page.locator("[data-library-page] [data-library-card]").first().waitFor()
 }
 
-async function openProjectNewTab(page) {
+async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
   await page.locator(css.settingsTab, { hasText: "Layout" }).click()
   await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
+}
+
+async function openProjectNewTab(page) {
+  await chooseIssuesLayout(page)
   await page.locator(css.issuesProjectRow).first().click()
   await page.locator(css.projectPage).waitFor()
   await page.locator(".project-tabs-add").first().click()

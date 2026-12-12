@@ -13,6 +13,13 @@ import {
 } from "./library-feed"
 import type { LibraryWireRow } from "./library-row"
 
+function targets(ids: readonly string[]) {
+  return ids.map((gatewayId) => ({
+    gatewayId,
+    ask: { sort: "newest" as const, limit: 1 },
+  }))
+}
+
 function row(id: string, recordedAt: number): LibraryWireRow {
   return {
     conversationId: `c-${id}`,
@@ -36,7 +43,7 @@ function run(events: readonly LibraryFeedEvent[]): LibraryFeed {
 const asked: LibraryFeedEvent = {
   type: "asked",
   question: everything,
-  gateways: ["a", "b"],
+  gateways: targets(["a", "b"]),
   keep: false,
 }
 
@@ -61,7 +68,7 @@ describe("the Library feed's refusals", () => {
 
   it("[LIBRARY-024|test|a-stale-cursor-starts-again] asks for page one again", () => {
     const feed = run([
-      { ...asked, gateways: ["a"] },
+      { ...asked, gateways: targets(["a"]) },
       { type: "fetching", asked: 1, gatewayId: "a" },
       {
         type: "answered",
@@ -79,7 +86,7 @@ describe("the Library feed's refusals", () => {
 
   it("[LIBRARY-024|test|chats-still-being-added] says so while a computer's listing is not whole", () => {
     const feed = run([
-      { ...asked, gateways: ["a"] },
+      { ...asked, gateways: targets(["a"]) },
       { type: "fetching", asked: 1, gatewayId: "a" },
       { type: "answered", asked: 1, gatewayId: "a", page: { rows: [], whole: false } },
     ])
@@ -88,7 +95,7 @@ describe("the Library feed's refusals", () => {
 
   it("pages on next even when a page holds fewer rows than asked", () => {
     const feed = run([
-      { ...asked, gateways: ["a"] },
+      { ...asked, gateways: targets(["a"]) },
       { type: "fetching", asked: 1, gatewayId: "a" },
       {
         type: "answered",
@@ -99,5 +106,37 @@ describe("the Library feed's refusals", () => {
       { type: "wantMore", rows: 60 },
     ])
     expect(toFetch(feed).map((each) => each.gatewayId)).toEqual(["a"])
+  })
+})
+
+describe("asking a new question", () => {
+  it("[LIBRARY-022|test|a-new-question-asks-page-one-only] forgets how far the last question was read", () => {
+    const scrolled = run([
+      { ...asked, gateways: targets(["a"]) },
+      { type: "wantMore", rows: 300 },
+    ])
+    const fresh = stepLibraryFeed(scrolled, {
+      type: "asked",
+      question: { ...everything, query: "plan" },
+      gateways: targets(["a"]),
+      keep: false,
+    })
+    const answered = [
+      { type: "fetching", asked: 2, gatewayId: "a" },
+      {
+        type: "answered",
+        asked: 2,
+        gatewayId: "a",
+        page: { rows: [row("p1", 5)], next: { incarnation: "i", seq: 1 }, whole: true },
+      },
+    ] as const satisfies readonly LibraryFeedEvent[]
+    expect(toFetch(answered.reduce(stepLibraryFeed, fresh))).toEqual([])
+  })
+
+  it("never asks a computer the project is not on", () => {
+    const feed = run([
+      { ...asked, gateways: [{ gatewayId: "a", ask: null }, ...targets(["b"])] },
+    ])
+    expect(toFetch(feed).map((each) => each.gatewayId)).toEqual(["b"])
   })
 })
