@@ -6,7 +6,7 @@ status: implemented
 summary: Settings shows the gateway's pairing state, approves the exact
   displayed device key, and rereads after uncertain changes.
 parent: desktop-workspace
-sourceRevision: "a2c1a915e58ca5c2514e4ba2fefc72b097731cd6"
+sourceRevision: "07151ddeed988db8bf70f9a674ef13a68d76a0f7"
 sources:
   - src/desktop/settings/model/linked-devices.ts
   - src/desktop/settings/model/linked-devices.test.ts
