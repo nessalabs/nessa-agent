@@ -3181,6 +3181,9 @@ async fn dispatch_authorized(
         ProductMethod::ArtifactLibrary => {
             super::artifact_library::dispatch(state, session, frame).await
         }
+        ProductMethod::ArtifactOpened => {
+            super::artifact_opened::dispatch(state, session, frame).await
+        }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
         | ProductMethod::ChangesGuideRead
@@ -4528,6 +4531,7 @@ mod tests {
                 workspace: "/work",
                 source: "claude",
                 tool: "Bash",
+                site: None,
                 effect: PermissionEffect::Allow,
                 granted_by: &ActionContext::new("owner", "surface", "request").unwrap(),
                 caller: PermissionCaller::Owner,

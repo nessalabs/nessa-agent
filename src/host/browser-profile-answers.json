@@ -1,0 +1,25 @@
+[
+  { "kind": "kept" },
+  { "kind": "noneSignedIn" },
+  { "kind": "wiped" },
+  {
+    "kind": "refused",
+    "code": "needs-macos-14",
+    "message": "The in-app browser needs macOS 14 or newer."
+  },
+  {
+    "kind": "refused",
+    "code": "views-open",
+    "message": "Sign-out waits until every browser view is closed."
+  },
+  {
+    "kind": "refused",
+    "code": "unavailable",
+    "message": "The browser profile is not ready."
+  },
+  {
+    "kind": "refused",
+    "code": "unavailable",
+    "message": "The browser profile could not be cleared."
+  }
+]

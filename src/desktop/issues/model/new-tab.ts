@@ -1,4 +1,9 @@
-import { parseBrowserInput, searchUrl, siteOf } from "../../browser/browser-address"
+import {
+  googleSearchTemplate,
+  parseBrowserInput,
+  searchUrl,
+  siteOf,
+} from "../../browser/browser-address"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import type { ComposerModel } from "../../model/composer-options"
 import { chatsGroups } from "./project-chats"
@@ -19,14 +24,16 @@ export function newTabRows(
     lead,
     query,
     models,
+    template = googleSearchTemplate,
   }: {
     project: string
     lead: string | undefined
     query: string
     models: readonly ComposerModel[]
+    template?: string
   },
 ): NewTabRow[] {
-  const parsed = parseBrowserInput(query)
+  const parsed = parseBrowserInput(query, template)
   if (parsed.kind === "empty") return []
   if (parsed.kind === "site") return [{ kind: "site", url: parsed.url }]
   const text = query.trim()

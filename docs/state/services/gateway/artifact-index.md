@@ -28,22 +28,23 @@ sources:
   - crates/nessa-conversation/src/application/artifact_listing/storage.rs
   - crates/nessa-conversation/src/application/service/artifact_listing.rs
   - crates/nessa-conversation/src/application/service/artifact_library.rs
+  - crates/nessa-conversation/src/application/service/artifact_opened.rs
   - crates/nessa-gateway/src/product/artifact_library.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "593715e8b2187ea7c2f4b32e6c1e08817134691a"
+sourceRevision: "98599c2381361efb3d29e140b33c9b2f94948936"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
   config: tla/services/gateway/ArtifactIndex.cfg
 modelCheck:
-  sourceRevision: "593715e8b2187ea7c2f4b32e6c1e08817134691a"
+  sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
   checker: tlc-1.7.4
-  date: 2026-12-12T20:19:20.134Z
+  date: 2026-12-12T22:23:34.821Z
   config: tla/services/gateway/ArtifactIndex.cfg
-  modelDigest: f692de993cf97f9693742bc693dce156dd48c66be0454ae35d69e1c3111411d2
+  modelDigest: 3015f062ed8b21fcb6057ef1316ca9afed0876b37607909c4cfa6198fbdcce53
   states: 1402
   held:
     - Converges
@@ -54,7 +55,7 @@ modelCheck:
     - PagesOnlyWhileShared
     - MarkShownOnlyWhileReadable
     - MarkGoesWithItsRow
-    - MarkWrittenOnlyWhenReadable
+    - MarkWrittenOnlyWhileListed
   broke: []
   unchecked: []
 ---
@@ -85,8 +86,9 @@ stateDiagram-v2
     Listed --> [*]
 ```
 
-Status: implemented for the listing (phase 3a-i) and `artifact.library`
-(phase 3a-ii). Opened marks are described here and built in a later phase.
+Status: implemented for the listing (phase 3a-i), `artifact.library`
+(phase 3a-ii) and opened marks (phase 3b). The Recents order and its cursor
+are [their own page](artifact-recents.md).
 
 ## The wake: owed, from the write
 
@@ -255,11 +257,12 @@ The bounds are published by the schema and catalogued in
 
 ## Opened marks
 
-`artifact.opened` is admitted with Cedar `ArtifactRead`. The mark is written
-in a transaction that checks admission again: the share is held and the row
-is listed. There is no erase on revoke. A mark is shown only through the
-join with its listing row and the reader's admission, so a revoked reader's
-mark is never shown, and it is deleted when its listing row is deleted.
+How a mark is written and how marks order the Library is
+[artifact-recents.md](artifact-recents.md). This page owns where they are
+shown and how long they last. There is no erase on revoke. A mark is shown
+only through the join with its listing row and the reader's admission, so a
+revoked reader's mark is never shown, and the drain deletes it in the
+transaction that deletes its listing row.
 
 Marks live in the listing file beside their rows. A new file drops them, and
 a backup does not carry them: they are a hint for the recent sort, not a
@@ -289,7 +292,7 @@ the marks (an open, a revoke, an unpublish).
 | `PagesOnlyWhileShared` | A page gives a row only while the reader holds a share of its chat. |
 | `MarkShownOnlyWhileReadable` | An opened mark is shown only while the reader holds the share and the artifact is listed. |
 | `MarkGoesWithItsRow` | An opened mark exists only while its listing row does. |
-| `MarkWrittenOnlyWhenReadable` | A mark is written only while the reader can read the artifact. |
+| `MarkWrittenOnlyWhileListed` | A mark is written only while its row is listed. |
 
 Each negative control in
 [artifact-index.mjs](../../../../scripts/state-docs/probes/artifact-index.mjs)
@@ -302,11 +305,12 @@ not marked owed; a new listing file not seeded; whole while owed; a cursor of
 `recorded_at`, strict and inclusive; a cursor taken from a file that was made
 again; the chat admitted once per walk instead
 of once per request; a mark shown after a revoke; a mark kept after its row
-is deleted; and a mark written without checking admission again.
+is deleted; and a mark written without checking in its transaction that the
+row is listed.
 
 The model leaves out the row's fields other than its head, other chats
 (each is admitted and drained on its own), the recent sort and its cursor,
-the 60 s mark threshold, the read and byte bounds of a page, and page size:
+the mark's forward limit, the read and byte bounds of a page, and page size:
 one row a page has the most page boundaries. It makes no progress claim; the
 drain's retry, from 30 s doubling to 10 min or at once on a new write, is
 what brings a chat whose drain failed back.

@@ -6,12 +6,14 @@ import {
   useState,
   type Ref,
 } from "react"
-import { previewPane, type BrowserPage } from "../../host/window"
+import { listenBrowserPopup, previewPane, type BrowserPage } from "../../host/window"
 import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
 import type { HTMLAttributes } from "react"
 import { browserAddress } from "./browser-address"
+import { registerBrowserSurface } from "./browser-session"
+import { templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
 import { browserViewport } from "./browser-viewport"
 import { browserFavicons } from "./favicon-cache"
@@ -102,6 +104,8 @@ export function BrowserSurface({
   const asked = useRef(0)
   const frame = useRef<(BrowserPicture & { at: number }) | null>(null)
   const [cover, setCover] = useState<string | null>(null)
+  const [popupOpen, setPopupOpen] = useState(false)
+  const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
   const visible = useRef(active)
   const now = useElapsed()
@@ -163,6 +167,34 @@ export function BrowserSurface({
       void closeSurface(key)
     }
   }, [onDetach])
+  const visitRef = useRef<(text: string) => Promise<void>>(async () => {})
+  const session = useRef({
+    close: async () => {
+      const key = owner.current
+      if (!key || !native.current) return
+      await closeSurface(key)
+      native.current = false
+    },
+    reopen: async () => {
+      const url = current.current || resume.current
+      if (url) await visitRef.current(url)
+    },
+  })
+  useLayoutEffect(() => registerBrowserSurface(session.current), [])
+  useLayoutEffect(() => {
+    let live = true
+    let stop = () => {}
+    void listenBrowserPopup((popup) => {
+      if (live && popup.key === owner.current) setPopupOpen(popup.open)
+    }).then((unlisten) => {
+      if (!live) unlisten()
+      else stop = unlisten
+    })
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
   const fail = useCallback(
     (key: string, cause: unknown) => {
       if (owner.current !== key) return
@@ -178,7 +210,10 @@ export function BrowserSurface({
       opening.current = true
       let url: string
       try {
-        url = await resolveAddress(browserAddress(text), () => owner.current === key)
+        url = await resolveAddress(
+          browserAddress(text, templateOf(engine)),
+          () => owner.current === key,
+        )
       } catch (cause) {
         if (owner.current === key) setError(browserFailureMessage(cause))
         opening.current = false
@@ -215,8 +250,9 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [fail, onAttach, report, resolveAddress],
+    [engine, fail, onAttach, report, resolveAddress],
   )
+  visitRef.current = visit
   const observe = useCallback(
     (observed: BrowserPage): boolean => {
       if (!observed.url || observed.url === "about:blank") return false
@@ -439,6 +475,16 @@ export function BrowserSurface({
           disabled={!ready}
           onClick={() => command("openInBrowser")}
         />
+        {popupOpen ? (
+          <IconButton
+            icon="close"
+            label="Close sign-in"
+            onClick={() => {
+              const key = owner.current
+              if (key) void previewPane(key, { kind: "closePopup" })
+            }}
+          />
+        ) : null}
       </div>
       {error && <p role="alert">{error}</p>}
       <div ref={slot} className="workspace-browser-page">

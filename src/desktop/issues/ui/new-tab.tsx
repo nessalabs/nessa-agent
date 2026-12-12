@@ -9,6 +9,7 @@ import {
 } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import type { BrowserControls } from "../../browser/browser-view"
+import { templateOf, useSearchEngine } from "../../browser/search-engine"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { ListRow } from "../../ui/list-row"
 import {
@@ -60,9 +61,10 @@ export function NewTab({
     [],
   )
   const all = useMemo(() => Object.values(sessions), [sessions])
+  const [engine] = useSearchEngine()
   const rows = useMemo(
-    () => newTabRows(all, { project, lead, query, models }),
-    [all, project, lead, query, models],
+    () => newTabRows(all, { project, lead, query, models, template: templateOf(engine) }),
+    [all, project, lead, query, models, engine],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))

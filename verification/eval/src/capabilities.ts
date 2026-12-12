@@ -762,7 +762,8 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   },
   "artifact.library": {
     phase: "library-3a",
-    means: "the Library listing of every chat's artifacts and artifact.library",
+    means:
+      "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
     absence: localWorld,
   },
   ...legacyEntries,

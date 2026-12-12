@@ -1,0 +1,72 @@
+{
+  "Nessa": {
+    "entityTypes": {
+      "Owner": {
+        "shape": {
+          "type": "Record",
+          "attributes": {},
+          "additionalAttributes": false
+        }
+      },
+      "Grant": {
+        "shape": {
+          "type": "Record",
+          "attributes": {},
+          "additionalAttributes": false
+        }
+      },
+      "Site": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "host": { "type": "String", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "BrowserTool": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "name": { "type": "String", "required": true }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "browser.use": {
+        "appliesTo": {
+          "principalTypes": ["Owner", "Grant"],
+          "resourceTypes": ["Site"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "agentAccess": { "type": "String", "required": true },
+              "gatewayLocal": { "type": "Bool", "required": true },
+              "allowedSites": {
+                "type": "Set",
+                "element": { "type": "String" },
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "browser.skipReview": {
+        "appliesTo": {
+          "principalTypes": ["Owner", "Grant"],
+          "resourceTypes": ["BrowserTool"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "approvalMode": { "type": "String", "required": true }
+            },
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}

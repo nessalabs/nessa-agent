@@ -384,6 +384,12 @@
       "lane": "artifactReads",
       "result": "ArtifactLibraryResult"
     },
+    "artifact.opened": {
+      "params": "ArtifactOpenedParams",
+      "grant": "conversation.read",
+      "lane": "controls",
+      "result": "ArtifactOpenedResult"
+    },
     "artifact.revise": {
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",

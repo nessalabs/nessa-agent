@@ -1,7 +1,7 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     artifact_kind, fold_name, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
-    ListedArtifact, ListedConversation, Reader, Walk,
+    ListedArtifact, ListedConversation, ListingPlace, Reader, Walk, WalkOrder,
 };
 use crate::domain::ChannelId;
 use nessa_auth::domain::OwnerRef;
@@ -23,14 +23,23 @@ pub enum LibraryReach {
     Share,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LibrarySort {
+    #[default]
+    Newest,
+    Recent,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryCursor {
     pub incarnation: String,
     pub seq: i64,
+    pub at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LibraryAsk {
+    pub sort: LibrarySort,
     pub cursor: Option<LibraryCursor>,
     pub limit: usize,
     pub channel: Option<ChannelId>,
@@ -43,6 +52,8 @@ pub struct LibraryAsk {
 pub struct LibraryRow {
     pub conversation: ConversationId,
     pub seq: i64,
+    pub at: u64,
+    pub opened_at_ms: Option<u64>,
     pub artifact: ListedArtifact,
     pub kind: ArtifactKind,
     pub reach: LibraryReach,
@@ -54,7 +65,7 @@ pub struct LibraryRow {
 pub struct LibraryPage {
     pub incarnation: String,
     pub rows: Vec<LibraryRow>,
-    pub next: Option<i64>,
+    pub next: Option<ListingPlace>,
     pub whole: bool,
 }
 
@@ -137,19 +148,38 @@ impl ConversationService {
             None => None,
         };
         let incarnation = store.incarnation().await?;
-        if let Some(cursor) = &ask.cursor {
-            if cursor.incarnation != incarnation || cursor.seq < 1 {
-                return Err(ConversationError::InvalidInput);
+        let mut below = match &ask.cursor {
+            None => None,
+            Some(cursor) => {
+                let at = match (ask.sort, cursor.at) {
+                    (LibrarySort::Newest, None) => 0,
+                    (LibrarySort::Recent, Some(at)) => at,
+                    _ => return Err(ConversationError::InvalidInput),
+                };
+                if cursor.incarnation != incarnation || cursor.seq < 1 {
+                    return Err(ConversationError::InvalidInput);
+                }
+                Some(ListingPlace {
+                    at,
+                    seq: cursor.seq,
+                })
             }
-        }
+        };
+        let person = caller.principal_id.as_str().to_owned();
         let mut admissions = Admissions::default();
         let mut rows = Vec::new();
-        let mut below = ask.cursor.as_ref().map(|cursor| cursor.seq);
         let mut scanned = 0_usize;
         let next = 'walk: loop {
+            let order = match ask.sort {
+                LibrarySort::Newest => WalkOrder::Newest {
+                    below: below.map(|place| place.seq),
+                },
+                LibrarySort::Recent => WalkOrder::Recent { below },
+            };
             let batch = store
                 .walk(Walk {
-                    below,
+                    person: person.clone(),
+                    order,
                     limit: WALK_BATCH,
                 })
                 .await?;
@@ -160,12 +190,18 @@ impl ConversationService {
             for (place, row) in batch.into_iter().enumerate() {
                 scanned += 1;
                 let more = !(ended && place + 1 == size);
-                below = Some(row.seq);
+                let here = ListingPlace {
+                    at: row.at,
+                    seq: row.seq,
+                };
+                below = Some(here);
                 if let Some(admitted) = admissions.admitted(&row.conversation) {
                     if ask.keeps(&row.artifact, admitted, name_holds.as_deref()) {
                         rows.push(LibraryRow {
                             conversation: admitted.id.clone(),
                             seq: row.seq,
+                            at: row.at,
+                            opened_at_ms: row.opened_at_ms,
                             kind: artifact_kind(&row.artifact.media_type),
                             artifact: row.artifact,
                             reach: admitted.reach,
@@ -173,12 +209,12 @@ impl ConversationService {
                             title: admitted.title.clone(),
                         });
                         if rows.len() == ask.limit {
-                            break 'walk more.then_some(row.seq);
+                            break 'walk more.then_some(here);
                         }
                     }
                 }
                 if scanned >= LIBRARY_SCAN_BUDGET {
-                    break 'walk more.then_some(row.seq);
+                    break 'walk more.then_some(here);
                 }
             }
             if ended {

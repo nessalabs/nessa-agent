@@ -170,7 +170,8 @@ pub use artifact_comments::{
 };
 pub use artifact_listing::{
     fold_name, ArtifactListingIndex, ArtifactListingStore, ListedActor, ListedArtifact,
-    ListingStorage, OwedToken, Replaced, Walk, WalkedRow,
+    ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
+    WalkedRow,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -178,6 +179,7 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod browser_policy;
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
@@ -290,6 +292,11 @@ pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
     UnreviewedMessage,
 };
+pub use browser_policy::{
+    open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserDecision, BrowserFacts,
+    BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
+    OpenBrowserBridge,
+};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
@@ -302,7 +309,7 @@ pub use model_changes::{
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
     PermissionRuleUnavailable, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    StoredPermissionRule,
+    RuleSubject, StoredPermissionRule,
 };
 pub use ports::{
     AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
@@ -369,8 +376,9 @@ pub use service::{
 };
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactText, CommentAnswer, CommentAsk,
-    CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow,
-    ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
+    CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,

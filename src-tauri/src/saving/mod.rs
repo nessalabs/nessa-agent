@@ -46,8 +46,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::composition::HostDependencies;
+pub(crate) use rule::suggested_name;
 pub use rule::SaveDestination;
-use rule::{suggested_name, Begun, Chosen, FileNotSaved, NotSavedReason, LARGEST_PART_BYTES};
+use rule::{Begun, Chosen, FileNotSaved, NotSavedReason, LARGEST_PART_BYTES};
 pub use sessions::SaveSessions;
 
 /// The request header that names the save a part belongs to. Matches

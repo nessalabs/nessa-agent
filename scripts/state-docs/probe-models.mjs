@@ -20,6 +20,7 @@ import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
+import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
@@ -31,6 +32,7 @@ import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as artifactIndex } from "./probes/artifact-index.mjs"
+import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
@@ -59,6 +61,10 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as browserProfile } from "./probes/browser-profile.mjs"
+import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
+import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
+import { probes as browserEveryday } from "./probes/browser-everyday.mjs"
 import { probes as placesScreen } from "./probes/places-screen.mjs"
 import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
@@ -152,6 +158,7 @@ const probes = [
   ...projectChats,
   ...projectTabsSplit,
   ...turnProgress,
+  ...agentStartStderr,
   ...midTurnInput,
   ...publishFile,
   ...outputUnpublish,
@@ -163,6 +170,7 @@ const probes = [
   ...artifactAsk,
   ...namedFileNudge,
   ...artifactIndex,
+  ...artifactRecents,
   ...chatDetails,
   ...changesService,
   ...projectPlace,
@@ -189,6 +197,10 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...browserProfile,
+  ...browserBridgeGrant,
+  ...browserBridgeEffect,
+  ...browserEveryday,
   ...placesScreen,
   ...desktopCatalogFollow,
   ...orgOfferKeeper,

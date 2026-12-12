@@ -106,10 +106,9 @@ export const probes = [
   },
   {
     document: index,
-    name: "Write the mark on the admission's answer without checking again",
-    expectedRules: ["MarkWrittenOnlyWhenReadable"],
-    mutate: (spec) =>
-      replaceOnce(spec, "Readable == shared /\\ Visible(MarkArt)", "Readable == TRUE"),
+    name: "Write the mark without checking in its transaction that the row is listed",
+    expectedRules: ["MarkWrittenOnlyWhileListed"],
+    mutate: (spec) => replaceOnce(spec, "Listed == Visible(MarkArt)", "Listed == TRUE"),
   },
   {
     document: index,

@@ -57,5 +57,5 @@ it does not dispatch Prepare or transport an Ack.
 
 The fixture does not test Wry delegate forwarding, packaged custom
 protocol origins, document-start injection, destruction, Dock/tray policy,
-native hide ordering, the product capture adapter, or macOS 13.5 support.
+native hide ordering, the product capture adapter, or macOS 14.0 support.
 Those remain separate from this transport probe.

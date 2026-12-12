@@ -1,0 +1,20 @@
+[package]
+name = "nessa-browser-policy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "In-app browser policy: allowlist, proxy endpoint, extra CA certificates, and revision diff."
+
+[dependencies]
+base64 = "0.22"
+nessa-host-pattern = { path = "../nessa-host-pattern" }
+serde_json = "1"
+sha2 = "0.10"
+x509-parser = { version = "0.18", default-features = false }
+
+[dev-dependencies]
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
+
+[lints]
+workspace = true

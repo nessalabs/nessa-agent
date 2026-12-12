@@ -1,20 +1,21 @@
-//! Browser panes have a separate webview and ephemeral website data. The
-//! desktop owns the toolbar. Pages in the child receive no IPC handler or
-//! Nessa URI schemes, including when they navigate between sites.
-
 use crate::composition::HostDependencies;
 use crate::platform::Host;
 use lifecycle::{Children, NativeBrowser};
+use profile::{refusal_code, refusal_message, ProfileRefusal};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::sync::mpsc;
 mod content_process;
+mod download;
 mod lifecycle;
+mod popup;
+mod profile;
 mod snapshot;
 use content_process::ContentProcess;
 use tauri::{Url, WebviewWindow};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
-    NewWindowResponse, Rect, WebView, WebViewBuilder,
+    Rect, WebView, WebViewBuilder,
 };
 
 #[cfg(target_os = "linux")]
@@ -39,6 +40,8 @@ enum Request {
         tokio::sync::oneshot::Sender<Result<Reply, String>>,
     ),
     Clear,
+    UseProfile(PathBuf),
+    Profile(ProfileQuery, tokio::sync::oneshot::Sender<ProfileAnswer>),
 }
 
 /// The Send half carries requests only. The Tauri event loop exclusively owns
@@ -56,7 +59,7 @@ pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
         BrowserCommands(sender),
         BrowserLoop {
             requests,
-            children: Children::new(WryBrowser(host)),
+            children: Children::new(WryBrowser::new(host)),
         },
     )
 }
@@ -64,6 +67,10 @@ pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
 impl BrowserCommands {
     pub fn clear(&self) {
         let _ = self.0.send(Request::Clear);
+    }
+
+    pub fn use_profile(&self, root: PathBuf) {
+        let _ = self.0.send(Request::UseProfile(root));
     }
 }
 impl BrowserLoop {
@@ -74,6 +81,24 @@ impl BrowserLoop {
                     let _ = reply.send(self.children.apply(&window, key, action));
                 }
                 Request::Clear => self.clear(),
+                Request::UseProfile(root) => self.children.backend_mut().use_root(root),
+                Request::Profile(query, reply) => {
+                    let _ = reply.send(self.answer(query));
+                }
+            }
+        }
+    }
+
+    fn answer(&mut self, query: ProfileQuery) -> ProfileAnswer {
+        match query {
+            ProfileQuery::SignIns => self.children.backend_mut().sign_ins(),
+            ProfileQuery::SignOut => {
+                let open =
+                    usize::from(self.children.close_all().is_err() || !self.children.is_clear());
+                if let Err(refusal) = profile::sign_out_allowed(open, 0) {
+                    return refused(refusal);
+                }
+                self.children.backend_mut().wipe()
             }
         }
     }
@@ -118,6 +143,33 @@ pub enum Action {
     Reload,
     OpenInBrowser,
     Close,
+    ClosePopup,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProfileQuery {
+    SignIns,
+    SignOut,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProfileAnswer {
+    Kept,
+    NoneSignedIn,
+    Wiped,
+    Refused {
+        code: &'static str,
+        message: &'static str,
+    },
+}
+
+fn refused(refusal: ProfileRefusal) -> ProfileAnswer {
+    ProfileAnswer::Refused {
+        code: refusal_code(refusal),
+        message: refusal_message(refusal),
+    }
 }
 
 #[derive(Serialize)]
@@ -236,6 +288,25 @@ fn history(_: &WebView, _: &Action) -> (bool, bool) {
 }
 
 #[tauri::command]
+pub async fn browser_profile(
+    window: WebviewWindow,
+    deps: tauri::State<'_, HostDependencies>,
+    query: ProfileQuery,
+) -> Result<ProfileAnswer, String> {
+    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+        return Ok(refused(ProfileRefusal::NotReady));
+    }
+    let (reply, result) = tokio::sync::oneshot::channel();
+    let commands = deps.browser_commands.clone();
+    window
+        .run_on_main_thread(move || {
+            let _ = commands.0.send(Request::Profile(query, reply));
+        })
+        .map_err(|err| err.to_string())?;
+    result.await.map_err(|_| "Desktop window closed".to_owned())
+}
+
+#[tauri::command]
 pub async fn preview_pane(
     window: WebviewWindow,
     deps: tauri::State<'_, HostDependencies>,
@@ -313,20 +384,197 @@ fn probe(view: &WebView) -> Option<Pending> {
     Some(Pending::Probe(receiver))
 }
 
-fn browser_builder<'a>(url: &str, rect: Rect, visible: bool) -> WebViewBuilder<'a> {
-    WebViewBuilder::new()
-        .with_incognito(true)
-        .with_visible(visible)
-        .with_bounds(rect)
-        .with_url(url)
-        .with_navigation_handler(|target| website(&target).is_ok())
-        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+fn decide_started(url: String, destination: &mut PathBuf) -> bool {
+    if website(&url).is_err() {
+        return false;
+    }
+    let Some(path) = download::choose_save_path(&download::suggested_download_name(&url)) else {
+        return false;
+    };
+    match download::decide_download(&url, Some(path)) {
+        download::DownloadDecision::Save(path) => {
+            *destination = path;
+            true
+        }
+        download::DownloadDecision::Cancel => false,
+    }
 }
 
-struct WryBrowser(&'static dyn Host);
+fn with_rules<'a>(
+    builder: WebViewBuilder<'a>,
+    popups: &std::rc::Rc<popup::Popups>,
+) -> WebViewBuilder<'a> {
+    let opened = std::rc::Rc::clone(popups);
+    builder
+        .with_navigation_handler(|target| website(&target).is_ok())
+        .with_download_started_handler(decide_started)
+        .with_new_window_req_handler(move |url, features| popup::accept(&opened, url, features))
+}
+
+fn host_os() -> profile::HostOs {
+    #[cfg(target_os = "macos")]
+    {
+        profile::HostOs::Macos(macos_major())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        profile::HostOs::Linux
+    }
+    #[cfg(windows)]
+    {
+        profile::HostOs::Windows
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    {
+        profile::HostOs::Other
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_major() -> u32 {
+    use objc2_foundation::NSProcessInfo;
+    let version = NSProcessInfo::processInfo().operatingSystemVersion();
+    u32::try_from(version.majorVersion).unwrap_or(0)
+}
+
+struct InstallProfile {
+    root: Option<PathBuf>,
+    known_empty: bool,
+    #[cfg(any(target_os = "linux", windows))]
+    context: Option<wry::WebContext>,
+    #[cfg(windows)]
+    environment: Option<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment>,
+}
+
+impl InstallProfile {
+    fn sign_ins(&self) -> ProfileAnswer {
+        if self.known_empty {
+            ProfileAnswer::NoneSignedIn
+        } else {
+            ProfileAnswer::Kept
+        }
+    }
+
+    fn use_root(&mut self, root: PathBuf) {
+        if std::fs::create_dir_all(&root).is_err() {
+            return;
+        }
+        self.root = Some(root);
+    }
+
+    fn wipe(&mut self) -> ProfileAnswer {
+        if let Err(refusal) = profile::open_browser(host_os()) {
+            return refused(refusal);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            match remove_store() {
+                Ok(()) => {
+                    self.known_empty = true;
+                    ProfileAnswer::Wiped
+                }
+                Err(refusal) => refused(refusal),
+            }
+        }
+        #[cfg(any(target_os = "linux", windows))]
+        {
+            let Some(root) = self.root.clone() else {
+                return refused(ProfileRefusal::NotReady);
+            };
+            self.context.take();
+            #[cfg(windows)]
+            {
+                self.environment.take();
+            }
+            let removed = match std::fs::remove_dir_all(&root) {
+                Ok(()) => true,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+                Err(_) => false,
+            };
+            if !removed || std::fs::create_dir_all(&root).is_err() {
+                self.context = Some(wry::WebContext::new(Some(root)));
+                refused(ProfileRefusal::NotCleared)
+            } else {
+                self.context = Some(wry::WebContext::new(Some(root)));
+                self.known_empty = true;
+                ProfileAnswer::Wiped
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+        {
+            refused(ProfileRefusal::NotReady)
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn remove_store() -> Result<(), ProfileRefusal> {
+    use objc2_core_foundation::{kCFRunLoopDefaultMode, CFRunLoop};
+    use wry::WebViewExtDarwin;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    WebView::remove_data_store(&profile::BROWSER_STORE_ID, move |result| {
+        let _ = sender.send(result.is_ok());
+    });
+    let started = nessa_timer::clock::os::now();
+    loop {
+        match receiver.try_recv() {
+            Ok(true) => return Ok(()),
+            Ok(false) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                return Err(ProfileRefusal::NotCleared);
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if nessa_timer::clock::os::now() - started > std::time::Duration::from_secs(5) {
+                    return Err(ProfileRefusal::NotCleared);
+                }
+                let mode = unsafe { kCFRunLoopDefaultMode };
+                let _ = CFRunLoop::run_in_mode(mode, 0.05, true);
+            }
+        }
+    }
+}
+
+struct WryBrowser {
+    host: &'static dyn Host,
+    profile: std::cell::RefCell<InstallProfile>,
+}
+
+impl WryBrowser {
+    fn new(host: &'static dyn Host) -> Self {
+        Self {
+            host,
+            profile: std::cell::RefCell::new(InstallProfile {
+                root: None,
+                known_empty: false,
+                #[cfg(any(target_os = "linux", windows))]
+                context: None,
+                #[cfg(windows)]
+                environment: None,
+            }),
+        }
+    }
+
+    fn use_root(&self, root: PathBuf) {
+        self.profile.borrow_mut().use_root(root);
+    }
+
+    fn sign_ins(&self) -> ProfileAnswer {
+        self.profile.borrow().sign_ins()
+    }
+
+    fn wipe(&self) -> ProfileAnswer {
+        self.profile.borrow_mut().wipe()
+    }
+}
 struct BrowserChild {
+    popups: std::rc::Rc<popup::Popups>,
     view: Browser,
     process: ContentProcess,
+}
+
+impl Drop for BrowserChild {
+    fn drop(&mut self) {
+        self.popups.release();
+    }
 }
 impl NativeBrowser for WryBrowser {
     type View = BrowserChild;
@@ -335,32 +583,102 @@ impl NativeBrowser for WryBrowser {
     fn create(
         &self,
         window: &WebviewWindow,
+        key: &str,
         url: &Url,
         bounds: Option<Bounds>,
     ) -> Result<BrowserChild, String> {
+        profile::open_browser(host_os()).map_err(|refusal| refusal_message(refusal).to_owned())?;
+        let mut profile = self.profile.borrow_mut();
+        if profile.root.is_none() {
+            return Err(refusal_message(ProfileRefusal::NotReady).to_owned());
+        }
         let process = ContentProcess::default();
-        #[cfg(target_os = "linux")]
-        let view = linux::create(window, url.as_str(), bounds)?;
+        let popups = popup::Popups::new(window.clone(), key.to_owned(), bounds.as_ref());
+        let rect = bounds
+            .as_ref()
+            .map(Bounds::rect)
+            .transpose()?
+            .unwrap_or_default();
         #[cfg(not(target_os = "linux"))]
+        let visible = bounds.is_some();
+        #[cfg(target_os = "linux")]
         let view = {
-            let builder = browser_builder(
-                url.as_str(),
-                bounds
-                    .as_ref()
-                    .map(Bounds::rect)
-                    .transpose()?
-                    .unwrap_or_default(),
-                bounds.is_some(),
+            if profile.context.is_none() {
+                let root = profile.root.clone();
+                profile.context = Some(wry::WebContext::new(root));
+            }
+            let context = profile.context.as_mut().expect("browser profile");
+            let builder = with_rules(
+                WebViewBuilder::new_with_web_context(context)
+                    .with_visible(false)
+                    .with_bounds(rect),
+                &popups,
             );
-            #[cfg(target_os = "macos")]
+            linux::attach(window, builder, bounds)?
+        };
+        #[cfg(windows)]
+        let view = {
+            use wry::WebViewBuilderExtWindows;
+            if let Some(environment) = profile.environment.clone() {
+                with_rules(
+                    WebViewBuilder::new()
+                        .with_environment(environment)
+                        .with_visible(visible)
+                        .with_bounds(rect),
+                    &popups,
+                )
+                .build_as_child(window)
+                .map_err(|err| err.to_string())?
+            } else {
+                if profile.context.is_none() {
+                    let root = profile.root.clone();
+                    profile.context = Some(wry::WebContext::new(root));
+                }
+                let view = {
+                    let context = profile.context.as_mut().expect("browser profile");
+                    with_rules(
+                        WebViewBuilder::new_with_web_context(context)
+                            .with_visible(visible)
+                            .with_bounds(rect),
+                        &popups,
+                    )
+                    .build_as_child(window)
+                    .map_err(|err| err.to_string())?
+                };
+                profile.environment = Some(view.environment());
+                view
+            }
+        };
+        #[cfg(target_os = "macos")]
+        let view = {
+            use wry::WebViewBuilderExtDarwin;
+            let builder = with_rules(
+                WebViewBuilder::new()
+                    .with_data_store_identifier(profile::BROWSER_STORE_ID)
+                    .with_visible(visible)
+                    .with_bounds(rect),
+                &popups,
+            );
             let builder = process.observe(builder);
             builder
                 .build_as_child(window)
                 .map_err(|err| err.to_string())?
         };
+        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+        let view = {
+            let _ = (rect, visible, &popups);
+            return Err(refusal_message(ProfileRefusal::NotReady).to_owned());
+        };
         #[cfg(any(target_os = "linux", windows))]
         process.observe(&view)?;
-        Ok(BrowserChild { view, process })
+        view.load_url(url.as_str()).map_err(|err| err.to_string())?;
+        profile.known_empty = false;
+        drop(profile);
+        Ok(BrowserChild {
+            popups,
+            view,
+            process,
+        })
     }
 
     fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<(), String> {
@@ -383,6 +701,7 @@ impl NativeBrowser for WryBrowser {
         let view = &child.view;
         match action {
             Action::Place { bounds } => {
+                child.popups.place(bounds.as_ref());
                 if let Some(bounds) = bounds {
                     #[cfg(target_os = "linux")]
                     linux::place(view, bounds.rect()?);
@@ -394,10 +713,14 @@ impl NativeBrowser for WryBrowser {
                     view.set_visible(false)
                 }
             }
+            Action::ClosePopup => {
+                child.popups.close_one();
+                return Ok((None, None));
+            }
             Action::Reload => view.reload(),
             Action::OpenInBrowser => {
                 let url = website(&current_url(view)?)?;
-                self.0.open_externally(url.as_str())?;
+                self.host.open_externally(url.as_str())?;
                 return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {

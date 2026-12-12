@@ -36,37 +36,49 @@ export default story(
       "published two",
       abort,
     )
-    await waitFor(
+    const listed = await waitFor(
       () => libraryRows(owner),
       (read) => read.rows.length === 2 && read.whole,
       abort,
       "both notes listed",
     )
+    const one = listed.rows.find((row) => row.name === "one.md")
+    assert.ok(one, "one.md is listed")
+    assert.deepEqual(
+      await owner.artifacts.opened({ conversationId: chat, artifactId: one.artifactId }),
+      { marked: true },
+    )
     plantUnreadableChats(listingFile(world.server.directory), UNREADABLE_CHATS)
 
-    const walked: LibraryRow[] = []
-    let cursor: Parameters<typeof owner.artifacts.library>[0]["cursor"]
-    let pages = 0
-    do {
-      const started = world.clock.wallNow()
-      const page = await owner.artifacts.library({ sort: "newest", limit: 50, cursor })
-      const took = world.clock.wallNow() - started
+    const expected = {
+      newest: ["two.md", "one.md"],
+      recent: ["one.md", "two.md"],
+    } as const
+    for (const sort of ["newest", "recent"] as const) {
+      const walked: LibraryRow[] = []
+      let cursor: Parameters<typeof owner.artifacts.library>[0]["cursor"]
+      let pages = 0
+      do {
+        const started = world.clock.wallNow()
+        const page = await owner.artifacts.library({ sort, limit: 50, cursor })
+        const took = world.clock.wallNow() - started
+        assert.ok(
+          took < PAGE_BUDGET_MS,
+          `a ${sort} page over ${UNREADABLE_CHATS} chats the owner may not read took ${took} ms`,
+        )
+        walked.push(...page.rows)
+        cursor = page.next
+        pages += 1
+      } while (cursor)
       assert.ok(
-        took < PAGE_BUDGET_MS,
-        `a page over ${UNREADABLE_CHATS} chats the owner may not read took ${took} ms`,
+        pages >= 2,
+        `a ${sort} page stops at its scan budget and names where to go on`,
       )
-      walked.push(...page.rows)
-      cursor = page.next
-      pages += 1
-    } while (cursor)
-    assert.ok(pages >= 2, "a page stops at its scan budget and names where to go on")
-    assert.deepEqual(
-      walked.map((row) => [row.conversationId, row.name]),
-      [
-        [chat, "two.md"],
-        [chat, "one.md"],
-      ],
-      "every row of the owner's chat, once, and nothing of the others",
-    )
+      assert.deepEqual(
+        walked.map((row) => [row.conversationId, row.name]),
+        expected[sort].map((name) => [chat, name]),
+        `${sort}: every row of the owner's chat, once, and nothing of the others`,
+      )
+    }
   },
 )

@@ -272,6 +272,7 @@
   "artifact.get": { "readOnly": true, "destructive": false },
   "artifact.versions": { "readOnly": true, "destructive": false },
   "artifact.library": { "readOnly": true, "destructive": false },
+  "artifact.opened": { "readOnly": false, "destructive": false },
   "artifact.revise": { "readOnly": false, "destructive": false },
   "artifact.comments": { "readOnly": true, "destructive": false },
   "artifact.replies": { "readOnly": true, "destructive": false },

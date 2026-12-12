@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock};
 
 use crate::application::{
     PermissionRulePolicyEvaluator, PermissionRuleUnavailable, RuleChange, RulePrincipal,
-    RuleSettlement, StoredPermissionRule,
+    RuleSettlement, RuleSubject, StoredPermissionRule,
 };
 use crate::infrastructure::validated::Validated;
 use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
@@ -107,6 +107,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         workspace: &str,
         source: &str,
         tool: &str,
+        site: Option<&str>,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable> {
         if rules.is_empty() {
@@ -116,6 +117,9 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         let policies = self.loaded.rule_sets.get(&(), rules, || {
             let mut policies = bundle.policies.clone();
             for rule in rules {
+                if !grantable(bundle, rule)? {
+                    continue;
+                }
                 policies
                     .add(rule_policy(rule)?)
                     .map_err(|_| PermissionRuleUnavailable)?;
@@ -128,7 +132,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             &policies,
             principal(principal_kind)?,
             "rule.settle",
-            tool_entity(tool, source)?,
+            tool_entity(tool, source, site)?,
             context(workspace)?,
         )?;
         let decision = response.decision();
@@ -162,6 +166,7 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
         &self,
         who: RulePrincipal,
         change: RuleChange,
+        grant: Option<RuleSubject<'_>>,
     ) -> Result<bool, PermissionRuleUnavailable> {
         let bundle = &self.loaded.bundle;
         let action = match change {
@@ -169,21 +174,50 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             RuleChange::Revoke => "rule.revoke",
             RuleChange::List => "rule.list",
         };
+        let Some((tool, site)) = grant_target(change, grant) else {
+            return Ok(false);
+        };
         let response = authorized(
             bundle,
             &bundle.policies,
             principal(who)?,
             action,
             tool_entity(
-                "rule",
+                tool,
                 crate::domain::ToolSource::any_agent()
                     .ok_or(PermissionRuleUnavailable)?
                     .name(),
+                site,
             )?,
             Context::empty(),
         )?;
         Ok(response.decision() == Decision::Allow)
     }
+}
+
+fn grant_target<'a>(
+    change: RuleChange,
+    grant: Option<RuleSubject<'a>>,
+) -> Option<(&'a str, Option<&'a str>)> {
+    match change {
+        RuleChange::Grant => grant.map(|grant| (grant.tool, grant.site)),
+        RuleChange::Revoke | RuleChange::List => Some(("rule", None)),
+    }
+}
+
+fn grantable(
+    bundle: &Bundle,
+    rule: &StoredPermissionRule,
+) -> Result<bool, PermissionRuleUnavailable> {
+    let response = authorized(
+        bundle,
+        &bundle.policies,
+        principal(RulePrincipal::Owner)?,
+        "rule.grant",
+        tool_entity(&rule.tool, &rule.source, rule.site.as_deref())?,
+        Context::empty(),
+    )?;
+    Ok(response.decision() == Decision::Allow)
 }
 
 fn authorized(
@@ -230,7 +264,10 @@ fn rule_policy(rule: &StoredPermissionRule) -> Result<Policy, PermissionRuleUnav
                 equals(attr("resource", "name"), value(&rule.tool)),
                 and(
                     equals(attr("resource", "source"), value(&rule.source)),
-                    equals(attr("context", "workspace"), value(&rule.workspace)),
+                    and(
+                        equals(attr("context", "workspace"), value(&rule.workspace)),
+                        site_matches(rule.site.as_deref()),
+                    ),
                 ),
             )
         }]
@@ -254,6 +291,14 @@ fn value(text: &str) -> Value {
     json!({ "Value": text })
 }
 
+fn site_matches(site: Option<&str>) -> Value {
+    let has_site = json!({ "has": { "left": { "Var": "resource" }, "attr": "site" } });
+    match site {
+        Some(site) => and(has_site, equals(attr("resource", "site"), value(site))),
+        None => json!({ "!": { "arg": has_site } }),
+    }
+}
+
 fn context(workspace: &str) -> Result<Context, PermissionRuleUnavailable> {
     Context::from_pairs([(
         "workspace".to_owned(),
@@ -270,18 +315,22 @@ fn principal(who: RulePrincipal) -> Result<Entity, PermissionRuleUnavailable> {
     entity(kind, id, [])
 }
 
-fn tool_entity(name: &str, source: &str) -> Result<Entity, PermissionRuleUnavailable> {
-    entity(
-        TOOL,
-        &format!("{source}/{name}"),
-        [
-            ("name", RestrictedExpression::new_string(name.to_owned())),
-            (
-                "source",
-                RestrictedExpression::new_string(source.to_owned()),
-            ),
-        ],
-    )
+fn tool_entity(
+    name: &str,
+    source: &str,
+    site: Option<&str>,
+) -> Result<Entity, PermissionRuleUnavailable> {
+    let mut attributes = vec![
+        ("name", RestrictedExpression::new_string(name.to_owned())),
+        (
+            "source",
+            RestrictedExpression::new_string(source.to_owned()),
+        ),
+    ];
+    if let Some(site) = site.filter(|site| !site.is_empty()) {
+        attributes.push(("site", RestrictedExpression::new_string(site.to_owned())));
+    }
+    entity(TOOL, &format!("{source}/{name}"), attributes)
 }
 
 fn entity(
@@ -330,6 +379,7 @@ mod tests {
             workspace: workspace.to_owned(),
             source: "claude".to_owned(),
             tool: tool.to_owned(),
+            site: None,
             effect,
             granted_by: granted(),
         }
@@ -341,7 +391,14 @@ mod tests {
         let rules = [rule("rule-a", PermissionEffect::Allow, "Bash", "/work")];
         assert_eq!(
             evaluator
-                .settle(RulePrincipal::Owner, "/work", "claude", "Bash", &rules)
+                .settle(
+                    RulePrincipal::Owner,
+                    "/work",
+                    "claude",
+                    "Bash",
+                    None,
+                    &rules
+                )
                 .unwrap(),
             RuleSettlement::Allow {
                 rule_id: "rule-a".to_owned()
@@ -349,19 +406,33 @@ mod tests {
         );
         assert_eq!(
             evaluator
-                .settle(RulePrincipal::Owner, "/other", "claude", "Bash", &rules)
+                .settle(
+                    RulePrincipal::Owner,
+                    "/other",
+                    "claude",
+                    "Bash",
+                    None,
+                    &rules
+                )
                 .unwrap(),
             RuleSettlement::Ask
         );
         assert_eq!(
             evaluator
-                .settle(RulePrincipal::Grant, "/work", "codex", "Bash", &rules)
+                .settle(RulePrincipal::Grant, "/work", "codex", "Bash", None, &rules)
                 .unwrap(),
             RuleSettlement::Ask
         );
         assert_eq!(
             evaluator
-                .settle(RulePrincipal::Owner, "/work", "claude", "Read", &rules)
+                .settle(
+                    RulePrincipal::Owner,
+                    "/work",
+                    "claude",
+                    "Read",
+                    None,
+                    &rules
+                )
                 .unwrap(),
             RuleSettlement::Ask
         );
@@ -373,7 +444,14 @@ mod tests {
         let rules = [rule("rule-d", PermissionEffect::Deny, "Bash", "/work")];
         assert_eq!(
             evaluator
-                .settle(RulePrincipal::Grant, "/work", "claude", "Bash", &rules)
+                .settle(
+                    RulePrincipal::Grant,
+                    "/work",
+                    "claude",
+                    "Bash",
+                    None,
+                    &rules
+                )
                 .unwrap(),
             RuleSettlement::Deny {
                 rule_id: "rule-d".to_owned()
@@ -381,7 +459,7 @@ mod tests {
         );
         assert_eq!(
             evaluator
-                .settle(RulePrincipal::Owner, "/work", "claude", "Bash", &[])
+                .settle(RulePrincipal::Owner, "/work", "claude", "Bash", None, &[])
                 .unwrap(),
             RuleSettlement::Ask
         );
@@ -394,7 +472,7 @@ mod tests {
         let deny = [rule("rule-d", PermissionEffect::Deny, "Bash", "/work")];
         let settle = |rules: &[StoredPermissionRule]| {
             evaluator
-                .settle(RulePrincipal::Owner, "/work", "claude", "Bash", rules)
+                .settle(RulePrincipal::Owner, "/work", "claude", "Bash", None, rules)
                 .unwrap()
         };
         for _ in 0..2 {
@@ -414,11 +492,74 @@ mod tests {
     }
 
     #[test]
+    fn a_site_rule_answers_only_that_site() {
+        let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
+        let mut rule = rule("rule-s", PermissionEffect::Allow, "browser_read", "/work");
+        rule.site = Some("wiki.corp.example".to_owned());
+        let rules = [rule];
+        assert_eq!(
+            evaluator
+                .settle(
+                    RulePrincipal::Owner,
+                    "/work",
+                    "claude",
+                    "browser_read",
+                    Some("wiki.corp.example"),
+                    &rules,
+                )
+                .unwrap(),
+            RuleSettlement::Allow {
+                rule_id: "rule-s".to_owned()
+            }
+        );
+        assert_eq!(
+            evaluator
+                .settle(
+                    RulePrincipal::Owner,
+                    "/work",
+                    "claude",
+                    "browser_read",
+                    Some("grafana.acme.example"),
+                    &rules,
+                )
+                .unwrap(),
+            RuleSettlement::Ask
+        );
+        assert_eq!(
+            evaluator
+                .settle(
+                    RulePrincipal::Owner,
+                    "/work",
+                    "claude",
+                    "Bash",
+                    None,
+                    &rules
+                )
+                .unwrap(),
+            RuleSettlement::Ask
+        );
+    }
+
+    #[test]
     fn only_the_owner_may_change_rules() {
         let evaluator = CedarPermissionRuleEvaluator::validated().unwrap();
         for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {
-            assert!(evaluator.may(RulePrincipal::Owner, change).unwrap());
-            assert!(!evaluator.may(RulePrincipal::Grant, change).unwrap());
+            assert!(evaluator
+                .may(RulePrincipal::Owner, change, grant_subject(change))
+                .unwrap());
+            assert!(!evaluator
+                .may(RulePrincipal::Grant, change, grant_subject(change))
+                .unwrap());
+        }
+    }
+
+    fn grant_subject(change: RuleChange) -> Option<RuleSubject<'static>> {
+        match change {
+            RuleChange::Grant => Some(RuleSubject {
+                tool: "Bash",
+                site: None,
+            }),
+            RuleChange::Revoke | RuleChange::List => None,
         }
     }
 
@@ -431,26 +572,99 @@ mod tests {
 
     #[test]
     fn spec_review_007_only_owner_changes_rules() {
+        use nessa_policy_table::{Decision, Row};
+        #[derive(Clone, Copy)]
+        struct Ask {
+            who: RulePrincipal,
+            change: RuleChange,
+            tool: &'static str,
+            site: Option<&'static str>,
+        }
         let mut rows = Vec::new();
         for who in [RulePrincipal::Owner, RulePrincipal::Grant] {
             for change in [RuleChange::Grant, RuleChange::Revoke, RuleChange::List] {
-                rows.push(nessa_policy_table::Row::new(
+                rows.push(Row::new(
                     format!("{who:?} {change:?}"),
-                    (who, change),
+                    Ask {
+                        who,
+                        change,
+                        tool: "Bash",
+                        site: None,
+                    },
                     intended(who),
                 ));
             }
         }
+        let wiki = Some("wiki.corp.example");
+        for tool in [
+            "browser_tabs",
+            "browser_read",
+            "browser_screenshot",
+            "browser_navigate",
+            "browser_act",
+        ] {
+            rows.push(Row::new(
+                format!("owner grant {tool} without a site"),
+                Ask {
+                    who: RulePrincipal::Owner,
+                    change: RuleChange::Grant,
+                    tool,
+                    site: None,
+                },
+                Decision::Deny,
+            ));
+        }
+        for tool in ["browser_tabs", "browser_read", "browser_screenshot"] {
+            rows.push(Row::new(
+                format!("owner grant {tool} for one site"),
+                Ask {
+                    who: RulePrincipal::Owner,
+                    change: RuleChange::Grant,
+                    tool,
+                    site: wiki,
+                },
+                Decision::Allow,
+            ));
+        }
+        for tool in ["browser_navigate", "browser_act"] {
+            rows.push(Row::new(
+                format!("owner grant {tool} for one site"),
+                Ask {
+                    who: RulePrincipal::Owner,
+                    change: RuleChange::Grant,
+                    tool,
+                    site: wiki,
+                },
+                Decision::Deny,
+            ));
+        }
+        rows.push(Row::new(
+            "owner grant Bash for one site",
+            Ask {
+                who: RulePrincipal::Owner,
+                change: RuleChange::Grant,
+                tool: "Bash",
+                site: wiki,
+            },
+            Decision::Deny,
+        ));
         let report = nessa_policy_table::check(
             RULES,
             |rules| CedarPermissionRuleEvaluator::from_sources(SCHEMA, rules),
             &rows,
             |evaluator, row| {
-                let (who, change) = row.request;
-                if evaluator.may(who, change).unwrap() {
-                    nessa_policy_table::Decision::Allow
+                let ask = row.request;
+                let subject = match ask.change {
+                    RuleChange::Grant => Some(RuleSubject {
+                        tool: ask.tool,
+                        site: ask.site,
+                    }),
+                    RuleChange::Revoke | RuleChange::List => None,
+                };
+                if evaluator.may(ask.who, ask.change, subject).unwrap() {
+                    Decision::Allow
                 } else {
-                    nessa_policy_table::Decision::Deny
+                    Decision::Deny
                 }
             },
         );
