@@ -17,6 +17,7 @@ export interface ToastsPorts {
 export interface Toasts {
   raise(failure: Failure): void
   close(id: string): void
+  resolve(key: string): void
   hold(reason: HoldReason): void
   release(reason: HoldReason): void
   state(): ToastsState
@@ -53,6 +54,7 @@ export function createToasts(ports: ToastsPorts): Toasts {
   return {
     raise: (failure) => dispatch({ type: "raised", failure, at: ports.now() }),
     close: (id) => dispatch({ type: "closed", id }),
+    resolve: (key) => dispatch({ type: "resolved", key }),
     hold: (reason) => dispatch({ type: "held", reason, at: ports.now() }),
     release: (reason) => dispatch({ type: "released", reason, at: ports.now() }),
     state: () => state,

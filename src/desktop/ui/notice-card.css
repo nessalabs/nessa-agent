@@ -1,9 +1,13 @@
+.desktop-notice.desktop-popover {
+  --desktop-material-fill: color-mix(in oklab, var(--popover) 96%, transparent);
+}
+
 .desktop-notice {
   display: flex;
   align-items: flex-start;
   gap: var(--desktop-row-gap);
   padding: var(--desktop-row-pad);
-  padding-inline-start: calc(var(--desktop-row-pad) + var(--desktop-gutter) / 2);
+  padding-inline-start: calc(var(--desktop-row-pad) + var(--desktop-gutter));
   color: var(--foreground);
   pointer-events: auto;
 }

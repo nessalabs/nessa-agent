@@ -123,7 +123,7 @@ function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () =>
             <SettingsRow
               key={organization.gatewayId}
               label="Not linked"
-              detail={sentences.turnOnLinking}
+              detail={sentences.linkingForOrganization(organization.name)}
             />
           ))
         ) : (

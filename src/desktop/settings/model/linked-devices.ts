@@ -267,6 +267,10 @@ export const sentences = {
   linkingOff: "Turn on phone linking first.",
   turnOnLinking:
     "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
+  linkingForGateway:
+    "So the other gateway can reach this Mac, press Pair in Settings › Connections › Linked devices. That turns on linking.",
+  linkingForOrganization: (name: string) =>
+    `To link this Mac to ${name}, press Pair in Settings › Connections › Linked devices. That turns on linking.`,
   tunnelIncomplete: "A named tunnel needs a hostname and a token.",
   unconfirmed: "The gateway hasn’t answered yet.",
   on: "Phones can find this Mac.",

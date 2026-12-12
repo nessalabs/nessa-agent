@@ -7,7 +7,7 @@ import { openOutputWindow, toBase64 } from "../../../../host"
 import { refusalWords } from "../../../installed-apps/adapters/installed-apps-gateway"
 import { useInstallPage } from "../../../installed-apps/ui/installed-apps-tab"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
-import { useRaiseFailure } from "../../../toasts"
+import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import "./outputs-menu.css"
 import {
   pinOutput,
@@ -52,8 +52,9 @@ export function useOutputsMenu({
     )
   }
   const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
   const notice = (key: string, title: string, body: string) =>
-    raise({ key: `output:${key}:${file?.name ?? ""}`, title, body })
+    raise({ key: `output:${key}:${sessionId}:${file?.name ?? ""}`, title, body })
 
   const choose = (action: OutputAction) => {
     if (action === "refresh") {
@@ -142,17 +143,19 @@ export function useOutputsMenu({
               disabled={deleting}
               onClick={() => {
                 const target = asked.file
+                const key = `output:delete:${sessionId}:${target.name}`
                 setDeleting(true)
                 void dispatch(unpublishOutput({ sessionId, file: target })).then(
                   () => {
                     setDeleting(false)
                     setAsked(null)
+                    resolve(key)
                   },
                   () => {
                     setDeleting(false)
                     setAsked(null)
                     raise({
-                      key: `output:delete:${target.name}`,
+                      key,
                       title: `Couldn’t delete ${target.name}`,
                       body: "Try again.",
                     })

@@ -260,7 +260,7 @@ export function AddGateway({
           Connect another Nessa gateway to read conversations you share with it.
         </p>
       </div>
-      <p className="devices-muted">{sentences.turnOnLinking}</p>
+      <p className="devices-muted">{sentences.linkingForGateway}</p>
       {!signedIn && !status && (
         <form
           className="devices-card"

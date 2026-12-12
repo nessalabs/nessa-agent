@@ -723,14 +723,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   }
 }
 
-.settings-row-leading {
-  display: flex;
-}
-
-.settings-row:has([data-slot="settings-row-detail"]) :has(> .settings-row-leading) {
-  align-self: flex-start;
-}
-
 .settings-row-glyph {
   display: flex;
   width: 20px;

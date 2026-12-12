@@ -34,6 +34,16 @@ describe("failure toasts", () => {
     )
   })
 
+  it("[TOAST-002|test|resolved-closes] closes the card of a failure that later succeeded, and nothing else", () => {
+    const state = run([
+      { type: "raised", failure: devbox, at: 0 },
+      { type: "raised", failure: code, at: 10 },
+    ])
+    const after = run([{ type: "resolved", key: devbox.key }], state)
+    expect(after.toasts.map((toast) => toast.key)).toEqual([code.key])
+    expect(run([{ type: "resolved", key: "nothing" }], after)).toBe(after)
+  })
+
   it("[TOAST-002|test|repeat-folds] folds the same failure into one toast, counts it and moves it to the front", () => {
     const state = run([
       { type: "raised", failure: devbox, at: 0 },
@@ -123,8 +133,10 @@ describe("failure toasts under any order of events", () => {
         if (roll < 0.35) {
           const key = pick(keys)
           event = { type: "raised", failure: { key, title: key }, at }
-        } else if (roll < 0.45 && state.toasts.length > 0) {
+        } else if (roll < 0.4 && state.toasts.length > 0) {
           event = { type: "closed", id: pick(state.toasts).id }
+        } else if (roll < 0.45) {
+          event = { type: "resolved", key: pick(keys) }
         } else if (roll < 0.6) {
           event = { type: "held", reason: pick(reasons), at }
         } else if (roll < 0.75) {

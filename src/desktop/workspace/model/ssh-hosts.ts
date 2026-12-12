@@ -147,6 +147,10 @@ export interface SshHostFailure {
   readonly detail: string
 }
 
+export function failureKey(alias: string, action: SshHostAction | "open"): string {
+  return `ssh-host:${alias}:${action}`
+}
+
 export function failureNote(failure: SshHostFailure): {
   readonly key: string
   readonly title: string
@@ -154,7 +158,7 @@ export function failureNote(failure: SshHostFailure): {
   readonly details: string
 } {
   return {
-    key: `ssh-host:${failure.alias}:${failure.action}`,
+    key: failureKey(failure.alias, failure.action),
     title: failedTitles[failure.action](failure.alias),
     ...(Object.hasOwn(refusalWords, failure.code)
       ? { body: `${refusalWords[failure.code]}.` }

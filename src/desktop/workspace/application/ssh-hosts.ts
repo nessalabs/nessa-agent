@@ -35,6 +35,7 @@ export interface SshHostsPorts {
   }
   readonly warn?: (message: string) => void
   readonly failed?: (failure: SshHostFailure) => void
+  readonly succeeded?: (alias: string, action: SshHostAction | "open") => void
 }
 
 export interface SshHostsView {
@@ -221,6 +222,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
       try {
         runs.delete(alias)
         await ports.open(alias)
+        ports.succeeded?.(alias, "open")
       } catch (error) {
         fail(alias, {
           kind: "failed",
@@ -242,7 +244,10 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
       const refused = forgot ?? refusalOf(await ports.run(action, alias))
       if (refused)
         fail(alias, { kind: "failed", action, code: refused.code, detail: refused.text })
-      else runs.delete(alias)
+      else {
+        runs.delete(alias)
+        ports.succeeded?.(alias, action)
+      }
     } catch (error) {
       fail(alias, { kind: "failed", action, code: "error", detail: messageOf(error) })
     }

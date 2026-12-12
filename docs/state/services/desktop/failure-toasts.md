@@ -24,9 +24,9 @@ model:
   config: tla/services/desktop/DesktopFailureToasts.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T10:16:15.839Z
+  date: 2026-12-12T11:06:04.056Z
   config: tla/services/desktop/DesktopFailureToasts.cfg
-  modelDigest: 072144507bdfaa84ab9e57e79ff4da02b5e0562dd6a8febbc4b7658f470b6c55
+  modelDigest: e747e1129eda08d5369db65546b2ac10d18ee78c7384a64d6f4f1fe7bf1d814e
   states: 906
   held:
     - TypeOK
@@ -81,15 +81,19 @@ the card only when the version still matches and the deadline has come, so
 a timer that lands after a fold, a hold or a close changes nothing even if
 the cancel did not happen. The model assumes no cancel at all.
 
-## Rules (checked by DesktopFailureToasts)
+A failure that later succeeds closes its card by key. Keys are unique among
+the cards, so that is a close of one card, which the model already allows at
+any time.
+
+## Rules (checked by DesktopFailureToasts, all part of TOAST-001)
 
 | Rule | Invariant |
 | --- | --- |
-| TOAST-001 One card per failure key, ids never shared, at most five kept | `OneToastPerKey` |
-| TOAST-002 The failure raised last is in front until it is closed | `LastRaisedInFront` |
-| TOAST-003 While the pointer is over the stack or the window is hidden, no countdown runs; once neither holds, all run | `HeldStandsStill` |
-| TOAST-004 A timer never closes a card before its time or while held, however late it lands | `NeverEarly` |
-| TOAST-005 Every running card has a timer coming: the soonest has one for its version and deadline | `SoonestHasTimer` |
+| One card per failure key, ids never shared, at most five kept | `OneToastPerKey` |
+| The failure raised last is in front until it is closed | `LastRaisedInFront` |
+| While the pointer or focus is on the stack or the window is hidden, no countdown runs; once neither holds, all run | `HeldStandsStill` |
+| A timer never closes a card before its time or while held, however late it lands | `NeverEarly` |
+| Every running card has a timer coming: the soonest has one for its version and deadline | `SoonestHasTimer` |
 
 Bounds: three keys, two kept, a one-tick countdown, three raises, two hold
 reasons (the code has three, which the store treats alike); keys and holds

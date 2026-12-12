@@ -1,5 +1,4 @@
 .desktop-toasts {
-  --toast-fill: color-mix(in oklab, var(--popover) 96%, transparent);
   --toast-gap: var(--desktop-gutter);
   --toast-peek: 10px;
   position: fixed;
@@ -13,12 +12,11 @@
 .desktop-toasts-list {
   display: grid;
   margin: 0;
-  padding: 8px 0 0 8px;
+  padding: calc(var(--desktop-gutter) * 1.25) 0 0 calc(var(--desktop-gutter) * 1.25);
   list-style: none;
 }
 
 .desktop-toast {
-  --desktop-material-fill: var(--toast-fill);
   grid-area: 1 / 1;
   position: relative;
   align-self: end;
@@ -100,11 +98,23 @@
   }
 }
 
-.desktop-toast .desktop-toast-copy,
 .desktop-toast .desktop-toast-close {
   position: absolute;
-  top: calc(var(--desktop-gutter) * -0.75);
-  left: calc(var(--desktop-gutter) * -0.75);
+  top: calc(var(--desktop-gutter) * -1.25);
+  left: calc(var(--desktop-gutter) * -1.25);
   background: var(--popover);
   box-shadow: var(--desktop-material-rim);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .desktop-toast .desktop-toast-copy,
+  .desktop-toast .desktop-toast-close {
+    opacity: 0;
+    transition: opacity var(--desktop-fast) ease;
+  }
+
+  .desktop-toast:is(:hover, :focus-within) .desktop-toast-copy,
+  .desktop-toast:is(:hover, :focus-within) .desktop-toast-close {
+    opacity: 1;
+  }
 }

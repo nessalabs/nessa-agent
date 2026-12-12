@@ -24,6 +24,7 @@ export interface ToastsState {
 export type ToastsEvent =
   | { readonly type: "raised"; readonly failure: Failure; readonly at: number }
   | { readonly type: "closed"; readonly id: string }
+  | { readonly type: "resolved"; readonly key: string }
   | { readonly type: "held"; readonly reason: HoldReason; readonly at: number }
   | { readonly type: "released"; readonly reason: HoldReason; readonly at: number }
   | {
@@ -85,6 +86,10 @@ export function toastsReducer(state: ToastsState, event: ToastsEvent): ToastsSta
     case "closed": {
       if (!state.toasts.some((toast) => toast.id === event.id)) return state
       return { ...state, toasts: state.toasts.filter((toast) => toast.id !== event.id) }
+    }
+    case "resolved": {
+      if (!state.toasts.some((toast) => toast.key === event.key)) return state
+      return { ...state, toasts: state.toasts.filter((toast) => toast.key !== event.key) }
     }
     case "held": {
       if (state.holds.includes(event.reason)) return state

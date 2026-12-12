@@ -235,6 +235,7 @@ import {
   type WorkspaceSource,
   createSshHosts,
   type SshHostsController,
+  failureKey,
   failureNote,
   type SshHostsPorts,
 } from "./workspace"
@@ -513,6 +514,7 @@ export function createDesktopDependencies(
           },
           warn: (message) => console.warn(message),
           failed: (failure) => toasts.raise(failureNote(failure)),
+          succeeded: (alias, action) => toasts.resolve(failureKey(alias, action)),
         })
       : undefined
   const orgLink: OrgLink | undefined =

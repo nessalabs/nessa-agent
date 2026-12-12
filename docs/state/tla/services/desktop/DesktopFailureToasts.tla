@@ -154,21 +154,21 @@ OneToastPerKey ==
   /\ \A i, j \in Indices : i # j => toasts[i].key # toasts[j].key
   /\ Len(toasts) <= Kept
 
-\* TOAST-002: the failure raised last is in front until it is closed.
+\* TOAST-001: the failure raised last is in front until it is closed.
 LastRaisedInFront ==
   ghost.last # "none" => Len(toasts) > 0 /\ toasts[Len(toasts)].key = ghost.last
 
-\* TOAST-003: while anything holds no countdown runs, and once nothing holds all run.
+\* TOAST-001: while anything holds no countdown runs, and once nothing holds all run.
 HeldStandsStill ==
   /\ holds # {} => \A i \in Indices : ~toasts[i].running
   /\ holds = {} => \A i \in Indices : toasts[i].running
 
-\* TOAST-004: a timer never closes a toast before it has run its full time
+\* TOAST-001: a timer never closes a toast before it has run its full time
 \* since its last raise, counted from the holds alone and apart from the
 \* countdown the code keeps, or while it is held, however late a timer lands.
 NeverEarly == ~ghost.early /\ ~ghost.held
 
-\* TOAST-005: every running toast will be closed: the soonest has a timer
+\* TOAST-001: every running toast will be closed: the soonest has a timer
 \* for its version that is due no later than it is.
 SoonestHasTimer ==
   Soonest(toasts) # {} =>

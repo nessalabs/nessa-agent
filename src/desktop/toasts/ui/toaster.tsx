@@ -21,6 +21,10 @@ export function useRaiseFailure(): (failure: Failure) => void {
   return useContext(ToastsContext)?.raise ?? ignore
 }
 
+export function useResolveFailure(): (key: string) => void {
+  return useContext(ToastsContext)?.resolve ?? ignore
+}
+
 export function Toaster() {
   const toasts = useContext(ToastsContext)
   const [state, setState] = useState(() => toasts?.state())

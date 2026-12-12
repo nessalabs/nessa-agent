@@ -21,7 +21,7 @@ import { tooltip } from "../../ui/tooltip"
 import { IconButton, IconLink } from "../../ui/icon-button"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import type { DesktopIconRole } from "../../ui/icons"
-import "./settings.css"
+import "./item-row.css"
 
 /**
  * The pieces every Settings tab is built from, over the UI kit's settings

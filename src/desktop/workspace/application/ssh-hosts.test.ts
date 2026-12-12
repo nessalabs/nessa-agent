@@ -200,6 +200,27 @@ describe("SSH hosts controller", () => {
     expect(ports.registrations).toHaveBeenCalled()
   })
 
+  it("[TOAST-003|test|ssh-retry-succeeds] tells the success port when a press that failed before goes through", async () => {
+    const failed = vi.fn()
+    const succeeded = vi.fn()
+    let refuse = true
+    const run = vi.fn(async (action: string) =>
+      action === "list"
+        ? { hosts: [{ name: "pi" }] }
+        : refuse
+          ? { ok: false, refusal: "ssh_failed", detail: "timeout" }
+          : { ok: true },
+    )
+    const { hosts } = setup({ run, failed, succeeded })
+    await hosts.list()
+    await hosts.press("add", "pi")
+    expect(succeeded).not.toHaveBeenCalled()
+    refuse = false
+    await hosts.press("add", "pi")
+    expect(failed).toHaveBeenCalledTimes(1)
+    expect(succeeded.mock.calls).toEqual([["pi", "add"]])
+  })
+
   it("adds again by forgetting the refused registration first, so add mints a new one", async () => {
     const { hosts, ports } = setup()
     await hosts.list()
