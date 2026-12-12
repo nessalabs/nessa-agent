@@ -3557,7 +3557,7 @@ export const AgentRuntimeState = {
   Managed: "managed",
 } as const
 export type AgentRuntimeState = (typeof AgentRuntimeState)[keyof typeof AgentRuntimeState]
-/** Why a candidate program cannot be run. path_unstorable: the program's real path is not UTF-8, is longer than a pin may be, or holds control characters, so it cannot be pinned. */
+/** Why a candidate program cannot be run. */
 export const AgentRuntimeInvalidReason = {
   PinnedMissing: "pinned_missing",
   NotRegularFile: "not_regular_file",
@@ -3566,7 +3566,6 @@ export const AgentRuntimeInvalidReason = {
   TemporaryFolder: "temporary_folder",
   UnsupportedShim: "unsupported_shim",
   VersionUnreadable: "version_unreadable",
-  PathUnstorable: "path_unstorable",
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]

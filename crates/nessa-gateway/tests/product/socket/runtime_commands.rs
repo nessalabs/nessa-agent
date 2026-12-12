@@ -1,6 +1,6 @@
 use super::*;
 use crate::agents::application::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
+    AdmittedRuntime, CandidateRefusal, HostRuntimes,
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceEvidence,
     LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
     RuntimeCommandRefusal, RECHECKS_PER_WINDOW,
@@ -143,21 +143,12 @@ impl HostRuntimes for Runtimes {
         &self,
         _: AgentId,
         path: &Path,
-    ) -> Result<CandidateFacts, CandidateRefusal> {
+    ) -> Result<(), CandidateRefusal> {
         self.validated.lock().unwrap().push(path.to_owned());
         if let Some(reason) = *self.invalid.lock().unwrap() {
             return Err(CandidateRefusal::Invalid(reason));
         }
-        Ok(CandidateFacts {
-            executable: Path::new("/canonical").join(path.strip_prefix("/").unwrap()),
-            identity: FileIdentity {
-                device: 1,
-                inode: 2,
-                length: 3,
-                modified_nanoseconds: 4,
-            },
-            version: "9.9.9".into(),
-        })
+        Ok(())
     }
 
     fn after_pin_change(&self, agent: AgentId) -> u64 {
@@ -235,7 +226,7 @@ async fn spec_runupd_003_a_valid_pin_is_stored_recorded_and_announced_before_it_
         *setup.runtimes.validated.lock().unwrap(),
         vec![PathBuf::from("/usr/local/bin/claude")]
     );
-    let stored = "/canonical/usr/local/bin/claude";
+    let stored = "/usr/local/bin/claude";
     assert_eq!(
         setup
             .sources
@@ -496,7 +487,7 @@ async fn spec_runupd_004_a_pin_whose_records_fail_still_announces_what_is_stored
     let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-2").await;
     assert!(!ok);
     assert_eq!(answer["code"], "agent_runtime_audit_failed");
-    let stored = "/canonical/usr/local/bin/claude".to_owned();
+    let stored = "/usr/local/bin/claude".to_owned();
     assert_eq!(
         setup
             .sources
@@ -512,15 +503,19 @@ async fn spec_runupd_004_a_pin_whose_records_fail_still_announces_what_is_stored
 }
 
 #[tokio::test]
-async fn spec_runupd_003_a_program_whose_real_path_cannot_be_kept_is_refused_with_its_reason() {
+async fn spec_runupd_003_a_path_that_cannot_be_kept_is_refused_before_it_is_checked() {
     let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let asked = format!("/{}", "a".repeat(4090));
+    let asked = format!("/{}", "a".repeat(4096));
     let (ok, answer) = pin(&setup, json!(asked), "pin-1").await;
     assert!(!ok);
-    assert_eq!(answer["code"], "agent_executable_invalid");
-    assert_eq!(answer["details"]["reason"], "path_unstorable");
+    assert_eq!(answer["code"], "invalid_request");
     assert_eq!(setup.sources.selection().pin(AgentId::CLAUDE), None);
+    assert!(setup.runtimes.validated.lock().unwrap().is_empty());
     assert!(setup.runtimes.pins_seen.lock().unwrap().is_empty());
+
+    let (ok, answer) = pin(&setup, json!("usr/local/bin/claude"), "pin-3").await;
+    assert!(!ok);
+    assert_eq!(answer["code"], "invalid_request");
 
     let (ok, answer) = pin(&setup, json!("/opt/a\tb/claude"), "pin-2").await;
     assert!(!ok);
@@ -543,5 +538,5 @@ async fn spec_runupd_003_a_pin_retry_survives_another_agent_s_launch_source_chan
     assert!(ok, "{answer}");
     let (ok, answer) = pin(&setup, json!("/usr/local/bin/claude"), "pin-1").await;
     assert!(ok, "{answer}");
-    assert_eq!(answer["status"]["path"], "/canonical/usr/local/bin/claude");
+    assert_eq!(answer["status"]["path"], "/usr/local/bin/claude");
 }

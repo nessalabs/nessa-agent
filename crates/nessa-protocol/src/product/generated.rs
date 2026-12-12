@@ -3705,8 +3705,6 @@ pub enum AgentRuntimeInvalidReason {
     UnsupportedShim,
     #[serde(rename = "version_unreadable")]
     VersionUnreadable,
-    #[serde(rename = "path_unstorable")]
-    PathUnstorable,
 }
 impl AgentRuntimeInvalidReason {
     pub fn as_str(self) -> &'static str {
@@ -3718,7 +3716,6 @@ impl AgentRuntimeInvalidReason {
             Self::TemporaryFolder => "temporary_folder",
             Self::UnsupportedShim => "unsupported_shim",
             Self::VersionUnreadable => "version_unreadable",
-            Self::PathUnstorable => "path_unstorable",
         }
     }
 }

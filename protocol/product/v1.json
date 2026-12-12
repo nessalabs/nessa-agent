@@ -9216,10 +9216,9 @@
         "unsafe_folder",
         "temporary_folder",
         "unsupported_shim",
-        "version_unreadable",
-        "path_unstorable"
+        "version_unreadable"
       ],
-      "description": "Why a candidate program cannot be run. path_unstorable: the program's real path is not UTF-8, is longer than a pin may be, or holds control characters, so it cannot be pinned."
+      "description": "Why a candidate program cannot be run."
     },
     "AgentRuntimeNote": {
       "type": "object",

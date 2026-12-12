@@ -44,8 +44,8 @@ use nessa_catalog::{
     infrastructure::baseline,
 };
 use nessa_gateway::agents::application::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
-    HostRuntimes, RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
+    RuntimeCommandRefusal,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
@@ -132,7 +132,7 @@ impl HostRuntimes for Runtimes {
         Err(RuntimeCommandRefusal::Unavailable)
     }
 
-    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<CandidateFacts, CandidateRefusal> {
+    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
         Err(CandidateRefusal::Unavailable)
     }
 
@@ -161,7 +161,12 @@ impl HostRuntimes for Runtimes {
         let status = self.status_of(agent);
         match (status.state, status.path) {
             (RuntimeState::Ready, Some(path)) => Ok(AdmittedRuntime {
-                executable: PathBuf::from(path),
+                executable: Path::new("/resolved").join(
+                    Path::new(&path)
+                        .strip_prefix("/")
+                        .unwrap_or(Path::new(&path)),
+                ),
+                program: PathBuf::from(path),
                 identity: FileIdentity {
                     device: 1,
                     inode: 1,

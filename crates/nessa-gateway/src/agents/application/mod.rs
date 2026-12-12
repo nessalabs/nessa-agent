@@ -43,8 +43,8 @@ mod login_shell;
 pub use login_shell::{CaptureCancel, CaptureRequest, LoginShell, ShellError, ShellReport};
 mod host_runtimes;
 pub use host_runtimes::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
-    RuntimeCommandRefusal, SharedHostRuntimes, UnresolvedHostRuntimes,
+    AdmittedRuntime, CandidateRefusal, FileIdentity, HostRuntimes, RuntimeCommandRefusal,
+    SharedHostRuntimes, UnresolvedHostRuntimes,
 };
 mod reported_version;
 pub use reported_version::{BandVersion, VerifiedVersion};

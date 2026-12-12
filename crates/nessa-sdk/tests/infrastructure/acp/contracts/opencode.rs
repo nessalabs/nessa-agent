@@ -486,6 +486,43 @@ async fn spec_hostrt_021_above_unenforced_max_audited() {
     assert_eq!(untested[0].cause(), NativeHooksLaunchCause::DirectOpen);
 }
 
+struct ReplacedAfterSpawn;
+
+impl ReportedVersion for ReplacedAfterSpawn {
+    fn check(
+        &self,
+        _: Option<&str>,
+    ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
+        Ok(VersionFit::Tested)
+    }
+
+    fn check_session(&self) -> Result<(), nessa_types::agents::runtimes::RuntimeRefusal> {
+        Err(nessa_types::agents::runtimes::RuntimeRefusal::Changed)
+    }
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_a_process_whose_file_was_replaced_opens_no_session() {
+    let _process_slot = process_test_slot().await;
+    let (root, binding) = opened_with(
+        checked_program(
+            PathBuf::from("/usr/bin/python3"),
+            Arc::new(ReplacedAfterSpawn),
+        ),
+        Arc::new(RecordingAudit::default()),
+    );
+    let refused = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .err()
+        .expect("a process started from a replaced file opens no session");
+    assert!(
+        format!("{refused:?}").contains("agent_runtime_changed"),
+        "{refused:?}"
+    );
+    never_opened(&root);
+}
+
 #[tokio::test]
 async fn a_session_is_refused_rather_than_run_half_configured() {
     for mode in ["model-not-offered", "model-refused", "mode-refused"] {

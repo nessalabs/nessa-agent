@@ -223,6 +223,16 @@ pub trait ReportedVersion: Send + Sync {
     /// program it drives; the admission then answers for the program it
     /// verified. A refusal names why it may not run a turn.
     fn check(&self, reported: Option<&str>) -> Result<VersionFit, RuntimeRefusal>;
+
+    /// Checks, right before a session is opened on this process, that the
+    /// program its path runs is still the file this process was admitted on.
+    /// A path that stays the same when an update replaces the file behind it
+    /// would otherwise let a process started from the old file open a session,
+    /// and the shared [`ExecutableUse::check_session`] cannot tell which
+    /// process is asking.
+    fn check_session(&self) -> Result<(), RuntimeRefusal> {
+        Ok(())
+    }
 }
 
 /// How an accepted version stands against the newest one the catalog tested.

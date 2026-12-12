@@ -4,14 +4,15 @@ use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapsho
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{
     search_path, settled_status, AccountLaunch, AccountSignIn, AdmittedRuntime, BandVersion,
-    Capture, CaptureState, GatewayCatalog, HostEnvironment, HostRuntimeParts, HostRuntimeSettings,
-    HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimeNotes, RuntimePins,
+    Capture, CaptureState, FileIdentity, GatewayCatalog, HostEnvironment, HostRuntimeParts,
+    HostRuntimeSettings, HostRuntimes, LocalHostRuntimes, ProgramUnknown, RuntimeNotes,
+    RuntimePins, VerifiedVersion,
 };
 use nessa_gateway::agents::infrastructure::LocalRuntimeProbe;
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::{
     ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError, ExecutableUseGuard,
-    ExecutableUseSnapshot, ReportedVersion,
+    ExecutableUseSnapshot, ReportedVersion, VersionFit,
 };
 use nessa_types::agents::runtimes::{RuntimeNote, RuntimeRefusal, RuntimeState};
 use std::{
@@ -164,7 +165,7 @@ impl HostLaunch {
             return Err(RuntimeRefusal::Resolving);
         }
         let admitted = self.runtimes.admit(agent, admission)?;
-        if admitted.executable != cli {
+        if admitted.program != cli {
             return Err(RuntimeRefusal::Changed);
         }
         if spawning_with.is_some_and(|built_with| self.environment.current() != *built_with) {
@@ -229,7 +230,14 @@ impl ExecutableUse for HostExecutableUse {
         {
             Ok(admitted) => Ok(Box::new(HostUseGuard {
                 admission: Some(admission),
-                reported: Arc::new(admitted.version),
+                reported: Arc::new(AdmittedProcess {
+                    agent: self.agent,
+                    cli: self.cli.clone(),
+                    launch: self.launch.clone(),
+                    executable: admitted.executable,
+                    identity: admitted.identity,
+                    version: admitted.version,
+                }),
             })),
             Err(refusal) => Err(ExecutableUseAdmissionFailure::without_owner(
                 ExecutableUseError::new(refusal.code()),
@@ -238,12 +246,11 @@ impl ExecutableUse for HostExecutableUse {
     }
 
     fn check_session(&self) -> Result<(), ExecutableUseError> {
-        let admission = self.launch.catalog.admission();
-        listed(self.agent, self.digest.as_deref(), &admission)?;
-        self.launch
-            .check(self.agent, &self.cli, None, &admission)
-            .map(drop)
-            .map_err(|refusal| ExecutableUseError::new(refusal.code()))
+        listed(
+            self.agent,
+            self.digest.as_deref(),
+            &self.launch.catalog.admission(),
+        )
     }
 
     fn check_turn(&self) -> Result<(), ExecutableUseError> {
@@ -284,6 +291,31 @@ fn offered_in(agent: AgentId, digest: Option<&str>, snapshot: &CatalogSnapshot) 
         (Some(_), None, None) => true,
         (Some(_), Some(built), Some(enabled)) => built == enabled.launch_digest,
         _ => false,
+    }
+}
+
+struct AdmittedProcess {
+    agent: AgentId,
+    cli: PathBuf,
+    launch: HostLaunch,
+    executable: PathBuf,
+    identity: FileIdentity,
+    version: VerifiedVersion,
+}
+
+impl ReportedVersion for AdmittedProcess {
+    fn check(&self, reported: Option<&str>) -> Result<VersionFit, RuntimeRefusal> {
+        self.version.check(reported)
+    }
+
+    fn check_session(&self) -> Result<(), RuntimeRefusal> {
+        let admission = self.launch.catalog.admission();
+        let now = self.launch.check(self.agent, &self.cli, None, &admission)?;
+        if now.executable == self.executable && now.identity == self.identity {
+            Ok(())
+        } else {
+            Err(RuntimeRefusal::Changed)
+        }
     }
 }
 
