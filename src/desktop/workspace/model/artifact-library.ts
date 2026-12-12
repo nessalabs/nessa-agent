@@ -1,18 +1,25 @@
-export type LibraryKind =
-  | "document"
-  | "page"
-  | "text"
-  | "word"
-  | "spreadsheet"
-  | "slides"
-  | "pdf"
-  | "image"
-  | "video"
-  | "audio"
-  | "code"
-  | "data"
-  | "archive"
-  | "other"
+export const libraryKinds = [
+  "document",
+  "page",
+  "text",
+  "word",
+  "spreadsheet",
+  "slides",
+  "pdf",
+  "image",
+  "video",
+  "audio",
+  "code",
+  "data",
+  "archive",
+  "other",
+] as const
+
+export type LibraryKind = (typeof libraryKinds)[number]
+
+export function libraryKindOf(wire: string): LibraryKind {
+  return libraryKinds.find((kind) => kind === wire) ?? "other"
+}
 
 export type LibraryReach = "own" | "group" | "share"
 

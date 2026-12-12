@@ -9,7 +9,10 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { openArtifact, openSession } from "../../workspace/adapters/store/commands"
-import { selectChannels } from "../../workspace/adapters/store/selectors"
+import {
+  selectChannels,
+  selectReadableGateways,
+} from "../../workspace/adapters/store/selectors"
 import { everything, QUERY_MAX, type LibraryQuestion } from "../model/library-ask"
 import { sessionOf, type LibraryRow } from "../model/library-row"
 import {
@@ -18,11 +21,10 @@ import {
   type LibraryLayout,
   type RowActions,
 } from "./library-gallery"
-import { useConnectedGateways } from "./use-connected-gateways"
 import { useLibraryFeed } from "./use-library-feed"
 import "./library.css"
 
-const layoutPreference = storedPreference<LibraryLayout>({
+export const layoutPreference = storedPreference<LibraryLayout>({
   key: "nessa.desktop.library-layout",
   event: "nessa:library-layout",
   parse: (stored) => (stored === "list" ? "list" : "grid"),
@@ -63,7 +65,7 @@ export function useRowActions(refresh: () => void, leave: () => void): RowAction
 }
 
 export function LibraryPage() {
-  const gateways = useConnectedGateways()
+  const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
   const [tab, setTab] = useState<LibraryTab>("artifacts")

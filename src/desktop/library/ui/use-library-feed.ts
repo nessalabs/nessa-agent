@@ -3,7 +3,7 @@ import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels } from "../../workspace/adapters/store/selectors"
 import { LibraryRefused } from "../../workspace/model/artifact-library"
-import { askFor, type LibraryQuestion } from "../model/library-ask"
+import { askFor, LIBRARY_PAGE, type LibraryQuestion } from "../model/library-ask"
 import {
   noFeed,
   staleCursor,
@@ -81,7 +81,10 @@ export function useLibraryFeed(
     }
   }, [feed, source])
 
-  const wantMore = useCallback(() => dispatch({ type: "wantMore", rows: 60 }), [])
+  const wantMore = useCallback(
+    () => dispatch({ type: "wantMore", rows: LIBRARY_PAGE }),
+    [],
+  )
   const refresh = useCallback(() => ask(true), [ask])
   return useMemo(() => ({ feed, wantMore, refresh }), [feed, wantMore, refresh])
 }

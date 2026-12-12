@@ -1,18 +1,19 @@
 import { useMemo, useState } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
+import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
+import { selectReadableGateways } from "../../workspace/adapters/store/selectors"
 import { everything, QUERY_MAX, type LibraryQuestion } from "../model/library-ask"
-import { LibraryFilters, LibraryResults, type LibraryLayout } from "./library-gallery"
-import { useRowActions, useTypedQuery } from "./library-page"
-import { useConnectedGateways } from "./use-connected-gateways"
+import { LibraryFilters, LibraryResults } from "./library-gallery"
+import { layoutPreference, useRowActions, useTypedQuery } from "./library-page"
 import { useLibraryFeed } from "./use-library-feed"
 import "./library.css"
 
 const stay = () => {}
 
 export function ProjectArtifacts({ project }: { project: string }) {
-  const connected = useConnectedGateways()
+  const connected = useWorkspaceSelector(selectReadableGateways)
   const [question, setQuestion] = useState<LibraryQuestion>(everything)
-  const [layout, setLayout] = useState<LibraryLayout>("grid")
+  const [layout, setLayout] = layoutPreference.usePreference()
   const scoped: LibraryQuestion = useMemo(
     () => ({ ...question, scope: { kind: "project", project } }),
     [question, project],

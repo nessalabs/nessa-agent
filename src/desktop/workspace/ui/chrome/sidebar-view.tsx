@@ -22,6 +22,7 @@ import {
   initialSidebarView,
   nextSidebarView,
   onPageView,
+  pageNames,
   sidebarPlaces,
   type SidebarPlaceId,
   type SidebarViewEvent,
@@ -293,11 +294,9 @@ function PlacePage({ place, children }: { place: PageId; children: ReactNode }) 
     return () => coverings.forEach((covering) => covering.release())
   }, [])
   const name =
-    place === "shared"
-      ? "Shared with you"
-      : place === "library"
-        ? "Library"
-        : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
+    place === "shared" || place === "library"
+      ? pageNames[place]
+      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
   return (
     <section
       ref={layer}

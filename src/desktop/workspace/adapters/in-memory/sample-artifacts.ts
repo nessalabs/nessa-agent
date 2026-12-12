@@ -164,8 +164,8 @@ const sampleLibrarySeeds: readonly SeededArtifact[] = [
   listedDoc(
     "split-panes",
     "11a0000000000000000000000000pan1",
-    "split-panes-layout-notes.md",
-    "Split panes layout notes",
+    "pane-layout-notes.md",
+    "Pane layout notes",
     own("document", "desktop-app", "Split panes for the chat workspace", hour),
   ),
   listedDoc(

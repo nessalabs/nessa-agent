@@ -11,6 +11,7 @@ import {
   type ArtifactVersion,
 } from "../../model/artifacts"
 import {
+  libraryKindOf,
   LibraryRefused,
   type LibraryAsk,
   type LibraryPage,
@@ -67,16 +68,16 @@ const stagingRefusals: Readonly<
 }
 
 const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
-  invalid_request: "stale-cursor",
   forbidden: "forbidden",
   temporarily_unavailable: "unavailable",
   method_unavailable: "unavailable",
 }
 
-function libraryRefusalOf(error: unknown): LibraryRefusal {
+function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
   if (error instanceof LibraryRefused) return error.refusal
   if (error instanceof ArtifactRefused) return "unavailable"
   if (!(error instanceof NessaRpcError)) return "failed"
+  if (error.code === "invalid_request") return ask.cursor ? "stale-cursor" : "failed"
   return Object.hasOwn(libraryRefusals, error.code)
     ? libraryRefusals[error.code]
     : "failed"
@@ -230,12 +231,12 @@ export function artifactsGateway(
         const api = await client(gatewayId)
         const page = await libraryOf(api.artifacts).library(ask)
         return {
-          rows: page.rows,
+          rows: page.rows.map((row) => ({ ...row, kind: libraryKindOf(row.kind) })),
           ...(page.next ? { next: page.next } : {}),
           whole: page.whole,
         }
       } catch (error) {
-        throw new LibraryRefused(libraryRefusalOf(error))
+        throw new LibraryRefused(libraryRefusalOf(error, ask))
       }
     },
     async revise(key, commit) {

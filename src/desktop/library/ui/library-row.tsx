@@ -1,5 +1,6 @@
 import { SidebarRow } from "../../workspace/ui/source-list/sidebar-row"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
+import { pageNames } from "../../workspace/model/sidebar-view"
 
 export function LibraryRow() {
   const sidebar = useSidebarView()
@@ -8,8 +9,8 @@ export function LibraryRow() {
   return (
     <SidebarRow
       className="library-entry"
-      icon="file"
-      label="Library"
+      icon="library"
+      label={pageNames.library}
       active={open}
       current={open}
       onClick={() => sidebar.dispatch({ type: "showLibrary" })}

@@ -1,4 +1,4 @@
-import { channelOnGateway } from "../../workspace/model/project-join"
+import { channelOnGateway, rootsOf } from "../../workspace/model/project-join"
 import { parseQualifiedId, qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"
 import type {
@@ -131,12 +131,10 @@ export function askFor(
 
 export function projectOf(
   row: Pick<LibraryRow, "gatewayId" | "channelId">,
-  channels: readonly Pick<Channel, "id" | "name" | "places">[],
-): Pick<Channel, "id" | "name"> | undefined {
+  channels: readonly Channel[],
+): Channel | undefined {
   if (row.channelId === undefined) return undefined
   const placed = qualifyEntityId(row.gatewayId, row.channelId)
-  return channels.find(
-    (channel) =>
-      channel.id === placed || channelOnGateway(channel, row.gatewayId) === placed,
-  )
+  const root = rootsOf(channels).get(placed) ?? placed
+  return channels.find((channel) => channel.id === root)
 }

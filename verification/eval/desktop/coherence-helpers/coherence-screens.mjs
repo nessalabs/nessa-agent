@@ -52,6 +52,8 @@ const awsSetup = (state) => ({
 
 const SHARES = "src/desktop/shares/"
 
+const librarySources = ["src/desktop/library/"]
+
 const sharedProjectSources = [
   "shares-preview.html",
   `${SHARES}fixture/preview.tsx`,
@@ -1000,6 +1002,38 @@ export const screens = [
     ],
   },
   {
+    name: "library-grid",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: openLibrary,
+    sources: librarySources,
+  },
+  {
+    name: "library-list",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    },
+    sources: librarySources,
+  },
+  {
+    name: "project-artifacts",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-tile", { hasText: "Artifacts" }).click()
+      await page.locator("[data-project-artifacts] [data-library-card]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "project-browser-tab",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1316,6 +1350,11 @@ export const screens = [
     ],
   },
 ]
+
+async function openLibrary(page) {
+  await page.locator(".library-entry").first().click()
+  await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+}
 
 async function openProjectNewTab(page) {
   await page.keyboard.press(keys.settings)

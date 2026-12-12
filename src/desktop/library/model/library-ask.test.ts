@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
+import type { Channel } from "../../workspace/model/workspace-index"
 import { askFor, everything, projectOf, queryOf, QUERY_MAX } from "./library-ask"
 
 const mine = qualifyEntityId("local", "ch_aaaaaaaaaa")
-const onBoth = {
+const project = (fields: Pick<Channel, "id" | "name"> & Partial<Channel>): Channel =>
+  ({ sectionId: "projects", private: false, topic: "", ...fields }) as Channel
+
+const onBoth = project({
   id: mine,
   name: "desktop-app",
   places: {
     home: mine,
     on: { local: mine, box: qualifyEntityId("box", "ch_bbbbbbbbbb") },
   },
-}
-const onlyHere = { id: qualifyEntityId("local", "ch_cccccccccc"), name: "notes" }
+})
+const onlyHere = project({ id: qualifyEntityId("local", "ch_cccccccccc"), name: "notes" })
 
 describe("asking a computer for the Library", () => {
   it("[LIBRARY-020|test|filters-ask-the-gateway] sends the type, the reach and the typed words", () => {

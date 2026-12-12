@@ -29,6 +29,8 @@ export const sidebarPlaces = [{ id: "devices", name: "Devices" }] as const
 
 export type SidebarPlaceId = (typeof sidebarPlaces)[number]["id"]
 
+export const pageNames = { shared: "Shared with you", library: "Library" } as const
+
 /** A shared issue, or a shared project, open in Shared with you. */
 export interface SharedOpen {
   readonly kind: "issue" | "channel"

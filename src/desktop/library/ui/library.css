@@ -90,7 +90,7 @@
   transition:
     color var(--desktop-fast) var(--desktop-ease),
     background-color var(--desktop-fast) var(--desktop-ease),
-    transform 160ms var(--desktop-out);
+    transform var(--desktop-medium) var(--desktop-out);
 }
 
 .library-filter[data-chosen] {
@@ -147,7 +147,7 @@
 .library-card-open {
   flex-direction: column;
   gap: 10px;
-  transition: transform 160ms var(--desktop-out);
+  transition: transform var(--desktop-medium) var(--desktop-out);
 }
 
 .library-card-open:active,
@@ -160,7 +160,7 @@
   position: relative;
   display: block;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--desktop-radius-md);
   background: var(--library-tile);
   transition: background-color var(--desktop-fast) var(--desktop-ease);
 }
@@ -181,7 +181,7 @@
 .library-row-title,
 .library-folder-name {
   overflow: hidden;
-  font-size: var(--desktop-text-body);
+  font-size: var(--desktop-text-callout);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -432,7 +432,7 @@
 .library-folder {
   flex-direction: column;
   gap: 10px;
-  transition: transform 160ms var(--desktop-out);
+  transition: transform var(--desktop-medium) var(--desktop-out);
 }
 
 .library-folder-thumb {
@@ -511,10 +511,6 @@
   font-size: var(--desktop-text-footnote);
 }
 
-.library-glyph {
-  flex: none;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .library-filter:hover {
     background: var(--desktop-hover);
@@ -563,7 +559,7 @@
 .library-tabs > .library-tab.library-tab {
   height: 100%;
   min-height: 0;
-  padding: 0 2px;
+  padding: 0;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-body);
 }

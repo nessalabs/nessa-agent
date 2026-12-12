@@ -238,6 +238,7 @@ export const nessaIcons: DesktopIconFamily = {
   // A plus: files are added to the message, as a row is added to a list.
   attach: drawn(<path d="M10 4.5v11M4.5 10h11" />),
   folder: drawn(folder),
+  library: drawn(<path d="M4.75 4v12M8.75 4v12M12.25 4.5l3.5 11.25" />),
   folderAdd: drawn(
     <>
       {folder}

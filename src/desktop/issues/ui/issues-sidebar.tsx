@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
-import { SidebarFrame, openDecisions, useSidebarView } from "../../workspace"
+import { SidebarFrame, openDecisions, pageNames, useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
 import { IconButton } from "../../ui/icon-button"
 import { tooltip } from "../../ui/tooltip"
@@ -68,7 +68,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const counts = projectCounts(copies, useProjectOf())
   const groups = projectGroups(channels, computers, filter)
   const sidebar = useSidebarView()
-  const current = sidebar?.state.view === "library" ? null : placeOf(shown)
+  const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -126,7 +126,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
           {sidebar ? (
             <PlaceRow
               glyph="library"
-              label="Library"
+              label={pageNames.library}
               current={sidebar.state.view === "library"}
               count=""
               onClick={() => sidebar.dispatch({ type: "showLibrary" })}

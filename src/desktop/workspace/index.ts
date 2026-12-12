@@ -88,6 +88,7 @@ export {
   PlaceContentProvider,
   useSidebarView,
 } from "./ui/chrome/sidebar-view"
+export { pageNames } from "./model/sidebar-view"
 export { SidebarRow } from "./ui/source-list/sidebar-row"
 export { SidebarFrame } from "./ui/source-list/sidebar-frame"
 export { IdentityFooter } from "./ui/chrome/identity-footer"

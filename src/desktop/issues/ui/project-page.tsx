@@ -74,7 +74,7 @@ import {
   type TabPageEvent,
   type TabPages,
 } from "../model/tab-pages"
-import { LibraryGlyph, ProjectArtifacts } from "../../library"
+import { ProjectArtifacts } from "../../library"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -712,7 +712,8 @@ export function placeTabLabel(kind: "tasks" | "chats" | "artifacts"): {
   text: string
   icon: ReactNode
 } {
-  if (kind === "artifacts") return { text: "Artifacts", icon: <LibraryGlyph /> }
+  if (kind === "artifacts")
+    return { text: "Artifacts", icon: <DesktopIcon name="library" /> }
   return kind === "tasks"
     ? { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
     : { text: "Chats", icon: <DesktopIcon name="search" /> }

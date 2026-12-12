@@ -82,6 +82,7 @@ const desktopRoles = [
   "attach",
   "folder",
   "folderAdd",
+  "library",
   "thinking",
   "fast",
   "access",
