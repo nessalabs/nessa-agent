@@ -276,6 +276,12 @@ fn catalogue() -> &'static [Limit] {
             meaning: "the listing rows one artifact.library page reads, and the owed chats it admits to say whole; a page that reaches it may be short or empty with next set, and says whole false when more owed chats remain to admit",
         },
         Limit {
+            id: "artifact.opened_mark_forward",
+            tier: "fixed",
+            owner: "OPENED_MARK_FORWARD_MS in crates/nessa-conversation/src/application/service/artifact_opened.rs",
+            meaning: "how far forward, in milliseconds, artifact.opened must move a person's opened mark before it is written again; a sooner open, or a gateway clock behind the mark, writes nothing",
+        },
+        Limit {
             id: "conversation.drive_grants",
             tier: "fixed",
             owner: "MAX_DRIVE_GRANTS_PER_CONVERSATION in crates/nessa-conversation/src/application/share_grants.rs",
@@ -637,6 +643,10 @@ pub fn effective_json(
     put(
         "artifact.library_scan",
         count(crate::conversation::application::LIBRARY_SCAN_BUDGET),
+    );
+    put(
+        "artifact.opened_mark_forward",
+        crate::conversation::application::OPENED_MARK_FORWARD_MS,
     );
     put(
         "conversation.drive_grants",

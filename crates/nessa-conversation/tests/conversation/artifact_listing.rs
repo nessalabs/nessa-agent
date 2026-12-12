@@ -76,6 +76,9 @@ impl ArtifactListingStore for Marks {
     fn walk(&self, _: Walk) -> ConversationFuture<'_, Vec<WalkedRow>> {
         Box::pin(async { Ok(Vec::new()) })
     }
+    fn mark_opened(&self, _: OpenedMark) -> ConversationFuture<'_, Marked> {
+        Box::pin(async { Ok(Marked::NotListed) })
+    }
 }
 
 struct Inner {

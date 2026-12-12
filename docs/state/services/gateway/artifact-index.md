@@ -28,6 +28,7 @@ sources:
   - crates/nessa-conversation/src/application/artifact_listing/storage.rs
   - crates/nessa-conversation/src/application/service/artifact_listing.rs
   - crates/nessa-conversation/src/application/service/artifact_library.rs
+  - crates/nessa-conversation/src/application/service/artifact_opened.rs
   - crates/nessa-gateway/src/product/artifact_library.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
@@ -54,7 +55,7 @@ modelCheck:
     - PagesOnlyWhileShared
     - MarkShownOnlyWhileReadable
     - MarkGoesWithItsRow
-    - MarkWrittenOnlyWhenReadable
+    - MarkWrittenOnlyWhileListed
   broke: []
   unchecked: []
 ---
@@ -85,8 +86,9 @@ stateDiagram-v2
     Listed --> [*]
 ```
 
-Status: implemented for the listing (phase 3a-i) and `artifact.library`
-(phase 3a-ii). Opened marks are described here and built in a later phase.
+Status: implemented for the listing (phase 3a-i), `artifact.library`
+(phase 3a-ii) and opened marks (phase 3b). The Recents order and its cursor
+are [their own page](artifact-recents.md).
 
 ## The wake: owed, from the write
 
@@ -256,10 +258,14 @@ The bounds are published by the schema and catalogued in
 ## Opened marks
 
 `artifact.opened` is admitted with Cedar `ArtifactRead`. The mark is written
-in a transaction that checks admission again: the share is held and the row
-is listed. There is no erase on revoke. A mark is shown only through the
-join with its listing row and the reader's admission, so a revoked reader's
-mark is never shown, and it is deleted when its listing row is deleted.
+in a listing transaction that checks the row is still listed. The share
+lives in another store, so a revoke can land between the admission and the
+write: that mark is written, and, like every mark, never shown to a reader
+the policy no longer admits. There is no erase on revoke. A mark is shown
+only through the join with its listing row and the reader's admission, so a
+revoked reader's mark is never shown, and the drain deletes it in the
+transaction that deletes its listing row. When marks are written and how
+they order the Library is [artifact-recents.md](artifact-recents.md).
 
 Marks live in the listing file beside their rows. A new file drops them, and
 a backup does not carry them: they are a hint for the recent sort, not a
@@ -289,7 +295,7 @@ the marks (an open, a revoke, an unpublish).
 | `PagesOnlyWhileShared` | A page gives a row only while the reader holds a share of its chat. |
 | `MarkShownOnlyWhileReadable` | An opened mark is shown only while the reader holds the share and the artifact is listed. |
 | `MarkGoesWithItsRow` | An opened mark exists only while its listing row does. |
-| `MarkWrittenOnlyWhenReadable` | A mark is written only while the reader can read the artifact. |
+| `MarkWrittenOnlyWhileListed` | A mark is written only while its row is listed. |
 
 Each negative control in
 [artifact-index.mjs](../../../../scripts/state-docs/probes/artifact-index.mjs)
@@ -302,7 +308,8 @@ not marked owed; a new listing file not seeded; whole while owed; a cursor of
 `recorded_at`, strict and inclusive; a cursor taken from a file that was made
 again; the chat admitted once per walk instead
 of once per request; a mark shown after a revoke; a mark kept after its row
-is deleted; and a mark written without checking admission again.
+is deleted; and a mark written without checking in its transaction that the
+row is listed.
 
 The model leaves out the row's fields other than its head, other chats
 (each is admitted and drained on its own), the recent sort and its cursor,

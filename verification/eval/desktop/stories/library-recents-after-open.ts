@@ -1,0 +1,125 @@
+import assert from "node:assert/strict"
+import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
+import { openChat, runTurn } from "../artifacts.ts"
+import { libraryRows } from "../library.ts"
+import { publish, writeFile } from "../steps/artifacts.ts"
+
+export default story(
+  {
+    rule: "LIBRARY-008",
+    scenario: "recents-after-open",
+    needs: ["world.local", "people.many", "agent.mock", "artifact.library"],
+    world: {
+      gateway: gateway.local(),
+      people: { owner: person({ role: "owner" }), reader: person() },
+      agents: { codex: mock.codex() },
+    },
+  },
+  async ({ world, people, abort }) => {
+    const owner = await people.owner.client()
+    const reader = await people.reader.client()
+    const agent = world.agent("codex")
+    const chat = await openChat(owner)
+    await runTurn(
+      owner,
+      agent,
+      chat,
+      "publish the plan",
+      [writeFile("outputs/plan.md", "# Plan\n"), publish("outputs/plan.md")],
+      "published the plan",
+      abort,
+    )
+    await runTurn(
+      owner,
+      agent,
+      chat,
+      "publish the notes",
+      [writeFile("outputs/notes.md", "# Notes\n"), publish("outputs/notes.md")],
+      "published the notes",
+      abort,
+    )
+    const listed = await waitFor(
+      () => libraryRows(owner, { sort: "recent" }),
+      (read) => read.rows.length === 2 && read.whole,
+      abort,
+      "both artifacts listed",
+    )
+    assert.deepEqual(
+      listed.rows.map((row) => [row.name, row.openedAt]),
+      [
+        ["notes.md", undefined],
+        ["plan.md", undefined],
+      ],
+      "before any open, Recents is by when each was published",
+    )
+    const plan = listed.rows[1]
+    assert.ok(plan)
+
+    const before = world.clock.wallNow()
+    assert.deepEqual(
+      await owner.artifacts.opened({ conversationId: chat, artifactId: plan.artifactId }),
+      { marked: true },
+    )
+    const opened = (await libraryRows(owner, { sort: "recent" })).rows
+    assert.deepEqual(
+      opened.map((row) => row.name),
+      ["plan.md", "notes.md"],
+      "the opened artifact comes first",
+    )
+    assert.ok((opened[0]?.openedAt ?? 0) >= before, "it says when the owner opened it")
+    assert.deepEqual(
+      await owner.artifacts.opened({ conversationId: chat, artifactId: plan.artifactId }),
+      { marked: false },
+      "a second open within a minute writes nothing",
+    )
+    assert.deepEqual(
+      (await libraryRows(owner)).rows.map((row) => row.name),
+      ["notes.md", "plan.md"],
+      "the newest order is not moved by an open",
+    )
+
+    await assert.rejects(
+      reader.artifacts.opened({ conversationId: chat, artifactId: plan.artifactId }),
+      "a person who may not read the chat marks nothing",
+    )
+    const resource = { kind: "conversation" as const, id: chat }
+    const subject = { kind: "person" as const, id: people.reader.principalId }
+    const granted = await owner.shares.grant({
+      requestId: `${chat}-recents`,
+      resource,
+      subject,
+      access: "read",
+    })
+    const notes = opened[1]
+    assert.ok(notes)
+    assert.deepEqual(
+      await reader.artifacts.opened({
+        conversationId: chat,
+        artifactId: notes.artifactId,
+      }),
+      { marked: true },
+    )
+    assert.deepEqual(
+      (await libraryRows(reader, { sort: "recent" })).rows.map((row) => [
+        row.name,
+        row.openedAt !== undefined,
+      ]),
+      [
+        ["notes.md", true],
+        ["plan.md", false],
+      ],
+      "the reader's Recents follows the reader's own opens",
+    )
+    await owner.shares.revoke({
+      requestId: `${chat}-recents-stop`,
+      resource,
+      subject,
+      expectedRevision: granted.revision,
+    })
+    assert.deepEqual(
+      (await libraryRows(reader, { sort: "recent" })).rows,
+      [],
+      "after the revoke the reader sees neither the rows nor the mark",
+    )
+  },
+)

@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 306,
+          "maxItems": 308,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -2187,13 +2187,13 @@
     },
     "ArtifactLibrarySort": {
       "type": "string",
-      "enum": ["newest"],
-      "description": "newest: the most recently published or changed artifacts first, by the listing's sequence."
+      "enum": ["newest", "recent"],
+      "description": "newest: the most recently published or changed artifacts first, by the listing's sequence. recent: the artifacts the caller opened or that were published most recently first, by the later of the caller's opened mark and the row's own time, the listing's sequence breaking ties."
     },
     "ArtifactLibraryCursor": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Where the next page starts: the listing file the walk began in and the sequence of the last row given. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page.",
+      "description": "Where the next page starts: the listing file the walk began in, the sequence of the last row given and, for sort recent, its place in that order. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request.",
       "properties": {
         "incarnation": {
           "type": "string",
@@ -2206,6 +2206,11 @@
           "type": "integer",
           "minimum": 1,
           "description": "The last row's sequence; the next page gives rows below it."
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sort recent only: the last row's place in the order, in milliseconds since the Unix epoch; the next page gives rows below it and seq."
         }
       },
       "required": ["incarnation", "seq"]
@@ -2328,6 +2333,11 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "Its chat's title. Absent when none is on record."
+        },
+        "openedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made."
         }
       },
       "required": [
@@ -2348,13 +2358,13 @@
       "type": "object",
       "x-pageBytes": 49152,
       "additionalProperties": false,
-      "description": "One page of the Library, newest first.",
+      "description": "One page of the Library, in the order the params asked for.",
       "properties": {
         "rows": {
           "type": "array",
           "maxItems": 200,
           "items": { "$ref": "#/$defs/ArtifactLibraryRow" },
-          "description": "This page's artifacts, newest first, at most limit of them."
+          "description": "This page's artifacts, in order, at most limit of them."
         },
         "next": {
           "$ref": "#/$defs/ArtifactLibraryCursor",
@@ -2366,6 +2376,37 @@
         }
       },
       "required": ["rows", "whole"]
+    },
+    "ArtifactOpenedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, and only when the caller has no mark of it yet or the mark moves forward by at least a minute, and only while the artifact is listed.",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat the artifact is in."
+        },
+        "artifactId": {
+          "$ref": "#/$defs/ArtifactId",
+          "description": "The artifact opened."
+        }
+      },
+      "required": ["conversationId", "artifactId"]
+    },
+    "ArtifactOpenedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whether a mark was written.",
+      "properties": {
+        "marked": {
+          "type": "boolean",
+          "description": "True when the mark was written; false when the caller's mark is less than a minute old, or the artifact is not listed (yet, or any more)."
+        }
+      },
+      "required": ["marked"]
     },
     "ArtifactVersionsParams": {
       "type": "object",

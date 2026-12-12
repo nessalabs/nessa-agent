@@ -22,6 +22,13 @@ Sources, each quoted where a rule below rests on it:
   memoised per request", "nothing about a chat that is not admitted is
   counted or paged", "whole:false while any admitted chat is owed", "cursor =
   (incarnation, seq); a cursor from another incarnation is refused".
+- Plan v4.1, "3b": "`artifact.opened`: Cedar `ArtifactRead`", "marks in the
+  metadata DB keyed by person, gateway clock, written when moving forward
+  >= 60 s", "a mark is shown only through the listing join and admission, and
+  is deleted when its listing row is deleted", "sort recent = max(mark,
+  recorded_at) desc".
+- [Order the Library by when each artifact was last opened or published](../../../docs/state/services/gateway/artifact-recents.md)
+  and its model `ArtifactRecents.tla`: the Recents order and cursor.
 - Lead thread, 2026-12-12: the listing is its own file, not
   `metadata.sqlite3` (any metadata schema change resets every chat), and is
   not bound on a shared store, where replicas would each keep their own.
@@ -55,6 +62,27 @@ Sources, each quoted where a rule below rests on it:
 - `read_access`: only a person's own window reads the Library. Agents,
   outside apps and guests are refused, because the read spans every chat the
   caller can open and none of them is given that.
+- Opened marks live in the listing file beside their rows, not in
+  `metadata.sqlite3` as plan 3b said: the join that orders Recents and the
+  delete that takes a mark with its row then sit in one file and one
+  transaction. A new listing file drops them; they are a hint for the order,
+  not a record, so there is nothing to export.
+- `artifact.opened` admits the same readers as `artifact.library` (a
+  person's own window: no `guest` in the manifest, `catalogue_reader` says
+  `Reader::Owner`) and the chat by Cedar `ArtifactRead`. Plan 3b asked for a
+  Cedar forbid for guests; the manifest's guest gate and `catalogue_reader`
+  already own which surfaces call a method, and a second rule in Cedar would
+  be a second owner of that.
+- The mark write checks in its listing transaction that the row is listed.
+  The share is in another store, so a revoke can land between the admission
+  and the write; that mark is written but never shown, since every mark is
+  shown only through the reader's admission. `ArtifactIndex.tla` now says so
+  (`MarkWrittenOnlyWhileListed`, was `MarkWrittenOnlyWhenReadable`).
+- A row's place apart from marks is `recent_ms`, which only moves forward,
+  rather than its head's `recorded_at`: a new head recorded on a clock that
+  stepped back would move the row behind a reader's cursor and give it twice
+  (`ArtifactRecents.tla`, control "a new head placed by its own
+  recorded_at").
 
 ## Requirements
 
@@ -76,7 +104,17 @@ Sources, each quoted where a rule below rests on it:
   Model rules: gateway-artifact-index#WholeOnlyWhenNothingOwed, gateway-artifact-index#WalkNoRepeat
   Required scenarios: a-cursor-from-another-listing-file-is-refused, whole-is-false-only-while-a-chat-the-caller-reads-is-owed, owed-chats-the-caller-may-not-read-say-nothing-until-too-many-to-admit, a-gateway-with-no-listing-answers-the-method-unavailable
 - **LIBRARY-007**: A page does bounded work: at most `limit` rows (1 to 200, 50 by default), at most 48 KiB of rows (the gateway cuts the page and names the last row kept as `next`), and at most 4,096 listing rows read and 4,096 owed chats admitted. The bounds are published by the schema (`limit`, `query`, `x-pageBytes`) and catalogued in `docs/limits.md`. A page that reaches the read bound may be short or empty with `next` set. Over 5,000 chats the caller cannot read, each page answers within its time budget.
+  In both orders (`newest` and `recent`).
   Required scenarios: a-page-does-bounded-work-over-five-thousand-chats-it-may-not-read, a-page-stops-before-its-rows-pass-the-byte-budget-and-names-the-last-row, a-page-that-fits-keeps-the-walks-next, a-limit-or-query-past-the-schema-bound-is-refused, a-query-that-matches-nothing-still-reads-a-bounded-page, bounded-over-many-chats
+- **LIBRARY-008**: `artifact.opened {conversationId, artifactId}` writes the caller's opened mark of a listed artifact, keyed by the person, at the gateway's clock, only when the person has no mark of it yet or the mark moves forward by at least 60 s, and only while the row is listed, checked in the mark's transaction; it answers whether it wrote one. Only a person's own window may call it, and only for a chat Cedar `ArtifactRead` admits them to. A person's mark orders only their own Library and is shown as the row's `openedAt` only through the row and the person's admission, so after a revoke neither the row nor the mark is shown. When the drain deletes a row it deletes the row's marks in the same transaction; a new head keeps them.
+  Model rules: gateway-artifact-index#MarkShownOnlyWhileReadable, gateway-artifact-index#MarkGoesWithItsRow, gateway-artifact-index#MarkWrittenOnlyWhileListed
+  Required scenarios: an-open-moves-a-row-to-the-front-of-its-persons-recents-only, a-mark-moves-only-forward-by-the-threshold-and-only-on-a-listed-row, a-rows-marks-go-with-it-when-the-drain-deletes-it, an-open-puts-the-artifact-first-in-the-openers-recents, only-a-reader-of-the-chat-marks-it-and-a-revoked-share-shows-nothing, recents-after-open
+- **LIBRARY-009**: `artifact.library {sort: recent}` gives admitted rows by key `max(recent_ms, the caller's mark)`, newest first, `seq` breaking ties. A row's `recent_ms` is its first head's `recorded_at`, then the latest of it and each new head's, so a row only moves toward the front: a walk never gives a row twice, and gives every row that did not move during it.
+  Model rules: gateway-artifact-recents#WalkNoRepeat, gateway-artifact-recents#WalkMissesNone
+  Required scenarios: a-new-head-never-moves-its-row-back-in-recents, rows-tied-on-their-place-page-by-seq
+- **LIBRARY-010**: A `recent` page's cursor is the listing file's incarnation, the last row's key (`at`) and its `seq`; a cursor without `at` for `recent`, or with it for `newest`, is refused with `invalid_request`, and the byte-cut page names the last row kept by its place. Admission, filters, `whole` and the page bounds are those of `newest`. A gateway with no listing bound answers `artifact.opened` with `method_unavailable`.
+  Model rules: gateway-artifact-recents#WalkNoRepeat
+  Required scenarios: a-recent-cursor-carries-its-place-and-a-mismatched-one-is-refused, a-recent-page-names-its-next-by-place-and-says-the-open, a-gateway-with-no-listing-marks-nothing
 
 ## Plan
 
@@ -102,6 +140,15 @@ Sources, each quoted where a rule below rests on it:
   `library-pages-while-writes-land.ts`, `library-many-chats.ts`; the two
   3a-i stories read through `artifact.library`.
 
+- [x] `model` `ArtifactRecents.tla` (3b): the Recents order and cursor over
+  new heads and opens at any time on a clock that can step back; 4 negative
+  controls. `ArtifactIndex.tla`: the mark write checks the row, not the share.
+- [x] `unit` `artifact_listing_store.rs` (marks, recent walk, ties, floor),
+  `artifact_library.rs` (service: open, revoke, cursor), gateway
+  `artifact_library.rs` (recent cursor and `openedAt`).
+- [x] `eval` `library-recents-after-open.ts`; `library-many-chats.ts` pages
+  both orders.
+
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/artifact_listing.rs`
@@ -119,3 +166,4 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/library-drops-expired-share.ts`
 - `verification/eval/desktop/stories/library-pages-while-writes-land.ts`
 - `verification/eval/desktop/stories/library-many-chats.ts`
+- `verification/eval/desktop/stories/library-recents-after-open.ts`

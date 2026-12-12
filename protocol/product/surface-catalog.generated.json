@@ -568,6 +568,13 @@
       "destructive": false
     },
     {
+      "name": "artifact.opened",
+      "params": "ArtifactOpenedParams",
+      "grant": "conversation.read",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "artifact.revise",
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",

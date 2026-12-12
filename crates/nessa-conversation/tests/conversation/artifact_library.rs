@@ -346,7 +346,8 @@ async fn spec_library_005_pages_follow_the_cursor_and_filters_narrow_them() {
             LibraryAsk {
                 cursor: Some(LibraryCursor {
                     incarnation: first.incarnation.clone(),
-                    seq: next,
+                    seq: next.seq,
+                    at: None,
                 }),
                 ..ask(2)
             },
@@ -434,6 +435,7 @@ async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
                 cursor: Some(LibraryCursor {
                     incarnation: "0".repeat(32),
                     seq: 1,
+                    at: None,
                 }),
                 ..ask(10)
             },
@@ -505,9 +507,10 @@ impl Library {
             transaction
                 .execute(
                     "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, \
-                     media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq) \
+                     media_type, size, version, digest, recorded_at_ms, actor_kind, turn, seq, \
+                     recent_ms) \
                      VALUES (?1, ?2, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?3, 7, \
-                     'agent', NULL, ?4)",
+                     'agent', NULL, ?4, 7)",
                     nessa_local_database::rusqlite::params![
                         conversation,
                         format!("{index:032x}"),
@@ -572,10 +575,11 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
         pages += 1;
         walked.extend(page.rows.into_iter().map(|row| row.conversation));
         match page.next {
-            Some(seq) => {
+            Some(next) => {
                 cursor = Some(LibraryCursor {
                     incarnation: page.incarnation,
-                    seq,
+                    seq: next.seq,
+                    at: None,
                 })
             }
             None => break,
@@ -694,10 +698,11 @@ async fn spec_library_007_a_query_that_matches_nothing_still_reads_a_bounded_pag
         assert!(page.rows.is_empty());
         pages += 1;
         match page.next {
-            Some(seq) => {
+            Some(next) => {
                 cursor = Some(LibraryCursor {
                     incarnation: page.incarnation,
-                    seq,
+                    seq: next.seq,
+                    at: None,
                 })
             }
             None => break,
@@ -708,4 +713,175 @@ async fn spec_library_007_a_query_that_matches_nothing_still_reads_a_bounded_pag
         OTHER_CHATS.div_ceil(LIBRARY_SCAN_BUDGET),
         "each page reads at most the scan budget of rows, and the last names no next"
     );
+}
+
+fn recent(limit: usize) -> LibraryAsk {
+    LibraryAsk {
+        sort: LibrarySort::Recent,
+        limit,
+        ..LibraryAsk::default()
+    }
+}
+
+impl Library {
+    async fn open(
+        &self,
+        who: &str,
+        chat: &ConversationId,
+        artifact: &str,
+    ) -> Result<bool, ConversationError> {
+        self.service
+            .artifact_opened(
+                &person(who, "open"),
+                chat,
+                &nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(artifact)
+                    .unwrap(),
+            )
+            .await
+    }
+}
+
+const ARTIFACT_A: &str = "a0000000000040008000000000000001";
+const ARTIFACT_B: &str = "a0000000000040008000000000000002";
+
+#[tokio::test]
+async fn spec_library_008_an_open_puts_the_artifact_first_in_the_openers_recents() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(
+            &own,
+            &[
+                (ARTIFACT_A, "Plan.md", "text/markdown"),
+                (ARTIFACT_B, "Deck.html", "text/html"),
+            ],
+        )
+        .await;
+    assert_eq!(
+        library.names(OWNER, recent(10)).await,
+        ["Deck.html", "Plan.md"]
+    );
+    assert!(library.open(OWNER, &own, ARTIFACT_A).await.unwrap());
+    assert!(
+        !library.open(OWNER, &own, ARTIFACT_A).await.unwrap(),
+        "a second open within a minute writes nothing"
+    );
+    let page = library.page(OWNER, recent(10)).await.unwrap();
+    assert_eq!(
+        page.rows
+            .iter()
+            .map(|row| (row.artifact.name.as_str(), row.opened_at_ms))
+            .collect::<Vec<_>>(),
+        [("Plan.md", Some(1_700_000_000_123)), ("Deck.html", None)]
+    );
+    assert_eq!(
+        library.names(OWNER, ask(10)).await,
+        ["Deck.html", "Plan.md"],
+        "the newest order is unchanged by an open"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_008_only_a_reader_of_the_chat_marks_it_and_a_revoked_share_shows_nothing() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(&own, &[(ARTIFACT_A, "Plan.md", "text/markdown")])
+        .await;
+    assert!(
+        matches!(
+            library.open(READER, &own, ARTIFACT_A).await,
+            Err(ConversationError::NotFound)
+        ),
+        "no share, no mark"
+    );
+    library
+        .shared
+        .with_reader
+        .lock()
+        .unwrap()
+        .push((own.to_string(), None));
+    assert!(library.open(READER, &own, ARTIFACT_A).await.unwrap());
+    let page = library.page(READER, recent(10)).await.unwrap();
+    assert_eq!(page.rows[0].opened_at_ms, Some(1_700_000_000_123));
+    assert_eq!(
+        library.page(OWNER, recent(10)).await.unwrap().rows[0].opened_at_ms,
+        None,
+        "the reader's mark is theirs alone"
+    );
+    library.shared.with_reader.lock().unwrap().clear();
+    assert!(
+        library
+            .page(READER, recent(10))
+            .await
+            .unwrap()
+            .rows
+            .is_empty(),
+        "after the revoke neither the row nor the mark is shown"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_010_a_recent_cursor_carries_its_place_and_a_mismatched_one_is_refused() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(
+            &own,
+            &[
+                (ARTIFACT_A, "Plan.md", "text/markdown"),
+                (ARTIFACT_B, "Deck.html", "text/html"),
+            ],
+        )
+        .await;
+    library.open(OWNER, &own, ARTIFACT_A).await.unwrap();
+    let first = library.page(OWNER, recent(1)).await.unwrap();
+    assert_eq!(first.rows[0].artifact.name, "Plan.md");
+    let next = first.next.expect("a second row remains");
+    assert_eq!(next.at, 1_700_000_000_123);
+    let cursor = |at| LibraryCursor {
+        incarnation: first.incarnation.clone(),
+        seq: next.seq,
+        at,
+    };
+    let second = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                cursor: Some(cursor(Some(next.at))),
+                ..recent(1)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.rows[0].artifact.name, "Deck.html");
+    assert_eq!(second.next, None);
+    for refused in [
+        LibraryAsk {
+            cursor: Some(cursor(None)),
+            ..recent(1)
+        },
+        LibraryAsk {
+            cursor: Some(cursor(Some(next.at))),
+            ..ask(1)
+        },
+    ] {
+        assert!(matches!(
+            library.page(OWNER, refused).await,
+            Err(ConversationError::InvalidInput)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn spec_library_010_a_gateway_with_no_listing_marks_nothing() {
+    let library = library(false);
+    let own = library.chat(OWNER, "own").await;
+    assert!(matches!(
+        library.open(OWNER, &own, ARTIFACT_A).await,
+        Err(ConversationError::MethodUnavailable)
+    ));
 }
