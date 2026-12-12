@@ -1949,7 +1949,7 @@ export function profileAnswer(value: unknown): ProfileAnswer | null {
   const code = (value as { code?: unknown }).code
   const message = (value as { message?: unknown }).message
   if (
-    (code === "needs-macos-14" || code === "views-open" || code === "unavailable") &&
+    (code === "needs-macos-14" || code === "unavailable" || code === "views-open") &&
     typeof message === "string"
   ) {
     return { kind, code, message }
