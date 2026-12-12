@@ -30,13 +30,25 @@ export default story(
     assert.equal(listed.nativeHooks.claude, "on", "a first start lists Claude's hooks on")
     assert.equal(listed.nativeHooks.codex, "on", "a first start lists Codex's hooks on")
 
-    await seedConversation(client, (turn) => claude.queueTurn(turn), "claude", "first", abort)
+    await seedConversation(
+      client,
+      (turn) => claude.queueTurn(turn),
+      "claude",
+      "first",
+      abort,
+    )
     const first = await lastSessionOptions()
     assert.deepEqual(first.settingSources, ["user", "project", "local"])
     assert.equal(record(first.settings).disableAllHooks, undefined)
 
     await client.agents.setNativeHooks("claude", false, "eval-native-hooks-off")
-    await seedConversation(client, (turn) => claude.queueTurn(turn), "claude", "off", abort)
+    await seedConversation(
+      client,
+      (turn) => claude.queueTurn(turn),
+      "claude",
+      "off",
+      abort,
+    )
     const off = await lastSessionOptions()
     assert.deepEqual(off.settingSources, [], "with hooks off no settings source loads")
     assert.equal(record(off.settings).disableAllHooks, true)
