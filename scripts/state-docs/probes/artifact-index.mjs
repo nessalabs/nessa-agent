@@ -75,7 +75,11 @@ export const probes = [
     name: "Take a cursor from a listing file that was made again",
     expectedRules: ["WalkNoRepeat"],
     mutate: (spec) =>
-      replaceOnce(spec, "CursorFresh == cur = 0 \\/ walkInc = inc", "CursorFresh == TRUE"),
+      replaceOnce(
+        spec,
+        "CursorFresh == cur = 0 \\/ walkInc = inc",
+        "CursorFresh == TRUE",
+      ),
   },
   {
     document: index,
