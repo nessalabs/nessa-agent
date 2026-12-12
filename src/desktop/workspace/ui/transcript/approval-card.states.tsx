@@ -7,15 +7,12 @@ import { approve, loadWorkspace, openSession } from "../../adapters/store/comman
 import { workspaceActions } from "../../adapters/store/slice"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import { emptyTranscript, type Approval } from "../../model/transcript"
-import { learnFixtureAgents } from "../../adapters/in-memory/fixture-catalog"
 import { fakeSource, settle, testStore, type FakeSource } from "../../testing"
 import { ApprovalCard } from "./approval-card"
 
-learnFixtureAgents()
-
 const now = 1_700_000_000_000
 const sessionId = "b"
-const model = { provider: "anthropic", modelId: "claude-opus-5" }
+const model = { provider: "Claude", modelId: "claude-opus-5" }
 const agentOptions = [
   { id: "deny", label: "Deny", choice: "deny" },
   { id: "always", label: "Always Allow", choice: "always" },
