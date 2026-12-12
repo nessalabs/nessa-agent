@@ -275,15 +275,17 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                     tab={
                       view === "agents"
                         ? "agents"
-                        : view === "linked-devices"
-                          ? "devices"
-                          : view === "accounts"
-                            ? "accounts"
-                            : view === "webhooks" || view === "webhooks-disconnected"
-                              ? "webhooks"
-                              : view === "apps"
-                                ? "installed-apps"
-                                : "integrations"
+                        : view === "browser"
+                          ? "browser"
+                          : view === "linked-devices"
+                            ? "devices"
+                            : view === "accounts"
+                              ? "accounts"
+                              : view === "webhooks" || view === "webhooks-disconnected"
+                                ? "webhooks"
+                                : view === "apps"
+                                  ? "installed-apps"
+                                  : "integrations"
                     }
                     onClose={() => {}}
                   />

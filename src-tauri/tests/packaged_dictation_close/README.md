@@ -34,7 +34,7 @@ visibility is checked immediately in the same callback that consumes the
 flight. The fixture observes both Dock-retained hide and tray-style dismissal,
 plus the shared show effect and an independent synthetic Talk pill
 window. It does not trigger Finder, tray or Talk clicks in the installed
-product, prove physical capture or permission cleanup, qualify macOS 13.5,
+product, prove physical capture or permission cleanup, qualify macOS 14.0,
 or establish the observer is attached before Nessa's configured first load.
 
 The same test target runs two fault cases in separate fixture processes before
