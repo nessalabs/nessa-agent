@@ -3,7 +3,6 @@ import { DeviceFigure } from "@nessa-ui/react/device-figure"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { useEffect, useRef, useState } from "react"
 import { CommandTerminal, type SshHostButton, type SshHostRow } from "../../workspace"
-import { ErrorNote } from "../../ui/error-note"
 import { DesktopIcon } from "../../ui/icons"
 import { Working } from "../../ui/working"
 import { Group, ItemRow } from "../../settings/ui/settings-controls"
@@ -135,18 +134,6 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
                 label="Sign in in a terminal"
                 onClosed={() => press(row.afterSignIn ?? "retry")}
                 data-ssh-host-sign-in={alias}
-              />
-            </dd>
-          </div>
-        ) : null}
-        {row.failed && row.failedWord ? (
-          <div>
-            <dt>Last try</dt>
-            <dd>
-              <ErrorNote
-                said={row.failedWord}
-                details={row.failed}
-                data-ssh-host-failed={alias}
               />
             </dd>
           </div>

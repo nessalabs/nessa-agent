@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it } from "vitest"
 import { TerminalOpenError, type TerminalSource } from "../../application/ports"
 import type { TerminalEntry } from "../../model/terminal"
+import { createToasts, ToastsProvider, type Failure } from "../../../toasts"
 import { CommandTerminal } from "./command-terminal"
 import { TerminalSourceProvider } from "./terminal-source"
 
@@ -52,15 +53,24 @@ function fakeSource(open: () => Promise<TerminalEntry>) {
   return { source, typed, closed }
 }
 
+const raised: Failure[] = []
+const toasts = createToasts({ now: () => 0, after: () => () => {} })
+toasts.subscribe((state) => {
+  raised.length = 0
+  raised.push(...state.toasts)
+})
+
 async function mount(source: TerminalSource, onClosed = () => {}) {
   const host = document.createElement("div")
   document.body.append(host)
   const root: Root = createRoot(host)
   await act(async () =>
     root.render(
-      <TerminalSourceProvider source={source}>
-        <CommandTerminal command="ssh gpu" label="Sign in" onClosed={onClosed} />
-      </TerminalSourceProvider>,
+      <ToastsProvider toasts={toasts}>
+        <TerminalSourceProvider source={source}>
+          <CommandTerminal command="ssh gpu" label="Sign in" onClosed={onClosed} />
+        </TerminalSourceProvider>
+      </ToastsProvider>,
     ),
   )
   return { host, root }
@@ -75,16 +85,17 @@ const start = async (host: HTMLElement) => {
 
 const peek = () => document.querySelector<HTMLElement>("[data-command-terminal-peek]")
 
-it("a terminal that does not open says so in a word and calls nothing back", async () => {
+it("a terminal that does not open raises a failure toast and calls nothing back", async () => {
   let calledBack = 0
   const fake = fakeSource(async () => {
     throw new TerminalOpenError("limit")
   })
   const { host, root } = await mount(fake.source, () => (calledBack += 1))
   await start(host)
-  expect(host.querySelector(".desktop-error-note-said")?.textContent).toBe(
-    "Too many terminals are open",
-  )
+  expect(raised).toMatchObject([
+    { key: "command-terminal:ssh gpu", title: "Too many terminals are open" },
+  ])
+  expect(host.textContent).not.toContain("Too many terminals")
   expect(peek()).toBeNull()
   expect(calledBack).toBe(0)
   await act(async () => root.unmount())

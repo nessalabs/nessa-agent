@@ -69,7 +69,6 @@ const desktopRoles = [
   "channel",
   "privateChannel",
   "needsYou",
-  // Something failed: a toast's mark
   "failed",
   "archive",
   "delete",

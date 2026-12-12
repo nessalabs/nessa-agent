@@ -200,7 +200,6 @@ export const nessaIcons: DesktopIconFamily = {
       <Dot x={10} y={12.9} r={0.95} />
     </>,
   ),
-  // A circle with an exclamation mark.
   failed: drawn(
     <>
       <circle cx="10" cy="10" r="6.5" />

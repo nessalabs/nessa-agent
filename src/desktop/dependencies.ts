@@ -187,6 +187,7 @@ import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
 import type { SampleParts, SampleWorkspace } from "./sample-workspace"
+import { createToasts, type Toasts } from "./toasts"
 import {
   createQuestionFlights,
   defaultGatewayTiming,
@@ -234,6 +235,7 @@ import {
   type WorkspaceSource,
   createSshHosts,
   type SshHostsController,
+  failureNote,
   type SshHostsPorts,
 } from "./workspace"
 
@@ -320,6 +322,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** The Issues layout's clock and timers: the window's own. */
   readonly issueTimers: IssuesTimers
   readonly sshHosts: SshHostsController | undefined
+  readonly toasts: Toasts
 }
 
 export function createDesktopDependencies(
@@ -495,6 +498,7 @@ export function createDesktopDependencies(
           },
         })
       : undefined
+  const toasts = createToasts({ now, after })
   const sshHosts =
     source && gatewayRegistry && options.sshHostOps
       ? createSshHosts({
@@ -508,6 +512,7 @@ export function createDesktopDependencies(
             subscribe: (listener) => gatewayRegistry.subscribe(listener),
           },
           warn: (message) => console.warn(message),
+          failed: (failure) => toasts.raise(failureNote(failure)),
         })
       : undefined
   const orgLink: OrgLink | undefined =
@@ -745,6 +750,7 @@ export function createDesktopDependencies(
     subagents,
     issueTimers: { now, after },
     sshHosts,
+    toasts,
     issues:
       options.issues ??
       (source

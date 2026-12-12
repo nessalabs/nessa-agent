@@ -9,6 +9,7 @@ import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-prefe
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { Suspense, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
+import { Toaster } from "../toasts"
 import { loadIssuesLayout, useNeedsYouLink } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
 import { everySurface, preloadInTurn } from "../lazy/surface-registry"
@@ -154,6 +155,7 @@ export function DesktopWindow({
           surface={props.browserSurface ? "browser" : "window"}
         />
       ) : null}
+      <Toaster />
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </WindowProviders>

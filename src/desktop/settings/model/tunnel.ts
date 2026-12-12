@@ -134,8 +134,7 @@ export const tunnelSentences = {
   moreOptions: "More options…",
   checking: "Checking…",
   off: "Reach this Mac from anywhere.",
-  offRelayed: (relay: string) =>
-    `Off. Phones already connect through ${relay}.`,
+  offRelayed: (relay: string) => `Off. Phones already connect through ${relay}.`,
   nessaRelay: "the Nessa relay",
   otherRelay: (address: string) => `the relay at ${address}`,
   savedOn: "On",

@@ -9,6 +9,7 @@ import {
   type SshHostAction,
   type SshHostButton,
   type SshHostRow,
+  type SshHostFailure,
   type SshHostRun,
   type SshRegistration,
 } from "../model/ssh-hosts"
@@ -33,6 +34,7 @@ export interface SshHostsPorts {
     subscribe(listener: (gateways: readonly GatewaySnapshot[]) => void): () => void
   }
   readonly warn?: (message: string) => void
+  readonly failed?: (failure: SshHostFailure) => void
 }
 
 export interface SshHostsView {
@@ -69,6 +71,11 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
   let syncAgain = false
   let reading: Promise<void> | null = null
   let handed: readonly SshGatewayInput[] = []
+
+  function fail(alias: string, run: Extract<SshHostRun, { kind: "failed" }>): void {
+    runs.set(alias, run)
+    ports.failed?.({ alias, action: run.action, code: run.code, detail: run.detail })
+  }
 
   function hand(hosts: readonly SshGatewayInput[]): void {
     handed = hosts
@@ -215,7 +222,7 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
         runs.delete(alias)
         await ports.open(alias)
       } catch (error) {
-        runs.set(alias, {
+        fail(alias, {
           kind: "failed",
           action: "open",
           code: "error",
@@ -234,15 +241,10 @@ export function createSshHosts(ports: SshHostsPorts): SshHostsController {
         button === "addAgain" ? refusalOf(await ports.run("remove", alias)) : undefined
       const refused = forgot ?? refusalOf(await ports.run(action, alias))
       if (refused)
-        runs.set(alias, {
-          kind: "failed",
-          action,
-          code: refused.code,
-          detail: refused.text,
-        })
+        fail(alias, { kind: "failed", action, code: refused.code, detail: refused.text })
       else runs.delete(alias)
     } catch (error) {
-      runs.set(alias, { kind: "failed", action, code: "error", detail: messageOf(error) })
+      fail(alias, { kind: "failed", action, code: "error", detail: messageOf(error) })
     }
     changed()
     await Promise.all([sync(), list()])

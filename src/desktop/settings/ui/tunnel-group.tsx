@@ -131,129 +131,133 @@ export function TunnelGroup({
   const named = state.draft.mode === "named"
   return (
     <>
-    <SettingsGroup
-      ref={group}
-      id={ids.group}
-      tabIndex={-1}
-      surface="flat"
-      footnote={tunnelFootnote(state)}
-      data-tunnel
-      data-tunnel-status={read?.status ?? "unknown"}
-      data-tunnel-enabled={read ? String(read.enabled) : undefined}
-      aria-busy={state.pending !== null || undefined}
-    >
-      <SettingsRow
-        label={tunnelSentences.title}
-        detail={tunnelDetail(state)}
-        pending={state.pending?.kind === "set" || state.switching !== null}
-        control={
-          <Switch
-            checked={tunnelShown(state)}
-            disabled={!canToggle(state)}
-            aria-label={tunnelSentences.title}
-            data-tunnel-switch
-            onCheckedChange={(enabled) => dispatch({ type: "toggle", enabled })}
-          />
-        }
-      />
-      {read?.status === "ready" && read.address ? (
+      <SettingsGroup
+        ref={group}
+        id={ids.group}
+        tabIndex={-1}
+        surface="flat"
+        footnote={tunnelFootnote(state)}
+        data-tunnel
+        data-tunnel-status={read?.status ?? "unknown"}
+        data-tunnel-enabled={read ? String(read.enabled) : undefined}
+        aria-busy={state.pending !== null || undefined}
+      >
         <SettingsRow
-          label={tunnelSentences.address}
+          label={tunnelSentences.title}
+          detail={tunnelDetail(state)}
+          pending={state.pending?.kind === "set" || state.switching !== null}
           control={
-            <span className="tunnel-address" data-tunnel-address>
-              {read.address}
-            </span>
+            <Switch
+              checked={tunnelShown(state)}
+              disabled={!canToggle(state)}
+              aria-label={tunnelSentences.title}
+              data-tunnel-switch
+              onCheckedChange={(enabled) => dispatch({ type: "toggle", enabled })}
+            />
           }
         />
-      ) : null}
-      <SettingsRow
-        label={tunnelSentences.mode}
-        control={
-          <SegmentedControl
-            variant="glass"
-            className="settings-segmented"
-            value={state.draft.mode}
-            aria-label={tunnelSentences.mode}
-            data-tunnel-mode
-            onValueChange={(next) => {
-              const mode = modes.find((each) => each.id === next)
-              if (mode) dispatch({ type: "mode", mode: mode.id })
-            }}
-          >
-            {modes.map((mode) => (
-              <SegmentedControlOption key={mode.id} value={mode.id} disabled={!editable}>
-                {mode.label}
-              </SegmentedControlOption>
-            ))}
-          </SegmentedControl>
-        }
-      />
-      {named ? (
-        <>
+        {read?.status === "ready" && read.address ? (
           <SettingsRow
-            label={tunnelSentences.hostname}
-            detail={read ? tunnelSentences.route(read.ingress) : undefined}
+            label={tunnelSentences.address}
             control={
-              <input
-                id={ids.hostname}
-                className="settings-input tunnel-input"
-                data-tunnel-field="hostname"
-                value={state.draft.hostname}
-                placeholder={tunnelSentences.hostnamePlaceholder}
-                autoComplete="off"
-                spellCheck={false}
-                disabled={!editable}
-                aria-label={tunnelSentences.hostname}
-                onChange={(event) =>
-                  dispatch({ type: "hostname", hostname: event.target.value })
-                }
-              />
+              <span className="tunnel-address" data-tunnel-address>
+                {read.address}
+              </span>
             }
           />
-          <SettingsRow
-            label={tunnelSentences.token}
-            control={
-              <input
-                id={ids.token}
-                type="password"
-                className="settings-input tunnel-input"
-                data-tunnel-field="token"
-                value={state.draft.token}
-                placeholder={
-                  read?.hasToken
-                    ? tunnelSentences.tokenSavedPlaceholder
-                    : tunnelSentences.tokenPlaceholder
-                }
-                autoComplete="off"
-                spellCheck={false}
-                disabled={!editable}
-                aria-label={tunnelSentences.token}
-                onChange={(event) =>
-                  dispatch({ type: "token", token: event.target.value })
-                }
-              />
-            }
-          />
-        </>
-      ) : null}
-      {read?.enabled && dirty(state) ? (
+        ) : null}
         <SettingsRow
-          label={tunnelSentences.unapplied}
+          label={tunnelSentences.mode}
           control={
-            <button
-              type="button"
-              className="settings-button settings-button-primary"
-              data-tunnel-action="apply"
-              disabled={!canApply(state)}
-              onClick={() => dispatch({ type: "apply" })}
+            <SegmentedControl
+              variant="glass"
+              className="settings-segmented"
+              value={state.draft.mode}
+              aria-label={tunnelSentences.mode}
+              data-tunnel-mode
+              onValueChange={(next) => {
+                const mode = modes.find((each) => each.id === next)
+                if (mode) dispatch({ type: "mode", mode: mode.id })
+              }}
             >
-              {tunnelSentences.apply}
-            </button>
+              {modes.map((mode) => (
+                <SegmentedControlOption
+                  key={mode.id}
+                  value={mode.id}
+                  disabled={!editable}
+                >
+                  {mode.label}
+                </SegmentedControlOption>
+              ))}
+            </SegmentedControl>
           }
         />
-      ) : null}
-    </SettingsGroup>
-    {children}
+        {named ? (
+          <>
+            <SettingsRow
+              label={tunnelSentences.hostname}
+              detail={read ? tunnelSentences.route(read.ingress) : undefined}
+              control={
+                <input
+                  id={ids.hostname}
+                  className="settings-input tunnel-input"
+                  data-tunnel-field="hostname"
+                  value={state.draft.hostname}
+                  placeholder={tunnelSentences.hostnamePlaceholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={!editable}
+                  aria-label={tunnelSentences.hostname}
+                  onChange={(event) =>
+                    dispatch({ type: "hostname", hostname: event.target.value })
+                  }
+                />
+              }
+            />
+            <SettingsRow
+              label={tunnelSentences.token}
+              control={
+                <input
+                  id={ids.token}
+                  type="password"
+                  className="settings-input tunnel-input"
+                  data-tunnel-field="token"
+                  value={state.draft.token}
+                  placeholder={
+                    read?.hasToken
+                      ? tunnelSentences.tokenSavedPlaceholder
+                      : tunnelSentences.tokenPlaceholder
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={!editable}
+                  aria-label={tunnelSentences.token}
+                  onChange={(event) =>
+                    dispatch({ type: "token", token: event.target.value })
+                  }
+                />
+              }
+            />
+          </>
+        ) : null}
+        {read?.enabled && dirty(state) ? (
+          <SettingsRow
+            label={tunnelSentences.unapplied}
+            control={
+              <button
+                type="button"
+                className="settings-button settings-button-primary"
+                data-tunnel-action="apply"
+                disabled={!canApply(state)}
+                onClick={() => dispatch({ type: "apply" })}
+              >
+                {tunnelSentences.apply}
+              </button>
+            }
+          />
+        ) : null}
+      </SettingsGroup>
+      {children}
     </>
   )
 }

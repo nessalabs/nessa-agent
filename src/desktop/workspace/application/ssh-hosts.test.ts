@@ -179,12 +179,13 @@ describe("SSH hosts controller", () => {
     expect(ports.registrations).toHaveBeenCalledTimes(3)
   })
 
-  it("shows a press while it runs, ignores another, and keeps a refusal on the row", async () => {
+  it("shows a press while it runs, ignores another, and hands a refusal to the failure port", async () => {
     const gate = deferred<unknown>()
     const run = vi.fn(async (action: string) =>
       action === "list" ? { hosts: [{ name: "lab" }, { name: "pi" }] } : gate.promise,
     )
-    const { hosts, ports } = setup({ run })
+    const failed = vi.fn()
+    const { hosts, ports } = setup({ run, failed })
     await hosts.list()
     const pressed = hosts.press("add", "pi")
     expect(hosts.view().rows[1]).toMatchObject({ busy: "add", buttons: [] })
@@ -192,10 +193,10 @@ describe("SSH hosts controller", () => {
     gate.resolve({ ok: false, refusal: "unsupported_libc", detail: "musl" })
     await pressed
     expect(run.mock.calls.filter(([action]) => action === "add")).toHaveLength(1)
-    expect(hosts.view().rows[1]).toMatchObject({
-      failed: "Could not add: musl",
-      buttons: ["add"],
-    })
+    expect(hosts.view().rows[1]).toMatchObject({ buttons: ["add"] })
+    expect(failed.mock.calls).toEqual([
+      [{ alias: "pi", action: "add", code: "unsupported_libc", detail: "musl" }],
+    ])
     expect(ports.registrations).toHaveBeenCalled()
   })
 

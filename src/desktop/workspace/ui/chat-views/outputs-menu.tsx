@@ -7,6 +7,7 @@ import { openOutputWindow, toBase64 } from "../../../../host"
 import { refusalWords } from "../../../installed-apps/adapters/installed-apps-gateway"
 import { useInstallPage } from "../../../installed-apps/ui/installed-apps-tab"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
+import { useRaiseFailure } from "../../../toasts"
 import "./outputs-menu.css"
 import {
   pinOutput,
@@ -20,9 +21,11 @@ import { appIdFor, outputActions, type OutputAction } from "../../model/output-a
 import { isPinned } from "../../model/output-pins"
 import type { FilePart } from "../../model/transcript"
 
-type Asked =
-  | { readonly kind: "delete"; readonly file: FilePart; readonly failed: boolean }
-  | { readonly kind: "notice"; readonly title: string; readonly words: string }
+type Asked = {
+  readonly kind: "delete"
+  readonly file: FilePart
+  readonly failed: boolean
+}
 
 export function useOutputsMenu({
   sessionId,
@@ -52,8 +55,9 @@ export function useOutputsMenu({
       await (await read(target, new AbortController().signal)).arrayBuffer(),
     )
   }
-  const notice = (title: string, words: string) =>
-    setAsked({ kind: "notice", title, words })
+  const raise = useRaiseFailure()
+  const notice = (key: string, title: string, body: string) =>
+    raise({ key: `output:${key}:${file?.name ?? ""}`, title, body })
 
   const choose = (action: OutputAction) => {
     if (action === "refresh") {
@@ -67,7 +71,9 @@ export function useOutputsMenu({
           .then((bytes) =>
             openOutputWindow({ name: file.name, mimeType: file.mimeType, bytes }),
           )
-          .catch(() => notice("Couldn’t open a window", "Try again in a moment."))
+          .catch(() =>
+            notice("open-window", "Couldn’t open a window", "Try again in a moment."),
+          )
         return
       case "pin":
         dispatch(
@@ -79,7 +85,7 @@ export function useOutputsMenu({
         void bytesOf(file)
           .then((bytes) => install(appIdFor(file.name), toBase64(bytes)))
           .catch((cause: unknown) =>
-            notice("Couldn’t install this page", refusalWords(cause)),
+            notice("install", "Couldn’t install this page", refusalWords(cause)),
           )
         return
       case "delete":
@@ -116,7 +122,7 @@ export function useOutputsMenu({
     if (!deleting) setAsked(null)
   }
   const dialogs =
-    asked === null ? null : asked.kind === "delete" ? (
+    asked === null ? null : (
       <Dialog
         open
         onOpenChange={(next) => {
@@ -160,23 +166,6 @@ export function useOutputsMenu({
               Delete
             </Button>
           </>
-        }
-      />
-    ) : (
-      <Dialog
-        open
-        onOpenChange={(next) => {
-          if (!next) setAsked(null)
-        }}
-        size="sm"
-        title={asked.title}
-        description={asked.words}
-        showCloseButton={false}
-        data-output-notice=""
-        footer={
-          <DialogClose asChild>
-            <Button variant="outline">OK</Button>
-          </DialogClose>
         }
       />
     )

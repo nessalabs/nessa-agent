@@ -1,24 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { useClipboardWrite } from "../../conversation"
-import { IconButton } from "./icon-button"
-import { DesktopIcon } from "./icons"
-import "./toast.css"
+import { useClipboardWrite } from "../../../conversation"
+import { IconButton } from "../../ui/icon-button"
+import { DesktopIcon } from "../../ui/icons"
+import "./toast-stack.css"
 
-/** One failure as a toast shows it: a short title, an optional line, and the details Copy hands over. */
 export interface ToastView {
   readonly id: string
   readonly title: string
   readonly body?: string
   readonly details?: string
-  /** How many times the same failure came again while this one was showing. */
   readonly repeats?: number
 }
 
-/**
- * The window's failures, stacked in the bottom-right corner. The newest is in
- * front; older ones tuck behind it and fan out while the pointer is over the
- * stack. Each closes with its own close button.
- */
 export function ToastStack({
   toasts,
   expanded,
@@ -32,8 +25,6 @@ export function ToastStack({
 }) {
   const list = useRef<HTMLOListElement>(null)
   const front = toasts.at(-1)?.id
-  // Cards behind the front one take its height, so each peeks the same
-  // sliver above it whatever its own words.
   useLayoutEffect(() => {
     const element = list.current?.lastElementChild
     if (!(element instanceof HTMLElement) || !list.current) return
@@ -54,7 +45,8 @@ export function ToastStack({
       onPointerLeave={() => onExpanded(false)}
       onFocus={() => onExpanded(true)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onExpanded(false)
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          onExpanded(false)
       }}
     >
       <ol ref={list} className="desktop-toasts-list">

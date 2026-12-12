@@ -186,9 +186,11 @@ export {
   type SshHostsPorts,
   type SshHostsView,
 } from "./application/ssh-hosts"
+export { failureNote } from "./model/ssh-hosts"
 export type {
   SshForwardView,
   SshHostButton,
+  SshHostFailure,
   SshHostRow,
   SshHostState,
   SshRegistration,

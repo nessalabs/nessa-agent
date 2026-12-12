@@ -1,7 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
 import { useEffect, useRef, useState } from "react"
-import { ErrorNote } from "../../../ui/error-note"
+import { useRaiseFailure } from "../../../toasts"
 import { DesktopIcon } from "../../../ui/icons"
 import { TerminalOpenError, type TerminalFit } from "../../application/ports"
 import { useTerminalSource } from "./terminal-source"
@@ -14,7 +14,6 @@ type Shown =
   | { readonly kind: "closed" }
   | { readonly kind: "opening"; readonly round: number }
   | { readonly kind: "open"; readonly round: number; readonly terminalId: string }
-  | { readonly kind: "failed"; readonly said: string; readonly details: string }
 
 const openWords: Record<string, string> = {
   unavailable: "Terminals are not available here",
@@ -48,6 +47,7 @@ export function CommandTerminal({
   [data: `data-${string}`]: string | undefined
 }) {
   const source = useTerminalSource()
+  const raise = useRaiseFailure()
   const [shown, setShown] = useState<Shown>({ kind: "closed" })
   const round = useRef(0)
   const live = useRef<string | undefined>(undefined)
@@ -80,7 +80,14 @@ export function CommandTerminal({
       source.input(entry.id, new TextEncoder().encode(`${command}\r`))
       setShown({ kind: "open", round: mine, terminalId: entry.id })
     } catch (error) {
-      if (round.current === mine) setShown({ kind: "failed", ...failureOf(error) })
+      if (round.current !== mine) return
+      setShown({ kind: "closed" })
+      const failure = failureOf(error)
+      raise({
+        key: `command-terminal:${command}`,
+        title: failure.said,
+        details: failure.details,
+      })
     }
   }
   const close = () => {
@@ -104,9 +111,6 @@ export function CommandTerminal({
         <DesktopIcon name="terminal" size={12} />
         {label}
       </Button>
-      {shown.kind === "failed" ? (
-        <ErrorNote said={shown.said} details={shown.details} />
-      ) : null}
       {shown.kind === "open" ? (
         <FocusView
           open
