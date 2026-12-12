@@ -52,6 +52,8 @@ const awsSetup = (state) => ({
 
 const SHARES = "src/desktop/shares/"
 
+const librarySources = ["src/desktop/library/"]
+
 const sharedProjectSources = [
   "shares-preview.html",
   `${SHARES}fixture/preview.tsx`,
@@ -1000,6 +1002,54 @@ export const screens = [
     ],
   },
   {
+    name: "library-grid",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: openLibrary,
+    sources: librarySources,
+  },
+  {
+    name: "library-list",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    },
+    sources: librarySources,
+  },
+  {
+    name: "issues-library",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await chooseIssuesLayout(page)
+      await page.locator(".issues-side").getByText("Library", { exact: true }).click()
+      await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+    },
+    sources: [
+      ...librarySources,
+      "src/desktop/issues/ui/issues-sidebar.tsx",
+      "src/desktop/issues/ui/issue-glyphs.tsx",
+    ],
+  },
+  {
+    name: "project-artifacts",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-tile", { hasText: "Artifacts" }).click()
+      await page.locator("[data-project-artifacts] [data-library-card]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "project-browser-tab",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1317,16 +1367,25 @@ export const screens = [
   },
 ]
 
-async function openProjectNewTab(page) {
+async function openLibrary(page) {
+  await page.locator(".library-entry").first().click()
+  await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+}
+
+async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
   await page.locator(css.settingsTab, { hasText: "Layout" }).click()
   await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
+}
+
+async function openProjectNewTab(page) {
+  await chooseIssuesLayout(page)
   await page.locator(css.issuesProjectRow).first().click()
   await page.locator(css.projectPage).waitFor()
-  await page.keyboard.press(keys.newTab)
+  await page.locator(".project-tabs-add").first().click()
   await page.locator(".project-new-tab-field input").waitFor()
 }
 

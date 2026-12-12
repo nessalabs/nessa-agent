@@ -1,5 +1,6 @@
 import {
   CircleAlert,
+  Library,
   AppWindow,
   ArrowUpFromLine,
   ExternalLink,
@@ -160,6 +161,7 @@ export const lucideIcons: DesktopIconFamily = {
   resume: lucide(Play),
   attach: lucide(Plus),
   folder: lucide(Folder),
+  library: lucide(Library),
   folderAdd: lucide(FolderPlus),
   thinking: lucide(ChartNoAxesColumnIncreasing),
   fast: lucide(Zap),

@@ -10,8 +10,15 @@ import {
   type ArtifactRefusal,
   type ArtifactVersion,
 } from "../../model/artifacts"
+import {
+  libraryKindOf,
+  LibraryRefused,
+  type LibraryAsk,
+  type LibraryRefusal,
+} from "../../model/artifact-library"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { readAllComments } from "./artifact-comment-pages"
+import { channelIdFrom, gatewayChannelRef } from "./gateway-views"
 
 type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
 type WireComment = Awaited<ReturnType<ArtifactsApi["comment"]>>["comment"]
@@ -58,6 +65,28 @@ const stagingRefusals: Readonly<
   busy: undefined,
   interrupted: undefined,
   unavailable: undefined,
+}
+
+const libraryRefusals: Readonly<Record<string, LibraryRefusal>> = {
+  forbidden: "forbidden",
+  temporarily_unavailable: "unavailable",
+  method_unavailable: "unavailable",
+}
+
+function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
+  if (error instanceof LibraryRefused) return error.refusal
+  if (error instanceof ArtifactRefused) return "unavailable"
+  if (!(error instanceof NessaRpcError)) return "failed"
+  if (error.code === "invalid_request") return ask.cursor ? "stale-cursor" : "failed"
+  return Object.hasOwn(libraryRefusals, error.code)
+    ? libraryRefusals[error.code]
+    : "failed"
+}
+
+function wireAskOf(ask: LibraryAsk): LibraryAsk {
+  return ask.channelId === undefined
+    ? ask
+    : { ...ask, channelId: gatewayChannelRef(ask.channelId) }
 }
 
 function stagingRefusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -193,6 +222,23 @@ export function artifactsGateway(
           resolved,
         })
       }),
+    async library(gatewayId, ask) {
+      try {
+        const api = await client(gatewayId)
+        const page = await api.artifacts.library(wireAskOf(ask))
+        return {
+          rows: page.rows.map((row) => ({
+            ...row,
+            kind: libraryKindOf(row.kind),
+            channelId: channelIdFrom(row.channelId),
+          })),
+          ...(page.next ? { next: page.next } : {}),
+          whole: page.whole,
+        }
+      } catch (error) {
+        throw new LibraryRefused(libraryRefusalOf(error, ask))
+      }
+    },
     async revise(key, commit) {
       try {
         const { api, conversationId } = await on(key)

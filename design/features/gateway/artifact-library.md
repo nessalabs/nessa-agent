@@ -78,6 +78,19 @@ Sources, each quoted where a rule below rests on it:
 - **LIBRARY-007**: A page does bounded work: at most `limit` rows (1 to 200, 50 by default), at most 48 KiB of rows (the gateway cuts the page and names the last row kept as `next`), and at most 4,096 listing rows read and 4,096 owed chats admitted. The bounds are published by the schema (`limit`, `query`, `x-pageBytes`) and catalogued in `docs/limits.md`. A page that reaches the read bound may be short or empty with `next` set. Over 5,000 chats the caller cannot read, each page answers within its time budget.
   Required scenarios: a-page-does-bounded-work-over-five-thousand-chats-it-may-not-read, a-page-stops-before-its-rows-pass-the-byte-budget-and-names-the-last-row, a-page-that-fits-keeps-the-walks-next, a-limit-or-query-past-the-schema-bound-is-refused, a-query-that-matches-nothing-still-reads-a-bounded-page, bounded-over-many-chats
 
+- **LIBRARY-020**: The desktop Library page asks `artifact.library` of every computer the window is connected to and shows one list, newest first, merged by `recordedAt`: a row is drawn only once every computer that may still have a newer one has answered, each row once. Type, From (Anyone, Made for me, Shared with me; never an agent) and the search box are asked of the gateway as `kind`, `reach` and `query`; each computer's request is fixed when the question is asked, and pages differ only by cursor. Page size (60) stays within the gateway's `limit` cap (1 to 200), and the query length is read from the schema's `query` bound (128 characters); the gateway owns both. Opening a row leaves the Library for the chat's focus view.
+  Model rules: desktop-workspace-library-feed#Prefix, desktop-workspace-library-feed#NoTwice, desktop-workspace-library-feed#WholeWhenDone
+  Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway
+- **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer (`default` for the computer's own Conversations), and a computer it is not on is not asked. A row with no `channelId` belongs to that computer's Conversations.
+  Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
+- **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until every computer has answered its first page or refused.
+  Model rules: desktop-workspace-library-feed#Fresh
+  Required scenarios: a-late-answer-never-shows, a-refresh-keeps-rows-until-answered, a-new-question-asks-page-one-only
+- **LIBRARY-023**: The Library and the Artifacts tab ask for page one again when they open and when the window gains focus, so a chat whose share ended leaves the list.
+  Required scenarios: library-drops-expired-share
+- **LIBRARY-024**: A computer that refuses (forbidden, method_unavailable, temporarily_unavailable) is named under the list while the others' rows still show. A stale cursor starts that question again from page one. While a computer's answer is not `whole`, the list says "Some chats are still being added." A page with fewer rows than asked is paged on `next`.
+  Required scenarios: a-refusing-computer-is-named, a-stale-cursor-starts-again, chats-still-being-added
+
 ## Plan
 
 - [x] `model` `ArtifactIndex.tla` updated: the listing's own lock held to the
@@ -102,6 +115,11 @@ Sources, each quoted where a rule below rests on it:
   `library-pages-while-writes-land.ts`, `library-many-chats.ts`; the two
   3a-i stories read through `artifact.library`.
 
+- [x] `model` `docs/state/tla/services/desktop/workspace/LibraryFeed.tla` (Fresh, Prefix, WholeWhenDone, NoTwice; 5 negative controls in `scripts/state-docs/probes/library-feed.mjs`) and the Library as a page in `PlacesScreen.tla`.
+- [x] `property` `src/desktop/library/model/library-feed.property.test.ts`: every ordering of asks, fetches and answers over two computers.
+- [x] `unit` `src/desktop/library/model/library-feed.test.ts`, `library-ask.test.ts`.
+- [x] `eval` `verification/eval/desktop/stories/library-lists-and-filters.ts`, `library-project-artifacts-tab.ts`, `verification/eval/enterprise/stories/library-drops-expired-share.ts`.
+
 ## Verification
 
 - `crates/nessa-conversation/tests/conversation/artifact_listing.rs`
@@ -119,3 +137,11 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/library-drops-expired-share.ts`
 - `verification/eval/desktop/stories/library-pages-while-writes-land.ts`
 - `verification/eval/desktop/stories/library-many-chats.ts`
+- `docs/state/services/desktop/workspace/library-feed.md`
+- `src/desktop/library/model/library-feed.property.test.ts`
+- `src/desktop/library/model/library-feed.test.ts`
+- `src/desktop/library/model/library-ask.test.ts`
+- `src/desktop/workspace/adapters/gateway/artifacts-gateway.test.ts`
+- `verification/eval/desktop/stories/library-lists-and-filters.ts`
+- `verification/eval/desktop/stories/library-project-artifacts-tab.ts`
+- `verification/eval/enterprise/stories/library-drops-expired-share.ts`

@@ -606,6 +606,7 @@ rs += `pub const DEFAULT_LIBRARY_PAGE: usize = ${library.limit["x-default"]};\n`
 rs += `pub const MAX_LIBRARY_QUERY_CHARS: usize = ${library.query.maxLength};\n`
 rs += `pub const LIBRARY_PAGE_BYTES: usize = ${libraryResult["x-pageBytes"]};\n`
 ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
+ts += `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`
 const transcriptStates = schema.$defs.ConversationView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||

@@ -18,6 +18,8 @@ import {
   type ArtifactVersionsParams,
   type ArtifactVersionsResult,
   type ArtifactWriteResult,
+  maxLibraryPage,
+  maxLibraryQueryCharacters,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
@@ -27,6 +29,8 @@ export const artifactBounds = {
   versions: bounds.maxArtifactVersions,
   commentTextBytes: bounds.maxArtifactCommentTextBytes,
   commentTextPattern: bounds.artifactCommentTextPattern,
+  libraryPage: maxLibraryPage,
+  libraryQueryCharacters: maxLibraryQueryCharacters,
 } as const
 
 export type ArtifactsApi = {

@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  Suspense,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
@@ -60,6 +61,8 @@ import {
   type TabSurface,
 } from "./tab-keys"
 
+const projectArtifacts = lazySurface("Artifacts", loadProjectArtifacts)
+
 function surfaceOf(page: HTMLElement | null): TabSurface {
   return page?.closest("[data-surface]")?.getAttribute("data-surface") === "browser"
     ? "browser"
@@ -74,6 +77,8 @@ import {
   type TabPageEvent,
   type TabPages,
 } from "../model/tab-pages"
+import { loadProjectArtifacts } from "../../library"
+import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -193,6 +198,12 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
           />
         ) : front.kind === "chats" ? (
           <ProjectChats project={project} peek={front.peek} panes={panes} />
+        ) : front.kind === "artifacts" ? (
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={null}>
+              <projectArtifacts.Surface project={project} />
+            </Suspense>
+          </SurfaceBoundary>
         ) : front.kind === "tasks" ? (
           <IssuesView
             key={`tasks-${project}`}
@@ -705,10 +716,12 @@ function BrowserTabCard({
   )
 }
 
-export function placeTabLabel(kind: "tasks" | "chats"): {
+export function placeTabLabel(kind: "tasks" | "chats" | "artifacts"): {
   text: string
   icon: ReactNode
 } {
+  if (kind === "artifacts")
+    return { text: "Artifacts", icon: <DesktopIcon name="library" /> }
   return kind === "tasks"
     ? { text: "Tasks", icon: <PlaceGlyph name="issues" /> }
     : { text: "Chats", icon: <DesktopIcon name="search" /> }
@@ -725,7 +738,8 @@ function useTabLabel(
       ? root.workspace.sessions[tab.sessionId]
       : undefined,
   )
-  if (tab.kind === "tasks" || tab.kind === "chats") return placeTabLabel(tab.kind)
+  if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
+    return placeTabLabel(tab.kind)
   if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
