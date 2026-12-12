@@ -1024,6 +1024,7 @@ pub(super) fn provider_for_standard(
     })
 }
 
+#[cfg(unix)]
 pub(super) fn session_eraser_for_standard(
     facts: Arc<nessa_types::agents::StandardAcpFacts>,
     command: ExecutableUseSnapshot,
@@ -1034,6 +1035,7 @@ pub(super) fn session_eraser_for_standard(
         .map(|(_, composed)| composed.session_eraser)
 }
 
+#[cfg(unix)]
 fn standard_composition(
     facts: Arc<nessa_types::agents::StandardAcpFacts>,
     command: ExecutableUseSnapshot,
