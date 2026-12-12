@@ -27,18 +27,18 @@ export function placeOf(
   row: Pick<LibraryRow, "recordedAt" | "recentAt">,
   sort: LibrarySort,
 ): number {
-  return sort === "recent" ? (row.recentAt ?? row.recordedAt) : row.recordedAt
+  return sort === "recent" ? (row.recentAt ?? 0) : row.recordedAt
 }
 
 export function whenOf(
-  row: Pick<LibraryRow, "recordedAt" | "openedAt">,
+  row: Pick<LibraryRow, "recordedAt" | "openedAt" | "recentAt">,
   sort: LibrarySort,
   now: number,
 ): string {
-  if (sort === "newest") return ago(row.recordedAt, now)
-  return row.openedAt !== undefined && row.openedAt >= row.recordedAt
-    ? `Opened ${ago(row.openedAt, now)}`
-    : `Published ${ago(row.recordedAt, now)}`
+  if (sort === "newest" || row.recentAt === undefined) return ago(row.recordedAt, now)
+  return row.openedAt === row.recentAt
+    ? `Opened ${ago(row.recentAt, now)}`
+    : `Published ${ago(row.recentAt, now)}`
 }
 
 export function fileOf(row: LibraryRow): FilePart {

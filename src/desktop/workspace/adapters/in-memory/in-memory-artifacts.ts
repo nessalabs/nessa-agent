@@ -286,7 +286,14 @@ export function inMemoryArtifacts({
               digest: newest.digest,
               recordedAt,
               ...(openedAt !== undefined ? { openedAt } : {}),
-              ...(recent ? { recentAt: Math.max(recordedAt, openedAt ?? 0) } : {}),
+              ...(recent
+                ? {
+                    recentAt:
+                      openedAt !== undefined && openedAt > recordedAt
+                        ? openedAt
+                        : recordedAt,
+                  }
+                : {}),
               publisher: listed.publisher,
               reach: listed.reach,
               ...(listed.channelId ? { channelId: listed.channelId } : {}),
@@ -308,7 +315,13 @@ export function inMemoryArtifacts({
       const page: LibraryPage = {
         rows: rows.slice(from, from + ask.limit),
         ...(from + ask.limit < rows.length
-          ? { next: { incarnation: "sample", seq: from + ask.limit } }
+          ? {
+              next: {
+                incarnation: "sample",
+                seq: from + ask.limit,
+                ...(recent ? { at: rows[from + ask.limit - 1]?.recentAt ?? 0 } : {}),
+              },
+            }
           : {}),
         whole: true,
       }

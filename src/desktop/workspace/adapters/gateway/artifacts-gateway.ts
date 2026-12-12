@@ -226,6 +226,8 @@ export function artifactsGateway(
       try {
         const api = await client(gatewayId)
         const page = await api.artifacts.library(wireAskOf(ask))
+        if (ask.sort === "recent" && page.rows.some((row) => row.recentAt === undefined))
+          throw new LibraryRefused("failed")
         return {
           rows: page.rows.map((row) => ({
             ...row,

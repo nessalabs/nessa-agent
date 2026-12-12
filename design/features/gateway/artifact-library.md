@@ -128,9 +128,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: library-drops-expired-share
 - **LIBRARY-024**: A computer that refuses (forbidden, method_unavailable, temporarily_unavailable) is named under the list while the others' rows still show. A stale cursor starts that question again from page one. While a computer's answer is not `whole`, the list says "Some chats are still being added." A page with fewer rows than asked is paged on `next`.
   Required scenarios: a-refusing-computer-is-named, a-stale-cursor-starts-again, chats-still-being-added
-- **LIBRARY-025**: The Library page opens on its Recents tab, which asks `sort: recent`; the Artifacts tab and a project folder ask `sort: newest`. A Recents row says "Opened …" when the person's open is its place (`openedAt` not older than `recordedAt`) and "Published …" otherwise; the Artifacts tab says only how long ago it was published. Every time the chat's artifact focus view shows an artifact (from a chat chip, a Library card, Outputs or an agent's window change), the window calls `artifact.opened` for it on that artifact's computer, once per artifact shown; the answer and any failure change nothing on screen, and the gateway alone decides whether a mark is written.
-  Model rules: desktop-workspace-library-feed#Prefix
-  Required scenarios: library-recents-tab, recents-says-opened-or-published, the-focus-view-marks-each-artifact-it-shows
+- **LIBRARY-025**: The Library page opens on its Recents tab, which asks `sort: recent`; the Artifacts tab and a project folder ask `sort: newest`. A Recents row shows how long ago its gateway key `recentAt` was, as "Opened …" when that key is the person's open (`openedAt` equals `recentAt`) and as "Published …" otherwise; the window never works out the key, and a recent page with a row missing `recentAt` is taken as a failed answer. The Artifacts tab says only how long ago it was published. Every time the chat's artifact focus view shows an artifact (from a chat chip, a Library card, Outputs or an agent's window change), the window calls `artifact.opened` for it on that artifact's computer, once per artifact shown; the answer and any failure change nothing on screen, and the gateway alone decides whether a mark is written.
+  Required scenarios: library-recents-tab, recents-says-opened-or-published, the-focus-view-marks-each-artifact-it-shows, a-recent-row-without-its-key-fails-the-page
 
 ## Plan
 
@@ -170,7 +169,7 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` `verification/eval/desktop/stories/library-lists-and-filters.ts`, `library-project-artifacts-tab.ts`, `verification/eval/enterprise/stories/library-drops-expired-share.ts`.
 - [x] `model` `LibraryFeed.tla` (desktop Recents): a question carries its sort and the merge uses that sort's key; control "Recents is merged by when each was published, not by its place" breaks `Prefix`.
 - [x] `property` `library-feed.property.test.ts` adds a Recents question whose `recordedAt` order differs from its `recentAt` order.
-- [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the focus view marks each artifact it shows), gateway `artifact_library.rs` (`recentAt` only on recent rows).
+- [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the hook the focus view uses marks each artifact once; the focus view's wiring is covered by the eval story), gateway `artifact_library.rs` (`recentAt` only on recent rows).
 - [x] `eval` `verification/eval/desktop/stories/library-recents-tab.ts`.
 
 ## Verification

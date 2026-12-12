@@ -8,7 +8,7 @@ import {
   type LibraryFeed,
   type LibraryFeedEvent,
 } from "./library-feed"
-import { placeOf, type LibraryWireRow } from "./library-row"
+import type { LibraryWireRow } from "./library-row"
 
 const gateways = ["a", "b"] as const
 
@@ -57,6 +57,10 @@ function listOf(question: LibraryQuestion, gatewayId: string) {
   return lists[question.query]?.[gatewayId] ?? []
 }
 
+function keyOf(row: LibraryWireRow, question: LibraryQuestion): number {
+  return question.sort === "recent" ? (row.recentAt as number) : row.recordedAt
+}
+
 function merged(question: LibraryQuestion): readonly string[] {
   const queues = gateways.map((id) => [...listOf(question, id)])
   const out: string[] = []
@@ -65,8 +69,7 @@ function merged(question: LibraryQuestion): readonly string[] {
     queues.forEach((queue, at) => {
       const head = queue[0]
       const best = pick < 0 ? undefined : queues[pick]?.[0]
-      if (head && (!best || placeOf(head, question.sort) > placeOf(best, question.sort)))
-        pick = at
+      if (head && (!best || keyOf(head, question) > keyOf(best, question))) pick = at
     })
     if (pick < 0) return out
     out.push((queues[pick]?.shift() as LibraryWireRow).artifactId)

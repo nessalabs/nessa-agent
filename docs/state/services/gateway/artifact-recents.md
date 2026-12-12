@@ -20,7 +20,7 @@ sources:
   - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
-sourceRevision: "98599c2381361efb3d29e140b33c9b2f94948936"
+sourceRevision: "d851e2c34223c5117743c8a531c9f1cd611649f0"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactRecents.tla

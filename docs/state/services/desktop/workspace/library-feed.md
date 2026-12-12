@@ -52,8 +52,9 @@ person's chats published, with three tabs: **Recents** (the default: sort
 folder lists that project's artifacts, newest first). A project page has an **Artifacts** tab that lists the same for
 that project. Filters: **Type** (one of the gateway's artifact kinds), **From**
 (Anyone, Made for me, Shared with me) and a search over names. Opening a card
-opens the artifact in the chat's focus view. A Recents card says "Opened 4m
-ago" when the person's open is its place and "Published 1h ago" otherwise.
+opens the artifact in the chat's focus view. A Recents card shows how long
+ago its gateway key `recentAt` was: "Opened 4m ago" when that key is the
+person's open, "Published 1h ago" otherwise.
 
 The gateway's side is [Index a catalogue's artifacts for the
 Library](../gateway/artifact-index.md): each gateway pages its own listing by
@@ -120,16 +121,14 @@ sequenceDiagram
 
 `LibraryFeed.tla` checks the feed with two computers whose times
 interleave, one-row pages, answers in any order and a new question at any
-moment:
+moment. Question 1 is sort `newest`, question 2 sort `recent`, whose rows are
+ordered by their place `p` and not by when each was recorded `t`; the merge
+uses the question's key:
 
 - `Fresh`: every drawn row answers the question asked now.
 - `Prefix`: what is drawn is the start of the whole merged list, so a later
   page never puts a row above one already drawn.
 - `WholeWhenDone`: once no computer has more, every row is drawn.
-
-Question 1 is sort `newest`, question 2 sort `recent`, whose rows are
-ordered by their place `p` and not by when each was recorded `t`; the merge
-uses the question's key.
 - `NoTwice`: a row is drawn once.
 
 The negative controls in `scripts/state-docs/probes/library-feed.mjs`
