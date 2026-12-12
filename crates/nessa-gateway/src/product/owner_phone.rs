@@ -111,4 +111,4 @@ async fn admit_operation(
 
 #[cfg(test)]
 #[path = "../../tests/conversation/owner_phone_routes.rs"]
-mod routes_tests;
+pub(super) mod routes_tests;

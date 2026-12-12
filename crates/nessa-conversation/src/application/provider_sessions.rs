@@ -3,7 +3,12 @@ use crate::domain::ProviderSessionErasure;
 use futures_util::future::join_all;
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
-use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
+use std::{
+    collections::HashMap,
+    future::Future,
+    pin::Pin,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 /// Asks one agent to delete its own record of a provider session nothing runs
 /// any more, and says what that settled.
@@ -52,12 +57,59 @@ pub trait ProviderSessionEraser: Send + Sync {
 #[derive(Clone, Default)]
 pub struct ProviderSessionErasers {
     erasers: HashMap<AgentId, Arc<dyn ProviderSessionEraser>>,
+    others: Option<OtherErasers>,
 }
+
+type MakeEraser = dyn Fn(AgentId) -> Option<Arc<dyn ProviderSessionEraser>> + Send + Sync;
+
+#[derive(Clone)]
+struct OtherErasers {
+    make: Arc<MakeEraser>,
+    made: Arc<Mutex<HashMap<AgentId, Arc<dyn ProviderSessionEraser>>>>,
+}
+
+impl OtherErasers {
+    fn of(&self, agent: AgentId) -> Option<Arc<dyn ProviderSessionEraser>> {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(eraser) = made.get(&agent) {
+            return Some(eraser.clone());
+        }
+        let eraser = (self.make)(agent)?;
+        made.insert(agent, eraser.clone());
+        Some(eraser)
+    }
+
+    fn made(&self) -> Vec<Arc<dyn ProviderSessionEraser>> {
+        self.made
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .cloned()
+            .collect()
+    }
+}
+
 impl ProviderSessionErasers {
     /// Make `eraser` the one asked for conversations on `agent`, in place of
     /// any registered before it.
     pub fn register(&mut self, agent: AgentId, eraser: Arc<dyn ProviderSessionEraser>) {
         self.erasers.insert(agent, eraser);
+    }
+    pub fn register_others(
+        &mut self,
+        make: impl Fn(AgentId) -> Option<Arc<dyn ProviderSessionEraser>> + Send + Sync + 'static,
+    ) {
+        self.others = Some(OtherErasers {
+            make: Arc::new(make),
+            made: Arc::default(),
+        });
+    }
+    fn every(&self) -> Vec<Arc<dyn ProviderSessionEraser>> {
+        let mut every: Vec<_> = self.erasers.values().cloned().collect();
+        if let Some(others) = &self.others {
+            every.extend(others.made());
+        }
+        every
     }
     /// Whether an eraser is registered for `agent`.
     #[cfg(all(any(test, feature = "test-support"), unix))]
@@ -66,12 +118,13 @@ impl ProviderSessionErasers {
     }
     /// Until every registered eraser has settled what it started.
     pub async fn settled(&self) {
-        join_all(self.erasers.values().map(|eraser| eraser.settled())).await;
+        let every = self.every();
+        join_all(every.iter().map(|eraser| eraser.settled())).await;
     }
     /// Whether any registered eraser still has a deletion process to stop.
     pub fn cleanup_outstanding(&self) -> bool {
-        self.erasers
-            .values()
+        self.every()
+            .iter()
             .any(|eraser| eraser.cleanup_outstanding())
     }
     /// Who is asked about a session of a conversation on `agent`: the
@@ -92,9 +145,12 @@ impl ProviderSessionErasers {
         let Some(agent) = agent else {
             return Ok(ProviderSessionHandler::NoHandler);
         };
-        self.erasers
-            .get(&agent)
-            .cloned()
+        if let Some(eraser) = self.erasers.get(&agent) {
+            return Ok(ProviderSessionHandler::Ask(eraser.clone()));
+        }
+        self.others
+            .as_ref()
+            .and_then(|others| others.of(agent))
             .map(ProviderSessionHandler::Ask)
             .ok_or(ConversationError::AgentNotConfigured)
     }

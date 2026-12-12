@@ -1,0 +1,461 @@
+use super::channel::FixedClock;
+use super::{fixture, ActualHolding};
+use crate::agents_test_support::StubAgentProbe;
+use crate::conversation::application::ConversationLimits;
+use crate::conversation_test_support::{self, EveryConversationGranted};
+use crate::product::{ProductDependencies, ProductRouteState};
+use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{AudienceId, OrganizationId, Owner, ResourceId};
+use nessa_issues::application::{IssueRef, IssuesService};
+use nessa_issues::domain::{IssueId, Status};
+use nessa_issues::infrastructure::{
+    cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+async fn request(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    let frame = RequestFrame::new("phone", method, &params).unwrap();
+    crate::product::read_access::admit_request(state, session, &frame)
+        .await
+        .map_err(str::to_owned)?;
+    match crate::product::issues::dispatch(state, session, frame).await {
+        OutgoingMessage::Response(frame) => match frame.error {
+            Some(error) => Err(error.code),
+            None => Ok(frame.payload.unwrap()),
+        },
+        OutgoingMessage::Event(frame) => panic!("unexpected event {}", frame.event),
+    }
+}
+
+#[tokio::test]
+async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for() {
+    let phone = fixture().await;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let issues = Arc::new(IssuesService::new(
+        Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap()),
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(SystemWallClock),
+    ));
+    let (_, _, repository, _) = conversation_test_support::fixture(ConversationLimits::default());
+    let clock = Arc::new(FixedClock);
+    let state = ProductRouteState::new(
+        ResourceId::new("gateway").unwrap(),
+        OrganizationId::new("org").unwrap(),
+        AudienceId::new("gateway").unwrap(),
+        ProductDependencies {
+            verifier: phone.registry.clone(),
+            access: phone.registry.clone(),
+            clock: clock.clone(),
+            policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_policy: Arc::new(
+                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+            ),
+            owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
+            uptime_clock: clock,
+            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+        },
+    )
+    .with_passive_read(
+        phone.receivers.clone(),
+        repository,
+        Arc::new(EveryConversationGranted),
+        conversation_test_support::access_policy(),
+    )
+    .with_issues(issues.clone());
+    let session = &phone.session;
+    assert!(crate::product::owner_phone::current(&state, session)
+        .await
+        .unwrap()
+        .is_some());
+
+    let created = request(
+        &state,
+        session,
+        "issue.create",
+        json!({"projectId": "default", "title": "Answer from the phone"}),
+    )
+    .await
+    .unwrap();
+    let id = created["issue"]["issueId"].as_str().unwrap().to_owned();
+    let board = Owner::person(
+        phone.purpose.organization().clone(),
+        phone.purpose.owner().clone(),
+    );
+    let stored = issues
+        .issue(board.clone(), IssueRef::Id(IssueId::new(&id).unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(stored.title.as_str(), "Answer from the phone");
+
+    let read = request(&state, session, "issue.read", json!({"issue": id}))
+        .await
+        .unwrap();
+    let version = read["issue"]["version"].as_u64().unwrap();
+    let updated = request(
+        &state,
+        session,
+        "issue.update",
+        json!({"issue": id, "version": version, "title": "Answered from the phone"}),
+    )
+    .await
+    .unwrap();
+    let version = updated["issue"]["version"].as_u64().unwrap();
+    let parked = request(
+        &state,
+        session,
+        "issue.setStatus",
+        json!({"issue": id, "version": version, "action": "park"}),
+    )
+    .await
+    .unwrap();
+    let version = parked["issue"]["version"].as_u64().unwrap();
+    request(
+        &state,
+        session,
+        "issue.comment",
+        json!({"issue": id, "body": "Looked at it on the train"}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        request(
+            &state,
+            session,
+            "issue.handOff",
+            json!({"issue": id, "version": version, "threadId": null}),
+        )
+        .await,
+        Err("issue_not_there".to_owned())
+    );
+    let stored = issues
+        .issue(board.clone(), IssueRef::Id(IssueId::new(&id).unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(stored.title.as_str(), "Answered from the phone");
+    assert_eq!(stored.status, Status::Backlog);
+
+    assert_eq!(
+        request(
+            &state,
+            session,
+            "issue.create",
+            json!({
+                "owner": {"kind": "person", "id": "someone-else"},
+                "projectId": "default",
+                "title": "Not the owner's board",
+            }),
+        )
+        .await,
+        Err("issue_not_permitted".to_owned())
+    );
+
+    for method in ["issue.subscribe", "issue.unsubscribe", "issue.page"] {
+        assert!(
+            crate::product::socket::admit_now(&state, session, method)
+                .await
+                .is_ok(),
+            "{method}"
+        );
+    }
+    for (method, params) in [
+        (
+            "issue.setSource",
+            json!({"projectId": "default", "source": {"kind": "nessa"}}),
+        ),
+        ("issue.sync", json!({"projectId": "default"})),
+        (
+            "issue.setHelper",
+            json!({"issue": id, "version": version, "threadId": "t", "helping": true}),
+        ),
+        ("issue.list", json!({})),
+        (
+            "issue.linkExternal",
+            json!({"issue": id, "version": version}),
+        ),
+        ("issue.readSource", json!({"projectId": "default"})),
+        ("issue.readText", json!({"issue": id})),
+    ] {
+        assert_eq!(
+            request(&state, session, method, params).await,
+            Err("forbidden".to_owned()),
+            "{method}"
+        );
+    }
+    assert_eq!(
+        crate::product::socket::admit_now(&state, session, "issue.readGithub")
+            .await
+            .err(),
+        Some("forbidden")
+    );
+}
+
+async fn stored(issues: &IssuesService, board: &Owner, id: &str) -> nessa_issues::domain::Issue {
+    issues
+        .issue(board.clone(), IssueRef::Id(IssueId::new(id).unwrap()))
+        .await
+        .unwrap()
+}
+
+fn lead_of(issue: &nessa_issues::domain::Issue) -> Option<String> {
+    issue
+        .lead
+        .as_ref()
+        .map(|lead| lead.thread.as_str().to_owned())
+}
+
+#[tokio::test]
+async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_checks() {
+    use crate::conversation::application::{ConversationCaller, RequestedConversation};
+    use crate::conversation::domain::{
+        ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+    };
+    use nessa_protocol::conversation::domain::ConversationApprovalMode::Auto;
+    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_sdk::domain::agent_execution::executions::Initiation;
+
+    let phone = fixture().await;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let issues = Arc::new(IssuesService::new(
+        Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap()),
+        Arc::new(CedarIssuePolicyEvaluator::new().unwrap()),
+        Arc::new(SystemWallClock),
+    ));
+    let (service, _, repository, _) =
+        conversation_test_support::fixture(ConversationLimits::default());
+    super::channel::bind_command_store(&service);
+    let root = directory.path().join("gateway");
+    nessa_local_storage::create_directory(&root).unwrap();
+    service.bind_channels(
+        Arc::new(
+            crate::conversation::infrastructure::LocalChannelStore::open(
+                &root.join("channels.sqlite3"),
+            )
+            .unwrap(),
+        ),
+        Arc::new(super::channel::AnyFolder),
+    );
+    let service = Arc::new(service);
+    let context = phone.session.context();
+    let desktop = ConversationCaller {
+        organization_id: context.organization_id().clone(),
+        principal_id: context.principal_id().clone(),
+        surface_id: "desktop".into(),
+        action_id: "make".into(),
+        person: None,
+    };
+    let auto = service
+        .create_channel(
+            desktop.clone(),
+            desktop.owner(),
+            "auto".into(),
+            ChannelRequest {
+                name: ChannelName::new("auto-project").unwrap(),
+                folder: None,
+                defaults: ChannelDefaults {
+                    agent: nessa_protocol::agents::AgentId::CLAUDE,
+                    model: nessa_protocol::conversation::domain::ConversationModelId::new("test")
+                        .unwrap(),
+                    mode: Auto,
+                },
+                notes: ChannelNotes::new("").unwrap(),
+                resources: ChannelResources::new(vec![]).unwrap(),
+                coordinator_on: true,
+                twin_of: None,
+            },
+        )
+        .await
+        .unwrap();
+    let theirs_id = "00000000-0000-4000-8000-0000000000b2";
+    let theirs = ConversationId::new(theirs_id).unwrap();
+    service
+        .create_command(
+            service.commands().unwrap(),
+            theirs,
+            ConversationCaller {
+                principal_id: nessa_auth::domain::PrincipalId::new("someone-else").unwrap(),
+                action_id: "theirs".into(),
+                ..desktop.clone()
+            },
+            RequestedConversation {
+                agent: None,
+                model: None,
+                approval_mode: None,
+                environment: None,
+                channel: None,
+                fork: false,
+            },
+        )
+        .await
+        .unwrap();
+    let clock = Arc::new(FixedClock);
+    let state = ProductRouteState::new(
+        ResourceId::new("gateway").unwrap(),
+        OrganizationId::new("org").unwrap(),
+        AudienceId::new("gateway").unwrap(),
+        ProductDependencies {
+            verifier: phone.registry.clone(),
+            access: phone.registry.clone(),
+            clock: clock.clone(),
+            policy: Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_policy: Arc::new(
+                crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+            ),
+            owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
+            uptime_clock: clock,
+            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+        },
+    )
+    .with_conversations(service.clone())
+    .with_passive_read(
+        phone.receivers.clone(),
+        repository,
+        Arc::new(EveryConversationGranted),
+        conversation_test_support::access_policy(),
+    )
+    .with_issues(issues.clone());
+    let session = &phone.session;
+    let board = Owner::person(
+        phone.purpose.organization().clone(),
+        phone.purpose.owner().clone(),
+    );
+    let mine = "00000000-0000-4000-8000-0000000000b1";
+    let made = match crate::product::dispatch_conversation(
+        &state,
+        session,
+        RequestFrame::new(
+            "mine",
+            "conversation.create",
+            &json!({"conversationId": mine, "requestId": "mine"}),
+        )
+        .unwrap(),
+        Initiation::owner(),
+    )
+    .await
+    {
+        OutgoingMessage::Response(frame) => frame,
+        OutgoingMessage::Event(frame) => panic!("unexpected event {}", frame.event),
+    };
+    assert!(made.ok, "{made:?}");
+
+    let named =
+        |lead: &str| json!({"projectId": "default", "title": "Named lead", "leadThreadId": lead});
+    assert_eq!(
+        request(&state, session, "issue.create", named(theirs_id)).await,
+        Err("issue_thread_not_found".to_owned())
+    );
+    let created = request(&state, session, "issue.create", named(mine))
+        .await
+        .unwrap();
+    let id = created["issue"]["issueId"].as_str().unwrap().to_owned();
+    assert_eq!(
+        lead_of(&stored(&issues, &board, &id).await).as_deref(),
+        Some(mine)
+    );
+
+    let version = stored(&issues, &board, &id).await.version;
+    assert_eq!(
+        request(
+            &state,
+            session,
+            "issue.handOff",
+            json!({"issue": id, "version": version, "threadId": theirs_id}),
+        )
+        .await,
+        Err("issue_thread_not_found".to_owned())
+    );
+    request(
+        &state,
+        session,
+        "issue.handOff",
+        json!({"issue": id, "version": version, "threadId": null}),
+    )
+    .await
+    .unwrap();
+    let released = stored(&issues, &board, &id).await;
+    assert_eq!(lead_of(&released), None);
+    request(
+        &state,
+        session,
+        "issue.handOff",
+        json!({"issue": id, "version": released.version, "threadId": mine}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        lead_of(&stored(&issues, &board, &id).await).as_deref(),
+        Some(mine)
+    );
+
+    let start = |project: &str| json!({"projectId": project, "title": "Started from the phone", "startLead": {}});
+    assert_eq!(
+        request(&state, session, "issue.create", start(auto.id().as_str())).await,
+        Err("issue_not_permitted".to_owned())
+    );
+    let started = request(&state, session, "issue.create", start("default"))
+        .await
+        .unwrap();
+    let started = stored(
+        &issues,
+        &board,
+        started["issue"]["issueId"].as_str().unwrap(),
+    )
+    .await;
+    assert!(lead_of(&started).is_some());
+
+    let in_auto = request(
+        &state,
+        session,
+        "issue.create",
+        json!({"projectId": auto.id().as_str(), "title": "Hand it on later"}),
+    )
+    .await
+    .unwrap();
+    let in_auto = stored(
+        &issues,
+        &board,
+        in_auto["issue"]["issueId"].as_str().unwrap(),
+    )
+    .await;
+    assert_eq!(
+        request(
+            &state,
+            session,
+            "issue.handOff",
+            json!({"issue": in_auto.id.as_str(), "version": in_auto.version, "startLead": {}}),
+        )
+        .await,
+        Err("issue_not_permitted".to_owned())
+    );
+    let fresh = request(
+        &state,
+        session,
+        "issue.create",
+        json!({"projectId": "default", "title": "Hand it a new thread"}),
+    )
+    .await
+    .unwrap();
+    let fresh = stored(&issues, &board, fresh["issue"]["issueId"].as_str().unwrap()).await;
+    request(
+        &state,
+        session,
+        "issue.handOff",
+        json!({"issue": fresh.id.as_str(), "version": fresh.version, "startLead": {}}),
+    )
+    .await
+    .unwrap();
+    assert!(lead_of(&stored(&issues, &board, fresh.id.as_str()).await).is_some());
+}

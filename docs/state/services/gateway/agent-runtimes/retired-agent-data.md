@@ -16,8 +16,9 @@ sources:
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-conversation/src/infrastructure/store/acquisition.rs
   - crates/nessa-conversation/src/application/provider_sessions.rs
+  - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/domain/value_objects/conversation_deletion.rs
-sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+sourceRevision: "758807c08f6cefc1723e90392b54fbfa5690793c"
 model:
   spec: tla/services/gateway/RetiredAgentData.tla
   config: tla/services/gateway/RetiredAgentData.cfg
@@ -35,7 +36,7 @@ model:
     Start: The gateway starts and sweeps account folders.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "8d6516ae91986090670a433a47c72383727881be"
+  sourceRevision: "758807c08f6cefc1723e90392b54fbfa5690793c"
   checker: tlc-1.7.4
   date: 2026-12-11T06:21:14.944Z
   config: tla/services/gateway/RetiredAgentData.cfg
@@ -105,13 +106,26 @@ finish as `agent_unavailable` with nothing written (control
 
 Deleting a conversation of an unlisted agent removes it for the person and
 records that the agent's copy is owed: a record names its agent by slug, and
-the provider-session lookup answers `AgentNotConfigured` for a named agent with
-no driver this run, which keeps the erasure pending (control `OweErasure`;
+the provider-session lookup answers `AgentNotConfigured` for a named agent
+nothing here can ask, which keeps the erasure pending (control `OweErasure`;
 test `spec_agent_035_erasure_of_an_unlisted_agent_stays_owed`). Only a record
 whose agent field is not a name at all is answered the final `NoHandler`: no
-snapshot can ever list it. Until standard-acp agents arrive, every listed
-agent has a compiled driver, so an owed erasure finishes once a build that
-drives the agent starts.
+snapshot can ever list it.
+
+Who is asked is decided at the moment of the ask, not at start. An agent with a
+compiled driver configured here has its eraser registered when the gateway
+starts. An agent the current catalog snapshot lists as a catalog agent is asked
+through one eraser made for it on its first ask; any other agent is decided
+again on its next ask, with no agent slot taken (`ProviderSessionErasers::register_others`,
+test `spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for_it`).
+That eraser reads the current catalog snapshot each time: a catalog agent that
+is listed and enabled for its current launch, with its program installed, is
+asked through the same binding a chat on it would use. One that is listed but
+not enabled, whose launch changed, or whose program is missing answers
+`agent_unavailable` before anything is started; one no longer listed answers
+`agent_not_configured`. Either way the erasure stays owed and finishes once the agent is
+offered again (eval `registry-delete-owed`). Made erasers are waited for at
+retirement like registered ones.
 
 ## Rules
 

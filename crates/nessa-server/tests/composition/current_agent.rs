@@ -2365,3 +2365,32 @@ async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_oth
         Err(ConversationError::AgentUnavailable)
     ));
 }
+
+#[test]
+fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out()
+{
+    use nessa_gateway::agents::application::StandardSignIn;
+    use nessa_sdk::application::agent_execution::agents::AgentError;
+    assert_eq!(standard_sign_in(None), StandardSignIn::SignedIn);
+    assert_eq!(
+        standard_sign_in(Some(&AgentError::AuthenticationRequired {
+            diagnostic: None
+        })),
+        StandardSignIn::SignedOut
+    );
+    for other in [
+        AgentError::Provider {
+            code: -32000 + 1,
+            diagnostic: None,
+        },
+        AgentError::AgentUnavailable,
+        AgentError::Deadline,
+        AgentError::CleanupUncertain,
+    ] {
+        assert_eq!(
+            standard_sign_in(Some(&other)),
+            StandardSignIn::Undetermined,
+            "{other:?}"
+        );
+    }
+}

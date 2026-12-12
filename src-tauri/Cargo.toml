@@ -241,8 +241,6 @@ futures-lite = "2"
 default = ["custom-protocol"]
 # Used for production builds or when a dev server is not specified. Do not remove.
 custom-protocol = ["tauri/custom-protocol"]
-# The test-only fixture agent (design/features/agents/agent-descriptors.md, AGENT-002).
-fixture-agent = ["nessa-types/fixture-agent"]
 
 # Build profiles live in the workspace root Cargo.toml — cargo ignores
 # [profile.*] on non-root packages once a workspace is defined.

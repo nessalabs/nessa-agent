@@ -39,8 +39,6 @@ export default story(
           "test",
           "-p",
           "nessa-server",
-          "--features",
-          "fixture-agent",
           "--lib",
           "--",
           "--exact",

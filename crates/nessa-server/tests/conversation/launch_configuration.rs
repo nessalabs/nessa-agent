@@ -787,20 +787,9 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
     }
 }
 
-/// The fixture agent, launched from its descriptor's bundled facts as the
-/// desktop stages them, runs a turn against the scripted ACP agent.
-#[cfg(feature = "fixture-agent")]
-#[tokio::test]
-async fn spec_agent_002_fixture_agent_runs() {
-    let scripts =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/scripted-agent");
-    fixture_turn(&scripts.join("text-reply.json"), |_| None).await;
-}
-
 /// The environment a launch of `agent` starts from with a sign-in of the
 /// gateway's own in it: an ambient login variable in the process, and a
 /// kept credential in the sign-in it is handed.
-#[cfg(feature = "fixture-agent")]
 fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
     let facts = &nessa_types::agents::vendors::compiled(agent)
         .expect("compiled")
@@ -829,7 +818,6 @@ fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
 /// that account's folder, and hands it none of the gateway's own sign-ins,
 /// which a launch on `default` is handed. The stress step `accountLaunch`
 /// runs this test and reads the evidence line it prints.
-#[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
     let root = tempfile::tempdir().unwrap();
@@ -856,7 +844,7 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
         let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
         events[start..start + events[start..].find(';').unwrap()].to_owned()
     };
-    let logins = nessa_types::agents::vendors::fixture::DESCRIPTOR
+    let logins = nessa_types::agents::vendors::claude::DESCRIPTOR
         .launch
         .login_variables;
     let leaked = |events: &str| {
@@ -884,10 +872,8 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
 
 /// The one key an API key account keeps, which the test changes between
 /// starts.
-#[cfg(feature = "fixture-agent")]
 struct OneKey(std::sync::Mutex<Option<Vec<u8>>>);
 
-#[cfg(feature = "fixture-agent")]
 impl crate::agents::application::AccountKeys for OneKey {
     fn read(
         &self,
@@ -919,7 +905,6 @@ impl crate::agents::application::AccountKeys for OneKey {
 /// that account's key as its one sign-in, read at each start: a key set
 /// between two starts is the second start's key. The stress step
 /// `accountLaunch` runs this test and reads the evidence line it prints.
-#[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     use crate::agents::application::{AccountKey, AccountKeys, AccountLaunch};
@@ -933,7 +918,7 @@ async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     .unwrap();
     let home = root.path().join("accounts").join("acct_abcdefghij");
     let keys = std::sync::Arc::new(OneKey(std::sync::Mutex::new(Some(
-        b"sk-first-1111".to_vec(),
+        b"sk-ant-api-first-1111".to_vec(),
     ))));
     let on = |keys: std::sync::Arc<OneKey>, home: std::path::PathBuf| {
         move |agent| {
@@ -949,16 +934,16 @@ async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     };
     let first = fixture_turn(&scenario, on(keys.clone(), home.clone())).await;
     let id = AgentAccountId::parse("acct_abcdefghij").unwrap();
-    keys.write(AgentId::FIXTURE, &id, b"sk-second-2222")
+    keys.write(AgentId::CLAUDE, &id, b"sk-ant-api-second-2222")
         .unwrap();
     let second = fixture_turn(&scenario, on(keys.clone(), home.clone())).await;
-    keys.delete(AgentId::FIXTURE, &id).unwrap();
+    keys.delete(AgentId::CLAUDE, &id).unwrap();
     let none = fixture_turn(&scenario, on(keys, home.clone())).await;
     let said = |events: &str, field: &str| {
         let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
         events[start..start + events[start..].find(';').unwrap()].to_owned()
     };
-    let variable = nessa_types::agents::vendors::named_back("QUOKKA_API_KEY");
+    let variable = nessa_types::agents::vendors::named_back("ANTHROPIC_API_KEY");
     let tails = |events: &str| {
         said(events, "tails")
             .split(',')
@@ -982,9 +967,6 @@ async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     assert_eq!(tails(&none), Vec::<String>::new(), "{none}");
 }
 
-/// Run one turn of the fixture agent on `scenario`, launched on the account
-/// `account` names for it, and answer its events as text.
-#[cfg(feature = "fixture-agent")]
 async fn fixture_turn(
     scenario: &Path,
     account: impl FnOnce(AgentId) -> Option<crate::agents::application::AccountLaunch>,
@@ -1003,8 +985,8 @@ async fn fixture_turn(
     use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 
     use nessa_types::agents::vendors::named_back;
-    let agent = AgentId::FIXTURE;
-    let adapter = bundled_launch(agent).expect("the fixture agent is bundled");
+    let agent = AgentId::CLAUDE;
+    let adapter = bundled_launch(agent).expect("the agent is bundled");
     let scripts =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/scripted-agent");
     let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -1052,7 +1034,7 @@ async fn fixture_turn(
         handed(agent),
         None,
     )
-    .unwrap_or_else(|error| panic!("fixture provider: {error}"))
+    .unwrap_or_else(|error| panic!("provider: {error}"))
     .provider;
 
     let actor =

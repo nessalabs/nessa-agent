@@ -1348,6 +1348,12 @@
       "lane": "requests",
       "result": "VoiceCall"
     },
+    "voice.read": {
+      "params": "VoiceReadParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "VoiceReadResult"
+    },
     "terminal.open": {
       "params": "TerminalOpenParams",
       "grant": "credential.manage",

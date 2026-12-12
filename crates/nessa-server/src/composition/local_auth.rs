@@ -777,7 +777,7 @@ pub(super) async fn product_state(
                         built.launch_sources,
                         built.permission_memory,
                     )),
-                    built.agent_probe,
+                    (built.agent_probe, built.standard_sign_ins),
                     built.warm_ups,
                     built.mcp.take(),
                     owner_work,
@@ -785,10 +785,13 @@ pub(super) async fn product_state(
             }
             _ => (
                 None,
-                Arc::new(LocalAgentProbe::from_environment(
-                    HashMap::new(),
-                    agent_credentials.clone(),
-                )) as Arc<dyn AgentProbe>,
+                (
+                    Arc::new(LocalAgentProbe::from_environment(
+                        HashMap::new(),
+                        agent_credentials.clone(),
+                    )) as Arc<dyn AgentProbe>,
+                    None,
+                ),
                 Vec::new(),
                 None,
                 (WorkStore::NotOpened, WorkStore::NotOpened),
@@ -878,7 +881,7 @@ pub(super) async fn product_state(
             clock: Arc::new(SystemClock),
             policy,
             uptime_clock: uptime,
-            agent_probe,
+            agent_probe: agent_probe.0,
         },
     )
     .with_preview_connections(Arc::new(
@@ -933,15 +936,22 @@ pub(super) async fn product_state(
         product = product.with_model_accounts(accounts);
     }
     product = product.with_gateway_catalog(gateway_catalog.clone());
+    let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
+    if let Some(sign_ins) = agent_probe.1 {
+        product = product.with_standard_sign_ins(sign_ins);
+    }
     #[cfg(unix)]
     {
         product = product.with_host_runtimes(host_launch.runtimes().clone());
-        product
-            .agent_readiness
-            .follow(Some(host_launch.runtimes().changes()));
+        product.agent_readiness.follow(
+            Some(gateway_catalog.clone()),
+            std::iter::once(host_launch.runtimes().changes()).chain(standard_changes),
+        );
     }
     #[cfg(not(unix))]
-    product.agent_readiness.follow(None);
+    product
+        .agent_readiness
+        .follow(Some(gateway_catalog.clone()), standard_changes);
     if let Some(guests) = guest_routes {
         product = product.with_guests(guests);
     }
@@ -1305,6 +1315,7 @@ struct BuiltConversations {
     /// than the tail of [`product_state`]. See
     /// [`super::agent::ConfiguredAgents`].
     agent_probe: Arc<dyn AgentProbe>,
+    standard_sign_ins: Option<Arc<nessa_gateway::agents::application::StandardSignIns>>,
     /// Fixed-provider preparations plus the current OpenCode resolver. Started
     /// by the server lifecycle once the gateway is listening, not here.
     warm_ups: Vec<StartupWarmUp>,
@@ -2383,10 +2394,19 @@ async fn conversations(
     );
     service.bind_setup_steps(setup_steps);
     let sign_in_evidence = Arc::new(SignInEvidenceStore::default());
-    service.bind_sign_in_reports(Arc::new(SignInObserver::new(
+    let standard_sign_ins = Arc::new(nessa_gateway::agents::application::StandardSignIns::new(
         resolver.clone(),
+    ));
+    let readiness_probe: Arc<dyn AgentProbe> =
+        Arc::new(nessa_gateway::agents::application::StandardReadiness::new(
+            resolver.clone(),
+            standard_sign_ins.clone(),
+        ));
+    service.bind_sign_in_reports(Arc::new(SignInObserver::new(
+        readiness_probe.clone(),
         sign_in_evidence.clone(),
     )));
+
     if warm_current_keyed {
         warm_ups.push(StartupWarmUp::Current(resolver.clone()));
     }
@@ -2404,7 +2424,8 @@ async fn conversations(
         catalogue_reader,
         record_watches,
         catalogue_watches,
-        agent_probe: Arc::new(RefusedSignIns::new(resolver, sign_in_evidence)),
+        agent_probe: Arc::new(RefusedSignIns::new(readiness_probe, sign_in_evidence)),
+        standard_sign_ins: Some(standard_sign_ins),
         warm_ups,
         mcp,
         mcp_server_settings,

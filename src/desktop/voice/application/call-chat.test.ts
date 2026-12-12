@@ -5,6 +5,7 @@ import type { VoiceSnapshot } from "./voice-controller"
 const idle: VoiceSnapshot = {
   phase: "idle",
   sessionId: null,
+  askId: null,
   hearing: "",
   saying: "",
   transcript: [],

@@ -1131,39 +1131,6 @@ fn spec_kirosi_007_billed() {
     assert_eq!(billing(), AgentBilling::ApiKey);
 }
 
-#[cfg(feature = "fixture-agent")]
-#[test]
-fn spec_agent_002_fixture_agent_listed() {
-    let agent = AgentId::FIXTURE;
-    let model = nessa_types::agents::vendors::compiled(agent)
-        .unwrap()
-        .launch
-        .bundled
-        .as_ref()
-        .unwrap()
-        .default_model;
-    let config: AgentsConfig = serde_json::from_value(serde_json::json!({
-        "workspace": "/workspace",
-        "selected": agent.name(),
-        "runtimes": {
-            agent.name(): {"command": "/fixture", "model": model, "toolsEnabled": true}
-        }
-    }))
-    .unwrap();
-    let offered = listed(
-        &config,
-        &HashSet::from([agent]),
-        agent,
-        &nessa_catalog::application::CatalogReader::current(
-            &nessa_catalog::infrastructure::baseline().unwrap(),
-        ),
-    );
-    assert_eq!(offered.agents.len(), 1);
-    assert_eq!(offered.agents[0].agent, agent.name());
-    assert_eq!(offered.agents[0].default_model, model);
-    assert_eq!(offered.agents[0].models.len(), 1);
-}
-
 fn uncaptured() -> nessa_gateway::agents::application::Capture {
     use nessa_gateway::agents::application::HostEnvironment;
     nessa_gateway::agents::application::UncapturedEnvironment::default().current()

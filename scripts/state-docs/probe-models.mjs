@@ -13,6 +13,7 @@ import { probes as installOwnership } from "./probes/install-ownership.mjs"
 import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
+import { probes as decisionCall } from "./probes/decision-call.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
@@ -34,6 +35,7 @@ import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as agentReadinessCache } from "./probes/agent-readiness-cache.mjs"
+import { probes as standardAgentSignIn } from "./probes/standard-agent-sign-in.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
@@ -137,6 +139,7 @@ const probes = [
   ...issuesCore,
   ...issuesSource,
   ...issuesDesktop,
+  ...decisionCall,
   ...issuesAgents,
   ...issuesGithub,
   ...projectTabs,
@@ -158,6 +161,7 @@ const probes = [
   ...harnessAgentChoice,
   ...agentSignInEvidence,
   ...agentReadinessCache,
+  ...standardAgentSignIn,
   ...signInRecovery,
   ...retryRow,
   ...cleanupProof,

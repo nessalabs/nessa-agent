@@ -325,9 +325,12 @@ export {
 } from "./application/voice-error.js"
 export {
   VoiceErrorCode,
+  VoiceReadTool,
   VoiceToolName,
   VoiceTransport,
   type VoiceCall,
+  type VoiceReadArguments,
+  type VoiceReadResult,
   type VoiceStatus,
 } from "./generated/product.js"
 export { type PairingApi } from "./presentation/pairing-api.js"

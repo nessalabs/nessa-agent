@@ -6,9 +6,6 @@ pub mod antigravity;
 pub mod claude;
 /// Codex, through `codex-acp`.
 pub mod codex;
-/// A test-only agent, through the scripted ACP agent.
-#[cfg(feature = "fixture-agent")]
-pub mod fixture;
 /// Kiro, through `kiro-cli acp`.
 pub mod kiro;
 /// OpenCode, through `opencode acp`.
@@ -22,8 +19,6 @@ pub(super) const LIST: &[&AgentDescriptor] = &[
     &opencode::DESCRIPTOR,
     &kiro::DESCRIPTOR,
     &antigravity::DESCRIPTOR,
-    #[cfg(feature = "fixture-agent")]
-    &fixture::DESCRIPTOR,
 ];
 
 /// The facts of the driver this build compiles for `agent`, whether or not a

@@ -1,10 +1,11 @@
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use tokio::sync::watch;
 
 use crate::agents::application::ports::AgentProbe;
 use crate::agents::application::readiness::ReadAgentReadiness;
+use crate::agents::application::GatewayCatalog;
 use crate::agents::domain::Readiness;
 use nessa_protocol::agents::{AgentId, AgentRegistry};
 
@@ -43,6 +44,7 @@ impl Kept {
 
 pub struct AgentReadinessCache {
     probe: Arc<dyn AgentProbe>,
+    listing: Arc<OnceLock<GatewayCatalog>>,
     deadline: Duration,
     kept: Arc<Mutex<Kept>>,
     landed: watch::Sender<u64>,
@@ -56,6 +58,7 @@ impl AgentReadinessCache {
     pub fn with_deadline(probe: Arc<dyn AgentProbe>, deadline: Duration) -> Self {
         Self {
             probe,
+            listing: Arc::default(),
             deadline,
             kept: Arc::new(Mutex::new(Kept::default())),
             landed: watch::channel(0).0,
@@ -76,18 +79,26 @@ impl AgentReadinessCache {
         drop(kept);
         runtime.spawn(probe_until_settled(
             self.probe.clone(),
+            self.listing.clone(),
             self.kept.clone(),
             self.landed.clone(),
         ));
     }
 
-    pub fn follow(self: &Arc<Self>, runtimes: Option<watch::Receiver<()>>) {
+    pub fn follow(
+        self: &Arc<Self>,
+        listing: Option<GatewayCatalog>,
+        owners: impl IntoIterator<Item = watch::Receiver<()>>,
+    ) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             tracing::warn!("agent readiness followed outside a runtime");
             return;
         };
+        if let Some(listing) = listing {
+            let _ = self.listing.set(listing);
+        }
         self.refresh();
-        for changes in runtimes.into_iter().chain(self.probe.changes()) {
+        for changes in owners.into_iter().chain(self.probe.changes()) {
             runtime.spawn(refresh_on_change(Arc::downgrade(self), changes));
         }
         runtime.spawn(recheck_while_unsettled(Arc::downgrade(self)));
@@ -135,16 +146,22 @@ impl AgentReadinessCache {
 
 async fn probe_until_settled(
     probe: Arc<dyn AgentProbe>,
+    listing: Arc<OnceLock<GatewayCatalog>>,
     slot: Arc<Mutex<Kept>>,
     landed: watch::Sender<u64>,
 ) {
     loop {
         let reading = probe.clone();
+        let agents = listing
+            .get()
+            .map_or_else(AgentRegistry::compiled, |catalog| {
+                catalog.current().agents().clone()
+            });
         let answers = tokio::task::spawn_blocking(move || {
             ReadAgentReadiness {
                 probe: reading.as_ref(),
             }
-            .all(&AgentRegistry::compiled())
+            .all(&agents)
         })
         .await;
         let reading = match answers {

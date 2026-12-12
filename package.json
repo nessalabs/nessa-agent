@@ -27,7 +27,7 @@
     "architecture": "node --test scripts/architecture/*.test.mjs && node scripts/check-architecture.mjs",
     "agents:check": "node --test scripts/agents/*.test.mjs",
     "agents:golden": "node verification/eval/src/run.ts --only AGENT-003",
-    "agents:renamed": "cargo test -p nessa-types -p nessa-agent-launch -p nessa-sdk -p nessa-conversation --features nessa-types/agent-rename-check -- spec_agent_003_golden spec_agent_007 && cargo test -p nessa-gateway -p nessa-server --features nessa-server/fixture-agent,nessa-types/agent-rename-check --lib spec_agent_002",
+    "agents:renamed": "cargo test -p nessa-types -p nessa-agent-launch -p nessa-sdk -p nessa-conversation --features nessa-types/agent-rename-check -- spec_agent_003_golden spec_agent_007",
     "agents:sources": "node scripts/check-agent-sources.mjs",
     "agents:sources:check": "node --test scripts/check-agent-sources.test.mjs && node scripts/check-agent-sources.mjs --strict",
     "protocol:generate": "node scripts/generate-protocol-types.mjs && node scripts/generate-product-protocol.mjs",

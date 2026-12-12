@@ -1,7 +1,14 @@
 import { NessaVoiceError, type VoiceMethod } from "../application/voice-error.js"
 import type { RpcRequester } from "../application/session-port.js"
-import { ProductMethod, type VoiceCall, type VoiceStatus } from "../generated/product.js"
-import { voiceCall, voiceStatus } from "../protocol/voice-validate.js"
+import {
+  ProductMethod,
+  type VoiceCall,
+  type VoiceReadArguments,
+  type VoiceReadResult,
+  type VoiceReadTool,
+  type VoiceStatus,
+} from "../generated/product.js"
+import { voiceCall, voiceRead, voiceStatus } from "../protocol/voice-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /**
@@ -15,7 +22,12 @@ export type VoiceApi = {
   status(): Promise<VoiceStatus>
   saveKey(key: string): Promise<VoiceStatus>
   forgetKey(): Promise<VoiceStatus>
-  startCall(conversationId: string): Promise<VoiceCall>
+  startCall(conversationId: string, askId?: string): Promise<VoiceCall>
+  read(
+    grantId: string,
+    tool: VoiceReadTool,
+    readArguments: VoiceReadArguments,
+  ): Promise<VoiceReadResult>
 }
 
 export function createVoiceApi(port: RpcRequester): VoiceApi {
@@ -35,7 +47,17 @@ export function createVoiceApi(port: RpcRequester): VoiceApi {
     status: () => call(ProductMethod.VoiceStatus, {}, voiceStatus),
     saveKey: (key) => call(ProductMethod.VoiceSaveKey, { key }, voiceStatus),
     forgetKey: () => call(ProductMethod.VoiceForgetKey, {}, voiceStatus),
-    startCall: (conversationId) =>
-      call(ProductMethod.VoiceStartCall, { conversationId }, voiceCall),
+    startCall: (conversationId, askId) =>
+      call(
+        ProductMethod.VoiceStartCall,
+        askId === undefined ? { conversationId } : { conversationId, askId },
+        voiceCall,
+      ),
+    read: (grantId, tool, readArguments) =>
+      call(
+        ProductMethod.VoiceRead,
+        { grantId, tool, arguments: readArguments },
+        voiceRead,
+      ),
   }
 }

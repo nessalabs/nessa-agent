@@ -9,7 +9,7 @@ summary: "The gateway builds one snapshot from the compiled baseline and the
   rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
-sourceRevision: "08df6b0426249637b66605253bae8e15326cea0e"
+sourceRevision: "80ff9ec0b27b7a09aab63f76e8d433eece573f7c"
 sources:
   - crates/nessa-catalog/src/application/service.rs
   - crates/nessa-catalog/src/application/catalog.rs
@@ -149,9 +149,6 @@ models and 64 price rows. A price row repeats its model's limits and must
 equal them; only models of an egress-priced provider (Anthropic, OpenAI)
 need one. A `config.json` that still names `agents.catalog` is refused; the
 desktop start deletes the key first.
-
-The fixture agent, compiled only into test builds, takes its rules and
-model from `catalog/fixture-agent.json`; other builds skip that file.
 
 ## Catalog agents and enablement (P2b)
 

@@ -10,7 +10,6 @@ use nessa_model_egress::infrastructure::price_book;
 use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::infrastructure::model_metadata_json::CatalogDocument;
 use nessa_types::agents::runtimes::CatalogRevision;
-use nessa_types::agents::vendors::named_back;
 use nessa_types::agents::StandardAcpFacts;
 use nessa_types::agents::{AgentId, AgentRegistry, RegistryEntry};
 use serde::Deserialize;
@@ -23,7 +22,6 @@ const MODELS: &str = include_str!("../../../../catalog/models.json");
 const PRICES: &str = include_str!("../../../../catalog/model-prices.json");
 const RUNTIMES: &str = include_str!("../../../../catalog/runtimes.json");
 const REVISION: &str = include_str!("../../../../catalog/revision.json");
-const FIXTURE_AGENT: &str = include_str!("../../../../catalog/fixture-agent.json");
 const AGENTS: &str = include_str!("../../../../catalog/agents.json");
 
 pub const MAX_OVERRIDE_BYTES: usize = 256 * 1024;
@@ -63,13 +61,6 @@ struct TighteningEntry {
     blocked_cli_versions: Vec<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct BuiltAgents {
-    models: Vec<Value>,
-    runtimes: serde_json::Map<String, Value>,
-}
-
 fn with_built_agents(
     models: &str,
     runtimes: &str,
@@ -78,25 +69,6 @@ fn with_built_agents(
     let shape = |error: serde_json::Error| BaselineError::Members(error.to_string());
     let mut models: Value = serde_json::from_str(models).map_err(shape)?;
     let mut runtimes: Value = serde_json::from_str(runtimes).map_err(shape)?;
-    let fixture: BuiltAgents = serde_json::from_str(FIXTURE_AGENT).map_err(shape)?;
-    for (name, rules) in fixture.runtimes {
-        let Some(agent) = agents.of_catalog_name(&name) else {
-            continue;
-        };
-        let provider = named_back(agent.descriptor().catalog_provider);
-        if let Some(list) = models["models"].as_array_mut() {
-            list.extend(
-                fixture
-                    .models
-                    .iter()
-                    .filter(|model| model["provider"].as_str() == Some(provider.as_str()))
-                    .cloned(),
-            );
-        }
-        if let Some(agents) = runtimes["agents"].as_object_mut() {
-            agents.insert(name, rules);
-        }
-    }
     let compiled = AgentRegistry::compiled();
     let unlisted_name = |name: &str| {
         compiled.of_catalog_name(name).is_some() && agents.of_catalog_name(name).is_none()
