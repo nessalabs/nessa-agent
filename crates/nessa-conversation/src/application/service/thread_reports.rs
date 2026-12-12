@@ -1,5 +1,20 @@
 //! Report a thread's finished turn back to the conversation whose agent sent it.
 //!
+//! `send_message` from an agent turn registers a report before it submits:
+//! saved in the [`ThreadReportStore`] first, so a gateway restart keeps it,
+//! then held here. The child's agent runs [`ThreadReportHook`] after every
+//! invocation; it only asks the service to look. A withdrawn or closed turn,
+//! which runs no invocation, asks for a look too. The look reads the child's
+//! saved invocations: a watched execution whose settlement is saved, or that
+//! was injected into a turn (its scheduling `target`) whose settlement is
+//! saved, is finished, and its report is queued into the parent as an agent
+//! turn under the caller the parent's own send was admitted with. Each look
+//! checks every waiting caller may still view the thread; one refused, or a
+//! thread gone, drops that caller's reports. With ownership composed, a report
+//! stays durable through its parent turn's settlement. Stop can therefore
+//! withdraw an already queued report and retain it until later person input.
+//! Delivery identities and the existing transcript reconcile lost acknowledgements.
+//!
 //! ```text
 //! send_message ─▶ save + register(child, execution, parent) ─▶ submit to child
 //!                                                           └─▶ look(child)

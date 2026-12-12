@@ -237,8 +237,12 @@ impl ConversationService {
             observed_at_ms: 0,
         };
         if unshown.is_empty() {
-            if let Ok(false) = audit.decided(conversation, &record.settled_execution).await {
-                self.commit_decision(audit, record).await;
+            match audit.decided(conversation, &record.settled_execution).await {
+                Ok(false) => self.commit_decision(audit, record).await,
+                Ok(true) => {}
+                Err(error) => {
+                    tracing::error!(conversation_id = %conversation, %error, "the named-file audit could not be read: no named-file nudge");
+                }
             }
             return;
         }
