@@ -210,6 +210,61 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
+  it("puts the plan's place at the first call that set it, in the turn that set it last, and nowhere else", () => {
+    const planCall = (
+      toolId: string,
+      executionId: string,
+      status: ConversationTool["status"],
+    ) =>
+      tool({
+        toolId,
+        executionId,
+        status,
+        mcp: { server: "nessa-agents", tool: "update_plan" },
+      })
+    const plan = {
+      version: "e2/2",
+      executionId: "e2",
+      steps: [{ text: "Write it", status: "in_progress" as const }],
+      running: true,
+    }
+    const placesFor = (shown: typeof plan | undefined) =>
+      transcriptFrom(
+        view("c", {
+          transcriptState: "complete",
+          messages: [
+            turn({ executionId: "e1", turn: 0, parts: [toolPart("a", 0)] }),
+            turn({
+              executionId: "e2",
+              turn: 1,
+              parts: [
+                textPart("Starting", 0, "m"),
+                toolPart("b", 1),
+                toolPart("c", 2),
+                toolPart("t1", 3),
+                toolPart("d", 4),
+              ],
+            }),
+          ],
+          tools: [
+            planCall("a", "e1", "completed"),
+            planCall("b", "e2", "failed"),
+            planCall("c", "e2", "completed"),
+            tool({ executionId: "e2" }),
+            planCall("d", "e2", "completed"),
+          ],
+          ...(shown ? { plan: shown } : {}),
+        }),
+        1,
+        at,
+        GATEWAY_NOW_MS,
+      ).messages.map((message) => message.parts.map((part) => part.kind))
+    const placed = placesFor(plan)
+    expect(placed.flat().filter((kind) => kind === "plan")).toHaveLength(1)
+    expect(placed.at(-1)).toEqual(["text", "plan", "step"])
+    expect(placesFor(undefined).flat()).not.toContain("plan")
+  })
+
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
     const S = GATEWAY_NOW_MS
     const running = transcriptFrom(

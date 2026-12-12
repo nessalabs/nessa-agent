@@ -1,15 +1,16 @@
 ---
 id: desktop-workspace-composer-tray-plan
-title: Show the agent's plan in the composer tray
+title: Show the agent's plan in the chat
 kind: statechart
 status: implemented
 parent: desktop-workspace
 summary: The agent keeps its plan with the nessa-agents update_plan tool,
   which checks it and records it in the conversation's saved history; the
-  gateway's view reads that record as the plan, and the chat shows it as a
-  Plan pill above the composer, which opens the steps. The person can remove
-  a pill for the visit; it comes back when the agent updates the plan or the
-  chat is opened again.
+  gateway's view reads that record as the plan, and the chat shows its steps
+  where the agent set it, folded to five. While that list is out of view a
+  Plan pill, centred over the composer, brings it back. The person can remove
+  the pill for the visit; it comes back when the agent updates the plan or
+  the chat is opened again.
 sources:
   - crates/nessa-protocol/src/conversation/plan.rs
   - crates/nessa-conversation/src/mcp_servers/plan_tool.rs
@@ -20,12 +21,16 @@ sources:
   - crates/nessa-projection/tests/plan.rs
   - src/desktop/workspace/model/agent-plan.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
+  - src/desktop/workspace/model/plan-sighting.ts
   - src/desktop/workspace/ui/tray/chat-tray.tsx
+  - src/desktop/workspace/ui/transcript/plan-in-chat.tsx
+  - src/desktop/workspace/ui/transcript/message.tsx
   - src/desktop/workspace/ui/transcript/transcript.tsx
+  - src/desktop/workspace/ui/panes/conversation.tsx
 diagramLinks: {}
 ---
 
-# Show the agent's plan in the composer tray
+# Show the agent's plan in the chat
 
 Agents are told, in Nessa's system prompt and the nessa-agents skill, to keep
 their plan with `update_plan` instead of a todo tool of their own. Each call
@@ -39,7 +44,8 @@ encoded steps), and refuses anything else by name (`plan_too_long`,
 
 ```text
 update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan──▶ SessionChange::Plan
-    ──fold──▶ SessionSnapshot::plan ──projection reads──▶ view.plan ──▶ Plan pill
+    ──fold──▶ SessionSnapshot::plan ──projection reads──▶ view.plan ──▶ steps in the chat
+                                                                      └──▶ Plan pill while they are out of view
 ```
 
 ## Who owns what
@@ -67,6 +73,25 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   as it is folded, and kept (`superseded`) when it leaves the window. Plan
   calls stay listed in `tools`, since every tool part has its row; the window
   draws them as the plan, never as steps.
+- **Where the plan sits in the chat** is the window's projection
+  (`gateway-views.ts`): one `plan` part at the first plan call that did not
+  fail, in the turn whose execution the plan names (`view.plan.executionId`).
+  The part carries no steps: the steps are `Transcript.plan`, so an update
+  redraws the same place. A plan whose turn or calls the bounded window does
+  not list has no place. The row holding the place stays drawn wherever the
+  reader scrolls, like a row with an app frame, so the place can always be
+  measured and brought back.
+- **Whether the list is in view** is the conversation pane's
+  (`PlanSightingProvider`, `model/plan-sighting.ts`). The drawn list
+  registers itself; each registration is a new card number, and an
+  intersection reading or a removal for any card but the newest is dropped.
+  A card reads as seen once 48px of it (or all of it, if shorter) shows in
+  the scroller, and as unknown until its first reading.
+- **Whether the pill shows** is one rule, `planPillShows`: there is a plan,
+  and either it has no place in the chat, or its card was read as out of view.
+  An unknown card shows no pill, so opening a chat with its plan on screen
+  never flashes one. Pressing a pill whose plan has a place scrolls the list
+  into view; a pill with no place opens the panel as before.
 - **Whether a step spins** is the turn's: the plan is `running` while its
   turn, or a later one, is queued or running. Once the agent stops, a step
   left in progress is drawn as waiting.
@@ -79,22 +104,55 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   the button. A tray whose pills were all removed takes no room unless the
   button shows in it.
 
+## The plan in the chat
+
+```mermaid
+stateDiagram-v2
+  [*] --> NoCard
+  NoCard --> Unknown: the list is drawn (new card number)
+  Unknown --> Seen: reading for this card, 48px or more in view
+  Unknown --> Away: reading for this card, less in view
+  Seen --> Away: reading for this card, less in view
+  Away --> Seen: reading for this card, in view (scroll, or the pill pressed)
+  Unknown --> Unknown: another list drawn (newer card number)
+  Seen --> Unknown: another list drawn (newer card number)
+  Away --> Unknown: another list drawn (newer card number)
+  Unknown --> NoCard: this card removed
+  Seen --> NoCard: this card removed
+  Away --> NoCard: this card removed
+```
+
+A reading or removal for an older card changes nothing. The pill shows in
+`Away`, and whenever the plan has no place in the chat.
+
 ## The plan pill
 
 ```mermaid
 stateDiagram-v2
   [*] --> None
-  None --> Shown: update_plan completes with steps
-  Shown --> Shown: a newer update_plan completes
-  Shown --> Open: person clicks the pill
+  None --> Hidden: update_plan completes with steps, list on screen
+  Hidden --> Shown: the list scrolls out of view
+  Shown --> Hidden: the list is back in view, or the pill is pressed
+  None --> Shown: update_plan completes, and the plan has no place
+  Shown --> Open: person clicks a pill with no place
   Open --> Shown: Escape, close, click outside, pill clicked again
   Shown --> Removed: × on hover, or Delete on the focused pill
   Open --> Removed: × on hover
   Removed --> Shown: a newer update_plan (new version)
   Removed --> Shown: the chat is opened again (tray remounts)
   Shown --> None: an empty plan, or a finished plan and a new turn
+  Hidden --> None: an empty plan, or a finished plan and a new turn
   Removed --> None: an empty plan, or a finished plan and a new turn
 ```
+
+The pill sits in the middle of the tray's row, which keeps the same room free
+on its left as the trailing slot takes on its right
+(`--composer-tray-side`, one control wide), so it stays centred on the
+composer and further pills grow out to both sides. Its mark is the plan's
+own status (`planStatus` in nessa_ui): a turning yellow arc while the agent
+runs, a plain check when every step is settled, a red cross when a step
+failed and nothing is being worked on, a dotted ring otherwise. No mark
+fills with progress, and nothing is green.
 
 ## The gateway's plan
 
@@ -132,13 +190,26 @@ a removed pill stays removed only while the plan is the same record.
   save. The access policy test checks only the owner's agent writes it.
 - nessa_ui's `composer-tray-model.test.ts` checks the removal rule (gone
   exactly while the version is the one removed) and the row's fit, and the
-  Storybook play tests cover opening, closing, the "+N" stack and removal.
+  Storybook play tests cover opening, closing, the "+N" stack and removal,
+  folding and unfolding a plan, and the running mark being one arc.
 - `plan.rs` in nessa-protocol tests every status, the trim, the byte bound and
   each refusal; `plan_tool.rs` tests the answer and that the server name is
   the one the view looks for.
-- `verification/eval/turns/stories/thread-plan-pill-shows-steps.ts` drives it
-  through the window: the view's plan is done, skipped, pending, the pill reads
-  Plan 2/3, the panel lists done, skipped (with its note) and pending, no
-  update_plan row shows in the transcript, the scroll button sits at the row's
-  end, the × removes the pill and leaves no empty band, and leaving the chat
-  and coming back shows it again.
+- `model/plan-sighting.test.ts` replays every sequence of up to five
+  draw, removal and reading events over two cards against an independent
+  reading of the rule (the newest card drawn and not removed, with its last
+  reading since it was drawn), and checks the pill rule over every
+  combination of plan, place and sighting. `gateway-views.test.ts` checks
+  the place: one, at the first plan call that did not fail, in the plan's
+  own turn, and none without a plan. nessa_ui's `plan-steps-model.test.ts`
+  checks the fold window (at most the rows asked, the step that matters now
+  and the one before it in view, a finished plan from its start) and the
+  plan's mark over every plan of up to five steps.
+- `verification/eval/turns/stories/thread-plan-shows-in-chat.ts` drives it
+  through the window: the view's plan is done, skipped and five pending, the
+  list in the chat shows five rows from the skipped step (with its note),
+  Show 2 more shows all seven and Show less folds them, no update_plan row
+  shows in the transcript, scrolled to the end the pill reads Plan 2/7 and is
+  centred on the composer, the scroll button sits at the row's end, pressing
+  the pill brings the list into view and the pill leaves, the × removes it,
+  and leaving the chat and coming back shows it again.

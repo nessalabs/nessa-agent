@@ -73,6 +73,7 @@ export type Part =
       /** What an edit changed: the file before and after. */
       readonly diff?: StepDiff
     }
+  | { readonly kind: "plan" }
   | { readonly kind: "code"; readonly code: string }
   | { readonly kind: "list"; readonly items: readonly string[] }
   /**

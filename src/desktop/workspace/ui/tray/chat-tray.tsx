@@ -7,21 +7,20 @@ import {
   TrayPanel,
   TrayPill,
 } from "@nessa-ui/react/composer-tray"
-import { PlanSteps, planProgress } from "@nessa-ui/react/plan-steps"
-import { ProgressRing } from "@nessa-ui/react/progress-ring"
+import {
+  PlanStepGlyph,
+  PlanSteps,
+  planProgress,
+  planStatus,
+} from "@nessa-ui/react/plan-steps"
 import { useRememberedTranscript } from "../../adapters/store/remembered-session"
 import type { AgentPlan } from "../../model/agent-plan"
+import { planPillShows, planPlaced } from "../../model/plan-sighting"
+import { usePlanSight } from "../transcript/plan-in-chat"
 import "./chat-tray.css"
 
 const PLAN = "plan"
 
-/**
- * The tray on top of a conversation's composer: what the chat has going on,
- * as pills, and the panel a pill opens. Today it holds the agent's plan. The
- * tray is keyed by the conversation, so a pill the person removed is back the
- * next time they open the chat. `jumpSlot` receives the row's right end, where
- * the transcript puts its way back to the latest while the tray shows.
- */
 export const ChatTray = memo(function ChatTray({
   sessionId,
   jumpSlot,
@@ -29,49 +28,62 @@ export const ChatTray = memo(function ChatTray({
   sessionId: string
   jumpSlot: (slot: HTMLDivElement | null) => void
 }) {
-  const plan = useRememberedTranscript(sessionId)?.plan
+  const transcript = useRememberedTranscript(sessionId)
+  const plan = transcript?.plan
+  const placed = planPlaced(transcript?.messages ?? [])
+  const { sighting, reveal } = usePlanSight()
   if (!plan) return null
+  const pill = planPillShows(true, placed, sighting)
   return (
     <ComposerTray key={sessionId} className="workspace-tray" data-workspace-tray="">
       <ComposerTrayRow>
         <ComposerTrayItems label="This chat">
-          <PlanPill plan={plan} />
+          {pill ? (
+            <PlanPill
+              plan={plan}
+              opens={!placed}
+              onSelect={placed ? () => void reveal() : undefined}
+            />
+          ) : null}
         </ComposerTrayItems>
         <ComposerTrayTrailing ref={jumpSlot} />
       </ComposerTrayRow>
-      <PlanPanel plan={plan} />
+      {pill && !placed ? <PlanPanel plan={plan} /> : null}
     </ComposerTray>
   )
 })
 
-function PlanPill({ plan }: { plan: AgentPlan }) {
+function PlanPill({
+  plan,
+  opens,
+  onSelect,
+}: {
+  plan: AgentPlan
+  opens: boolean
+  onSelect: (() => void) | undefined
+}) {
   const progress = planProgress(plan.steps, plan.running)
-  const stopped = progress.failed >= 0 && progress.live < 0
+  const status = planStatus(plan.steps, plan.running)
   return (
     <TrayPill
       value={PLAN}
       version={plan.version}
+      opens={opens}
+      onSelect={onSelect}
       state={
-        stopped
+        status === "failed"
           ? "attention"
-          : progress.finished
+          : status === "done"
             ? "done"
-            : plan.running
+            : status === "in_progress"
               ? "live"
               : "quiet"
       }
-      icon={
-        <ProgressRing
-          value={progress.settled}
-          max={progress.total}
-          live={progress.live >= 0}
-          tone={stopped ? "failed" : "default"}
-        />
-      }
+      icon={<PlanStepGlyph status={status} className="size-3.5" />}
       count={`${progress.settled}/${progress.total}`}
       removeLabel="Remove plan from tray"
     >
-      {progress.finished ? "Plan done" : stopped ? "Plan stopped" : "Plan"}
+      {status === "done" ? "Plan done" : status === "failed" ? "Plan stopped" : "Plan"}
     </TrayPill>
   )
 }

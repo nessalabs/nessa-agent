@@ -139,19 +139,16 @@ const rowKey = (row: TranscriptRow) => row.id
 
 const streamPause = 250
 
-const runsAnApp = new WeakMap<MessageValue, boolean>()
-/**
- * Whether a message draws an MCP app in a frame. A frame's page is the app's
- * own, so drawing the row again would reload it and lose what the person did
- * there: such rows stay drawn wherever the reader scrolls.
- */
-function drawsAppFrame(message: MessageValue): boolean {
-  let answer = runsAnApp.get(message)
+const keptDrawn = new WeakMap<MessageValue, boolean>()
+function staysDrawn(message: MessageValue): boolean {
+  let answer = keptDrawn.get(message)
   if (answer === undefined) {
     answer = message.parts.some(
-      (part) => part.kind === "widget" && isAppPluginId(part.widget.plugin),
+      (part) =>
+        (part.kind === "widget" && isAppPluginId(part.widget.plugin)) ||
+        part.kind === "plan",
     )
-    runsAnApp.set(message, answer)
+    keptDrawn.set(message, answer)
   }
   return answer
 }
@@ -443,15 +440,15 @@ export const Transcript = memo(function Transcript({
       shownWhileUsageLimit(message, usageLimit.executionId ?? ""),
     )
   }, [held, outbox, refusalId, usageLimit])
-  const appRowsRef = useRef(noKeys)
-  const appRows = useMemo(() => {
-    const found = messages.filter(drawsAppFrame).map(messageKey)
-    const was = appRowsRef.current
+  const keptRowsRef = useRef(noKeys)
+  const keptRows = useMemo(() => {
+    const found = messages.filter(staysDrawn).map(messageKey)
+    const was = keptRowsRef.current
     if (found.length === was.length && found.every((key, at) => key === was[at]))
       return was
     return found
   }, [messages])
-  appRowsRef.current = appRows
+  keptRowsRef.current = keptRows
   if (stayPut.current === null && transcript) {
     // Initial content and messages already shown while the read was pending
     // stay put. Later additions have their own entrance.
@@ -601,7 +598,7 @@ export const Transcript = memo(function Transcript({
             onLayout={onLayout}
             growsUp={growsUp}
             sizes={sizes}
-            keep={appRows}
+            keep={keptRows}
           >
             {drawRow}
           </VirtualStack>

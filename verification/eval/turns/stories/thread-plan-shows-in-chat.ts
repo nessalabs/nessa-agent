@@ -9,10 +9,23 @@ import {
   waitForTurn,
 } from "../turns.ts"
 
+const FINAL_PENDING = [
+  "Write the fix",
+  "Run the narrow test",
+  "Run the whole file",
+  "Check the other callers",
+  "Write the summary",
+]
+
+const LONG_REPLY = Array.from(
+  { length: 60 },
+  (_, line) => `\n\nLine ${line + 1} of what the agent found while it worked.`,
+)
+
 export default story(
   {
     rule: "THREAD-010",
-    scenario: "plan-pill-shows-steps",
+    scenario: "plan-shows-in-chat",
     needs: ["world.local", "agent.mock", "agent.mock.kiro", "world.window.chromium"],
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
@@ -23,7 +36,7 @@ export default story(
       client,
       (turn) => kiro.queueTurn(turn),
       "kiro",
-      "seed plan-pill conversation",
+      "seed plan conversation",
       abort,
     )
 
@@ -74,7 +87,7 @@ export default story(
                     status: "skipped",
                     note: "The test already names it",
                   },
-                  { text: "Write the fix", status: "pending" },
+                  ...FINAL_PENDING.map((text) => ({ text, status: "pending" })),
                 ],
               },
             },
@@ -89,6 +102,7 @@ export default story(
               "${bad.error}",
               " | ",
               "${last.settled}",
+              ...LONG_REPLY,
             ],
           },
           { do: "end" },
@@ -120,27 +134,36 @@ export default story(
       )
       assert.deepEqual(
         (view.plan?.steps ?? []).map((each) => each.status),
-        ["done", "skipped", "pending"],
+        ["done", "skipped", ...FINAL_PENDING.map(() => "pending")],
       )
       assert.ok(view.plan?.version.startsWith(`${turn.executionId}/`))
 
       const pane = window.page.locator(chat.focusedPane)
-      const tray = pane.locator("[data-workspace-tray]")
-      const pill = tray.locator(
-        '[data-slot="tray-item"][data-value="plan"] [data-slot="tray-pill"]',
+      const card = pane.locator("[data-plan-in-chat]")
+      await card.waitFor({ state: "attached", timeout: STEP_MS })
+      const shownStatuses = () =>
+        card
+          .locator('[data-slot="plan-step"]')
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-status")))
+      assert.deepEqual(await shownStatuses(), ["skipped", "pending", "pending", "pending", "pending"])
+      assert.ok(
+        (await card.locator('[data-slot="plan-step"][data-status="skipped"]').innerText()).includes(
+          "The test already names it",
+        ),
       )
-      await pill.waitFor({ state: "visible", timeout: STEP_MS })
-      await waitFor(
-        async () =>
-          (await pill.count()) > 0
-            ? (await pill.innerText({ timeout: 1_000 }).catch(() => ""))
-                .replace(/\s+/g, " ")
-                .trim()
-            : null,
-        (label) => label === "Plan 2/3",
-        abort,
-        "Plan pill to show 2/3",
-      )
+      const more = card.getByRole("button", { name: "Show 2 more" })
+      await more.click({ timeout: STEP_MS })
+      assert.deepEqual(await shownStatuses(), [
+        "done",
+        "skipped",
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+      ])
+      await card.getByRole("button", { name: "Show less" }).click({ timeout: STEP_MS })
+      assert.equal(await card.locator('[data-slot="plan-step"]').count(), 5)
       for (const call of calls) {
         assert.equal(
           await pane
@@ -149,6 +172,38 @@ export default story(
           0,
         )
       }
+
+      const tray = pane.locator("[data-workspace-tray]")
+      const pill = tray.locator(
+        '[data-slot="tray-item"][data-value="plan"] [data-slot="tray-pill"]',
+      )
+      const transcript = pane.locator(".workspace-transcript")
+      await transcript.evaluate((node) => {
+        node.scrollTop = node.scrollHeight
+      })
+      await pill.waitFor({ state: "visible", timeout: STEP_MS })
+      await waitFor(
+        async () =>
+          (await pill.count()) > 0
+            ? (await pill.innerText({ timeout: 1_000 }).catch(() => ""))
+                .replace(/\s+/g, " ")
+                .trim()
+            : null,
+        (label) => label === "Plan 2/7",
+        abort,
+        "Plan pill to show 2/7 once the plan scrolled away",
+      )
+      const composer = pane.locator(".desktop-composer").first()
+      const middle = async (target: typeof pill) => {
+        const box = await target.boundingBox()
+        assert.ok(box)
+        return box.x + box.width / 2
+      }
+      assert.ok(Math.abs((await middle(pill)) - (await middle(composer))) <= 2)
+      assert.equal(
+        await pill.locator('[data-slot="plan-step-glyph"]').getAttribute("data-status"),
+        "pending",
+      )
       assert.equal(
         await tray
           .locator('[data-slot="composer-tray-trailing"] .workspace-jump')
@@ -157,27 +212,28 @@ export default story(
       )
 
       await pill.click({ timeout: STEP_MS })
-      const panel = tray.getByRole("dialog", { name: "Plan" })
-      await panel.waitFor({ state: "visible", timeout: STEP_MS })
-      const statusesShown = await panel
-        .locator('[data-slot="plan-step"]')
-        .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-status")))
-      assert.deepEqual(statusesShown, ["done", "skipped", "pending"])
-      const skippedText = await panel
-        .locator('[data-slot="plan-step"][data-status="skipped"]')
-        .innerText()
-      assert.ok(skippedText.includes("The test already names it"))
+      await waitFor(
+        async () => (await pill.count()) === 0,
+        (gone) => gone,
+        abort,
+        "Plan pill to leave once the plan is back in view",
+      )
+      assert.equal(await tray.getByRole("dialog", { name: "Plan" }).count(), 0)
+      const cardBox = await card.boundingBox()
+      const transcriptBox = await transcript.boundingBox()
+      assert.ok(cardBox && transcriptBox)
+      assert.ok(cardBox.y >= transcriptBox.y - 1)
+      assert.ok(cardBox.y + cardBox.height <= transcriptBox.y + transcriptBox.height + 1)
 
-      await window.page.keyboard.press("Escape")
-      await panel.waitFor({ state: "detached", timeout: STEP_MS })
-      assert.equal(await pill.evaluate((node) => node === document.activeElement), true)
-
+      await transcript.evaluate((node) => {
+        node.scrollTop = node.scrollHeight
+      })
+      await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await pill.hover({ timeout: STEP_MS })
       await tray
         .locator('[data-slot="tray-item"][data-value="plan"] [data-slot="tray-remove"]')
         .click({ timeout: STEP_MS })
       await pill.waitFor({ state: "detached", timeout: STEP_MS })
-      await tray.waitFor({ state: "hidden", timeout: STEP_MS })
 
       const { conversationId: otherId } = await seedConversation(
         client,

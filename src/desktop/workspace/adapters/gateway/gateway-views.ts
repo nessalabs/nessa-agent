@@ -764,6 +764,7 @@ export function transcriptFrom(
       ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []
+    let planPlaced = false
     let lastTool: ConversationTool | undefined
     for (const attempt of chain) {
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
@@ -787,7 +788,17 @@ export function transcriptFrom(
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
-          if (isPlanCall(tool)) continue
+          if (isPlanCall(tool)) {
+            if (
+              !planPlaced &&
+              tool.status !== "failed" &&
+              attempt.executionId === view.plan?.executionId
+            ) {
+              parts.push({ kind: "plan" })
+              planPlaced = true
+            }
+            continue
+          }
           lastTool = tool
           parts.push(
             toolStep(tool, {
