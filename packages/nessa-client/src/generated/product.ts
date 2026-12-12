@@ -939,7 +939,7 @@ export interface ArtifactLibraryCursor {
   /** Sort recent only: the last row's place in the order, in milliseconds since the Unix epoch; the next page gives rows below it and seq. */
   at?: number
 }
-/** One page of the artifacts in every chat the caller may read, across chats and projects, newest first. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
+/** One page of the artifacts in every chat the caller may read, across chats and projects, in the order sort names. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
 export interface ArtifactLibraryParams {
   /** The order of the rows. */
   sort: ArtifactLibrarySort
@@ -996,7 +996,7 @@ export interface ArtifactLibraryResult {
   /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
   whole: boolean
 }
-/** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, and only when the caller has no mark of it yet or the mark moves forward by at least a minute, and only while the artifact is listed. */
+/** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
 export interface ArtifactOpenedParams {
   /** The chat the artifact is in. */
   conversationId: string
@@ -1005,7 +1005,7 @@ export interface ArtifactOpenedParams {
 }
 /** Whether a mark was written. */
 export interface ArtifactOpenedResult {
-  /** True when the mark was written; false when the caller's mark is less than a minute old, or the artifact is not listed (yet, or any more). */
+  /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
   marked: boolean
 }
 /** List every version of one artifact. */

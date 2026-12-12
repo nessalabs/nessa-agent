@@ -2218,7 +2218,7 @@
     "ArtifactLibraryParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One page of the artifacts in every chat the caller may read, across chats and projects, newest first. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count.",
+      "description": "One page of the artifacts in every chat the caller may read, across chats and projects, in the order sort names. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count.",
       "properties": {
         "sort": {
           "$ref": "#/$defs/ArtifactLibrarySort",
@@ -2380,7 +2380,7 @@
     "ArtifactOpenedParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, and only when the caller has no mark of it yet or the mark moves forward by at least a minute, and only while the artifact is listed.",
+      "description": "Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed.",
       "properties": {
         "conversationId": {
           "type": "string",
@@ -2403,7 +2403,7 @@
       "properties": {
         "marked": {
           "type": "boolean",
-          "description": "True when the mark was written; false when the caller's mark is less than a minute old, or the artifact is not listed (yet, or any more)."
+          "description": "True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more)."
         }
       },
       "required": ["marked"]

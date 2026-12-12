@@ -68,11 +68,11 @@ Sources, each quoted where a rule below rests on it:
   transaction. A new listing file drops them; they are a hint for the order,
   not a record, so there is nothing to export.
 - `artifact.opened` admits the same readers as `artifact.library` (a
-  person's own window: no `guest` in the manifest, `catalogue_reader` says
-  `Reader::Owner`) and the chat by Cedar `ArtifactRead`. Plan 3b asked for a
-  Cedar forbid for guests; the manifest's guest gate and `catalogue_reader`
-  already own which surfaces call a method, and a second rule in Cedar would
-  be a second owner of that.
+  person's own window, one check `library_reader` in `read_access.rs` for
+  both) and the chat by Cedar `ArtifactRead`. Plan 3b asked for a Cedar
+  forbid for guests; Cedar already refuses them: `guest_call.methods`
+  permits only methods the manifest marks `guest`, and `artifact.opened` is
+  not one.
 - The mark write checks in its listing transaction that the row is listed.
   The share is in another store, so a revoke can land between the admission
   and the write; that mark is written but never shown, since every mark is

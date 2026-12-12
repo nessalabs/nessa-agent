@@ -257,15 +257,12 @@ The bounds are published by the schema and catalogued in
 
 ## Opened marks
 
-`artifact.opened` is admitted with Cedar `ArtifactRead`. The mark is written
-in a listing transaction that checks the row is still listed. The share
-lives in another store, so a revoke can land between the admission and the
-write: that mark is written, and, like every mark, never shown to a reader
-the policy no longer admits. There is no erase on revoke. A mark is shown
+How a mark is written and how marks order the Library is
+[artifact-recents.md](artifact-recents.md). This page owns where they are
+shown and how long they last. There is no erase on revoke. A mark is shown
 only through the join with its listing row and the reader's admission, so a
 revoked reader's mark is never shown, and the drain deletes it in the
-transaction that deletes its listing row. When marks are written and how
-they order the Library is [artifact-recents.md](artifact-recents.md).
+transaction that deletes its listing row.
 
 Marks live in the listing file beside their rows. A new file drops them, and
 a backup does not carry them: they are a hint for the recent sort, not a

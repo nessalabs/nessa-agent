@@ -1,11 +1,11 @@
 use super::{
-    read_access::catalogue_reader,
+    read_access::library_reader,
     socket::{failure, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::{
     error_code, ArtifactKind as Kind, ConversationError, LibraryAsk, LibraryCursor, LibraryPage,
-    LibraryReach, LibraryRow, LibrarySort, ListedActor, ListingPlace, Reader,
+    LibraryReach, LibraryRow, LibrarySort, ListedActor, ListingPlace,
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -21,10 +21,8 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    match catalogue_reader(state, session).await {
-        Ok(scope) if matches!(scope.reader, Reader::Owner) => {}
-        Ok(_) => return failure(&frame.id, "forbidden"),
-        Err(code) => return failure(&frame.id, code),
+    if let Err(code) = library_reader(state, session).await {
+        return failure(&frame.id, code);
     }
     let Some(service) = state.conversation.service.as_ref() else {
         return failure(&frame.id, "conversations_not_configured");
@@ -72,7 +70,14 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
         Some(cursor) => Some(LibraryCursor {
             incarnation: cursor.incarnation,
             seq: i64::try_from(cursor.seq).map_err(|_| ConversationError::InvalidInput)?,
-            at: cursor.at,
+            at: cursor
+                .at
+                .map(|at| {
+                    i64::try_from(at)
+                        .map(i64::unsigned_abs)
+                        .map_err(|_| ConversationError::InvalidInput)
+                })
+                .transpose()?,
         }),
         None => None,
     };

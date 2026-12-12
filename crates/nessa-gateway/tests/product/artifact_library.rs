@@ -137,3 +137,32 @@ fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
         Err(ConversationError::InvalidInput)
     ));
 }
+
+#[test]
+fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
+    let params = |at: u64| ArtifactLibraryParams {
+        sort: ArtifactLibrarySort::Recent,
+        cursor: Some(ArtifactLibraryCursor {
+            incarnation: "f".repeat(32),
+            seq: 1,
+            at: Some(at),
+        }),
+        limit: None,
+        channel_id: None,
+        reach: None,
+        kind: None,
+        query: None,
+    };
+    assert_eq!(
+        ask(params(i64::MAX.unsigned_abs()))
+            .unwrap()
+            .cursor
+            .unwrap()
+            .at,
+        Some(i64::MAX.unsigned_abs())
+    );
+    assert!(matches!(
+        ask(params(i64::MAX.unsigned_abs() + 1)),
+        Err(ConversationError::InvalidInput)
+    ));
+}

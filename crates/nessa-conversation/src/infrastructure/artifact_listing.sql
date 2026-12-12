@@ -27,10 +27,8 @@ CREATE TABLE artifact_owed (
 CREATE INDEX artifact_owed_token ON artifact_owed (token);
 
 -- One row per artifact: its newest version. `seq` is unique and only grows;
--- an unchanged head keeps its seq across drains. `recent_ms` is the row's
--- place in the Recents order apart from opened marks: the first head's
--- recorded_at, then the latest of it and each new head's, so it never moves
--- back (docs/state/services/gateway/artifact-recents.md).
+-- an unchanged head keeps its seq across drains. `recent_ms` and
+-- `artifact_opened`: docs/state/services/gateway/artifact-recents.md.
 CREATE TABLE artifact_listing (
     conversation TEXT NOT NULL,
     artifact TEXT NOT NULL,
@@ -49,9 +47,6 @@ CREATE TABLE artifact_listing (
 ) STRICT;
 CREATE INDEX artifact_listing_recent ON artifact_listing (recent_ms, seq);
 
--- A person's opened mark of a listed artifact, from the gateway clock. Only
--- moves forward, and is deleted with its row by the drain. A hint for the
--- Recents order, not a record: a new file has none.
 CREATE TABLE artifact_opened (
     person TEXT NOT NULL,
     conversation TEXT NOT NULL,

@@ -27,8 +27,10 @@ model:
 ---
 # Order the Library by when each artifact was last opened or published
 
-The Library's Recents tab shows the artifacts a person opened or that were
-published lately, the latest first. The listing
+The Library's Recents tab (the desktop, phase 4) shows the artifacts a
+person opened or that were published lately, the latest first. This page
+covers the gateway side; the window's call of `artifact.opened` comes with
+the desktop. The listing
 ([Index a catalogue's artifacts for the Library](artifact-index.md)) owns the
 rows and who may read them; this page owns the person's opened marks and the
 order and cursor of `artifact.library` with `sort: recent`.
@@ -47,11 +49,12 @@ stateDiagram-v2
 
 ## Opened marks
 
-`artifact.opened {conversationId, artifactId}` is called by the person's own
-window when it opens an artifact. The same readers as `artifact.library` may
+`artifact.opened {conversationId, artifactId}` is for the person's own
+window to call when it opens an artifact. The same readers as `artifact.library` may
 call it: a person's own window, never an agent, an outside app, a paired
 device or a guest (no `guest` in the manifest, and `catalogue_reader` must
-say `Reader::Owner`). The chat is admitted with Cedar `ArtifactRead` for the
+say `Reader::Owner`, asked through `library_reader` for both methods). The
+chat is admitted with Cedar `ArtifactRead` for the
 person, the one authority on who reads a chat.
 
 The mark is written in one listing transaction that checks the row is still
@@ -64,11 +67,10 @@ stepped back never moves a mark back. The answer says whether it was
 written.
 
 The share lives in another store, so a revoke can land between the admission
-and the write. That mark is written but never shown: a mark is shown only
-through the join with its listing row and the reader's admission
-([artifact-index.md](artifact-index.md#opened-marks)). When the drain
-deletes a row, it deletes the row's marks in the same transaction. A new
-listing file drops every mark: they are a hint for the order, not a record.
+and the write. That mark is written but never shown; where marks are shown
+and when they go is [artifact-index.md](artifact-index.md#opened-marks). A
+new listing file drops every mark: they are a hint for the order, not a
+record.
 
 ## The order
 
@@ -91,6 +93,10 @@ the mark only move forward, and a new head takes a new, larger `seq`. So a
 row a walk gave stays above the cursor and is not given again, and a row
 that moved during the walk lands above the cursor and is seen on the next
 page-1 fetch, as with `sort: newest`.
+
+The price is a clock that steps forward: a mark or a head recorded on it
+keeps its row at the front of Recents until the row is deleted or the file
+is made again, because neither value moves back.
 
 The store reads the order from two indexed parts merged in SQL: rows whose
 own `recent_ms` is their key (no mark of the caller later than it), in

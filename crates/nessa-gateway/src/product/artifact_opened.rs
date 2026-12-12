@@ -1,11 +1,11 @@
 use super::{
     artifact_comments::artifact,
     conversation::conversation_id,
-    read_access::catalogue_reader,
+    read_access::library_reader,
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::conversation::application::{error_code, Reader};
+use crate::conversation::application::error_code;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{ArtifactOpenedParams, ArtifactOpenedResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -15,10 +15,8 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    match catalogue_reader(state, session).await {
-        Ok(scope) if matches!(scope.reader, Reader::Owner) => {}
-        Ok(_) => return failure(&frame.id, "forbidden"),
-        Err(code) => return failure(&frame.id, code),
+    if let Err(code) = library_reader(state, session).await {
+        return failure(&frame.id, code);
     }
     let Some(service) = state.conversation.service.as_ref() else {
         return failure(&frame.id, "conversations_not_configured");

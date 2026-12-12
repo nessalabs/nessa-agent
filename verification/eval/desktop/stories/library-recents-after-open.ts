@@ -80,7 +80,8 @@ export default story(
 
     await assert.rejects(
       reader.artifacts.opened({ conversationId: chat, artifactId: plan.artifactId }),
-      "a person who may not read the chat marks nothing",
+      (error: unknown) => /not_found/.test(String(error)),
+      "a person who may not read the chat marks nothing, told the chat is not found",
     )
     const resource = { kind: "conversation" as const, id: chat }
     const subject = { kind: "person" as const, id: people.reader.principalId }
@@ -90,6 +91,17 @@ export default story(
       subject,
       access: "read",
     })
+    assert.deepEqual(
+      (await libraryRows(reader, { sort: "recent" })).rows.map((row) => [
+        row.name,
+        row.openedAt,
+      ]),
+      [
+        ["notes.md", undefined],
+        ["plan.md", undefined],
+      ],
+      "the owner's open neither orders nor shows in the reader's Recents",
+    )
     const notes = opened[1]
     assert.ok(notes)
     assert.deepEqual(

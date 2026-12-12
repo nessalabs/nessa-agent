@@ -328,22 +328,29 @@ impl ArtifactListingStore for LocalArtifactListing {
         self.run(move |connection| {
             let limit = i64::try_from(walk.limit).map_err(|_| ConversationError::Metadata)?;
             let rows = match walk.order {
-                WalkOrder::Newest { below } => connection
-                    .prepare_cached(NEWEST)
+                WalkOrder::Newest { below: None } => connection
+                    .prepare_cached(NEWEST_FIRST)
                     .map_err(failed)?
-                    .query_map(params![walk.person, below, limit], walked_row)
+                    .query_map(params![walk.person, limit], walked_row)
                     .map_err(failed)?
                     .collect::<Result<Vec<_>, _>>(),
-                WalkOrder::Recent { below } => connection
-                    .prepare_cached(RECENT)
+                WalkOrder::Newest { below: Some(seq) } => connection
+                    .prepare_cached(NEWEST_BELOW)
+                    .map_err(failed)?
+                    .query_map(params![walk.person, limit, seq], walked_row)
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>(),
+                WalkOrder::Recent { below: None } => connection
+                    .prepare_cached(RECENT_FIRST)
+                    .map_err(failed)?
+                    .query_map(params![walk.person, limit], walked_row)
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>(),
+                WalkOrder::Recent { below: Some(place) } => connection
+                    .prepare_cached(RECENT_BELOW)
                     .map_err(failed)?
                     .query_map(
-                        params![
-                            walk.person,
-                            below.map(|place| sql_u64(place.at)).transpose()?,
-                            below.map(|place| place.seq),
-                            limit
-                        ],
+                        params![walk.person, limit, sql_u64(place.at)?, place.seq],
                         walked_row,
                     )
                     .map_err(failed)?
@@ -389,33 +396,50 @@ impl ArtifactListingStore for LocalArtifactListing {
     }
 }
 
-const NEWEST: &str = concat!(
-    "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
-    "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
-    "max(l.recent_ms, coalesce(o.opened_at_ms, 0)), o.opened_at_ms ",
-    "FROM artifact_listing l LEFT JOIN artifact_opened o ",
-    "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
-    "WHERE ?2 IS NULL OR l.seq < ?2 ORDER BY l.seq DESC LIMIT ?3",
-);
+macro_rules! newest {
+    ($below:literal) => {
+        concat!(
+            "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
+            "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
+            "max(l.recent_ms, coalesce(o.opened_at_ms, 0)), o.opened_at_ms ",
+            "FROM artifact_listing l LEFT JOIN artifact_opened o ",
+            "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
+            $below,
+            "ORDER BY l.seq DESC LIMIT ?2",
+        )
+    };
+}
 
-const RECENT: &str = concat!(
-    "SELECT * FROM (",
-    "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
-    "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
-    "l.recent_ms AS at, o.opened_at_ms ",
-    "FROM artifact_listing l LEFT JOIN artifact_opened o ",
-    "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
-    "WHERE (o.opened_at_ms IS NULL OR o.opened_at_ms <= l.recent_ms) ",
-    "AND (?2 IS NULL OR (l.recent_ms, l.seq) < (?2, ?3)) ",
-    "UNION ALL ",
-    "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
-    "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
-    "o.opened_at_ms AS at, o.opened_at_ms ",
-    "FROM artifact_opened o JOIN artifact_listing l ",
-    "ON o.conversation = l.conversation AND o.artifact = l.artifact ",
-    "WHERE o.person = ?1 AND o.opened_at_ms > l.recent_ms ",
-    "AND (?2 IS NULL OR (o.opened_at_ms, l.seq) < (?2, ?3))",
-    ") ORDER BY at DESC, seq DESC LIMIT ?4",
+macro_rules! recent {
+    ($own:literal, $marked:literal) => {
+        concat!(
+            "SELECT * FROM (",
+            "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
+            "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
+            "l.recent_ms AS at, o.opened_at_ms ",
+            "FROM artifact_listing l LEFT JOIN artifact_opened o ",
+            "ON o.person = ?1 AND o.conversation = l.conversation AND o.artifact = l.artifact ",
+            "WHERE (o.opened_at_ms IS NULL OR o.opened_at_ms <= l.recent_ms) ",
+            $own,
+            "UNION ALL ",
+            "SELECT l.conversation, l.artifact, l.name, l.name_folded, l.media_type, l.size, ",
+            "l.version, l.digest, l.recorded_at_ms, l.actor_kind, l.turn, l.seq, ",
+            "o.opened_at_ms AS at, o.opened_at_ms ",
+            "FROM artifact_opened o JOIN artifact_listing l ",
+            "ON o.conversation = l.conversation AND o.artifact = l.artifact ",
+            "WHERE o.person = ?1 AND o.opened_at_ms > l.recent_ms ",
+            $marked,
+            ") ORDER BY at DESC, seq DESC LIMIT ?2",
+        )
+    };
+}
+
+const NEWEST_FIRST: &str = newest!("");
+const NEWEST_BELOW: &str = newest!("WHERE l.seq < ?3 ");
+const RECENT_FIRST: &str = recent!("", "");
+const RECENT_BELOW: &str = recent!(
+    "AND (l.recent_ms, l.seq) < (?3, ?4) ",
+    "AND (o.opened_at_ms, l.seq) < (?3, ?4)"
 );
 
 fn walked_row(

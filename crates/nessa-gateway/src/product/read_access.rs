@@ -133,6 +133,19 @@ pub(super) async fn catalogue_reader(
     })
 }
 
+/// The Library's reader: only a person's own window, because its reads
+/// span every chat that person can open and no paired party is given that.
+/// `artifact.library` and `artifact.opened` both ask here.
+pub(super) async fn library_reader(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<(), &'static str> {
+    match catalogue_reader(state, session).await?.reader {
+        Reader::Owner => Ok(()),
+        _ => Err("forbidden"),
+    }
+}
+
 /// The access policy a paired party is asked of. It is bound with the
 /// receiver bindings; a route holding one without the other cannot decide.
 fn access_policy(
