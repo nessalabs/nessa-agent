@@ -28,3 +28,5 @@
 mod evaluator;
 
 pub use evaluator::CedarConversationAccessPolicy;
+#[cfg(test)]
+pub(crate) use evaluator::POLICIES;

@@ -1,7 +1,15 @@
+import { artifactBounds } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"
-import { askFor, everything, projectOf, queryOf, QUERY_MAX } from "./library-ask"
+import {
+  askFor,
+  everything,
+  LIBRARY_PAGE,
+  projectOf,
+  queryOf,
+  QUERY_MAX,
+} from "./library-ask"
 
 const mine = qualifyEntityId("local", "ch_aaaaaaaaaa")
 const project = (fields: Pick<Channel, "id" | "name"> & Partial<Channel>): Channel =>
@@ -51,5 +59,12 @@ describe("asking a computer for the Library", () => {
       projectOf({ gatewayId: "box", channelId: "ch_bbbbbbbbbb" }, [onBoth])?.name,
     ).toBe("desktop-app")
     expect(projectOf({ gatewayId: "box" }, [onBoth])).toBeUndefined()
+  })
+})
+
+describe("library bounds", () => {
+  it("[LIBRARY-020] stays within the schema's page and query bounds", () => {
+    expect(LIBRARY_PAGE).toBeLessThanOrEqual(artifactBounds.libraryPage)
+    expect(QUERY_MAX).toBe(artifactBounds.libraryQueryCharacters)
   })
 })

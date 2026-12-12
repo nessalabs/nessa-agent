@@ -24,7 +24,7 @@ use std::{
 
 const SCHEMA: &str = include_str!("schema.json");
 /// The bundle, one file per kind of party: owners, sharing, paired readers.
-const POLICIES: [&str; 5] = [
+pub(crate) const POLICIES: [&str; 5] = [
     include_str!("ownership.cedar"),
     include_str!("shares.cedar"),
     include_str!("readers.cedar"),

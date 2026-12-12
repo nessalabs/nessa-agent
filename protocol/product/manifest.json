@@ -378,6 +378,12 @@
       "lane": "artifactReads",
       "result": "ArtifactVersionsResult"
     },
+    "artifact.library": {
+      "params": "ArtifactLibraryParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactLibraryResult"
+    },
     "artifact.revise": {
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",

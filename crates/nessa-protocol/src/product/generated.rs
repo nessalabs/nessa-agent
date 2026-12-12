@@ -1087,6 +1087,137 @@ pub struct ArtifactGetResult {
     pub artifact: ConversationArtifact,
     pub change: u64,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactKind {
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "page")]
+    Page,
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "word")]
+    Word,
+    #[serde(rename = "spreadsheet")]
+    Spreadsheet,
+    #[serde(rename = "slides")]
+    Slides,
+    #[serde(rename = "pdf")]
+    Pdf,
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "video")]
+    Video,
+    #[serde(rename = "audio")]
+    Audio,
+    #[serde(rename = "code")]
+    Code,
+    #[serde(rename = "data")]
+    Data,
+    #[serde(rename = "archive")]
+    Archive,
+    #[serde(rename = "other")]
+    Other,
+}
+impl ArtifactKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Document => "document",
+            Self::Page => "page",
+            Self::Text => "text",
+            Self::Word => "word",
+            Self::Spreadsheet => "spreadsheet",
+            Self::Slides => "slides",
+            Self::Pdf => "pdf",
+            Self::Image => "image",
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Code => "code",
+            Self::Data => "data",
+            Self::Archive => "archive",
+            Self::Other => "other",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactReach {
+    #[serde(rename = "own")]
+    Own,
+    #[serde(rename = "group")]
+    Group,
+    #[serde(rename = "share")]
+    Share,
+}
+impl ArtifactReach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Group => "group",
+            Self::Share => "share",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactLibrarySort {
+    #[serde(rename = "newest")]
+    Newest,
+}
+impl ArtifactLibrarySort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Newest => "newest",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryCursor {
+    pub incarnation: String,
+    pub seq: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryParams {
+    pub sort: ArtifactLibrarySort,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ArtifactLibraryCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<ArtifactReach>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ArtifactKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryRow {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub name: String,
+    pub mime_type: String,
+    pub kind: ArtifactKind,
+    pub size: u64,
+    pub version: ArtifactVersion,
+    pub digest: String,
+    pub recorded_at: u64,
+    pub publisher: ArtifactActorKind,
+    pub reach: ArtifactReach,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_title: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryResult {
+    pub rows: Vec<ArtifactLibraryRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ArtifactLibraryCursor>,
+    pub whole: bool,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactVersionsParams {
@@ -9604,6 +9735,10 @@ pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
 pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 20;
 pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 1;
 pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 128;
+pub const MAX_LIBRARY_PAGE: usize = 200;
+pub const DEFAULT_LIBRARY_PAGE: usize = 50;
+pub const MAX_LIBRARY_QUERY_CHARS: usize = 128;
+pub const LIBRARY_PAGE_BYTES: usize = 49152;
 /// Published `transcriptState` values. A view carrying any other is outside the contract.
 pub const TRANSCRIPT_STATES: &[&str] = &[
     "not_loaded",
@@ -9751,6 +9886,7 @@ pub mod product_method {
     pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
     pub const ARTIFACT_GET: &str = "artifact.get";
     pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
+    pub const ARTIFACT_LIBRARY: &str = "artifact.library";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
@@ -10208,7 +10344,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 305
+                items.len() <= 306
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10294,6 +10430,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.unpublish",
     "artifact.get",
     "artifact.versions",
+    "artifact.library",
     "artifact.revise",
     "artifact.comments",
     "artifact.replies",
@@ -10667,6 +10804,7 @@ pub enum ProductMethod {
     ArtifactUnpublish,
     ArtifactGet,
     ArtifactVersions,
+    ArtifactLibrary,
     ArtifactRevise,
     ArtifactComments,
     ArtifactReplies,
@@ -10978,6 +11116,7 @@ impl ProductMethod {
         ProductMethod::ArtifactUnpublish,
         ProductMethod::ArtifactGet,
         ProductMethod::ArtifactVersions,
+        ProductMethod::ArtifactLibrary,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
@@ -11292,6 +11431,7 @@ impl ProductMethod {
             "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
             "artifact.get" => Some(ProductMethod::ArtifactGet),
             "artifact.versions" => Some(ProductMethod::ArtifactVersions),
+            "artifact.library" => Some(ProductMethod::ArtifactLibrary),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
@@ -11611,6 +11751,7 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => "artifact.unpublish",
             ProductMethod::ArtifactGet => "artifact.get",
             ProductMethod::ArtifactVersions => "artifact.versions",
+            ProductMethod::ArtifactLibrary => "artifact.library",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
@@ -11926,6 +12067,7 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => Some("conversation.write"),
             ProductMethod::ArtifactGet => Some("conversation.read"),
             ProductMethod::ArtifactVersions => Some("conversation.read"),
+            ProductMethod::ArtifactLibrary => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
@@ -12240,6 +12382,7 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => false,
             ProductMethod::ArtifactGet => true,
             ProductMethod::ArtifactVersions => true,
+            ProductMethod::ArtifactLibrary => false,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
@@ -12552,6 +12695,7 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => ProductLane::Controls,
             ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
             ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
@@ -12871,6 +13015,7 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
             ProductMethod::ArtifactGet => Some(&["ArtifactGetResult"]),
             ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
+            ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
@@ -13331,6 +13476,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactVersions => ProductParams::ArtifactVersions(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactLibrary => ProductParams::ArtifactLibrary(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
@@ -14205,6 +14353,7 @@ pub enum ProductParams {
     ArtifactUnpublish(ArtifactUnpublishParams),
     ArtifactGet(ArtifactGetParams),
     ArtifactVersions(ArtifactVersionsParams),
+    ArtifactLibrary(ArtifactLibraryParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
@@ -14527,6 +14676,7 @@ impl ProductParams {
             ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
             ProductParams::ArtifactGet(_) => ProductMethod::ArtifactGet,
             ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
+            ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,

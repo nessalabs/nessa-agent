@@ -28,6 +28,16 @@ impl ListedActor {
             Self::Person => "person",
         }
     }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::Agent, Self::Person]
+            .into_iter()
+            .find(|actor| actor.as_str() == value)
+    }
+}
+
+pub fn fold_name(name: &str) -> String {
+    name.to_lowercase().replace('ς', "σ")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,7 +61,7 @@ impl ListedArtifact {
             .map(|record| Self {
                 artifact: record.id.to_string(),
                 name: record.name.as_str().to_owned(),
-                name_folded: record.name.as_str().to_lowercase(),
+                name_folded: fold_name(record.name.as_str()),
                 media_type: record.file.media_type().as_str().to_owned(),
                 size: record.file.size(),
                 version: record.version,
@@ -67,6 +77,19 @@ impl ListedArtifact {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WalkedRow {
+    pub conversation: String,
+    pub seq: i64,
+    pub artifact: ListedArtifact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Walk {
+    pub below: Option<i64>,
+    pub limit: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Replaced {
     Cleared,
@@ -77,6 +100,7 @@ pub trait ArtifactListingStore: Send + Sync {
     fn owe(&self, conversation: &str) -> ConversationFuture<'_, OwedToken>;
     fn owed_token(&self, conversation: &str) -> ConversationFuture<'_, Option<OwedToken>>;
     fn owed(&self) -> ConversationFuture<'_, Vec<String>>;
+    fn owed_first(&self, limit: usize) -> ConversationFuture<'_, Vec<String>>;
     fn replace(
         &self,
         conversation: &str,
@@ -85,6 +109,8 @@ pub trait ArtifactListingStore: Send + Sync {
     ) -> ConversationFuture<'_, Replaced>;
     fn seed(&self, conversations: Vec<String>) -> ConversationFuture<'_, bool>;
     fn owe_listed(&self, conversations: Vec<String>) -> ConversationFuture<'_, usize>;
+    fn incarnation(&self) -> ConversationFuture<'_, String>;
+    fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>>;
 }
 
 pub struct ArtifactListingIndex {

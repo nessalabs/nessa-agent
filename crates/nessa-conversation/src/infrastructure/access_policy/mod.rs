@@ -2,3 +2,5 @@
 //! comment in, drive or share a conversation. Cedar decides, inside `cedar/`.
 mod cedar;
 pub use cedar::CedarConversationAccessPolicy;
+#[cfg(test)]
+pub(crate) use cedar::POLICIES as CONVERSATION_POLICIES;

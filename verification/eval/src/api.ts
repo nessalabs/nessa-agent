@@ -44,6 +44,7 @@ export type Capability =
   | "artifact.comments"
   | "artifact.agent"
   | "artifact.window"
+  | "artifact.library"
   | `legacy.${LegacyKind}`
   | "legacy.junit"
 

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs"
+import { ArtifactKind } from "@nessa/client"
 import { expect, it } from "vitest"
 import { artifactKindOf } from "./artifacts"
-import { libraryKindOf } from "./artifact-library"
+import { libraryKindOf, libraryKinds } from "./artifact-library"
 
 const shared = JSON.parse(
   readFileSync(
@@ -24,4 +25,8 @@ it("knows every kind the Library's table gives, and reads an unknown one as othe
     expect(libraryKindOf(case_.library)).toBe(case_.library)
   }
   expect(libraryKindOf("hologram")).toBe("other")
+})
+
+it("names exactly the kinds the schema's ArtifactKind names", () => {
+  expect([...libraryKinds].sort()).toEqual(Object.values(ArtifactKind).sort())
 })

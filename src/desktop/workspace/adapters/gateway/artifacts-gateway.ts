@@ -14,11 +14,11 @@ import {
   libraryKindOf,
   LibraryRefused,
   type LibraryAsk,
-  type LibraryPage,
   type LibraryRefusal,
 } from "../../model/artifact-library"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { readAllComments } from "./artifact-comment-pages"
+import { channelIdFrom, gatewayChannelRef } from "./gateway-views"
 
 type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
 type WireComment = Awaited<ReturnType<ArtifactsApi["comment"]>>["comment"]
@@ -83,14 +83,10 @@ function libraryRefusalOf(error: unknown, ask: LibraryAsk): LibraryRefusal {
     : "failed"
 }
 
-interface LibraryApi {
-  readonly library: (ask: LibraryAsk) => Promise<LibraryPage>
-}
-
-function libraryOf(artifacts: object): LibraryApi {
-  const candidate = artifacts as Partial<LibraryApi>
-  if (typeof candidate.library !== "function") throw new LibraryRefused("unavailable")
-  return candidate as LibraryApi
+function wireAskOf(ask: LibraryAsk): LibraryAsk {
+  return ask.channelId === undefined
+    ? ask
+    : { ...ask, channelId: gatewayChannelRef(ask.channelId) }
 }
 
 function stagingRefusalOf(error: unknown): ArtifactRefusal | undefined {
@@ -229,9 +225,13 @@ export function artifactsGateway(
     async library(gatewayId, ask) {
       try {
         const api = await client(gatewayId)
-        const page = await libraryOf(api.artifacts).library(ask)
+        const page = await api.artifacts.library(wireAskOf(ask))
         return {
-          rows: page.rows.map((row) => ({ ...row, kind: libraryKindOf(row.kind) })),
+          rows: page.rows.map((row) => ({
+            ...row,
+            kind: libraryKindOf(row.kind),
+            channelId: channelIdFrom(row.channelId),
+          })),
           ...(page.next ? { next: page.next } : {}),
           whole: page.whole,
         }

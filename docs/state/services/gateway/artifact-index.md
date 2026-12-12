@@ -27,22 +27,24 @@ sources:
   - crates/nessa-conversation/src/application/artifact_listing/mod.rs
   - crates/nessa-conversation/src/application/artifact_listing/storage.rs
   - crates/nessa-conversation/src/application/service/artifact_listing.rs
+  - crates/nessa-conversation/src/application/service/artifact_library.rs
+  - crates/nessa-gateway/src/product/artifact_library.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-server/src/composition/restore_command.rs
-sourceRevision: "b433ab98739e744c242ab9720084c41aa461cac1"
+sourceRevision: "593715e8b2187ea7c2f4b32e6c1e08817134691a"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactIndex.tla
   config: tla/services/gateway/ArtifactIndex.cfg
 modelCheck:
-  sourceRevision: "b433ab98739e744c242ab9720084c41aa461cac1"
+  sourceRevision: "593715e8b2187ea7c2f4b32e6c1e08817134691a"
   checker: tlc-1.7.4
-  date: 2026-12-12T13:14:56.874Z
+  date: 2026-12-12T20:19:20.134Z
   config: tla/services/gateway/ArtifactIndex.cfg
-  modelDigest: 40de8a2cb1197f1ebe56ede9ea68630478cfac2357d76beaa617945cc0c3679b
-  states: 1266
+  modelDigest: f692de993cf97f9693742bc693dce156dd48c66be0454ae35d69e1c3111411d2
+  states: 1402
   held:
     - Converges
     - WholeOnlyWhenNothingOwed
@@ -83,8 +85,8 @@ stateDiagram-v2
     Listed --> [*]
 ```
 
-Status: implemented for the listing (phase 3a-i). `artifact.library` and
-opened marks are described here and built in later phases.
+Status: implemented for the listing (phase 3a-i) and `artifact.library`
+(phase 3a-ii). Opened marks are described here and built in a later phase.
 
 ## The wake: owed, from the write
 
@@ -195,11 +197,44 @@ and list as other.
 
 ## Paged reads
 
-`artifact.library` walks rows newest first by `seq`, the cursor being the
-last row's `seq`. As the walk meets a row of a chat it has not seen in this
-request, it admits that chat with Cedar `ArtifactRead` and the gateway's read
-admission, memoised for the request only, until the page is full. A share
-revoked between two pages stops the next page giving that chat's rows.
+`artifact.library` walks rows newest first by `seq`. Its cursor is the file's
+incarnation and the last row's `seq`; a cursor from another incarnation (the
+file was made again since) is refused with `invalid_request`, and the reader
+starts from the top. Only a person's own window may call it: any other reader
+(an agent, an outside app, a guest) is refused, because the read spans every
+chat the caller can open. A gateway with no listing bound (a shared store)
+answers `method_unavailable`.
+
+As the walk meets a row of a chat it has not seen in this request, it admits
+that chat with Cedar `ArtifactRead` for the person and the gateway's read
+admission, memoised for the request only. Cedar is the one authority on who
+reads a chat: the walk does not first gather candidate chats from the chat
+list or the share list, so a chat shared to the person is admitted the same
+way as one they own, and a share whose `endsAtMs` has passed admits nothing.
+A share revoked between two pages stops the next page giving that chat's
+rows. The row's reach comes from the policy that allowed it: `own` or `group`
+when the owner rule allowed it (by whether the owner is the person or a
+group), `share` when the share rule did; a test holds that every person
+permit of `artifact.read` is one of the two. Nothing about a chat that is not admitted is
+counted or returned.
+
+The filters (`channelId`, where `default` holds chats placed in no other
+channel, `reach`, `kind`) apply to admitted rows; `query`
+is at most 128 characters, folded by the same fold as the stored name (lower
+case, a final sigma as sigma), and matched as plain text inside the folded
+name of each row the page reads, so a query that matches nothing still reads
+a bounded page.
+
+Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
+of rows (the gateway cuts the page and names the last row it kept as
+`next`), and at most 4,096 listing rows read. A page that reaches the read
+bound before it fills may be short, or empty, with `next` set: the reader
+asks again from `next`. So a person who can read few of very many chats
+still gets each page in bounded time. The cost is that the cursor's `seq`,
+which counts every listed row of the gateway, says how many rows were listed
+between two positions; it never says whose, or which chat's. A chat the
+policy cannot decide (a share lookup that fails) is skipped and the page
+says `whole: false`.
 
 `seq` is unique and only grows, so a walk never gives a row twice: a row
 written again during the walk takes a newer `seq`, lands above the cursor,
@@ -208,9 +243,15 @@ whole walk is given. A cursor of `recorded_at` fails on ties: two versions
 recorded in one millisecond, split by a page boundary, lose the second
 (strictly after) or give one twice (at or after).
 
-The answer says `whole: false` while any admitted chat is owed. Since the
-owed row is written before the write and cleared only by a drain that read
-its end, a chat that is not owed is listed exactly as its snapshot says.
+The answer says `whole: false` while any chat the caller is admitted to is
+owed. Since the owed row is written before the write and cleared only by a
+drain that read its end, a chat that is not owed is listed exactly as its
+snapshot says. Telling also takes admitting each owed chat, so a page that
+would admit more than 4,096 owed chats says `whole: false` without asking:
+that many owed chats means a new file is still being drained.
+
+The bounds are published by the schema and catalogued in
+[limits](../../../limits.md).
 
 ## Opened marks
 
@@ -234,15 +275,16 @@ fails and leaves its change pending, an erase or discard and its failure, a
 gateway stop at any point, a new listing file with any restored snapshot,
 and a drain read under the lock and written after it); the walk (two
 artifacts, second versions landing, a repeated drain over a chat that owes
-nothing, and a revoke during a walk of one row a page); and the marks (an
-open, a revoke, an unpublish).
+nothing, and a revoke during a walk of one row a page); the remake (a walk
+that has a cursor when the file is made again, the next page refused); and
+the marks (an open, a revoke, an unpublish).
 
 | Rule | Meaning |
 |---|---|
 | `Converges` | Once nothing is owed or in flight, the listing is the snapshot, whatever failed, stopped or landed before. |
 | `WholeOnlyWhenNothingOwed` | Whenever the chat is not owed, the listing is its snapshot, so a page that says whole is right. |
 | `RemovedStaysRemoved` | Once the listing applied an artifact's removal, it never shows that artifact again. |
-| `WalkNoRepeat` | A walk never gives one row twice. |
+| `WalkNoRepeat` | A walk never gives one row twice, also across a file made again (its cursor is refused). |
 | `WalkMissesNone` | A finished walk, by a reader still holding the share, gave every row shown with one head for the whole walk. |
 | `PagesOnlyWhileShared` | A page gives a row only while the reader holds a share of its chat. |
 | `MarkShownOnlyWhileReadable` | An opened mark is shown only while the reader holds the share and the artifact is listed. |
@@ -257,26 +299,30 @@ removed artifact); owed cleared whatever token it holds; the drain without
 the chat lock; the lock let go when a save's caller stops waiting; two drains
 of one chat at once; an unchanged head given a new `seq`; an erase or discard
 not marked owed; a new listing file not seeded; whole while owed; a cursor of
-`recorded_at`, strict and inclusive; the chat admitted once per walk instead
+`recorded_at`, strict and inclusive; a cursor taken from a file that was made
+again; the chat admitted once per walk instead
 of once per request; a mark shown after a revoke; a mark kept after its row
 is deleted; and a mark written without checking admission again.
 
 The model leaves out the row's fields other than its head, other chats
 (each is admitted and drained on its own), the recent sort and its cursor,
-the 60 s mark threshold, the file incarnation in the cursor, and page size:
+the 60 s mark threshold, the read and byte bounds of a page, and page size:
 one row a page has the most page boundaries. It makes no progress claim; the
 drain's retry, from 30 s doubling to 10 min or at once on a new write, is
 what brings a chat whose drain failed back.
 
 ## Evidence
 
-Rules LIBRARY-001 to LIBRARY-004 in
+Rules LIBRARY-001 to LIBRARY-007 in
 [artifact-library.md](../../../../design/features/gateway/artifact-library.md):
 unit tests of the decorator, the SQLite store and the drain over a real
 record store, and eval stories `library-unpublish-removes-row` and
 `library-listing-repaired-after-fault` (the drain held by the eval flag
 `artifact-drain-held`, the gateway killed between the commit and any drain,
-the row listed after the restart).
+the row listed after the restart), and for the paged read
+`library-lists-own-and-shared`, `library-drops-expired-share`,
+`library-pages-while-writes-land` and `library-many-chats` (5,000 chats the
+reader cannot read, each page in its time budget).
 
 ## Further reading
 

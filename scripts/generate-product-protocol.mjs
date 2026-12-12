@@ -589,6 +589,23 @@ if (
 ts += `export const maxViewCursorIncarnationLength = ${incarnation.maxLength} as const\n`
 rs += `pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.minLength};\n`
 rs += `pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.maxLength};\n`
+const library = schema.$defs.ArtifactLibraryParams.properties
+const libraryResult = schema.$defs.ArtifactLibraryResult
+if (
+  !Number.isSafeInteger(library.limit.maximum) ||
+  !Number.isSafeInteger(library.limit["x-default"]) ||
+  library.limit["x-default"] < library.limit.minimum ||
+  library.limit["x-default"] > library.limit.maximum ||
+  libraryResult.properties.rows.maxItems !== library.limit.maximum ||
+  !Number.isSafeInteger(library.query.maxLength) ||
+  !Number.isSafeInteger(libraryResult["x-pageBytes"])
+)
+  throw new Error("Invalid Library page publication")
+rs += `pub const MAX_LIBRARY_PAGE: usize = ${library.limit.maximum};\n`
+rs += `pub const DEFAULT_LIBRARY_PAGE: usize = ${library.limit["x-default"]};\n`
+rs += `pub const MAX_LIBRARY_QUERY_CHARS: usize = ${library.query.maxLength};\n`
+rs += `pub const LIBRARY_PAGE_BYTES: usize = ${libraryResult["x-pageBytes"]};\n`
+ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
 const transcriptStates = schema.$defs.ConversationView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||

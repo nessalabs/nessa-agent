@@ -17,6 +17,11 @@ Sources, each quoted where a rule below rests on it:
   and its model `ArtifactIndex.tla`: the owed mark before the write, the drain
   that reads state, the seq that only grows.
 - Plan v4.1, `/mnt/project-files/artifacts-library/plan.md`, "3a-i".
+- Plan v4.1, "3a-ii": "walk rows by seq desc, admitting each new
+  conversation lazily: Cedar ArtifactRead plus gateway read admission,
+  memoised per request", "nothing about a chat that is not admitted is
+  counted or paged", "whole:false while any admitted chat is owed", "cursor =
+  (incarnation, seq); a cursor from another incarnation is refused".
 - Lead thread, 2026-12-12: the listing is its own file, not
   `metadata.sqlite3` (any metadata schema change resets every chat), and is
   not bound on a shared store, where replicas would each keep their own.
@@ -33,6 +38,23 @@ Sources, each quoted where a rule below rests on it:
 - A backup does not copy the listing file and a store reset moves the whole
   conversations folder aside, so after either the gateway finds no listing
   file.
+- Cedar `ArtifactRead` decides who reads a chat, owner and share rows alike,
+  and names the policies that allowed it; `owner.artifact_read` is the owner
+  rule. A conversation share is not in the chat list feed, so the chat list
+  cannot be the source of candidate chats.
+- Rows of chats the caller cannot read can outnumber the rest by far (a
+  teammate's gateway with thousands of chats), so a page's work is bounded by
+  rows read, not rows given.
+
+## Decisions
+
+- Admission is Cedar alone, per chat met in the walk, not a candidate list
+  gathered from the chat-list catalogues and `share.chats` first: a second
+  list of who reads what would be a second authority, and shares are not in
+  the chat list feed. Reach is read from the allowing policy.
+- `read_access`: only a person's own window reads the Library. Agents,
+  outside apps and guests are refused, because the read spans every chat the
+  caller can open and none of them is given that.
 
 ## Requirements
 
@@ -46,12 +68,20 @@ Sources, each quoted where a rule below rests on it:
   Model rules: gateway-artifact-index#Converges
   Required scenarios: a-new-or-other-version-file-is-made-again-and-seeded-once
 - **LIBRARY-004**: One table beside `media_type_for` gives every media type the Library's kind (document, page, text, word, spreadsheet, slides, pdf, image, video, audio, code, data, archive, other); "document" (Markdown) and "page" (HTML) mean what the chat's artifact chip means by them. The kind is derived, never stored. Files published before Word, Excel and PowerPoint were named keep `application/octet-stream` and list as other. `media_type_for` names Word, Excel and PowerPoint files.
-  Required scenarios: every-published-media-type-has-one-kind, document-and-page-mean-what-the-chat-chip-means
+  Required scenarios: every-published-media-type-has-one-kind, document-and-page-mean-what-the-chat-chip-means, every-wire-kind-is-one-library-kind
+- **LIBRARY-005**: `artifact.library` gives listed rows newest first by `seq`, paged by a cursor of the listing file's incarnation and the last row's `seq`. Each chat met in the walk is admitted once per request by Cedar `ArtifactRead` for the person and the gateway's read admission; a chat not admitted gives no row and is not counted, a share past its `endsAtMs` admits nothing, and a share revoked between pages stops the next page. A row's reach is `own` or `group` when the owner rule allowed it (by the owner's kind) and `share` when the share rule did; every person permit of `artifact.read` names its reach, and a row stored with a publisher kind the listing does not know fails the read. `channelId` (`default` holds every chat placed in no other channel), `reach` and `kind` narrow the admitted rows; `query` (1 to 128 characters) is folded by the one name fold the listing stores (lower case, final sigma as sigma) and matched as plain text inside the folded name, among the rows the page reads. A row written again during a walk lands above the cursor; no row is given twice. The cursor's `seq` counts every listed row of the gateway, so it says how many rows were listed between two positions, never whose or which chat's.
+  Model rules: gateway-artifact-index#WalkNoRepeat, gateway-artifact-index#WalkMissesNone, gateway-artifact-index#PagesOnlyWhileShared
+  Required scenarios: a-page-lists-own-and-shared-artifacts-and-nothing-else, an-expired-share-admits-nothing, pages-follow-the-cursor-and-filters-narrow-them, the-walk-gives-rows-below-the-cursor-newest-first, a-name-query-matches-the-folded-name-whatever-its-characters, every-policy-that-permits-artifact-read-names-its-reach, a-row-whose-publisher-is-no-known-kind-fails-the-walk, lists-own-and-shared, drops-expired-share, pages-while-writes-land
+- **LIBRARY-006**: The answer says `whole: false` while any chat the caller is admitted to is owed, and also when more owed chats than the scan budget would have to be admitted to tell, or when the policy could not decide a chat the page met; `true` otherwise. The last page names no `next`. A cursor from another incarnation is refused with `invalid_request`. Only a person's own window may call it; any other reader is refused with `forbidden`. A gateway with no listing bound answers `method_unavailable`.
+  Model rules: gateway-artifact-index#WholeOnlyWhenNothingOwed, gateway-artifact-index#WalkNoRepeat
+  Required scenarios: a-cursor-from-another-listing-file-is-refused, whole-is-false-only-while-a-chat-the-caller-reads-is-owed, owed-chats-the-caller-may-not-read-say-nothing-until-too-many-to-admit, a-gateway-with-no-listing-answers-the-method-unavailable
+- **LIBRARY-007**: A page does bounded work: at most `limit` rows (1 to 200, 50 by default), at most 48 KiB of rows (the gateway cuts the page and names the last row kept as `next`), and at most 4,096 listing rows read and 4,096 owed chats admitted. The bounds are published by the schema (`limit`, `query`, `x-pageBytes`) and catalogued in `docs/limits.md`. A page that reaches the read bound may be short or empty with `next` set. Over 5,000 chats the caller cannot read, each page answers within its time budget.
+  Required scenarios: a-page-does-bounded-work-over-five-thousand-chats-it-may-not-read, a-page-stops-before-its-rows-pass-the-byte-budget-and-names-the-last-row, a-page-that-fits-keeps-the-walks-next, a-limit-or-query-past-the-schema-bound-is-refused, a-query-that-matches-nothing-still-reads-a-bounded-page, bounded-over-many-chats
 
-- **LIBRARY-020**: The desktop Library page asks `artifact.library` of every computer the window is connected to and shows one list, newest first, merged by `recordedAt`: a row is drawn only once every computer that may still have a newer one has answered, each row once. Type, From (Anyone, Made for me, Shared with me; never an agent) and the search box are asked of the gateway as `kind`, `reach` and `query`; each computer's request is fixed when the question is asked, and pages differ only by cursor. Page size (60) and query length (128 characters) stay within the gateway's caps (`limit` 1 to 200, `query` 1 to 128 characters), which the gateway owns. Opening a row leaves the Library for the chat's focus view.
+- **LIBRARY-020**: The desktop Library page asks `artifact.library` of every computer the window is connected to and shows one list, newest first, merged by `recordedAt`: a row is drawn only once every computer that may still have a newer one has answered, each row once. Type, From (Anyone, Made for me, Shared with me; never an agent) and the search box are asked of the gateway as `kind`, `reach` and `query`; each computer's request is fixed when the question is asked, and pages differ only by cursor. Page size (60) stays within the gateway's `limit` cap (1 to 200), and the query length is read from the schema's `query` bound (128 characters); the gateway owns both. Opening a row leaves the Library for the chat's focus view.
   Model rules: desktop-workspace-library-feed#Prefix, desktop-workspace-library-feed#NoTwice, desktop-workspace-library-feed#WholeWhenDone
   Required scenarios: library-lists-and-filters, every-ordering-shows-the-start-of-the-merge, every-row-once-when-done, filters-ask-the-gateway
-- **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer, and a computer it is not on is not asked.
+- **LIBRARY-021**: A project's Artifacts tab, opened from the project's New tab, shows the same list for that project alone: each computer the project is on is asked with the project's id on that computer (`default` for the computer's own Conversations), and a computer it is not on is not asked. A row with no `channelId` belongs to that computer's Conversations.
   Required scenarios: project-artifacts-tab, project-asks-each-computer-it-is-on
 - **LIBRARY-022**: An answer to an earlier question is dropped. A changed question starts from page one alone, whatever was read of the last; a refresh of the same question keeps the rows on screen until every computer has answered its first page or refused.
   Model rules: desktop-workspace-library-feed#Fresh
@@ -74,6 +104,16 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` `verification/eval/desktop/stories/library-unpublish-removes-row.ts`.
 - [x] `eval` `verification/eval/desktop/stories/library-listing-repaired-after-fault.ts`,
   with the eval flag `artifact-drain-held`.
+- [x] `model` `ArtifactIndex.tla` (3a-ii): the file incarnation in the
+  cursor, a remake part where a walk holding a cursor sees the file made
+  again and its next page refused; one more negative control (18).
+- [x] `unit` `crates/nessa-conversation/tests/conversation/artifact_library.rs`
+  (service over real Cedar, store and listing, 5,000-chat bound),
+  `artifact_listing_store.rs` (walk and query),
+  `crates/nessa-gateway/tests/product/artifact_library.rs` (byte bound, kinds).
+- [x] `eval` `library-lists-own-and-shared.ts`, `library-drops-expired-share.ts`,
+  `library-pages-while-writes-land.ts`, `library-many-chats.ts`; the two
+  3a-i stories read through `artifact.library`.
 
 - [x] `model` `docs/state/tla/services/desktop/workspace/LibraryFeed.tla` (Fresh, Prefix, WholeWhenDone, NoTwice; 5 negative controls in `scripts/state-docs/probes/library-feed.mjs`) and the Library as a page in `PlacesScreen.tla`.
 - [x] `property` `src/desktop/library/model/library-feed.property.test.ts`: every ordering of asks, fetches and answers over two computers.
@@ -91,10 +131,17 @@ Sources, each quoted where a rule below rests on it:
 - `crates/nessa-conversation/tests/fixtures/artifact-kinds.json`, read by `publish_file.rs` and `src/desktop/workspace/model/artifact-kinds.test.ts`
 - `verification/eval/desktop/stories/library-unpublish-removes-row.ts`
 - `verification/eval/desktop/stories/library-listing-repaired-after-fault.ts`
+- `crates/nessa-conversation/tests/conversation/artifact_library.rs`
+- `crates/nessa-gateway/tests/product/artifact_library.rs`
+- `verification/eval/desktop/stories/library-lists-own-and-shared.ts`
+- `verification/eval/desktop/stories/library-drops-expired-share.ts`
+- `verification/eval/desktop/stories/library-pages-while-writes-land.ts`
+- `verification/eval/desktop/stories/library-many-chats.ts`
 - `docs/state/services/desktop/workspace/library-feed.md`
 - `src/desktop/library/model/library-feed.property.test.ts`
 - `src/desktop/library/model/library-feed.test.ts`
 - `src/desktop/library/model/library-ask.test.ts`
+- `src/desktop/workspace/adapters/gateway/artifacts-gateway.test.ts`
 - `verification/eval/desktop/stories/library-lists-and-filters.ts`
 - `verification/eval/desktop/stories/library-project-artifacts-tab.ts`
 - `verification/eval/enterprise/stories/library-drops-expired-share.ts`

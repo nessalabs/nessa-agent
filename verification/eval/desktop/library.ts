@@ -1,55 +1,80 @@
-import { existsSync } from "node:fs"
+import { randomUUID } from "node:crypto"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import type { PersonClient } from "../src/api.ts"
 import { namespaceOf } from "./namespace.ts"
 
-export type ListedRow = {
-  readonly artifact: string
-  readonly name: string
-  readonly version: number
-  readonly seq: number
+export type LibraryRow = Awaited<
+  ReturnType<PersonClient["artifacts"]["library"]>
+>["rows"][number]
+
+export type LibraryAsk = Omit<
+  Parameters<PersonClient["artifacts"]["library"]>[0],
+  "sort" | "cursor"
+>
+
+export async function libraryPage(
+  person: PersonClient,
+  ask: LibraryAsk = {},
+): ReturnType<PersonClient["artifacts"]["library"]> {
+  return person.artifacts.library({ sort: "newest", ...ask })
+}
+
+export async function libraryRows(
+  person: PersonClient,
+  ask: LibraryAsk = {},
+): Promise<{ readonly rows: readonly LibraryRow[]; readonly whole: boolean }> {
+  const rows: LibraryRow[] = []
+  let page = await libraryPage(person, ask)
+  let whole = page.whole
+  rows.push(...page.rows)
+  while (page.next) {
+    page = await person.artifacts.library({ sort: "newest", ...ask, cursor: page.next })
+    whole &&= page.whole
+    rows.push(...page.rows)
+  }
+  return { rows, whole }
+}
+
+export async function chatRows(
+  person: PersonClient,
+  conversationId: string,
+): Promise<{ readonly rows: readonly LibraryRow[]; readonly whole: boolean }> {
+  const { rows, whole } = await libraryRows(person)
+  return { rows: rows.filter((row) => row.conversationId === conversationId), whole }
 }
 
 export function listingFile(directory: string): string {
   return join(namespaceOf(directory), "conversations", "artifact-listing.sqlite3")
 }
 
-function read<T>(path: string, query: (database: DatabaseSync) => T, empty: T): T {
-  if (!existsSync(path)) return empty
-  const database = new DatabaseSync(path, { readOnly: true, timeout: 5000 })
+export function plantUnreadableChats(path: string, count: number): void {
+  const database = new DatabaseSync(path, { timeout: 5000 })
   try {
-    return query(database)
+    database.exec("BEGIN IMMEDIATE")
+    const last = Number(
+      (
+        database.prepare("SELECT last_seq FROM listing_identity").get() as {
+          last_seq: number
+        }
+      ).last_seq,
+    )
+    const insert = database.prepare(
+      "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, media_type, " +
+        "size, version, digest, recorded_at_ms, actor_kind, turn, seq) " +
+        "VALUES (?, ?, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?, 7, 'agent', NULL, ?)",
+    )
+    for (let index = 0; index < count; index += 1) {
+      insert.run(
+        randomUUID(),
+        index.toString(16).padStart(32, "0"),
+        `sha256:${"b".repeat(64)}`,
+        last + 1 + index,
+      )
+    }
+    database.prepare("UPDATE listing_identity SET last_seq = ?").run(last + count)
+    database.exec("COMMIT")
   } finally {
     database.close()
   }
-}
-
-export function listedRows(path: string, conversationId: string): readonly ListedRow[] {
-  return read(
-    path,
-    (database) =>
-      database
-        .prepare(
-          "SELECT artifact, name, version, seq FROM artifact_listing WHERE conversation = ? ORDER BY seq DESC",
-        )
-        .all(conversationId)
-        .map((row) => ({
-          artifact: String(row.artifact),
-          name: String(row.name),
-          version: Number(row.version),
-          seq: Number(row.seq),
-        })),
-    [],
-  )
-}
-
-export function owed(path: string, conversationId: string): boolean {
-  return read(
-    path,
-    (database) =>
-      database
-        .prepare("SELECT 1 AS one FROM artifact_owed WHERE conversation = ?")
-        .get(conversationId) !== undefined,
-    false,
-  )
 }
