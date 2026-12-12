@@ -76,15 +76,14 @@ type Shown = {
 }
 
 const invalidReasons: Record<AgentRuntimeInvalidReason, string> = {
-  pinned_missing: "The file you chose is no longer there.",
-  not_regular_file: "That path is not a program file.",
-  not_executable: "That file is not allowed to run.",
-  unsafe_folder: "That file sits in a folder other people can change.",
-  temporary_folder: "That file sits in a temporary folder that gets cleared.",
-  unsupported_shim:
-    "That file starts another program, so Nessa can't tell which version runs.",
-  version_unreadable: "That file did not say which version it is.",
-  path_unstorable: "Nessa can't keep that path. Move the program to a plainer folder.",
+  pinned_missing: "That file is gone.",
+  not_regular_file: "Not a program file.",
+  not_executable: "Not allowed to run.",
+  unsafe_folder: "Others can change its folder.",
+  temporary_folder: "It's in a temporary folder.",
+  unsupported_shim: "It starts another program.",
+  version_unreadable: "Its version can't be read.",
+  path_unstorable: "That path can't be saved.",
 }
 
 function seconds(ms: number): string {
@@ -92,37 +91,37 @@ function seconds(ms: number): string {
   return whole === 1 ? "1 second" : `${whole} seconds`
 }
 
-export function problemText(problem: RuntimeCommandProblem, where: string): string {
+export function problemText(problem: RuntimeCommandProblem): string {
   switch (problem.kind) {
     case "rate-limited":
-      return `Checked a lot just now. Try again in ${seconds(problem.retryAfterMs)}.`
+      return `Try again in ${seconds(problem.retryAfterMs)}.`
     case "invalid":
       return invalidReasons[problem.reason]
     case "managed":
-      return `Agents ${where} come with this workspace and can't be changed.`
+      return "Provided by this workspace."
     case "forbidden":
-      return "Only an admin of this gateway can change its agents."
+      return "Only an admin can change this."
     case "not-saved":
-      return "Nessa couldn't save that choice. Check the status, then try again."
+      return "Couldn't save. Try again."
     case "in-progress":
-      return "Wait for the check that is running, then try again."
+      return "Still checking. Try again soon."
     case "busy":
-      return `Nessa couldn't look ${where} just now. Try again.`
+      return "Couldn't check. Try again."
     case "not-a-path":
-      return "Type the full path to the program, starting with /."
+      return "Use a full path starting with /."
     case "no-agents":
       return "This gateway doesn't run agents."
     case "refused":
-      return "The gateway refused that. Check the status, then try again."
+      return "The gateway refused that."
     case "unanswered":
-      return "Nessa couldn't reach the gateway. Try again."
+      return "Couldn't reach the gateway."
     case "launch-changed":
-      return "The catalog changed how this agent starts. Check the new command, then enable it."
+      return "Its command changed. Enable it again."
   }
 }
 
 const shown: Record<AgentRuntimeStatus["state"], Shown> = {
-  resolving: { tone: "active", word: "Looking", line: (_, where) => `Looking ${where}…` },
+  resolving: { tone: "active", word: "Looking", line: () => "" },
   ready: {
     tone: "good",
     word: "Ready",
@@ -131,37 +130,37 @@ const shown: Record<AgentRuntimeStatus["state"], Shown> = {
   missing: {
     tone: "neutral",
     word: "Not installed",
-    line: (_, where) => `Not installed ${where}`,
+    line: () => "",
   },
   unresolved: {
     tone: "bad",
     word: "Can't check",
-    line: () => "Couldn't read your shell settings",
+    line: () => "Couldn't read shell settings",
   },
   outdated: {
     tone: "warning",
     word: "Needs update",
-    line: (s) => joined(s.version, `needs ${s.required ?? "a newer version"} or newer`),
+    line: (s) => joined(s.version, `needs ${s.required ?? "newer"}+`),
   },
   blocked: {
     tone: "bad",
     word: "Not supported",
-    line: (s) => joined(s.version, "known not to work with Nessa"),
+    line: (s) => joined(s.version, "doesn't work with Nessa"),
   },
   shadowed: {
     tone: "warning",
     word: "Older copy",
-    line: (s) => joined(s.version, "a newer copy is installed too"),
+    line: (s) => joined(s.version, "newer copy installed"),
   },
   invalid: {
     tone: "bad",
     word: "Can't use",
-    line: () => "The program you chose can't be used",
+    line: () => "Can't use this file",
   },
   managed: {
     tone: "neutral",
     word: "Provided",
-    line: (s) => joined(s.version, "provided by this workspace"),
+    line: (s) => joined(s.version, "from this workspace"),
   },
 }
 
@@ -221,10 +220,7 @@ export function AgentRuntimesTab() {
   return (
     <div className="agent-runtimes">
       <header className="agent-runtimes-head">
-        <p>
-          Nessa runs the agents installed {where}. It never installs or updates them for
-          you.
-        </p>
+        <p>Installed {where}</p>
         <IconButton
           icon="refresh"
           label="Check all again"
@@ -238,7 +234,7 @@ export function AgentRuntimesTab() {
           }}
         />
       </header>
-      {refused ? <Problem text={problemText(refused, where)} /> : null}
+      {refused ? <Problem text={problemText(refused)} /> : null}
       {source.listed ? null : (
         <div aria-label={`Looking for agents ${where}`} role="status">
           <div className="settings-skeleton" data-agent-runtimes-skeleton>
@@ -302,9 +298,7 @@ export function AgentRuntimesTab() {
                   <Mark agent={launch.agent} name={name} />
                   <span className="agent-runtime-words">
                     <span className="agent-runtime-name">{name}</span>
-                    <span className="agent-runtime-detail">
-                      From this gateway's catalog
-                    </span>
+                    <span className="agent-runtime-detail">From the catalog</span>
                   </span>
                   <StatusLabel tone="neutral">Not enabled</StatusLabel>
                 </button>
@@ -378,7 +372,7 @@ function EnableDialog({
           {name}
         </span>
       }
-      description={`${name} comes from this gateway's catalog. Nessa starts it ${where} only after an admin enables the command below.`}
+      description="Not enabled yet."
       footer={
         <>
           <DialogClose asChild>
@@ -402,33 +396,13 @@ function EnableDialog({
     >
       <div className="agent-runtime-body">
         <Command caption="Starts with" text={launchText(launch)} />
-        {status?.path ? (
-          <div className="agent-runtime-facts">
-            {status.version ? (
-              <Fact label="Version">
-                <span>{status.version}</span>
-              </Fact>
-            ) : null}
-            <Fact label="Location">
-              <code className="agent-runtime-path">{shortPath(status.path)}</code>
-              <span className="agent-runtime-fact-actions">
-                <Copyable text={status.path} label="Copy path" />
-              </span>
-            </Fact>
-          </div>
-        ) : (
+        {status?.path ? null : (
           <p className="agent-runtime-note">Not installed {where} yet.</p>
         )}
-        <p className="agent-runtime-note">
-          It asks before every tool it uses. If the catalog later changes this command,{" "}
-          {name} stops until it is enabled again.
-        </p>
         {admin ? null : (
-          <p className="agent-runtime-note">
-            Only an admin of this gateway can enable it.
-          </p>
+          <p className="agent-runtime-note">Only an admin can enable it.</p>
         )}
-        {refused ? <Problem text={problemText(refused, where)} /> : null}
+        {refused ? <Problem text={problemText(refused)} /> : null}
       </div>
     </Dialog>
   )
@@ -562,7 +536,7 @@ function PathEntry({
           {busy ? "Checking…" : "Use"}
         </Button>
       </div>
-      {problem ? <Problem text={problemText(problem, whereOf(host))} /> : null}
+      {problem ? <Problem text={problemText(problem)} /> : null}
     </form>
   )
 }
@@ -606,28 +580,26 @@ function AgentRuntimeDialog({
     setRefused(await source.choosePath(status.agent, path))
   }
   const headline = (() => {
-    if (checking) return `Checking ${name} ${where}…`
+    if (checking) return "Checking…"
     switch (status.state) {
       case "resolving":
-        return `Looking for ${name} ${where}…`
+        return "Looking…"
       case "ready":
-        return status.provisional
-          ? `Found ${name}. Still reading your shell settings, so a chat waits a moment before it starts.`
-          : `${name} is ready ${where}.`
+        return status.provisional ? "Reading shell settings…" : undefined
       case "missing":
-        return `${name} isn't installed ${where}. Install it, then check again.`
+        return `Not installed ${where}.`
       case "unresolved":
-        return `Nessa couldn't check for ${name} ${where}.`
+        return undefined
       case "outdated":
-        return `This version of ${name} is too old for Nessa. Update it, then check again.`
+        return "Too old. Update it."
       case "blocked":
-        return `This version of ${name} is known not to work with Nessa. Update it, then check again.`
+        return "This version doesn't work. Update it."
       case "shadowed":
-        return `${name} runs an older copy ${where}. A newer one is installed too.`
+        return "A newer copy is installed."
       case "invalid":
-        return `Nessa can't run the copy of ${name} you chose.`
+        return undefined
       case "managed":
-        return `${name} is provided by this workspace.`
+        return "Provided by this workspace."
     }
   })()
   const command =
@@ -734,7 +706,7 @@ function AgentRuntimeDialog({
               </div>
             ) : null}
             {status.state === "unresolved" ? (
-              <Problem text="Couldn't read your shell settings." />
+              <Problem text="Couldn't read shell settings." />
             ) : null}
             {status.state === "invalid" ? (
               <Problem
@@ -745,7 +717,7 @@ function AgentRuntimeDialog({
                 }
               />
             ) : null}
-            {refused ? <Problem text={problemText(refused, where)} /> : null}
+            {refused ? <Problem text={problemText(refused)} /> : null}
             {command ? (
               <Command
                 caption={
@@ -764,8 +736,8 @@ function AgentRuntimeDialog({
                 onClick={() => void choose()}
               >
                 {typed
-                  ? "Installed somewhere else? Type its path"
-                  : "Installed somewhere else? Choose the file"}
+                  ? "Installed elsewhere? Type its path"
+                  : "Installed elsewhere? Choose the file"}
               </button>
             ) : null}
             {status.pinned ? (
