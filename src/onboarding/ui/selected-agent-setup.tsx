@@ -3,6 +3,7 @@ import {
   AgentActionButton,
   AgentActionCard,
 } from "../../provider-authentication/ui/agent-action-card"
+import { AgentMarkCard } from "../../provider-authentication/ui/agent-mark-card"
 import type {
   AgentApiKeySink,
   AgentReadinessSource,
@@ -37,13 +38,14 @@ export function AgentSetupProvider({
   return <Setup.Provider value={source}>{children}</Setup.Provider>
 }
 
-const readinessText = (name: string): Record<AgentReadiness, string> => ({
-  ready: "Ready. Send your message when you are ready.",
+/** Each answer in a few words: the card's mark already says which agent. */
+const readinessTitle = (name: string): Record<AgentReadiness, string> => ({
+  ready: `${name} is ready`,
   "needs-authentication": "The runtime is installed. Sign in to your agent account next.",
-  "not-installed": `${name} isn’t installed on this computer. Install it, then retry.`,
-  "not-configured": `${name} can’t run on this gateway.`,
-  "not-supported": `${name} can’t run on this gateway.`,
-  unknown: `Couldn’t check ${name}.`,
+  "not-installed": `${name} isn’t installed`,
+  "not-configured": `${name} can’t run here`,
+  "not-supported": `${name} can’t run here`,
+  unknown: `Couldn’t check ${name}`,
 })
 
 function keptKey(choice: AgentChoice): boolean {
@@ -198,15 +200,42 @@ function SelectedSetup({
         {signingIn ? "Opening sign-in…" : `Sign in to ${name}`}
       </AgentActionButton>
     ) : null
+  const status = (
+    <span role="status" aria-live="polite">
+      {checking ? `Checking ${name}…` : readinessTitle(name)[readiness]}
+    </span>
+  )
+  if (readiness !== "needs-authentication" && !credentials.auditFailure && !loginFailed)
+    // Nothing to fill in: the agent's mark, a few words, Retry and Close.
+    return (
+      <section aria-label={`${name} setup`} className="mb-2">
+        <AgentMarkCard
+          agent={agent}
+          name={name}
+          label={`${name} setup steps`}
+          title={status}
+          actions={
+            <>
+              <AgentActionButton
+                className="is-primary"
+                disabled={checking}
+                onClick={() => void check()}
+              >
+                Retry
+              </AgentActionButton>
+              <AgentActionButton quiet onClick={() => setClosed(true)}>
+                Close
+              </AgentActionButton>
+            </>
+          }
+        />
+      </section>
+    )
   return (
     <section aria-label={`${name} setup`} className="mb-2">
       <AgentActionCard
         label={`${name} setup steps`}
-        title={
-          <span role="status" aria-live="polite">
-            {checking ? `Checking ${name} setup…` : readinessText(name)[readiness]}
-          </span>
-        }
+        title={status}
         actions={
           <>
             {primary}

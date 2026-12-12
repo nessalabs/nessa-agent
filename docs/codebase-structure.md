@@ -2207,9 +2207,11 @@ open file rather than a path, so what is hashed is what is unpacked.
 refusal recovery through one provider. `ui/agent-api-key-save.tsx` keeps the
 existing API-key save audit warning visible after a successful save retires its
 form, shared with onboarding. It reuses readiness;
-sign-in and Retry are explicit and never replay a message. Its steps
-sit in the same `provider-authentication/ui/agent-action-card.tsx` card as
-sign-in recovery, so setup and sign-in prompts look alike. An agent whose
+sign-in and Retry are explicit and never replay a message. When nothing needs
+filling in (not installed, can't run here, couldn't check) it draws
+`provider-authentication/ui/agent-mark-card.tsx`, the agent's mark and a few
+words with Retry and Close, the same frame the expired sign-in card draws; a
+needed sign-in keeps the `agent-action-card.tsx` card for its button and key form. An agent whose
 description says `ownSignIn` (it runs on the login its terminal command makes
 when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
 key instead" (directly, when the host cannot open the sign-in). The
@@ -2539,7 +2541,8 @@ Live/restored projection regressions live in
 `crates/nessa-protocol/tests/conversation/projection.rs`. The desktop
 maps the refused execution identity and latest published input across dispatched
 and pending inputs, then draws
-the shared `src/provider-authentication/ui/provider-sign-in.tsx`, with its
+the shared `src/provider-authentication/ui/provider-sign-in.tsx` (on the
+`agent-mark-card.tsx` frame), with its
 workspace Redux controller in `workspace/ui/transcript/provider-sign-in.tsx`.
 `src/provider-authentication/model/recovery.ts` owns recovery eligibility for both
 surfaces: the refused execution must be the latest published input, and no retained
