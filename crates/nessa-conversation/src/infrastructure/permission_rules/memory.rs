@@ -145,10 +145,9 @@ impl PermissionMemory {
 
     /// Whether Cedar permits `principal` to make `change`.
     ///
-    /// A grant is asked for a tool that is not a browser tool. The tool and
-    /// its site are asked again when the rule is stored. [`RuleCatalogError::Refused`]
-    /// when Cedar denies it. [`RuleCatalogError::Unavailable`] when Cedar
-    /// cannot be asked. A change that cannot be authorized is not made.
+    /// [`RuleCatalogError::Refused`] when Cedar denies it.
+    /// [`RuleCatalogError::Unavailable`] when Cedar cannot be asked. A change
+    /// that cannot be authorized is not made.
     pub fn authorize(
         &self,
         principal: RulePrincipal,

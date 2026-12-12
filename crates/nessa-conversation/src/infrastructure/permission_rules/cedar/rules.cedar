@@ -9,9 +9,6 @@ permit (
   resource is Nessa::Tool
 );
 
-// A browser read is remembered for one site or not at all. A rule with no
-// site would allow that read on every site. Navigate and act are refused
-// below even when they name a site.
 @id("rule.grant.browser_needs_site")
 forbid (
   principal,
@@ -23,7 +20,6 @@ when {
   !(resource has site)
 };
 
-// Navigate and act are asked every time. A remembered rule cannot answer them.
 @id("rule.grant.browser_acts")
 forbid (
   principal,

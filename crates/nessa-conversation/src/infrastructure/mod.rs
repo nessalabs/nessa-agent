@@ -91,11 +91,8 @@
 //! `permission-rules.sqlite3` and answers them through
 //! `CedarPermissionRuleEvaluator` (`permission_rules/cedar/`). A miss asks
 //! the person. A rule change and its audit row commit in that file together.
-//! A browser read's rule also names its site. The same memory is the board a
-//! waiting review notifies, and clears when the review ends.
-//! `CedarBrowserPolicyEvaluator` answers `BrowserPolicyEvaluator`
-//! (`browser_policy/cedar/`): `browser.use` for a chat on a site, and
-//! `browser.skipReview` for a read in a full-access chat.
+//! The same memory is the board a waiting review notifies, and clears when
+//! the review ends.
 //! `CedarOwnerPhonePolicyEvaluator` owns first-party method and input restrictions.
 //! `CedarUsageLimitPreferencePolicy` owns who may change the gateway usage-limit
 //! preference.

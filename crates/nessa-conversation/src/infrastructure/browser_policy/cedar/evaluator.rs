@@ -1,5 +1,3 @@
-//! Ask Cedar `browser.use` and `browser.skipReview`.
-
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
@@ -62,14 +60,12 @@ fn loaded(schema: &str, policies: &str) -> Result<Arc<Bundle>, BrowserPolicyUnav
 static SHIPPED: LazyLock<Result<Arc<Bundle>, BrowserPolicyUnavailable>> =
     LazyLock::new(|| loaded(SCHEMA, POLICIES));
 
-/// The Cedar evaluator for the browser bridge.
 #[derive(Clone)]
 pub struct CedarBrowserPolicyEvaluator {
     bundle: Arc<Bundle>,
 }
 
 impl CedarBrowserPolicyEvaluator {
-    /// Load and strictly validate the checked-in schema and policies.
     pub fn validated() -> Result<Self, BrowserPolicyUnavailable> {
         SHIPPED.clone().map(|bundle| Self { bundle })
     }

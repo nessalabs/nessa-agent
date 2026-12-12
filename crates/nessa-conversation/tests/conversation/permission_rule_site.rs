@@ -1,5 +1,3 @@
-//! A remembered site, the rows Cedar will not grant, and a file this build cannot read.
-
 use std::sync::Arc;
 
 use nessa_auth::application::ports::Clock;

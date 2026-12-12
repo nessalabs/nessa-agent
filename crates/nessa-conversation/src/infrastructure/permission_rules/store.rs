@@ -5,8 +5,9 @@
 //! its evidence and evidence is never stored for a change that did not
 //! commit. Nothing here migrates an older file: a different `user_version`
 //! is refused, the same as every other local dataset. This build is version
-//! 3. Version 2 had no site column. Version 1 stored a provisional column and
-//! no audit table. Those files are refused rather than read or rewritten.
+//! 3. A version 2 file has no site column. A version 1 file stored a
+//! provisional column and no audit table. Those files are refused rather
+//! than read or rewritten.
 
 use nessa_local_database::rusqlite::{params, OptionalExtension};
 use nessa_local_database::{rusqlite, OpenError, Schema};
@@ -218,7 +219,7 @@ impl RuleStore {
         rows.collect()
     }
 
-    /// Insert a rule, or replace the one for this tool and site in this workspace.
+    /// Insert a rule, or replace the one for this tool in this workspace.
     ///
     /// A replacement keeps the id and bumps the revision. The audit row is
     /// inserted in the same transaction. Nothing is committed when either

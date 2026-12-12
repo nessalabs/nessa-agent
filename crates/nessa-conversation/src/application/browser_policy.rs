@@ -1,19 +1,3 @@
-//! Whether a chat may use the browser, and the stamp a send rechecks.
-//!
-//! `BrowserPolicyEvaluator` is the port. Cedar
-//! (`infrastructure::browser_policy::cedar`) answers `browser.use` and
-//! `browser.skipReview`. A remembered site rule is the permission-rule
-//! catalog's settle. This module asks those and stamps the revision; it does
-//! not compare an allowlist, a mode, or a tool name itself.
-//!
-//! ```text
-//! open_browser_bridge ──▶ browser.use
-//!                     ──▶ permission rule settle (a site rule, if one allows)
-//!                     ──▶ browser.skipReview (otherwise)
-//!                     ──▶ BrowserBridgeGrant (revision fixed)
-//! recheck_browser_send ──▶ revision, then browser.use, then the basis's owner
-//! ```
-
 use nessa_sdk::application::agent_execution::permissions::{PermissionCaller, PermissionRules};
 use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
 
@@ -23,86 +7,51 @@ use crate::domain::{
 
 use super::permission_rules::RulePrincipal;
 
-/// What is true when the bridge asks to use a site.
 #[derive(Clone, Copy, Debug)]
 pub struct BrowserFacts<'a> {
-    /// The chat's principal.
     pub principal: RulePrincipal,
-    /// The site the bridge would open.
     pub site: &'a str,
-    /// The organization's agent access.
     pub agent_access: AgentAccess,
-    /// Whether this gateway is the local one.
     pub gateway_local: bool,
-    /// The browser policy's site allowlist.
     pub allowed_sites: &'a [Site],
-    /// The browser policy's revision.
     pub policy_revision: u64,
-    /// The chat's access mode.
     pub mode: ChatAccess,
-    /// Workspace a remembered rule is scoped to.
     pub workspace: &'a str,
-    /// Harness a remembered rule is scoped to.
     pub source: &'a str,
 }
 
-/// Opening a grant: the facts, the tool, and who is asking.
 #[derive(Clone, Copy, Debug)]
 pub struct OpenBrowserBridge<'a> {
-    /// The facts Cedar and the stamp see.
     pub facts: BrowserFacts<'a>,
-    /// Tool name the bridge was asked to run.
     pub tool: &'a str,
-    /// Who is asking. The host verified this.
     pub initiator: &'a GrantInitiator,
 }
 
-/// A send of a stamp already issued.
 #[derive(Clone, Copy, Debug)]
 pub struct BrowserSend<'a> {
-    /// The facts as they are at send.
     pub facts: BrowserFacts<'a>,
 }
 
-/// What `browser.use` is asked.
 #[derive(Clone, Copy, Debug)]
 pub struct BrowserUse<'a> {
-    /// The chat's principal.
     pub principal: RulePrincipal,
-    /// The site.
     pub site: &'a Site,
-    /// The organization's agent access.
     pub agent_access: AgentAccess,
-    /// Whether this gateway is the local one.
     pub gateway_local: bool,
-    /// The allowlist.
     pub allowed_sites: &'a [Site],
 }
 
-/// What `browser.skipReview` is asked.
 #[derive(Clone, Copy, Debug)]
 pub struct BrowserReview {
-    /// The chat's principal.
     pub principal: RulePrincipal,
-    /// The tool.
     pub tool: BrowserTool,
-    /// The chat's access mode.
     pub mode: ChatAccess,
 }
 
-/// Cedar's answer, with the policy ids that decided it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BrowserDecision {
-    /// A policy permitted it.
-    Allow {
-        /// The permitting policy ids, in order.
-        rules: Vec<String>,
-    },
-    /// A policy forbade it, or none permitted it.
-    Refuse {
-        /// The forbidding policy ids; empty when none permitted it.
-        rules: Vec<String>,
-    },
+    Allow { rules: Vec<String> },
+    Refuse { rules: Vec<String> },
 }
 
 impl BrowserDecision {
@@ -113,58 +62,30 @@ impl BrowserDecision {
     }
 }
 
-/// The policy could not be asked. Callers refuse the bridge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BrowserPolicyUnavailable;
 
-/// Answers `browser.use` and `browser.skipReview`.
 pub trait BrowserPolicyEvaluator: Send + Sync {
-    /// Whether `ask` may use the browser on that site.
     fn use_browser(&self, ask: BrowserUse<'_>)
         -> Result<BrowserDecision, BrowserPolicyUnavailable>;
 
-    /// Whether `ask` may run its tool without a review card.
     fn skip_review(&self, ask: BrowserReview) -> Result<BrowserDecision, BrowserPolicyUnavailable>;
 }
 
-/// Why a grant was not stamped, or a send was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BridgeRefusal {
-    /// The site is not a host.
     InvalidSite,
-    /// The tool is not a browser tool.
     NotABrowserTool,
-    /// `browser.use` refused.
-    UseRefused {
-        /// The policies that refused, if any decided.
-        rules: Vec<String>,
-    },
-    /// A remembered rule denies this site.
-    DeniedByRule {
-        /// The denying rule.
-        rule_id: String,
-    },
-    /// The policy could not be asked, or the rules could not be read.
+    UseRefused { rules: Vec<String> },
+    DeniedByRule { rule_id: String },
     Unavailable,
-    /// The stamp's revision is not the policy's revision now.
     StaleRevision,
-    /// The send names a different site than the stamp.
     OtherSite,
-    /// The card is still open.
     AwaitingReview,
-    /// The stamp skipped review because the chat was full access, and it is
-    /// not full access now.
     ModeNoLongerFull,
-    /// The remembered rule no longer allows this site.
     RuleNoLongerMatches,
 }
 
-/// Stamp a grant for `request`.
-///
-/// `browser.use` is asked first. A remembered allow for this site is the
-/// basis when settle returns one; otherwise `browser.skipReview` decides
-/// whether a read skips the card. The revision on the grant is
-/// `request.facts.policy_revision` and does not move.
 #[must_use = "a refusal stamps nothing"]
 pub fn open_browser_bridge(
     browser: &dyn BrowserPolicyEvaluator,
@@ -198,11 +119,6 @@ pub fn open_browser_bridge(
     ))
 }
 
-/// Recheck `grant` before it is sent.
-///
-/// A different policy revision is [`BridgeRefusal::StaleRevision`] and Cedar
-/// is not asked. The stamp is not updated. A full-access basis asks
-/// `browser.skipReview` again. A remembered basis asks settle again.
 #[must_use = "a refusal still holds the stamp"]
 pub fn recheck_browser_send(
     grant: &BrowserBridgeGrant,

@@ -1,5 +1,3 @@
-//! Every checked-in browser policy, and each way of weakening it, changes a row.
-
 use nessa_policy_table::{Decision, Row};
 
 use super::CedarBrowserPolicyEvaluator;

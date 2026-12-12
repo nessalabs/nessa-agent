@@ -1,17 +1,9 @@
-//! One site a browser rule or grant names: a host, nothing else.
-
-/// A site host, such as `wiki.corp.example`.
-///
-/// The text is the host and only the host. A scheme, a port, a path, a
-/// query, or a single label is not a site.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Site(String);
 
 impl Site {
-    /// The longest host this grant stores, in bytes.
     pub const MAX_BYTES: usize = 253;
 
-    /// `text` when it is exactly one host of at least two labels.
     pub fn parse(text: &str) -> Option<Self> {
         if text.is_empty() || text.len() > Self::MAX_BYTES || !text.is_ascii() {
             return None;
@@ -37,7 +29,6 @@ impl Site {
         Some(Self(text.to_owned()))
     }
 
-    /// The host, as it was parsed.
     pub fn as_str(&self) -> &str {
         &self.0
     }

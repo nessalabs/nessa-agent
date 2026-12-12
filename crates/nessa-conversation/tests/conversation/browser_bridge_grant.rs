@@ -1,5 +1,3 @@
-//! The stamp `open_browser_bridge` issues, and what `recheck_browser_send` refuses.
-
 use std::sync::Arc;
 
 use nessa_auth::application::ports::Clock;
