@@ -12,7 +12,8 @@ export const probes = [
     document: index,
     name: "No owed row: a save marks nothing, so a stop before the drain is never repaired",
     expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) => replaceOnce(spec, "OweRow == owed' = tok + 1", "OweRow == owed' = owed"),
+    mutate: (spec) =>
+      replaceOnce(spec, "OweRow == owed' = tok + 1", "OweRow == owed' = owed"),
   },
   {
     document: index,
@@ -42,7 +43,8 @@ export const probes = [
     document: index,
     name: "Give an unchanged head a new seq on each drain",
     expectedRules: ["WalkMissesNone"],
-    mutate: (spec) => replaceOnce(spec, "KeepsSeq(a, e) == row[a].h = e.h[a]", "KeepsSeq(a, e) == FALSE"),
+    mutate: (spec) =>
+      replaceOnce(spec, "KeepsSeq(a, e) == row[a].h = e.h[a]", "KeepsSeq(a, e) == FALSE"),
   },
   {
     document: index,
@@ -54,13 +56,15 @@ export const probes = [
     document: index,
     name: "Say whole after a failed owed write, before the drain",
     expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) => replaceOnce(spec, "Whole == owed = 0 /\\ memOwed = 0", "Whole == owed = 0"),
+    mutate: (spec) =>
+      replaceOnce(spec, "Whole == owed = 0 /\\ memOwed = 0", "Whole == owed = 0"),
   },
   {
     document: index,
     name: "Say whole while a chat is owed",
     expectedRules: ["WholeOnlyWhenNothingOwed"],
-    mutate: (spec) => replaceOnce(spec, "Whole == owed = 0 /\\ memOwed = 0", "Whole == TRUE"),
+    mutate: (spec) =>
+      replaceOnce(spec, "Whole == owed = 0 /\\ memOwed = 0", "Whole == TRUE"),
   },
   {
     document: index,
@@ -72,7 +76,12 @@ export const probes = [
     document: index,
     name: "Page from the cursor inclusive",
     expectedRules: ["WalkNoRepeat"],
-    mutate: (spec) => replaceOnce(spec, "After(k) == cur = 0 \\/ k < cur", "After(k) == cur = 0 \\/ k <= cur"),
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        "After(k) == cur = 0 \\/ k < cur",
+        "After(k) == cur = 0 \\/ k <= cur",
+      ),
   },
   {
     document: index,
@@ -90,12 +99,18 @@ export const probes = [
     document: index,
     name: "Keep the opened mark after its listing row is deleted",
     expectedRules: ["MarkGoesWithItsRow"],
-    mutate: (spec) => replaceOnce(spec, "MarkStays(e) == RowOf(e.h[MarkArt]) # 0", "MarkStays(e) == TRUE"),
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        "MarkStays(e) == RowOf(e.h[MarkArt]) # 0",
+        "MarkStays(e) == TRUE",
+      ),
   },
   {
     document: index,
     name: "Write the mark on the admission's answer without checking again",
     expectedRules: ["MarkWrittenOnlyWhenReadable"],
-    mutate: (spec) => replaceOnce(spec, "Readable == shared /\\ Visible(MarkArt)", "Readable == TRUE"),
+    mutate: (spec) =>
+      replaceOnce(spec, "Readable == shared /\\ Visible(MarkArt)", "Readable == TRUE"),
   },
 ]
