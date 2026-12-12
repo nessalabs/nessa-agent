@@ -48,6 +48,9 @@ needs to see why and what to run, without Nessa running anything for them.
 Settings › Connections › Agents lists every agent with its status; a row opens
 a dialog with the facts, the catalog's command to copy, Check again, and a way
 to point the gateway at another copy.
+Rows show status as an icon, with the word only for a problem. A catalog
+agent nobody enabled shows as not enabled and opens the
+[enable dialog](agent-enable.md) instead.
 
 ## Who owns what
 
@@ -86,7 +89,7 @@ from a connection that has since dropped ([catalog follow](catalog-follow.md)).
 
 ## Checking
 
-Check again (one agent from its dialog, every agent from the tab's header) and
+Check again (one agent from its dialog, every agent from Check all again under the list) and
 a pin (Use newer copy, a chosen or typed path, Find it automatically instead)
 are commands under `runtime.manage`. The row says "Checking" from the press.
 The answer names the generation the command started for each agent (a pin's

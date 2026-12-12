@@ -69,7 +69,25 @@ export interface AgentChoice {
 }
 
 let described: readonly AgentChoice[] = Object.freeze([])
+let describedAt: DescribedStamp | undefined
 const watchers = new Set<() => void>()
+const stampWatchers = new Set<() => void>()
+
+export interface DescribedStamp {
+  readonly gatewayEpoch: string
+  readonly snapshotId: number
+}
+
+export function supersedes(
+  held: DescribedStamp | undefined,
+  next: DescribedStamp,
+): boolean {
+  return (
+    held === undefined ||
+    next.gatewayEpoch !== held.gatewayEpoch ||
+    next.snapshotId >= held.snapshotId
+  )
+}
 
 /**
  * Keep the gateway's description of every agent its build knows, in its order.
@@ -78,7 +96,13 @@ const watchers = new Set<() => void>()
  * needs; the panel keeps only the newest answer it was given.
  */
 export function learnAgents(answer: AgentsDescribeResult): void {
-  if (sameDescriptions(answer)) return
+  if (!supersedes(describedAt, answer)) return
+  describedAt = { gatewayEpoch: answer.gatewayEpoch, snapshotId: answer.snapshotId }
+  if (!sameDescriptions(answer)) learnDescriptions(answer)
+  for (const watcher of stampWatchers) watcher()
+}
+
+function learnDescriptions(answer: AgentsDescribeResult): void {
   described = Object.freeze(
     answer.agents.map((description) =>
       Object.freeze({
@@ -98,6 +122,23 @@ function sameDescriptions(answer: AgentsDescribeResult): boolean {
     described.length === answer.agents.length &&
     JSON.stringify(described.map((choice) => choice.description)) ===
       JSON.stringify(answer.agents)
+  )
+}
+
+export function describedStamp(): DescribedStamp | undefined {
+  return describedAt
+}
+
+export function subscribeDescribedStamp(watcher: () => void): () => void {
+  stampWatchers.add(watcher)
+  return () => stampWatchers.delete(watcher)
+}
+
+export function describedAtOrAfter(stamp: DescribedStamp): boolean {
+  return (
+    describedAt !== undefined &&
+    describedAt.gatewayEpoch === stamp.gatewayEpoch &&
+    supersedes(stamp, describedAt)
   )
 }
 

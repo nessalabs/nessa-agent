@@ -128,6 +128,7 @@ import { probes as enterpriseVisitorConnection } from "./probes/visitor-connecti
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
+import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 
 const probes = [
   ...desktop,
@@ -254,6 +255,7 @@ const probes = [
   ...enterpriseCrossOrgShare,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
+  ...desktopAgentEnable,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

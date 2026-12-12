@@ -54,7 +54,7 @@ export default story(
       await typePath(page, program.temporaryPath)
       await waitFor(
         () => dialog(page).innerText(),
-        (text) => text.includes("temporary folder that gets cleared"),
+        (text) => text.includes("It's in a temporary folder."),
         abort,
         "the dialog to say why a file in a temporary folder is refused",
       )

@@ -239,6 +239,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
       claude={params.get("claude") ?? "outdated"}
       host={runtimeHost}
       listed={params.get("listed") !== "no"}
+      catalog={params.get("catalog")}
     >
       <McpServersProvider gateway={gateway}>
         <LinkedDevicesProvider

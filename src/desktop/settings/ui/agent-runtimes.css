@@ -4,18 +4,9 @@
   gap: 14px;
 }
 
-.agent-runtimes-head {
+.agent-runtimes-foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.agent-runtimes-head p {
-  margin: 0;
-  color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
-  line-height: 1.45;
+  margin-inline-start: -12px;
 }
 
 .agent-runtimes-list {
@@ -300,8 +291,12 @@
   transition: color var(--desktop-fast) ease;
 }
 
-.agent-runtime-link:hover {
+.agent-runtime-link:hover:not(:disabled) {
   color: var(--foreground);
+}
+
+.agent-runtime-link:disabled {
+  opacity: 0.5;
 }
 
 .agent-runtime-path-entry {
@@ -340,4 +335,20 @@
 
 .agent-runtime-dialog .agent-runtime-recheck {
   margin-inline-end: auto;
+}
+
+.agent-runtime-note {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.45;
+}
+
+.agent-runtime-status {
+  gap: 0;
+}
+
+.agent-runtime-status > span > svg {
+  width: 16px;
+  height: 16px;
 }

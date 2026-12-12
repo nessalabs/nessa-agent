@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
-import type { AgentRuntimeStatus } from "@nessa/client"
+import type {
+  AgentDescription,
+  AgentRuntimeStatus,
+  AgentsDescribeResult,
+} from "@nessa/client"
 import { act, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import compiled from "../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../onboarding/model/onboarding"
 import { LOCAL_GATEWAY_ID, workspaceActions } from "../../workspace"
 import { testStore } from "../../workspace/testing"
 import type {
   AgentRuntimesGateway,
+  EnableAnswer,
   PinAnswer,
   RecheckAnswer,
 } from "../adapters/agent-runtimes-gateway"
@@ -62,6 +69,7 @@ const listed = (gatewayEpoch: string, ...statuses: AgentRuntimeStatus[]) =>
 const idle: AgentRuntimesGateway = {
   recheck: () => new Promise<RecheckAnswer>(() => undefined),
   setPath: () => new Promise<PinAnswer>(() => undefined),
+  setEnabled: () => new Promise<EnableAnswer>(() => undefined),
 }
 
 function render(
@@ -128,11 +136,6 @@ describe("Settings › Connections › Agents", () => {
     )
     for (const [agent, [, word]] of Object.entries(words))
       expect(label(agent)?.textContent, agent).toBe(word)
-    await listed(
-      "a",
-      status("codex", 2, { state: "ready", pinned: true, version: "1.0.0" }),
-    )
-    expect(row("codex")?.textContent).toContain("the copy you chose")
   })
 
   it("HOSTRT-027/030: marks a row with notes and lists each note as one line", async () => {
@@ -228,7 +231,11 @@ describe("Settings › Connections › Agents", () => {
       value: { writeText },
       configurable: true,
     })
-    const gateway = { recheck: vi.fn(idle.recheck), setPath: vi.fn(idle.setPath) }
+    const gateway = {
+      ...idle,
+      recheck: vi.fn(idle.recheck),
+      setPath: vi.fn(idle.setPath),
+    }
     await render(gateway)
     await listed(
       "a",
@@ -291,7 +298,7 @@ describe("Settings › Connections › Agents", () => {
     )
     await listed("a", status("claude", 1, { state: "missing" }))
     await click(row("claude"))
-    await click(button("Installed somewhere else? Choose the file", dialog() ?? document))
+    await click(button("Installed elsewhere? Choose the file", dialog() ?? document))
     expect(dialog()?.textContent).toContain("temporary folder")
     expect(label("claude")?.textContent).toBe("Not installed")
   })
@@ -300,7 +307,7 @@ describe("Settings › Connections › Agents", () => {
     await render(idle)
     await listed("a", status("claude", 1, { state: "missing" }))
     await click(row("claude"))
-    await click(button("Installed somewhere else? Type its path", dialog() ?? document))
+    await click(button("Installed elsewhere? Type its path", dialog() ?? document))
     expect(dialog()?.querySelector("input")).not.toBeNull()
   })
 
@@ -317,7 +324,7 @@ describe("Settings › Connections › Agents", () => {
   it("RUNUPD-021: keeps one command per agent in flight", async () => {
     const recheck = vi.fn(() => new Promise<RecheckAnswer>(() => undefined))
     const setPath = vi.fn(() => new Promise<PinAnswer>(() => undefined))
-    await render({ recheck, setPath })
+    await render({ ...idle, recheck, setPath })
     await listed("a", status("claude", 1, { state: "ready", pinned: true, path: "/a" }))
     await click(row("claude"))
     await click(button("Check again", dialog() ?? document))
@@ -334,7 +341,7 @@ describe("Settings › Connections › Agents", () => {
     await render(idle, () => Promise.reject(new Error("no picker")))
     await listed("a", status("claude", 1, { state: "missing" }))
     await click(row("claude"))
-    await click(button("Installed somewhere else? Choose the file", dialog() ?? document))
+    await click(button("Installed elsewhere? Choose the file", dialog() ?? document))
     expect(dialog()?.querySelector("input")).not.toBeNull()
   })
 
@@ -367,7 +374,7 @@ describe("Settings › Connections › Agents", () => {
       root.render(
         <Provider store={store}>
           <AgentRuntimesProvider
-            gateway={{ recheck, setPath }}
+            gateway={{ ...idle, recheck, setPath }}
             host={{ kind: "local", name: "this Mac" }}
             newId={() => "request"}
           >
@@ -393,6 +400,157 @@ describe("Settings › Connections › Agents", () => {
     await listed("a", status("claude", 1))
     await click(button("Check all again", host))
     expect(label("claude")?.textContent).toBe("Ready")
-    expect(host.textContent).toContain("couldn't reach the gateway")
+    expect(host.textContent).toContain("Couldn't reach the gateway")
+  })
+})
+
+describe("AGENT-042: enabling a catalog agent from Settings", () => {
+  const digest = (mark: string) => mark.repeat(64)
+  const quokka = (enabled: boolean, mark = "a"): AgentDescription => ({
+    ...(compiled.agents[0] as AgentDescription),
+    name: "quokka",
+    displayName: "Quokka",
+    kind: "standard-acp",
+    enabled,
+    launch: { program: "quokka", arguments: ["acp"], launchDigest: digest(mark) },
+  })
+  const describe = (gatewayEpoch: string, snapshotId: number, agent: AgentDescription) =>
+    act(async () =>
+      learnAgents({
+        ...(compiled as AgentsDescribeResult),
+        gatewayEpoch,
+        snapshotId,
+        agents: [...(compiled as AgentsDescribeResult).agents, agent],
+      }),
+    )
+  const offered = () => {
+    const shown = row("quokka")
+    return shown?.textContent?.includes("Not enabled") ? shown : null
+  }
+
+  it("enables the launch it showed and says Enabling… until the window sees it", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-a", 1, quokka(false))
+    await listed("enable-a", status("quokka", 1, { state: "ready", path: "/q" }))
+    expect(offered()).not.toBeNull()
+    await click(offered())
+    expect(dialog()?.textContent).toContain("quokka acp")
+    await click(button("Enable", dialog() ?? document))
+    expect(setEnabled).toHaveBeenCalledWith("quokka", digest("a"), "request-1")
+    await act(async () =>
+      answer({ ok: true, enabled: true, gatewayEpoch: "enable-a", snapshotId: 2 }),
+    )
+    expect(button("Enabling…", dialog() ?? document)?.disabled).toBe(true)
+    await describe("enable-a", 1, quokka(false))
+    expect(button("Enabling…", dialog() ?? document)).toBeDefined()
+    await describe("enable-a", 2, quokka(true))
+    expect(dialog()).toBeNull()
+    expect(row("quokka")).not.toBeNull()
+    expect(offered()).toBeNull()
+  })
+
+  it("says the command changed and shows the new one", async () => {
+    const setEnabled = vi.fn(async (): Promise<EnableAnswer> => ({
+      ok: false,
+      problem: { kind: "launch-changed" },
+    }))
+    await render({ ...idle, setEnabled })
+    await describe("enable-b", 1, quokka(false))
+    await click(offered())
+    await click(button("Enable", dialog() ?? document))
+    expect(dialog()?.textContent).toContain("Its command changed. Enable it again.")
+    await describe("enable-b", 2, {
+      ...quokka(false, "b"),
+      launch: { program: "quokka", arguments: ["serve"], launchDigest: digest("b") },
+    })
+    expect(dialog()?.textContent).toContain("quokka serve")
+    await click(button("Enable", dialog() ?? document))
+    expect(setEnabled).toHaveBeenLastCalledWith("quokka", digest("b"), "request-2")
+  })
+
+  it("turns into the member view when the gateway refuses a member", async () => {
+    const setEnabled = vi.fn(async (): Promise<EnableAnswer> => ({
+      ok: false,
+      problem: { kind: "forbidden" },
+    }))
+    await render({ ...idle, setEnabled })
+    await describe("enable-c", 1, quokka(false))
+    await click(offered())
+    await click(button("Enable", dialog() ?? document))
+    expect(dialog()?.textContent).toContain("Only an admin can enable it.")
+    expect(button("Enable", dialog() ?? document)).toBeUndefined()
+  })
+
+  it("turns an enabled catalog agent off", async () => {
+    const setEnabled = vi.fn(async (): Promise<EnableAnswer> => ({
+      ok: true,
+      enabled: false,
+      gatewayEpoch: "enable-d",
+      snapshotId: 1,
+    }))
+    await render({ ...idle, setEnabled })
+    await describe("enable-d", 1, quokka(true))
+    await listed("enable-d", status("quokka", 1, { state: "ready", path: "/q" }))
+    expect(row("quokka")?.textContent).toContain("From the catalog")
+    await click(row("quokka"))
+    await click(button("Turn off Quokka on this Mac", dialog() ?? document))
+    expect(setEnabled).toHaveBeenCalledWith("quokka", undefined, "request-1")
+    await describe("enable-d", 2, quokka(false))
+    expect(dialog()).toBeNull()
+    expect(offered()).not.toBeNull()
+  })
+
+  it("leaves another dialog open and says a refusal that lands after closing", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-e", 1, quokka(false))
+    await listed("enable-e", status("claude", 1, { state: "ready", path: "/c" }))
+    await click(offered())
+    await click(button("Enable", dialog() ?? document))
+    await click(button("Not now", dialog() ?? document))
+    await click(row("claude"))
+    await act(async () => answer({ ok: false, problem: { kind: "not-saved" } }))
+    expect(dialog()?.textContent).toContain("Claude")
+    expect(host.textContent).toContain("Couldn't save. Try again.")
+  })
+
+  it("says a refusal on the tab when the same agent's dialog was opened again", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-f", 1, quokka(false))
+    await click(offered())
+    await click(button("Enable", dialog() ?? document))
+    await click(button("Not now", dialog() ?? document))
+    await click(offered())
+    await act(async () => answer({ ok: false, problem: { kind: "not-saved" } }))
+    expect(host.textContent).toContain("Couldn't save. Try again.")
+  })
+
+  it("says a Turn off refusal on the tab once its dialog has closed", async () => {
+    let answer: (value: EnableAnswer) => void = () => undefined
+    const setEnabled = vi.fn(
+      () => new Promise<EnableAnswer>((resolve) => (answer = resolve)),
+    )
+    await render({ ...idle, setEnabled })
+    await describe("enable-g", 1, quokka(true))
+    await listed("enable-g", status("quokka", 1, { state: "ready", path: "/q" }))
+    await click(row("quokka"))
+    await click(button("Turn off Quokka on this Mac", dialog() ?? document))
+    await click(
+      button("Done", dialog() ?? document) ?? button("Close", dialog() ?? document),
+    )
+    await act(async () => answer({ ok: false, problem: { kind: "forbidden" } }))
+    expect(dialog()).toBeNull()
+    expect(host.textContent).toContain("Only an admin can change this.")
   })
 })

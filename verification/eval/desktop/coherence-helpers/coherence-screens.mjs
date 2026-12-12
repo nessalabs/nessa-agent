@@ -452,6 +452,87 @@ export const screens = [
     ],
   },
   {
+    name: "settings-agents-catalog",
+    page: "/settings-preview.html?view=agents&catalog=off",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes-provider.tsx",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-catalog-enabled",
+    page: "/settings-preview.html?view=agents&catalog=enabled",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-turning-off",
+    page: "/settings-preview.html?view=agents&catalog=turning-off",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page
+        .locator(".agent-runtime-dialog")
+        .getByRole("button", { name: /^Turn off Quokka/ })
+        .click()
+      await page.getByText("Turning off…").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-enable",
+    page: "/settings-preview.html?view=agents&catalog=off",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-enable-changed",
+    page: "/settings-preview.html?view=agents&catalog=changed",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page
+        .locator(".agent-runtime-dialog")
+        .getByRole("button", { name: "Enable" })
+        .click()
+      await page.getByText("Its command changed. Enable it again.").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-enable-member",
+    page: "/settings-preview.html?view=agents&catalog=member",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page
+        .locator(".agent-runtime-dialog")
+        .getByRole("button", { name: "Enable" })
+        .click()
+      await page.getByText("Only an admin can enable it.").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
     name: "settings-accounts",
     page: "/settings-preview.html?view=accounts",
     ready: '[data-nessa-cloud="sign-in"]',
@@ -842,7 +923,11 @@ export const screens = [
       await page.locator("[data-overview-item]").first().click()
       await page.locator(css.peekConversation).waitFor()
     },
-    sources: ["src/desktop/workspace/ui/overview/"],
+    sources: [
+      "src/desktop/workspace/ui/overview/",
+      "src/desktop/workspace/ui/transcript/approval-request.tsx",
+      "src/desktop/workspace/ui/transcript/approval-card.css",
+    ],
   },
   teams("list", ["teams-list.tsx"]),
   teams(

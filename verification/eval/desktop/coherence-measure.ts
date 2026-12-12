@@ -374,7 +374,12 @@ export function collectRows({
           blockBottom: Math.max(...column.map((rect) => rect.bottom)),
         },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
-        markIsTile: tile !== undefined && tile !== markish,
+        markIsTile:
+          tile !== undefined &&
+          (tile !== markish ||
+            (!markish.matches("svg, img, canvas, [role=img], [data-slot=avatar]") &&
+              mark !== undefined &&
+              mark.width >= 24)),
         inDialog: row.closest("[role=dialog]") !== null,
         actions: actions.map((control) => ({
           icon: (control.textContent ?? "").trim() === "",
