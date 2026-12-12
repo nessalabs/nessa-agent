@@ -42,7 +42,10 @@ agent's own hooks still run. HOSTRT-028 is the rule.
 
 ## Consequences
 
-A fresh install behaves like the CLI the person already runs, including their
+A gateway that never saved a choice turns hooks on when it updates, and so
+does one whose only command left the switch where it was (that command
+records its outcome but writes no file). Deleting `native-hooks.json` puts
+the default back. A fresh install behaves like the CLI the person already runs, including their
 own allow rules, which can let a tool run in Ask without a Nessa prompt. A
 grant's or share's tool policy no longer covers a call a hook answers first;
 the person sharing is told. Turning hooks off restores 768's suppression and

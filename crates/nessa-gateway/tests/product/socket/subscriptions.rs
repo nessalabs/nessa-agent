@@ -5684,7 +5684,11 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
     let turns = fixture.turns().await;
     fixture.turn("driven").await;
     assert_eq!(fixture.turns().await, turns);
+}
 
+#[tokio::test]
+async fn a_drive_turn_is_admitted_with_the_agents_hooks_on() {
+    use crate::conversation::application::ShareGrantTransition;
     let fixture = SubscriptionFixture::new().await;
     fixture.provider.native_hooks.store(true, Ordering::SeqCst);
     fixture.turn("first").await;
