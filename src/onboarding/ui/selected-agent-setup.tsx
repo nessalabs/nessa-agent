@@ -15,6 +15,7 @@ import {
   type AgentId,
   type AgentReadiness,
 } from "../model/onboarding"
+import { setupFrame } from "../model/setup-frame"
 import { AgentApiKeyForm } from "./agent-api-key-form"
 import { AgentApiKeyAuditWarning, useAgentApiKeySave } from "./agent-api-key-save"
 
@@ -162,16 +163,22 @@ function SelectedSetup({
       generation.current += 1
     }
   }, [check])
-  if (closed || !answered) return null
-  if (readiness === "ready" && !credentials.auditFailure && !loginFailed) return null
-  if (
-    !recovery &&
-    readiness !== "not-installed" &&
-    readiness !== "needs-authentication" &&
-    !credentials.auditFailure &&
-    !loginFailed
+  if (closed) return null
+  const frame = setupFrame({
+    answered,
+    readiness,
+    recovery,
+    auditFailure: !!credentials.auditFailure,
+    loginFailed,
+  })
+  const title = frame === "none" ? "" : readinessTitle(name)[readiness]
+  // Mounted before the card, so a reader hears the title when it arrives.
+  const spoken = (
+    <span role="status" aria-live="polite" className="sr-only">
+      {title}
+    </span>
   )
-    return null
+  if (frame === "none") return <>{spoken}</>
   const keyOnly = keptKeyOnly(choice)
   const keyBesideSignIn =
     keptKey(choice) && choice.description.ownSignIn && loginAvailable === true
@@ -205,25 +212,47 @@ function SelectedSetup({
         {signingIn ? "Opening sign-in…" : `Sign in to ${name}`}
       </AgentActionButton>
     ) : null
-  const title = readinessTitle(name)[readiness]
-  const status = (
-    <span role="status" aria-live="polite">
-      {title}
-    </span>
-  )
-  if (readiness !== "needs-authentication" && !credentials.auditFailure && !loginFailed)
+  if (frame === "short")
     // Nothing to fill in: the agent's mark, a few words, Retry and Close.
     return (
+      <>
+        {spoken}
+        <section aria-label={`${name} setup`} className="mb-2">
+          <AgentMarkCard
+            agent={agent}
+            name={name}
+            label={title}
+            title={title}
+            actions={
+              <>
+                <AgentActionButton
+                  className="is-primary"
+                  disabled={checking}
+                  onClick={() => void check()}
+                >
+                  Retry
+                </AgentActionButton>
+                <AgentActionButton quiet onClick={() => setClosed(true)}>
+                  Close
+                </AgentActionButton>
+              </>
+            }
+          />
+        </section>
+      </>
+    )
+  return (
+    <>
+      {spoken}
       <section aria-label={`${name} setup`} className="mb-2">
-        <AgentMarkCard
-          agent={agent}
-          name={name}
-          label={title}
-          title={status}
+        <AgentActionCard
+          label={`${name} setup steps`}
+          title={title}
           actions={
             <>
+              {primary}
               <AgentActionButton
-                className="is-primary"
+                quiet={primary !== null || readiness === "ready"}
                 disabled={checking}
                 onClick={() => void check()}
               >
@@ -234,52 +263,30 @@ function SelectedSetup({
               </AgentActionButton>
             </>
           }
-        />
+        >
+          {readiness === "needs-authentication" &&
+          source.apiKeys &&
+          keyBesideSignIn &&
+          !keyAsked ? (
+            <p className="agent-action-card-disclosure">
+              <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
+                Use an API key instead
+              </AgentActionButton>
+            </p>
+          ) : null}
+          {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
+            <AgentApiKeyForm
+              agent={keyAgent}
+              agentName={name}
+              hint={choice.description.keyHint}
+              onSave={credentials.save}
+              onSaved={check}
+            />
+          ) : null}
+          <AgentApiKeyAuditWarning failure={credentials.auditFailure} />
+          {loginFailed ? <p>Sign-in could not be opened. Try again.</p> : null}
+        </AgentActionCard>
       </section>
-    )
-  return (
-    <section aria-label={`${name} setup`} className="mb-2">
-      <AgentActionCard
-        label={`${name} setup steps`}
-        title={status}
-        actions={
-          <>
-            {primary}
-            <AgentActionButton
-              quiet={primary !== null}
-              disabled={checking}
-              onClick={() => void check()}
-            >
-              Retry
-            </AgentActionButton>
-            <AgentActionButton quiet onClick={() => setClosed(true)}>
-              Close
-            </AgentActionButton>
-          </>
-        }
-      >
-        {readiness === "needs-authentication" &&
-        source.apiKeys &&
-        keyBesideSignIn &&
-        !keyAsked ? (
-          <p className="agent-action-card-disclosure">
-            <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
-              Use an API key instead
-            </AgentActionButton>
-          </p>
-        ) : null}
-        {readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
-          <AgentApiKeyForm
-            agent={keyAgent}
-            agentName={name}
-            hint={choice.description.keyHint}
-            onSave={credentials.save}
-            onSaved={check}
-          />
-        ) : null}
-        <AgentApiKeyAuditWarning failure={credentials.auditFailure} />
-        {loginFailed ? <p>Sign-in could not be opened. Try again.</p> : null}
-      </AgentActionCard>
-    </section>
+    </>
   )
 }

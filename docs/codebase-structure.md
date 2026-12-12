@@ -2211,7 +2211,8 @@ sign-in and Retry are explicit and never replay a message. When nothing needs
 filling in (not installed, can't run here, couldn't check) it draws
 `provider-authentication/ui/agent-mark-card.tsx`, the agent's mark and a few
 words with Retry and Close, the same frame the expired sign-in card draws; a
-needed sign-in keeps the `agent-action-card.tsx` card for its button and key form. An agent whose
+needed sign-in keeps the `agent-action-card.tsx` card for its button and key form. Which
+card shows is one pure rule, `model/setup-frame.ts`. An agent whose
 description says `ownSignIn` (it runs on the login its terminal command makes
 when no key is kept) offers that sign-in first, and its key form only behind a quiet "Use an API
 key instead" (directly, when the host cannot open the sign-in). The

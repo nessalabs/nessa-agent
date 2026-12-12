@@ -106,6 +106,20 @@ it("[AGENTMISS-001|test|retry-keeps-frame] keeps the card's words while Retry re
   expect(container.textContent).toBe("")
 })
 
+it("[AGENTMISS-001|test|spoken] keeps one live region from the start, so a reader hears the title when it arrives", async () => {
+  const value = source()
+  let answer: (value: AgentReadinessAnswer) => void = () => undefined
+  value.readiness.read.mockImplementation(
+    () => new Promise<AgentReadinessAnswer>((resolve) => (answer = resolve)),
+  )
+  await render(value)
+  const region = container.querySelector('[role="status"]')
+  expect(region?.textContent).toBe("")
+  await React.act(async () => answer({ ok: true, agents: { claude: "not-installed" } }))
+  expect(container.querySelector('[role="status"]')).toBe(region)
+  expect(region?.textContent).toBe("Claude isn’t installed")
+})
+
 it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card, in its own mark", async () => {
   const value = source()
   await render(value, "codex")

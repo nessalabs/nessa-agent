@@ -269,7 +269,10 @@ export const screens = [
       "src/desktop/fixture/home-setup-preview.tsx",
       "src/onboarding/ui/selected-agent-setup.tsx",
       "src/onboarding/ui/agent-api-key-form.tsx",
+      "src/onboarding/model/setup-frame.ts",
       "src/provider-authentication/ui/agent-action-card.",
+      "src/provider-authentication/ui/agent-mark-card.",
+      "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
   {
