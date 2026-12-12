@@ -11,7 +11,6 @@ import { learnFixtureAgents } from "../../adapters/in-memory/fixture-catalog"
 import { fakeSource, settle, testStore, type FakeSource } from "../../testing"
 import { ApprovalCard } from "./approval-card"
 
-// The head names the agent as the gateway describes it: Claude, here.
 learnFixtureAgents()
 
 const now = 1_700_000_000_000

@@ -137,7 +137,6 @@ it("offers every answer the review carries, each giving its own", async () => {
   )
   for (const name of ["Deny", "Always allow", "Allow once"]) byName(name)?.click()
   expect(given).toEqual(["deny", "always", "once"])
-  // Always allow is a button at every width, never behind a menu.
   expect(byName("More Ways to Allow")).toBeUndefined()
   await act(async () => root.unmount())
 })
@@ -199,6 +198,7 @@ it("arranges the answers by the card's width, and wraps a long label inside its 
   expect(sheet).toMatch(/container:\s*approval-answers\s*\/\s*inline-size/)
   // One row at every width: Deny left, allows right; narrow, "Always".
   expect(sheet).toContain("@container approval-answers (width < 380px)")
+  expect(sheet).toContain("@container approval-top (width < 320px)")
   expect(sheet).not.toMatch(/@container approval-answers \(width < 280px\)/)
   expect(sheet).not.toMatch(/\.workspace-approval-always\s*\{\s*display:\s*none/)
   // Extra options continue on the next line; a long label wraps inside its button.

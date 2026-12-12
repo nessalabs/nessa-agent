@@ -842,7 +842,11 @@ export const screens = [
       await page.locator("[data-overview-item]").first().click()
       await page.locator(css.peekConversation).waitFor()
     },
-    sources: ["src/desktop/workspace/ui/overview/"],
+    sources: [
+      "src/desktop/workspace/ui/overview/",
+      "src/desktop/workspace/ui/transcript/approval-request.tsx",
+      "src/desktop/workspace/ui/transcript/approval-card.css",
+    ],
   },
   teams("list", ["teams-list.tsx"]),
   teams(

@@ -1088,6 +1088,9 @@ describe("a transcript", () => {
     expect(
       deadline?.querySelector(".workspace-approval-deadline-long")?.textContent,
     ).toBe("Denies in 6s")
+    expect(
+      deadline?.querySelector(".workspace-approval-deadline-short")?.textContent,
+    ).toBe("6s")
     expect(deadline?.hasAttribute("data-ending")).toBe(true)
     // The command is always shown, a step per line, with the tool it calls.
     expect(card?.querySelector(".workspace-approval-command")?.textContent).toBe(
@@ -1230,7 +1233,7 @@ describe("a transcript", () => {
       approvals: [{ ...approval, loading: "failed" }],
     })
     expect(host.querySelector(".workspace-approval-loading")?.textContent).toContain(
-      "Couldn’t load the command",
+      "Couldn’t load this review",
     )
     await act(async () => {
       host.querySelector<HTMLButtonElement>(".workspace-approval-retry")?.click()
@@ -1259,7 +1262,7 @@ describe("a transcript", () => {
     expect(cards()).toHaveLength(3)
     expect(
       cards()[0].querySelector(".workspace-approval-loading")?.textContent,
-    ).toContain("Couldn’t load the command")
+    ).toContain("Couldn’t load this review")
     const allow = (card: HTMLElement) =>
       card.querySelector<HTMLButtonElement>("[data-primary]")
     expect(allow(cards()[0])?.disabled).toBe(true)

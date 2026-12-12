@@ -137,14 +137,9 @@ function shortOf(label: string): string {
   return space === -1 ? label : label.slice(0, space)
 }
 
-/** Operators that end a step: kept on the line of the word before them. */
-const joiners = new Set(["|", "||", "&&", ";", "&", "\\"])
+const stepEndingOperators = new Set(["|", "||", "&&", ";", "&", "\\"])
 
-/**
- * The command's words, spaces kept between them. An operator that ends a
- * step stays with the word before it, so a long word never leaves a lone
- * `|` on a line of its own.
- */
+/** The command's words, spaces kept between them. */
 function commandWords(text: string, key: string) {
   const parts = text.split(/( +)/)
   const words: string[] = []
@@ -155,7 +150,7 @@ function commandWords(text: string, key: string) {
       part.trim() !== "" &&
       parts[index + 1] === " " &&
       next !== undefined &&
-      joiners.has(next.replace(/\n+$/, ""))
+      stepEndingOperators.has(next.replace(/\n+$/, ""))
     ) {
       words.push(part + " " + next)
       index += 2

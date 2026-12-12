@@ -110,7 +110,7 @@ export const ApprovalCard = memo(function ApprovalCard({
         </p>
       ) : approval.loading === "failed" ? (
         <p className="workspace-approval-loading" role="status">
-          Couldn’t load the command
+          Couldn’t load this review
           <button
             type="button"
             className="workspace-button workspace-approval-retry"
@@ -208,7 +208,6 @@ function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
       <span className="workspace-approval-deadline-long" aria-hidden="true">
         {words}
       </span>
-      {/* A narrow card keeps the head on one line: the time alone, the colour saying the rest. */}
       <span className="workspace-approval-deadline-short" aria-hidden="true">
         {left > 0 ? time : words}
       </span>
