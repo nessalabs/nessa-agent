@@ -61,14 +61,71 @@ function button(text: string) {
   return found
 }
 
-it("says a missing agent is not installed and offers no download", async () => {
+it("[AGENTMISS-001|test|short-card] says a missing agent is not installed in a few words, with its mark, Retry and Close only", async () => {
   const value = source()
   await render(value)
-  expect(container.textContent).toContain(
-    "Claude isn’t installed on this computer. Install it, then retry.",
-  )
+  const card = container.querySelector(".agent-mark-card")
+  expect(card?.querySelector("h3")?.textContent).toBe("Claude isn’t installed")
+  expect(card?.querySelector(".agent-mark-card-mark svg")).not.toBeNull()
+  expect(card?.querySelector(".agent-mark-card-text p")).toBeNull()
+  expect(
+    [...container.querySelectorAll("button")].map((each) => each.textContent),
+  ).toEqual(["Retry", "Close"])
   expect(container.textContent).not.toContain("Download")
   expect(container.textContent).not.toContain("Codex")
+})
+
+it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, so a sign-in card never starts as the short one", async () => {
+  const value = source("needs-authentication")
+  let answer: (value: AgentReadinessAnswer) => void = () => undefined
+  value.readiness.read.mockImplementation(
+    () => new Promise<AgentReadinessAnswer>((resolve) => (answer = resolve)),
+  )
+  await render(value)
+  expect(container.textContent).toBe("")
+  await React.act(async () =>
+    answer({ ok: true, agents: { claude: "needs-authentication" } }),
+  )
+  expect(container.querySelector(".agent-mark-card")).toBeNull()
+  expect(button("Sign in to Claude")).toBeDefined()
+})
+
+it("[AGENTMISS-001|test|retry-keeps-frame] keeps the card's words while Retry reads again, with Retry held", async () => {
+  const value = source()
+  await render(value)
+  let answer: (value: AgentReadinessAnswer) => void = () => undefined
+  value.readiness.read.mockImplementation(
+    () => new Promise<AgentReadinessAnswer>((resolve) => (answer = resolve)),
+  )
+  await React.act(async () => button("Retry").click())
+  expect(container.querySelector(".agent-mark-card h3")?.textContent).toBe(
+    "Claude isn’t installed",
+  )
+  expect(button("Retry").disabled).toBe(true)
+  await React.act(async () => answer({ ok: true, agents: { claude: "ready" } }))
+  expect(container.textContent).toBe("")
+})
+
+it("[AGENTMISS-001|test|spoken] keeps one live region from the start, so a reader hears the title when it arrives", async () => {
+  const value = source()
+  let answer: (value: AgentReadinessAnswer) => void = () => undefined
+  value.readiness.read.mockImplementation(
+    () => new Promise<AgentReadinessAnswer>((resolve) => (answer = resolve)),
+  )
+  await render(value)
+  const region = container.querySelector('[role="status"]')
+  expect(region?.textContent).toBe("")
+  await React.act(async () => answer({ ok: true, agents: { claude: "not-installed" } }))
+  expect(container.querySelector('[role="status"]')).toBe(region)
+  expect(region?.textContent).toBe("Claude isn’t installed")
+})
+
+it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card, in its own mark", async () => {
+  const value = source()
+  await render(value, "codex")
+  const card = container.querySelector(".agent-mark-card")
+  expect(card?.querySelector("h3")?.textContent).toBe("Codex isn’t installed")
+  expect(card?.querySelector(".agent-mark-card-mark svg")).not.toBeNull()
 })
 
 it("reads readiness again on retry once the agent is installed", async () => {
@@ -85,11 +142,11 @@ it("reads readiness again on retry once the agent is installed", async () => {
 
 it("does not infer a missing runtime when readiness is ready or not configured", async () => {
   await render(source("ready"))
-  expect(container.textContent).toContain("Ready.")
-  expect(container.textContent).not.toContain("installed on this computer")
+  expect(container.textContent).toBe("")
+  expect(container.textContent).not.toContain("isn’t installed")
   await render(source("not-configured"))
-  expect(container.textContent).toContain("Claude can’t run on this gateway.")
-  expect(container.textContent).not.toContain("installed on this computer")
+  expect(container.textContent).toContain("Claude can’t run here")
+  expect(container.textContent).not.toContain("isn’t installed")
 })
 
 it("keeps authentication separate from login launch acknowledgement", async () => {
@@ -105,7 +162,7 @@ it("does not turn unknown readiness into a missing runtime or show native setup 
   value.readiness.read.mockResolvedValue({ ok: false, reason: "unreachable" })
   await render(value)
   expect(container.textContent).toContain("Couldn’t check")
-  expect(container.textContent).not.toContain("installed on this computer")
+  expect(container.textContent).not.toContain("isn’t installed")
   await render(undefined)
   expect(container.textContent).toBe("")
 })

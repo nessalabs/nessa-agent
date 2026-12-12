@@ -1,9 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import "./agent-action-card.css"
 
-/** The quiet card an agent's next step sits in: one headline, its actions,
- * and any notes underneath. Sign-in recovery and setup (download, sign in)
- * share it so every agent prompt looks the same wherever it appears. */
 export function AgentActionCard({
   label,
   title,
@@ -11,11 +8,9 @@ export function AgentActionCard({
   children,
   className,
 }: {
-  /** The card's accessible name. */
   label: string
   title: ReactNode
   actions?: ReactNode
-  /** Notes and forms that follow the headline on their own lines. */
   children?: ReactNode
   className?: string
 }) {
@@ -32,7 +27,6 @@ export function AgentActionCard({
   )
 }
 
-/** A pill action in an {@link AgentActionCard}; `quiet` for the secondary one. */
 export function AgentActionButton({
   quiet = false,
   className,
