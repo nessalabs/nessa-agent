@@ -70,7 +70,7 @@ export default story(
     assert.deepEqual(
       await owner.artifacts.opened({ conversationId: chat, artifactId: plan.artifactId }),
       { marked: false },
-      "a second open within a minute writes nothing",
+      "a second open at once writes nothing",
     )
     assert.deepEqual(
       (await libraryRows(owner)).rows.map((row) => row.name),
@@ -102,12 +102,10 @@ export default story(
       ],
       "the owner's open neither orders nor shows in the reader's Recents",
     )
-    const notes = opened[1]
-    assert.ok(notes)
     assert.deepEqual(
       await reader.artifacts.opened({
         conversationId: chat,
-        artifactId: notes.artifactId,
+        artifactId: plan.artifactId,
       }),
       { marked: true },
     )
@@ -117,10 +115,10 @@ export default story(
         row.openedAt !== undefined,
       ]),
       [
-        ["notes.md", true],
-        ["plan.md", false],
+        ["plan.md", true],
+        ["notes.md", false],
       ],
-      "the reader's Recents follows the reader's own opens",
+      "the reader's own open moves plan.md first in the reader's Recents",
     )
     await owner.shares.revoke({
       requestId: `${chat}-recents-stop`,

@@ -310,7 +310,7 @@ row is listed.
 
 The model leaves out the row's fields other than its head, other chats
 (each is admitted and drained on its own), the recent sort and its cursor,
-the 60 s mark threshold, the read and byte bounds of a page, and page size:
+the mark's forward limit, the read and byte bounds of a page, and page size:
 one row a page has the most page boundaries. It makes no progress claim; the
 drain's retry, from 30 s doubling to 10 min or at once on a new write, is
 what brings a chat whose drain failed back.

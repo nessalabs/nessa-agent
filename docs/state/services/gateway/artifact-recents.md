@@ -5,7 +5,7 @@ kind: statechart
 status: implemented
 parent: gateway
 summary: artifact.opened writes the person's opened mark of an artifact in the
-  listing file, from the gateway clock, only when it moves forward by 60 s and
+  listing file, from the gateway clock, only when it moves forward by the limit artifact.opened_mark_forward and
   only while the row is listed. artifact.library with sort recent walks rows by
   max(the row's recent_ms, the person's mark), newest first, seq breaking ties,
   with a cursor of that key and seq. A row's recent_ms and a mark only move
@@ -17,6 +17,7 @@ sources:
   - crates/nessa-conversation/src/application/service/artifact_opened.rs
   - crates/nessa-gateway/src/product/artifact_library.rs
   - crates/nessa-gateway/src/product/artifact_opened.rs
+  - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.rs
   - crates/nessa-conversation/src/infrastructure/artifact_listing.sql
 sourceRevision: "544879f7e39425e48c30e266e64586f92fdf9edf"
@@ -52,7 +53,7 @@ order and cursor of `artifact.library` with `sort: recent`.
 stateDiagram-v2
     [*] --> Unmarked: row listed / place = recent_ms
     Unmarked --> Marked: artifact.opened, admitted and row listed / mark = now
-    Marked --> Marked: artifact.opened 60 s or more after the mark / mark = now
+    Marked --> Marked: artifact.opened past the forward limit / mark = now
     Marked --> Marked: artifact.opened sooner, or clock behind the mark / nothing written
     Unmarked --> Unmarked: new head / recent_ms = max(recent_ms, recorded_at), next seq
     Marked --> Marked: new head / recent_ms = max(recent_ms, recorded_at), next seq
@@ -63,19 +64,18 @@ stateDiagram-v2
 ## Opened marks
 
 `artifact.opened {conversationId, artifactId}` is for the person's own
-window to call when it opens an artifact. The same readers as `artifact.library` may
-call it: a person's own window, never an agent, an outside app, a paired
-device or a guest (no `guest` in the manifest, and `catalogue_reader` must
-say `Reader::Owner`, asked through `library_reader` for both methods). The
-chat is admitted with Cedar `ArtifactRead` for the
-person, the one authority on who reads a chat.
+window to call when it opens an artifact. The readers
+`artifact.library` admits may call it: both ask `library_reader`
+(`read_access.rs`), which owns that rule. The chat is admitted with Cedar
+`ArtifactRead` for the person, the one authority on who reads a chat.
 
 The mark is written in one listing transaction that checks the row is still
 listed. A mark is `artifact_opened(person, conversation, artifact,
 opened_at_ms)`, keyed by the person, beside the rows in the listing file. The
 time is the gateway's wall clock, never the client's. It is written only when
-there is none yet or it moves forward by at least 60 s, so opening an
-artifact again and again writes once a minute at most, and a clock that
+there is none yet or it moves forward by at least the limit `artifact.opened_mark_forward`
+([limits](../../../limits.md)), so opening an artifact again and again
+writes once per that span at most, and a clock that
 stepped back never moves a mark back. The answer says whether it was
 written.
 
@@ -84,6 +84,10 @@ and the write. That mark is written but never shown; where marks are shown
 and when they go is [artifact-index.md](artifact-index.md#opened-marks). A
 new listing file drops every mark: they are a hint for the order, not a
 record.
+
+An unpublished artifact never comes back under its id
+([artifact-index.md](artifact-index.md), `RemovedStaysRemoved`), so a row
+the drain deleted never returns with a lower place to be given twice.
 
 ## The order
 
@@ -136,7 +140,7 @@ moves the row behind the cursor); a mark written at every open (a clock step
 back moves it back); a cursor of the key alone (rows tied on the key are
 lost); and a cursor taken inclusive.
 
-The model leaves out the 60 s threshold's length (one time step stands for
+The model leaves out the forward limit's length (one time step stands for
 it), other readers (each person's marks are their own and only order their
 own walk), and the page size and bounds.
 
