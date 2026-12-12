@@ -1,15 +1,17 @@
-# Conversation handoffs: switching agents and forking
+# Conversation handoffs: switching agents, starting fresh and forking
 
 A person can carry a conversation on under another agent ("switch": Claude
 to Codex, say, from the composer's model picker), or start a new
 conversation from a copy of one's turns ("fork", from a session row's More
-menu). Both are one idea: **the conversation's agent runs on in a new native
-session that has not seen the turns before it**. So both are one record and
+menu), or go on in a new session of the same agent when that agent refused
+to reopen the saved one ("restart", the person's Start fresh,
+[start-fresh](../../design/features/agents/start-fresh.md)). All three are one idea: **the conversation's agent runs on in a new native
+session that has not seen the turns before it**. So all three are one record and
 one mechanism:
 
 - The SDK history records a *handoff* (`SessionChange::Handoff`,
   `sessions/handoffs.rs`): a switch names the provider identity before and
-  after it; a fork names the conversation it was copied from and the copied
+  after it; a restart names the identity it goes on under; a fork names the conversation it was copied from and the copied
   turns (`CarriedHistory`: input text with its agent origin when present, and
   the agent's final reply, kept within the text and turn bounds).
 - The first turn after the latest handoff *takes* it
@@ -119,6 +121,39 @@ sequenceDiagram
     G->>N: first turn takes the fork, given the copied turns first
 ```
 
+## Restart (Start fresh)
+
+`conversation.startFresh {conversationId, requestId}`. Opening a used chat
+asks the agent to resume its saved session. When the agent answers
+`session/resume` with an error, or offers no resume, the SDK worker fails the
+opening with `AgentError::ContextNotRestored`, and the attachment fails with
+code `context_not_restored`. While it has, a new message is refused with
+`context_not_restored` before it is accepted, so no turn fails and the agent is
+not relaunched behind the person's back (restoration invariant 4: a provider
+error never resets a used context).
+
+Any JSON-RPC error answer during resume is the refusal, internal error
+(-32603) included, since that is how agents answer a session they no longer
+have.
+
+Start fresh is admitted only from that failure, under the submission lock,
+and is refused while an agent switch is pending. It leaves the restart intent
+in memory (`records.restart`) before it stops the failed agent, so whichever
+opening follows the stop, its own or a window's read, takes it; that
+opening's prepare opens a fresh native session
+of the same provider; attach saves `HandoffKind::Restart { identity }` with
+the new session id in the same save. A repeat of the same request answers
+`applied` from the saved restart record. Nothing is journaled in metadata: the agent
+and model do not change. A gateway restart forgets the intent; a fresh opening
+that fails leaves that failure on the chat, and the next message asks the
+agent to resume once more.
+
+| Row | State or ordering | What happens | Test |
+| --- | --- | --- | --- |
+| R1 | Agent refused the saved session | Attachment failed `context_not_restored`; a send is refused and opens nothing; no handoff | `a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on`, `restore_failures_never_create_a_replacement_conversation` |
+| R2 | Start fresh from that failure | Fresh native session of the same provider, one restart handoff in the same save, the next turn given the earlier turns | `a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on`, `a_restart_opens_a_fresh_session_of_the_same_provider_and_carries_the_turns` |
+| R3 | Start fresh repeated, from any other state, or with no turn or another provider | The same request answers `applied`; any other is `invalid_request`; the SDK refuses a restart with no turn (`InvalidInput`) or of another provider (`IdentityMismatch`) | `a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on`, `a_restart_without_a_turn_or_for_another_provider_is_refused` |
+
 ## States and orderings
 
 Each row has at least one test (gate 15).
@@ -171,7 +206,7 @@ largest prompt frame (`LARGEST_MESSAGE_SYNTAX_BYTES`).
 
 - The browser panel's transcript does not draw handoffs yet; the desktop
   window does.
-- Paired phones are not granted the two methods (default deny in
+- Paired phones are not granted these methods (default deny in
   `owner_phone_policy`), as they are not granted `setModel`.
 
 ## Checked end to end
@@ -179,4 +214,6 @@ largest prompt frame (`LARGEST_MESSAGE_SYNTAX_BYTES`).
 The stress check's `handoff` step (`pnpm test:e2e:stress`, knob `handoffs`)
 switches a conversation to the other scripted agent from the picker, forks
 it from the row's More menu, and talks to both: the first turn of each new
-session is the one given the earlier turns.
+session is the one given the earlier turns. The eval story
+`fresh-start-after-refused-resume.ts` (FRESH-003) restarts the gateway with
+the mock refusing `session/resume` and goes on with Start fresh.

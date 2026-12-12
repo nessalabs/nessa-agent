@@ -393,6 +393,9 @@ pub(super) enum SavedError {
     AuthenticationRequired {
         diagnostic: Option<SavedProviderDiagnostic>,
     },
+    ContextNotRestored {
+        diagnostic: Option<SavedProviderDiagnostic>,
+    },
     /// Boxed: the same JSON as a struct variant, without growing every error.
     UsageLimitReached(Box<SavedUsageLimit>),
     Provider {
@@ -429,6 +432,7 @@ pub(super) enum AttachmentFailure {
     Storage,
     Cleanup,
     AgentUnavailable,
+    ContextNotRestored,
 }
 impl From<AttachmentPhase> for AttachmentState {
     fn from(value: AttachmentPhase) -> Self {
@@ -443,6 +447,7 @@ impl From<AttachmentPhase> for AttachmentState {
                 AttachmentFailureCode::Storage => AttachmentFailure::Storage,
                 AttachmentFailureCode::Cleanup => AttachmentFailure::Cleanup,
                 AttachmentFailureCode::AgentUnavailable => AttachmentFailure::AgentUnavailable,
+                AttachmentFailureCode::ContextNotRestored => AttachmentFailure::ContextNotRestored,
             }),
         }
     }
@@ -460,6 +465,7 @@ impl From<AttachmentState> for AttachmentPhase {
                 AttachmentFailure::Storage => AttachmentFailureCode::Storage,
                 AttachmentFailure::Cleanup => AttachmentFailureCode::Cleanup,
                 AttachmentFailure::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
+                AttachmentFailure::ContextNotRestored => AttachmentFailureCode::ContextNotRestored,
             }),
         }
     }
@@ -650,6 +656,9 @@ impl TryFrom<SavedError> for AgentError {
             SavedError::AuthenticationRequired { diagnostic } => Self::AuthenticationRequired {
                 diagnostic: diagnostic.map(|value| value.0),
             },
+            SavedError::ContextNotRestored { diagnostic } => Self::ContextNotRestored {
+                diagnostic: diagnostic.map(|value| value.0),
+            },
             SavedError::UsageLimitReached(saved) => {
                 let SavedUsageLimit {
                     provider,
@@ -801,6 +810,9 @@ impl From<AgentError> for SavedError {
                 cleanup_error: cleanup_error.map(|error| Box::new((*error).into())),
             },
             AgentError::AuthenticationRequired { diagnostic } => Self::AuthenticationRequired {
+                diagnostic: diagnostic.map(SavedProviderDiagnostic),
+            },
+            AgentError::ContextNotRestored { diagnostic } => Self::ContextNotRestored {
                 diagnostic: diagnostic.map(SavedProviderDiagnostic),
             },
             AgentError::UsageLimitReached(limit) => {

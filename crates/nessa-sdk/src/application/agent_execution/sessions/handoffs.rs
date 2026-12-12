@@ -6,12 +6,17 @@
 //! HandoffIntent::Fork   ──prepare, new conversation──▶ Opened + Handoff(Fork)
 //! HandoffIntent::Switch ──prepare, other provider────▶ attach: Handoff(Switch)
 //!                                                       + ProviderContext, one save
+//! HandoffIntent::Restart ─prepare, same provider─────▶ attach: Handoff(Restart)
+//!                                                       + ProviderContext, one save
 //! Handoff ──first turn admitted after it──▶ taken(turn) ──dispatch──▶ history block
 //! ```
 //!
 //! A fork starts a new conversation from a copy of another's turns, on the
 //! same agent. A switch carries the same conversation on under another
-//! provider or model, in a new native session of it. Both are one record,
+//! provider or model, in a new native session of it. A restart carries it on
+//! under the same provider in a new native session, when the agent refused to
+//! restore the saved one and the person asked to start fresh
+//! (design/features/agents/start-fresh.md). All are one record,
 //! [`SessionChange::Handoff`], and from there on they are the same thing.
 //!
 //! Each fact has one record, as a note's do: the handoff itself, the turn
@@ -87,6 +92,13 @@ pub enum HandoffKind {
         /// The identity it goes on under.
         after: ProviderIdentity,
     },
+    /// The conversation goes on under the same provider in a new native
+    /// session, because the agent refused to restore the saved one and the
+    /// person asked to start fresh.
+    Restart {
+        /// The identity the history held, and goes on under.
+        identity: ProviderIdentity,
+    },
     /// The conversation began as a copy of another's turns.
     Fork {
         /// The conversation it was copied from.
@@ -141,6 +153,15 @@ pub enum HandoffIntent {
         /// the record's [`HandoffRecord::at_ms`].
         at_ms: u64,
     },
+    /// Go on under the provider the history holds, in a new native session,
+    /// instead of restoring the saved one. Refused when the conversation has
+    /// no turn yet or this preparation's provider name or model differs.
+    Restart {
+        /// Who asked, as the host verified.
+        actor: ActionContext,
+        /// When the host admitted it, as for a switch.
+        at_ms: u64,
+    },
     /// Start this new conversation from `history`, copied from `source`.
     /// Refused when the conversation already exists and was not forked by
     /// this same request.
@@ -159,7 +180,9 @@ impl HandoffIntent {
     /// Who asked for it.
     pub fn actor(&self) -> &ActionContext {
         match self {
-            Self::Switch { actor, .. } | Self::Fork { actor, .. } => actor,
+            Self::Switch { actor, .. } | Self::Restart { actor, .. } | Self::Fork { actor, .. } => {
+                actor
+            }
         }
     }
 }
@@ -192,7 +215,7 @@ pub(crate) fn history_before(snapshot: &SessionSnapshot, index: usize) -> Carrie
             HandoffKind::Fork { history, .. } => {
                 Some((history.omitted(), history.turns().to_vec()))
             }
-            HandoffKind::Switch { .. } => None,
+            HandoffKind::Switch { .. } | HandoffKind::Restart { .. } => None,
         })
         .unwrap_or_default();
     turns.extend(
@@ -297,6 +320,14 @@ pub(super) fn admit_saved(
                 return Err(corrupt(
                     "a switch keeps the provider name and model it leaves",
                 ));
+            }
+        }
+        HandoffKind::Restart { identity } => {
+            if &snapshot.provider != identity {
+                return Err(StorageError::IdentityMismatch);
+            }
+            if snapshot.invocations.is_empty() {
+                return Err(corrupt("a restart follows no turn"));
             }
         }
         HandoffKind::Fork { source, .. } => {

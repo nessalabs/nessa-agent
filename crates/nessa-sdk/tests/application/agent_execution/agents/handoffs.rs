@@ -107,6 +107,111 @@ async fn a_switch_opens_a_fresh_session_and_carries_the_turns_before_it() {
     ));
 }
 
+/// FRESH-003: a restart the person asked for opens a fresh native session of
+/// the same provider, records one restart handoff naming that provider, and
+/// gives the next turn, and only it, the turns before. Reopened afterwards it
+/// resumes the new session.
+#[tokio::test]
+async fn a_restart_opens_a_fresh_session_of_the_same_provider_and_carries_the_turns() {
+    let storage = MemoryStorage::default();
+    let provider = TestProvider::new();
+    let agent = attached_agent(provider.clone(), storage.manager().await)
+        .await
+        .unwrap();
+    invoke(&agent, "first").await.unwrap();
+    agent.close(close_action()).await.unwrap();
+    drop(agent);
+    let opened = provider.calls.opens.lock().unwrap().len();
+
+    let mut manager = storage.manager().await;
+    manager.expect_handoff(HandoffIntent::Restart {
+        actor: asked("restart"),
+        at_ms: 7,
+    });
+    let agent = attached_agent(provider.clone(), manager).await.unwrap();
+    assert_eq!(
+        provider.calls.opens.lock().unwrap()[opened..],
+        [None],
+        "a restart never asks the agent to resume"
+    );
+    let saved = storage.snapshot();
+    assert_eq!(saved.provider, provider.identity);
+    let handoff = saved.handoff("person", "restart").expect("the restart");
+    assert_eq!(
+        handoff.kind,
+        HandoffKind::Restart {
+            identity: provider.identity.clone(),
+        }
+    );
+    assert_eq!(
+        handoff.after_execution,
+        Some(ExecutionId::new("first").unwrap())
+    );
+    let id = handoff.id.clone();
+
+    invoke(&agent, "second").await.unwrap();
+    let carried = last_history(&provider).expect("the turns before the restart");
+    assert_eq!(
+        turns(&carried),
+        vec![(Some("message first"), Some("message first"))]
+    );
+    assert_eq!(storage.snapshot().invocations[1].handoff, Some(id));
+    invoke(&agent, "third").await.unwrap();
+    assert_eq!(last_history(&provider), None);
+    agent.close(close_action()).await.unwrap();
+    drop(agent);
+
+    let agent = attached_agent(provider.clone(), storage.manager().await)
+        .await
+        .unwrap();
+    assert!(provider
+        .calls
+        .opens
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .is_some());
+    assert_eq!(storage.snapshot().handoffs.len(), 1);
+    agent.close(close_action()).await.unwrap();
+}
+
+/// FRESH-003: a restart needs a turn to carry, and is refused for another
+/// provider than the one the conversation runs on.
+#[tokio::test]
+async fn a_restart_without_a_turn_or_for_another_provider_is_refused() {
+    let storage = MemoryStorage::default();
+    let provider = TestProvider::new();
+    let mut manager = storage.manager().await;
+    manager.expect_handoff(HandoffIntent::Restart {
+        actor: asked("restart"),
+        at_ms: 7,
+    });
+    assert!(matches!(
+        attached_agent(provider.clone(), manager).await,
+        Err(AgentError::InvalidInput(_))
+    ));
+    assert!(provider.calls.opens.lock().unwrap().is_empty());
+
+    let agent = attached_agent(provider.clone(), storage.manager().await)
+        .await
+        .unwrap();
+    invoke(&agent, "first").await.unwrap();
+    agent.close(close_action()).await.unwrap();
+    drop(agent);
+    let other = other_provider();
+    let mut manager = storage.manager().await;
+    manager.expect_handoff(HandoffIntent::Restart {
+        actor: asked("restart"),
+        at_ms: 7,
+    });
+    assert!(matches!(
+        attached_agent(other.clone(), manager).await,
+        Err(AgentError::Storage(StorageError::IdentityMismatch))
+    ));
+    assert!(storage.snapshot().handoffs.is_empty());
+}
+
 /// A switch needs a history to leave; a switch to the same provider records
 /// nothing and resumes as before.
 #[tokio::test]

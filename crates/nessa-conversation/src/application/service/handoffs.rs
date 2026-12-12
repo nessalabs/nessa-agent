@@ -31,8 +31,9 @@ use crate::domain::Conversation;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationModelId, ConversationSummary};
 use nessa_sdk::application::agent_execution::{
+    agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
-    sessions::{HandoffIntent, StorageError},
+    sessions::{HandoffIntent, HandoffKind, StorageError},
 };
 use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -192,6 +193,116 @@ impl ConversationService {
         }
         let settled = self.carry_switch(id, caller, &actor, &begun).await?;
         Ok(settled.state == ConversationAgentSwitchState::Applied)
+    }
+
+    pub async fn start_fresh(
+        &self,
+        id: ConversationId,
+        caller: ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        let service = self.clone();
+        let changed = (self.inner.live_changes.clone(), id.clone());
+        supervised(async move {
+            let result = service.restart(&id, &caller).await;
+            changed.0.publish(&changed.1);
+            result
+        })
+        .await
+    }
+
+    async fn restart(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        let _admission = self.admit().await?;
+        let _submissions = self.inner.records.mode_changes().lock(id).await;
+        let actor = caller.actor()?;
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit(&record, caller)?;
+        if self.holds_handoff_of(id, caller).await? {
+            return Ok(true);
+        }
+        let slot = self
+            .inner
+            .conversations
+            .lock()
+            .await
+            .get(id)
+            .cloned()
+            .ok_or(ConversationError::InvalidInput)?;
+        let live = self
+            .wait_for_slot(id, slot.clone())
+            .await
+            .map_err(|_| ConversationError::InvalidInput)?;
+        let refused = live.agent.attachment_status().phase()
+            == AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored);
+        drop(live);
+        if !refused
+            || self
+                .inner
+                .metadata
+                .pending_agent_switch(id)
+                .await?
+                .is_some()
+        {
+            return Err(ConversationError::InvalidInput);
+        }
+        let at_ms = self.inner.clock.unix_milliseconds();
+        self.inner.records.with(id, |kept| {
+            kept.restart = Some(HandoffIntent::Restart {
+                actor: actor.clone(),
+                at_ms,
+            });
+        });
+        if let Err(stop) = self
+            .stop_and_release(
+                id,
+                slot,
+                &actor,
+                &McpAppInitiator::System,
+                LeaseEndCause::Stopped,
+                AgentEnd::Suspend,
+            )
+            .await
+        {
+            let unused = self.inner.records.with(id, |kept| kept.restart.take());
+            drop(unused);
+            tracing::warn!(conversation_id = %id, ?stop, "the agent that refused its saved session did not confirm its stop; nothing was restarted");
+            return Err(ConversationError::Unavailable);
+        }
+        let opened = self.resolve(id, caller).await;
+        if let Ok(live) = &opened {
+            let _ = live.join_attachment_owner().await;
+        }
+        let unused = self.inner.records.with(id, |kept| kept.restart.take());
+        drop(unused);
+        let held = self.holds_handoff_of(id, caller).await?;
+        if !held {
+            opened?;
+        }
+        tracing::info!(conversation_id = %id, applied = held, "a start fresh settled");
+        Ok(held)
+    }
+
+    async fn holds_handoff_of(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<bool, ConversationError> {
+        Ok(self
+            .committed_if_present_with_order(id)
+            .await?
+            .and_then(|(committed, _)| {
+                committed.snapshot().map(|snapshot| {
+                    snapshot
+                        .handoff(caller.principal_id.as_str(), &caller.action_id)
+                        .is_some_and(|handoff| matches!(handoff.kind, HandoffKind::Restart { .. }))
+                })
+            })
+            .unwrap_or(false))
     }
 
     pub(super) async fn holds_work(&self, id: &ConversationId) -> Result<bool, ConversationError> {
@@ -440,6 +551,18 @@ impl ConversationService {
                     at_ms: switch.requested_at_ms,
                 }),
                 switch: Some(switch),
+            });
+        }
+        if let Some(restart) = self
+            .inner
+            .records
+            .with(record.id(), |kept| kept.restart.take())
+        {
+            return Ok(OpeningPlan {
+                agent: record.agent().ok_or(ConversationError::AgentUnsupported)?,
+                model: record.model().clone(),
+                handoff: Some(restart),
+                switch: None,
             });
         }
         // Only the creation that asked for the fork takes its seed: another

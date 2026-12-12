@@ -33,6 +33,7 @@ import {
   ConversationPermissionAsk,
   ConversationPermissionOptionEffect,
   ConversationCapability,
+  ConversationStartupFailureCode,
   ConversationToolPreset,
   ElicitationForwardingSupport,
   IncomingElicitationSupport,
@@ -968,16 +969,19 @@ export function conversationView(value: unknown, expected: string): Conversation
   oneOf(phase, ["absent", "starting", "attached", "failed"])
   const attachmentFailure = (value: unknown) => {
     const failure = record(value)
-    oneOf(text(failure, "code"), ["audit", "provider", "storage", "cleanup"])
     text(failure, "message", 2048, false)
+    return text(failure, "code")
   }
   if (phase === "failed") {
-    attachmentFailure(lifecycle.failure)
+    oneOf(
+      attachmentFailure(lifecycle.failure),
+      Object.values(ConversationStartupFailureCode),
+    )
   } else if (lifecycle.failure !== undefined) {
     throw new Error("Conversation lifecycle failure contradicts its phase")
   }
   if (lifecycle.evidenceFailure !== undefined)
-    attachmentFailure(lifecycle.evidenceFailure)
+    oneOf(attachmentFailure(lifecycle.evidenceFailure), ["audit"])
   if (
     lifecycle.evidenceFailure !== undefined &&
     record(lifecycle.evidenceFailure).code !== "audit"
@@ -1259,12 +1263,12 @@ function conversationUnreadable(item: Record<string, unknown>): string {
 function conversationHandoff(item: Record<string, unknown>): string {
   const id = text(item, "handoffId", 64, false)
   const kind = text(item, "kind")
-  oneOf(kind, ["switch", "fork"])
+  oneOf(kind, ["switch", "restart", "fork"])
   time(item, "atMs")
   if (item.afterExecutionId !== undefined) identity(item, "afterExecutionId")
   const switched = kind === "switch"
   for (const key of ["from", "to"]) {
-    if ((item[key] !== undefined) !== switched)
+    if ((item[key] !== undefined) !== (switched || (key === "to" && kind === "restart")))
       throw new Error(`Invalid conversation handoff ${key}`)
     if (item[key] === undefined) continue
     const agent = record(item[key])
@@ -1272,7 +1276,7 @@ function conversationHandoff(item: Record<string, unknown>): string {
     text(agent, "model", 256, false)
   }
   if (item.turns !== undefined) {
-    if (switched) throw new Error("Invalid conversation handoff turns")
+    if (kind !== "fork") throw new Error("Invalid conversation handoff turns")
     for (const turn of items(item, "turns", 256)) {
       agentSourceKey(turn.agent, "carried input agent")
       for (const key of ["said", "reply"])

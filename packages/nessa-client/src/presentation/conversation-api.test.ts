@@ -449,6 +449,24 @@ it("switches a conversation's agent under its own request identity", async () =>
   request.mockResolvedValueOnce({ requestId: "other", applied: true })
   await expect(api.switchAgent(conversationId, "codex", "m")).rejects.toThrow()
 })
+it("starts a conversation fresh under its own request identity", async () => {
+  const request = vi.fn(async (_method: string, params: unknown) => ({
+    requestId: (params as { requestId: string }).requestId,
+    applied: true,
+  }))
+  const api = createConversationApi({ request }, () => "fresh")
+  await expect(api.startFresh(conversationId)).resolves.toEqual({
+    requestId: "fresh",
+    applied: true,
+  })
+  expect(request).toHaveBeenCalledWith("conversation.startFresh", {
+    conversationId,
+    requestId: "fresh",
+  })
+  expect(() => api.startFresh("not-a-uuid")).toThrow(TypeError)
+  request.mockResolvedValueOnce({ requestId: "other", applied: true })
+  await expect(api.startFresh(conversationId)).rejects.toThrow()
+})
 it("forks a conversation into the identity it was given", async () => {
   const forked = "6f1c1c4e-2b0a-4f0e-9a51-0d7f7b0f3a11"
   const request = vi.fn(async (_method: string, params: unknown) => ({

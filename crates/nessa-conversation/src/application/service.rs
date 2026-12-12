@@ -1564,6 +1564,9 @@ pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> &'stati
         AttachmentFailureCode::AgentUnavailable => {
             "This gateway does not offer the conversation's agent right now."
         }
+        AttachmentFailureCode::ContextNotRestored => {
+            "The agent could not reopen this chat's saved session."
+        }
     }
 }
 /// Whether `live`'s agent runs at its conversation's approval mode. Attached,
@@ -1612,6 +1615,9 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
                 AttachmentFailureCode::Cleanup => ConversationStartupFailureCode::Cleanup,
                 AttachmentFailureCode::AgentUnavailable => {
                     ConversationStartupFailureCode::AgentUnavailable
+                }
+                AttachmentFailureCode::ContextNotRestored => {
+                    ConversationStartupFailureCode::ContextNotRestored
                 }
             },
             message: attachment_failure_message(code).into(),
@@ -4863,7 +4869,10 @@ impl ConversationService {
                 // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
                 // An app's message opens nothing, and is refused below as
                 // before.
+                let refused = live.agent.attachment_status().phase()
+                    == AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored);
                 let reopen = if reopened
+                    || refused
                     || writer.opens_nothing()
                     || owner.stopping.load(Ordering::SeqCst)
                 {
@@ -4914,6 +4923,12 @@ impl ConversationService {
                                 )
                             })
                     });
+                if refused && original.is_none() {
+                    return Err(ConversationError::Agent(AgentError::AttachmentUnavailable(
+                        AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored),
+                    ))
+                    .into());
+                }
                 let (original, saved) = original.unzip();
                 let (saved_initiation, saved_facts) = saved.unzip();
                 let known = original.is_some();

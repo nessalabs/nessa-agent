@@ -1395,10 +1395,7 @@ impl<P: AcpProfile> Worker<P> {
                 .pointer("/agentCapabilities/sessionCapabilities/resume")
                 .is_some_and(Value::is_object)
             {
-                return Err(AgentError::Unsupported(
-                    "provider does not support restoring a closed session".into(),
-                )
-                .into());
+                return Err(AgentError::ContextNotRestored { diagnostic: None }.into());
             }
             params
                 .as_object_mut()
@@ -1422,10 +1419,15 @@ impl<P: AcpProfile> Worker<P> {
                 )
             })?;
         }
-        let result = self
-            .rpc(method, params, deadline, None)
-            .await
-            .map_err(|error| startup_deadline(error, AgentStartupPhase::Session, context))?;
+        let result =
+            self.rpc(method, params, deadline, None)
+                .await
+                .map_err(|error| match error {
+                    AgentError::Provider { diagnostic, .. } if restore.is_some() => {
+                        AgentError::ContextNotRestored { diagnostic }
+                    }
+                    other => startup_deadline(other, AgentStartupPhase::Session, context),
+                })?;
         let id = if let Some(id) = &restore {
             id.clone()
         } else {

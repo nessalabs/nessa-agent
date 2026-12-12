@@ -1102,6 +1102,12 @@
       "lane": "requests",
       "result": "ConversationMutationResult"
     },
+    "conversation.startFresh": {
+      "params": "ConversationStartFreshParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConversationMutationResult"
+    },
     "conversation.fork": {
       "params": "ConversationForkParams",
       "grant": "conversation.write",

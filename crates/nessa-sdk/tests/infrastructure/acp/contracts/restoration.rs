@@ -276,11 +276,13 @@ async fn restore_failures_never_create_a_replacement_conversation() {
             .await
             .into_result();
         match mode {
-            "resume-unsupported" => assert!(matches!(result, Err(AgentError::Unsupported(_)))),
+            "resume-unsupported" => assert_eq!(
+                result,
+                Err(AgentError::ContextNotRestored { diagnostic: None })
+            ),
             "resume-failure" => assert_eq!(
                 result,
-                Err(AgentError::Provider {
-                    code: -32001,
+                Err(AgentError::ContextNotRestored {
                     diagnostic: Some(ProviderDiagnostic::new("restore failed")),
                 })
             ),

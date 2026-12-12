@@ -55,6 +55,7 @@ fn error(failure: &AgentError) -> Value {
                 AttachmentFailureCode::Storage => "storage",
                 AttachmentFailureCode::Cleanup => "cleanup",
                 AttachmentFailureCode::AgentUnavailable => "agent_unavailable",
+                AttachmentFailureCode::ContextNotRestored => "context_not_restored",
             },
         }),
         AgentError::AttachmentUnavailable(phase) => json!({
@@ -81,6 +82,10 @@ fn error(failure: &AgentError) -> Value {
         AgentError::SteeringUnconfirmed => json!({"kind": "steering_unconfirmed"}),
         AgentError::CleanupUncertain => json!({"kind": "cleanup_uncertain"}),
         AgentError::AuditFailure => json!({"kind": "audit_failure"}),
+        AgentError::ContextNotRestored { diagnostic } => json!({
+            "kind": "context_not_restored",
+            "diagnostic": diagnostic.as_ref().map(|value| value.as_str()),
+        }),
         AgentError::AuthenticationRequired { diagnostic } => json!({
             "kind": "authentication_required",
             "diagnostic": diagnostic.as_ref().map(|diagnostic| diagnostic.as_str()),
