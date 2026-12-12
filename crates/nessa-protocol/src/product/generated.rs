@@ -9735,6 +9735,10 @@ pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
 pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 20;
 pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 1;
 pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 128;
+pub const MAX_LIBRARY_PAGE: usize = 200;
+pub const DEFAULT_LIBRARY_PAGE: usize = 50;
+pub const MAX_LIBRARY_QUERY_CHARS: usize = 128;
+pub const LIBRARY_PAGE_BYTES: usize = 49152;
 /// Published `transcriptState` values. A view carrying any other is outside the contract.
 pub const TRANSCRIPT_STATES: &[&str] = &[
     "not_loaded",

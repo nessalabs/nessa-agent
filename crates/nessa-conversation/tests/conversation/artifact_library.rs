@@ -398,6 +398,30 @@ async fn spec_library_005_pages_follow_the_cursor_and_filters_narrow_them() {
         )
         .await
         .is_empty());
+    assert_eq!(
+        library
+            .names(
+                OWNER,
+                LibraryAsk {
+                    channel: Some(ChannelId::new(ChannelId::DEFAULT).unwrap()),
+                    ..ask(10)
+                }
+            )
+            .await
+            .len(),
+        3,
+        "a chat placed in no channel is in the default channel"
+    );
+    assert!(library
+        .names(
+            OWNER,
+            LibraryAsk {
+                channel: Some(ChannelId::new("ch_aaaaaaaaaa").unwrap()),
+                ..ask(10)
+            }
+        )
+        .await
+        .is_empty());
 }
 
 #[tokio::test]
@@ -416,18 +440,18 @@ async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
         )
         .await;
     assert!(matches!(refused, Err(ConversationError::InvalidInput)));
-    let long = library
+    let empty = library
         .page(
             OWNER,
             LibraryAsk {
-                query: Some("x".repeat(MAX_LIBRARY_QUERY_CHARS + 1)),
+                query: Some(String::new()),
                 ..ask(10)
             },
         )
         .await;
-    assert!(matches!(long, Err(ConversationError::InvalidInput)));
+    assert!(matches!(empty, Err(ConversationError::InvalidInput)));
     assert!(matches!(
-        library.page(OWNER, ask(MAX_LIBRARY_PAGE + 1)).await,
+        library.page(OWNER, ask(0)).await,
         Err(ConversationError::InvalidInput)
     ));
 }
@@ -545,10 +569,6 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
             "a page over {OTHER_CHATS} unreadable chats took {:?}",
             started.elapsed()
         );
-        assert!(
-            page.whole,
-            "chats the owner may not read being owed say nothing"
-        );
         pages += 1;
         walked.extend(page.rows.into_iter().map(|row| row.conversation));
         match page.next {
@@ -574,5 +594,118 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
         walked,
         std::mem::take(&mut expected),
         "every own row, newest first"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_006_owed_chats_the_caller_may_not_read_say_nothing_until_too_many_to_admit() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    let nothing = || LibraryAsk {
+        query: Some("matches no row".into()),
+        ..ask(10)
+    };
+    library.others(100);
+    assert!(
+        library.page(OWNER, nothing()).await.unwrap().whole,
+        "chats the owner may not read being owed say nothing"
+    );
+    library.others(LIBRARY_SCAN_BUDGET);
+    assert!(
+        !library.page(OWNER, nothing()).await.unwrap().whole,
+        "a page does not admit more owed chats than its scan budget to say whole"
+    );
+}
+
+#[test]
+fn spec_library_005_every_policy_that_permits_artifact_read_names_its_reach() {
+    let mut permitting: Vec<&str> = crate::infrastructure::CONVERSATION_POLICIES
+        .iter()
+        .flat_map(|source| source.split("@id(\"").skip(1))
+        .filter(|policy| {
+            policy.contains("permit")
+                && policy.contains("Action::\"artifact.read\"")
+                && policy.contains("principal is NessaConversation::Person")
+        })
+        .map(|policy| policy.split('"').next().unwrap())
+        .collect();
+    permitting.sort_unstable();
+    assert_eq!(
+        permitting,
+        [OWNER_ARTIFACT_READ, SHARE_READ],
+        "a new person permit of artifact.read needs its Library reach in library_reach"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_005_a_name_query_matches_the_folded_name_whatever_its_characters() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(
+            &own,
+            &[
+                ("a", "Q3_Plan.md", "text/markdown"),
+                ("b", "Q3-Plan.md", "text/markdown"),
+                ("c", "100%.md", "text/markdown"),
+                ("d", "ΟΔΟΣ.md", "text/markdown"),
+            ],
+        )
+        .await;
+    let found = |query: &str| LibraryAsk {
+        query: Some(query.into()),
+        ..ask(10)
+    };
+    assert_eq!(library.names(OWNER, found("q3_")).await, ["Q3_Plan.md"]);
+    assert_eq!(library.names(OWNER, found("%")).await, ["100%.md"]);
+    assert_eq!(
+        library.names(OWNER, found("plan")).await,
+        ["Q3-Plan.md", "Q3_Plan.md"]
+    );
+    assert_eq!(
+        library.names(OWNER, found("οσ")).await,
+        ["ΟΔΟΣ.md"],
+        "a final sigma folds as any sigma"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_007_a_query_that_matches_nothing_still_reads_a_bounded_page() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library.others(OTHER_CHATS);
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let page = library
+            .page(
+                OWNER,
+                LibraryAsk {
+                    cursor: cursor.clone(),
+                    query: Some("matches no row".into()),
+                    ..ask(50)
+                },
+            )
+            .await
+            .unwrap();
+        assert!(page.rows.is_empty());
+        pages += 1;
+        match page.next {
+            Some(seq) => {
+                cursor = Some(LibraryCursor {
+                    incarnation: page.incarnation,
+                    seq,
+                })
+            }
+            None => break,
+        }
+    }
+    assert_eq!(
+        pages,
+        OTHER_CHATS.div_ceil(LIBRARY_SCAN_BUDGET),
+        "each page reads at most the scan budget of rows, and the last names no next"
     );
 }

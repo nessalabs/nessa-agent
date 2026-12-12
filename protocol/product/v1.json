@@ -2220,14 +2220,15 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200,
+          "x-default": 50,
           "description": "The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB."
         },
         "channelId": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
-          "x-utf8MaxBytes": 512,
-          "description": "Only artifacts of chats in this project's channel."
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "Only artifacts of chats in this project's channel; default is the default channel."
         },
         "reach": {
           "$ref": "#/$defs/ArtifactReach",
@@ -2338,6 +2339,7 @@
     },
     "ArtifactLibraryResult": {
       "type": "object",
+      "x-pageBytes": 49152,
       "additionalProperties": false,
       "description": "One page of the Library, newest first.",
       "properties": {

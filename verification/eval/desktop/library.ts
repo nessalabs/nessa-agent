@@ -26,12 +26,14 @@ export async function libraryRows(
 ): Promise<{ readonly rows: readonly LibraryRow[]; readonly whole: boolean }> {
   const rows: LibraryRow[] = []
   let page = await libraryPage(person, ask)
+  let whole = page.whole
   rows.push(...page.rows)
   while (page.next) {
     page = await person.artifacts.library({ sort: "newest", ...ask, cursor: page.next })
+    whole &&= page.whole
     rows.push(...page.rows)
   }
-  return { rows, whole: page.whole }
+  return { rows, whole }
 }
 
 export async function chatRows(

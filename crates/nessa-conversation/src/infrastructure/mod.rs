@@ -218,6 +218,8 @@ pub use turn_origin_audit::DurableConversationTurnOriginAudit;
 
 mod access_policy;
 pub use access_policy::CedarConversationAccessPolicy;
+#[cfg(test)]
+pub(crate) use access_policy::CONVERSATION_POLICIES;
 
 mod tool_policy;
 mod validated;

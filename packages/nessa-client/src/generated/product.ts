@@ -944,7 +944,7 @@ export interface ArtifactLibraryParams {
   cursor?: ArtifactLibraryCursor
   /** The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB. */
   limit?: number
-  /** Only artifacts of chats in this project's channel. */
+  /** Only artifacts of chats in this project's channel; default is the default channel. */
   channelId?: string
   /** Only artifacts of chats the caller reaches this way. */
   reach?: ArtifactReach
@@ -8604,6 +8604,7 @@ export const subscriptionLimits = {
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
 export const maxViewCursorIncarnationLength = 128 as const
+export const maxLibraryPage = 200 as const
 export const transcriptStates = [
   "not_loaded",
   "partial",

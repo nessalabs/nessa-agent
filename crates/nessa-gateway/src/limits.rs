@@ -27,8 +27,9 @@ use nessa_peer_gateways::infrastructure::{
     WITHDRAWN_PER_READ,
 };
 use nessa_protocol::product::generated::{
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_GRANT_SUBSCRIPTIONS,
-    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+    LIBRARY_PAGE_BYTES, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
+    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE,
+    MAX_LIBRARY_QUERY_CHARS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
     MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE,
     SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
@@ -249,6 +250,30 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "MAX_SHARE_PAGE in the generated product protocol, the schema's ConversationSharesParams pageSize",
             meaning: "the grants one conversation.shares answer holds; a pageSize outside 1 through this is refused invalid_request, and a page of this many grants, each at its largest policy, fits one frame",
+        },
+        Limit {
+            id: "artifact.library_page",
+            tier: "fixed",
+            owner: "MAX_LIBRARY_PAGE and DEFAULT_LIBRARY_PAGE in the generated product protocol, the schema's ArtifactLibraryParams limit",
+            meaning: "the rows one artifact.library page holds; a limit outside 1 through this is refused invalid_request, and an absent limit asks for the default",
+        },
+        Limit {
+            id: "artifact.library_page_bytes",
+            tier: "fixed",
+            owner: "LIBRARY_PAGE_BYTES in the generated product protocol, the schema's ArtifactLibraryResult x-pageBytes",
+            meaning: "what one artifact.library page's rows may weigh; the page stops before its rows pass it and names the last row kept as next",
+        },
+        Limit {
+            id: "artifact.library_query",
+            tier: "fixed",
+            owner: "MAX_LIBRARY_QUERY_CHARS in the generated product protocol, the schema's ArtifactLibraryParams query",
+            meaning: "the characters of an artifact.library name query; a longer one is refused invalid_request",
+        },
+        Limit {
+            id: "artifact.library_scan",
+            tier: "fixed",
+            owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            meaning: "the listing rows one artifact.library page reads, and the owed chats it admits to say whole; a page that reaches it may be short or empty with next set, and says whole false when more owed chats remain to admit",
         },
         Limit {
             id: "conversation.drive_grants",
@@ -606,6 +631,13 @@ pub fn effective_json(
         MAX_SHARE_GRANTS_PER_CONVERSATION.unsigned_abs(),
     );
     put("conversation.share_page", count(MAX_SHARE_PAGE));
+    put("artifact.library_page", count(MAX_LIBRARY_PAGE));
+    put("artifact.library_page_bytes", count(LIBRARY_PAGE_BYTES));
+    put("artifact.library_query", count(MAX_LIBRARY_QUERY_CHARS));
+    put(
+        "artifact.library_scan",
+        count(crate::conversation::application::LIBRARY_SCAN_BUDGET),
+    );
     put(
         "conversation.drive_grants",
         MAX_DRIVE_GRANTS_PER_CONVERSATION.unsigned_abs(),

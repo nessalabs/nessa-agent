@@ -128,6 +128,21 @@ impl ArtifactListingStore for LocalArtifactListing {
         })
     }
 
+    fn owed_first(&self, limit: usize) -> ConversationFuture<'_, Vec<String>> {
+        self.run(move |connection| {
+            let limit = i64::try_from(limit).map_err(|_| ConversationError::Metadata)?;
+            let mut statement = connection
+                .prepare("SELECT conversation FROM artifact_owed ORDER BY token LIMIT ?1")
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([limit], |row| row.get(0))
+                .map_err(failed)?
+                .collect::<Result<Vec<String>, _>>()
+                .map_err(failed)?;
+            Ok(rows)
+        })
+    }
+
     fn owed(&self) -> ConversationFuture<'_, Vec<String>> {
         self.run(|connection| {
             let mut statement = connection
@@ -306,18 +321,15 @@ impl ArtifactListingStore for LocalArtifactListing {
     fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>> {
         self.run(move |connection| {
             let limit = i64::try_from(walk.limit).map_err(|_| ConversationError::Metadata)?;
-            let pattern = walk.name_holds.as_deref().map(contains_pattern);
             let mut statement = connection
                 .prepare(
                     "SELECT conversation, artifact, name, name_folded, media_type, size, version, \
                      digest, recorded_at_ms, actor_kind, turn, seq FROM artifact_listing \
-                     WHERE (?1 IS NULL OR seq < ?1) \
-                     AND (?2 IS NULL OR name_folded LIKE ?2 ESCAPE '\\') \
-                     ORDER BY seq DESC LIMIT ?3",
+                     WHERE (?1 IS NULL OR seq < ?1) ORDER BY seq DESC LIMIT ?2",
                 )
                 .map_err(failed)?;
             let rows = statement
-                .query_map(params![walk.below, pattern, limit], |row| {
+                .query_map(params![walk.below, limit], |row| {
                     let actor: String = row.get(9)?;
                     let size: i64 = row.get(5)?;
                     let recorded: i64 = row.get(8)?;
@@ -329,15 +341,11 @@ impl ArtifactListingStore for LocalArtifactListing {
                             name: row.get(2)?,
                             name_folded: row.get(3)?,
                             media_type: row.get(4)?,
-                            size: u64::try_from(size).unwrap_or_default(),
+                            size: decoded(5, u64::try_from(size).ok())?,
                             version: row.get(6)?,
                             digest: row.get(7)?,
-                            recorded_at_ms: u64::try_from(recorded).unwrap_or_default(),
-                            actor: if actor == ListedActor::Person.as_str() {
-                                ListedActor::Person
-                            } else {
-                                ListedActor::Agent
-                            },
+                            recorded_at_ms: decoded(8, u64::try_from(recorded).ok())?,
+                            actor: decoded(9, ListedActor::parse(&actor))?,
                             turn: row.get(10)?,
                         },
                     })
@@ -350,17 +358,14 @@ impl ArtifactListingStore for LocalArtifactListing {
     }
 }
 
-fn contains_pattern(folded: &str) -> String {
-    let mut pattern = String::with_capacity(folded.len() + 2);
-    pattern.push('%');
-    for character in folded.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
-    pattern.push('%');
-    pattern
+fn decoded<T>(column: usize, value: Option<T>) -> nessa_local_database::rusqlite::Result<T> {
+    value.ok_or_else(|| {
+        nessa_local_database::rusqlite::Error::FromSqlConversionFailure(
+            column,
+            nessa_local_database::rusqlite::types::Type::Integer,
+            "listing column out of range".into(),
+        )
+    })
 }
 
 #[cfg(test)]

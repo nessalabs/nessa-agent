@@ -214,19 +214,27 @@ way as one they own, and a share whose `endsAtMs` has passed admits nothing.
 A share revoked between two pages stops the next page giving that chat's
 rows. The row's reach comes from the policy that allowed it: `own` or `group`
 when the owner rule allowed it (by whether the owner is the person or a
-group), `share` otherwise. Nothing about a chat that is not admitted is
+group), `share` when the share rule did; a test holds that every person
+permit of `artifact.read` is one of the two. Nothing about a chat that is not admitted is
 counted or returned.
 
-The filters (`channelId`, `reach`, `kind`) apply to admitted rows; `query`
-is folded by Rust's case folding, at most 128 characters, and matched with
-`LIKE` against the stored folded name with `%`, `_` and `\` escaped.
+The filters (`channelId`, where `default` holds chats placed in no other
+channel, `reach`, `kind`) apply to admitted rows; `query`
+is at most 128 characters, folded by the same fold as the stored name (lower
+case, a final sigma as sigma), and matched as plain text inside the folded
+name of each row the page reads, so a query that matches nothing still reads
+a bounded page.
 
 Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
 of rows (the gateway cuts the page and names the last row it kept as
 `next`), and at most 4,096 listing rows read. A page that reaches the read
 bound before it fills may be short, or empty, with `next` set: the reader
 asks again from `next`. So a person who can read few of very many chats
-still gets each page in bounded time.
+still gets each page in bounded time. The cost is that the cursor's `seq`,
+which counts every listed row of the gateway, says how many rows were listed
+between two positions; it never says whose, or which chat's. A chat the
+policy cannot decide (a share lookup that fails) is skipped and the page
+says `whole: false`.
 
 `seq` is unique and only grows, so a walk never gives a row twice: a row
 written again during the walk takes a newer `seq`, lands above the cursor,
@@ -238,7 +246,12 @@ recorded in one millisecond, split by a page boundary, lose the second
 The answer says `whole: false` while any chat the caller is admitted to is
 owed. Since the owed row is written before the write and cleared only by a
 drain that read its end, a chat that is not owed is listed exactly as its
-snapshot says.
+snapshot says. Telling also takes admitting each owed chat, so a page that
+would admit more than 4,096 owed chats says `whole: false` without asking:
+that many owed chats means a new file is still being drained.
+
+The bounds are published by the schema and catalogued in
+[limits](../../../limits.md).
 
 ## Opened marks
 

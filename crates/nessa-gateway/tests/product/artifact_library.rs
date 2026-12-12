@@ -69,3 +69,41 @@ fn spec_library_004_every_wire_kind_is_one_library_kind() {
         assert_eq!(domain_kind(wire_kind(kind)), kind);
     }
 }
+
+#[test]
+fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
+    let params = |limit: Option<u64>, query: Option<String>| ArtifactLibraryParams {
+        sort: ArtifactLibrarySort::Newest,
+        cursor: None,
+        limit,
+        channel_id: None,
+        reach: None,
+        kind: None,
+        query,
+    };
+    assert_eq!(ask(params(None, None)).unwrap().limit, DEFAULT_LIBRARY_PAGE);
+    assert_eq!(
+        ask(params(Some(MAX_LIBRARY_PAGE as u64), None))
+            .unwrap()
+            .limit,
+        MAX_LIBRARY_PAGE
+    );
+    for limit in [0, MAX_LIBRARY_PAGE as u64 + 1] {
+        assert!(matches!(
+            ask(params(Some(limit), None)),
+            Err(ConversationError::InvalidInput)
+        ));
+    }
+    assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS)))).is_ok());
+    assert!(matches!(
+        ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS + 1)))),
+        Err(ConversationError::InvalidInput)
+    ));
+    assert!(matches!(
+        ask(ArtifactLibraryParams {
+            channel_id: Some("not-a-channel".into()),
+            ..params(None, None)
+        }),
+        Err(ConversationError::InvalidInput)
+    ));
+}

@@ -45,6 +45,17 @@ impl ArtifactListingStore for Marks {
         let owed = self.owed.lock().unwrap().keys().cloned().collect();
         Box::pin(async move { Ok(owed) })
     }
+    fn owed_first(&self, limit: usize) -> ConversationFuture<'_, Vec<String>> {
+        let owed = self
+            .owed
+            .lock()
+            .unwrap()
+            .keys()
+            .take(limit)
+            .cloned()
+            .collect();
+        Box::pin(async move { Ok(owed) })
+    }
     fn replace(
         &self,
         _: &str,

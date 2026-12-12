@@ -1423,7 +1423,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactLibraryCursor:
     '{"type":["object"],"additionalProperties":false,"properties":{"incarnation":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"seq":{"type":["integer"],"minimum":1}},"required":["incarnation","seq"]}',
   ArtifactLibraryParams:
-    '{"type":["object"],"additionalProperties":false,"properties":{"sort":{"$ref":"ArtifactLibrarySort"},"cursor":{"$ref":"ArtifactLibraryCursor"},"limit":{"type":["integer"],"minimum":1,"maximum":200},"channelId":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"reach":{"$ref":"ArtifactReach"},"kind":{"$ref":"ArtifactKind"},"query":{"type":["string"],"minLength":1,"maxLength":128}},"required":["sort"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"sort":{"$ref":"ArtifactLibrarySort"},"cursor":{"$ref":"ArtifactLibraryCursor"},"limit":{"type":["integer"],"minimum":1,"maximum":200},"channelId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"reach":{"$ref":"ArtifactReach"},"kind":{"$ref":"ArtifactKind"},"query":{"type":["string"],"minLength":1,"maxLength":128}},"required":["sort"]}',
   ArtifactLibraryResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"rows":{"type":["array"],"maxItems":200,"items":{"$ref":"ArtifactLibraryRow"}},"next":{"$ref":"ArtifactLibraryCursor"},"whole":{"type":["boolean"]}},"required":["rows","whole"]}',
   ArtifactLibraryRow:

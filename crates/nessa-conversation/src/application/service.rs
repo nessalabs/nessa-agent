@@ -37,8 +37,8 @@ mod artifact_reads;
 pub use artifact_reads::{ArtifactText, ReadArtifactError};
 mod artifact_library;
 pub use artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, MAX_LIBRARY_PAGE,
-    MAX_LIBRARY_QUERY_CHARS, OWNER_ARTIFACT_READ,
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LIBRARY_SCAN_BUDGET,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 mod records;
 mod reply_styles;

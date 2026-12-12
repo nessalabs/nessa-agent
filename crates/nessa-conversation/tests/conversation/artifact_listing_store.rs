@@ -163,12 +163,8 @@ async fn spec_library_002_a_deleted_chat_still_listed_is_owed_at_start() {
     );
 }
 
-fn walk(below: Option<i64>, name_holds: Option<&str>, limit: usize) -> Walk {
-    Walk {
-        below,
-        name_holds: name_holds.map(str::to_owned),
-        limit,
-    }
+fn walk(below: Option<i64>, limit: usize) -> Walk {
+    Walk { below, limit }
 }
 
 fn walked(rows: &[WalkedRow]) -> Vec<(&str, &str, i64)> {
@@ -205,55 +201,35 @@ async fn spec_library_005_the_walk_gives_rows_below_the_cursor_newest_first() {
         .await
         .unwrap();
 
-    let first = store.walk(walk(None, None, 2)).await.unwrap();
+    let first = store.walk(walk(None, 2)).await.unwrap();
     assert_eq!(walked(&first), [("c2", "c", 3), ("c1", "b", 2)]);
-    let second = store.walk(walk(Some(2), None, 2)).await.unwrap();
+    let second = store.walk(walk(Some(2), 2)).await.unwrap();
     assert_eq!(
         walked(&second),
         [("c1", "a", 1)],
         "strictly below the cursor"
     );
     assert_eq!(second[0].artifact, head("a", "Plan.md", 1, "d1"));
-    assert!(store.walk(walk(Some(1), None, 2)).await.unwrap().is_empty());
+    assert!(store.walk(walk(Some(1), 2)).await.unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn spec_library_005_a_name_query_matches_the_folded_name_with_like_characters_escaped() {
+async fn spec_library_005_a_row_whose_publisher_is_no_known_kind_fails_the_walk() {
     let directory = tempfile::tempdir().unwrap();
-    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    let file = private(&directory).join("listing.sqlite3");
+    let store = LocalArtifactListing::open(&file).unwrap();
     let token = store.owe("c1").await.unwrap();
     store
-        .replace(
-            "c1",
-            vec![
-                head("a", "Q3_Plan.md", 1, "d1"),
-                head("b", "Q3-Plan.md", 1, "d2"),
-                head("c", "100%.md", 1, "d3"),
-                head("d", "back\\slash.md", 1, "d4"),
-            ],
-            token,
-        )
+        .replace("c1", vec![head("a", "Plan.md", 1, "d1")], token)
         .await
         .unwrap();
-    let names = |rows: Vec<WalkedRow>| -> Vec<String> {
-        rows.into_iter().map(|row| row.artifact.name).collect()
-    };
-    assert_eq!(
-        names(store.walk(walk(None, Some("q3_"), 10)).await.unwrap()),
-        ["Q3_Plan.md"],
-        "_ matches only itself"
-    );
-    assert_eq!(
-        names(store.walk(walk(None, Some("%"), 10)).await.unwrap()),
-        ["100%.md"],
-        "% matches only itself"
-    );
-    assert_eq!(
-        names(store.walk(walk(None, Some("k\\s"), 10)).await.unwrap()),
-        ["back\\slash.md"]
-    );
-    assert_eq!(
-        names(store.walk(walk(None, Some("plan"), 10)).await.unwrap()),
-        ["Q3-Plan.md", "Q3_Plan.md"]
-    );
+    assert_eq!(store.walk(walk(None, 10)).await.unwrap().len(), 1);
+    nessa_local_database::rusqlite::Connection::open(&file)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA ignore_check_constraints = ON; \
+             UPDATE artifact_listing SET actor_kind = 'robot';",
+        )
+        .unwrap();
+    assert!(store.walk(walk(None, 10)).await.is_err());
 }

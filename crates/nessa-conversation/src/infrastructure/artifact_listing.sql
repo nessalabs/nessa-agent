@@ -43,4 +43,4 @@ CREATE TABLE artifact_listing (
     seq INTEGER NOT NULL UNIQUE,
     PRIMARY KEY (conversation, artifact)
 ) STRICT;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;

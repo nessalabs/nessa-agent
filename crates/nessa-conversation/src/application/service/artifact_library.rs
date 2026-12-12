@@ -1,6 +1,6 @@
 use super::{ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
-    artifact_kind, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
+    artifact_kind, fold_name, AccessAction, AccessAsk, AccessDecision, AccessDenial, ArtifactKind,
     ListedArtifact, ListedConversation, Reader, Walk,
 };
 use crate::domain::ChannelId;
@@ -8,15 +8,13 @@ use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::collections::HashMap;
 
-pub const MAX_LIBRARY_PAGE: usize = 200;
-
-pub const MAX_LIBRARY_QUERY_CHARS: usize = 128;
-
 pub const OWNER_ARTIFACT_READ: &str = "owner.artifact_read";
+
+pub const SHARE_READ: &str = "share.read";
 
 const WALK_BATCH: usize = 256;
 
-const SCAN_BUDGET: usize = 4096;
+pub const LIBRARY_SCAN_BUDGET: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryReach {
@@ -35,7 +33,7 @@ pub struct LibraryCursor {
 pub struct LibraryAsk {
     pub cursor: Option<LibraryCursor>,
     pub limit: usize,
-    pub channel: Option<String>,
+    pub channel: Option<ChannelId>,
     pub reach: Option<LibraryReach>,
     pub kind: Option<ArtifactKind>,
     pub query: Option<String>,
@@ -68,9 +66,16 @@ struct Admitted {
     title: Option<String>,
 }
 
+enum Reached {
+    By(LibraryReach),
+    Not,
+    Unsure,
+}
+
 #[derive(Default)]
 struct Admissions {
     decided: HashMap<String, Option<Admitted>>,
+    unsure: bool,
 }
 
 impl Admissions {
@@ -91,16 +96,19 @@ impl Admissions {
 }
 
 impl LibraryAsk {
-    fn keeps(&self, row: &ListedArtifact, admitted: &Admitted) -> bool {
-        self.reach.is_none_or(|reach| reach == admitted.reach)
+    fn keeps(&self, row: &ListedArtifact, admitted: &Admitted, name_holds: Option<&str>) -> bool {
+        name_holds.is_none_or(|text| row.name_folded.contains(text))
+            && self.reach.is_none_or(|reach| reach == admitted.reach)
             && self
                 .kind
                 .is_none_or(|kind| kind == artifact_kind(&row.media_type))
-            && self.channel.as_deref().is_none_or(|channel| {
+            && self.channel.as_ref().is_none_or(|channel| {
                 admitted
                     .channel
                     .as_ref()
-                    .is_some_and(|held| held.as_str() == channel)
+                    .map_or(channel.as_str() == ChannelId::DEFAULT, |held| {
+                        held == channel
+                    })
             })
     }
 }
@@ -120,17 +128,12 @@ impl ConversationService {
             .cloned()
             .ok_or(ConversationError::MethodUnavailable)?;
         let store = index.store();
-        if ask.limit == 0 || ask.limit > MAX_LIBRARY_PAGE {
+        if ask.limit == 0 {
             return Err(ConversationError::InvalidInput);
         }
         let name_holds = match ask.query.as_deref() {
-            Some(query) => {
-                let count = query.chars().count();
-                if count == 0 || count > MAX_LIBRARY_QUERY_CHARS {
-                    return Err(ConversationError::InvalidInput);
-                }
-                Some(query.to_lowercase())
-            }
+            Some("") => return Err(ConversationError::InvalidInput),
+            Some(query) => Some(fold_name(query)),
             None => None,
         };
         let incarnation = store.incarnation().await?;
@@ -147,18 +150,19 @@ impl ConversationService {
             let batch = store
                 .walk(Walk {
                     below,
-                    name_holds: name_holds.clone(),
                     limit: WALK_BATCH,
                 })
                 .await?;
             let ended = batch.len() < WALK_BATCH;
+            let size = batch.len();
             let asked = admissions.undecided(batch.iter().map(|row| row.conversation.as_str()));
             self.admit_library(caller, asked, &mut admissions).await?;
-            for row in batch {
+            for (place, row) in batch.into_iter().enumerate() {
                 scanned += 1;
+                let more = !(ended && place + 1 == size);
                 below = Some(row.seq);
                 if let Some(admitted) = admissions.admitted(&row.conversation) {
-                    if ask.keeps(&row.artifact, admitted) {
+                    if ask.keeps(&row.artifact, admitted, name_holds.as_deref()) {
                         rows.push(LibraryRow {
                             conversation: admitted.id.clone(),
                             seq: row.seq,
@@ -169,21 +173,21 @@ impl ConversationService {
                             title: admitted.title.clone(),
                         });
                         if rows.len() == ask.limit {
-                            break 'walk Some(row.seq);
+                            break 'walk more.then_some(row.seq);
                         }
                     }
                 }
-                if scanned >= SCAN_BUDGET {
-                    break 'walk Some(row.seq);
+                if scanned >= LIBRARY_SCAN_BUDGET {
+                    break 'walk more.then_some(row.seq);
                 }
             }
             if ended {
                 break None;
             }
         };
-        let owed = store.owed().await?;
-        let mut whole = true;
-        for chunk in owed.chunks(WALK_BATCH) {
+        let owed = store.owed_first(LIBRARY_SCAN_BUDGET + 1).await?;
+        let mut whole = owed.len() <= LIBRARY_SCAN_BUDGET;
+        for chunk in owed.chunks(WALK_BATCH).take_while(|_| whole) {
             let asked = admissions.undecided(chunk.iter().map(String::as_str));
             self.admit_library(caller, asked, &mut admissions).await?;
             if chunk
@@ -198,7 +202,7 @@ impl ConversationService {
             incarnation,
             rows,
             next,
-            whole,
+            whole: whole && !admissions.unsure,
         })
     }
 
@@ -231,8 +235,13 @@ impl ConversationService {
             let Some(listed) = found.get(conversation) else {
                 continue;
             };
-            let Some(reach) = self.library_reach(&listed.conversation, caller)? else {
-                continue;
+            let reach = match self.library_reach(&listed.conversation, caller) {
+                Reached::By(reach) => reach,
+                Reached::Not => continue,
+                Reached::Unsure => {
+                    admissions.unsure = true;
+                    continue;
+                }
             };
             admitted.push((
                 conversation.clone(),
@@ -264,7 +273,7 @@ impl ConversationService {
         &self,
         conversation: &crate::domain::Conversation,
         caller: &ConversationCaller,
-    ) -> Result<Option<LibraryReach>, ConversationError> {
+    ) -> Reached {
         let ask = AccessAsk::person(
             AccessAction::ArtifactRead,
             conversation,
@@ -272,18 +281,21 @@ impl ConversationService {
             &caller.principal_id,
         );
         match self.inner.access_policy.evaluate(&ask) {
-            AccessDecision::Allow { policies } => Ok(Some(
-                if policies.iter().any(|policy| policy == OWNER_ARTIFACT_READ) {
-                    match conversation.owner().subject() {
+            AccessDecision::Allow { policies } => {
+                let by = |id: &str| policies.iter().any(|policy| policy == id);
+                if by(OWNER_ARTIFACT_READ) {
+                    Reached::By(match conversation.owner().subject() {
                         OwnerRef::Person(_) => LibraryReach::Own,
                         OwnerRef::Group(_) => LibraryReach::Group,
-                    }
+                    })
+                } else if by(SHARE_READ) {
+                    Reached::By(LibraryReach::Share)
                 } else {
-                    LibraryReach::Share
-                },
-            )),
-            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Metadata),
-            AccessDecision::Deny(_) => Ok(None),
+                    Reached::Not
+                }
+            }
+            AccessDecision::Deny(AccessDenial::Unavailable) => Reached::Unsure,
+            AccessDecision::Deny(_) => Reached::Not,
         }
     }
 }

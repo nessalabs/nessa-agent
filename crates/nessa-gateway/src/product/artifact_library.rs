@@ -7,16 +7,14 @@ use crate::conversation::application::{
     error_code, ArtifactKind as Kind, ConversationError, LibraryAsk, LibraryCursor, LibraryPage,
     LibraryReach, LibraryRow, ListedActor, Reader,
 };
+use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ArtifactActorKind, ArtifactKind, ArtifactLibraryCursor, ArtifactLibraryParams,
     ArtifactLibraryResult, ArtifactLibraryRow, ArtifactLibrarySort, ArtifactReach,
+    DEFAULT_LIBRARY_PAGE, LIBRARY_PAGE_BYTES, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-
-pub(super) const DEFAULT_LIBRARY_PAGE: usize = 50;
-
-pub(super) const LIBRARY_PAGE_BYTES: usize = 48 * 1024;
 
 pub(super) async fn dispatch(
     state: &ProductRouteState,
@@ -50,9 +48,19 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
         ArtifactLibrarySort::Newest => {}
     }
     let limit = match params.limit {
-        Some(limit) => usize::try_from(limit).map_err(|_| ConversationError::InvalidInput)?,
+        Some(limit) => usize::try_from(limit)
+            .ok()
+            .filter(|limit| (1..=MAX_LIBRARY_PAGE).contains(limit))
+            .ok_or(ConversationError::InvalidInput)?,
         None => DEFAULT_LIBRARY_PAGE,
     };
+    if params
+        .query
+        .as_ref()
+        .is_some_and(|query| query.chars().count() > MAX_LIBRARY_QUERY_CHARS)
+    {
+        return Err(ConversationError::InvalidInput);
+    }
     let cursor = match params.cursor {
         Some(cursor) => Some(LibraryCursor {
             incarnation: cursor.incarnation,
@@ -63,7 +71,10 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
     Ok(LibraryAsk {
         cursor,
         limit,
-        channel: params.channel_id,
+        channel: params
+            .channel_id
+            .map(|channel| ChannelId::new(&channel).map_err(|_| ConversationError::InvalidInput))
+            .transpose()?,
         reach: params.reach.map(|reach| match reach {
             ArtifactReach::Own => LibraryReach::Own,
             ArtifactReach::Group => LibraryReach::Group,
