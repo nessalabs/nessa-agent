@@ -3,8 +3,6 @@
 //! A webview owns its console, so its warnings and errors otherwise disappear
 //! unless developer tools happen to be open. The page keeps writing to that
 //! console and, in a debug build, mirrors those two levels through this plugin.
-//! Release builds register no command for that. A failed part of the desktop
-//! window is kept in `host.log` in every build.
 
 use serde::Deserialize;
 use tauri::{plugin::TauriPlugin, Runtime, WebviewWindow};
