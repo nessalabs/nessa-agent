@@ -122,7 +122,6 @@ export default story(
     await until((now) => now.windowWidth === 700, "the window narrowed")
     await frames(page)
     const narrow = await until(onDevices, "Devices kept in a narrow window")
-    console.log("NARROW", JSON.stringify(narrow))
     assert.equal(narrow.sidebar, "open")
     await page.setViewportSize({ width: 1440, height: 900 })
     await until((now) => now.windowWidth === 1440, "the window widened")

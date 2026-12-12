@@ -65,6 +65,7 @@ import { ThreeColumns } from "./three-columns"
 import { WorkspaceShell, type SidebarRegion } from "./workspace-shell"
 import { SidebarFrame } from "../source-list/sidebar-frame"
 import { PlaceAttentionProvider, type PlaceAttention } from "../chrome/sidebar-view"
+import { openPlaceEvent } from "../../adapters/open-place"
 import { sidebarLimits } from "../../model/window-fit"
 
 let host: HTMLDivElement
@@ -828,6 +829,33 @@ describe("the sidebar's Places view", () => {
       expect(mark()?.dataset.view).toBe("tasks")
       await act(async () => root.unmount())
     })
+  it("fits a page as itself, and leaves Tasks's fit as Tasks left it", async () => {
+    // Too narrow for the sidebar beside the list and a pane, wide enough
+    // for the sidebar beside one page.
+    window.innerWidth = 900
+    const { store, root } = await render(ThreeColumns)
+    const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
+    const shown = () => selectSidebarOpen(store.getState())
+    expect(shown()).toBe(false)
+    // The folded sidebar holds the mark, so the place opens as an agent opens it.
+    await act(async () => {
+      window.dispatchEvent(openPlaceEvent("devices"))
+    })
+    expect(mark()?.dataset.view).toBe("places")
+    expect(shown()).toBe(true)
+    // Back on Tasks, the fold the window made for Tasks is made again.
+    await act(async () => mark()?.click())
+    expect(shown()).toBe(false)
+    // A sidebar the person showed in the narrow window stays shown after a
+    // trip to the page: the room Tasks has did not change.
+    await act(async () => store.dispatch(toggleSidebar({ open: true })))
+    expect(shown()).toBe(true)
+    await act(async () => mark()?.click())
+    await act(async () => mark()?.click())
+    expect(mark()?.dataset.view).toBe("tasks")
+    expect(shown()).toBe(true)
+    await act(async () => root.unmount())
+  })
   for (const [name, Layout] of [
     ["three columns", ThreeColumns],
     ["sessions in the sidebar", SessionsInSidebar],

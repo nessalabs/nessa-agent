@@ -296,12 +296,12 @@ export function resizeSessionList(
  * wide cannot afford beside the panes — and lifts a fold once the room is
  * back, so a column the window folded returns on its own. What the person
  * chose is left as it is. Run when the window's width or the number of pane
- * columns changes. The widths are the ones drawn, which the layout
+ * columns changes, and when a page (Places, Shared with you) opens or
+ * closes (`ColumnFit`). The widths are the ones drawn, which the layout
  * measured; a layout without a session list passes zero for it.
  *
  * A page (Places, Shared with you) is fitted as what it draws: the sidebar
- * beside one page, with no session list and no panes, so the sidebar folds
- * only when the page itself has no room.
+ * beside one page, with no session list and no panes.
  */
 export function fitToWindow(
   state: WorkspaceState,

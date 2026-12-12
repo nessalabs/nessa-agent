@@ -96,6 +96,12 @@ export function ListMeasureHold({ root }: { root: RefObject<HTMLElement | null> 
  * window. The count is a layout selector, so the click that changes it
  * does not render this: the count arrives the next frame, and the fit
  * runs the frame after that.
+ *
+ * Tasks and a page are fitted apart, each remembering the room it last saw,
+ * so a trip to a page never refits Tasks unless the room changed: a sidebar
+ * the person showed in a narrow window stays shown. The one thing the two
+ * share is the stored fold: a page fits it on every arrival, and when that
+ * changed it, going back fits Tasks again before paint.
  */
 export function ColumnFit({
   windowWidth,
@@ -109,24 +115,34 @@ export function ColumnFit({
   fullWidth: number
   sidebarWidth: number
   listWidth: number
-  /** Whether a page shows, so only the sidebar and the page are fitted. */
+  /** Whether a page shows. */
   page: boolean
 }) {
   const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
   const columns = useWorkspaceSelector(selectColumnCount)
-  useFitOnResize(
-    page ? fullWidth : windowWidth,
-    page ? 1 : columns,
-    (width) =>
-      dispatch(
-        fitToWindow({
-          windowWidth: width,
-          sidebarWidth,
-          sessionListWidth: listWidth,
-          page,
-        }),
-      ),
-    page ? "page" : "tasks",
-  )
+  const pageMoved = useRef(false)
+  const fitTasks = (width: number) =>
+    dispatch(
+      fitToWindow({ windowWidth: width, sidebarWidth, sessionListWidth: listWidth }),
+    )
+  const fitPage = (width: number) => {
+    const before = selectChrome(store.getState()).sidebar
+    dispatch(
+      fitToWindow({ windowWidth: width, sidebarWidth, sessionListWidth: 0, page: true }),
+    )
+    if (selectChrome(store.getState()).sidebar !== before) pageMoved.current = true
+  }
+  const wasPage = useRef(page)
+  useLayoutEffect(() => {
+    const entered = !wasPage.current && page
+    const left = wasPage.current && !page
+    wasPage.current = page
+    if (entered) fitPage(fullWidth)
+    if (left && pageMoved.current) fitTasks(windowWidth)
+    if (left) pageMoved.current = false
+  })
+  useFitOnResize(windowWidth, columns, fitTasks, !page)
+  useFitOnResize(fullWidth, 1, fitPage, page)
   return null
 }
