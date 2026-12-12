@@ -96,7 +96,10 @@ belongs to the previous context.
    same save. It excludes only prior terminal work; queued admission during
    opening remains counted after settlement. An unused Claude context may be
    replaced on cold reopening; a used context requires exact native restoration.
-   Provider errors and missing observations cannot authorize reset.
+   Provider errors and missing observations cannot authorize reset. The
+   person can: an agent that refuses its saved session leaves the attachment
+   failed `context_not_restored`, and only their Start fresh opens a new
+   session ([conversation handoffs](conversation-handoffs.md#restart-start-fresh)).
 5. The composer shows the conversation record's model (`selection`), including
    when no provider is attached. `wire_view` puts that model on the view.
    The desktop reads it. It does not substitute the catalogue default.

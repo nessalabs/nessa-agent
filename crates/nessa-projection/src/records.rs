@@ -303,6 +303,13 @@ pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
             Vec::new(),
             0,
         ),
+        HandoffKind::Restart { identity } => (
+            ConversationHandoffKind::Restart,
+            None,
+            Some(agent(identity)),
+            Vec::new(),
+            0,
+        ),
         HandoffKind::Fork { history, .. } => (
             ConversationHandoffKind::Fork,
             None,

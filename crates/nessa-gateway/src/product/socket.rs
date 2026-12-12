@@ -3159,6 +3159,7 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationPeek
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
+        | ProductMethod::ConversationStartFresh
         | ProductMethod::ConversationFork
         | ProductMethod::ArtifactUnpublish
         | ProductMethod::ArtifactGet

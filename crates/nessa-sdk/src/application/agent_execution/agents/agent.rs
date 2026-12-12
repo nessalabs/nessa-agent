@@ -1439,6 +1439,9 @@ impl Agent {
                             AttachmentFailureCode::Cleanup
                         }
                         AgentError::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
+                        AgentError::ContextNotRestored { .. } => {
+                            AttachmentFailureCode::ContextNotRestored
+                        }
                         _ => AttachmentFailureCode::Provider,
                     }
                 };

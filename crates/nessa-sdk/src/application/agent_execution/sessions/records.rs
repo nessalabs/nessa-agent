@@ -1157,7 +1157,7 @@ impl continuation::Continuation {
                         model_change: snapshot.model_change.take(),
                         current_configuration: snapshot.current_configuration.take(),
                     })),
-                    super::HandoffKind::Fork { .. } => None,
+                    super::HandoffKind::Restart { .. } | super::HandoffKind::Fork { .. } => None,
                 };
                 snapshot.handoffs.push(record.clone());
                 undo.push(ChangeUndo::Handoff(replaced));

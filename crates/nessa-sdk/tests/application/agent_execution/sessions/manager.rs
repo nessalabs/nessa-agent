@@ -299,6 +299,7 @@ async fn source_visible_commit_before_lost_ack_retries_same_generation_once() {
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
         switching: std::sync::Mutex::new(None),
+        restarting: std::sync::Mutex::new(None),
     });
     manager.begin_dispatch(&active_id);
     let waiting = manager.clone();
@@ -404,6 +405,7 @@ async fn measure_growing_history_message_commit_latency() {
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
         switching: std::sync::Mutex::new(None),
+        restarting: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     let mut latencies = Vec::new();
@@ -569,6 +571,7 @@ async fn measure_save_cost_as_history_grows() {
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
             switching: std::sync::Mutex::new(None),
+            restarting: std::sync::Mutex::new(None),
         };
         manager.begin_dispatch(&active_id);
         let mut saves = Vec::new();
@@ -661,6 +664,7 @@ async fn dense_control_output_flushes_before_the_record_body_limit_and_reopens()
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
         switching: std::sync::Mutex::new(None),
+        restarting: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     for _ in 0..7 {
@@ -920,6 +924,7 @@ async fn manager_asked(
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
         switching: std::sync::Mutex::new(None),
+        restarting: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     (manager, lease, active_id)

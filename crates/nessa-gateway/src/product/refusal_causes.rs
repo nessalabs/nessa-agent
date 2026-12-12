@@ -341,6 +341,7 @@ fn agent(out: &mut String, error: &AgentError) {
         A::StalePermission => "stale-permission",
         A::Protocol(_) => "protocol",
         A::AuthenticationRequired { .. } => "authentication-required",
+        A::ContextNotRestored { .. } => "context-not-restored",
         A::UsageLimitReached(limit) => {
             let mut group = Group::new(out, "usage-limit");
             let _ = write!(group.cause("provider"), "{:?}", limit.provider());

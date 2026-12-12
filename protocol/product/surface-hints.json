@@ -638,6 +638,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "conversation.startFresh": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.fork": {
     "readOnly": false,
     "destructive": false

@@ -34,6 +34,9 @@ enum WireKind {
         before: Provider,
         after: Provider,
     },
+    Restart {
+        identity: Provider,
+    },
     Fork {
         source: String,
         history: WireHistory,
@@ -63,6 +66,9 @@ impl From<&HandoffRecord> for WireHandoff {
                 HandoffKind::Switch { before, after } => WireKind::Switch {
                     before: before.into(),
                     after: after.into(),
+                },
+                HandoffKind::Restart { identity } => WireKind::Restart {
+                    identity: identity.into(),
                 },
                 HandoffKind::Fork { source, history } => WireKind::Fork {
                     source: source.as_str().into(),
@@ -94,6 +100,9 @@ impl WireHandoff {
                 WireKind::Switch { before, after } => HandoffKind::Switch {
                     before: before.decode()?,
                     after: after.decode()?,
+                },
+                WireKind::Restart { identity } => HandoffKind::Restart {
+                    identity: identity.decode()?,
                 },
                 WireKind::Fork { source, history } => HandoffKind::Fork {
                     source: SessionId::new(source).map_err(corrupt)?,
@@ -155,6 +164,17 @@ mod tests {
             after_execution: Some(ExecutionId::new(after).unwrap()),
         }
     }
+    fn restart(request: &str, after: &str) -> HandoffRecord {
+        HandoffRecord {
+            id: HandoffId::of_request(&actor(request)),
+            kind: HandoffKind::Restart {
+                identity: ProviderIdentity::new("codex", "gpt", "workspace").unwrap(),
+            },
+            actor: actor(request),
+            at_ms: 1_700_000_000_000,
+            after_execution: Some(ExecutionId::new(after).unwrap()),
+        }
+    }
     fn fork(request: &str) -> HandoffRecord {
         HandoffRecord {
             id: HandoffId::of_request(&actor(request)),
@@ -210,7 +230,11 @@ mod tests {
 
     #[test]
     fn a_handoff_round_trips_through_the_semantic_stream() {
-        for record in [switch("one", "input-0"), fork("two")] {
+        for record in [
+            switch("one", "input-0"),
+            restart("three", "input-0"),
+            fork("two"),
+        ] {
             let encoded = encode_batch(&[SessionChange::Handoff(record.clone())]).unwrap();
             let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
             assert_eq!(decoded, vec![SessionChange::Handoff(record)]);
@@ -228,6 +252,10 @@ mod tests {
         snapshot.handoffs = vec![switch("one", "input-0")];
         snapshot.invocations[1].handoff = Some(snapshot.handoffs[0].id.clone());
         assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        let mut restarted = history_fixture(2);
+        restarted.handoffs = vec![restart("three", "input-0")];
+        restarted.invocations[1].handoff = Some(restarted.handoffs[0].id.clone());
+        assert_eq!(decode(&checkpoint(&restarted)).unwrap(), restarted);
         let mut forked = history_fixture(0);
         forked.handoffs = vec![fork("two")];
         assert_eq!(decode(&checkpoint(&forked)).unwrap(), forked);

@@ -555,6 +555,31 @@ mod storage_tree_tests {
         saved.try_into()
     }
     #[test]
+    fn errors_that_carry_a_provider_diagnostic_pass_the_journal_shape() {
+        use crate::application::agent_execution::agents::ProviderDiagnostic;
+        for diagnostic in [None, Some(ProviderDiagnostic::new("restore failed"))] {
+            for error in [
+                AgentError::AuthenticationRequired {
+                    diagnostic: diagnostic.clone(),
+                },
+                AgentError::ContextNotRestored {
+                    diagnostic: diagnostic.clone(),
+                },
+                AgentError::Provider {
+                    code: -32001,
+                    diagnostic: diagnostic.clone(),
+                },
+            ] {
+                let text = serde_json::to_string(&SavedError::from(error.clone())).unwrap();
+                preflight_shape(text.as_bytes(), Shape::Error).unwrap_or_else(|refusal| {
+                    panic!("{text}: {refusal}");
+                });
+                let saved: SavedError = serde_json::from_str(&text).unwrap();
+                assert_eq!(AgentError::try_from(saved).unwrap(), error);
+            }
+        }
+    }
+    #[test]
     fn storage_diagnostic_budget_follows_its_retained_role() {
         let diagnostic = "x".repeat(StorageError::DIAGNOSTIC_BYTES + 904);
         let plain = serde_json::json!({"Storage": {"Io": diagnostic}}).to_string();
