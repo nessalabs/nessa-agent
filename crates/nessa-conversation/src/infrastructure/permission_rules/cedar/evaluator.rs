@@ -182,7 +182,13 @@ impl PermissionRulePolicyEvaluator for CedarPermissionRuleEvaluator {
             &bundle.policies,
             principal(who)?,
             action,
-            tool_entity(tool, "claude", site)?,
+            tool_entity(
+                tool,
+                crate::domain::ToolSource::any_agent()
+                    .ok_or(PermissionRuleUnavailable)?
+                    .name(),
+                site,
+            )?,
             Context::empty(),
         )?;
         Ok(response.decision() == Decision::Allow)
