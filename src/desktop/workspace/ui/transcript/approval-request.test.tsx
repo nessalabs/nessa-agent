@@ -196,7 +196,6 @@ it("arranges the answers by the card's width, and wraps a long label inside its 
     "utf8",
   )
   expect(sheet).toMatch(/container:\s*approval-answers\s*\/\s*inline-size/)
-  // One row at every width: Deny left, allows right; narrow, "Always".
   expect(sheet).toContain("@container approval-answers (width < 380px)")
   expect(sheet).toContain("@container approval-top (width < 320px)")
   expect(sheet).not.toMatch(/@container approval-answers \(width < 280px\)/)

@@ -413,13 +413,6 @@
   color: var(--desktop-needs);
 }
 
-/*
- * The answers (`approval-request.tsx`): one row at every width, Deny at
- * the left and the ways to allow at the right, so the buttons land in the
- * same place whatever the card's state or width. Narrow, "Always allow"
- * says its first word. A label wraps inside its button, and options that
- * do not fit continue on the next line.
- */
 .workspace-approval-answers {
   container: approval-answers / inline-size;
   min-width: 0;

@@ -5,14 +5,6 @@
  * A label wraps inside its button, and options that do not fit the row
  * continue on the next, so a long or numerous review stays inside the card.
  *
- * The buttons are the review's options (`Approval.options`). Three are
- * drawn, each named by what it does in a word or two — Deny, Always allow,
- * Allow once — with the review's own words as its tooltip; any other the
- * review offers (Always deny, a second always) is in the ⋯ menu beside Deny,
- * in the review's own words. At every width Deny stays at the left and
- * what allows sits at the right, so the answers never move between states
- * or widths; under 380px "Always allow" says its first word.
- *
  * Each button names the option it answers (`data-option`), and each menu
  * trigger the options behind it (`data-options`), so a check can tell what
  * the card offers without reading its words.

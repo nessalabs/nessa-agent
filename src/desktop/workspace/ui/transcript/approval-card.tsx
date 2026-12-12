@@ -177,7 +177,7 @@ function repeatsCommand(approval: Approval, gist: CommandGist | undefined): bool
 /**
  * The deadline, quietly: the time left (seconds, minutes:seconds past a
  * minute, hours and minutes past an hour) beside a ring that empties as it runs out. In the last ten seconds it says what will happen ("Denies in
- * 6s"), where the head has room for it. The whole sentence (`deadlinePendingLine`) is its accessible name
+ * 6s"). The whole sentence (`deadlinePendingLine`) is its accessible name
  * and its tooltip.
  */
 function DeadlineRing({ deadline }: { deadline: ApprovalDeadline }) {
