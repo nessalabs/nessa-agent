@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react"
+import { useId, type CSSProperties, type ReactNode } from "react"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 import { SIGN_IN_LIGHT, PLAIN_LIGHT, type Light } from "../../agents/vendors/sign-in-art"
 import { signInArt } from "../model/recovery"
@@ -21,14 +21,15 @@ export function AgentMarkCard({
 }: {
   agent: string
   name: string
-  /** The card's accessible name. */
-  label: string
+  /** The card's accessible name; without one, its title names it. */
+  label?: string
   title: ReactNode
   line?: ReactNode
   actions: ReactNode
   className?: string
 }) {
   const light = agentLight(agent)
+  const titleId = useId()
   return (
     <div
       className={["agent-mark-card", line ? null : "is-short", className]
@@ -36,6 +37,7 @@ export function AgentMarkCard({
         .join(" ")}
       role="group"
       aria-label={label}
+      aria-labelledby={label === undefined ? titleId : undefined}
     >
       <SignInLight tint={light.tint} tint2={light.tint2} />
       <span
@@ -45,7 +47,7 @@ export function AgentMarkCard({
         <AgentMark id={agent} name={name} />
       </span>
       <div className="agent-mark-card-text">
-        <h3>{title}</h3>
+        <h3 id={titleId}>{title}</h3>
         {line}
       </div>
       <div className="agent-mark-card-actions">{actions}</div>

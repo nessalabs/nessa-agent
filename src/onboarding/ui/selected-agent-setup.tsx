@@ -221,7 +221,6 @@ function SelectedSetup({
           <AgentMarkCard
             agent={agent}
             name={name}
-            label={title}
             title={title}
             actions={
               <>
