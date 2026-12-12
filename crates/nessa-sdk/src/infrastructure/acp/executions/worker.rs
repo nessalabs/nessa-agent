@@ -847,6 +847,8 @@ fn startup_deadline(
         other => other,
     }
 }
+const FAILED_START_STDERR_WAIT: Duration = Duration::from_millis(500);
+
 struct WorkerResult {
     cleanup: CleanupReport,
     settlement: ExecutionReport,
@@ -1176,6 +1178,28 @@ impl<P: AcpProfile> Worker<P> {
         self.send_encoded(frame, deadline).await
     }
 
+    async fn log_failed_start(&mut self, error: &AgentError) {
+        let now = self.config.clock.now();
+        let deadline = match error {
+            AgentError::StartupDeadline(_) => now,
+            AgentError::Transport(_) => now + FAILED_START_STDERR_WAIT,
+            _ => return,
+        };
+        let Some((stderr, status)) = self
+            .scope
+            .failed_start_output(self.config.clock.as_ref(), deadline)
+            .await
+        else {
+            return;
+        };
+        tracing::warn!(
+            error = %error,
+            exit_status = status.map(|status| status.to_string()),
+            stderr = stderr.trim_end(),
+            "agent failed before it answered initialize"
+        );
+    }
+
     async fn rpc(
         &mut self,
         method: &str,
@@ -1317,7 +1341,7 @@ impl<P: AcpProfile> Worker<P> {
             AgentStartupContext::New
         };
         let questions_enabled = self.config.tools_enabled && self.profile.supports_questions();
-        let init = self
+        let init = match self
             .rpc(
                 "initialize",
                 initialize_params(questions_enabled),
@@ -1325,7 +1349,17 @@ impl<P: AcpProfile> Worker<P> {
                 None,
             )
             .await
-            .map_err(|error| startup_deadline(error, AgentStartupPhase::Initialize, context))?;
+        {
+            Ok(init) => {
+                self.scope.stop_keeping_stderr();
+                init
+            }
+            Err(error) => {
+                let error = startup_deadline(error, AgentStartupPhase::Initialize, context);
+                self.log_failed_start(&error).await;
+                return Err(error.into());
+            }
+        };
         // The child has answered, so it is running and scanned. Start the
         // protocol budget here rather than carrying the remainder of a budget
         // that was sized for the operating system's work.

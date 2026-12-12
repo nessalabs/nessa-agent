@@ -1427,3 +1427,44 @@ async fn spec_agent_031_an_unlisted_agent_opens_no_session_whichever_check_notic
         );
     }
 }
+
+async fn open_logged(mode: &str) -> (Result<(), String>, String) {
+    let captured = CapturedLog::default();
+    let _logging = captured.install();
+    let (_root, binding) = test_opencode_binding(mode, 16);
+    let opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("{error:?}"));
+    (opened, captured.text())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_043_an_agent_that_dies_at_start_leaves_its_stderr_in_the_log() {
+    let _process_slot = process_test_slot().await;
+    let (opened, log) = open_logged("dies-at-start").await;
+    assert!(opened.is_err());
+    let line = log
+        .lines()
+        .find(|line| line.contains("agent failed before it answered initialize"))
+        .unwrap_or_else(|| panic!("no failed start logged: {log}"));
+    assert!(
+        line.contains("sandbox: nested sandbox refused under $HOME"),
+        "{line}"
+    );
+    assert!(!line.contains("caller-home"), "{line}");
+    assert!(line.contains("exit status: 3"), "{line}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_043_an_agent_that_starts_logs_nothing_of_its_stderr() {
+    let _process_slot = process_test_slot().await;
+    let (opened, log) = open_logged("talks-on-stderr").await;
+    opened.expect("an agent that writes to stderr and answers still opens");
+    assert!(!log.contains("starting under"), "{log}");
+    assert!(
+        !log.contains("agent failed before it answered initialize"),
+        "{log}"
+    );
+}

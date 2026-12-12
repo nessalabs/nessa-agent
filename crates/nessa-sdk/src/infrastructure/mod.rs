@@ -53,3 +53,4 @@ pub mod workspace_paths;
 
 pub(crate) mod json_rpc;
 pub(crate) mod process;
+pub(crate) mod start_stderr;

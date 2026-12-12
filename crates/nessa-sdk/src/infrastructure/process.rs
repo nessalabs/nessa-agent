@@ -28,6 +28,8 @@ use tokio::{
 #[cfg(all(test, unix))]
 use tokio::sync::oneshot;
 
+use super::clock::{within, Clock, ClockInstant};
+use super::start_stderr::StartStderr;
 use nessa_types::agents::launch::OpeningLease;
 
 /// For explicitly restricted, non-detaching subprocess profiles only.
@@ -40,6 +42,7 @@ pub(crate) struct ProcessScope {
     forced: bool,
     outcome: Option<CloseOutcome>,
     retained_directory: Option<RetainedDirectory>,
+    stderr: Option<StartStderr>,
     #[cfg(all(test, unix))]
     fail_next_cleanup: bool,
     #[cfg(all(test, unix))]
@@ -342,11 +345,15 @@ impl ProcessScope {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            // Provider output may hold secrets and nothing reads it, so it
-            // goes nowhere: a pipe would hold a descriptor and a task per
-            // conversation only to throw the bytes away.
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true);
+        let environment: Vec<(String, String)> = command
+            .as_std()
+            .get_envs()
+            .filter_map(|(name, value)| {
+                Some((name.to_str()?.to_owned(), value?.to_str()?.to_owned()))
+            })
+            .collect();
         #[cfg(unix)]
         command.process_group(0);
         let (mut child, lease) = match lease {
@@ -374,6 +381,10 @@ impl ProcessScope {
         let group = child.id().expect("newly spawned, unpolled child has an ID");
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().expect("piped stdout");
+        let stderr = child
+            .stderr
+            .take()
+            .map(|stderr| StartStderr::read(stderr, environment));
         Ok(Self {
             process: Process::Local(Box::new(LocalProcess {
                 child,
@@ -386,6 +397,7 @@ impl ProcessScope {
             forced: false,
             outcome: None,
             retained_directory: None,
+            stderr,
             #[cfg(all(test, unix))]
             fail_next_cleanup: false,
             #[cfg(all(test, unix))]
@@ -404,6 +416,7 @@ impl ProcessScope {
             forced: false,
             outcome: None,
             retained_directory: None,
+            stderr: None,
             #[cfg(all(test, unix))]
             fail_next_cleanup: false,
             #[cfg(all(test, unix))]
@@ -438,6 +451,28 @@ impl ProcessScope {
                 .get_or_insert_with(|| tokio::sync::watch::Sender::new(local.group))
                 .subscribe(),
         )
+    }
+
+    pub(crate) fn stop_keeping_stderr(&self) {
+        if let Some(stderr) = &self.stderr {
+            stderr.stop_keeping();
+        }
+    }
+
+    pub(crate) async fn failed_start_output(
+        &mut self,
+        clock: &dyn Clock,
+        deadline: ClockInstant,
+    ) -> Option<(String, Option<std::process::ExitStatus>)> {
+        let tail = self.stderr.as_mut()?.tail_by(clock, deadline).await;
+        let status = match &mut self.process {
+            Process::Local(local) => match within(clock, deadline, local.child.wait()).await {
+                Some(status) => status.ok(),
+                None => local.child.try_wait().ok().flatten(),
+            },
+            Process::Remote(_) => None,
+        };
+        Some((tail, status))
     }
 
     /// The local child's process group, for tests that probe it directly.

@@ -261,6 +261,7 @@ export type GatewayServer = {
   readonly directory: string
   restart(options?: GatewayRestart): Promise<void>
   run(args: readonly string[], options?: GatewayRun): Promise<RunResult>
+  output(): string
 }
 
 export type AgentKind = "claude" | "codex" | "opencode" | "kiro"
