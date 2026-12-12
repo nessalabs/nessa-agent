@@ -79,9 +79,6 @@ fn each_band_names_the_adapter_this_build_ships() {
 fn the_version_pattern_reads_the_version_a_cli_prints() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
-    // The first Claude, Codex and OpenCode lines are what those CLIs print,
-    // byte for byte. The rest are the shapes a version can arrive in: after
-    // a word, inside colour codes, below a notice, with a suffix.
     let printed: &[(&str, &str, &str)] = &[
         ("claude", "2.1.346 (Claude Code)\n", "2.1.346"),
         ("claude", "Claude Code v2.1.346\n", "2.1.346"),
