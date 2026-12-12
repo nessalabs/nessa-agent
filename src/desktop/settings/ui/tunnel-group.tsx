@@ -9,6 +9,7 @@
  * from the gateway, which keeps it and only says whether one is saved.
  */
 import { useEffect, useId, useReducer, useRef } from "react"
+import type { ReactNode } from "react"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -88,7 +89,13 @@ const modes: readonly { id: TunnelMode; label: string }[] = [
   { id: "named", label: tunnelSentences.named },
 ]
 
-export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
+export function TunnelGroup({
+  gateway,
+  children,
+}: {
+  gateway: LinkedDevicesGateway
+  children?: ReactNode
+}) {
   const [state, dispatch] = useReducer(tunnelReducer, undefined, initialTunnelState)
   useEffect(() => gateway.follow(dispatch), [gateway])
   useRequests(gateway, state, dispatch)
@@ -123,12 +130,12 @@ export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
   const editable = canChange(state)
   const named = state.draft.mode === "named"
   return (
+    <>
     <SettingsGroup
       ref={group}
       id={ids.group}
       tabIndex={-1}
       surface="flat"
-      title={tunnelSentences.title}
       footnote={tunnelFootnote(state)}
       data-tunnel
       data-tunnel-status={read?.status ?? "unknown"}
@@ -246,5 +253,7 @@ export function TunnelGroup({ gateway }: { gateway: LinkedDevicesGateway }) {
         />
       ) : null}
     </SettingsGroup>
+    {children}
+    </>
   )
 }

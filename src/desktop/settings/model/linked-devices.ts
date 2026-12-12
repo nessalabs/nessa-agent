@@ -256,8 +256,8 @@ export function initialLinkedDevicesState(): LinkedDevicesState {
 export const sentences = {
   /** A paired phone that reads and writes every chat as the owner. */
   fullAccessDevice: "Your phone · full access",
-  checking: "Checking whether linking is on.",
-  notConfigured: "Linking is off on this gateway.",
+  checking: "Checking…",
+  notConfigured: "Off",
   restartNote:
     "Changing this restarts the gateway. Running agents pick up where they left off.",
   restarting: "Restarting the gateway to apply this.",
@@ -272,7 +272,7 @@ export const sentences = {
   tunnelIncomplete: "A named tunnel needs a hostname and its token. Nothing was changed.",
   unconfirmed:
     "The gateway has not answered yet. The switch shows where linking stood when it last did.",
-  on: "Devices can pair with this gateway.",
+  on: "Phones can find this Mac.",
   refused:
     "This sign-in cannot manage credentials and read conversations. Run auth recover-owner, then sign in again.",
   tryAgain: "Approval is saved. Activation stopped. Try again.",
@@ -299,12 +299,13 @@ export const sentences = {
   unreachable: "Cannot reach the gateway.",
   empty: "No linked devices.",
   pair: "Pair a device",
-  pairDetail: "Shows a one-use code for the device to enter or scan.",
+  pairButton: "Pair",
+  pairDetail: "Scan a one-time code on your phone.",
   pairingTitle: "Pair a device",
   pairingDetail: "Enter the code on the device, or scan the orb.",
-  codeOpen: "A code is open. Show it again, or cancel it.",
-  codeUsed: "A device used this code. Show it to approve the device.",
-  codeCancelled: "This code was cancelled. Show it to open a new one.",
+  codeOpen: "A code is open.",
+  codeUsed: "A device used this code.",
+  codeCancelled: "Code cancelled.",
   showCode: "Show code",
   cancel: "Cancel",
   refresh: "New code",

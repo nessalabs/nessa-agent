@@ -132,30 +132,28 @@ export function initialTunnelState(): TunnelState {
 export const tunnelSentences = {
   title: "Web tunnel",
   moreOptions: "More options…",
-  checking: "Checking the tunnel.",
-  off: "Your phone reaches this gateway only on the same network.",
+  checking: "Checking…",
+  off: "Reach this Mac from anywhere.",
   offRelayed: (relay: string) =>
-    `Off. Paired devices already connect through ${relay}; turn on to also expose a Cloudflare web tunnel.`,
+    `Off. Phones already connect through ${relay}.`,
   nessaRelay: "the Nessa relay",
   otherRelay: (address: string) => `the relay at ${address}`,
-  savedOn: "The tunnel is on and starts with the gateway.",
-  starting: "Starting the tunnel.",
-  ready: "Your paired phone reaches this gateway from anywhere.",
+  savedOn: "On",
+  starting: "Starting…",
+  ready: "On. Works from anywhere.",
   retried: "It is tried again.",
   address: "Address",
   mode: "Kind",
   quick: "Quick",
   named: "Named",
-  quickNote:
-    "A free address from Cloudflare, with no account. It changes whenever cloudflared has to start again; a gateway restart keeps it.",
-  namedNote:
-    "Your own hostname, from a tunnel in your Cloudflare account. Its address never changes.",
+  quickNote: "Free Cloudflare address. It can change.",
+  namedNote: "Your own Cloudflare hostname.",
   hostname: "Hostname",
   hostnamePlaceholder: "https://nessa.example.com",
   token: "Token",
-  tokenPlaceholder: "Paste the tunnel's token from Cloudflare",
-  tokenSavedPlaceholder: "Saved. Paste a new one to replace it",
-  route: (ingress: string) => `In Cloudflare, route this hostname to http://${ingress}.`,
+  tokenPlaceholder: "Paste the token from Cloudflare",
+  tokenSavedPlaceholder: "Saved",
+  route: (ingress: string) => `Route it to http://${ingress}`,
   apply: "Apply",
   unapplied: "Not applied yet",
   restarting: "Restarting the gateway to apply this.",
@@ -224,7 +222,7 @@ export function tunnelFootnote(state: TunnelState): string {
   if (state.notice && state.read) return tunnelNoticeText[state.notice]
   const note =
     state.draft.mode === "named" ? tunnelSentences.namedNote : tunnelSentences.quickNote
-  return `${note} ${linkingSentences.restartNote}`
+  return note
 }
 
 /* ——— What may be done now ——— */

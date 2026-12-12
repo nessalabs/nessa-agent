@@ -1,4 +1,5 @@
 import {
+  CircleAlert,
   AppWindow,
   ArrowUpFromLine,
   ExternalLink,
@@ -148,6 +149,7 @@ export const lucideIcons: DesktopIconFamily = {
   channel: lucide(Hash),
   privateChannel: lucide(Lock),
   needsYou: lucide(ShieldAlert),
+  failed: lucide(CircleAlert),
   archive: lucide(Archive),
   delete: lucide(Trash2),
 

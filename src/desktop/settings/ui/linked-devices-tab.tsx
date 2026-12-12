@@ -259,7 +259,7 @@ function ManagedDevices({
       data-connection={state.connection}
       aria-busy={busy(state) || undefined}
     >
-      <LinkingGroup state={state} dispatch={dispatch} />
+      {state.linking !== "on" ? <LinkingGroup state={state} dispatch={dispatch} /> : null}
       {state.linking === "on" ? (
         <>
           <PairingGroup
@@ -293,7 +293,13 @@ function ManagedDevices({
           <DevicesGroup state={state} dispatch={dispatch} />
           {/* Said under the devices it is about, not after the tunnel's group. */}
           {shown === null ? notice : null}
-          {state.switching === null ? <TunnelGroup gateway={gateway} /> : null}
+          {state.switching === null ? (
+            <TunnelGroup gateway={gateway}>
+              <LinkingGroup state={state} dispatch={dispatch} />
+            </TunnelGroup>
+          ) : (
+            <LinkingGroup state={state} dispatch={dispatch} />
+          )}
         </>
       ) : (
         notice
@@ -327,19 +333,17 @@ function LinkingGroup({
           : sentences.on
   const footnote = state.linkingNotice
     ? linkingNoticeText[state.linkingNotice]
-    : state.linking === "on" || state.linking === "off"
-      ? sentences.restartNote
-      : undefined
+    : undefined
   return (
     <SettingsGroup surface="flat" footnote={footnote} data-linking-switch>
       <SettingsRow
-        label="Native linking"
+        label="Phone linking"
         detail={detail}
         control={
           <Switch
             checked={linkingShown(state)}
             disabled={!canToggle(state)}
-            aria-label="Native linking"
+            aria-label="Phone linking"
             onCheckedChange={(enabled) => dispatch({ type: "setLinking", enabled })}
           />
         }
@@ -384,7 +388,7 @@ function PairingGroup({
               disabled={!canPair(state)}
               onClick={() => dispatch({ type: "pair" })}
             >
-              {sentences.pair}
+              {sentences.pairButton}
             </button>
           ) : (
             <span className="linked-actions">

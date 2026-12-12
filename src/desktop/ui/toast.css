@@ -1,0 +1,145 @@
+/*
+ * Failure toasts: a stack in the bottom-right corner. The newest card sits in
+ * front; up to two older ones peek out above it, a little smaller, and the
+ * stack fans out into a column while the pointer is over it. Cards are placed
+ * by transform only, so stacking and fanning lay nothing out.
+ */
+.desktop-toasts {
+  --toast-fill: color-mix(in oklab, var(--popover) 96%, transparent);
+  --toast-gap: var(--desktop-gutter);
+  --toast-peek: 10px;
+  position: fixed;
+  right: calc(2 * var(--desktop-gutter));
+  bottom: calc(2 * var(--desktop-gutter));
+  z-index: 1060;
+  width: min(var(--desktop-notice-width), calc(100vw - 4 * var(--desktop-gutter)));
+  pointer-events: none;
+}
+
+.desktop-toasts-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.desktop-toast {
+  --desktop-material-fill: var(--toast-fill);
+  display: flex;
+  grid-area: 1 / 1;
+  align-self: end;
+  align-items: flex-start;
+  gap: var(--desktop-row-gap);
+  padding: var(--desktop-row-pad);
+  padding-inline-start: calc(var(--desktop-row-pad) + var(--desktop-gutter) / 2);
+  color: var(--foreground);
+  pointer-events: auto;
+  transform: translateY(calc(var(--toast-depth) * -1 * var(--toast-peek)))
+    scale(calc(1 - var(--toast-depth) * 0.05));
+  transform-origin: 50% 0;
+  transition:
+    transform 240ms var(--toast-ease, cubic-bezier(0.23, 1, 0.32, 1)),
+    opacity 240ms var(--toast-ease, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+/* The global pop is for anchored pickers; a toast rises from the corner instead. */
+.desktop-toast.desktop-popover[data-state],
+.desktop-toast.desktop-popover {
+  animation: none;
+  transform-origin: 50% 0;
+}
+
+@starting-style {
+  .desktop-toast {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* Only three cards show while stacked; the rest wait behind the third. */
+.desktop-toast[data-depth]:not([data-depth="0"], [data-depth="1"], [data-depth="2"]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Behind cards show only their edge: their words fade so the front card reads alone. */
+.desktop-toasts:not([data-expanded]) .desktop-toast:not([data-depth="0"]) {
+  height: var(--toast-front-height, auto);
+  overflow: hidden;
+}
+
+.desktop-toasts:not([data-expanded]) .desktop-toast:not([data-depth="0"]) > * {
+  opacity: 0;
+}
+
+.desktop-toast > * {
+  transition: opacity 160ms ease;
+}
+
+.desktop-toasts[data-expanded] .desktop-toasts-list {
+  gap: var(--toast-gap);
+}
+
+.desktop-toasts[data-expanded] .desktop-toast {
+  grid-area: auto;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.desktop-toast-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: calc(var(--desktop-text-body) * 1.35);
+  margin-block-start: 4px;
+  color: var(--destructive);
+}
+
+.desktop-toast-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 4px;
+}
+
+.desktop-toast-title,
+.desktop-toast-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.desktop-toast-title {
+  font-size: var(--desktop-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.desktop-toast-repeats {
+  color: var(--desktop-muted);
+  font-weight: 400;
+}
+
+.desktop-toast-body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-toast {
+    transition: opacity 160ms ease;
+  }
+  @starting-style {
+    .desktop-toast {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}
