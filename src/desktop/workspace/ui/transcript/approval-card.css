@@ -20,8 +20,9 @@
 }
 
 .workspace-approval-top {
+  container: approval-top / inline-size;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
 }
@@ -30,10 +31,11 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   color: var(--foreground);
   font-weight: 600;
+  line-height: 22px;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -61,6 +63,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  height: 22px;
   margin: 0;
   color: var(--desktop-fainter);
   font-size: var(--desktop-text-caption);
@@ -69,6 +72,20 @@
   -webkit-user-select: none;
   user-select: none;
   transition: color var(--desktop-medium) ease;
+}
+
+.workspace-approval-deadline-short {
+  display: none;
+}
+
+@container approval-top (width < 320px) {
+  .workspace-approval-deadline-long {
+    display: none;
+  }
+
+  .workspace-approval-deadline-short {
+    display: inline;
+  }
 }
 
 .workspace-approval-deadline svg {
@@ -260,6 +277,11 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  margin-top: -4px;
+}
+
+.workspace-approval-meta-row > .workspace-approval-disclose:only-child {
+  margin-left: 4px;
 }
 
 .workspace-approval-meta {
@@ -293,17 +315,21 @@
  * word kept whole; lines after the first hang under the first word, clear of
  * the `$`. A word wider than the block scrolls sideways, the cut edge faded.
  */
-.workspace-approval-command {
+.workspace-approval-command,
+.workspace-approval-loading {
   margin: 0;
-  padding: 8px 12px 8px calc(12px + 2ch);
-  overflow-x: auto;
   border-radius: var(--desktop-radius-sm);
   background: color-mix(in oklab, var(--background) 55%, transparent);
   box-shadow: var(--desktop-card-rim);
-  color: color-mix(in oklab, var(--foreground) 90%, transparent);
-  font-family: var(--nessa-font-mono);
   font-size: var(--desktop-text-footnote);
   line-height: 1.6;
+}
+
+.workspace-approval-command {
+  padding: 8px 12px 8px calc(12px + 2ch);
+  overflow-x: auto;
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
+  font-family: var(--nessa-font-mono);
   text-indent: -2ch;
   white-space: pre-wrap;
   scrollbar-width: none;
@@ -348,8 +374,28 @@
   mask-image: linear-gradient(to right, transparent, black 24px);
 }
 
+.workspace-approval-loading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--desktop-muted);
+}
+
+.workspace-approval-loading .workspace-approval-retry {
+  height: 24px;
+  min-height: 0;
+  margin: -4px -8px;
+  padding: 0 8px;
+  background: transparent;
+}
+
+.workspace-approval-loading .workspace-approval-retry:hover {
+  background: var(--desktop-hover-strong);
+}
+
 .workspace-approval-reason,
-.workspace-approval-loading,
 .workspace-approval-failure {
   margin: 0;
   color: var(--desktop-muted);
@@ -363,18 +409,10 @@
 }
 
 .workspace-approval-failure {
+  padding-inline: 12px;
   color: var(--desktop-needs);
 }
 
-/*
- * The answers (`approval-request.tsx`), arranged by the width they have.
- * A label wraps inside its button, and options that do not fit continue on
- * the next line. When the review also offers always:
- * wide, Deny at the left and the two ways to allow at the right; narrower,
- * Deny stays left with the allow group right and "Always" shortened; narrowest, the once answer across the
- * width with Always in its menu, and Deny, quiet, aligned left beneath.
- * A review that does not offer always has no such button and no menu.
- */
 .workspace-approval-answers {
   container: approval-answers / inline-size;
   min-width: 0;
@@ -439,8 +477,7 @@
   background: var(--desktop-hover-strong);
 }
 
-.workspace-approval-short,
-.workspace-approval-actions .workspace-approval-more {
+.workspace-approval-short {
   display: none;
 }
 
@@ -470,6 +507,10 @@
 
 .workspace-approval-actions .workspace-approval-more {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
   height: 28px;
   min-height: 28px;
   padding: 0;
@@ -484,48 +525,6 @@
 
   .workspace-approval-short {
     display: inline;
-  }
-}
-
-@container approval-answers (width < 280px) {
-  .workspace-approval-actions {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .workspace-approval-allow {
-    order: -1;
-    gap: 1px;
-    margin-left: 0;
-    width: 100%;
-  }
-
-  .workspace-approval-actions .workspace-approval-always {
-    display: none;
-  }
-
-  .workspace-approval-actions .workspace-approval-once {
-    flex: 1;
-    border-radius: var(--desktop-radius-pill);
-  }
-
-  /* Joined to the menu that holds Always, and only while that menu is there. */
-  .workspace-approval-actions:has(.workspace-approval-more) .workspace-approval-once {
-    border-radius: var(--desktop-radius-pill) 4px 4px var(--desktop-radius-pill);
-  }
-
-  .workspace-approval-actions .workspace-approval-more {
-    display: inline-flex;
-    width: 36px;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border-radius: 4px var(--desktop-radius-pill) var(--desktop-radius-pill) 4px;
-  }
-
-  .workspace-approval-refuse {
-    align-self: flex-start;
   }
 }
 
