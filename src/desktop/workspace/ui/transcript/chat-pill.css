@@ -48,7 +48,8 @@
 /*
  * A thread's report, as the window shows it: one quiet line — the thread's
  * pill and what it did — at the size and colour of the transcript's other
- * event rows, rising into place once.
+ * event rows, rising into place once. Nessa's ask to show a named file
+ * (`.workspace-nudge`) is the same quiet line.
  */
 .workspace-thread-report {
   display: flex;

@@ -2,8 +2,8 @@
 //!
 //! `send_message` from an agent turn registers a report before it submits:
 //! saved in the [`ThreadReportStore`] first, so a gateway restart keeps it,
-//! then held here. The child's agent runs [`ThreadReportHook`] after every
-//! invocation; it only asks the service to look. A withdrawn or closed turn,
+//! then held here. The settled-turn observer (`settled_turns.rs`) wakes it
+//! after every invocation of a watched thread; it only asks the service to look. A withdrawn or closed turn,
 //! which runs no invocation, asks for a look too. The look reads the child's
 //! saved invocations: a watched execution whose settlement is saved, or that
 //! was injected into a turn (its scheduling `target`) whose settlement is
@@ -26,39 +26,39 @@
 //! Suspended work follows the SDK's exact original-to-successor continuation.
 //! It stays pending until that successor settles. An unfinished restored turn
 //! without a continuation uses [`restored_unfinished`]. Explicit Stop remains final.
+// Names the registry tests read from here, as they did before the observer
+// was extracted.
+#[cfg(test)]
+use super::settled_turns::{outcome, settled};
+#[cfg(test)]
+use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
+#[cfg(test)]
+use nessa_sdk::domain::agent_execution::executions::InvocationStage;
+use super::settled_turns::{
+    in_record, invocation, Ended, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
+};
 use super::{
-    ConversationCaller, ConversationError, ConversationService, Inner, SubmissionMode,
-    SubmittedMessage, Writer,
+    ConversationCaller, ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
+    Writer,
 };
 use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_turn_id},
-    executions::ExecutionUpdate,
-    hooks::{HookError, InvocationContext, InvocationHook},
-    sessions::InvocationRecord,
-};
-use nessa_sdk::domain::agent_execution::executions::{
-    AgentSource, ExecutionId, ExecutionOutcome, InvocationStage, MessageKind, Resumption,
-};
+use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
+#[cfg(test)]
+use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
+use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
         atomic::{AtomicUsize, Ordering},
-        Arc, Mutex, OnceLock, PoisonError, Weak,
+        Arc, Mutex, OnceLock, PoisonError,
     },
     time::Duration,
 };
 
-/// A turn's hook runs before its settlement is saved, and a failed turn, or a
-/// failed admission, makes the agent cancel the turns queued behind it after
-/// that, outside any invocation: no hook follows either. Look again this many
-/// times, this far apart, while a watched turn is settling.
-const SETTLING_LOOKS: usize = 50;
-const SETTLING_LOOK_DELAY: Duration = Duration::from_millis(100);
 
 /// A report its parent cannot take yet (full of open conversations, or its
 /// storage not answering) waits this long, doubling up to the most, and tries
@@ -230,7 +230,7 @@ impl ThreadReports {
         self.store.get()
     }
 
-    fn watched(&self, child: &ConversationId) -> bool {
+    pub(super) fn watched(&self, child: &ConversationId) -> bool {
         self.lock().contains_key(child)
     }
 
@@ -543,42 +543,6 @@ impl Drop for AwaitedTurn {
     }
 }
 
-/// Asks the service to look at a watched thread after each of its invocations.
-/// Holds the service weakly: the service owns the agent this hook is on.
-pub struct ThreadReportHook {
-    pub service: Weak<Inner>,
-    pub child: ConversationId,
-}
-
-impl InvocationHook for ThreadReportHook {
-    fn reviews_permissions(&self) -> bool {
-        false
-    }
-
-    fn after_invocation(
-        &self,
-        _: &InvocationContext<'_>,
-        result: &Result<
-            ExecutionOutcome,
-            nessa_sdk::application::agent_execution::agents::AgentError,
-        >,
-    ) -> Result<(), HookError> {
-        let Some(inner) = self.service.upgrade() else {
-            return Ok(());
-        };
-        if !inner.thread_reports.watched(&self.child) {
-            return Ok(());
-        }
-        // Return promptly and never re-enter the session from the hook.
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let service = ConversationService { inner };
-            let child = self.child.clone();
-            let failed = result.is_err();
-            runtime.spawn(async move { service.look_for_reports(child, failed).await });
-        }
-        Ok(())
-    }
-}
 
 impl ConversationService {
     /// Keep waiting reports in `store`, so a restart keeps them. Without one
@@ -646,7 +610,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         execution: &str,
     ) -> ThreadTurn {
-        let Some(history) = self.report_history(child, caller).await else {
+        let Some(history) = self.settled_history(child, caller).await else {
             return ThreadTurn::Unreadable;
         };
         let found = match invocation(&history, execution) {
@@ -710,7 +674,7 @@ impl ConversationService {
             // Read after receipts: the source and selected Stop admissions must
             // be present before the SDK can establish an unstopped source chain.
             let history = self
-                .report_history(source.conversation(), &source.caller())
+                .settled_history(source.conversation(), &source.caller())
                 .await;
             if !super::thread_report_admission::source_chain_is_unstopped(
                 source.execution(),
@@ -812,7 +776,7 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) {
         let saved = match self.check_view_access(&child, caller).await {
-            Ok(()) => match self.report_history(&child, caller).await {
+            Ok(()) => match self.settled_history(&child, caller).await {
                 Some(history) => invocation(&history, execution).is_some(),
                 None => return,
             },
@@ -887,7 +851,7 @@ impl ConversationService {
         let Some(first) = admitted.first() else {
             return false;
         };
-        let Some(history) = self.report_history(child, first).await else {
+        let Some(history) = self.settled_history(child, first).await else {
             return false;
         };
         let limit = self.inner.limits.max_input_bytes;
@@ -918,36 +882,6 @@ impl ConversationService {
             })
     }
 
-    /// The child's saved invocations: from its agent when it is open, else
-    /// from its committed history. `None` when neither can be read now.
-    async fn report_history(
-        &self,
-        child: &ConversationId,
-        caller: &ConversationCaller,
-    ) -> Option<Vec<InvocationRecord>> {
-        if let Ok(Some(live)) = self.live_now(child, caller).await {
-            return live
-                .agent
-                .session_manager()
-                .snapshot()
-                .await
-                .map(|snapshot| snapshot.invocations);
-        }
-        match self.committed_with_order(child).await {
-            Ok((committed, _)) => Some(
-                committed
-                    .snapshot()
-                    .map(|snapshot| snapshot.invocations.clone())
-                    .unwrap_or_default(),
-            ),
-            // A thread with no history yet ran nothing.
-            Err(ConversationError::NotFound) => Some(Vec::new()),
-            Err(error) => {
-                tracing::warn!(%child, %error, "a watched thread's history could not be read");
-                None
-            }
-        }
-    }
 
     /// Queue one report into its parent, then settle its saved copy. The
     /// parent's own history is what says it has the report: one it already
@@ -984,7 +918,7 @@ impl ConversationService {
                 return;
             }
             let admission = Arc::new(self.inner.thread_admission.clone().lock_owned().await);
-            let mut history = self.report_history(&report.parent, &report.caller).await;
+            let mut history = self.settled_history(&report.parent, &report.caller).await;
             // Old reports were saved as Person. A matching public person
             // command is still the person's work, not report acknowledgement.
             // Uncertain receipts use the existing unreadable-history retry.
@@ -1205,115 +1139,6 @@ fn restored_unfinished(
 ) -> Watched {
     let (outcome, reply) = saved.unwrap_or((INTERRUPTED, None));
     Watched::Finished(report_text(child, execution, outcome, reply, limit))
-}
-
-/// An outcome, and the reply that came with it.
-type Ended = (&'static str, Option<String>);
-
-enum Found {
-    Continuing,
-    Finished(&'static str, Option<String>),
-    /// Settling, with the result already saved, if one is.
-    Settling(Option<Ended>),
-    Waiting(Option<Ended>),
-}
-
-fn in_record(history: &[InvocationRecord], record: &InvocationRecord, failure: bool) -> Found {
-    if let Some(next) = resumed_turn_id(history, &record.request.execution_id) {
-        return invocation(history, next.as_str())
-            .map(|next| in_record(history, next, failure))
-            .unwrap_or(Found::Continuing);
-    }
-    // Owed work at the exhausted limit still requires a host decline, but
-    // cannot gain another successor. The existing domain value owns that limit;
-    // unfinished last attempts continue through the ordinary Waiting path below.
-    if Resumption::of(&record.request.execution_id)
-        .successor()
-        .is_some()
-        && owed_turn_ids(history).contains(&record.request.execution_id)
-    {
-        return Found::Continuing;
-    }
-    let last = record.scheduling.last();
-    if settled(record) {
-        return match &record.result {
-            Some(result) => Found::Finished(outcome(result), reply(record)),
-            None if last.is_some_and(|event| event.stage == InvocationStage::Cancelled)
-                && record
-                    .ending()
-                    .is_some_and(|event| event.stage == InvocationStage::Settled) =>
-            {
-                Found::Finished("failed", None)
-            }
-            None => Found::Finished("cancelled", None),
-        };
-    }
-    match last.map(|event| event.stage) {
-        // Steering delivered into a turn: that turn's outcome and reply are
-        // this message's, once it has settled.
-        Some(InvocationStage::Injected) => {
-            let host = last
-                .and_then(|event| event.target.as_ref())
-                .and_then(|target| invocation(history, target.as_str()));
-            let Some(host) = host else {
-                return Found::Waiting(None);
-            };
-            in_record(history, host, failure)
-        }
-        _ => match &record.result {
-            Some(result) => Found::Settling(Some((outcome(result), reply(record)))),
-            None if failure && last.map(|event| event.stage) == Some(InvocationStage::Queued) => {
-                Found::Settling(None)
-            }
-            None => Found::Waiting(None),
-        },
-    }
-}
-
-/// Whether the record's settlement is saved: it ran to an end, or was cancelled.
-fn settled(record: &InvocationRecord) -> bool {
-    record.scheduling.last().is_some_and(|event| {
-        matches!(
-            event.stage,
-            InvocationStage::Settled | InvocationStage::Cancelled
-        )
-    })
-}
-
-fn invocation<'h>(
-    history: &'h [InvocationRecord],
-    execution: &str,
-) -> Option<&'h InvocationRecord> {
-    history
-        .iter()
-        .find(|record| record.request.execution_id.as_str() == execution)
-}
-
-fn outcome(result: &Result<ExecutionOutcome, impl std::fmt::Debug>) -> &'static str {
-    match result {
-        Ok(ExecutionOutcome::Completed) => "completed",
-        Ok(ExecutionOutcome::OutputLimit) => "output_limit",
-        Ok(ExecutionOutcome::RequestLimit) => "request_limit",
-        Ok(ExecutionOutcome::Refused) => "refused",
-        Ok(ExecutionOutcome::Cancelled) => "cancelled",
-        Err(_) => "failed",
-    }
-}
-
-/// The visible text after the turn's last tool step: its final answer.
-fn reply(record: &InvocationRecord) -> Option<String> {
-    let mut text = String::new();
-    for event in &record.events {
-        match event.update() {
-            ExecutionUpdate::Message(chunk) if chunk.kind() == MessageKind::Text => {
-                text.push_str(chunk.as_str());
-            }
-            ExecutionUpdate::Tool(_) => text.clear(),
-            _ => {}
-        }
-    }
-    let text = text.trim();
-    (!text.is_empty()).then(|| text.to_owned())
 }
 
 #[cfg(test)]

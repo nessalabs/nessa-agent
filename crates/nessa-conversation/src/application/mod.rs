@@ -315,6 +315,7 @@ pub use ports::{
     WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
+pub use ports::{NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision};
 pub use provider_sessions::{
     ProviderSessionEraser, ProviderSessionErasers, ProviderSessionHandler,
 };

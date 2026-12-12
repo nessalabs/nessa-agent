@@ -48,6 +48,7 @@ import {
   usageLimitOnClientClock,
 } from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
+import { nudgeNames } from "../../model/named-file-nudge"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
@@ -539,6 +540,12 @@ function writtenBy(
   }
 }
 
+/** A Nessa nudge's names, read from its id and first line. */
+function nudgeOf(executionId: string, text: string): { nudge?: readonly string[] } {
+  const names = nudgeNames(executionId, text)
+  return names ? { nudge: names } : {}
+}
+
 /** Input references use the conversation owner's mapping, without reconstructed metadata. */
 function inputParts(
   text: string,
@@ -761,6 +768,7 @@ export function transcriptFrom(
       turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
       ...writtenBy(first.app, first.agent),
+      ...nudgeOf(first.executionId, first.userText),
       ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []

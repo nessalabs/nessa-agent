@@ -1,0 +1,33 @@
+{
+  "about": "A named-file nudge's id and first line, as the gateway writes them (nessa-protocol conversation/nudge.rs, nudge_execution and nudge_text) and the desktop reads them (src/desktop/workspace/model/named-file-nudge.ts). Both tests check this file, so neither can change the wording without the other.",
+  "cases": [
+    {
+      "settled": "2ec24cf3-5c1a-4c63-8f7e-1f0c6c6a9b10",
+      "names": [
+        "report.md"
+      ],
+      "execution": "nudge-2ec24cf3-5c1a-4c63-8f7e-1f0c6c6a9b10",
+      "heading": "[Named files] Your reply names `report.md` but did not show them."
+    },
+    {
+      "settled": "turn-7",
+      "names": [
+        "out/plan v2.md",
+        "notes/a.csv"
+      ],
+      "execution": "nudge-turn-7",
+      "heading": "[Named files] Your reply names `out/plan v2.md`, `notes/a.csv` but did not show them."
+    },
+    {
+      "settled": "e-3",
+      "names": [
+        "a.md",
+        "b.md",
+        "c.md",
+        "d.md"
+      ],
+      "execution": "nudge-e-3",
+      "heading": "[Named files] Your reply names `a.md`, `b.md`, `c.md`, `d.md` but did not show them."
+    }
+  ]
+}

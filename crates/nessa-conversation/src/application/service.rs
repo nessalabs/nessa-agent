@@ -28,6 +28,7 @@ use opening_resources::OpeningResources;
 mod parent_stop;
 mod plans;
 mod principals;
+mod named_file_nudge;
 mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod artifact_comments;
@@ -38,6 +39,7 @@ mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+mod settled_turns;
 pub use artifact_comments::{
     ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
     ShownThread,
@@ -934,6 +936,10 @@ pub(super) enum Writer {
     },
     /// Durable tool outcome, delivered as ordinary model input and hidden from user-message presentation.
     Internal,
+    /// The named-file nudge (`named_file_nudge.rs`): a gateway input saved as
+    /// started by the settled chain it asks about, with that chain's saved
+    /// initiation.
+    Nudge(Initiation),
     App {
         sender: McpAppSource,
         apps: Arc<AppReviews>,
@@ -948,6 +954,11 @@ impl Writer {
     fn is_person(&self) -> bool {
         matches!(self, Self::Person(_, _))
     }
+    /// The gateway wrote it: no person's words, so it takes no app context
+    /// and answers no question.
+    fn is_internal(&self) -> bool {
+        matches!(self, Self::Internal | Self::Nudge(_))
+    }
     /// Who the turn is saved as started by. An app's call asks for
     /// `conversation.write`, which no paired session is admitted for
     /// (`read_access::admit_request`), so an app's message is always from the
@@ -959,6 +970,7 @@ impl Writer {
                 Initiation::agent(source.clone())
             }
             Self::App { .. } | Self::Internal => Initiation::owner(),
+            Self::Nudge(initiation) => initiation.clone(),
         }
     }
     /// Whether this message may be offered a remember choice. An app writes
@@ -968,7 +980,7 @@ impl Writer {
         match self {
             Self::Person(_, offered) => *offered,
             Self::Agent(_) => false,
-            Self::Internal => false,
+            Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
             Self::ThreadReport { .. } => false,
         }
@@ -979,7 +991,7 @@ impl Writer {
             Self::Agent(source) | Self::ThreadReport { source, .. } => {
                 MessageSender::Agent(source.clone())
             }
-            Self::Internal => MessageSender::Internal,
+            Self::Internal | Self::Nudge(_) => MessageSender::Internal,
             Self::App { sender, .. } => MessageSender::App(sender.clone()),
         }
     }
@@ -1001,7 +1013,9 @@ impl Writer {
     fn opening_ended(&self) -> bool {
         match self {
             Self::Agent(_) => false,
-            Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal => false,
+            Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal | Self::Nudge(_) => {
+                false
+            }
             Self::App {
                 apps, epoch, mount, ..
             } => apps.admit(*epoch, mount).is_err(),
@@ -1389,6 +1403,9 @@ struct Inner {
     directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
     directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
+    /// Where the named-file nudge's decisions are committed
+    /// (`named_file_nudge`). Unbound, no nudge is made.
+    named_file_nudges: OnceLock<Arc<dyn super::NamedFileNudgeAudit>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
@@ -1986,6 +2003,7 @@ impl ConversationService {
                 directory: Arc::new(OnceLock::new()),
                 directory_files: OnceLock::new(),
                 folder_files: OnceLock::new(),
+                named_file_nudges: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
@@ -2770,12 +2788,14 @@ impl ConversationService {
                                     hold: Arc::downgrade(hold),
                                 }));
                             }
-                            // Every agent: whether a send to this thread
-                            // waits on a report is decided as each turn ends.
+                            // Every agent: the settled-turn observer wakes
+                            // thread reports and the named-file nudge as each
+                            // turn ends.
                             agent.add_invocation_hook(Arc::new(
-                                thread_reports::ThreadReportHook {
+                                settled_turns::SettledTurnHook {
                                     service: Arc::downgrade(&service.inner),
-                                    child: id.clone(),
+                                    conversation: id.clone(),
+                                    lease: opening.lease.clone(),
                                 },
                             ));
                             let issued = issue(
@@ -5295,7 +5315,7 @@ impl ConversationService {
                 .map(|(_, took)| took);
             let contexts = match known {
                 true => request.user_message.app_model_context().to_vec(),
-                false if idle && !matches!(writer, Writer::Internal) => {
+                false if idle && !writer.is_internal() => {
                     let took = offered_before.unwrap_or_else(|| live.app_reviews.take_held());
                     let contexts = took.contexts();
                     taken = Some(took);
@@ -5520,7 +5540,7 @@ impl ConversationService {
             // retry of a message the agent already had says nothing new.
             // The same write takes down the question the message answered:
             // the list never shows the message and the question still up.
-            if !known && !matches!(writer, Writer::Internal) {
+            if !known && !writer.is_internal() {
                 service
                     .summarize_message(&id, &message, answered.as_ref())
                     .await;

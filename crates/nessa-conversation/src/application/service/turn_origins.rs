@@ -36,7 +36,7 @@ use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
 };
-use nessa_protocol::conversation::{domain::ConversationId, view::AUTO_PICK_SURFACE};
+use nessa_protocol::conversation::{domain::ConversationId, nudge, view::AUTO_PICK_SURFACE};
 use nessa_sdk::{
     application::agent_execution::sessions::InvocationRecord,
     domain::agent_execution::{executions::Initiator, prompts::MessageSender},
@@ -108,6 +108,10 @@ pub enum TurnOrigin {
     App { server: String, tool: String },
     /// The gateway wrote it itself, such as a background command's outcome.
     Internal,
+    /// The gateway asked the agent to show the files its reply named, after
+    /// the chain that settled as this execution, in the same thread
+    /// (`named_file_nudge.rs`). Its cause is always `named_file`.
+    Nudge { execution: String },
 }
 
 /// One saved turn of a chain.
@@ -220,6 +224,33 @@ impl ConversationService {
         Origins::new(self)
             .sent(thread, execution, sender, surface, initiator)
             .await
+    }
+
+    /// Who started the chain `record` belongs to in `thread`: its origin,
+    /// read through the turns it resumes or continues in the same thread
+    /// (`history` is the thread's saved turns), as `read_turn` reads them.
+    /// A chain longer than [`MAX_TURN_HOPS`], or one whose link is not in
+    /// `history`, answers [`ConversationError::NotFound`].
+    pub(super) async fn chain_start_origin(
+        &self,
+        thread: &ConversationId,
+        history: &[InvocationRecord],
+        record: &InvocationRecord,
+    ) -> Result<TurnOrigin, ConversationError> {
+        let mut origins = Origins::new(self);
+        let mut at = record;
+        for _ in 0..MAX_TURN_HOPS {
+            match origins.of(thread, at).await? {
+                TurnOrigin::Resumed { execution } | TurnOrigin::Continued { execution } => {
+                    at = history
+                        .iter()
+                        .find(|each| each.request.execution_id.as_str() == execution)
+                        .ok_or(ConversationError::NotFound)?;
+                }
+                origin => return Ok(origin),
+            }
+        }
+        Err(ConversationError::NotFound)
     }
 
     /// Read turn `execution` of `thread`, then each turn its input came from,
@@ -377,6 +408,7 @@ impl TurnOrigin {
             Self::AutoPick => "autoPick",
             Self::App { .. } => "app",
             Self::Internal => "internal",
+            Self::Nudge { .. } => "nudge",
         }
     }
 
@@ -390,7 +422,9 @@ impl TurnOrigin {
             Self::Event { .. } => OriginKind::Event,
             Self::AutoPick => OriginKind::AutoPick,
             Self::App { .. } => OriginKind::App,
-            Self::Internal => OriginKind::Internal,
+            // The launch facts' kinds are a wire contract: a nudge is the
+            // gateway's own input there.
+            Self::Internal | Self::Nudge { .. } => OriginKind::Internal,
         }
     }
 
@@ -464,7 +498,14 @@ impl<'a> Origins<'a> {
                     tool: app.tool().tool().to_owned(),
                 })
             }
-            MessageSender::Internal => return Ok(TurnOrigin::Internal),
+            MessageSender::Internal => {
+                return Ok(nudge::settled_execution(execution).map_or(
+                    TurnOrigin::Internal,
+                    |settled| TurnOrigin::Nudge {
+                        execution: settled.to_owned(),
+                    },
+                ))
+            }
             MessageSender::Person => {}
         }
         self.sent_as_person(thread, execution, surface, initiator)

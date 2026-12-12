@@ -20,16 +20,20 @@
 \* made again. What survives is the session: the queued input, kept under
 \* the execution id nudge-{settled execution}, and the person's inputs.
 \* Another path of the same reply goes into the same one nudge (up to 4
-\* names), so one path stands for the nudge.
+\* names), so one path stands for the nudge. A file already shown is not
+\* asked about: one whose bytes are the newest version of any artifact the
+\* conversation publishes, read under the submission lock from
+\* published_files, so a reply that mentions an unchanged, shown file makes
+\* no nudge.
 EXTENDS Naturals
 
 CONSTANTS MaxRestarts, MaxDeliveries
 
 VARIABLES mode, origin, outcome, question, kind, pub, inFlight, pubName,
-          otherSame, phase, inv, conts, person, lease, hook, readInv,
+          otherSame, shown, phase, inv, conts, person, lease, hook, readInv,
           queued, nudges, rec, restarts, deliveries
 vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
-          otherSame, phase, inv, conts, person, lease, hook, readInv,
+          otherSame, shown, phase, inv, conts, person, lease, hook, readInv,
           queued, nudges, rec, restarts, deliveries>>
 
 \* origin: how the chain's first input arrived, from its saved turn
@@ -48,6 +52,8 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \*   "custom" another name.
 \* otherSame: the chain published another file whose artifact name is the
 \*   named file's name.
+\* shown: the file's bytes are the newest version of an artifact the
+\*   conversation publishes (published by any chain, under any name).
 \* phase: "ended" the last invocation's hook ran, its settlement not yet
 \*   saved; "settled" the settlement is saved and nothing follows.
 \* inv: the chain's invocations so far; the final reply is the last one's.
@@ -65,8 +71,8 @@ Origins == {"person", "grant", "agent", "internal", "event", "nudge"}
 Outcomes == {"Completed", "Stopped", "Failed"}
 Kinds == {"inside", "outside", "nofolder"}
 NoRec == [origin |-> "", outcome |-> "", question |-> FALSE, kind |-> "",
-          pubAtSettle |-> FALSE, person |-> FALSE, lease |-> FALSE,
-          readInv |-> 0]
+          pubAtSettle |-> FALSE, shown |-> FALSE, person |-> FALSE,
+          lease |-> FALSE, readInv |-> 0]
 
 \* mode: which part of the world moves, chosen once, so each part is
 \* followed in full within the state bound. "scope": who started the
@@ -86,8 +92,9 @@ Init ==
           /\ inFlight \in IF pub THEN BOOLEAN ELSE {FALSE}
           /\ pubName \in IF pub THEN {"path", "custom"} ELSE {"path"}
           /\ otherSame \in BOOLEAN
+          /\ shown \in BOOLEAN
      ELSE /\ kind = "inside" /\ pub = FALSE /\ pubName = "path"
-          /\ otherSame = FALSE
+          /\ otherSame = FALSE /\ shown = FALSE
           /\ inFlight \in IF mode = "timing" THEN BOOLEAN ELSE {FALSE}
   /\ phase = "ended" /\ inv = 1 /\ conts = FALSE
   /\ person = FALSE /\ lease = FALSE
@@ -99,7 +106,7 @@ Init ==
 \* publish has not, yet: inFlight marks one that lands after the settle.
 PubAtSettle == pub /\ ~inFlight
 
-Fixed == <<mode, origin, outcome, question, kind, pubName, otherSame>>
+Fixed == <<mode, origin, outcome, question, kind, pubName, otherSame, shown>>
 
 \* The chain's settlement is saved; nothing follows it.
 SettleSaved ==
@@ -189,12 +196,14 @@ Check ==
 \* nudge-{settled execution}; else queued.
 QueueNoPerson == ~person
 QueueSameLease == ~lease
+\* The file's bytes are not the newest version of any published artifact.
+QueueNotShown == ~shown
 Held == queued
 
 Queue ==
   /\ hook = "checked"
   /\ hook' = "done"
-  /\ IF ~(QueueNoPerson /\ QueueSameLease) \/ Held THEN
+  /\ IF ~(QueueNoPerson /\ QueueSameLease /\ QueueNotShown) \/ Held THEN
        UNCHANGED <<queued, nudges, rec>>
      ELSE
        /\ queued' = TRUE
@@ -202,7 +211,8 @@ Queue ==
        /\ rec' = IF rec = NoRec
                  THEN [origin |-> origin, outcome |-> outcome,
                        question |-> question, kind |-> kind,
-                       pubAtSettle |-> PubAtSettle, person |-> person,
+                       pubAtSettle |-> PubAtSettle, shown |-> shown,
+                       person |-> person,
                        lease |-> lease, readInv |-> readInv]
                  ELSE rec
   /\ UNCHANGED <<Fixed, pub, inFlight, phase, inv, conts, person, lease,
@@ -252,6 +262,9 @@ NotAfterLeaseChange == Made => ~rec.lease
 \* not published when it settled.
 NamesOnlyUnpublishedInFolder == Made => rec.kind = "inside" /\ ~rec.pubAtSettle
 
+\* A file already shown, unchanged, is never asked about.
+NotAlreadyShown == Made => ~rec.shown
+
 \* The nudge read the chain's final reply: no invocation followed it.
 ReadsTheFinalReply == Made => rec.readInv = inv
 
@@ -261,5 +274,5 @@ ReadsTheFinalReply == Made => rec.readInv = inv
 NudgesEveryNamedFile ==
   (/\ hook = "done" /\ phase = "settled"
    /\ origin = "person" /\ outcome = "Completed" /\ ~question
-   /\ kind = "inside" /\ ~pub /\ ~person /\ ~lease) => queued
+   /\ kind = "inside" /\ ~pub /\ ~shown /\ ~person /\ ~lease) => queued
 ====

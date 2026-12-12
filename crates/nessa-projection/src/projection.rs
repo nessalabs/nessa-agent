@@ -7,6 +7,7 @@ use nessa_agent_launch::protocol::{
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
 };
+use nessa_protocol::conversation::nudge;
 use nessa_protocol::conversation::plan::{
     checked, finished, ConversationAgentPlan, ConversationPlanStep,
 };
@@ -1300,10 +1301,7 @@ impl Projection {
                     next.view.queue_complete = false;
                     continue;
                 };
-                let internal = matches!(
-                    record.request.user_message.sender(),
-                    MessageSender::Internal
-                );
+                let internal = hidden_input(record);
                 let text = if internal { "" } else { person_text(record) };
                 let mode = match record.submission {
                     SubmissionMode::Steering | SubmissionMode::BoundarySteering => {
@@ -2256,10 +2254,7 @@ impl Projection {
             self.person_turns.remove(id);
         }
         let index = self.ensure_message(id);
-        let internal = matches!(
-            record.request.user_message.sender(),
-            MessageSender::Internal
-        );
+        let internal = hidden_input(record);
         // A successor turn's text opens with a notice for the model; the
         // person sees their own words, marked as sent again.
         self.view.messages[index].retried = resumed_request(record).is_some().then_some(true);
@@ -3176,6 +3171,16 @@ mod plan_tests;
 /// The words the person sent with a turn: a successor turn's own text opens
 /// with a notice for the model, which is dropped. The queued preview and the
 /// turn's message both read it here, so they never disagree.
+/// Whether `record`'s input is the gateway's own and hidden from the person:
+/// every internal input but the named-file nudge, whose text the window
+/// shows as a quiet line (`nessa_protocol::conversation::nudge`).
+fn hidden_input(record: &InvocationRecord) -> bool {
+    matches!(
+        record.request.user_message.sender(),
+        MessageSender::Internal
+    ) && nudge::settled_execution(record.request.execution_id.as_str()).is_none()
+}
+
 fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
 }
