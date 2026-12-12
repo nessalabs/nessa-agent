@@ -107,9 +107,10 @@ A page is fitted to the window as what it draws: the sidebar beside one
 page, with no session list, no panes and no right panel, so a narrow window
 folds the sidebar only when the page itself has no room. Tasks and a page
 are fitted apart (`ColumnFit`), each remembering the room it last saw, so a
-trip to a page refits Tasks only if the room changed or the page's fit
-changed the stored fold: a sidebar the person showed in a narrow window
-stays shown.
+trip to a page refits Tasks only if its room or pane count changed, or the
+stored sidebar is not as Tasks left it: a sidebar the person showed in a
+narrow window stays shown, unless the window grew too narrow even for the
+page and folded it there.
 
 The page is a cover (`ui/cover.ts`): what it stands over (the chats, the
 overview, the New channel flow and the right panel) stays mounted, out of
