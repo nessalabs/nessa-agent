@@ -252,8 +252,12 @@
   transition: color var(--desktop-fast) ease;
 }
 
-.agent-runtime-link:hover {
+.agent-runtime-link:hover:not(:disabled) {
   color: var(--foreground);
+}
+
+.agent-runtime-link:disabled {
+  opacity: 0.5;
 }
 
 .agent-runtime-path-entry {
