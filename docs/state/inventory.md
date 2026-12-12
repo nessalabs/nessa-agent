@@ -106,6 +106,17 @@ The atlas links to, rather than superseding, detailed ordering matrices in
 [desktop question flights](../design/desktop-question-flights.md).
 ADRs still own decisions and preserve accepted/proposed/implemented distinctions.
 
+## Proposed in-app browser
+
+The kept profile, everyday tab history, the agent-bridge grant and the page
+effect are proposed designs. They have no crate yet. Their charts are
+[Keep one browser profile across views](services/desktop/workspace/browser-profile.md),
+[Restore tabs, list a download, and remember a site's answer](services/desktop/workspace/browser-everyday.md),
+[Grant an agent the use of a page](services/desktop/workspace/browser-bridge-grant.md)
+and
+[Run a browser effect on the approved document](services/desktop/workspace/browser-bridge-effect.md).
+The feature file is [In-app browser](../../design/features/desktop/browser.md).
+
 ## Verification boundaries
 
 New documentation validates navigation, file references, metadata and rendering.
