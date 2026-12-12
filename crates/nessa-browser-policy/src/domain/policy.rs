@@ -73,7 +73,7 @@ pub struct PolicyDiff {
 }
 
 impl PolicyDiff {
-    /// The new allowlist permits a host the previous one permitted.
+    /// The new allowlist covers less than the previous one.
     pub fn allowlist_shrunk(self) -> bool {
         self.allowlist_shrunk
     }

@@ -2,8 +2,9 @@ use nessa_host_pattern::{HostPattern, MAX_PATTERNS};
 use serde_json::{Map, Number, Value};
 
 use crate::domain::{
-    AgentAccess, Allowlist, BrowserPolicy, CaBundle, CaCertificate, CertificateError, OrgName,
-    PolicyRevision, PolicySource, ProxyConfig, ProxyScheme, MAX_CA_CERTIFICATES,
+    AgentAccess, Allowlist, AllowlistError, BrowserPolicy, CaBundle, CaCertificate,
+    CertificateError, OrgName, PolicyRevision, PolicySource, ProxyConfig, ProxyScheme,
+    MAX_CA_CERTIFICATES,
 };
 
 use super::{error::DocumentError, json};
@@ -213,9 +214,15 @@ fn allowlist_of(value: &Value) -> Result<(Allowlist, Vec<DroppedPattern>), Docum
             }),
         }
     }
-    let allowlist = Allowlist::try_from_patterns(patterns)
-        .map_err(|_| DocumentError::TooManyAllowlistEntries)?;
+    let allowlist = Allowlist::try_from_patterns(patterns).map_err(allowlist_error)?;
     Ok((allowlist, dropped))
+}
+
+fn allowlist_error(error: AllowlistError) -> DocumentError {
+    match error {
+        AllowlistError::TooBroad => DocumentError::AllowlistShape,
+        AllowlistError::TooMany => DocumentError::TooManyAllowlistEntries,
+    }
 }
 
 fn pattern_fault(error: nessa_host_pattern::PatternError) -> PatternFault {
@@ -274,7 +281,7 @@ fn certificates_of(value: &Value) -> Result<(CaBundle, Vec<DroppedCertificate>),
             Ok(certificate) => certificates.push(certificate),
             Err(error) => dropped.push(DroppedCertificate {
                 index,
-                fault: certificate_fault(error),
+                fault: certificate_fault(error)?,
             }),
         }
     }
@@ -283,13 +290,13 @@ fn certificates_of(value: &Value) -> Result<(CaBundle, Vec<DroppedCertificate>),
     Ok((bundle, dropped))
 }
 
-fn certificate_fault(error: CertificateError) -> CertificateFault {
+fn certificate_fault(error: CertificateError) -> Result<CertificateFault, DocumentError> {
     match error {
-        CertificateError::NotPem => CertificateFault::NotPem,
-        CertificateError::NotCertificate => CertificateFault::NotCertificate,
-        CertificateError::NotAnAuthority => CertificateFault::NotAnAuthority,
-        CertificateError::TooLarge => CertificateFault::TooLarge,
-        CertificateError::TooMany => CertificateFault::NotPem,
+        CertificateError::NotPem => Ok(CertificateFault::NotPem),
+        CertificateError::NotCertificate => Ok(CertificateFault::NotCertificate),
+        CertificateError::NotAnAuthority => Ok(CertificateFault::NotAnAuthority),
+        CertificateError::TooLarge => Ok(CertificateFault::TooLarge),
+        CertificateError::TooMany => Err(DocumentError::TooManyCertificates),
     }
 }
 
@@ -370,4 +377,30 @@ fn proxy_value(proxy: Option<&ProxyConfig>) -> Value {
     );
     object.insert("port".to_owned(), Value::Number(Number::from(proxy.port())));
     Value::Object(object)
+}
+
+#[cfg(test)]
+mod error_mapping {
+    use super::{allowlist_error, certificate_fault, CertificateFault, DocumentError};
+    use crate::domain::{AllowlistError, CertificateError};
+
+    #[test]
+    fn spec_bropol_002_error_mapping() {
+        assert_eq!(
+            allowlist_error(AllowlistError::TooBroad),
+            DocumentError::AllowlistShape
+        );
+        assert_eq!(
+            allowlist_error(AllowlistError::TooMany),
+            DocumentError::TooManyAllowlistEntries
+        );
+        assert_eq!(
+            certificate_fault(CertificateError::TooMany),
+            Err(DocumentError::TooManyCertificates)
+        );
+        assert_eq!(
+            certificate_fault(CertificateError::NotPem),
+            Ok(CertificateFault::NotPem)
+        );
+    }
 }
