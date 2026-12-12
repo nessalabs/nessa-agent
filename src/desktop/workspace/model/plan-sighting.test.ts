@@ -45,18 +45,10 @@ describe("plan sighting", () => {
         expect(sequence.reduce(sightPlan, noSighting)).toEqual(expected(sequence))
   })
 
-  it("shows the pill with no place in the chat, and with a place only once its card was seen away", () => {
-    const states: PlanSighting[] = [
-      noSighting,
-      { card: 1, seen: "unknown" },
-      { card: 1, seen: "seen" },
-      { card: 1, seen: "away" },
-    ]
-    for (const plan of [false, true])
-      for (const placed of [false, true])
-        for (const state of states)
-          expect(planPillShows(plan, placed, state)).toBe(
-            plan && (!placed || (state.card !== null && state.seen === "away")),
-          )
+  it("shows the pill while no card is drawn or the drawn card was read out of view", () => {
+    expect(planPillShows(noSighting)).toBe(true)
+    expect(planPillShows({ card: 1, seen: "unknown" })).toBe(false)
+    expect(planPillShows({ card: 1, seen: "seen" })).toBe(false)
+    expect(planPillShows({ card: 1, seen: "away" })).toBe(true)
   })
 })

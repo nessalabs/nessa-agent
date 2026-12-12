@@ -145,11 +145,17 @@ export default story(
         card
           .locator('[data-slot="plan-step"]')
           .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-status")))
-      assert.deepEqual(await shownStatuses(), ["skipped", "pending", "pending", "pending", "pending"])
+      assert.deepEqual(await shownStatuses(), [
+        "skipped",
+        "pending",
+        "pending",
+        "pending",
+        "pending",
+      ])
       assert.ok(
-        (await card.locator('[data-slot="plan-step"][data-status="skipped"]').innerText()).includes(
-          "The test already names it",
-        ),
+        (
+          await card.locator('[data-slot="plan-step"][data-status="skipped"]').innerText()
+        ).includes("The test already names it"),
       )
       const more = card.getByRole("button", { name: "Show 2 more" })
       await more.click({ timeout: STEP_MS })
@@ -213,17 +219,27 @@ export default story(
 
       await pill.click({ timeout: STEP_MS })
       await waitFor(
-        async () => (await pill.count()) === 0,
-        (gone) => gone,
+        async () => {
+          const before = await transcript.evaluate((node) => node.scrollTop)
+          await window.page.waitForTimeout(150)
+          const after = await transcript.evaluate((node) => node.scrollTop)
+          const cardBox = await card.boundingBox()
+          const frame = await transcript.boundingBox()
+          return (
+            before === after &&
+            cardBox !== null &&
+            frame !== null &&
+            cardBox.y >= frame.y - 1 &&
+            cardBox.y + cardBox.height <= frame.y + frame.height + 1
+          )
+        },
+        (landed) => landed,
         abort,
-        "Plan pill to leave once the plan is back in view",
+        "the plan to be brought fully into view and the scroll to stop",
       )
+      await pill.waitFor({ state: "detached", timeout: STEP_MS })
       assert.equal(await tray.getByRole("dialog", { name: "Plan" }).count(), 0)
-      const cardBox = await card.boundingBox()
-      const transcriptBox = await transcript.boundingBox()
-      assert.ok(cardBox && transcriptBox)
-      assert.ok(cardBox.y >= transcriptBox.y - 1)
-      assert.ok(cardBox.y + cardBox.height <= transcriptBox.y + transcriptBox.height + 1)
+      assert.equal(await card.evaluate((node) => node === document.activeElement), true)
 
       await transcript.evaluate((node) => {
         node.scrollTop = node.scrollHeight

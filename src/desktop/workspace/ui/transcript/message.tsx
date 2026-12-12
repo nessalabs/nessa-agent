@@ -256,7 +256,13 @@ export const Message = memo(function Message({
               />
             ) : null
           if (group.kind === "plan")
-            return <PlanInChat key={index} sessionId={sessionId} />
+            return (
+              <PlanInChat
+                key={index}
+                sessionId={sessionId}
+                executionId={group.executionId}
+              />
+            )
           if (group.kind === "code")
             return (
               <pre key={index} className="workspace-code">

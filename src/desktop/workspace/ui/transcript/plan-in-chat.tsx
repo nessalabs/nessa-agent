@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react"
 import { PlanSteps } from "@nessa-ui/react/plan-steps"
-import { reducedMotion } from "../../../adapters/motion-preference"
 import { useRememberedTranscript } from "../../adapters/store/remembered-session"
 import { noSighting, sightPlan, type PlanSighting } from "../../model/plan-sighting"
 import "./plan-in-chat.css"
@@ -18,14 +17,19 @@ const FOLDED_STEPS = 5
 const SEEN_HEIGHT = 48
 const THRESHOLDS = Array.from({ length: 21 }, (_, step) => step / 20)
 
-type Track = (card: HTMLElement) => () => void
+type Travel = (row: HTMLElement) => void
+
+interface Channel {
+  readonly track: (card: HTMLElement) => () => void
+  readonly travelWith: (travel: Travel | null) => void
+}
 
 interface Sight {
   readonly sighting: PlanSighting
   readonly reveal: () => boolean
 }
 
-const TrackContext = createContext<Track | null>(null)
+const ChannelContext = createContext<Channel | null>(null)
 const SightContext = createContext<Sight>({ sighting: noSighting, reveal: () => false })
 
 function seenEnough(entry: IntersectionObserverEntry): boolean {
@@ -44,45 +48,53 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
     observer: IntersectionObserver
   } | null>(null)
   const counter = useRef(0)
+  const traveler = useRef<Travel | null>(null)
 
-  const track = useCallback<Track>((element) => {
-    shown.current?.observer.disconnect()
-    const card = ++counter.current
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries.at(-1)
-        if (entry) dispatch({ kind: "observed", card, inView: seenEnough(entry) })
+  const channel = useMemo<Channel>(
+    () => ({
+      track(element) {
+        shown.current?.observer.disconnect()
+        const card = ++counter.current
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const entry = entries.at(-1)
+            if (entry) dispatch({ kind: "observed", card, inView: seenEnough(entry) })
+          },
+          { threshold: THRESHOLDS },
+        )
+        observer.observe(element)
+        shown.current = { element, card, observer }
+        dispatch({ kind: "drawn", card })
+        return () => {
+          observer.disconnect()
+          if (shown.current?.card !== card) return
+          shown.current = null
+          dispatch({ kind: "gone", card })
+        }
       },
-      { threshold: THRESHOLDS },
-    )
-    observer.observe(element)
-    shown.current = { element, card, observer }
-    dispatch({ kind: "drawn", card })
-    return () => {
-      observer.disconnect()
-      if (shown.current?.card !== card) return
-      shown.current = null
-      dispatch({ kind: "gone", card })
-    }
-  }, [])
+      travelWith(travel) {
+        traveler.current = travel
+      },
+    }),
+    [],
+  )
 
   useEffect(() => () => shown.current?.observer.disconnect(), [])
 
   const reveal = useCallback(() => {
     const element = shown.current?.element
-    if (!element?.isConnected) return false
-    element.scrollIntoView({
-      block: "nearest",
-      behavior: reducedMotion() ? "auto" : "smooth",
-    })
+    const travel = traveler.current
+    if (!element?.isConnected || !travel) return false
+    travel(element)
+    element.focus({ preventScroll: true })
     return true
   }, [])
 
   const sight = useMemo(() => ({ sighting, reveal }), [sighting, reveal])
   return (
-    <TrackContext.Provider value={track}>
+    <ChannelContext.Provider value={channel}>
       <SightContext.Provider value={sight}>{children}</SightContext.Provider>
-    </TrackContext.Provider>
+    </ChannelContext.Provider>
   )
 }
 
@@ -90,16 +102,40 @@ export function usePlanSight(): Sight {
   return useContext(SightContext)
 }
 
-export function PlanInChat({ sessionId }: { sessionId: string }) {
+export function useTravelToPlan(travel: Travel) {
+  const channel = useContext(ChannelContext)
+  useEffect(() => {
+    if (!channel) return
+    channel.travelWith(travel)
+    return () => channel.travelWith(null)
+  }, [channel, travel])
+}
+
+export function PlanInChat({
+  sessionId,
+  executionId,
+}: {
+  sessionId: string
+  executionId: string
+}) {
   const plan = useRememberedTranscript(sessionId)?.plan
-  const track = useContext(TrackContext)
+  const channel = useContext(ChannelContext)
+  const shows = plan?.executionId === executionId
   const attach = useCallback(
-    (element: HTMLDivElement | null) => (element && track ? track(element) : undefined),
-    [track],
+    (element: HTMLDivElement | null) =>
+      element && channel ? channel.track(element) : undefined,
+    [channel],
   )
-  if (!plan) return null
+  if (!plan || !shows) return null
   return (
-    <div className="workspace-plan" data-plan-in-chat="" ref={attach}>
+    <div
+      className="workspace-plan"
+      data-plan-in-chat=""
+      ref={attach}
+      role="group"
+      aria-label="Plan"
+      tabIndex={-1}
+    >
       <PlanSteps steps={plan.steps} running={plan.running} fold={FOLDED_STEPS} />
     </div>
   )

@@ -31,6 +31,7 @@ import {
   useRememberedValue,
 } from "../../adapters/store/remembered-session"
 import { ProviderSignIn } from "./provider-sign-in"
+import { useTravelToPlan } from "./plan-in-chat"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
 import { Message } from "./message"
@@ -139,18 +140,45 @@ const rowKey = (row: TranscriptRow) => row.id
 
 const streamPause = 250
 
-const keptDrawn = new WeakMap<MessageValue, boolean>()
-function staysDrawn(message: MessageValue): boolean {
-  let answer = keptDrawn.get(message)
+const rowMargin = 16
+
+function rowInView(scroller: HTMLElement, row: HTMLElement): number {
+  const frame = scroller.getBoundingClientRect()
+  const box = row.getBoundingClientRect()
+  const top = scroller.scrollTop + box.top - frame.top - rowMargin
+  const bottom =
+    scroller.scrollTop + box.bottom - frame.top + rowMargin - scroller.clientHeight
+  const wanted =
+    box.top - rowMargin < frame.top || box.height + 2 * rowMargin > scroller.clientHeight
+      ? top
+      : box.bottom + rowMargin > frame.bottom
+        ? bottom
+        : scroller.scrollTop
+  return Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, wanted))
+}
+
+const runsAnApp = new WeakMap<MessageValue, boolean>()
+/**
+ * Whether a message draws an MCP app in a frame. A frame's page is the app's
+ * own, so drawing the row again would reload it and lose what the person did
+ * there: such rows stay drawn wherever the reader scrolls.
+ */
+function drawsAppFrame(message: MessageValue): boolean {
+  let answer = runsAnApp.get(message)
   if (answer === undefined) {
     answer = message.parts.some(
-      (part) =>
-        (part.kind === "widget" && isAppPluginId(part.widget.plugin)) ||
-        part.kind === "plan",
+      (part) => part.kind === "widget" && isAppPluginId(part.widget.plugin),
     )
-    keptDrawn.set(message, answer)
+    runsAnApp.set(message, answer)
   }
   return answer
+}
+
+function placesPlan(message: MessageValue, executionId: string | undefined): boolean {
+  return (
+    executionId !== undefined &&
+    message.parts.some((part) => part.kind === "plan" && part.executionId === executionId)
+  )
 }
 
 const noKeys: readonly string[] = []
@@ -321,13 +349,18 @@ export const Transcript = memo(function Transcript({
   const returning = useRef<(() => void) | null>(null)
   useEffect(() => () => returning.current?.(), [])
   const travel = useCallback(
-    (edge: "start" | "end") => {
+    (edge: "start" | "end" | HTMLElement) => {
       const scroller = scrollRef.current
       if (!scroller) return
       returning.current?.()
       const view = scroller.ownerDocument.defaultView ?? window
+      const rowTop = edge instanceof HTMLElement ? rowInView(scroller, edge) : 0
       const target = () =>
-        edge === "end" ? scroller.scrollHeight - scroller.clientHeight : 0
+        edge === "end"
+          ? scroller.scrollHeight - scroller.clientHeight
+          : edge === "start"
+            ? 0
+            : Math.min(rowTop, scroller.scrollHeight - scroller.clientHeight)
       const interrupts = ["touchstart", "pointerdown", "keydown"] as const
       let frame = 0
       let quiet = 0
@@ -387,6 +420,8 @@ export const Transcript = memo(function Transcript({
       if (edge === "end" && distanceFromEnd(scroller) > near)
         scroller.scrollTop = scroller.scrollHeight - near
       if (edge === "start" && scroller.scrollTop > near) scroller.scrollTop = near
+      if (edge instanceof HTMLElement && Math.abs(target() - scroller.scrollTop) > near)
+        scroller.scrollTop = target() + (target() > scroller.scrollTop ? -near : near)
       let from: number | null = null
       const started = view.performance.now()
       const step = (now: number) => {
@@ -402,6 +437,7 @@ export const Transcript = memo(function Transcript({
     [scrollRef],
   )
   const returnToLatest = useCallback(() => travel("end"), [travel])
+  useTravelToPlan(travel)
 
   // The person's own new message brings the chat back to its newest turn, as
   // sending does in any chat: what they sent and its answer are what they read
@@ -441,13 +477,16 @@ export const Transcript = memo(function Transcript({
     )
   }, [held, outbox, refusalId, usageLimit])
   const keptRowsRef = useRef(noKeys)
+  const planExecution = transcript?.plan?.executionId
   const keptRows = useMemo(() => {
-    const found = messages.filter(staysDrawn).map(messageKey)
+    const found = messages
+      .filter((message) => drawsAppFrame(message) || placesPlan(message, planExecution))
+      .map(messageKey)
     const was = keptRowsRef.current
     if (found.length === was.length && found.every((key, at) => key === was[at]))
       return was
     return found
-  }, [messages])
+  }, [messages, planExecution])
   keptRowsRef.current = keptRows
   if (stayPut.current === null && transcript) {
     // Initial content and messages already shown while the read was pending

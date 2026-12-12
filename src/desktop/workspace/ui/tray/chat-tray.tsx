@@ -15,7 +15,7 @@ import {
 } from "@nessa-ui/react/plan-steps"
 import { useRememberedTranscript } from "../../adapters/store/remembered-session"
 import type { AgentPlan } from "../../model/agent-plan"
-import { planPillShows, planPlaced } from "../../model/plan-sighting"
+import { planPillShows } from "../../model/plan-sighting"
 import { usePlanSight } from "../transcript/plan-in-chat"
 import "./chat-tray.css"
 
@@ -28,12 +28,11 @@ export const ChatTray = memo(function ChatTray({
   sessionId: string
   jumpSlot: (slot: HTMLDivElement | null) => void
 }) {
-  const transcript = useRememberedTranscript(sessionId)
-  const plan = transcript?.plan
-  const placed = planPlaced(transcript?.messages ?? [])
+  const plan = useRememberedTranscript(sessionId)?.plan
   const { sighting, reveal } = usePlanSight()
   if (!plan) return null
-  const pill = planPillShows(true, placed, sighting)
+  const pill = planPillShows(sighting)
+  const placed = sighting.card !== null
   return (
     <ComposerTray key={sessionId} className="workspace-tray" data-workspace-tray="">
       <ComposerTrayRow>

@@ -764,10 +764,10 @@ export function transcriptFrom(
       ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []
-    let planPlaced = false
     let lastTool: ConversationTool | undefined
     for (const attempt of chain) {
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
+      let planMarked = false
       // The provider message the last text part came from, while text is last.
       let textOf: string | undefined
       for (const part of attempt.parts) {
@@ -789,13 +789,9 @@ export function transcriptFrom(
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
           if (isPlanCall(tool)) {
-            if (
-              !planPlaced &&
-              tool.status !== "failed" &&
-              attempt.executionId === view.plan?.executionId
-            ) {
-              parts.push({ kind: "plan" })
-              planPlaced = true
+            if (!planMarked) {
+              parts.push({ kind: "plan", executionId: attempt.executionId })
+              planMarked = true
             }
             continue
           }

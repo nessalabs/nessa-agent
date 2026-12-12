@@ -1,5 +1,3 @@
-import type { Message } from "./transcript"
-
 export type PlanSeen = "unknown" | "seen" | "away"
 
 export type PlanSighting =
@@ -25,16 +23,6 @@ export function sightPlan(state: PlanSighting, event: PlanSightingEvent): PlanSi
   }
 }
 
-export function planPlaced(messages: readonly Message[]): boolean {
-  return messages.some((message) => message.parts.some((part) => part.kind === "plan"))
-}
-
-export function planPillShows(
-  plan: boolean,
-  placed: boolean,
-  sighting: PlanSighting,
-): boolean {
-  if (!plan) return false
-  if (!placed) return true
-  return sighting.card !== null && sighting.seen === "away"
+export function planPillShows(sighting: PlanSighting): boolean {
+  return sighting.card === null || sighting.seen === "away"
 }

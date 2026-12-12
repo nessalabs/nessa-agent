@@ -210,7 +210,7 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
-  it("puts the plan's place at the first call that set it, in the turn that set it last, and nowhere else", () => {
+  it("marks each attempt's first plan call in place, whatever the call or the plan, so the parts around it never move", () => {
     const planCall = (
       toolId: string,
       executionId: string,
@@ -228,7 +228,7 @@ describe("a conversation view as a transcript", () => {
       steps: [{ text: "Write it", status: "in_progress" as const }],
       running: true,
     }
-    const placesFor = (shown: typeof plan | undefined) =>
+    const partsFor = (shown: typeof plan | undefined) =>
       transcriptFrom(
         view("c", {
           transcriptState: "complete",
@@ -258,11 +258,18 @@ describe("a conversation view as a transcript", () => {
         1,
         at,
         GATEWAY_NOW_MS,
-      ).messages.map((message) => message.parts.map((part) => part.kind))
-    const placed = placesFor(plan)
-    expect(placed.flat().filter((kind) => kind === "plan")).toHaveLength(1)
-    expect(placed.at(-1)).toEqual(["text", "plan", "step"])
-    expect(placesFor(undefined).flat()).not.toContain("plan")
+      ).messages.map((message) =>
+        message.parts.map((part) =>
+          part.kind === "plan" ? `plan:${part.executionId}` : part.kind,
+        ),
+      )
+    const withPlan = partsFor(plan)
+    expect(withPlan.flat().filter((kind) => kind.startsWith("plan"))).toEqual([
+      "plan:e1",
+      "plan:e2",
+    ])
+    expect(withPlan.at(-1)).toEqual(["text", "plan:e2", "step"])
+    expect(partsFor(undefined)).toEqual(withPlan)
   })
 
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
