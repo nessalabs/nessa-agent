@@ -3976,6 +3976,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-browser-contracts"
+version = "0.1.0"
+dependencies = [
+ "nessa-timer",
+ "percent-encoding",
+ "url",
+]
+
+[[package]]
 name = "nessa-catalog"
 version = "0.1.0"
 dependencies = [
