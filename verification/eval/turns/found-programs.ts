@@ -28,10 +28,7 @@ export async function settledOpencode(client: PersonClient, abort: AbortSignal) 
   return status
 }
 
-export function refuseWhenFoundElsewhere(
-  path: string | undefined,
-  base: string,
-): void {
+export function refuseWhenFoundElsewhere(path: string | undefined, base: string): void {
   if (path !== undefined && !path.startsWith(base))
     throw new NotReachedError(
       ["world.local"],

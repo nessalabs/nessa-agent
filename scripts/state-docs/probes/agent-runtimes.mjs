@@ -1,6 +1,7 @@
 const resolutionInit = '/\\ ver["P"] = 2 /\\ ver["B"] /= 1'
 
-const launchInit = '/\\ ver \\in [Files -> Versions] /\\ ver["A"] /= 0 /\\ ver["Y"] = 2 /\\ ver["B"] = 0'
+const launchInit =
+  '/\\ ver \\in [Files -> Versions] /\\ ver["A"] /= 0 /\\ ver["Y"] = 2 /\\ ver["B"] = 0'
 
 const updateScope =
   "ControlScope == crashes + auditFails <= 1 /\\ (crashes = 0 \\/ pathSets = 0)"

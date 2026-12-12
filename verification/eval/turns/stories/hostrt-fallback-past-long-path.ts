@@ -13,7 +13,9 @@ import {
 const BASE = foundProgramsFolder()
 const HOME = join(BASE, "home")
 const FALLBACK = join(HOME, ".opencode/bin/opencode")
-const LONG_PATH = Array.from({ length: 24 }, (_, index) => join(BASE, "path", String(index)))
+const LONG_PATH = Array.from({ length: 24 }, (_, index) =>
+  join(BASE, "path", String(index)),
+)
 
 function plantFallback(): void {
   mkdirSync(join(HOME, ".opencode/bin"), { recursive: true })
