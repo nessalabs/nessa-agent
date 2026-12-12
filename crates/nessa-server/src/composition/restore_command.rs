@@ -632,7 +632,7 @@ fn outbox_commands(live: &Path) -> Vec<String> {
     names
 }
 
-struct DeferredPreparation(Arc<dyn nessa_backup::application::DeferredConversationOpen>);
+struct DeferredPreparation(Arc<GatewayDeferredOpen>);
 
 impl OpenPreparation for DeferredPreparation {
     fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError> {
@@ -647,12 +647,14 @@ impl OpenPreparation for DeferredPreparation {
             Err(DeferredOpenFailure::Unavailable) => Err(ConversationError::Unavailable),
         }
     }
+
+    fn writes(&self, conversation_id: &str) -> bool {
+        self.0.may_write(conversation_id)
+    }
 }
 
 /// The opener startup installs, also fetched before any serving session opens.
-pub(crate) fn preparation_for(
-    opener: Arc<dyn nessa_backup::application::DeferredConversationOpen>,
-) -> Arc<dyn OpenPreparation> {
+pub(crate) fn preparation_for(opener: Arc<GatewayDeferredOpen>) -> Arc<dyn OpenPreparation> {
     Arc::new(DeferredPreparation(opener))
 }
 
@@ -691,25 +693,63 @@ fn deferred_membership(live: &Path) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-impl DeferredConversationOpen for GatewayDeferredOpen {
-    fn open(&self, conversation_id: &str) -> Result<(), DeferredOpenFailure> {
+/// What opening one conversation on the accepted restore does now: the one
+/// decision both [`GatewayDeferredOpen::may_write`] and
+/// [`DeferredConversationOpen::open`] act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DeferredStep {
+    /// Not deferred, or already fetched: nothing is written.
+    Nothing,
+    /// A delete fenced it: its imported stream, if any, is removed.
+    RemoveImported,
+    /// Deferred and not fetched yet: its history is fetched and merged.
+    Fetch,
+    /// Whether a delete fenced it could not be read: the open fails.
+    Unknown,
+}
+
+impl GatewayDeferredOpen {
+    fn step(&self, conversation_id: &str) -> DeferredStep {
         if !self.deferred.contains(conversation_id) {
-            return Ok(());
+            return DeferredStep::Nothing;
         }
         // A delete that already fenced this id must not be followed by the
         // backup's history. A stream committed before that exclusion finished
-        // is removed here, before a later open can treat it as fetched.
+        // is removed, before a later open can treat it as fetched.
         match deletion_fenced(&self.namespace, conversation_id) {
-            Ok(true) => {
+            Ok(true) => DeferredStep::RemoveImported,
+            Ok(false) if serving_has_stream(&self.namespace, conversation_id) => {
+                DeferredStep::Nothing
+            }
+            Ok(false) => DeferredStep::Fetch,
+            Err(_) => DeferredStep::Unknown,
+        }
+    }
+
+    /// Whether [`DeferredConversationOpen::open`] of `conversation_id` would
+    /// write its serving history now, from the same decision it acts on. The
+    /// service marks the chat owed in the Library listing only then, so an
+    /// open, a view or an event read of any other chat writes nothing. The
+    /// state can move between this answer and the open: towards a merge or
+    /// removal by another open, which marked the chat itself, or a delete
+    /// fenced in between, whose removal is unmarked until the delete's erase
+    /// or the next start (`ArtifactListingIndex::owe_deleted`) marks it.
+    pub(crate) fn may_write(&self, conversation_id: &str) -> bool {
+        self.step(conversation_id) != DeferredStep::Nothing
+    }
+}
+
+impl DeferredConversationOpen for GatewayDeferredOpen {
+    fn open(&self, conversation_id: &str) -> Result<(), DeferredOpenFailure> {
+        match self.step(conversation_id) {
+            DeferredStep::Nothing => return Ok(()),
+            DeferredStep::Unknown => return Err(DeferredOpenFailure::Unavailable),
+            DeferredStep::RemoveImported => {
                 remove_imported_stream(&self.namespace, conversation_id)
                     .map_err(|_| DeferredOpenFailure::Unavailable)?;
                 return Ok(());
             }
-            Ok(false) => {}
-            Err(_) => return Err(DeferredOpenFailure::Unavailable),
-        }
-        if serving_has_stream(&self.namespace, conversation_id) {
-            return Ok(());
+            DeferredStep::Fetch => {}
         }
         let audit = FileRestoreAudit::open(&self.binding.audit, WallClock)
             .map_err(|_| DeferredOpenFailure::Unavailable)?;

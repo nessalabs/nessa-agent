@@ -329,6 +329,48 @@ impl LocalConversationStore {
             .unwrap_or_else(PoisonError::into_inner) = Some((entered, resume));
     }
 
+    /// Every conversation with a deletion row, finished or not: chats whose
+    /// history a restored gateway's start removes below the session storage
+    /// (`exclude_deleted_streams`), which the Library listing marks owed at
+    /// every start.
+    pub fn deleted_conversation_ids(&self) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.run(|connection| {
+            let mut statement = connection
+                .prepare("SELECT conversation_id FROM deletions ORDER BY conversation_id")
+                .map_err(|_| ConversationError::Metadata)?;
+            let ids = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|_| ConversationError::Metadata)?
+                .map(|id| {
+                    id.map_err(|_| ConversationError::Metadata).and_then(|id| {
+                        ConversationId::new(&id).map_err(|_| ConversationError::Metadata)
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(ids)
+        })
+    }
+
+    /// Every conversation this file holds a record of, deleted ones too:
+    /// what a new Library listing marks owed when it is seeded.
+    pub fn conversation_ids(&self) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.run(|connection| {
+            let mut statement = connection
+                .prepare("SELECT id FROM conversations ORDER BY id")
+                .map_err(|_| ConversationError::Metadata)?;
+            let ids = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|_| ConversationError::Metadata)?
+                .map(|id| {
+                    id.map_err(|_| ConversationError::Metadata).and_then(|id| {
+                        ConversationId::new(&id).map_err(|_| ConversationError::Metadata)
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(ids)
+        })
+    }
+
     fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, ConversationError> + Send + 'static,

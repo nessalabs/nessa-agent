@@ -614,6 +614,15 @@ impl CompositionRoot {
                 }
             }));
         }
+        // The Library listing's drain: every chat a write or a new listing
+        // file marked owed is brought up to its committed snapshot, then each
+        // time a write wakes it. It returns at once where no listing is bound.
+        if let Some(service) = conversations.clone() {
+            scheduler.spawn(
+                "artifact_listing",
+                Box::pin(async move { service.run_artifact_listing().await }),
+            );
+        }
         if let Some(service) = conversations.clone() {
             scheduler.spawn("finish_deletions", Box::pin(async move {
                 match service.finish_deletions().await {

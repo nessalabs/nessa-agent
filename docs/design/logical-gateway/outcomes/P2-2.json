@@ -1044,5 +1044,35 @@
     ],
     "text": "Per replica",
     "note": "Each process watches its own term: when the lease is lost or cannot be renewed in time it stops every leader job and exits, and the supervisor starts it again as a new incarnation that waits its turn."
+  },
+  {
+    "id": "S21",
+    "item": "`conversations/artifact-listing.sqlite3` `LocalArtifactListing` (the Library listing)",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/artifact_listing.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Not bound on a shared store: replicas would each keep their own listing and `seq` would not be unique across them. A cache of the session snapshots, remade and seeded with every chat owed when absent or of another version (docs/state/services/gateway/artifact-index.md). A Postgres adapter behind the same `ArtifactListingStore` port, with the same seed rule, would lift this."
+  },
+  {
+    "id": "N18",
+    "item": "Library listing per-chat write locks and drain wake (in memory)",
+    "sites": [
+      "crates/nessa-conversation/src/application/artifact_listing/mod.rs",
+      "crates/nessa-conversation/src/application/service/artifact_listing.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Serializes this process's writes of a chat with its own drain; bound only with S21, which is disabled hosted. The durable owed marks are in S21."
   }
 ]

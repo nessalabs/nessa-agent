@@ -1,4 +1,5 @@
 mod agent_tools;
+mod artifact_listing;
 mod artifacts;
 pub use artifacts::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
@@ -1235,6 +1236,9 @@ struct Inner {
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,
+    /// The Library's listing, drained by `run_artifact_listing`; unbound on a
+    /// shared store, where nothing lists artifacts across chats.
+    artifact_listing: OnceLock<Arc<super::ArtifactListingIndex>>,
     ownership: OnceLock<owned_threads::Ownership>,
     thread_admission: Arc<Mutex<()>>,
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
@@ -1405,6 +1409,13 @@ struct Inner {
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
     fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError>;
+
+    /// Whether [`Self::prepare`] of `conversation_id` would write its
+    /// history now. Only then is the preparation run as a write that marks
+    /// the chat owed in the Library listing. Answer true when unsure.
+    fn writes(&self, _conversation_id: &str) -> bool {
+        true
+    }
 }
 
 /// Owns Agents independently of authenticated socket lifetimes. Clones share all owners.
@@ -1927,6 +1938,7 @@ impl ConversationService {
                 changes_audit: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
                 thread_reports: Default::default(),
+                artifact_listing: OnceLock::new(),
                 ownership: OnceLock::new(),
                 thread_admission: Arc::new(Mutex::new(())),
                 ownership_preparations: Mutex::new(HashMap::new()),
@@ -2619,20 +2631,13 @@ impl ConversationService {
                             let session_id = conversation_session(&id);
                             let storage = service.inner.storage.clone();
                             let clock = service.inner.message_commit_clock.clone();
-                            if let Some(prepare) = service.inner.before_open.get() {
-                                let conversation_id = id.to_string();
-                                let prepare = Arc::clone(prepare);
-                                tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
-                                    .await
-                                    .map_err(|_| OpeningFailure {
-                                        cause: ConversationError::Unavailable,
-                                        holds: false,
-                                    })?
-                                    .map_err(|cause| OpeningFailure {
-                                        cause,
-                                        holds: false,
-                                    })?;
-                            }
+                            service
+                                .run_open_preparation(&id)
+                                .await
+                                .map_err(|cause| OpeningFailure {
+                                    cause,
+                                    holds: false,
+                                })?;
                             // The stopped agent's last handles may still hold
                             // this history. Wait them out, within the lease
                             // bound, instead of answering Busy once. A stop
@@ -3980,20 +3985,61 @@ impl ConversationService {
     /// A missing catalogue row and a tombstone are left alone. Importing after
     /// a finished delete would keep history nothing erases again.
     async fn prepare_restored_history(&self, id: &ConversationId) -> Result<(), ConversationError> {
-        let Some(prepare) = self.inner.before_open.get() else {
+        if self.inner.before_open.get().is_none() {
             return Ok(());
-        };
+        }
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(());
         };
         if record.deletion().is_some() {
             return Ok(());
         }
+        self.run_open_preparation(id).await
+    }
+    /// Run the installed open preparation for `id`, if there is one.
+    ///
+    /// The preparation can write the chat's restored history straight into
+    /// the session store, below the storage decorator, so with the Library's
+    /// listing bound, a preparation that says it [writes](OpenPreparation::writes)
+    /// runs as a write that marks the chat owed first
+    /// (`ArtifactListingIndex::owed_write`): a mark that cannot be written
+    /// refuses the open. One that writes nothing marks nothing.
+    pub(crate) async fn run_open_preparation(
+        &self,
+        id: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let Some(prepare) = self.inner.before_open.get() else {
+            return Ok(());
+        };
         let conversation_id = id.to_string();
         let prepare = Arc::clone(prepare);
-        tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
+        // The check reads files, so it runs off the async threads, and only
+        // when there is a listing to mark.
+        let prepare_writes = match self.inner.artifact_listing.get() {
+            Some(_) => {
+                let prepare = Arc::clone(&prepare);
+                let conversation_id = conversation_id.clone();
+                tokio::task::spawn_blocking(move || prepare.writes(&conversation_id))
+                    .await
+                    .unwrap_or(true)
+            }
+            None => false,
+        };
+        let fetch = {
+            let conversation_id = conversation_id.clone();
+            async move {
+                tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
+                    .await
+                    .map_err(|_| ConversationError::Unavailable)?
+            }
+        };
+        match self.inner.artifact_listing.get() {
+            Some(index) if prepare_writes => index
+                .owed_write(conversation_id, fetch)
+                .await
+                .map_err(|_| ConversationError::Unavailable)?,
+            _ => fetch.await,
+        }
     }
     pub async fn read_granted_view(
         &self,

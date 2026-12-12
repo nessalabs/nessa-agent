@@ -18,6 +18,14 @@ struct Published {
 }
 
 async fn published() -> Published {
+    published_with(None).await
+}
+
+/// [`published`], its storage marking the Library's listing owed and the
+/// listing bound for the drain.
+async fn published_with(
+    listing: Option<Arc<crate::application::ArtifactListingIndex>>,
+) -> Published {
     let data = tempfile::tempdir().unwrap();
     let root = data.path().join("data");
     let folder = tempfile::tempdir().unwrap();
@@ -35,7 +43,13 @@ async fn published() -> Published {
             input_files: None,
             access_policy: crate::conversation_test_support::access_policy(),
             agents: only(Arc::new(Provider::new(provider.clone()))),
-            storage: storage.clone(),
+            storage: match &listing {
+                Some(index) => Arc::new(crate::application::ListingStorage::new(
+                    storage.clone(),
+                    index.clone(),
+                )),
+                None => storage.clone(),
+            },
             metadata: metadata.clone(),
             mode_audit: Arc::new(AcceptingModeAudit),
             creation_audit: Arc::new(AcceptingCreationAudit),
@@ -59,6 +73,9 @@ async fn published() -> Published {
     )
     .unwrap();
     service.bind_folder_files(Arc::new(LocalFolderFiles));
+    if let Some(index) = listing {
+        service.bind_artifact_listing(index);
+    }
     let audit = Arc::new(Audit::default());
     service.bind_agent_tool_audit(audit.clone());
     let source = id();
@@ -1056,4 +1073,185 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
     assert_eq!(saved.request.user_message.artifact(), asked.artifact());
     assert_eq!(saved.request.user_message.artifact_shown(), None);
     assert_eq!(saved.request.user_message.text_str(), "make it clearer");
+}
+
+/// The Library listing's rows, newest first: (name, version, seq).
+fn listed(path: &std::path::Path, conversation: &ConversationId) -> Vec<(String, i64, i64)> {
+    let connection = nessa_local_database::rusqlite::Connection::open(path).unwrap();
+    let mut statement = connection
+        .prepare(
+            "SELECT name, version, seq FROM artifact_listing WHERE conversation = ?1 \
+             ORDER BY seq DESC",
+        )
+        .unwrap();
+    statement
+        .query_map([conversation.to_string()], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_library_001_a_publish_a_new_version_and_an_unpublish_reach_the_listing_through_the_drain(
+) {
+    use crate::application::{ArtifactListingIndex, ArtifactListingStore, Replaced};
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("data");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("artifact-listing.sqlite3");
+    let store = Arc::new(crate::infrastructure::LocalArtifactListing::open(&path).unwrap());
+    let index = ArtifactListingIndex::new(store.clone(), Box::new(|| false));
+    let fixture = published_with(Some(index.clone())).await;
+    let chat = fixture.source.to_string();
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+
+    fs::write(fixture.folder.path().join("page.html"), b"<p>one</p>").unwrap();
+    let first = tools
+        .call("publish_file", json!({"path": "page.html"}))
+        .await;
+    assert_eq!(first["isError"], false, "{first}");
+    assert!(
+        store.owed_token(&chat).await.unwrap().is_some(),
+        "the publish marked its chat owed"
+    );
+    assert!(
+        listed(&path, &fixture.source).is_empty(),
+        "nothing is listed before the drain"
+    );
+    assert_eq!(
+        fixture.service.drain_listing(&index, &chat).await.unwrap(),
+        Replaced::Cleared
+    );
+    assert_eq!(
+        listed(&path, &fixture.source),
+        [("page.html".to_owned(), 1, 1)]
+    );
+    assert_eq!(store.owed_token(&chat).await.unwrap(), None);
+
+    // A drain over a chat that owes nothing changes nothing.
+    assert_eq!(
+        fixture.service.drain_listing(&index, &chat).await.unwrap(),
+        Replaced::Cleared
+    );
+    assert_eq!(
+        listed(&path, &fixture.source),
+        [("page.html".to_owned(), 1, 1)]
+    );
+
+    fs::write(fixture.folder.path().join("notes.md"), b"# notes").unwrap();
+    let notes = tools
+        .call("publish_file", json!({"path": "notes.md"}))
+        .await;
+    assert_eq!(notes["isError"], false, "{notes}");
+    fs::write(fixture.folder.path().join("page.html"), b"<p>two</p>").unwrap();
+    fixture.attachments.held.hold(
+        "org",
+        &fixture.source.to_string(),
+        b"<p>one</p>",
+        "text/html",
+    );
+    let second = tools
+        .call(
+            "publish_file",
+            json!({
+                "path": "page.html",
+                "artifactId": first["structuredContent"]["artifactId"],
+                "baseVersion": 1,
+                "replace": true,
+            }),
+        )
+        .await;
+    assert_eq!(second["structuredContent"]["version"], 2, "{second}");
+    fixture.service.drain_listing(&index, &chat).await.unwrap();
+    assert_eq!(
+        listed(&path, &fixture.source),
+        [
+            ("page.html".to_owned(), 2, 3),
+            ("notes.md".to_owned(), 1, 2),
+        ],
+        "each changed head takes the next seq, in the order the snapshot published them"
+    );
+
+    let artifact = nessa_sdk::application::agent_execution::sessions::ArtifactId::parse(
+        first["structuredContent"]["artifactId"].as_str().unwrap(),
+    )
+    .unwrap();
+    fixture
+        .service
+        .unpublish(fixture.source.clone(), caller("write"), artifact)
+        .await
+        .unwrap();
+    assert!(
+        store.owed_token(&chat).await.unwrap().is_some(),
+        "an unpublish marks owed"
+    );
+    fixture.service.drain_listing(&index, &chat).await.unwrap();
+    assert_eq!(
+        listed(&path, &fixture.source),
+        [("notes.md".to_owned(), 1, 2)],
+        "the unpublished artifact's row is gone and the unchanged one keeps its seq"
+    );
+    let _ = release.send(());
+}
+
+/// A deferred restore's fetch writes the chat's history straight into the
+/// session store, below the storage decorator: the service runs it as a
+/// write that marks the chat owed first, so a chat the seed drained empty is
+/// drained again once its history arrives.
+#[tokio::test]
+async fn spec_library_002_a_deferred_restore_marks_its_chat_owed_before_it_merges() {
+    use crate::application::{ArtifactListingIndex, ArtifactListingStore, OpenPreparation};
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("data");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("artifact-listing.sqlite3");
+    let store = Arc::new(crate::infrastructure::LocalArtifactListing::open(&path).unwrap());
+    let index = ArtifactListingIndex::new(store.clone(), Box::new(|| false));
+    let fixture = published_with(Some(index.clone())).await;
+    fixture.service.bind_artifact_listing(index.clone());
+    let chat = fixture.source.to_string();
+
+    struct Merge {
+        listing: std::path::PathBuf,
+        owed_when_merged: Arc<std::sync::Mutex<Option<Option<i64>>>>,
+    }
+    impl OpenPreparation for Merge {
+        fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError> {
+            let connection =
+                nessa_local_database::rusqlite::Connection::open(&self.listing).unwrap();
+            let token =
+                nessa_local_database::rusqlite::OptionalExtension::optional(connection.query_row(
+                    "SELECT token FROM artifact_owed WHERE conversation = ?1",
+                    [conversation_id],
+                    |row| row.get::<_, i64>(0),
+                ))
+                .unwrap();
+            *self.owed_when_merged.lock().unwrap() = Some(token);
+            Ok(())
+        }
+    }
+    let owed_when_merged = Arc::new(std::sync::Mutex::new(None));
+    fixture.service.set_open_preparation(Arc::new(Merge {
+        listing: path.clone(),
+        owed_when_merged: owed_when_merged.clone(),
+    }));
+    assert_eq!(store.owed_token(&chat).await.unwrap(), None);
+
+    fixture
+        .service
+        .run_open_preparation(&fixture.source)
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(*owed_when_merged.lock().unwrap(), Some(Some(_))),
+        "the chat was owed before the merge wrote its history"
+    );
+    assert!(
+        store.owed_token(&chat).await.unwrap().is_some(),
+        "the mark stays until the drain lists what the merge brought"
+    );
 }

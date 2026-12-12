@@ -21,16 +21,20 @@ use std::ffi::OsString;
 pub enum Flag {
     /// A `nessa_sql` write at a deposed epoch goes through.
     StoreFenceOff,
+    /// The Library listing's drain does not run, so a chat marked owed stays
+    /// owed: a fault between a commit and its drain.
+    ArtifactDrainHeld,
 }
 
 impl Flag {
     /// Every flag.
-    pub const ALL: [Flag; 1] = [Flag::StoreFenceOff];
+    pub const ALL: [Flag; 2] = [Flag::StoreFenceOff, Flag::ArtifactDrainHeld];
 
     /// The flag's name in `faults.json`.
     pub fn name(self) -> &'static str {
         match self {
             Flag::StoreFenceOff => "store-fence-off",
+            Flag::ArtifactDrainHeld => "artifact-drain-held",
         }
     }
 

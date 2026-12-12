@@ -163,9 +163,14 @@ pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
 mod artifact_comments;
+mod artifact_listing;
 pub use artifact_comments::{
     ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
     RepliesRead,
+};
+pub use artifact_listing::{
+    ArtifactListingIndex, ArtifactListingStore, ListedActor, ListedArtifact, ListingStorage,
+    OwedToken, Replaced,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -206,8 +211,8 @@ pub use org_sandbox::{
 mod ports;
 mod publish_file;
 pub use publish_file::{
-    media_type_for, FileChunks, FolderFile, FolderFileRefusal, FolderFiles, PublishAsk,
-    PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+    artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
+    FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
 };
 mod provider_sessions;
 mod record_read;
@@ -386,7 +391,7 @@ pub use service::{
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
-pub use session_key::conversation_session;
+pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,
     GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind, RevisionHold, ShareConversation,
