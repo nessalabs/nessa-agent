@@ -4528,6 +4528,7 @@ mod tests {
                 workspace: "/work",
                 source: "claude",
                 tool: "Bash",
+                site: None,
                 effect: PermissionEffect::Allow,
                 granted_by: &ActionContext::new("owner", "surface", "request").unwrap(),
                 caller: PermissionCaller::Owner,

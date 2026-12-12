@@ -1521,6 +1521,7 @@ fn listed_rule(rule: ListedPermissionRule) -> Option<PermissionRule> {
         workspace: rule.workspace,
         source: rule.source,
         tool: rule.tool,
+        site: rule.site,
         effect,
     })
 }

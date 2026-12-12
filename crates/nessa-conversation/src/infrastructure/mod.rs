@@ -228,6 +228,9 @@ pub use tool_policy::{CedarAppCallPolicyEvaluator, CedarToolPolicyEvaluator};
 mod permission_rules;
 pub use permission_rules::{PermissionMemory, PublishedReview, RulesOpenError};
 
+mod browser_policy;
+pub use browser_policy::CedarBrowserPolicyEvaluator;
+
 mod deletion_audit;
 pub use deletion_audit::DurableConversationDeletionAudit;
 mod review_notice_audit;

@@ -1653,6 +1653,7 @@ impl PermissionRules for RecordingRules {
         _: &str,
         _: &str,
         _: &str,
+        _: Option<&str>,
     ) -> Option<SettledRule> {
         None
     }

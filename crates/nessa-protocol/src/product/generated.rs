@@ -5499,6 +5499,8 @@ pub struct PermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
     pub effect: PermissionRuleEffect,
 }
 #[derive(Deserialize, Serialize)]
