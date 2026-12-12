@@ -16,7 +16,7 @@ use crate::infrastructure::acp::sessions::{thought_level, AcpConfig};
 use crate::infrastructure::acp::wire::ErrorReading;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 const ASK: ApprovalModeChoice = ApprovalModeChoice {
     id: ApprovalMode::Ask,
@@ -86,6 +86,7 @@ pub(crate) struct ClaudeProfile {
     native_hooks: Option<NativeHooksSwitch>,
     /// The host's model credential helper, sent as the session's `apiKeyHelper`.
     api_key_helper: Option<String>,
+    model_overrides: BTreeMap<String, String>,
 }
 impl ClaudeProfile {
     pub(crate) fn new(
@@ -103,7 +104,12 @@ impl ClaudeProfile {
             native_hooks_allowed: false,
             native_hooks: None,
             api_key_helper: None,
+            model_overrides: BTreeMap::new(),
         }
+    }
+
+    fn alias_of(&self, model: &str) -> Option<&str> {
+        self.model_overrides.get(model).map(String::as_str)
     }
 
     pub(crate) fn with_api_key_helper(mut self, helper: Option<String>) -> Self {
@@ -129,6 +135,12 @@ impl ClaudeProfile {
         self
     }
 }
+fn forwarded_session_settings(config: &AcpConfig) -> impl Iterator<Item = (&String, &Value)> {
+    config.provider_settings.session.iter().filter(|(key, _)| {
+        crate::infrastructure::acp::sessions::PROVIDER_SESSION_KEYS.contains(&key.as_str())
+    })
+}
+
 impl AcpProfile for ClaudeProfile {
     fn started_program(&self) -> Option<&'static str> {
         crate::infrastructure::acp::profile::started_program(
@@ -141,6 +153,19 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn for_open(mut self, config: &AcpConfig) -> Self {
+        self.model_overrides = forwarded_session_settings(config)
+            .find(|(key, _)| key.as_str() == "modelOverrides")
+            .and_then(|(_, overrides)| overrides.as_object())
+            .map(|overrides| {
+                overrides
+                    .iter()
+                    .filter_map(|(from, to)| {
+                        let to = to.as_str().filter(|to| !to.is_empty())?;
+                        Some((from.clone(), to.to_owned()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         self.mcp_prefixes = config
             .mcp_servers
             .current()
@@ -240,9 +265,7 @@ impl AcpProfile for ClaudeProfile {
             .pointer_mut("/_meta/claudeCode/options/settings")
             .and_then(Value::as_object_mut)
             .expect("claude settings are an object");
-        for (key, value) in config.provider_settings.session.iter().filter(|(key, _)| {
-            crate::infrastructure::acp::sessions::PROVIDER_SESSION_KEYS.contains(&key.as_str())
-        }) {
+        for (key, value) in forwarded_session_settings(config) {
             settings.entry(key.clone()).or_insert_with(|| value.clone());
         }
         if let Some(prompt) = &self.system_prompt {
@@ -338,6 +361,7 @@ impl AcpProfile for ClaudeProfile {
         configuration::verify_config(
             result,
             capabilities.model().model_id(),
+            self.alias_of(capabilities.model().model_id()),
             configured.then_some(native_mode(self.approval_mode)),
         )?;
         thought_level::verify_selected(result, EFFORT, self.effort_level.as_ref(), configured)
@@ -358,6 +382,7 @@ impl AcpProfile for ClaudeProfile {
                 configuration::verify_config(
                     update,
                     capabilities.model().model_id(),
+                    self.alias_of(capabilities.model().model_id()),
                     configured.then_some(native_mode(self.approval_mode)),
                 )?;
                 thought_level::verify_selected(

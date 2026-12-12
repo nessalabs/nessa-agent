@@ -337,3 +337,62 @@ fn spec_hostrt_028_the_session_loads_no_settings_source_and_gets_only_the_provid
         serde_json::json!("user-helper")
     );
 }
+
+#[test]
+fn spec_hostrt_026_the_override_id_this_open_forwards_is_the_requested_model() {
+    use crate::infrastructure::acp::profile::AcpProfile;
+    use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
+    let mut config = with_provider_settings();
+    config.provider_settings.session.insert(
+        "modelOverrides".to_owned(),
+        serde_json::json!({"fixture": "eu.anthropic.fixture", "claude-opus-5": "eu.anthropic.opus", "empty": "", "other": 3}),
+    );
+    let answer = |current: &str| {
+        serde_json::json!({"configOptions":[
+            {"id":"model","currentValue":current},
+            {"id":"mode","currentValue":"default"},
+        ]})
+    };
+    let opened = ClaudeProfile::new(
+        None,
+        crate::application::agent_execution::providers::ApprovalMode::Ask,
+        None,
+    )
+    .for_open(&config);
+    assert!(opened
+        .verify_session(&answer("eu.anthropic.fixture"), &capabilities(), true)
+        .is_ok());
+    assert!(opened
+        .verify_session(&answer("fixture"), &capabilities(), true)
+        .is_ok());
+    assert!(opened
+        .verify_session(&answer("claude-opus-5"), &capabilities(), true)
+        .is_err());
+    assert!(opened
+        .verify_session(&answer("eu.anthropic.opus"), &capabilities(), true)
+        .is_err());
+    assert!(opened
+        .verify_session(&answer(""), &capabilities(), true)
+        .is_err());
+    config.provider_settings.session.insert(
+        "modelOverrides".to_owned(),
+        serde_json::json!({"fixture": ""}),
+    );
+    let opened_with_empty = ClaudeProfile::new(
+        None,
+        crate::application::agent_execution::providers::ApprovalMode::Ask,
+        None,
+    )
+    .for_open(&config);
+    assert!(opened_with_empty
+        .verify_session(&answer(""), &capabilities(), true)
+        .is_err());
+    let unopened = ClaudeProfile::new(
+        None,
+        crate::application::agent_execution::providers::ApprovalMode::Ask,
+        None,
+    );
+    assert!(unopened
+        .verify_session(&answer("eu.anthropic.fixture"), &capabilities(), true)
+        .is_err());
+}
