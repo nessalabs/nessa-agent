@@ -144,8 +144,12 @@ import type { ChatProfiles } from "../../model/team-chat-profile"
 import { HostRefusalError } from "../../../../host/startup-refusals"
 import { isSignedOut } from "../../../../session"
 import { agentForProvider } from "../../../model/composer-options"
-import { supersedes, type ModelCatalog } from "../../../model/model-catalog"
-import { subscribeAgents } from "../../../../onboarding/model/onboarding"
+import type { ModelCatalog } from "../../../model/model-catalog"
+import {
+  subscribeAgents,
+  supersedes,
+  type DescribedStamp,
+} from "../../../../onboarding/model/onboarding"
 import { modelCatalog } from "../listed-catalog"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import {
@@ -321,6 +325,7 @@ export interface GatewaySource<
   agents(): Promise<AgentsListResult>
   /** Reports each adopted client, including the one already held. */
   followClient(listener: (client: C) => void): () => void
+  followListings(listener: (stamp: DescribedStamp) => void): () => void
   /**
    * Makes one of an app's calls in conversation `conversationId`, following
    * that conversation (a conversation taken out is not followed, P9). The
@@ -522,6 +527,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const timing = options.timing ?? defaultGatewayTiming
   const listeners = new Set<(update: WorkspaceUpdate) => void>()
   const clientListeners = new Set<(client: C) => void>()
+  const listingListeners = new Set<(stamp: DescribedStamp) => void>()
   let disposed = false
 
   // Each session's summary counter, kept after a removal so a later listing outranks it.
@@ -1374,11 +1380,17 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     runtimes: { gatewayEpoch: listing.gatewayEpoch, statuses: listing.runtimes },
   })
 
+  const stampOf = (listing: AgentsListResult): DescribedStamp => ({
+    gatewayEpoch: listing.gatewayEpoch,
+    snapshotId: listing.snapshotId,
+  })
+
   const holdAgents = (listing: AgentsListResult) => {
     const before = gatewayAgents
     if (!supersedes(before, listing)) return
     gatewayAgents = listing
     agentsWrites += 1
+    for (const listener of listingListeners) listener(stampOf(listing))
     if (
       before?.gatewayEpoch !== listing.gatewayEpoch ||
       JSON.stringify(before.runtimes) !== JSON.stringify(listing.runtimes)
@@ -2582,6 +2594,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       if (current) listener(current.client)
       return () => clientListeners.delete(listener)
     },
+    followListings(listener) {
+      if (disposed) return noop
+      listingListeners.add(listener)
+      if (gatewayAgents) listener(stampOf(gatewayAgents))
+      return () => listingListeners.delete(listener)
+    },
     guests(chats) {
       if (disposed) return
       const next = new Map(chats.map((chat) => [chat.conversationId, chat]))
@@ -2678,6 +2696,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         unfollow(sessionId, new WorkspaceSourceError("unavailable"))
       listeners.clear()
       clientListeners.clear()
+      listingListeners.clear()
       current?.off()
       current?.client.close()
       current = undefined

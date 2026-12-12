@@ -20,16 +20,6 @@ export interface ModelCatalog {
   readonly agents: readonly CatalogAgent[]
 }
 
-type Stamp = Pick<ModelCatalog, "gatewayEpoch" | "snapshotId">
-
-export function supersedes(held: Stamp | undefined, next: Stamp): boolean {
-  return (
-    held === undefined ||
-    next.gatewayEpoch !== held.gatewayEpoch ||
-    next.snapshotId >= held.snapshotId
-  )
-}
-
 const noModels: readonly ComposerModel[] = Object.freeze([])
 const made = new WeakMap<
   ModelCatalog,

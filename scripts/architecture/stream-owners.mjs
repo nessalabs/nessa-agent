@@ -152,6 +152,16 @@ export const streamOwners = [
       /["'`]nessaCloudHooks\.(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)["'`]/,
     ],
   },
+  {
+    stream: "the gateway's agent descriptions",
+    owners: { "src/": "src/onboarding/adapters/agents.ts" },
+    fakes: [],
+    patterns: [
+      /\bagents\s*\.\s*describe\s*\(/,
+      /\bagentsDescribe\s*\(/,
+      /["'`]agents\.describe["'`]/,
+    ],
+  },
 ]
 
 function ownersFor(owners, path) {

@@ -414,7 +414,12 @@ export function createDesktopDependencies(
           (change) => artifactChangesHere.take(LOCAL_GATEWAY_ID, change),
         )
       : undefined
-  if (source) learnAgentsFrom((listener) => source.followClient(listener))
+  if (source)
+    learnAgentsFrom(
+      (listener) => source.followClient(listener),
+      (listener) => source.followListings(listener),
+      after,
+    )
   let readinessClient: WindowGatewayClient | undefined
   if (source)
     source.followClient((client) => {
