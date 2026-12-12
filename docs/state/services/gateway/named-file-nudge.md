@@ -7,11 +7,11 @@ parent: gateway
 summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
   names a regular file inside the chat's folder that is not among the resolved
-  paths of the chain's own publish_file calls and whose bytes are not the
-  newest version of an artifact in the chat, the gateway queues one Nessa
-  input nudge-{settled execution} asking the agent to publish it; the condition
-  is decided under the submission lock, every decision is audited, a nudge lost
-  in a crash is dropped, and the gateway publishes nothing itself.
+  paths of the chain's own publish_file calls and whose bytes are not the newest
+  version of an artifact in the chat, the gateway queues one Nessa input
+  nudge-{settled execution} asking the agent to publish it; the condition is
+  decided under the submission lock, every decision is audited, a nudge lost in
+  a crash is dropped, and the gateway publishes nothing itself.
 sources:
   - crates/nessa-conversation/src/application/service/settled_turns.rs
   - crates/nessa-conversation/src/application/service/named_file_nudge.rs
@@ -24,7 +24,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+sourceRevision: "a18b09508b7df19d39cbc75ba1df530f4e8680b9"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -47,8 +47,8 @@ diagramDetails:
     edge:
       from: Checked
       to: Queued
-      label: under the submission lock nothing newer, not already shown, and no
-        input under nudge-{execution}
+      label: under the submission lock nothing newer, not already shown, and no input
+        under nudge-{execution}
     section: Queueing
   - diagram: 0
     edge:
@@ -66,12 +66,12 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "3e7d8acc85e0fc00b159ea2148017ab4954d2ec8"
+  sourceRevision: "a18b09508b7df19d39cbc75ba1df530f4e8680b9"
   checker: tlc-1.7.4
-  date: 2026-12-12T11:19:19.197Z
+  date: 2026-12-12T13:37:25.823Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: 6298ee87920e1349b9a55322fed406fcefd33f3d0062fec030292c64aad49354
-  states: 749
+  modelDigest: 4540098264e72eefb04dce93c1dba83c93d4cf79e54b8029386b0451ee78688c
+  states: 871
   held:
     - OneNudgePerChain
     - NoNudgeForANudge
@@ -81,6 +81,7 @@ modelCheck:
     - NotAfterPerson
     - NotAfterLeaseChange
     - NamesOnlyUnpublishedInFolder
+    - NotAlreadyShown
     - ReadsTheFinalReply
     - NudgesEveryNamedFile
   broke: []
