@@ -7,7 +7,7 @@ by default, so today's suppression request stays unless they turn it on.
 OpenCode is out of this decision and stays suppressed.
 
 - **Date:** Oct 11, 2026
-- **Status:** accepted
+- **Status:** accepted; its default and its Drive refusal superseded by [2177](2177-native-hooks-on-by-default.md)
 
 ## Context
 

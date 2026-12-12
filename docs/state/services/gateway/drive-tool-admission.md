@@ -33,7 +33,7 @@ modelCheck:
 ---
 # Admit a Drive turn and its tool calls
 
-A Drive turn names the grant and policy revision that admitted it. The gateway reads that historical policy and keeps it by both identities. Missing or unreadable policy refuses admission. Only a supported checked source attached in Ask mode with native hooks disabled can use this path; owner turns bypass this Drive-specific boundary.
+A Drive turn names the grant and policy revision that admitted it. The gateway reads that historical policy and keeps it by both identities. Missing or unreadable policy refuses admission. Only a supported checked source attached in Ask mode can use this path (the agent's own hooks, when on, still run beside it); owner turns bypass this Drive-specific boundary.
 
 The current grant revision is held while the turn is saved as checked. A queued save releases the hold after enqueueing. Native steering releases that first hold after the save, then reacquires the same revision before asking the provider. A revoke or policy replacement in that interval prevents steering; a saved turn alone is insufficient proof that injection happened. Historical policy remains the turn's policy even if the grant later changes. Eviction from the bounded retained-policy cache causes future calls to refuse rather than substituting another revision.
 
