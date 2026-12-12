@@ -10,9 +10,9 @@ summary: When the settled-turn observer reports a chain the chat's owner
   paths of the chain's own publish_file calls and whose bytes are not the newest
   version of an artifact in the chat, the gateway queues one Nessa input
   nudge-{settled execution} asking the agent to publish it; the condition is
-  decided under the submission lock, the first decision for a chain is
-  audited and stands, a nudge lost in a crash is dropped, and the gateway
-  publishes nothing itself.
+  decided under the submission lock, the first decision for a chain is audited
+  and stands, a nudge lost in a crash is dropped, and the gateway publishes
+  nothing itself.
 sources:
   - crates/nessa-conversation/src/application/service/settled_turns.rs
   - crates/nessa-conversation/src/application/ports.rs
@@ -29,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "a18b09508b7df19d39cbc75ba1df530f4e8680b9"
+sourceRevision: "74c45edcd21c7b636be2d2d219efb3cc2c410904"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -53,8 +53,7 @@ diagramDetails:
       from: Checked
       to: Queued
       label: under the submission lock not yet decided, no person input, the same
-        lease, not already shown, and no input
-        under nudge-{execution}
+        lease, not already shown, and no input under nudge-{execution}
     section: Queueing
   - diagram: 0
     edge:
@@ -72,11 +71,11 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "a18b09508b7df19d39cbc75ba1df530f4e8680b9"
+  sourceRevision: "74c45edcd21c7b636be2d2d219efb3cc2c410904"
   checker: tlc-1.7.4
-  date: 2026-12-12T13:37:25.823Z
+  date: 2026-12-12T13:54:59.331Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: 4540098264e72eefb04dce93c1dba83c93d4cf79e54b8029386b0451ee78688c
+  modelDigest: 2d215cbb3ca70e95898b0e9ed7ce21b14f8914ed1684e457f3b6c1d9dff3e66a
   states: 871
   held:
     - OneNudgePerChain
