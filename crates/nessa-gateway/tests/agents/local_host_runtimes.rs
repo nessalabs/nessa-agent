@@ -3,7 +3,7 @@ use crate::agents::application::{CaptureFailure, CaptureGeneration};
 use nessa_catalog::application::Catalog;
 use nessa_catalog::domain::CatalogSource;
 use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
-use nessa_types::agents::runtimes::{CatalogRevision, RuntimeState};
+use nessa_types::agents::runtimes::{CatalogRevision, RuntimeNoteKind, RuntimeState};
 use std::collections::HashSet;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -143,6 +143,30 @@ impl RuntimeProbe for FakeProbe {
     }
 }
 
+#[derive(Default)]
+struct SettingsNotes {
+    model: Mutex<bool>,
+}
+
+impl RuntimeNotes for SettingsNotes {
+    fn notes(&self, _: AgentId, capture: &Capture) -> Vec<RuntimeNote> {
+        let model = (*self.model.lock().unwrap()).then(|| RuntimeNote {
+            kind: RuntimeNoteKind::ModelInSettings,
+            names: vec!["MODEL".to_owned()],
+        });
+        let shell = match &capture.state {
+            CaptureState::Ready(environment) if !environment.credential_names().is_empty() => {
+                Some(RuntimeNote {
+                    kind: RuntimeNoteKind::CredentialsInShell,
+                    names: environment.credential_names().to_vec(),
+                })
+            }
+            _ => None,
+        };
+        model.into_iter().chain(shell).collect()
+    }
+}
+
 struct FixedPins(Mutex<Option<PathBuf>>);
 
 impl RuntimePins for FixedPins {
@@ -152,6 +176,7 @@ impl RuntimePins for FixedPins {
 }
 
 struct World {
+    notes: Arc<SettingsNotes>,
     environment: Arc<FakeEnvironment>,
     probe: Arc<FakeProbe>,
     pins: Arc<FixedPins>,
@@ -167,11 +192,13 @@ fn world_on(catalog: Catalog, state: CaptureState, process_path: &[&str]) -> Wor
     let environment = FakeEnvironment::new(state);
     let probe = Arc::new(FakeProbe::default());
     let pins = Arc::new(FixedPins(Mutex::new(None)));
+    let notes = Arc::new(SettingsNotes::default());
     let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
         environment: environment.clone(),
         catalog: Arc::new(catalog.clone()),
         probe: probe.clone(),
         pins: pins.clone(),
+        notes: notes.clone(),
         settings: HostRuntimeSettings {
             platform: Platform::Linux,
             home: Some(PathBuf::from("/home/person")),
@@ -185,6 +212,7 @@ fn world_on(catalog: Catalog, state: CaptureState, process_path: &[&str]) -> Wor
         environment,
         probe,
         pins,
+        notes,
         catalog,
         runtimes,
     }
@@ -695,4 +723,67 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
             max_tested: "3.8.0".into(),
         })
     );
+}
+
+fn login_with_credentials(folder: &Path, credentials: &[&str]) -> CaptureState {
+    CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+        vec![folder.to_path_buf()],
+        BTreeMap::new(),
+        BTreeMap::new(),
+        credentials.iter().map(|name| (*name).to_owned()).collect(),
+    )))
+}
+
+#[tokio::test]
+async fn spec_hostrt_030_a_status_carries_the_notes_of_the_capture_it_was_resolved_from() {
+    let world = world(
+        login_with_credentials(Path::new("/login"), &["SECRET_KEY"]),
+        &[],
+    );
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let noted = settle(&world).await;
+    assert_eq!(noted.state, RuntimeState::Ready);
+    assert_eq!(
+        noted.notes,
+        [RuntimeNote {
+            kind: RuntimeNoteKind::CredentialsInShell,
+            names: vec!["SECRET_KEY".to_owned()],
+        }]
+    );
+    assert!(world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .is_ok());
+    world.environment.land(login(&[Path::new("/login")]));
+    let cleared = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = settle(&world).await;
+            if status.generation > noted.generation {
+                return status;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(cleared.notes.is_empty());
+}
+
+#[tokio::test]
+async fn spec_hostrt_027_a_settings_note_is_read_again_on_check_again() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let before = settle(&world).await;
+    assert!(before.notes.is_empty());
+    *world.notes.model.lock().unwrap() = true;
+    world.runtimes.recheck(Some(opencode())).unwrap();
+    let after = settle(&world).await;
+    assert!(after.generation > before.generation);
+    assert_eq!(
+        after.notes.iter().map(|note| note.kind).collect::<Vec<_>>(),
+        [RuntimeNoteKind::ModelInSettings]
+    );
+    assert_eq!(after.state, RuntimeState::Ready);
 }

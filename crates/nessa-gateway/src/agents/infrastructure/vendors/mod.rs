@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::local::AgentLaunchFiles;
 use crate::agents::application::{ProbeFailure, SignInProvider};
 use nessa_protocol::agents::AgentId;
+use nessa_types::agents::runtimes::{RuntimeNote, RuntimeNoteKind};
 
 pub(crate) mod antigravity;
 pub(crate) mod claude;
@@ -34,6 +35,37 @@ pub fn account_settings(
         }
         _ => None,
     }
+}
+
+pub fn runtime_notes(
+    agent: AgentId,
+    process: &BTreeMap<OsString, OsString>,
+    shell_credentials: &[String],
+) -> Vec<RuntimeNote> {
+    let settings = account_settings(agent, process).unwrap_or_default();
+    let model = match agent {
+        AgentId::CLAUDE => Some(claude::settings::MODEL_VARIABLE),
+        _ => None,
+    }
+    .filter(|variable| settings.env.contains_key(*variable))
+    .map(|variable| RuntimeNote {
+        kind: RuntimeNoteKind::ModelInSettings,
+        names: vec![variable.to_owned()],
+    });
+    let shell_only: Vec<String> = shell_credentials
+        .iter()
+        .filter(|name| !settings.env.contains_key(name.as_str()))
+        .cloned()
+        .collect();
+    let credentials = if shell_only.is_empty() {
+        None
+    } else {
+        Some(RuntimeNote {
+            kind: RuntimeNoteKind::CredentialsInShell,
+            names: shell_only,
+        })
+    };
+    model.into_iter().chain(credentials).collect()
 }
 
 pub fn sign_in_provider(
@@ -160,3 +192,7 @@ pub fn own_sign_in(agent: AgentId) -> Option<OwnSignIn> {
         folder: nessa_sdk::infrastructure::acp::vendors::kiro::sessions::data_folder,
     })
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/agents/runtime_notes.rs"]
+mod runtime_notes_tests;

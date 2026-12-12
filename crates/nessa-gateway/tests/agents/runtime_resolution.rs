@@ -260,6 +260,7 @@ fn spec_hostrt_024_status_from_inputs() {
         band: Some(&band),
         platform: Platform::Linux,
         pinned: false,
+        notes: &[],
     });
     assert_eq!(status.state, RuntimeState::Shadowed);
     assert_eq!(status.path.as_deref(), Some("/login/claude"));

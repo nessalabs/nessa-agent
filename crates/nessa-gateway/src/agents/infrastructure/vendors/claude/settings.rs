@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 const SETTINGS_FILE: &str = "settings.json";
+pub(crate) const MODEL_VARIABLE: &str = "ANTHROPIC_MODEL";
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Default, PartialEq, Eq)]
