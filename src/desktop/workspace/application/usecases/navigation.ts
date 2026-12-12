@@ -86,6 +86,18 @@ export function selectChannel(
 }
 
 /**
+ * Whether the person chose another project between two states: the chosen
+ * one changed while the one before is still listed. When the index drops
+ * the chosen project (a cloud disconnected, a project deleted elsewhere),
+ * the window falls back to another by itself (`indexLoaded`); nobody asked
+ * for that one.
+ */
+export function projectChosen(now: WorkspaceState, before: WorkspaceState): boolean {
+  const was = before.view.channelId
+  return now.view.channelId !== was && channelOf(now, was) !== undefined
+}
+
+/**
  * Opens a channel from the sidebar that lists sessions inline, in place or
  * beside: its coordinator's chat while that is on, begun or not; otherwise
  * its newest session, or a new session's home when it has none.

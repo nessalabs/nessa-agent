@@ -5,9 +5,14 @@
 The desktop window draws no side rail. Nessa's mark at the foot of the sidebar
 flips the sidebar between Tasks and Places: Tasks stays mounted while hidden,
 Devices is listed as the current place covering the inert workspace content,
-the lit tile moves, and "nessa Studio" stays unchanged. Toggling the panel from
-the titlebar or opening the Agents overview from Places returns the sidebar to
-Tasks, and sending a message still works.
+the lit tile moves, and "nessa Studio" stays unchanged. Opening the Agents
+overview from Places returns the sidebar to Tasks, and sending a message still
+works.
+
+Places is a screen of its own, a separate part of the window (Saurav,
+2026-12-12): clicking the sidebar's button, dragging the sidebar's edge or
+resizing the window while on Devices must not jump back to the chats, and the
+right panel's toggle is not offered there.
 
 Sources, each quoted where a rule below rests on it:
 
@@ -15,6 +20,10 @@ Sources, each quoted where a rule below rests on it:
   and [Desktop verification checklist](../../../verification/desktop/CHECKLIST.md)
   (`ADR 326 › Places`): Places swaps the sidebar list while keeping workspace
   controls and overview transitions (`⇧⌘A`) intact.
+- [Show Places as a screen of its own](../../../docs/state/services/desktop/workspace/places-screen.md)
+  and its model `PlacesScreen.tla`: "The page is not made of the window's
+  columns, so changing them leaves it where it is" and "On a page the titlebar
+  shows only the sidebar's button."
 - Tracking issue `#1974` (`#2045`, replacing the `sidebarView` stress step).
 
 ## Observations and assumptions
@@ -24,15 +33,20 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **SIDEBAR-001**: The window draws no side rail and offers no side-rail switch in Settings; Nessa's mark flips the sidebar between Tasks and Places with Devices covering inert workspace content; toggling the panel or opening Agents overview from Places returns the sidebar to Tasks; a message sent afterward is answered.
+- **SIDEBAR-001**: The window draws no side rail and offers no side-rail switch in Settings; Nessa's mark flips the sidebar between Tasks and Places with Devices covering inert workspace content; opening Agents overview from Places returns the sidebar to Tasks; a message sent afterward is answered.
   Required scenarios: sidebar-flips-between-tasks-and-places
+- **SIDEBAR-002**: Places is a screen of its own: on Devices the titlebar offers no right panel, maximize or session list button and a right panel left open is not drawn; hiding and showing the sidebar, dragging its edge and narrowing the window keep Devices in front, and the right panel's key is declined there. (The session list key, Escape, declined keys and the dock on the way back for work are checked by `layouts.test.tsx` and `PlacesScreen.tla`.)
+  Required scenarios: places-keeps-its-screen
 
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/sidebar-view.ts` on a
   local world with the Chromium window and mock Codex. It replaces the stress
   step `sidebarView`.
+- [x] `eval` Story `verification/eval/desktop/stories/places-screen.ts` on the
+  same world: SIDEBAR-002.
 
 ## Verification
 
 - `verification/eval/desktop/stories/sidebar-view.ts`
+- `verification/eval/desktop/stories/places-screen.ts`
