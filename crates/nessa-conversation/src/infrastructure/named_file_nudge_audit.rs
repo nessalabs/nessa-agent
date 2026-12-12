@@ -19,6 +19,7 @@ use crate::application::{
     NAMED_FILE_NUDGE_SURFACE,
 };
 use nessa_local_storage::create_directory;
+use nessa_protocol::conversation::domain::ConversationId;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -37,15 +38,35 @@ impl DurableNamedFileNudgeAudit {
     }
 }
 
+/// The record's name for one chain of one conversation.
+fn record_id(conversation: &ConversationId, settled: &str) -> String {
+    format!(
+        "named-file-nudge-{conversation}-{}",
+        digest_of(settled.as_bytes())
+    )
+}
+
 impl NamedFileNudgeAudit for DurableNamedFileNudgeAudit {
     fn record(&self, record: NamedFileNudgeAuditRecord) -> ConversationFuture<'_, ()> {
-        let id = format!(
-            "named-file-nudge-{}-{}",
-            record.conversation_id,
-            digest_of(record.settled_execution.as_bytes()),
-        );
+        let id = record_id(&record.conversation_id, &record.settled_execution);
         let value = record_value(&id, &record);
         commit_evidence(self.directory.clone(), id, value, MAX_RECORD_BYTES)
+    }
+
+    fn decided(
+        &self,
+        conversation: &ConversationId,
+        settled: &str,
+    ) -> ConversationFuture<'_, bool> {
+        let destination = self
+            .directory
+            .join(format!("{}.json", record_id(conversation, settled)));
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || destination.try_exists())
+                .await
+                .map_err(|_| ConversationError::Audit)?
+                .map_err(|_| ConversationError::Audit)
+        })
     }
 }
 
@@ -62,6 +83,7 @@ fn record_value(id: &str, record: &NamedFileNudgeAuditRecord) -> Value {
         "decision": record.decision.name(),
         "cause": "named_file",
         "names": record.names,
+        "because": record.because,
         "initiator": { "kind": "gateway", "surfaceId": NAMED_FILE_NUDGE_SURFACE },
         "onBehalfOf": {
             "principalId": record.on_behalf_of_principal_id.as_str(),
@@ -85,6 +107,7 @@ mod tests {
             settled_execution: "turn/../1".into(),
             decision,
             names: vec!["report.md".into()],
+            because: None,
             on_behalf_of_principal_id: PrincipalId::new("owner").unwrap(),
             on_behalf_of_surface_id: "credential-1".into(),
             observed_at_ms: at,
@@ -96,10 +119,21 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("named-file-nudges");
         let audit = DurableNamedFileNudgeAudit::new(directory.clone()).unwrap();
-        audit
-            .record(record(NamedFileNudgeDecision::Queued, 5))
+        let first = record(NamedFileNudgeDecision::Queued, 5);
+        assert!(!audit
+            .decided(&first.conversation_id, &first.settled_execution)
             .await
-            .unwrap();
+            .unwrap());
+        audit.record(first.clone()).await.unwrap();
+        // The first decision is the chain's: a later look finds it.
+        assert!(audit
+            .decided(&first.conversation_id, &first.settled_execution)
+            .await
+            .unwrap());
+        assert!(!audit
+            .decided(&first.conversation_id, "another-turn")
+            .await
+            .unwrap());
         // The observer gave the chain again: the same decision agrees.
         audit
             .record(record(NamedFileNudgeDecision::Queued, 9))
@@ -119,6 +153,8 @@ mod tests {
         assert_eq!(stored["names"], json!(["report.md"]));
         assert_eq!(stored["target"]["settledExecutionId"], "turn/../1");
         assert_eq!(stored["observedAtMs"], 5);
+        assert_eq!(stored["initiator"]["kind"], "gateway");
+        assert_eq!(stored["onBehalfOf"]["principalId"], "owner");
         // The caller's identities never name a file.
         assert!(!path.to_string_lossy().contains(".."));
     }

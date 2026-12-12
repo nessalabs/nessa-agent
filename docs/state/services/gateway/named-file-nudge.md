@@ -10,10 +10,15 @@ summary: When the settled-turn observer reports a chain the chat's owner
   paths of the chain's own publish_file calls and whose bytes are not the newest
   version of an artifact in the chat, the gateway queues one Nessa input
   nudge-{settled execution} asking the agent to publish it; the condition is
-  decided under the submission lock, every decision is audited, a nudge lost in
-  a crash is dropped, and the gateway publishes nothing itself.
+  decided under the submission lock, the first decision for a chain is
+  audited and stands, a nudge lost in a crash is dropped, and the gateway
+  publishes nothing itself.
 sources:
   - crates/nessa-conversation/src/application/service/settled_turns.rs
+  - crates/nessa-conversation/src/application/ports.rs
+  - crates/nessa-projection/src/projection.rs
+  - src/desktop/workspace/model/named-file-nudge.ts
+  - src/desktop/workspace/adapters/gateway/gateway-views.ts
   - crates/nessa-conversation/src/application/service/named_file_nudge.rs
   - crates/nessa-conversation/src/application/service/thread_reports.rs
   - crates/nessa-conversation/src/infrastructure/named_file_nudge_audit.rs
@@ -47,7 +52,8 @@ diagramDetails:
     edge:
       from: Checked
       to: Queued
-      label: under the submission lock nothing newer, not already shown, and no input
+      label: under the submission lock not yet decided, no person input, the same
+        lease, not already shown, and no input
         under nudge-{execution}
     section: Queueing
   - diagram: 0
@@ -108,8 +114,13 @@ its own is its decision for a chain, written once to the named-file audit
 (`queued`, `not_queued`, `already_shown`, `person_spoke` or `lease_changed`),
 so a person or an eval can see why a chain was or was not asked about. The
 gateway is that record's initiator, for the person the chain acted for
-(`onBehalfOf`); the nudge turn itself is submitted as that person's input,
-as a background outcome is, so it runs under the chat's own access.
+(`onBehalfOf`). The nudge turn's input is Nessa's (sender `Internal`), sent
+under the chain's own saved initiation and caller so it runs with the chat's
+own access; its turn-origin record therefore names that person as the
+initiator, with origin kind `nudge` and cause `named_file` saying the gateway
+sent it. Ids under `nudge-` are the nudge's alone: any other writer's
+submission under one is refused as invalid input, so the window may read an
+input under such an id as Nessa's ask.
 
 The chart follows one turn chain of one chat. Its identity is the chain's
 settled execution: the execution id of the chain's last invocation.
@@ -119,7 +130,7 @@ stateDiagram-v2
     [*] --> Given: the settled-turn observer gives the chain / final reply read
     Given --> Checked: in scope, a file inside the folder, not among the chain's publish_file paths
     Given --> Done: a check fails
-    Checked --> Queued: under the submission lock nothing newer, not already shown, and no input under nudge-{execution}
+    Checked --> Queued: under the submission lock not yet decided, no person input, the same lease, not already shown, and no input under nudge-{execution}
     Checked --> Done: stale or already shown (audited), or the input is already held
     Checked --> Lost: gateway restarts
     Queued --> [*]
@@ -143,7 +154,10 @@ is saved. The final reply is the visible text after the last tool step of
 the chain's last invocation, read by the same `reply()`.
 
 The observer may give one settled chain more than once (two looks that both
-see it settled); the fixed execution id below makes that harmless.
+see it settled). The first decision committed for a chain stands: a later
+look finds it under the lock and does nothing, so a file whose bytes changed
+between two looks is not decided twice, and the fixed execution id below
+makes a second queue impossible.
 
 ## The check
 
@@ -207,8 +221,17 @@ step:
   unchanged, is not asked about again; once its bytes change it is.
 - Otherwise the input is submitted, and the outcome is written: `queued` once
   the submission answers with its receipt, `not_queued` when it refuses or
-  fails. The audit records what happened, never an intent; a record that
-  cannot be written is said in the gateway's log.
+  fails, with the refusal in `because`. The audit records what happened,
+  never an intent. A record that cannot be written is said in the gateway's
+  log at error level; the durable record of a nudge turn itself is its
+  turn-origin record, written by the submission.
+- A held input under the nudge's id that is not the nudge's (a refused
+  writer cannot make one, but a store written before this rule can) is
+  `not_queued`, saying so in `because`.
+
+Each `person_spoke` and `lease_changed` record says in `because` which input
+or which two leases decided it. A chain the nudge cannot read (its origin, its
+actor, the audit itself) is said in the log and gets no record.
 
 ## Restart
 
@@ -241,7 +264,7 @@ giving the chain twice, the publish landing late).
 | `NamesOnlyUnpublishedInFolder` | A nudge names only a file inside the chat's folder that the chain had not published when it settled. |
 | `ReadsTheFinalReply` | The nudge read the chain's final reply: no invocation followed it. |
 | `NotAlreadyShown` | No nudge names a file whose current bytes the chat already shows. |
-| `NudgesEveryNamedFile` | A settled chain in scope whose reply names an in-folder file the chain never published and the chat does not already show, with nothing newer, is nudged, unless a restart dropped it. |
+| `NudgesEveryNamedFile` | A settled chain in scope whose reply names an in-folder file the chain never published and the chat does not already show, with no person input since and the same lease, is nudged, unless a restart dropped it. |
 
 Each negative control in
 [named-file-nudge.mjs](../../../../scripts/state-docs/probes/named-file-nudge.mjs)

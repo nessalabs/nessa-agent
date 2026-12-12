@@ -244,7 +244,7 @@ impl ConversationService {
         Origins::new(self).of(thread, record).await
     }
 
-    /// Whether a person sent `thread` an input saved after `after` in
+    /// The first input a person sent `thread` saved after `after` in
     /// `history`, other than the turns in `skip` and steering one of them
     /// already took: "a person" as [`TurnOrigin::is_a_person`] reads it, so
     /// a continuation, an auto-pick or an event is not one.
@@ -257,12 +257,12 @@ impl ConversationService {
         history: &[InvocationRecord],
         after: &str,
         skip: &HashSet<&str>,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<Option<String>, ConversationError> {
         let Some(start) = history
             .iter()
             .position(|record| record.request.execution_id.as_str() == after)
         else {
-            return Ok(false);
+            return Ok(None);
         };
         let mut origins = Origins::new(self);
         for record in &history[start + 1..] {
@@ -277,10 +277,10 @@ impl ConversationService {
                 continue;
             }
             if origins.of(thread, record).await?.is_a_person() {
-                return Ok(true);
+                return Ok(Some(record.request.execution_id.as_str().to_owned()));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     /// Read turn `execution` of `thread`, then each turn its input came from,

@@ -127,6 +127,7 @@ use nessa_protocol::conversation::domain::{
     ConversationTitle,
 };
 use nessa_protocol::conversation::fence_capture::FenceCapture;
+use nessa_protocol::conversation::nudge;
 use nessa_protocol::conversation::view::{
     ConversationApprovalModeChangeStatus, ConversationApprovalModeChangeView,
     ConversationAttachmentEvidenceFailure, ConversationAttachmentEvidenceFailureCode,
@@ -4774,6 +4775,13 @@ impl ConversationService {
             service.recover_mode_change(&id, &caller).await?;
             service.recover_model_change(&id, &caller).await?;
             service.refuse_pending_model_change(&id, &caller).await?;
+            // `nudge-` ids are the named-file nudge's alone: the window reads
+            // an input under one as Nessa's ask.
+            if nudge::settled_execution(&execution_id).is_some()
+                && !matches!(writer, Writer::Nudge(_))
+            {
+                Err(ConversationError::InvalidInput)?;
+            }
             let actor = caller.actor()?;
             let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
@@ -9472,6 +9480,10 @@ mod creation_metadata_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/approval_mode.rs"]
 mod approval_mode_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/nudge_ids.rs"]
+mod nudge_id_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]

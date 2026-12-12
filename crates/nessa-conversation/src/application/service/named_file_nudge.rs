@@ -47,6 +47,7 @@ use nessa_sdk::application::agent_execution::{
 };
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use nessa_sdk::domain::agent_execution::tools::{ToolObservation, ToolStatus};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::{
@@ -273,6 +274,7 @@ impl ConversationService {
             organization_id: chain.organization.clone(),
             settled_execution: settled.request.execution_id.as_str().to_owned(),
             decision: NamedFileNudgeDecision::AlreadyShown,
+            because: None,
             names: named
                 .iter()
                 .take(nudge::MAX_NUDGE_NAMES)
@@ -335,18 +337,40 @@ impl ConversationService {
             _admission: admission,
             _selection: self.inner.records.mode_changes().lock(conversation).await,
         });
+        // The first decision for a chain is its decision: a later look that
+        // would decide otherwise (the bytes changed since) does not.
+        match audit
+            .decided(conversation, settled.request.execution_id.as_str())
+            .await
+        {
+            Ok(false) => {}
+            Ok(true) => return,
+            Err(error) => {
+                tracing::error!(conversation_id = %conversation, %error, "the named-file audit could not be read: no named-file nudge");
+                return;
+            }
+        }
         let snapshot = match self.live(conversation).await {
             Some(live) => live.agent.session_manager().snapshot().await,
             None => None,
         };
         let Some(snapshot) = snapshot else {
             record.decision = NamedFileNudgeDecision::LeaseChanged;
+            record.because = Some(format!(
+                "settled under lease {}; no live agent now",
+                lease.as_str()
+            ));
             self.commit_decision(audit, record.clone()).await;
             return;
         };
         // Already held: the input this same chain queued is the answer,
         // whatever changed since.
-        if invocation(&snapshot.invocations, &nudge_id).is_some() {
+        if let Some(held) = invocation(&snapshot.invocations, &nudge_id) {
+            if held.request.user_message.sender() != &MessageSender::Internal {
+                record.decision = NamedFileNudgeDecision::NotQueued;
+                record.because = Some("an input that is not the nudge holds its id".to_owned());
+                self.commit_decision(audit, record.clone()).await;
+            }
             return;
         }
         let live_lease = snapshot
@@ -357,6 +381,14 @@ impl ConversationService {
             .map(|held| held.id().clone());
         if live_lease.as_ref() != Some(lease) {
             record.decision = NamedFileNudgeDecision::LeaseChanged;
+            record.because = Some(match &live_lease {
+                Some(live) => format!(
+                    "settled under lease {}; live lease {}",
+                    lease.as_str(),
+                    live.as_str()
+                ),
+                None => format!("settled under lease {}; no live lease now", lease.as_str()),
+            });
             self.commit_decision(audit, record.clone()).await;
             return;
         }
@@ -374,9 +406,10 @@ impl ConversationService {
             )
             .await
         {
-            Ok(false) => {}
-            Ok(true) => {
+            Ok(None) => {}
+            Ok(Some(input)) => {
                 record.decision = NamedFileNudgeDecision::PersonSpoke;
+                record.because = Some(format!("person input {input}"));
                 self.commit_decision(audit, record.clone()).await;
                 return;
             }
@@ -430,6 +463,7 @@ impl ConversationService {
             Err(failure) => {
                 let error = failure.into_error();
                 tracing::warn!(conversation_id = %conversation, %error, "a named-file nudge was not queued");
+                record.because = Some(format!("the submission answered {error}"));
                 NamedFileNudgeDecision::NotQueued
             }
         };

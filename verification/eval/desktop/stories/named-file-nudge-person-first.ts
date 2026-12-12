@@ -51,6 +51,7 @@ export default story(
       abort,
     )
     assert.equal(decision.decision, "person_spoke")
+    assert.match(String(decision.because), /^person input /)
     const next = await waitForTurn(client, conversationId, seen, follow, abort, follow)
     assert.equal(next.turn.status, "completed")
     assert.deepEqual(await nudgeTurns(client, conversationId), [])

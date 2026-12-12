@@ -1,0 +1,42 @@
+//! `nudge-` execution ids belong to the named-file nudge alone.
+use super::*;
+use crate::conversation_test_support::mode_fixture;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+
+fn caller() -> ConversationCaller {
+    ConversationCaller {
+        organization_id: OrganizationId::new("org").unwrap(),
+        principal_id: PrincipalId::new("person").unwrap(),
+        surface_id: "desktop".into(),
+        action_id: Uuid::new_v4().to_string(),
+        person: None,
+    }
+}
+
+#[tokio::test]
+async fn a_person_cannot_send_an_input_under_a_nudge_id() {
+    let (service, _, _, _, _) = mode_fixture();
+    let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    service
+        .create(id.clone(), caller(), RequestedConversation::default())
+        .await
+        .unwrap();
+    let refused = service
+        .submit(
+            id.clone(),
+            caller(),
+            nudge::nudge_execution("turn-1"),
+            SubmittedMessage {
+                text: "[Named files] Your reply names `report.md` but did not show them.".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(ConversationError::InvalidInput)),
+        "{refused:?}"
+    );
+    let view = service.read(id, caller()).await.unwrap();
+    assert!(view.messages.is_empty() && view.pending.is_empty());
+}

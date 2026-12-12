@@ -3168,9 +3168,6 @@ mod earlier_turn_tests;
 #[path = "../tests/plan.rs"]
 mod plan_tests;
 
-/// The words the person sent with a turn: a successor turn's own text opens
-/// with a notice for the model, which is dropped. The queued preview and the
-/// turn's message both read it here, so they never disagree.
 /// Whether `record`'s input is the gateway's own and hidden from the person:
 /// every internal input but the named-file nudge, whose text the window
 /// shows as a quiet line (`nessa_protocol::conversation::nudge`).
@@ -3181,6 +3178,9 @@ fn hidden_input(record: &InvocationRecord) -> bool {
     ) && nudge::settled_execution(record.request.execution_id.as_str()).is_none()
 }
 
+/// The words the person sent with a turn: a successor turn's own text opens
+/// with a notice for the model, which is dropped. The queued preview and the
+/// turn's message both read it here, so they never disagree.
 fn person_text(record: &InvocationRecord) -> &str {
     resumed_request(record).unwrap_or_else(|| record.request.user_message.text_str())
 }

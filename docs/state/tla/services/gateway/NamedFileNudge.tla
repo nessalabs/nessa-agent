@@ -273,7 +273,8 @@ NotAlreadyShown == Made => ~rec.shown
 ReadsTheFinalReply == Made => rec.readInv = inv
 
 \* A settled chain in scope whose reply names a file inside the folder that
-\* the chain never published, with nothing newer, is nudged once the nudge
+\* the chain never published, with no person input and the same lease, is
+\* nudged once the nudge
 \* is done with it, unless a restart dropped it.
 NudgesEveryNamedFile ==
   (/\ hook = "done" /\ phase = "settled"

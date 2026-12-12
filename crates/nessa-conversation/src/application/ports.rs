@@ -971,7 +971,8 @@ pub enum NamedFileNudgeDecision {
     /// The nudge input was queued: written only once the submission
     /// answered with its receipt.
     Queued,
-    /// A nudge was owed and the submission refused it or failed: no nudge
+    /// A nudge was owed and could not be queued: the submission refused it
+    /// or failed, or an input that is not the nudge's holds its id. No nudge
     /// turn exists for the chain.
     NotQueued,
     /// Every named file was already shown: published by the chain's own
@@ -1015,6 +1016,10 @@ pub struct NamedFileNudgeAuditRecord {
     pub decision: NamedFileNudgeDecision,
     /// The paths the reply named that were in the folder, as written.
     pub names: Vec<String>,
+    /// What made the decision, where one fact did: the person's input for
+    /// `PersonSpoke`, the two leases for `LeaseChanged`, the refusal for
+    /// `NotQueued`.
+    pub because: Option<String>,
     /// The gateway decides; it does so for the person the chain's settled
     /// turn acted for, from where that turn was sent.
     pub on_behalf_of_principal_id: PrincipalId,
@@ -1026,6 +1031,10 @@ pub struct NamedFileNudgeAuditRecord {
 /// known (`Queued` after the submission's receipt, never before).
 pub trait NamedFileNudgeAudit: Send + Sync {
     fn record(&self, record: NamedFileNudgeAuditRecord) -> ConversationFuture<'_, ()>;
+    /// Whether a decision for the chain that settled as `settled` is already
+    /// committed: the first decision for a chain is its decision.
+    fn decided(&self, conversation: &ConversationId, settled: &str)
+        -> ConversationFuture<'_, bool>;
 }
 
 /// Why a conversation let go of the files uploaded into it.
