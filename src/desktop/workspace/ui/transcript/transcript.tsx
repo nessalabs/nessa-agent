@@ -376,9 +376,7 @@ export const Transcript = memo(function Transcript({
           ? scroller.scrollHeight - scroller.clientHeight
           : edge === "start"
             ? 0
-            : edge.isConnected
-              ? rowOffset(scroller, edge, align, stay)
-              : stay
+            : rowOffset(scroller, edge, align, stay)
       const interrupts = ["touchstart", "pointerdown", "keydown"] as const
       let frame = 0
       let quiet = 0
@@ -411,8 +409,13 @@ export const Transcript = memo(function Transcript({
         view.clearTimeout(quiet)
         quiet = view.setTimeout(quieted, streamPause)
       }
+      const lost = () => edge instanceof HTMLElement && !edge.isConnected
       const hold = () => {
         if (!landed || !holding) return
+        if (lost()) {
+          finish()
+          return
+        }
         const to = target()
         if (Math.abs(scroller.scrollTop - to) > 1) scroller.scrollTop = to
       }
@@ -443,6 +446,10 @@ export const Transcript = memo(function Transcript({
       let from: number | null = null
       const started = view.performance.now()
       const step = (now: number) => {
+        if (lost()) {
+          finish()
+          return
+        }
         const progress = Math.min(1, (now - started) / duration)
         const to = target()
         from ??= scroller.scrollTop

@@ -184,10 +184,25 @@ export default story(
         '[data-slot="tray-item"][data-value="plan"] [data-slot="tray-pill"]',
       )
       const transcript = pane.locator(".workspace-transcript")
+      const cardInTranscript = async () => {
+        const cardBox = await card.boundingBox()
+        const frame = await transcript.boundingBox()
+        return (
+          cardBox !== null &&
+          frame !== null &&
+          cardBox.y >= frame.y - 1 &&
+          cardBox.y + cardBox.height <= frame.y + frame.height + 1
+        )
+      }
       await transcript.evaluate((node) => {
         node.scrollTop = node.scrollHeight
       })
-      await card.waitFor({ state: "visible", timeout: STEP_MS })
+      await waitFor(
+        () => cardInTranscript(),
+        (inside) => inside,
+        abort,
+        "the plan card to sit inside the transcript",
+      )
       await window.page.waitForTimeout(300)
       assert.equal(await pill.count(), 0)
 
@@ -328,6 +343,13 @@ export default story(
       const textBox = await thirdText.boundingBox()
       const cardBox = await card.boundingBox()
       assert.ok(textBox && cardBox && cardBox.y > textBox.y)
+      await waitFor(
+        () => cardInTranscript(),
+        (inside) => inside,
+        abort,
+        "the newer plan card to sit inside the transcript",
+      )
+      await window.page.waitForTimeout(300)
       assert.equal(await pill.count(), 0)
       assert.deepEqual(window.errors(), [])
     } finally {
