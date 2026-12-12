@@ -93,31 +93,47 @@ impl From<CredentialDevice> for Device {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TurnOrigin {
     /// The conversation's owner sent it themselves, from this device.
-    Person { device: Device },
+    Person {
+        device: Device,
+    },
     /// Someone the conversation is shared with sent it, under this grant.
-    Grant { grant: String, device: Device },
+    Grant {
+        grant: String,
+        device: Device,
+    },
     /// An agent sent it from the turn this links to. A thread's report back to
     /// its sender links to the reporting thread's turn.
-    Agent { thread: String, execution: String },
+    Agent {
+        thread: String,
+        execution: String,
+    },
     /// The turn picks up the one this links to, in the same thread, after a
     /// restart or a provider failure.
-    Resumed { execution: String },
+    Resumed {
+        execution: String,
+    },
     /// The gateway sent it after a usage limit, to continue the turn this
     /// links to in the same thread.
-    Continued { execution: String },
+    Continued {
+        execution: String,
+    },
     /// The gateway admitted it for an external event from this source.
-    Event { source: String },
+    Event {
+        source: String,
+    },
     /// Auto-pick sent the recommended choice of a decision for the owner,
     /// who had not answered in the time they set.
     AutoPick,
     /// An app sent it on the person's behalf, from this tool call.
-    App { server: String, tool: String },
+    App {
+        server: String,
+        tool: String,
+    },
     /// The gateway wrote it itself, such as a background command's outcome.
     Internal,
-    /// The gateway asked the agent to show the files its reply named, after
-    /// the chain that settled as this execution, in the same thread
-    /// (`named_file_nudge.rs`). Its cause is always `named_file`.
-    Nudge { execution: String },
+    Nudge {
+        execution: String,
+    },
 }
 
 /// One saved turn of a chain.
@@ -232,10 +248,6 @@ impl ConversationService {
             .await
     }
 
-    /// How `record`'s input arrived in `thread`, as `read_turn` reads it.
-    ///
-    /// # Errors
-    /// As [`Self::submission_origin`].
     pub(super) async fn turn_origin(
         &self,
         thread: &ConversationId,
@@ -244,13 +256,6 @@ impl ConversationService {
         Origins::new(self).of(thread, record).await
     }
 
-    /// The first input a person sent `thread` saved after `after` in
-    /// `history`, other than the turns in `skip` and steering one of them
-    /// already took: "a person" as [`TurnOrigin::is_a_person`] reads it, so
-    /// a continuation, an auto-pick or an event is not one.
-    ///
-    /// # Errors
-    /// As [`Self::submission_origin`].
     pub(super) async fn person_input_after(
         &self,
         thread: &ConversationId,
@@ -452,8 +457,6 @@ impl TurnOrigin {
             Self::Event { .. } => OriginKind::Event,
             Self::AutoPick => OriginKind::AutoPick,
             Self::App { .. } => OriginKind::App,
-            // The launch facts' kinds are a wire contract: a nudge is the
-            // gateway's own input there.
             Self::Internal | Self::Nudge { .. } => OriginKind::Internal,
         }
     }

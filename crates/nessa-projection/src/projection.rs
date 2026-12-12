@@ -3168,9 +3168,6 @@ mod earlier_turn_tests;
 #[path = "../tests/plan.rs"]
 mod plan_tests;
 
-/// Whether `record`'s input is the gateway's own and hidden from the person:
-/// every internal input but the named-file nudge, whose text the window
-/// shows as a quiet line (`nessa_protocol::conversation::nudge`).
 fn hidden_input(record: &InvocationRecord) -> bool {
     matches!(
         record.request.user_message.sender(),

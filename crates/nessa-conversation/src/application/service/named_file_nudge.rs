@@ -1,32 +1,3 @@
-//! Ask the agent to show a file its reply names
-//! (`docs/state/services/gateway/named-file-nudge.md`, `NamedFileNudge.tla`).
-//!
-//! An agent sometimes writes a file and says so ("the report is in
-//! `report.md`") without calling `publish_file`. When the settled-turn
-//! observer gives a chain the chat's owner started, that ended `Completed`
-//! with no question waiting, and whose final reply names a regular file
-//! inside the chat's folder that is not yet shown, the gateway queues one
-//! Nessa input, `nudge-{settled execution}`, asking the agent to publish it.
-//! The agent publishes with its own `publish_file`, under its own admission,
-//! lease, Cedar check and audit: the gateway publishes nothing itself.
-//!
-//! "Not yet shown" is two reads of existing owners, never by artifact name:
-//! the file's resolved path is not among the resolved paths of the chain's
-//! own `publish_file` calls, and its bytes are not the newest version of any
-//! artifact the conversation publishes (`published_files`).
-//!
-//! ```text
-//! observer wakes ─▶ look: chain settled? ─▶ check: owner-started, Completed,
-//!   no question, folder files named, not the chain's publishes, digests
-//!   ─▶ under the submission lock: not held, same lease, no person input,
-//!      not already shown ─▶ submit nudge-{settled} ─▶ audit queued / not_queued
-//!                       └▶ audit person_spoke / lease_changed / already_shown
-//! ```
-//!
-//! Progress lives in memory only: a nudge a restart catches before it is
-//! queued is not made again (stated loss). The queued input survives in the
-//! session, and its fixed id makes a second give of the same chain answer
-//! from it.
 use super::mutation::SubmissionPermit;
 use super::settled_turns::{in_record, invocation, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY};
 use super::{
@@ -56,14 +27,10 @@ use std::{
     sync::Arc,
 };
 
-/// Paths taken from one reply and tried against the folder, at most.
 const MAX_CANDIDATES: usize = 32;
-/// Longest path a reply is read as naming.
 const MAX_PATH_BYTES: usize = 512;
 
-/// One chain the observer says has settled, as its saved records say.
 struct SettledChain {
-    /// The chain's invocations, first to last.
     records: Vec<InvocationRecord>,
     outcome: &'static str,
     reply: Option<String>,
@@ -79,28 +46,19 @@ impl SettledChain {
     }
 }
 
-/// What one look found of the chain an invocation belongs to.
 enum Look {
     Settled(Box<SettledChain>),
-    /// Its settlement is not saved yet: look again.
     Settling,
-    /// A successor follows (its own hook gives it), or the history cannot be
-    /// read: nothing more for this wake.
     Over,
 }
 
-/// One named file that passed the folder check.
 struct Named {
-    /// As the reply wrote it.
     name: String,
     resolved: PathBuf,
-    /// Its bytes now; `None` when it could not be read.
     digest: Option<Sha256Digest>,
 }
 
 impl ConversationService {
-    /// Commit the named-file nudge's decisions to `audit`, and so turn the
-    /// nudge on. Unbound, no nudge is made.
     pub fn bind_named_file_nudges(&self, audit: Arc<dyn NamedFileNudgeAudit>) {
         let _ = self.inner.named_file_nudges.set(audit);
     }
@@ -109,9 +67,6 @@ impl ConversationService {
         self.inner.named_file_nudges.get().is_some()
     }
 
-    /// The observer's wake for `execution` of `conversation`, run under
-    /// `lease`: look until the chain it belongs to has settled, then check
-    /// it and queue a nudge when one is owed.
     pub(super) async fn look_for_named_files(
         &self,
         conversation: ConversationId,
@@ -140,8 +95,6 @@ impl ConversationService {
         }
     }
 
-    /// The chain `execution` belongs to, once its last invocation's
-    /// settlement is saved: read through the observer.
     async fn settled_chain(&self, conversation: &ConversationId, execution: &ExecutionId) -> Look {
         let record = match load_conversation(self.inner.metadata.as_ref(), conversation).await {
             Ok(Some(record)) if record.deletion().is_none() => record,
@@ -158,8 +111,6 @@ impl ConversationService {
         let Some(mut start) = invocation(&history, execution.as_str()) else {
             return Look::Settling;
         };
-        // Back to the chain's first invocation, through the SDK's own
-        // resumption links.
         for _ in 0..history.len() {
             match start
                 .resumed_from
@@ -194,8 +145,6 @@ impl ConversationService {
         }))
     }
 
-    /// The check, then the queue for a chain in scope that named an unshown
-    /// file inside the folder.
     async fn check_named_files(
         &self,
         conversation: &ConversationId,
@@ -203,9 +152,6 @@ impl ConversationService {
         lease: &LeaseId,
         audit: &dyn NamedFileNudgeAudit,
     ) {
-        // Scope (v1): the chat's owner sent the chain's first invocation
-        // itself (not a continuation, which is a chain of its own), it ended
-        // Completed, and no question waits.
         if chain.outcome != "completed" {
             return;
         }
@@ -232,7 +178,6 @@ impl ConversationService {
             _ => return,
         };
         let mut named: Vec<Named> = Vec::new();
-        // A name the nudge's text cannot quote is never a candidate.
         for candidate in named_paths(reply)
             .into_iter()
             .filter(|name| nudge::quotable(name))
@@ -252,7 +197,6 @@ impl ConversationService {
         if named.is_empty() {
             return;
         }
-        // The chain's own publishes, each call's path resolved again.
         let mut published: HashSet<PathBuf> = HashSet::new();
         for path in publish_paths(&chain.records) {
             if let Ok(resolved) = files.resolve(&folder, &path).await {
@@ -310,9 +254,6 @@ impl ConversationService {
             .await;
     }
 
-    /// Decide and queue under the conversation's submission lock, which
-    /// every submission takes: a person's input either lands before this
-    /// decision, and is seen, or after the nudge is queued.
     async fn queue_nudge(
         &self,
         conversation: &ConversationId,
@@ -328,7 +269,6 @@ impl ConversationService {
             tracing::warn!(conversation_id = %conversation, "a settled execution id leaves no room for its nudge id: no named-file nudge");
             return;
         }
-        // The order person sends and thread reports take these in.
         let threads = self.inner.thread_admission.clone().lock_owned().await;
         let admission = self.inner.admission.clone().read_owned().await;
         if self.inner.retirement.get().is_some() {
@@ -339,8 +279,6 @@ impl ConversationService {
             _admission: admission,
             _selection: self.inner.records.mode_changes().lock(conversation).await,
         });
-        // The first decision for a chain is its decision: a later look that
-        // would decide otherwise (the bytes changed since) does not.
         match audit
             .decided(conversation, settled.request.execution_id.as_str())
             .await
@@ -365,8 +303,6 @@ impl ConversationService {
             self.commit_decision(audit, record.clone()).await;
             return;
         };
-        // Already held: the input this same chain queued is the answer,
-        // whatever changed since.
         if let Some(held) = invocation(&snapshot.invocations, &nudge_id) {
             if held.request.user_message.sender() != &MessageSender::Internal {
                 record.decision = NamedFileNudgeDecision::NotQueued;
@@ -472,7 +408,6 @@ impl ConversationService {
         self.commit_decision(audit, record.clone()).await;
     }
 
-    /// Commit one decision. A failed commit is said in the log.
     async fn commit_decision(
         &self,
         audit: &dyn NamedFileNudgeAudit,
@@ -487,8 +422,6 @@ impl ConversationService {
     }
 }
 
-/// The `path` argument of every completed `publish_file` call the chain
-/// made, in order.
 fn publish_paths(records: &[InvocationRecord]) -> Vec<String> {
     let mut paths = Vec::new();
     for record in records {
@@ -529,11 +462,6 @@ fn publish_paths(records: &[InvocationRecord]) -> Vec<String> {
     paths
 }
 
-/// The paths a reply names, in order, each once, at most
-/// [`MAX_CANDIDATES`]: inline code spans, markdown link targets, and bare
-/// words that look like a path (a `/` or a `.` inside). Fenced code blocks
-/// are code, not names, and a URL is not a path. A trailing `:line` or
-/// `:line:column` is dropped.
 pub(super) fn named_paths(reply: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut push = |raw: &str| {
@@ -578,7 +506,6 @@ pub(super) fn named_paths(reply: &str) -> Vec<String> {
                     }
                 }
             } else {
-                // [text](target): the target; the text is read as words.
                 match after.find("](") {
                     Some(mid) if !after[..mid].contains(']') => {
                         bare.push_str(&after[..mid]);
@@ -634,7 +561,6 @@ pub(super) fn named_paths(reply: &str) -> Vec<String> {
     found
 }
 
-/// `path` without a trailing `:line` or `:line:column`.
 fn without_line(path: &str) -> &str {
     let mut end = path;
     for _ in 0..2 {

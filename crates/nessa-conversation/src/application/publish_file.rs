@@ -51,9 +51,6 @@ pub trait FolderFiles: Send + Sync {
         folder: &'a Path,
         path: &'a str,
     ) -> PublishFuture<'a, FolderFile, FolderFileRefusal>;
-    /// The canonical path of the regular file `path` names inside `folder`,
-    /// with the refusals [`Self::open`] gives before it reads anything. Two
-    /// spellings of one file resolve to the same path.
     fn resolve<'a>(
         &'a self,
         folder: &'a Path,

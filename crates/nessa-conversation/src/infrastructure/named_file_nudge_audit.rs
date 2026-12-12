@@ -1,18 +1,3 @@
-//! Durable evidence of each named-file nudge decision
-//! (`application/service/named_file_nudge.rs`).
-//!
-//! ```text
-//!   nudge decides ──record──▶ this adapter ──▶ <root>/named-file-nudges/<name>.json
-//!                                                   one file per settled chain,
-//!                                                   private, named from a digest
-//! ```
-//!
-//! One record per conversation and settled chain, committed once: the
-//! observer may give a chain twice, and the second decision must say the
-//! same thing or the commit fails closed. The record is the outcome: `queued`
-//! is committed only after the submission's receipt, beside the turn-origin
-//! record (kind `nudge`, cause `named_file`) the submission writes. The
-//! gateway is the initiator; the person the chain acted for is `onBehalfOf`.
 use super::evidence_record::{commit_evidence, digest_of};
 use crate::application::{
     ConversationError, ConversationFuture, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
@@ -23,8 +8,6 @@ use nessa_protocol::conversation::domain::ConversationId;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// Most bytes one stored record may be before it is treated as damaged: four
-/// names of at most 512 bytes each, two identities, and the envelope.
 const MAX_RECORD_BYTES: usize = 16_384;
 
 pub struct DurableNamedFileNudgeAudit {
@@ -38,7 +21,6 @@ impl DurableNamedFileNudgeAudit {
     }
 }
 
-/// The record's name for one chain of one conversation.
 fn record_id(conversation: &ConversationId, settled: &str) -> String {
     format!(
         "named-file-nudge-{conversation}-{}",
@@ -70,7 +52,6 @@ impl NamedFileNudgeAudit for DurableNamedFileNudgeAudit {
     }
 }
 
-/// The record as it is stored.
 fn record_value(id: &str, record: &NamedFileNudgeAuditRecord) -> Value {
     json!({
         "recordId": id,
@@ -125,7 +106,6 @@ mod tests {
             .await
             .unwrap());
         audit.record(first.clone()).await.unwrap();
-        // The first decision is the chain's: a later look finds it.
         assert!(audit
             .decided(&first.conversation_id, &first.settled_execution)
             .await
@@ -134,12 +114,10 @@ mod tests {
             .decided(&first.conversation_id, "another-turn")
             .await
             .unwrap());
-        // The observer gave the chain again: the same decision agrees.
         audit
             .record(record(NamedFileNudgeDecision::Queued, 9))
             .await
             .unwrap();
-        // Another decision for the same chain contradicts it.
         assert!(audit
             .record(record(NamedFileNudgeDecision::PersonSpoke, 9))
             .await
@@ -155,7 +133,6 @@ mod tests {
         assert_eq!(stored["observedAtMs"], 5);
         assert_eq!(stored["initiator"]["kind"], "gateway");
         assert_eq!(stored["onBehalfOf"]["principalId"], "owner");
-        // The caller's identities never name a file.
         assert!(!path.to_string_lossy().contains(".."));
     }
 }

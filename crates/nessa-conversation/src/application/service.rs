@@ -937,9 +937,6 @@ pub(super) enum Writer {
     },
     /// Durable tool outcome, delivered as ordinary model input and hidden from user-message presentation.
     Internal,
-    /// The named-file nudge (`named_file_nudge.rs`): a gateway input saved as
-    /// started by the settled chain it asks about, with that chain's saved
-    /// initiation.
     Nudge(Initiation),
     App {
         sender: McpAppSource,
@@ -952,17 +949,12 @@ impl Writer {
     fn is_app(&self) -> bool {
         matches!(self, Self::App { .. })
     }
-    /// It is for the live opening it was decided against, and opens or
-    /// reopens none: an app's message, and a named-file nudge, whose lease
-    /// was checked under the submission lock.
     fn opens_nothing(&self) -> bool {
         matches!(self, Self::App { .. } | Self::Nudge(_))
     }
     fn is_person(&self) -> bool {
         matches!(self, Self::Person(_, _))
     }
-    /// The gateway wrote it: no person's words, so it takes no app context
-    /// and answers no question.
     fn is_internal(&self) -> bool {
         matches!(self, Self::Internal | Self::Nudge(_))
     }
@@ -1410,8 +1402,6 @@ struct Inner {
     directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
     directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
-    /// Where the named-file nudge's decisions are committed
-    /// (`named_file_nudge`). Unbound, no nudge is made.
     named_file_nudges: OnceLock<Arc<dyn super::NamedFileNudgeAudit>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
@@ -2795,9 +2785,6 @@ impl ConversationService {
                                     hold: Arc::downgrade(hold),
                                 }));
                             }
-                            // Every agent: the settled-turn observer wakes
-                            // thread reports and the named-file nudge as each
-                            // turn ends.
                             agent.add_invocation_hook(Arc::new(
                                 settled_turns::SettledTurnHook {
                                     service: Arc::downgrade(&service.inner),
@@ -4781,8 +4768,6 @@ impl ConversationService {
             service.recover_mode_change(&id, &caller).await?;
             service.recover_model_change(&id, &caller).await?;
             service.refuse_pending_model_change(&id, &caller).await?;
-            // `nudge-` ids are the named-file nudge's alone: the window reads
-            // an input under one as Nessa's ask.
             if nudge::settled_execution(&execution_id).is_some()
                 && !matches!(writer, Writer::Nudge(_))
             {

@@ -140,8 +140,6 @@ export const Message = memo(function Message({
   if (message.role === "handoff")
     return <HandoffRow sessionId={sessionId} handoff={message.handoff} isNew={isNew} />
   if (message.role === "user" && message.nudge)
-    // Nessa asked the agent to show files its reply named: the agent reads
-    // the whole ask; here it is one quiet line (`model/named-file-nudge.ts`).
     return (
       <div className="workspace-message" data-role="nudge" data-new={isNew || undefined}>
         <p className="workspace-thread-report workspace-nudge">

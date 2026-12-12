@@ -41,9 +41,6 @@ impl FolderFiles for LocalFolderFiles {
     }
 }
 
-/// The folder and the regular file `path` names inside it, both
-/// canonical, and the file's name as asked: the one reading of "a file
-/// inside the folder" that opening and resolving share.
 struct Inside {
     folder: PathBuf,
     real: PathBuf,

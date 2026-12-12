@@ -286,11 +286,6 @@ export interface TurnMessage {
   readonly app?: MessageApp
   /** The source turn whose agent wrote this input. */
   readonly agent?: AgentSource
-  /**
-   * On a Nessa turn that asked the agent to show files its reply named
-   * (`model/named-file-nudge.ts`): those names. The window shows one quiet
-   * line in place of the input.
-   */
   readonly nudge?: readonly string[]
   /**
    * The images the person put on a message sent from this window, while it

@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs"
 import { expect, it } from "vitest"
 import { nudgeList, nudgeNames } from "./named-file-nudge"
 
-// The gateway's own cases: its test writes these, this one reads them.
 const shared = JSON.parse(
   readFileSync(
     new URL(

@@ -1,4 +1,3 @@
-//! `nudge-` execution ids belong to the named-file nudge alone.
 use super::*;
 use crate::conversation_test_support::mode_fixture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};

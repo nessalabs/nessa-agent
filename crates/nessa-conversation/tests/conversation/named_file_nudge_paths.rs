@@ -1,4 +1,3 @@
-//! Which paths a settled reply names (`named_paths`).
 use super::named_paths;
 
 #[test]

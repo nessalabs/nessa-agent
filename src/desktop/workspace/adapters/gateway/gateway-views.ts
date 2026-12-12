@@ -540,7 +540,6 @@ function writtenBy(
   }
 }
 
-/** A Nessa nudge's names, read from its id and first line. */
 function nudgeOf(executionId: string, text: string): { nudge?: readonly string[] } {
   const names = nudgeNames(executionId, text)
   return names ? { nudge: names } : {}

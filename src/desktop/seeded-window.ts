@@ -111,10 +111,6 @@ function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Tra
   return next
 }
 
-/**
- * The first long chat with a Nessa nudge after its next-to-last reply
- * (`nudge` in the query), inside the part of the chat a window opens on.
- */
 function withNudge(
   transcripts: ReadonlyMap<string, Transcript>,
 ): Map<string, Transcript> {
