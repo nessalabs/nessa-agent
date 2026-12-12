@@ -29,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "74c45edcd21c7b636be2d2d219efb3cc2c410904"
+sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -71,9 +71,9 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "74c45edcd21c7b636be2d2d219efb3cc2c410904"
+  sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
   checker: tlc-1.7.4
-  date: 2026-12-12T13:54:59.331Z
+  date: 2026-12-12T14:06:49.323Z
   config: tla/services/gateway/NamedFileNudge.cfg
   modelDigest: 2d215cbb3ca70e95898b0e9ed7ce21b14f8914ed1684e457f3b6c1d9dff3e66a
   states: 871
