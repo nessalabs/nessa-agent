@@ -361,7 +361,7 @@
       "cases": [
         {
           "rule": "THREAD-010",
-          "scenario": "plan-pill-shows-steps",
+          "scenario": "plan-shows-in-chat",
           "tier": "merge"
         }
       ]

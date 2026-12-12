@@ -6,10 +6,11 @@ status: implemented
 summary: A provider login launch leaves the refused input visible until source
   evidence changes.
 parent: desktop-workspace
-sourceRevision: "77a6b620af4d94b234294f6d273fd74b3dfb44c7"
+sourceRevision: "905912842a0724fe292740f3f8e837edb8b77e7a"
 sources:
   - src/provider-authentication/model/recovery.ts
   - src/provider-authentication/ui/provider-sign-in.tsx
+  - src/provider-authentication/ui/agent-mark-card.tsx
   - src/provider-authentication/ui/provider-sign-in.test.tsx
   - src/conversation/adapters/store/authentication-recovery.test.tsx
 diagramLinks: {}
@@ -30,7 +31,7 @@ modelCheck:
 ---
 # Recover provider sign-in
 
-Claude and Codex can offer a sign-in card. Other providers retain their normal refusal. The refusal must still identify the latest published input, and no local submission may have observed that same input since. This causality check uses input identity, not elapsed time.
+Any described agent whose description says it needs signing in can offer a sign-in card (`signInProvider` in `recovery.ts`). Other agents retain their normal refusal. The card draws the shared `AgentMarkCard` frame, which the missing-agent setup card also draws; the frame carries no state of this chart. The refusal must still identify the latest published input, and no local submission may have observed that same input since. This causality check uses input identity, not elapsed time.
 
 The card checks host capability and binds the answer to both check and action callbacks. Unsupported or failed capability checks disable launch. A synchronous in-flight owner prevents repeated launch before the disabled render. Launch failure allows retry and says why. Launch success does not establish authenticated provider state, replay the input, or dismiss the refusal. The external login flow is outside this source tree.
 

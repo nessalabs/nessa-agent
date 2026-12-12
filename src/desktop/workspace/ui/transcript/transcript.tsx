@@ -31,6 +31,7 @@ import {
   useRememberedValue,
 } from "../../adapters/store/remembered-session"
 import { ProviderSignIn } from "./provider-sign-in"
+import { useTravelToPlan } from "./plan-in-chat"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
 import { Message } from "./message"
@@ -139,6 +140,38 @@ const rowKey = (row: TranscriptRow) => row.id
 
 const streamPause = 250
 
+const rowMargin = 16
+
+type RowAlign = "top" | "bottom" | "stay"
+
+function rowAlign(scroller: HTMLElement, row: HTMLElement): RowAlign {
+  const frame = scroller.getBoundingClientRect()
+  const box = row.getBoundingClientRect()
+  if (
+    box.top - rowMargin < frame.top ||
+    box.height + 2 * rowMargin > scroller.clientHeight
+  )
+    return "top"
+  return box.bottom + rowMargin > frame.bottom ? "bottom" : "stay"
+}
+
+function rowOffset(
+  scroller: HTMLElement,
+  row: HTMLElement,
+  align: RowAlign,
+  stay: number,
+): number {
+  const frame = scroller.getBoundingClientRect()
+  const box = row.getBoundingClientRect()
+  const wanted =
+    align === "top"
+      ? scroller.scrollTop + box.top - frame.top - rowMargin
+      : align === "bottom"
+        ? scroller.scrollTop + box.bottom - frame.top + rowMargin - scroller.clientHeight
+        : stay
+  return Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, wanted))
+}
+
 const runsAnApp = new WeakMap<MessageValue, boolean>()
 /**
  * Whether a message draws an MCP app in a frame. A frame's page is the app's
@@ -154,6 +187,13 @@ function drawsAppFrame(message: MessageValue): boolean {
     runsAnApp.set(message, answer)
   }
   return answer
+}
+
+function placesPlan(message: MessageValue, executionId: string | undefined): boolean {
+  return (
+    executionId !== undefined &&
+    message.parts.some((part) => part.kind === "plan" && part.executionId === executionId)
+  )
 }
 
 const noKeys: readonly string[] = []
@@ -324,13 +364,19 @@ export const Transcript = memo(function Transcript({
   const returning = useRef<(() => void) | null>(null)
   useEffect(() => () => returning.current?.(), [])
   const travel = useCallback(
-    (edge: "start" | "end") => {
+    (edge: "start" | "end" | HTMLElement) => {
       const scroller = scrollRef.current
       if (!scroller) return
       returning.current?.()
       const view = scroller.ownerDocument.defaultView ?? window
+      const align = edge instanceof HTMLElement ? rowAlign(scroller, edge) : "stay"
+      const stay = scroller.scrollTop
       const target = () =>
-        edge === "end" ? scroller.scrollHeight - scroller.clientHeight : 0
+        edge === "end"
+          ? scroller.scrollHeight - scroller.clientHeight
+          : edge === "start"
+            ? 0
+            : rowOffset(scroller, edge, align, stay)
       const interrupts = ["touchstart", "pointerdown", "keydown"] as const
       let frame = 0
       let quiet = 0
@@ -363,8 +409,13 @@ export const Transcript = memo(function Transcript({
         view.clearTimeout(quiet)
         quiet = view.setTimeout(quieted, streamPause)
       }
+      const lost = () => edge instanceof HTMLElement && !edge.isConnected
       const hold = () => {
         if (!landed || !holding) return
+        if (lost()) {
+          finish()
+          return
+        }
         const to = target()
         if (Math.abs(scroller.scrollTop - to) > 1) scroller.scrollTop = to
       }
@@ -390,9 +441,15 @@ export const Transcript = memo(function Transcript({
       if (edge === "end" && distanceFromEnd(scroller) > near)
         scroller.scrollTop = scroller.scrollHeight - near
       if (edge === "start" && scroller.scrollTop > near) scroller.scrollTop = near
+      if (edge instanceof HTMLElement && Math.abs(target() - scroller.scrollTop) > near)
+        scroller.scrollTop = target() + (target() > scroller.scrollTop ? -near : near)
       let from: number | null = null
       const started = view.performance.now()
       const step = (now: number) => {
+        if (lost()) {
+          finish()
+          return
+        }
         const progress = Math.min(1, (now - started) / duration)
         const to = target()
         from ??= scroller.scrollTop
@@ -405,6 +462,7 @@ export const Transcript = memo(function Transcript({
     [scrollRef],
   )
   const returnToLatest = useCallback(() => travel("end"), [travel])
+  useTravelToPlan(travel)
 
   // The person's own new message brings the chat back to its newest turn, as
   // sending does in any chat: what they sent and its answer are what they read
@@ -443,15 +501,18 @@ export const Transcript = memo(function Transcript({
       shownWhileUsageLimit(message, usageLimit.executionId ?? ""),
     )
   }, [held, outbox, refusalId, usageLimit])
-  const appRowsRef = useRef(noKeys)
-  const appRows = useMemo(() => {
-    const found = messages.filter(drawsAppFrame).map(messageKey)
-    const was = appRowsRef.current
+  const keptRowsRef = useRef(noKeys)
+  const planExecution = transcript?.plan?.executionId
+  const keptRows = useMemo(() => {
+    const found = messages
+      .filter((message) => drawsAppFrame(message) || placesPlan(message, planExecution))
+      .map(messageKey)
+    const was = keptRowsRef.current
     if (found.length === was.length && found.every((key, at) => key === was[at]))
       return was
     return found
-  }, [messages])
-  appRowsRef.current = appRows
+  }, [messages, planExecution])
+  keptRowsRef.current = keptRows
   if (stayPut.current === null && transcript) {
     // Initial content and messages already shown while the read was pending
     // stay put. Later additions have their own entrance.
@@ -601,7 +662,7 @@ export const Transcript = memo(function Transcript({
             onLayout={onLayout}
             growsUp={growsUp}
             sizes={sizes}
-            keep={appRows}
+            keep={keptRows}
           >
             {drawRow}
           </VirtualStack>

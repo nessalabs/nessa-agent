@@ -15,6 +15,7 @@ import {
 } from "./workspace/sample"
 import type { WorkspaceSource } from "./workspace"
 import type { SessionSummary, WorkspaceIndex } from "./workspace/model/workspace-index"
+import type { Transcript } from "./workspace/model/transcript"
 import type { IssuesSource } from "./issues/application/ports"
 import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 
@@ -46,10 +47,11 @@ export function seededWindow(search: string): SeededWindow {
     document.documentElement.dataset.seededReport = JSON.stringify(built.report)
     const now = () => spec.now
     const coordinated = new URLSearchParams(search).has("coordinators")
+    const planned = new URLSearchParams(search).has("plan")
     return {
       workspace: inMemorySource(schedule(now), {
         index: coordinated ? withCoordinators(built.index) : built.index,
-        transcripts: new Map(built.transcripts),
+        transcripts: planned ? withPlan(built.transcripts) : new Map(built.transcripts),
       }),
       now,
       issues: sampleIssues(now, {
@@ -62,6 +64,46 @@ export function seededWindow(search: string): SeededWindow {
       document.documentElement.dataset.seededRefusal = error.reason
     throw error
   }
+}
+
+const PLANNED = "seeded-plan"
+
+function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Transcript> {
+  const next = new Map(transcripts)
+  const [id, transcript] =
+    [...transcripts].find(([, each]) => each.messages.length > 1) ?? []
+  if (id === undefined || transcript === undefined) return next
+  const reply = transcript.messages.findIndex((message) => message.role === "agent")
+  next.set(id, {
+    ...transcript,
+    messages: transcript.messages.map((message, index) =>
+      index === reply
+        ? {
+            ...message,
+            parts: [...message.parts, { kind: "plan", executionId: PLANNED }],
+          }
+        : message,
+    ),
+    plan: {
+      version: `${PLANNED}/1`,
+      executionId: PLANNED,
+      running: true,
+      steps: [
+        { text: "Read the failing test", status: "done" },
+        {
+          text: "Find where the row is built",
+          status: "skipped",
+          note: "The test already names it",
+        },
+        { text: "Write the fix", status: "in_progress" },
+        { text: "Run the narrow test", status: "pending" },
+        { text: "Run the whole file", status: "pending" },
+        { text: "Check the other callers", status: "pending" },
+        { text: "Write the summary", status: "pending" },
+      ],
+    },
+  })
+  return next
 }
 
 function withCoordinators(index: WorkspaceIndex): WorkspaceIndex {

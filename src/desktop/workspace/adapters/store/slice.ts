@@ -303,7 +303,12 @@ const workspaceSlice = createSlice({
       state,
       {
         payload,
-      }: Payload<{ windowWidth: number; sidebarWidth: number; sessionListWidth: number }>,
+      }: Payload<{
+        windowWidth: number
+        sidebarWidth: number
+        sessionListWidth: number
+        page?: boolean
+      }>,
     ) => navigation.fitToWindow(state, payload),
 
     // Sessions
