@@ -1219,6 +1219,8 @@ pub struct ArtifactLibraryRow {
     pub chat_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

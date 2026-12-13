@@ -20,6 +20,8 @@ function show(node: ReactNode) {
 
 vi.mock("../../host/window", () => ({
   previewPane: vi.fn(),
+  listenBrowserBlocked: vi.fn(async () => () => {}),
+  listenBrowserPasskey: vi.fn(async () => () => {}),
   listenBrowserPopup: vi.fn(async () => () => {}),
 }))
 
@@ -537,6 +539,36 @@ it("reports the page gone when a failed read tears the native view down", async 
   expect(gone).toHaveBeenCalled()
 })
 
+it("shows a blocked page as a sentence", async () => {
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "show"
+      ? {
+          url: "https://evil.example/",
+          favicon: null,
+          faviconSettled: false,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+          blocked: "This site is blocked.",
+        }
+      : null,
+  )
+  await act(async () => {
+    show(
+      <BrowserView
+        initialUrl="https://evil.example/"
+        active
+        onLocationChange={() => {}}
+      />,
+    )
+  })
+  expect(host.textContent).toContain("This site is blocked.")
+  expect(host.querySelector("[role='alert']")?.textContent).toBe("This site is blocked.")
+  expect(host.textContent?.toLowerCase()).not.toContain("badge")
+})
+
 it("reports a hidden page gone when its background read fails", async () => {
   let fails = false
   invoke.mockImplementation(async (_, action) => {
@@ -566,4 +598,50 @@ it("reports a hidden page gone when its background read fails", async () => {
   fails = true
   await act(async () => vi.advanceTimersByTimeAsync(1_500))
   expect(gone).toHaveBeenCalled()
+})
+
+it("starts a private tab as a private view", async () => {
+  invoke.mockResolvedValue(null)
+  await act(async () =>
+    show(<BrowserView initialUrl="https://example.com/secret" privateTab />),
+  )
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      kind: "show",
+      url: "https://example.com/secret",
+      private: true,
+    }),
+  )
+})
+
+it("drops the private page instead of opening it in the normal view", async () => {
+  const url = "https://example.com/secret?q=1"
+  invoke.mockResolvedValue(null)
+  const changed = vi.fn()
+  await act(async () => show(<BrowserView initialUrl={url} onLocationChange={changed} />))
+  const press = () => {
+    const button = [...host.querySelectorAll("button")].find(
+      (node) => node.textContent === "Private",
+    )
+    if (!button) throw Error("Private is missing")
+    button.click()
+  }
+  await act(async () => press())
+  expect(invoke).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ kind: "show", url, private: true }),
+  )
+  invoke.mockClear()
+  changed.mockClear()
+  await act(async () => press())
+  expect(invoke.mock.calls.some(([, action]) => action.kind === "show")).toBe(false)
+  expect(invoke.mock.calls.some(([, action]) => action.kind === "close")).toBe(true)
+  expect(changed).toHaveBeenCalledWith({
+    url: "",
+    favicon: null,
+    title: null,
+    audible: false,
+  })
+  expect(host.querySelector("input")?.value).toBe("")
 })

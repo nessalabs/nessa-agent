@@ -86,4 +86,38 @@ describe("library through the gateway adapter", () => {
       refusal: "unavailable",
     })
   })
+
+  it("[LIBRARY-025|unit|a-recent-row-without-its-key-fails-the-page] takes a recent page with a row missing recentAt as failed", async () => {
+    const { source } = gatewayAnswering((params) =>
+      Promise.resolve({
+        rows: [params.sort === "recent" ? row : { ...row, recentAt: 5 }],
+        whole: true,
+      }),
+    )
+    await expect(
+      source.library("local", { ...first, sort: "recent" }),
+    ).rejects.toMatchObject({ refusal: "failed" })
+    await expect(source.library("local", first)).resolves.toMatchObject({ whole: true })
+  })
+
+  it("[LIBRARY-025|unit|the-focus-view-marks-each-artifact-it-shows] tells the artifact's gateway and swallows a refusal", async () => {
+    const asked: unknown[] = []
+    const client = {
+      artifacts: {
+        opened: (params: unknown) => {
+          asked.push(params)
+          return Promise.reject(new NessaRpcError("forbidden", "no"))
+        },
+      },
+      attachments: {},
+    } as unknown as ArtifactsClient
+    const source = artifactsGateway(
+      () => Promise.resolve(client),
+      () => Promise.resolve(),
+    )
+    await expect(
+      source.opened({ sessionId: "c1", artifactId: "a1" }),
+    ).resolves.toBeUndefined()
+    expect(asked).toEqual([{ conversationId: "c1", artifactId: "a1" }])
+  })
 })

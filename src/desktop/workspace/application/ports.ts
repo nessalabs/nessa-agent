@@ -868,6 +868,7 @@ export interface ArtifactSource {
   ): Promise<ArtifactCommentAnswer>
   revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
   library(gatewayId: string, ask: LibraryAsk): Promise<LibraryPage>
+  opened(key: ArtifactKey): Promise<void>
 }
 
 export interface ArtifactChanges {

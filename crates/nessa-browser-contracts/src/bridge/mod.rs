@@ -45,6 +45,10 @@ pub use read::{
     ReadError, ReadResult, ReadShape, ScreenshotResult, ScreenshotScale,
 };
 pub use read_world::{read_world_script, read_world_source, READ_WORLD};
+pub use session::{
+    Begin, EffectKind, EffectPage, EffectRequest, EffectSession, PageFault, QuietTabs,
+    RecordingPage, TabActivity, TabActivitySink, TabHold,
+};
 pub use session::{ReadFinish, ReadMemory, ShotFinish, ShotMemory};
 pub use wire::{
     accept_call, accept_describe, accept_hello, accept_hello_ok, accept_read, accept_shot,

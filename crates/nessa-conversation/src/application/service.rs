@@ -8,6 +8,7 @@ pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
+pub(super) mod browser_act;
 mod browser_reads;
 mod changes;
 mod channels;
@@ -1278,6 +1279,7 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    browser_acts: OnceLock<Arc<browser_act::BrowserActs>>,
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
@@ -1974,6 +1976,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 artifact_comments: OnceLock::new(),
                 credential_devices: OnceLock::new(),
+                browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
                 resource_shares: OnceLock::new(),

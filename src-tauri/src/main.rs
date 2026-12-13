@@ -96,10 +96,17 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(diagnostics::init());
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .menu(app_menu::build)
-        .on_menu_event(app_menu::handle);
+    let builder = builder.menu(app_menu::build);
     builder
+        .on_menu_event(|app, event| {
+            let browser_menu = preview_pane::take_browser_menu(app, event.id().as_ref());
+            #[cfg(target_os = "macos")]
+            if !browser_menu {
+                app_menu::handle(app, event);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = browser_menu;
+        })
         // Before any window exists, so it covers the panel `tauri.conf.json`
         // declares as well as the setup window built later: a link clicked in
         // a Nessa window goes to the person's browser, and never turns the
@@ -152,6 +159,7 @@ fn main() {
             diagnostics::record_window_failure,
             preview_pane::preview_pane,
             preview_pane::browser_profile,
+            preview_pane::browser_everyday,
             preview_forward::start_forward,
             preview_forward::stop_forward,
             ssh_hosts::ssh_forwards_hold,

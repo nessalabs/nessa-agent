@@ -1,6 +1,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use super::everyday::EverydayStores;
+
 use serde::Serialize;
 use tauri::{Emitter, WebviewWindow};
 use wry::{
@@ -8,6 +10,9 @@ use wry::{
     NewWindowFeatures, NewWindowResponse, Rect, WebViewBuilder,
 };
 
+use nessa_browser_policy::{EnforcementGate, Surface};
+
+use super::enterprise::EnterpriseSession;
 use super::profile::{sheet_rect, PaneRect};
 use super::{website, Bounds, Browser};
 
@@ -23,6 +28,11 @@ pub(super) struct Popups {
     next: Cell<u64>,
     list: RefCell<Vec<Popup>>,
     suppressing: Cell<bool>,
+    stores: Rc<RefCell<EverydayStores>>,
+    private: bool,
+    enterprise: EnterpriseSession,
+    passkey: Rc<Cell<bool>>,
+    gate: Rc<RefCell<EnforcementGate>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -31,8 +41,22 @@ struct PopupNotice<'a> {
     open: bool,
 }
 
+#[derive(Clone, Serialize)]
+struct BlockedNotice<'a> {
+    key: &'a str,
+    message: &'a str,
+}
+
 impl Popups {
-    pub(super) fn new(window: WebviewWindow, key: String, bounds: Option<&Bounds>) -> Rc<Self> {
+    pub(super) fn new(
+        window: WebviewWindow,
+        key: String,
+        bounds: Option<&super::Bounds>,
+        stores: Rc<RefCell<EverydayStores>>,
+        private: bool,
+        enterprise: EnterpriseSession,
+        gate: Rc<RefCell<EnforcementGate>>,
+    ) -> Rc<Self> {
         let popups = Rc::new(Self {
             window,
             key,
@@ -40,9 +64,49 @@ impl Popups {
             next: Cell::new(1),
             list: RefCell::new(Vec::new()),
             suppressing: Cell::new(false),
+            stores,
+            private,
+            enterprise,
+            passkey: Rc::new(Cell::new(false)),
+            gate,
         });
         popups.place(bounds);
         popups
+    }
+
+    pub(super) fn notifier(self: &Rc<Self>) -> impl Fn(&'static str) + 'static {
+        let popups = sheet_owner(self);
+        move |message| {
+            if let Some(popups) = popups.upgrade() {
+                popups.blocked(message);
+            }
+        }
+    }
+
+    pub(super) fn blocked(&self, message: &str) {
+        let _ = self.window.emit(
+            crate::host::BROWSER_BLOCKED,
+            BlockedNotice {
+                key: &self.key,
+                message,
+            },
+        );
+    }
+
+    pub(super) fn close_id(&self, id: u64) {
+        if self.suppressing.get() {
+            return;
+        }
+        let Ok(mut list) = self.list.try_borrow_mut() else {
+            return;
+        };
+        let Some(index) = list.iter().position(|popup| popup.id == id) else {
+            return;
+        };
+        let popup = list.remove(index);
+        drop(list);
+        self.announce();
+        drop(popup);
     }
 
     pub(super) fn place(&self, bounds: Option<&Bounds>) {
@@ -67,6 +131,38 @@ impl Popups {
         drop(removed);
         self.suppressing.set(false);
         self.announce();
+    }
+
+    pub(super) fn passkey_fallback(&self) -> bool {
+        self.passkey.get()
+    }
+
+    pub(super) fn clear_passkey(&self) {
+        self.passkey.set(false);
+    }
+
+    pub(super) fn secure<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        self.secure_page(builder, |_| {})
+    }
+
+    pub(super) fn secure_page<'a>(
+        &self,
+        builder: WebViewBuilder<'a>,
+        on_page: impl Fn(wry::http::Request<String>) + 'static,
+    ) -> WebViewBuilder<'a> {
+        super::enterprise::secure(
+            builder,
+            &self.enterprise,
+            &self.passkey,
+            &self.window,
+            &self.key,
+            on_page,
+        )
+    }
+
+    #[cfg(windows)]
+    pub(super) fn negotiate<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        super::enterprise::with_negotiate(builder, &self.enterprise)
     }
 
     pub(super) fn release(&self) {
@@ -105,6 +201,16 @@ pub(super) fn accept(
     url: String,
     features: NewWindowFeatures,
 ) -> NewWindowResponse {
+    let decision = popups
+        .gate
+        .borrow_mut()
+        .navigation_allowed(Surface::Popup, &url);
+    if !decision.allowed() {
+        if !decision.message().is_empty() {
+            popups.blocked(decision.message());
+        }
+        return NewWindowResponse::Deny;
+    }
     if website(&url).is_err() {
         return NewWindowResponse::Deny;
     }
@@ -114,11 +220,11 @@ pub(super) fn accept(
     let Ok(mut list) = popups.list.try_borrow_mut() else {
         return NewWindowResponse::Deny;
     };
-    let Ok(view) = build(popups, features, sheet) else {
-        return NewWindowResponse::Deny;
-    };
     let id = popups.next.get();
     popups.next.set(id.wrapping_add(1));
+    let Ok(view) = build(popups, features, sheet, id) else {
+        return NewWindowResponse::Deny;
+    };
     watch_page_close(&view, popups, id);
     let response = created(&view);
     list.push(Popup { id, view });
@@ -157,9 +263,11 @@ fn build(
     popups: &Rc<Popups>,
     features: NewWindowFeatures,
     sheet: PaneRect,
+    id: u64,
 ) -> Result<Browser, String> {
     let nested = sheet_owner(popups);
     let builder = WebViewBuilder::new()
+        .with_incognito(popups.private)
         .with_bounds(as_rect(sheet))
         .with_visible(true);
     #[cfg(target_os = "linux")]
@@ -179,9 +287,36 @@ fn build(
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = features;
-    let builder = builder
-        .with_navigation_handler(|target| website(&target).is_ok())
-        .with_download_started_handler(super::decide_started)
+    let stores_started = Rc::clone(&popups.stores);
+    let window_started = popups.window.clone();
+    let stores_finished = Rc::clone(&popups.stores);
+    let window_finished = popups.window.clone();
+    let private = popups.private;
+    let gate = Rc::clone(&popups.gate);
+    let download_notice = popups.notifier();
+    let close_owner = sheet_owner(popups);
+    let builder = popups.secure(builder);
+    let builder =
+        super::enforce::navigation_rules(builder, &popups.gate, popups.notifier(), move || {
+            if let Some(popups) = close_owner.upgrade() {
+                popups.close_id(id);
+            }
+        })
+        .with_download_started_handler(move |url, destination| {
+            if !super::enforce::download_allowed(&gate, &url, &download_notice) {
+                return false;
+            }
+            super::everyday::begin_download(
+                &stores_started,
+                &window_started,
+                private,
+                url,
+                destination,
+            )
+        })
+        .with_download_completed_handler(move |url, _path, success| {
+            super::everyday::end_download(&stores_finished, &window_finished, &url, success);
+        })
         .with_new_window_req_handler(move |url, features| {
             let Some(popups) = nested.upgrade() else {
                 return NewWindowResponse::Deny;
@@ -249,19 +384,7 @@ fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
             let Some(popups) = popups.upgrade() else {
                 return;
             };
-            if popups.suppressing.get() {
-                return;
-            }
-            let Ok(mut list) = popups.list.try_borrow_mut() else {
-                return;
-            };
-            let Some(index) = list.iter().position(|popup| popup.id == id) else {
-                return;
-            };
-            let popup = list.remove(index);
-            drop(list);
-            popups.announce();
-            drop(popup);
+            popups.close_id(id);
         });
     }
     #[cfg(not(target_os = "linux"))]
@@ -298,6 +421,7 @@ mod tests {
         let source = include_str!("popup.rs");
         let strong = format!("{}{}", "Rc::clone", "(popups)");
         assert!(!source.contains(&strong));
+        assert!(source.contains(".with_incognito(popups.private)"));
         let linux = include_str!("linux.rs");
         let forgotten = format!("{}{}", "mem::", "forget");
         assert!(!linux.contains(&forgotten));

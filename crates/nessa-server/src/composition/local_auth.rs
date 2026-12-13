@@ -51,8 +51,8 @@ use crate::{
             Environments, McpAppPorts,
         },
         infrastructure::{
-            CedarToolPolicyEvaluator, DurableAgentToolAudit, DurableChangesAudit,
-            DurableConnectorUseAudit, DurableConversationCreationAudit,
+            CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
+            DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
             DurableConversationDeletionAudit, DurableConversationFileLinkAudit,
             DurableConversationModeAudit, DurableConversationTurnOriginAudit,
             DurableDriveToolAudit, DurableMcpAppAudit, DurableOwnershipAudit, DurableTrustedApps,
@@ -2430,6 +2430,9 @@ async fn conversations(
         audit: Arc::new(drive_audit),
     });
     service.bind_permission_rules(permission_memory.clone());
+    let browser_policy = CedarBrowserPolicyEvaluator::validated()
+        .map_err(|_| RunError::Agent("the browser policy bundle does not validate".into()))?;
+    service.bind_browser_acts(Arc::new(browser_policy), permission_memory.clone());
     service.bind_folder_files(Arc::new(
         nessa_conversation::infrastructure::LocalFolderFiles,
     ));

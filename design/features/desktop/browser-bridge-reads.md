@@ -31,7 +31,7 @@ to the desktop's webview.
   Required scenarios: stale-document-refuses, site-changed-refuses
 - **BREAD-008**: Each request is audited before the host is asked, and the outcome is audited after, including a refusal. An outcome audit that cannot be written returns no body. A site string that still has a query or a fragment is dropped, and a read argument that names a URL is rejected.
   Required scenarios: audit-failure-hides-body, wire-query-dropped, read-rejects-url
-- **BREAD-009**: `browser_navigate` and `browser_act` are not conversation tools, and calling those names does not ask the bridge.
+- **BREAD-009**: The read path does not run `browser_navigate` or `browser_act`. Those tools are registered beside the reads and go through the effect bridge. Calling them on the read entry does not ask the read bridge.
   Required scenarios: navigate-act-not-exposed
 - **BREAD-010**: A local read asks the host at most once to describe and once to extract, and that path finishes in under 300ms when the host answers immediately.
   Required scenarios: local-read-under-300ms
@@ -39,7 +39,7 @@ to the desktop's webview.
 ## Plan
 
 - [x] `contracts` Share the diff baseline, the screenshot fit, and the wire accept path in `nessa-browser-contracts`, so the host and the gateway cannot each invent one.
-- [x] `tools` Register `browser_tabs`, `browser_read`, and `browser_screenshot` on the built-in conversation server. Do not register navigate or act.
+- [x] `tools` Register `browser_tabs`, `browser_read`, and `browser_screenshot` on the built-in conversation server, beside `browser_navigate` and `browser_act`.
 - [x] `grant` Run Cedar `browser.use` and `recheck_browser_send` on the conversation's mode, and extract only after the grant is allowed.
 - [x] `audit` Record the request before the host is asked and the outcome after. A failed outcome record returns no body.
 - [x] `host` Speak to the desktop on a local socket. The webview answers on its own thread, in an isolated world, and publishes sites with the query and fragment removed.

@@ -1,0 +1,95 @@
+import type { ReactNode } from "react"
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { previewPane } from "../../host/window"
+import { BrowserView } from "./browser-view"
+import { ClockProvider } from "../../clock"
+import type { DownloadRow } from "./browser-everyday"
+
+const ticks = 0
+const clockNow = () => ticks
+const downloadHandlers: Array<
+  (event: { private: boolean; rows: DownloadRow[] }) => void
+> = []
+
+vi.mock("../../host/window", () => ({
+  previewPane: vi.fn(),
+  listenBrowserPopup: vi.fn(async () => () => {}),
+  listenBrowserBlocked: vi.fn(async () => () => {}),
+  listenBrowserPasskey: vi.fn(async () => () => {}),
+}))
+
+vi.mock("./browser-everyday", async () => {
+  const actual =
+    await vi.importActual<typeof import("./browser-everyday")>("./browser-everyday")
+  return {
+    ...actual,
+    listenDownloads: async (
+      handler: (event: { private: boolean; rows: DownloadRow[] }) => void,
+    ) => {
+      downloadHandlers.push(handler)
+      return () => {}
+    },
+  }
+})
+
+function show(node: ReactNode, root: ReturnType<typeof createRoot>) {
+  root.render(
+    <ClockProvider now={clockNow} elapsed={clockNow}>
+      {node}
+    </ClockProvider>,
+  )
+}
+
+const invoke = vi.mocked(previewPane)
+const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+let previous: boolean | undefined
+let host: HTMLElement
+let root: ReturnType<typeof createRoot>
+
+beforeEach(() => {
+  previous = env.IS_REACT_ACT_ENVIRONMENT
+  env.IS_REACT_ACT_ENVIRONMENT = true
+  vi.useFakeTimers()
+  invoke.mockReset()
+  invoke.mockResolvedValue(null)
+  downloadHandlers.length = 0
+  host = document.createElement("main")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  env.IS_REACT_ACT_ENVIRONMENT = previous
+  vi.useRealTimers()
+})
+
+it("clears a private download when private is turned off", async () => {
+  await act(async () =>
+    show(<BrowserView initialUrl="https://example.com/secret" />, root),
+  )
+  const press = (label: string) => {
+    const button = [...host.querySelectorAll("button")].find(
+      (node) => node.textContent === label,
+    )
+    if (!button) throw Error(`${label} is missing`)
+    button.click()
+  }
+  await act(async () => press("Private"))
+  await act(async () => press("Downloads"))
+  expect(downloadHandlers.length).toBeGreaterThan(0)
+  await act(async () => {
+    for (const handler of downloadHandlers)
+      handler({
+        private: true,
+        rows: [{ id: "d1", name: "secret.pdf", state: "saved", canOpen: true }],
+      })
+  })
+  expect(host.textContent).toContain("secret.pdf")
+  await act(async () => press("Private"))
+  expect(host.textContent).not.toContain("secret.pdf")
+})

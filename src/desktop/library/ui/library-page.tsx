@@ -32,7 +32,17 @@ export const layoutPreference = storedPreference<LibraryLayout>({
   serialize: (layout) => layout,
 })
 
-type LibraryTab = "artifacts" | "projects"
+type LibraryTab = "recents" | "artifacts" | "projects"
+
+const libraryTabs: Readonly<Record<LibraryTab, string>> = {
+  recents: "Recents",
+  artifacts: "Artifacts",
+  projects: "Projects",
+}
+
+function tabOf(value: unknown): LibraryTab {
+  return value === "artifacts" || value === "projects" ? value : "recents"
+}
 
 export function useTypedQuery(
   question: LibraryQuestion,
@@ -69,16 +79,17 @@ export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
-  const [tab, setTab] = useState<LibraryTab>("artifacts")
+  const [tab, setTab] = useState<LibraryTab>("recents")
   const [folder, setFolder] = useState<string | null>(null)
   const [question, setQuestion] = useState<LibraryQuestion>(everything)
   const [layout, setLayout] = layoutPreference.usePreference()
   const scoped: LibraryQuestion = useMemo(
     () => ({
       ...question,
+      sort: tab === "recents" ? "recent" : "newest",
       scope: folder === null ? { kind: "all" } : { kind: "project", project: folder },
     }),
-    [question, folder],
+    [question, folder, tab],
   )
   const browsing = tab === "projects" && folder === null
   const { feed, wantMore, refresh } = useLibraryFeed(scoped, browsing ? [] : gateways)
@@ -115,19 +126,13 @@ export function LibraryPage() {
         />
       </div>
       {folder === null ? (
-        <Tabs
-          value={tab}
-          onValueChange={(value) =>
-            setTab(value === "projects" ? "projects" : "artifacts")
-          }
-        >
+        <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
           <TabsList aria-label="Library" className="library-tabs">
-            <TabsTrigger value="artifacts" className="library-tab">
-              Artifacts
-            </TabsTrigger>
-            <TabsTrigger value="projects" className="library-tab">
-              Projects
-            </TabsTrigger>
+            {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
+              <TabsTrigger key={each} value={each} className="library-tab">
+                {libraryTabs[each]}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </Tabs>
       ) : null}
@@ -146,7 +151,7 @@ export function LibraryPage() {
             onLayout={setLayout}
           />
           <LibraryResults
-            question={question}
+            question={scoped}
             feed={feed}
             layout={layout}
             scoped={folder !== null}

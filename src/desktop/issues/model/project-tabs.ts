@@ -11,6 +11,7 @@ export type ProjectTab =
       readonly id: string
       readonly url: string
       readonly title: string | null
+      readonly private?: boolean
     }
   | { readonly kind: "new"; readonly id: string; readonly query: string }
 
@@ -173,6 +174,27 @@ export function fromNewTab(
   const tab = chosenTab(state, choice, seq)
   if (has(state, tab.id)) return select(close(state, id), tab.id)
   return { tabs: state.tabs.map((each, i) => (i === at ? tab : each)), front: tab.id }
+}
+
+export function openBrowser(
+  state: ProjectTabs,
+  url: string,
+  seq: number,
+  priv = false,
+): ProjectTabs {
+  const existing = state.tabs.find(
+    (tab) => tab.kind === "browser" && tab.url === url && (tab.private === true) === priv,
+  )
+  if (existing) return select(state, existing.id)
+  const id = browserTabId(seq)
+  if (has(state, id)) return select(state, id)
+  return {
+    tabs: [
+      ...state.tabs,
+      { kind: "browser", id, url, title: null, ...(priv ? { private: true } : {}) },
+    ],
+    front: id,
+  }
 }
 
 export function browserMoved(

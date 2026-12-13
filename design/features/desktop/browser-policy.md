@@ -98,7 +98,7 @@ is what that helper can later call.
 - [x] `matcher` `nessa-host-pattern`: parse, match, cover, and shrink a set.
 - [x] `policy` `nessa-browser-policy`: policy value, proxy, CA bundle, diff.
 - [x] `document` JSON decode and encode. Invalid list entries are dropped by index. A bad proxy, a duplicate key, or an over-cap list refuses the document.
-- [ ] `webview` A later track applies the diff to the webview.
+- [ ] `webview` Closing and reopening views for a shrink or a proxy change is still open. Navigation, frames, pop-ups, and downloads are enforced by [Browser policy enforcement](browser-enforcement.md).
 - [ ] `cedar` A later track decides who may publish an org policy.
 - [ ] `egress` A later track can call this matcher from sandbox egress.
 

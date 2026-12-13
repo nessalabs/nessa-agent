@@ -16,8 +16,11 @@ pub(super) trait NativeBrowser {
         key: &str,
         url: &Url,
         bounds: Option<Bounds>,
+        tab: Option<String>,
+        private: bool,
     ) -> Result<Self::View, String>;
-    fn navigate(&self, view: &Self::View, url: &Url) -> Result<(), String>;
+    fn navigate(&self, view: &Self::View, url: &Url) -> Result<Reply, String>;
+    fn refusal(&self, view: &Self::View) -> Option<&'static str>;
     fn perform(&self, view: &Self::View, action: Action) -> Result<Reply, String>;
     fn close(&self, view: Self::View) -> Result<(), (Self::View, String)>;
 }
@@ -45,14 +48,25 @@ impl<B: NativeBrowser> Children<B> {
             Action::Show {
                 url,
                 bounds,
-                tab: _,
+                tab,
+                private,
             } => {
                 if self.live.contains_key(&key) {
                     return Err("Browser view already exists".into());
                 }
                 let url = website(&url)?;
-                let child = native_call(&key, || self.backend.create(parent, &key, &url, bounds))??;
+                let child = native_call(&key, || {
+                    self.backend
+                        .create(parent, &key, &url, bounds, tab, private)
+                })??;
+                let blocked = self
+                    .backend
+                    .refusal(&child)
+                    .map(|message| (url.to_string(), message));
                 self.live.insert(key, child);
+                if let Some((address, message)) = blocked {
+                    return Ok((Some(super::Page::blocked(address, message)), None));
+                }
             }
             Action::Close => self.close(&key)?,
             Action::Publish { .. } => {}
@@ -61,9 +75,7 @@ impl<B: NativeBrowser> Children<B> {
                 let result = match action {
                     Action::Navigate { url } => {
                         let url = website(&url)?;
-                        native_call(&key, || {
-                            self.backend.navigate(child, &url).map(|()| (None, None))
-                        })
+                        native_call(&key, || self.backend.navigate(child, &url))
                     }
                     other => native_call(&key, || self.backend.perform(child, other)),
                 };
@@ -89,20 +101,24 @@ impl<B: NativeBrowser> Children<B> {
         Ok(())
     }
 
-    pub(super) fn contains(&self, key: &str) -> bool {
-        self.live.contains_key(key)
-    }
-
-    pub(super) fn with_view<R>(&self, key: &str, visit: impl FnOnce(&B::View) -> R) -> Option<R> {
-        self.live.get(key).map(visit)
-    }
-
     pub(super) fn is_clear(&self) -> bool {
         self.live.is_empty()
     }
 
     pub(super) fn backend_mut(&mut self) -> &mut B {
         &mut self.backend
+    }
+
+    pub(super) fn child_mut(&mut self, key: &str) -> Option<&mut B::View> {
+        self.live.get_mut(key)
+    }
+
+    pub(super) fn with_view<T>(&self, key: &str, visit: impl FnOnce(&B::View) -> T) -> Option<T> {
+        self.live.get(key).map(visit)
+    }
+
+    pub(super) fn contains(&self, key: &str) -> bool {
+        self.live.contains_key(key)
     }
 
     pub(super) fn close_all(&mut self) -> Result<(), String> {
@@ -134,18 +150,29 @@ mod tests {
     impl NativeBrowser for &Fake {
         type Parent = ();
         type View = String;
-        fn create(&self, _: &(), _: &str, url: &Url, _: Option<Bounds>) -> Result<String, String> {
+        fn create(
+            &self,
+            _: &(),
+            _: &str,
+            url: &Url,
+            _: Option<Bounds>,
+            _: Option<String>,
+            _: bool,
+        ) -> Result<String, String> {
             if self.fail.get() == "create" {
                 return Err("create failed".into());
             }
             Ok(url.path().to_owned())
         }
-        fn navigate(&self, _: &String, _: &Url) -> Result<(), String> {
+        fn navigate(&self, _: &String, _: &Url) -> Result<Reply, String> {
             if self.fail.get() == "navigate" {
                 Err("navigate failed".into())
             } else {
-                Ok(())
+                Ok((None, None))
             }
+        }
+        fn refusal(&self, _: &String) -> Option<&'static str> {
+            None
         }
         fn perform(&self, view: &String, _: Action) -> Result<Reply, String> {
             if self.fail.get() == "panic-read" && view == "/a" {
@@ -169,6 +196,7 @@ mod tests {
             url: format!("http://localhost/{path}"),
             bounds: None,
             tab: None,
+            private: false,
         }
     }
 

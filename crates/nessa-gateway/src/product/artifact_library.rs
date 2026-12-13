@@ -111,7 +111,7 @@ fn fitted(
             at: row.at,
             seq: row.seq,
         };
-        let wire = wire_row(row)?;
+        let wire = wire_row(sort, row)?;
         let bytes = serde_json::to_vec(&wire)
             .map_err(|_| ConversationError::Metadata)?
             .len()
@@ -147,8 +147,12 @@ fn fitted(
     })
 }
 
-fn wire_row(row: LibraryRow) -> Result<ArtifactLibraryRow, ConversationError> {
+fn wire_row(sort: LibrarySort, row: LibraryRow) -> Result<ArtifactLibraryRow, ConversationError> {
     Ok(ArtifactLibraryRow {
+        recent_at: match sort {
+            LibrarySort::Newest => None,
+            LibrarySort::Recent => Some(row.at),
+        },
         conversation_id: row.conversation.to_string(),
         artifact_id: row.artifact.artifact,
         name: row.artifact.name,
