@@ -124,10 +124,14 @@ export function everyTeam(tree: TeamTree): readonly TeamRow[] {
   return visibleRows(tree, new Set(tree.byId.keys()))
 }
 
+export const peoplePageSize = 25
+
 export function shownOf<T>(
   list: readonly T[],
-  all: boolean,
+  limit: boolean | number,
 ): { readonly shown: readonly T[]; readonly hidden: number } {
-  if (all || list.length <= peopleShown) return { shown: list, hidden: 0 }
-  return { shown: list.slice(0, peopleShown), hidden: list.length - peopleShown }
+  if (limit === true) return { shown: list, hidden: 0 }
+  const max = limit === false ? peopleShown : limit
+  if (list.length <= max) return { shown: list, hidden: 0 }
+  return { shown: list.slice(0, max), hidden: list.length - max }
 }

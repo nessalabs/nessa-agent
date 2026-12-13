@@ -67,15 +67,17 @@ type Invites = ReturnType<typeof useInvites>
 
 function WithInvites({
   gateway,
+  enabled,
   children,
 }: {
   gateway: TeamsGateway
+  enabled: boolean
   children: (invites: Invites) => ReactNode
 }) {
-  const read = useCallback(() => gateway.invited(), [gateway])
+  const read = useCallback((after?: string) => gateway.invited(after), [gateway])
   const send = useCallback((sent: InviteSent) => gateway.sendInvite(sent), [gateway])
   const now = Math.floor(useNow(60_000) / 1000)
-  return children(useInvites({ read, send, now }))
+  return children(useInvites({ read, send, now, enabled }))
 }
 
 function Teams({ gateway }: { gateway: TeamsGateway }) {
@@ -84,6 +86,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
     "teams",
   )
   const [open, setOpen] = useState<{ id: string; made?: boolean } | undefined>()
+  const [subTeamInvites, setSubTeamInvites] = useState(false)
   const [moving, setMoving] = useState<string | undefined>()
   const [createRefused, setCreateRefused] = useState<string | undefined>()
   const [learned, setLearned] = useState(0)
@@ -231,7 +234,13 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
             onChange={changeKey}
           />
         }
-        {...(invites ? { inviteAction: invites.action, invites: invites.section } : {})}
+        {...(invites && atRoot
+          ? { inviteAction: invites.action, invites: invites.section }
+          : {})}
+        {...(!atRoot ? { onAddingPeople: () => setSubTeamInvites(true) } : {})}
+        {...(invites && !atRoot && invites.status === "managed"
+          ? { onInvite: invites.openInvite }
+          : {})}
         {...(limitsShown
           ? {
               onPersonLimit: (person, anchor) =>
@@ -252,13 +261,19 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
               ),
             }
           : {})}
-        onOpenTeam={(id) => setOpen(id === undefined ? undefined : { id })}
+        onOpenTeam={(id) => {
+          setSubTeamInvites(false)
+          setOpen(id === undefined ? undefined : { id })
+        }}
         onMoveWork={setMoving}
         onChange={async (change) => {
           let left: number | undefined
           try {
             left = await gateway.change(revision, team.id, change)
-            if (change.kind === "delete") setOpen(undefined)
+            if (change.kind === "delete") {
+              setSubTeamInvites(false)
+              setOpen(undefined)
+            }
           } finally {
             changed(left)
           }
@@ -268,16 +283,22 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   return (
     <div className="settings-teams" data-settings-teams="">
       {team && open ? (
-        atRoot ? (
-          <WithInvites gateway={gateway}>{pageWith}</WithInvites>
-        ) : (
-          pageWith()
-        )
+        <WithInvites gateway={gateway} enabled={atRoot || subTeamInvites}>
+          {(invites) => (
+            <>
+              {pageWith(invites)}
+              {!atRoot ? invites.dialog : null}
+            </>
+          )}
+        </WithInvites>
       ) : (
         <TeamsList
           tree={tree}
           ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
-          onOpen={(id) => setOpen({ id })}
+          onOpen={(id) => {
+            setSubTeamInvites(false)
+            setOpen({ id })
+          }}
           refusal={createRefused}
           onNewTeam={() => {
             setCreateRefused(undefined)

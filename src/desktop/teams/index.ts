@@ -21,7 +21,8 @@ export {
   profileRefusalText,
   refusalText,
 } from "./ui/refusal-text"
+export { PeoplePage } from "./ui/people-page"
 export { ProfilesSection } from "./ui/profiles-section"
-export { useInvites, type InviteSent } from "./ui/invites-section"
+export { useInvites, type InviteSent, type InvitesController } from "./ui/invites-section"
 export * from "./model/model-keys"
 export { ModelKeysSection } from "./ui/model-keys-section"

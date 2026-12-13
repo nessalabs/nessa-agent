@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { peopleCount, type TeamPerson } from "../model/owner"
 import type { Shown } from "../model/team-reads"
-import { peopleShown, shownOf } from "../model/team-tree"
+import { peoplePageSize, peopleShown, shownOf } from "../model/team-tree"
 import { PersonMark } from "./team-marks"
 import "./teams.css"
 
@@ -29,9 +29,9 @@ export function PeopleSection({
   side?: (person: TeamPerson) => ReactNode
   nameOf?: (person: TeamPerson) => ReactNode
 }) {
-  const [all, setAll] = useState(false)
+  const [limit, setLimit] = useState(peopleShown)
   const listed = people.kind === "read" ? people.value : undefined
-  const { shown, hidden } = shownOf(listed?.people ?? [], all)
+  const { shown, hidden } = shownOf(listed?.people ?? [], limit)
   const reach = listed
     ? listed.complete
       ? listed.people.length
@@ -76,12 +76,16 @@ export function PeopleSection({
           <button
             type="button"
             className="teams-more"
-            onClick={() => setAll((was) => !was)}
+            onClick={() =>
+              setLimit((was) => (hidden > 0 ? was + peoplePageSize : peopleShown))
+            }
           >
             {hidden > 0
-              ? listed.complete
-                ? `Show all ${peopleCount(listed.people.length)}`
-                : `Show the first ${listed.people.length}`
+              ? hidden <= peoplePageSize
+                ? listed.complete
+                  ? `Show all ${peopleCount(listed.people.length)}`
+                  : `Show the first ${listed.people.length}`
+                : `Show ${peoplePageSize} more`
               : "Show fewer"}
           </button>
         ) : null}

@@ -225,9 +225,24 @@ export const settingsCategories = [
     ],
   },
   {
+    id: "people",
+    label: "People",
+    scope: "teams",
+    group: "Organization",
+    feature: "teams",
+    tabs: [
+      {
+        id: "people",
+        label: "People",
+        keywords: "people members invite teammate admin directory",
+      },
+    ],
+  },
+  {
     id: "teams",
     label: "Teams",
     scope: "teams",
+    group: "Organization",
     feature: "teams",
     tabs: [
       {

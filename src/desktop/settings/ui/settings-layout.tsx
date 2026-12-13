@@ -54,6 +54,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   integrations: "server",
   gateways: "cloudDevice",
   webhooks: "share",
+  people: "teams",
   teams: "teams",
   usage: "timer",
 }

@@ -23,6 +23,10 @@ import {
   NessaCloudWebhooksProvider,
   VoiceKeyProvider,
 } from "../ui/settings-wiring"
+import { changeFeatures } from "../../app-mode"
+import type { TeamsGateway } from "../adapters/teams-gateway"
+import { TeamsProvider } from "../ui/teams-context"
+import type { TeamPerson, WaitingInvite } from "../../teams"
 
 const params = new URLSearchParams(window.location.search)
 const view = params.get("view")
@@ -236,6 +240,138 @@ const runtimeHost = remoteHost
   ? ({ kind: "remote", name: remoteHost } as const)
   : ({ kind: "local", name: "this Mac" } as const)
 
+function previewTeamsGateway(managed: boolean): TeamsGateway {
+  const firstNames = [
+    "Saurav",
+    "Maya",
+    "Daniel",
+    "Priya",
+    "Lucas",
+    "Hannah",
+    "Mateo",
+    "Nadia",
+    "Owen",
+    "Chloe",
+  ]
+  const lastNames = [
+    "Panthee",
+    "Lin",
+    "Okafor",
+    "Raman",
+    "Meyer",
+    "Cho",
+    "Alvarez",
+    "Benali",
+    "Park",
+    "Dubois",
+  ]
+  const orgPeople: TeamPerson[] = Array.from({ length: 80 }, (_, index) => {
+    const name = `${firstNames[index % firstNames.length]} ${lastNames[Math.floor(index / firstNames.length) % lastNames.length]}${index >= 10 ? ` ${index + 1}` : ""}`
+    return {
+      principalId: `p_${index + 1}`,
+      membershipId: `m_${index + 1}`,
+      name,
+      displayName: name,
+      revision: 1,
+      ...(index < 4 ? { admin: true } : {}),
+      ...(index === 0 ? { you: true } : {}),
+    }
+  })
+  const engMemberIds = new Set(["m_1", "m_3", "m_6"])
+  const designMemberIds = new Set(["m_5", "m_8"])
+  let invites: WaitingInvite[] = Array.from({ length: 40 }, (_, index) => ({
+    id: `inv_${String(index + 1).padStart(3, "0")}`,
+    email: `candidate.${index + 1}@acme.dev`,
+    role: index % 5 === 0 ? "admin" : "member",
+    expiresAt: 1_700_086_400 + (7 - (index % 6)) * 86_400,
+  }))
+  let revision = 1
+  let nextInviteId = 1000
+  const PAGE_SIZE = 10
+
+  return {
+    list: async () => ({
+      revision,
+      teams: [
+        { id: "org", parentId: null, name: "Acme Corp", memberCount: orgPeople.length },
+        {
+          id: "eng",
+          parentId: "org",
+          name: "Engineering",
+          memberCount: engMemberIds.size,
+        },
+        {
+          id: "design",
+          parentId: "org",
+          name: "Design",
+          memberCount: designMemberIds.size,
+        },
+      ],
+    }),
+    people: async (teamId) => {
+      if (teamId === "org") return orgPeople
+      const set = teamId === "eng" ? engMemberIds : designMemberIds
+      return orgPeople.filter(
+        (person) => person.membershipId && set.has(person.membershipId),
+      )
+    },
+    create: async () => ({ id: "new", revision: ++revision }),
+    change: async (_rev, teamId, change) => {
+      const set = teamId === "eng" ? engMemberIds : designMemberIds
+      if (change.kind === "add") {
+        for (const id of change.membershipIds) set.add(id)
+      } else if (change.kind === "remove") {
+        set.delete(change.membershipId)
+      }
+      return ++revision
+    },
+    profiles: async () => ({ revision: 1, profiles: [] }),
+    saveProfile: async () => 1,
+    removeProfile: async () => 1,
+    invited: async (after) => {
+      if (!managed) return { managed: false, reason: "provider" }
+      const found = after ? invites.findIndex((each) => each.id === after) : -1
+      const start = after ? (found < 0 ? invites.length : found + 1) : 0
+      const slice = invites.slice(start, start + PAGE_SIZE)
+      const hasMore = start + PAGE_SIZE < invites.length
+      return {
+        managed: true,
+        keeper: "gateway",
+        invites: slice,
+        ...(hasMore && slice.length > 0
+          ? { whole: false as const, next: slice[slice.length - 1]?.id }
+          : { whole: true as const }),
+      }
+    },
+    sendInvite: async (sent) => {
+      if (sent.kind === "withdraw") {
+        invites = invites.filter((each) => each.id !== sent.id)
+        return
+      }
+      invites = [
+        {
+          id: `inv_000_${++nextInviteId}`,
+          email: sent.invite.email,
+          role: sent.invite.role,
+          ...(sent.invite.name ? { name: sent.invite.name } : {}),
+          expiresAt: 1_700_086_400 + 7 * 86_400,
+        },
+        ...invites,
+      ]
+    },
+    modelKeys: async () => ({ revision: 1, keys: [], fallsBackToOrganization: false }),
+    changeKey: async () => 1,
+  }
+}
+
+const showPeoplePreview = view === "people" || view === "people-idp"
+const teamsPreview = showPeoplePreview
+  ? previewTeamsGateway(view === "people")
+  : undefined
+if (showPeoplePreview) {
+  changeFeatures({ kind: "mode", mode: "advanced" })
+}
+
 const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })
 
 createRoot(document.getElementById("root") as HTMLElement).render(
@@ -275,26 +411,31 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                           : undefined
                     }
                   >
-                    <SettingsSurface
-                      hostKind="browser"
-                      browserSurface
-                      tab={
-                        view === "agents"
-                          ? "agents"
-                          : view === "browser"
-                            ? "browser"
-                            : view === "linked-devices"
-                              ? "devices"
-                              : view === "accounts"
-                                ? "accounts"
-                                : view === "webhooks" || view === "webhooks-disconnected"
-                                  ? "webhooks"
-                                  : view === "apps"
-                                    ? "installed-apps"
-                                    : "integrations"
-                      }
-                      onClose={() => {}}
-                    />
+                    <TeamsProvider gateway={teamsPreview}>
+                      <SettingsSurface
+                        hostKind="browser"
+                        browserSurface
+                        tab={
+                          showPeoplePreview
+                            ? "people"
+                            : view === "agents"
+                              ? "agents"
+                              : view === "browser"
+                                ? "browser"
+                                : view === "linked-devices"
+                                  ? "devices"
+                                  : view === "accounts"
+                                    ? "accounts"
+                                    : view === "webhooks" ||
+                                        view === "webhooks-disconnected"
+                                      ? "webhooks"
+                                      : view === "apps"
+                                        ? "installed-apps"
+                                        : "integrations"
+                        }
+                        onClose={() => {}}
+                      />
+                    </TeamsProvider>
                   </NessaCloudWebhooksProvider>
                 </InstalledAppsProvider>
               </VoiceKeyProvider>

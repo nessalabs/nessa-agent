@@ -20,15 +20,20 @@ function gatewayWith(people: Partial<TeamsClient["people"]>) {
 describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Settings reads them", () => {
   it("asks for no invites where admins do not manage people", async () => {
     const invites = vi.fn()
-    const gateway = gatewayWith({
+    const provider = gatewayWith({
       membership: () => Promise.resolve({ source: "feed", managed: false }),
       invites,
     })
-    expect(await gateway.invited()).toEqual({ managed: false })
+    expect(await provider.invited()).toEqual({ managed: false, reason: "provider" })
+    const local = gatewayWith({
+      membership: () => Promise.resolve({ managed: false }),
+      invites,
+    })
+    expect(await local.invited()).toEqual({ managed: false, reason: "local" })
     expect(invites).not.toHaveBeenCalled()
   })
 
-  it("reads every page and says who keeps the invites", async () => {
+  it("reads one cursor page at a time and says who keeps the invites", async () => {
     const invites = vi.fn((after?: string) =>
       Promise.resolve(
         after === undefined
@@ -43,7 +48,8 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
     expect(await roster.invited()).toEqual({
       managed: true,
       keeper: "gateway",
-      whole: true,
+      whole: false,
+      next: "inv_1",
       invites: [
         {
           id: "inv_0",
@@ -53,6 +59,13 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
           expiresAt: 500,
         },
         { id: "inv_1", email: "p1@nessa.dev", role: "admin" },
+      ],
+    })
+    expect(await roster.invited("inv_1")).toEqual({
+      managed: true,
+      keeper: "gateway",
+      whole: true,
+      invites: [
         {
           id: "inv_2",
           email: "p2@nessa.dev",
@@ -68,20 +81,6 @@ describe("[IDP-012|test|the-gateway-read-pages-until-the-end] invites as Setting
       invites: () => Promise.resolve({ invites: [] }),
     })
     expect(await listing.invited()).toMatchObject({ keeper: "provider", whole: true })
-  })
-
-  it("stops after sixteen pages and says the list is cut short", async () => {
-    let asked = 0
-    const gateway = gatewayWith({
-      membership: () => Promise.resolve({ source: "roster", managed: true }),
-      invites: () => {
-        asked += 1
-        return Promise.resolve({ invites: [invite(asked)], next: `inv_${asked}` })
-      },
-    })
-    const read = await gateway.invited()
-    expect(asked).toBe(16)
-    expect(read).toMatchObject({ managed: true, whole: false })
   })
 
   it("sends an invite and a withdrawal as the page worded them", async () => {

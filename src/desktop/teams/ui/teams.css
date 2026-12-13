@@ -581,3 +581,50 @@ button.teams-item,
 .teams-invite-note[data-refusal] {
   color: var(--foreground);
 }
+
+.teams-people-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.teams-people-bar {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.teams-people-list {
+  margin-top: 12px;
+}
+
+.teams-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.teams-picker-search {
+  width: 100%;
+}
+
+.teams-picker-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.teams-dialog-foot {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.teams-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
