@@ -809,7 +809,6 @@ mod tests {
         BrowserUse,
     };
     use crate::domain::AgentAccess;
-    use crate::infrastructure::CedarBrowserPolicyEvaluator;
 
     struct Manual {
         now: std::sync::Mutex<Moment>,
@@ -842,6 +841,27 @@ mod tests {
         fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
         fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
             Err(RememberError::Refused)
+        }
+    }
+
+    struct AskReview;
+
+    impl BrowserPolicyEvaluator for AskReview {
+        fn use_browser(
+            &self,
+            _: BrowserUse<'_>,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Allow {
+                rules: vec!["browser.use.on".to_owned()],
+            })
+        }
+        fn skip_review(
+            &self,
+            _: BrowserReview,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Refuse {
+                rules: vec!["browser.skip_review.full_read".to_owned()],
+            })
         }
     }
 
@@ -901,8 +921,8 @@ mod tests {
         host
     }
 
-    fn cedar() -> Arc<dyn BrowserPolicyEvaluator> {
-        Arc::new(CedarBrowserPolicyEvaluator::validated().unwrap())
+    fn ask_review() -> Arc<dyn BrowserPolicyEvaluator> {
+        Arc::new(AskReview)
     }
 
     async fn run(
@@ -916,7 +936,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_reconnect_snapshot_starts_with_a_reset() {
-        let acts = Arc::new(host(cedar(), Arc::new(IdlePermissionRules)));
+        let acts = Arc::new(host(ask_review(), Arc::new(IdlePermissionRules)));
         let feed = super::BrowserAgentFeed {
             receiver: acts.subscribe(),
             acts: Arc::clone(&acts),
@@ -931,7 +951,7 @@ mod tests {
     #[tokio::test]
     async fn spec_bact_005_full_access_and_a_site_allow_still_ask() {
         let asked = Arc::new(AtomicUsize::new(0));
-        let asked_host = host(cedar(), Arc::new(IdlePermissionRules));
+        let asked_host = host(ask_review(), Arc::new(IdlePermissionRules));
         let count = Arc::clone(&asked);
         let (_tx, mut stop) = watch::channel(false);
         let allowed = asked_host
@@ -986,7 +1006,7 @@ mod tests {
 
     #[tokio::test]
     async fn spec_bact_001_a_passed_deadline_does_not_run_a_wrong_document() {
-        let host = host(cedar(), Arc::new(IdlePermissionRules));
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
         host.set_budget(Duration::ZERO);
         let asked = Arc::new(AtomicUsize::new(0));
         let count = Arc::clone(&asked);
@@ -1010,7 +1030,7 @@ mod tests {
 
     #[tokio::test]
     async fn spec_bact_002_a_document_mismatch_is_refused() {
-        let host = host(cedar(), Arc::new(IdlePermissionRules));
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
         let outcome = run(&host, effect("stale", 9), PersonAnswer::Allow)
             .await
             .unwrap();
@@ -1026,7 +1046,7 @@ mod tests {
 
     #[tokio::test]
     async fn spec_bact_004_a_lost_effect_is_unconfirmed() {
-        let host = host(cedar(), Arc::new(IdlePermissionRules));
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
         host.lose_next(PageFault::After);
         let outcome = run(&host, effect("lost", 1), PersonAnswer::Allow)
             .await
@@ -1046,7 +1066,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_second_call_with_the_same_request_does_not_run() {
-        let host = Arc::new(host(cedar(), Arc::new(IdlePermissionRules)));
+        let host = Arc::new(host(ask_review(), Arc::new(IdlePermissionRules)));
         let other = Arc::clone(&host);
         let (_tx, mut stop) = watch::channel(false);
         let outcome = host
@@ -1066,7 +1086,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_stop_before_the_page_is_unconfirmed() {
-        let host = host(cedar(), Arc::new(IdlePermissionRules));
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
         let (tx, mut stop) = watch::channel(true);
         let _ = tx;
         let asked = Arc::new(AtomicUsize::new(0));
