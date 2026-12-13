@@ -1,4 +1,6 @@
-use crate::application::{FileChunks, FolderFile, FolderFileRefusal, FolderFiles, PublishFuture};
+use crate::application::{
+    FileChunks, FolderFile, FolderFileRefusal, FolderFiles, FolderPath, PublishFuture,
+};
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use sha2::{Digest, Sha256};
@@ -30,11 +32,11 @@ impl FolderFiles for LocalFolderFiles {
         &'a self,
         folder: &'a Path,
         path: &'a str,
-    ) -> PublishFuture<'a, PathBuf, FolderFileRefusal> {
+    ) -> PublishFuture<'a, FolderPath, FolderFileRefusal> {
         let folder = folder.to_path_buf();
         let path = path.to_owned();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || resolve_inside(&folder, &path).map(|i| i.real))
+            tokio::task::spawn_blocking(move || folder_path(&folder, &path))
                 .await
                 .map_err(|_| FolderFileRefusal::Unreadable)?
         })
@@ -79,6 +81,25 @@ fn resolve_inside(folder: &Path, path: &str) -> Result<Inside, FolderFileRefusal
         return Err(FolderFileRefusal::NotAFile);
     }
     Ok(Inside { folder, real, name })
+}
+
+fn folder_path(folder: &Path, path: &str) -> Result<FolderPath, FolderFileRefusal> {
+    let Inside { folder, real, .. } = resolve_inside(folder, path)?;
+    let inside = real
+        .strip_prefix(&folder)
+        .map_err(|_| FolderFileRefusal::OutsideFolder)?
+        .to_string_lossy()
+        .into_owned();
+    let born_at_ms = std::fs::metadata(&real)
+        .and_then(|metadata| metadata.created())
+        .ok()
+        .and_then(|born| born.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|since| u64::try_from(since.as_millis()).ok());
+    Ok(FolderPath {
+        real,
+        inside,
+        born_at_ms,
+    })
 }
 
 fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusal> {

@@ -7,7 +7,7 @@
         "report.md"
       ],
       "execution": "nudge-2ec24cf3-5c1a-4c63-8f7e-1f0c6c6a9b10",
-      "heading": "[Named files] Your reply names `report.md` but did not show them."
+      "heading": "[Unshown files] Your turn wrote or named `report.md` but did not show them."
     },
     {
       "settled": "turn-7",
@@ -16,7 +16,7 @@
         "notes/a.csv"
       ],
       "execution": "nudge-turn-7",
-      "heading": "[Named files] Your reply names `out/plan v2.md`, `notes/a.csv` but did not show them."
+      "heading": "[Unshown files] Your turn wrote or named `out/plan v2.md`, `notes/a.csv` but did not show them."
     },
     {
       "settled": "e-3",
@@ -27,7 +27,7 @@
         "d.md"
       ],
       "execution": "nudge-e-3",
-      "heading": "[Named files] Your reply names `a.md`, `b.md`, `c.md`, `d.md` but did not show them."
+      "heading": "[Unshown files] Your turn wrote or named `a.md`, `b.md`, `c.md`, `d.md` but did not show them."
     }
   ]
 }

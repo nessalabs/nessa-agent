@@ -101,7 +101,7 @@ export default story(
       "the report.md card to show",
     )
     const pane = await window.page.locator(chat.focusedPane).innerText()
-    assert.equal(pane.includes("[Named files]"), false, "the ask's own text stays hidden")
+    assert.equal(pane.includes("[Unshown files]"), false, "the ask's own text stays hidden")
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -25,7 +25,7 @@ use nessa_sdk::domain::agent_execution::tools::{
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::{
     collections::{HashMap, HashSet},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -177,35 +177,44 @@ impl ConversationService {
             _ => return,
         };
         let mut named: Vec<Named> = Vec::new();
-        let candidates = chain
+        let began = chain_began_at_ms(&chain.records);
+        for candidate in created_documents(chain.records.iter().flat_map(tool_calls)) {
+            let Ok(found) = files.resolve(&folder, &candidate).await else {
+                continue;
+            };
+            let born_in_chain = matches!(
+                (found.born_at_ms, began),
+                (Some(born), Some(began)) if born >= began
+            );
+            if !born_in_chain
+                || !nudge::quotable(&found.inside)
+                || named.iter().any(|each| each.resolved == found.real)
+            {
+                continue;
+            }
+            named.push(Named {
+                name: found.inside,
+                resolved: found.real,
+                digest: None,
+            });
+        }
+        for candidate in chain
             .reply
             .as_deref()
             .map(named_paths)
             .unwrap_or_default()
             .into_iter()
-            .chain(created_documents(chain.records.iter().flat_map(tool_calls)))
-            .filter(|name| nudge::quotable(name));
-        for candidate in candidates {
-            let Ok(resolved) = files.resolve(&folder, &candidate).await else {
+            .filter(|name| nudge::quotable(name))
+        {
+            let Ok(found) = files.resolve(&folder, &candidate).await else {
                 continue;
             };
-            if named.iter().any(|each| each.resolved == resolved) {
+            if named.iter().any(|each| each.resolved == found.real) {
                 continue;
             }
-            let name = match folder.canonicalize().ok().and_then(|root| {
-                resolved
-                    .strip_prefix(root)
-                    .ok()
-                    .map(|inside| inside.to_string_lossy().into_owned())
-            }) {
-                Some(inside) if Path::new(&candidate).is_absolute() && nudge::quotable(&inside) => {
-                    inside
-                }
-                _ => candidate,
-            };
             named.push(Named {
-                name,
-                resolved,
+                name: candidate,
+                resolved: found.real,
                 digest: None,
             });
         }
@@ -214,8 +223,8 @@ impl ConversationService {
         }
         let mut published: HashSet<PathBuf> = HashSet::new();
         for path in publish_paths(&chain.records) {
-            if let Ok(resolved) = files.resolve(&folder, &path).await {
-                published.insert(resolved);
+            if let Ok(found) = files.resolve(&folder, &path).await {
+                published.insert(found.real);
             }
         }
         let unshown: Vec<Named> = named
@@ -439,6 +448,14 @@ impl ConversationService {
             tracing::error!(conversation_id = %conversation, decision, %error, "a named-file nudge decision could not be committed");
         }
     }
+}
+
+fn chain_began_at_ms(records: &[InvocationRecord]) -> Option<u64> {
+    records
+        .iter()
+        .flat_map(|record| record.events.iter())
+        .filter_map(|event| event.observed_at_ms())
+        .min()
 }
 
 fn tool_calls(record: &InvocationRecord) -> Vec<ToolObservation> {

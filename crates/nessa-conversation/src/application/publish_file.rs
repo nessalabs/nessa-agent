@@ -45,6 +45,13 @@ impl FolderFileRefusal {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPath {
+    pub real: PathBuf,
+    pub inside: String,
+    pub born_at_ms: Option<u64>,
+}
+
 pub trait FolderFiles: Send + Sync {
     fn open<'a>(
         &'a self,
@@ -55,7 +62,7 @@ pub trait FolderFiles: Send + Sync {
         &'a self,
         folder: &'a Path,
         path: &'a str,
-    ) -> PublishFuture<'a, PathBuf, FolderFileRefusal>;
+    ) -> PublishFuture<'a, FolderPath, FolderFileRefusal>;
 }
 
 pub type PublishRecorded = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;

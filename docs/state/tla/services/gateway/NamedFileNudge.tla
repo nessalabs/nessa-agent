@@ -57,8 +57,9 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \* shown: the file's bytes are the newest version of an artifact the
 \*   conversation publishes (published by any chain, under any name).
 \* found: how the path became a candidate. "named": the final reply names
-\*   it; "created": a completed write tool of the chain created it (its
-\*   diff has no old text); "edited": a write tool only changed it.
+\*   it; "created": a completed write tool of the chain reported it with
+\*   no old text and FolderFiles says it was born during the chain;
+\*   "edited": a write tool changed or overwrote a file born before.
 \* doc: the media type the publish owner reads from its extension is a
 \*   document or a page.
 \* phase: "ended" the last invocation's hook ran, its settlement not yet

@@ -172,11 +172,15 @@ All of these hold, or the chain is Done with no nudge:
    stopped, failed or cut off by a limit. No question waits for the person.
    Everything else gets no nudge in v1.
 2. **A candidate.** The path is named in the final reply, or the chain's own
-   completed edit-kind tool calls created it (a diff with no old text) and
+   completed edit-kind tool calls report it with no old text, `FolderFiles`
+   says the file was born at or after the chain's first observed event, and
    `media_type_for`, the one owner of a published file's type, makes it a
-   document or a page. A file the chain only edited, or created with another
-   extension, is a candidate only when the reply names it. A created file's
-   absolute path is written in the nudge relative to the chat's folder.
+   document or a page. The birth time is the folder's answer, so a `Write`
+   that overwrites an existing file (reported with no old text too) is not
+   created. A file the chain only edited or overwrote, or created with
+   another extension, is a candidate only when the reply names it. A created
+   file is written in the nudge by its path inside the chat's folder, and
+   created files come before named ones in the four names.
 3. **A file inside the folder.** `FolderFiles` resolves the path to a regular
    file inside the chat's folder, with its own canonicalising; `~/` is not
    expanded. A chat with no folder on this gateway is skipped. A name the
@@ -204,7 +208,7 @@ the owner). Its execution id is `nudge-{settled execution}`, so the held
 invocation is the receipt, as `background-{id}` is for a background
 outcome. The turn's origin is `TurnOrigin::Nudge` and its audit cause
 `named_file`. The text, built in `nessa-protocol` so the desktop reads it with
-the same rule, reads "[Named files] Your reply names `report.md` but did not
+the same rule, reads "[Unshown files] Your turn wrote or named `report.md` but did not
 show them. Show each with publish_file, then refer to it by its name. Do not
 repeat the rest of your reply."; the transcript shows a quiet Nessa line,
 "Asked to show report.md", in place of that text.

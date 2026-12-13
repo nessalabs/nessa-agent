@@ -219,7 +219,8 @@ mod ports;
 mod publish_file;
 pub use publish_file::{
     artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+    FolderFiles, FolderPath, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
+    PublishRefusal,
 };
 mod provider_sessions;
 mod record_read;
