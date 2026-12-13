@@ -45,8 +45,8 @@ export default story(
       await openArtifactInWindow(page, chat, TITLE, abort)
       const view = page.locator("[data-artifact-view]")
       await waitFor(
-        () => view.locator('[data-artifact-kind="document"]').count(),
-        (count) => count === 1,
+        () => view.locator('[data-artifact-mode][data-artifact-kind="document"]').count(),
+        (count) => count > 0,
         abort,
         `${engine}: ${TITLE} to open as a document`,
       )

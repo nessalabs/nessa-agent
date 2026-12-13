@@ -41,9 +41,9 @@ export default story(
       const window = await people.owner.window(engine)
       const page = window.page
       await openArtifactInWindow(page, chat, "lupin.md", abort)
-      await page.locator('[data-slot="focus-view-side-chat-toggle"]').click()
+      await page.locator("[data-artifact-view]").getByText("A flower.").waitFor()
       const beside = page.locator('[data-slot="focus-view-side-chat"]')
-      await beside.waitFor({ state: "visible" })
+      await beside.locator("[data-chat-views-side]").waitFor()
 
       await agent.queueTurn({ steps: [say(`${ANSWER} (${engine})`), end] })
       const field = beside.getByRole("textbox").last()
