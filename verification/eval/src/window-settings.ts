@@ -27,6 +27,7 @@ const PAGE_SCOPE: Readonly<Record<string, string>> = {
   "MCP servers": "Agents",
   Gateways: "Agents",
   Webhooks: "Agents",
+  People: "Teams",
   Teams: "Teams",
   "Usage & limits": "Teams",
 }

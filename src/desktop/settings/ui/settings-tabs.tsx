@@ -3,6 +3,7 @@ import { Agent37Row } from "./agent37-row"
 import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
 import { NessaCloudRow } from "./nessa-cloud-row"
+import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
@@ -100,6 +101,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   integrations: IntegrationsTab,
   gateways: GatewaysTab,
   webhooks: WebhooksTab,
+  people: PeopleTab,
   teams: TeamsTab,
   usage: UsageTab,
 }
