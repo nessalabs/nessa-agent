@@ -144,7 +144,10 @@ export async function resetPermissions(key: string): Promise<void> {
   await ask({ kind: "reset", key, origin: "" })
 }
 
-export async function searchHistory(key: string, query: string): Promise<HistoryAnswer | null> {
+export async function searchHistory(
+  key: string,
+  query: string,
+): Promise<HistoryAnswer | null> {
   return historyAnswer(await ask({ kind: "search", key, query }))
 }
 
@@ -163,7 +166,10 @@ export async function showBrowserMenu(key: string): Promise<void> {
   await ask({ kind: "showMenu", key })
 }
 
-async function listen(name: string, handler: (payload: unknown) => void): Promise<() => void> {
+async function listen(
+  name: string,
+  handler: (payload: unknown) => void,
+): Promise<() => void> {
   if (!inApp()) return () => undefined
   const { listen: on } = await import("@tauri-apps/api/event")
   return on<unknown>(name, ({ payload }) => handler(payload))
@@ -180,7 +186,9 @@ export function listenDownloads(
   })
 }
 
-export function listenPermission(handler: (ask: PermissionAsk) => void): Promise<() => void> {
+export function listenPermission(
+  handler: (ask: PermissionAsk) => void,
+): Promise<() => void> {
   return listen(permissionEvent, (payload) => {
     if (!payload || typeof payload !== "object") return
     const row = payload as Record<string, unknown>

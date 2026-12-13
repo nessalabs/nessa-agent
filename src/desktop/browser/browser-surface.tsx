@@ -733,14 +733,18 @@ export function BrowserSurface({
             const request = permission.request
             setPermission(null)
             if (!key) return
-            void answerPermission(key, request, "allow").then(() => refreshPermissions(key))
+            void answerPermission(key, request, "allow").then(() =>
+              refreshPermissions(key),
+            )
           }}
           onDeny={() => {
             const key = owner.current
             const request = permission.request
             setPermission(null)
             if (!key) return
-            void answerPermission(key, request, "deny").then(() => refreshPermissions(key))
+            void answerPermission(key, request, "deny").then(() =>
+              refreshPermissions(key),
+            )
           }}
         />
       ) : null}

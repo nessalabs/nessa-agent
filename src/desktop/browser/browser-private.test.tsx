@@ -10,7 +10,9 @@ import type { DownloadRow } from "./browser-everyday"
 
 const ticks = 0
 const clockNow = () => ticks
-const downloadHandlers: Array<(event: { private: boolean; rows: DownloadRow[] }) => void> = []
+const downloadHandlers: Array<
+  (event: { private: boolean; rows: DownloadRow[] }) => void
+> = []
 
 vi.mock("../../host/window", () => ({
   previewPane: vi.fn(),
@@ -18,7 +20,8 @@ vi.mock("../../host/window", () => ({
 }))
 
 vi.mock("./browser-everyday", async () => {
-  const actual = await vi.importActual<typeof import("./browser-everyday")>("./browser-everyday")
+  const actual =
+    await vi.importActual<typeof import("./browser-everyday")>("./browser-everyday")
   return {
     ...actual,
     listenDownloads: async (
@@ -68,7 +71,9 @@ it("clears a private download when private is turned off", async () => {
     show(<BrowserView initialUrl="https://example.com/secret" />, root),
   )
   const press = (label: string) => {
-    const button = [...host.querySelectorAll("button")].find((node) => node.textContent === label)
+    const button = [...host.querySelectorAll("button")].find(
+      (node) => node.textContent === label,
+    )
     if (!button) throw Error(`${label} is missing`)
     button.click()
   }

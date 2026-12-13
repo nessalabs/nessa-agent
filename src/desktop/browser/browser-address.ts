@@ -37,8 +37,9 @@ function queryBytes(text: string): number {
 }
 
 function encodeSearchQuery(query: string): string {
-  return encodeURIComponent(query).replace(/[!'()*]/g, (character) =>
-    `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  return encodeURIComponent(query).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   )
 }
 

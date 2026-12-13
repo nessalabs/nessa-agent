@@ -26,7 +26,9 @@ it("lists a download in plain text", () => {
   )
   expect(host.textContent).toContain("notes.pdf")
   expect(host.textContent).toContain("Saving")
-  expect(host.querySelector("[class*='badge'], [class*='pill'], [class*='chip']")).toBeNull()
+  expect(
+    host.querySelector("[class*='badge'], [class*='pill'], [class*='chip']"),
+  ).toBeNull()
 })
 
 it("asks for one site permission in a sentence", () => {
@@ -45,7 +47,10 @@ it("asks for one site permission in a sentence", () => {
 
 it("shows a remembered answer as a line", () => {
   const host = render(
-    <PermissionMemory rows={[{ prompt: "camera", answer: "deny" }]} onReset={() => undefined} />,
+    <PermissionMemory
+      rows={[{ prompt: "camera", answer: "deny" }]}
+      onReset={() => undefined}
+    />,
   )
   expect(host.textContent).toContain("Camera denied")
   expect(host.textContent).toContain("Reset")
