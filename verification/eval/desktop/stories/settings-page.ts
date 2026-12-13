@@ -4,12 +4,12 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 
 const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = ".settings-tab"
+const SETTINGS_CATEGORY = ".settings-nav-item:not(.settings-result)"
 const SETTINGS_HEADING = "#settings-heading"
 const SETTINGS_MASTHEAD = ".settings-masthead"
 const SETTINGS_PANEL = "#settings-panel"
 const SETTINGS_ROW = '[data-slot="settings-row"]'
+const SETTINGS_SECTION = "[data-section]"
 const SETTINGS_SCROLL = ".settings-scroll"
 const SETTINGS_CONTENT = ".settings-content"
 const SETTINGS_BAR_TITLE = ".settings-bar-title"
@@ -23,12 +23,11 @@ const SIZES = [
   { width: 600, height: 700 },
 ] as const
 
-const ABOVE_THE_FOLD = ["Appearance", "Workspace", "Privacy & Permissions"] as const
+const STACKED_PAGES = ["Appearance", "Workspace", "Privacy & Permissions"] as const
 
 async function showCategory(
   page: Page,
   category: string,
-  tab: string | undefined,
   abort: AbortSignal,
 ): Promise<void> {
   const folded = await page.evaluate(
@@ -45,16 +44,6 @@ async function showCategory(
   )
   await cat.click()
   if (folded) await page.keyboard.press("ControlOrMeta+KeyB")
-  if (tab) {
-    const tabButton = page.locator(SETTINGS_TAB, { hasText: tab }).first()
-    await waitFor(
-      () => tabButton.isVisible(),
-      (visible) => visible,
-      abort,
-      `Settings tab ${tab} to be visible`,
-    )
-    await tabButton.click()
-  }
   await waitFor(
     () =>
       page.evaluate(
@@ -145,24 +134,29 @@ export default story(
       await page.setViewportSize(size)
       const { bar } = await readSafeCorner(page)
       for (const category of categories) {
-        await showCategory(page, category, undefined, abort)
+        await showCategory(page, category, abort)
         const measured = await page.evaluate(
-          ({ headingSel, panelSel, rowSel }) => {
+          ({ headingSel, panelSel, rowSel, sectionSel }) => {
             const title = document.querySelector(headingSel)?.getBoundingClientRect()
-            const rows = Array.from(
-              document.querySelectorAll(`${panelSel} ${rowSel}`),
-            ).map((row) => Math.round(row.getBoundingClientRect().bottom))
+            const rows = Array.from(document.querySelectorAll(`${panelSel} ${rowSel}`))
+            const sections = Array.from(
+              document.querySelectorAll(`${panelSel} ${sectionSel}`),
+            )
+            const firstSection = sections[0]?.getBoundingClientRect()
             return {
               top: title ? Math.round(title.top) : -1,
               left: title ? Math.round(title.left) : -1,
               right: title ? Math.round(title.right) : -1,
-              lastRow: rows.length > 0 ? Math.max(...rows) : null,
+              rowCount: rows.length,
+              sectionCount: sections.length,
+              firstSectionTop: firstSection ? Math.round(firstSection.top) : null,
             }
           },
           {
             headingSel: SETTINGS_HEADING,
             panelSel: SETTINGS_PANEL,
             rowSel: SETTINGS_ROW,
+            sectionSel: SETTINGS_SECTION,
           },
         )
         assert.ok(
@@ -175,16 +169,52 @@ export default story(
         )
         if (
           size.width === 1000 &&
-          (ABOVE_THE_FOLD as readonly string[]).includes(category)
+          (STACKED_PAGES as readonly string[]).includes(category)
         ) {
-          assert.notEqual(
-            measured.lastRow,
-            null,
+          assert.ok(
+            measured.rowCount > 0,
             `1000x700 ${category}: expected settings rows to render`,
           )
           assert.ok(
-            measured.lastRow !== null && measured.lastRow <= size.height,
-            `1000x700 ${category}: last row ${measured.lastRow} below fold ${size.height}`,
+            measured.sectionCount >= 2,
+            `1000x700 ${category}: expected multiple stacked sections`,
+          )
+          assert.ok(
+            measured.firstSectionTop !== null && measured.firstSectionTop < size.height,
+            `1000x700 ${category}: first section top ${measured.firstSectionTop} below fold ${size.height}`,
+          )
+          const scrolled = await page.evaluate(
+            ({ scrollSel, panelSel, sectionSel }) => {
+              const scroller = document.querySelector<HTMLElement>(scrollSel)
+              const sections = Array.from(
+                document.querySelectorAll<HTMLElement>(`${panelSel} ${sectionSel}`),
+              )
+              const last = sections.at(-1)
+              if (!scroller || !last) return null
+              scroller.scrollTo({ top: scroller.scrollHeight })
+              const box = last.getBoundingClientRect()
+              const view = scroller.getBoundingClientRect()
+              const reached = box.bottom <= view.bottom + 1 && box.top >= view.top - 1
+              scroller.scrollTo({ top: 0 })
+              return {
+                reached,
+                scrollWidth: scroller.scrollWidth,
+                clientWidth: scroller.clientWidth,
+              }
+            },
+            {
+              scrollSel: SETTINGS_SCROLL,
+              panelSel: SETTINGS_PANEL,
+              sectionSel: SETTINGS_SECTION,
+            },
+          )
+          assert.ok(
+            scrolled?.reached,
+            `1000x700 ${category}: last stacked section reachable by scrolling`,
+          )
+          assert.ok(
+            scrolled !== null && scrolled.scrollWidth <= scrolled.clientWidth,
+            `1000x700 ${category}: no horizontal overflow (${scrolled?.scrollWidth} > ${scrolled?.clientWidth})`,
           )
         }
       }
@@ -192,7 +222,7 @@ export default story(
 
     for (const size of [SIZES[1], SIZES[3]]) {
       await page.setViewportSize(size)
-      await showCategory(page, "Workspace", undefined, abort)
+      await showCategory(page, "Workspace", abort)
       const { safe } = await readSafeCorner(page)
       await page.evaluate(
         (sel) => document.querySelector(sel)?.scrollTo({ top: 0 }),
@@ -271,7 +301,7 @@ export default story(
     }
 
     await page.setViewportSize({ width: 1000, height: 700 })
-    await showCategory(page, "Appearance", undefined, abort)
+    await showCategory(page, "Appearance", abort)
     await page.locator(SETTINGS_CATEGORY, { hasText: "Workspace" }).first().click()
     const normalAnimations = await page.evaluate(
       ({ mastheadSel, panelSel }) =>
@@ -285,7 +315,7 @@ export default story(
       assert.ok(duration <= 300, `arrival motion ${duration}ms must be <= 300ms`)
     }
 
-    await showCategory(page, "Appearance", undefined, abort)
+    await showCategory(page, "Appearance", abort)
     const searchField = page.locator(SETTINGS_SEARCH).first()
     await searchField.fill("drifting light")
     await page.keyboard.press("Enter")
@@ -329,7 +359,7 @@ export default story(
     )
     await searchField.fill("")
 
-    await showCategory(page, "Privacy & Permissions", undefined, abort)
+    await showCategory(page, "Privacy & Permissions", abort)
     assert.equal(
       await page.locator('[data-setting="review-notices"]').count(),
       1,
@@ -355,7 +385,7 @@ export default story(
       "Claude and Codex native hook rows rendered",
     )
 
-    await showCategory(page, "Appearance", undefined, abort)
+    await showCategory(page, "Appearance", abort)
     const firstSwitch = page
       .locator('[data-setting="tint-from-picture"] [role="switch"]')
       .first()
@@ -393,7 +423,7 @@ export default story(
         "reduced-motion window to mount",
       )
       await openSettings(reducedPage, abort, "Appearance")
-      await showCategory(reducedPage, "Appearance", undefined, abort)
+      await showCategory(reducedPage, "Appearance", abort)
       await reducedPage
         .locator(SETTINGS_CATEGORY, { hasText: "Workspace" })
         .first()
