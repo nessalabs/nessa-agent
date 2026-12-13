@@ -14,8 +14,7 @@ import { LaunchSourcesContext } from "./settings-wiring"
  * or becomes visible.
  */
 
-const note =
-  "A mock plays scripted turns with no account and sends nothing to the agent's company. Changes apply when Nessa restarts."
+const note = "Scripted local agents. Takes effect after restart."
 
 type Phase =
   | { readonly kind: "absent" }
@@ -185,7 +184,7 @@ export function LaunchSourceRows() {
                 ? "Restarting"
                 : restart === "failed"
                   ? "Couldn’t restart. Try again."
-                  : "Starts each agent from its chosen program. Running turns stop."
+                  : "Stops running turns."
             }
             control={
               <RowAction

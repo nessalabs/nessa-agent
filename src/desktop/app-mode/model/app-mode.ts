@@ -54,7 +54,7 @@ export const appFeatures = [
   {
     id: "ssh-hosts",
     label: "SSH hosts",
-    detail: "Use Nessa on the machines in your SSH config.",
+    detail: "Machines from ~/.ssh/config.",
     simple: false,
     advanced: true,
   },
@@ -62,7 +62,7 @@ export const appFeatures = [
     // Settings › Teams, who should own a new project, and a project's Access.
     id: "teams",
     label: "Teams",
-    detail: "Give projects to teams, and choose who can use them.",
+    detail: "Team ownership and project access.",
     simple: false,
     advanced: true,
   },

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { browserProfile, hasNativeHost } from "../../../host/window"
 import { setting } from "../model/settings-catalogue"
-import { ChoiceMenu } from "../../ui/choice-menu"
 import {
   searchEngines,
   useSearchEngine,
@@ -9,7 +8,7 @@ import {
 } from "../../browser/search-engine"
 import { customSearchTemplate } from "../../browser/browser-address"
 import { signOutOfAllSites } from "../../browser/browser-session"
-import { Group, ItemRow, RowAction } from "./settings-controls"
+import { Choice, Group, ItemRow, RowAction } from "./settings-controls"
 
 type SignInLabel = "kept" | "none"
 
@@ -63,8 +62,7 @@ export function BrowserTab() {
           label={setting("search-with").label}
           setting="search-with"
           control={
-            <ChoiceMenu
-              tone="quiet"
+            <Choice
               label={setting("search-with").label}
               value={shown}
               options={[
@@ -89,7 +87,7 @@ export function BrowserTab() {
                 if (template) chooseEngine({ id: "custom", template })
               }}
             />
-          ) : null}
+          ) : undefined}
         </ItemRow>
       </Group>
       <Group title="Sign-ins">

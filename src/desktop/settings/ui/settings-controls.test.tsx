@@ -64,9 +64,7 @@ describe("a row", () => {
     )
     const toggle = host.querySelector('[role="switch"]')
     expect(textOf(toggle, "aria-labelledby")).toBe("Drifting light")
-    expect(textOf(toggle, "aria-describedby")).toBe(
-      "The light behind the window moves slowly.",
-    )
+    expect(textOf(toggle, "aria-describedby")).toBe("Subtle ambient background motion.")
     expect((toggle as HTMLButtonElement).disabled).toBe(false)
   })
 
@@ -96,6 +94,24 @@ describe("a row", () => {
       </Group>,
     )
     expect(host.querySelector('[data-slot="settings-row-detail"]')).toBeNull()
+  })
+
+  it("omits the row content container when children are null or false", async () => {
+    await render(
+      <Group>
+        <ItemRow label="Search with">{null}</ItemRow>
+        <ItemRow label="Nessa Cloud">{false}</ItemRow>
+        <ItemRow label="GitHub">
+          {false}
+          {null}
+          {"   "}
+        </ItemRow>
+        <ItemRow label="Empty fragment">
+          <></>
+        </ItemRow>
+      </Group>,
+    )
+    expect(host.querySelector('[data-slot="settings-row-content"]')).toBeNull()
   })
 })
 

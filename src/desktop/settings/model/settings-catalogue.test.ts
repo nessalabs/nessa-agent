@@ -136,12 +136,14 @@ describe("the settings catalogue", () => {
     }
   })
 
-  it("leaves a gated page out of search while its gate is closed", () => {
+  it("leaves a gated page or tab out of search while its gate is closed", () => {
     const closed = () => false
-    const labels = (open?: () => boolean) =>
-      searchSettings("usage", () => true, open).map((match) => match.label)
-    expect(labels()).toContain("Usage & limits")
-    expect(labels(closed)).not.toContain("Usage & limits")
+    const labels = (query: string, open?: () => boolean) =>
+      searchSettings(query, () => true, open).map((match) => match.label)
+    expect(labels("usage")).toContain("Usage & limits")
+    expect(labels("usage", closed)).not.toContain("Usage & limits")
+    expect(labels("mock agents")).toContain("Mock agents")
+    expect(labels("mock agents", closed)).not.toContain("Mock agents")
   })
 
   it("finds auto-pick and replies under Chat", () => {

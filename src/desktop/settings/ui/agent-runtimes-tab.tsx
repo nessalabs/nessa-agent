@@ -257,7 +257,7 @@ export function AgentRuntimesTab() {
     return (
       <div className="settings-empty">
         <DesktopIcon name="terminal" />
-        <p>No gateway is connected, so there are no agents to check.</p>
+        <p>Connect a gateway to view agents.</p>
       </div>
     )
   const where = whereOf(source.host)
@@ -266,6 +266,8 @@ export function AgentRuntimesTab() {
     (shown: OpenDialog | undefined) => (problem: RuntimeCommandProblem) => {
       if (opened.current !== shown) setRefused(problem)
     }
+  const listedAgents = source.agents.filter((status) => !waiting(source, status.agent))
+  const unenabledCatalog = (source.catalog ?? []).filter((launch) => !launch.enabled)
   return (
     <div className="agent-runtimes">
       {refused ? <Problem text={problemText(refused)} /> : null}
@@ -279,10 +281,9 @@ export function AgentRuntimesTab() {
           </div>
         </div>
       )}
-      <ul className="agent-runtimes-list">
-        {source.agents
-          .filter((status) => !waiting(source, status.agent))
-          .map((status) => {
+      {listedAgents.length > 0 || unenabledCatalog.length > 0 ? (
+        <ul className="agent-runtimes-list">
+          {listedAgents.map((status) => {
             const name = nameOf(source, status.agent)
             const checking = source.isChecking(status.agent)
             const label = statusOf(status, checking)
@@ -326,9 +327,7 @@ export function AgentRuntimesTab() {
               </li>
             )
           })}
-        {(source.catalog ?? [])
-          .filter((launch) => !launch.enabled)
-          .map((launch) => {
+          {unenabledCatalog.map((launch) => {
             const name = nameOf(source, launch.agent)
             return (
               <li key={launch.agent}>
@@ -349,7 +348,8 @@ export function AgentRuntimesTab() {
               </li>
             )
           })}
-      </ul>
+        </ul>
+      ) : null}
       <div className="agent-runtimes-foot">
         <Button
           variant="plain"

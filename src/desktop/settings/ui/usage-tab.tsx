@@ -31,7 +31,7 @@ export function UsageTab() {
     return (
       <div className="settings-empty">
         <DesktopIcon name="teams" />
-        <p>Connect to a gateway to see its usage.</p>
+        <p>Connect a gateway to view usage.</p>
       </div>
     )
   return <Usage usage={usage} teams={teams} />

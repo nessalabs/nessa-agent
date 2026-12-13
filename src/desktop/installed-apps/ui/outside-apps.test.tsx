@@ -135,7 +135,7 @@ it("retries a refused make with the same request", async () => {
   await click("[data-outside-key-make]")
   expect(made.map((each) => each.requestId)).toEqual(["req-1", "req-1"])
   await act(async () => must(answers[1]).resolve({ credentialId: "c3" }))
-  expect(container.textContent).toContain("already shown once")
+  expect(container.textContent).toContain("Secret already shown.")
 })
 
 it("revokes a key and reads the list again", async () => {

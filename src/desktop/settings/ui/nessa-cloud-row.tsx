@@ -334,7 +334,7 @@ export function NessaCloudRow({
           <p className="nessa-cloud-note" data-nessa-cloud-directory>
             {directory}
           </p>
-        ) : null}
+        ) : undefined}
       </ItemRow>
 
       <NessaCloudSignInDialog

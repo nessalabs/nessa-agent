@@ -1,5 +1,8 @@
 import {
+  Children,
+  Fragment,
   createContext,
+  isValidElement,
   useContext,
   useId,
   useRef,
@@ -15,7 +18,12 @@ import {
 } from "@nessa-ui/react/segmented-control"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
-import { namesItsTab, setting, type SettingId } from "../model/settings-catalogue"
+import {
+  namesItsTab,
+  setting,
+  type GateOpen,
+  type SettingId,
+} from "../model/settings-catalogue"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { type WorkspaceLayoutId, workspaceLayouts } from "../../model/workspace-layout"
 import { tooltip } from "../../ui/tooltip"
@@ -45,6 +53,8 @@ import "./item-row.css"
 export const FoundSetting = createContext<SettingId | null>(null)
 
 export const SettingsGroupSurface = createContext<"card" | "flat">("flat")
+
+export const SettingsGateOpen = createContext<GateOpen>(() => true)
 
 /**
  * What describes the controls of the enclosing row, as ids for their
@@ -151,6 +161,16 @@ export function Row({ id, children }: { id: SettingId; children?: ReactNode }) {
   )
 }
 
+function hasRenderableChild(children: ReactNode): boolean {
+  return Children.toArray(children).some((child) => {
+    if (typeof child === "string") return child.trim() !== ""
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      return hasRenderableChild(child.props.children)
+    }
+    return true
+  })
+}
+
 /**
  * A row: its name, a line under it where the name alone would leave someone
  * unsure, and its control at the end. Its control is named by the name and
@@ -193,6 +213,7 @@ export function ItemRow({
   const inherited = useContext(RowDescription)
   const inGroup = useContext(RowAvailable)
   const available = inGroup && unavailable !== true
+  const hasContent = hasRenderableChild(children)
   return (
     <RowAvailable.Provider value={available}>
       <RowDescription.Provider
@@ -214,7 +235,7 @@ export function ItemRow({
           control={control ?? undefined}
           disabled={!available}
         >
-          {children}
+          {hasContent ? children : undefined}
         </SettingsRow>
       </RowDescription.Provider>
     </RowAvailable.Provider>

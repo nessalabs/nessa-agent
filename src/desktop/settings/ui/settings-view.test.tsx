@@ -8,6 +8,7 @@ import { chordEvent } from "../../model/keyboard"
 import { settingsCategories } from "../model/settings-catalogue"
 import { settingsCategoryPages } from "./settings-tabs"
 import { SettingsHost } from "./settings-view"
+import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
 
 const platform = vi.hoisted(() => ({ mac: true }))
@@ -252,9 +253,8 @@ describe("Advanced", () => {
     expect(document.querySelector(".settings-dek")).toBeNull()
     const panel = document.querySelector("#settings-panel")
     expect(panel?.textContent).toContain("Subagents")
-    expect(panel?.textContent).toContain(
-      "A panel of the agents a conversation put to work.",
-    )
+    expect(panel?.textContent).toContain("Show delegated subagents panel.")
+    expect(panel?.textContent).not.toContain("Mock agents")
     expect(panel?.textContent).not.toContain("Side rail")
     const subagents = panel?.querySelector<HTMLButtonElement>(
       '[data-setting="subagents-preview"] [role="switch"]',
@@ -262,6 +262,23 @@ describe("Advanced", () => {
     expect(subagents?.getAttribute("aria-checked")).toBe("true")
     await act(async () => subagents?.click())
     expect(subagents?.getAttribute("aria-checked")).toBe("false")
+  })
+
+  it("shows Mock agents only when LaunchSourcesProvider marks them available", async () => {
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <LaunchSourcesProvider gateway={undefined} available>
+              <Harness />
+            </LaunchSourcesProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await act(async () => setOpen(true))
+    await act(async () => navItem("Advanced")?.click())
+    expect(document.querySelector('[data-section="mock-agents"]')).not.toBeNull()
   })
 })
 
@@ -417,7 +434,17 @@ describe("what Settings offers", () => {
   })
 
   it("renders a data-section anchor for every tab of every multi-section category", async () => {
-    await mount()
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <LaunchSourcesProvider gateway={undefined} available>
+              <Harness />
+            </LaunchSourcesProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
     await act(async () => setOpen(true))
     for (const category of settingsCategories) {
       if (category.tabs.length <= 1) continue

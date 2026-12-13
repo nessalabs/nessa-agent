@@ -4,6 +4,7 @@ export type EnvSource = Readonly<Record<string, string | undefined>>
 export type Environment = {
   readonly sampleWorkspace: boolean
   readonly stage: Stage
+  readonly mockAgents: boolean
   /**
    * Where the local gateway answers, as an origin with no trailing slash.
    *
@@ -53,6 +54,7 @@ export function loadEnvironment(
   if (stage !== "dev" && stage !== "ci" && stage !== "alpha" && stage !== "prod") {
     throw new Error("VITE_NESSA_STAGE must be dev, ci, alpha, or prod")
   }
+  const mockAgents = stage === "dev" || stage === "ci"
   const sampleSetting = source.VITE_NESSA_SAMPLE_WORKSPACE
   if (sampleSetting !== undefined && sampleSetting !== "1")
     throw new Error("VITE_NESSA_SAMPLE_WORKSPACE must be 1 when set")
@@ -72,6 +74,7 @@ export function loadEnvironment(
     return {
       sampleWorkspace,
       stage,
+      mockAgents,
       gatewayBaseUrl: gateway,
       gatewayBaseUrlOverride,
       conversation: { backend },
@@ -87,6 +90,7 @@ export function loadEnvironment(
   return {
     sampleWorkspace,
     stage,
+    mockAgents,
     gatewayBaseUrl: gateway,
     gatewayBaseUrlOverride,
     conversation: { backend, scenario },

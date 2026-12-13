@@ -698,7 +698,7 @@ function ServerRow({
         <a href={consent.url} data-mcp-consent>
           {sentences.pendingConsent}
         </a>
-      ) : null}
+      ) : undefined}
     </ItemRow>
   )
 }
@@ -942,7 +942,7 @@ function FormDialog({
   return (
     <Dialog
       open
-      size="md"
+      size="lg"
       title={adding ? "Add Server" : form.editing}
       description={
         adding ? undefined : form.kind === "remote" ? "Remote server" : "Local server"
@@ -1044,17 +1044,6 @@ function FormDialog({
               argsProblemId={problems.args}
             />
           ) : null}
-          <SettingsRow
-            label="Use in new conversations"
-            control={
-              <Toggle
-                checked={form.enabled}
-                label="Use in new conversations"
-                disabled={busy}
-                onChange={(enabled) => change({ enabled })}
-              />
-            }
-          />
         </SettingsGroup>
         {form.kind === "stdio" && adding ? (
           <section className="settings-form-section">
