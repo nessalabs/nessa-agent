@@ -1,11 +1,8 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 import { chatRow } from "../pages/rows.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const VOICE_KEY_DIALOG = '[data-voice-key="dialog"]'
 const VOICE_DOCK = ".voice-dock"
@@ -302,15 +299,7 @@ export default story(
         "Talk button to reappear after ending call",
       )
 
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings dialog to open to inspect saved voice key row",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-      await page.locator(SETTINGS_TAB, { hasText: "Accounts" }).click()
+      await openSettings(page, abort, "Accounts")
       await waitFor(
         () => page.locator(`${VOICE_ROW}[data-voice-key="saved"]`).count(),
         (count) => count === 1,

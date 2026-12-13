@@ -623,7 +623,14 @@
   gap: 10px;
 }
 
+.settings-section {
+  scroll-margin-top: 24px;
+}
+
 .settings-group + .settings-group,
+.settings-section + .settings-section,
+.settings-section + .settings-group,
+.settings-group + .settings-section,
 .settings-servers > .settings-group + .settings-group {
   margin-top: 32px;
 }

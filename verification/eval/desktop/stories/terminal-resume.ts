@@ -1,9 +1,7 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
 const RESUME_ROW = '[data-setting="terminal-resume"]'
 const RESUME_SWITCH = `${RESUME_ROW} [role="switch"]`
 const PROGRAM_INPUT = "[data-terminal-resume-program]"
@@ -131,14 +129,7 @@ export default story(
         abort,
         "workspace to mount before opening Terminal settings",
       )
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings dialog to open",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Terminal" }).click()
+      await openSettings(page, abort, "Terminal")
 
       const toggle = page.locator(RESUME_SWITCH)
       await waitFor(

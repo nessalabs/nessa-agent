@@ -27,8 +27,9 @@ export async function chooseLayout(
 ): Promise<void> {
   if ((await page.$(".settings")) === null)
     await page.keyboard.press("ControlOrMeta+Comma")
-  await page.locator(".settings-nav-item", { hasText: "Workspace" }).click()
-  await page.locator('.settings-tabs [role="tab"]', { hasText: "Layout" }).click()
+  await page
+    .locator(".settings-nav-item:not(.settings-result)", { hasText: "Workspace" })
+    .click()
   await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.waitForSelector(".settings", { state: "detached", timeout: 10_000 })

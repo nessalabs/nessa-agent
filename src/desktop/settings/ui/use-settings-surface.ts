@@ -201,7 +201,14 @@ export function useSettingsSurface({
   const [query, setQuery] = useState("")
   // The setting a search just jumped to, shown briefly on its row.
   const [found, setFound] = useState<SettingId | null>(null)
-  // The search result last taken, marked in the results while they stay up.
+  const [foundSection, setFoundSection] = useState<{
+    tab: SettingsTabId
+    nonce: number
+  } | null>(() => {
+    if (!openedOn) return null
+    const categoryOfOpened = settingsTab(openedOn).category
+    return openedOn !== firstTabOf(categoryOfOpened) ? { tab: openedOn, nonce: 1 } : null
+  })
   const [picked, setPicked] = useState<string | null>(null)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -301,7 +308,7 @@ export function useSettingsSurface({
   // to the middle of the view, where the eye is.
   useLayoutEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [category, tab])
+  }, [category])
   useEffect(() => {
     if (!found) return
     const row = scrollRef.current?.querySelector(`[data-setting="${found}"]`)
@@ -312,6 +319,16 @@ export function useSettingsSurface({
     const timer = window.setTimeout(() => setFound(null), 1600)
     return () => window.clearTimeout(timer)
   }, [found])
+  useEffect(() => {
+    if (!foundSection) return
+    const section = scrollRef.current?.querySelector(
+      `[data-section="${foundSection.tab}"]`,
+    )
+    section?.scrollIntoView({
+      block: "start",
+      behavior: reducedMotion() ? "auto" : "smooth",
+    })
+  }, [foundSection])
 
   // Once the masthead's title has scrolled under the bar, the bar shows the
   // page's name small. Read on scroll, at most once a frame, and written
@@ -348,6 +365,9 @@ export function useSettingsSurface({
     setCategory(match.category)
     setChosenTabs((all) => ({ ...all, [match.category]: match.tab }))
     setFound(match.setting ?? null)
+    setFoundSection((prev) =>
+      match.setting ? null : { tab: match.tab, nonce: (prev?.nonce ?? 0) + 1 },
+    )
     setPicked(settingsResultKey(match))
   }
 

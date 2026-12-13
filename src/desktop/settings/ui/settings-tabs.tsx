@@ -7,7 +7,7 @@ import { TeamsTab } from "./teams-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
 import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
-import { useCallback, useState, type ComponentType } from "react"
+import { useCallback, useState, type ComponentType, type ReactNode } from "react"
 import { hasNativeHost, replayOnboarding } from "../../../host"
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
@@ -16,7 +16,7 @@ import { useSwitchSurface } from "../../ui/surface-switch"
 import { iconFamilies } from "../../model/icon-family"
 import { chordLabel } from "../../model/keyboard"
 import { isMac } from "../../adapters/platform"
-import type { SettingsCategoryId } from "../model/settings-catalogue"
+import type { SettingsCategoryId, SettingsTabId } from "../model/settings-catalogue"
 import { version as appVersion } from "../../../../package.json"
 import { desktopThemes } from "../../model/theme"
 import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
@@ -104,14 +104,28 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   usage: UsageTab,
 }
 
+function Section({ id, children }: { id: SettingsTabId; children: ReactNode }) {
+  return (
+    <div className="settings-section" data-section={id}>
+      {children}
+    </div>
+  )
+}
+
 /* ——— Appearance ——— */
 
 function AppearancePage() {
   return (
     <>
-      <ThemeTab />
-      <HeaderTab />
-      <MotionTab />
+      <Section id="theme">
+        <ThemeTab />
+      </Section>
+      <Section id="header">
+        <HeaderTab />
+      </Section>
+      <Section id="motion">
+        <MotionTab />
+      </Section>
     </>
   )
 }
@@ -266,36 +280,44 @@ function WorkspacePage() {
   const [beside, setBeside] = useBesidePreference()
   return (
     <>
-      <SettingGroup id="workspace-layout">
-        <Choices
-          options={workspaceLayouts}
-          value={layout}
-          onChange={setLayout}
-          art={(id) => <LayoutSketch id={id} />}
-        />
-      </SettingGroup>
-      <Group>
-        <Row id="show-session-list">
-          <Toggle
-            checked={list}
-            onChange={(open) => dispatch(toggleSessionList({ open }))}
+      <Section id="layout">
+        <SettingGroup id="workspace-layout">
+          <Choices
+            options={workspaceLayouts}
+            value={layout}
+            onChange={setLayout}
+            art={(id) => <LayoutSketch id={id} />}
           />
-        </Row>
-        <Row id="running-first">
-          <Toggle
-            checked={runningFirst === "on"}
-            onChange={(on) => setRunningFirst(on ? "on" : "off")}
-          />
-        </Row>
-        <Row id="cmd-click-beside">
-          <Toggle
-            checked={beside === "on"}
-            onChange={(on) => setBeside(on ? "on" : "off")}
-          />
-        </Row>
-      </Group>
-      <ShortcutsPreview />
-      <InstalledAppsTab />
+        </SettingGroup>
+      </Section>
+      <Section id="sessions">
+        <Group>
+          <Row id="show-session-list">
+            <Toggle
+              checked={list}
+              onChange={(open) => dispatch(toggleSessionList({ open }))}
+            />
+          </Row>
+          <Row id="running-first">
+            <Toggle
+              checked={runningFirst === "on"}
+              onChange={(on) => setRunningFirst(on ? "on" : "off")}
+            />
+          </Row>
+          <Row id="cmd-click-beside">
+            <Toggle
+              checked={beside === "on"}
+              onChange={(on) => setBeside(on ? "on" : "off")}
+            />
+          </Row>
+        </Group>
+      </Section>
+      <Section id="keyboard">
+        <ShortcutsPreview />
+      </Section>
+      <Section id="installed-apps">
+        <InstalledAppsTab />
+      </Section>
     </>
   )
 }
@@ -366,8 +388,12 @@ function RepliesSection() {
 function ChatPage() {
   return (
     <>
-      <DecisionSettingsRows />
-      <RepliesSection />
+      <Section id="decisions">
+        <DecisionSettingsRows />
+      </Section>
+      <Section id="replies">
+        <RepliesSection />
+      </Section>
     </>
   )
 }
@@ -425,10 +451,14 @@ function TouchIdRow() {
 function PrivacyPage() {
   return (
     <>
-      <PermissionRuleRows />
-      <TrustedAppRows />
-      <ReviewNoticeRows />
-      <NativeHooksRows />
+      <Section id="access">
+        <PermissionRuleRows />
+        <TrustedAppRows />
+        <ReviewNoticeRows />
+      </Section>
+      <Section id="native-hooks">
+        <NativeHooksRows />
+      </Section>
     </>
   )
 }
@@ -438,10 +468,18 @@ function PrivacyPage() {
 function AdvancedPage() {
   return (
     <>
-      <ModeTab />
-      <ExperimentalTab />
-      <LaunchSourceRows />
-      <SetupTab />
+      <Section id="mode">
+        <ModeTab />
+      </Section>
+      <Section id="experimental">
+        <ExperimentalTab />
+      </Section>
+      <Section id="mock-agents">
+        <LaunchSourceRows />
+      </Section>
+      <Section id="setup">
+        <SetupTab />
+      </Section>
     </>
   )
 }

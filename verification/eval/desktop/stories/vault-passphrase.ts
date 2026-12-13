@@ -1,10 +1,7 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const UNLOCK_DIALOG = '[data-vault-dialog="unlock"]'
 const CHANGE_DIALOG = "[data-vault-change]"
 
@@ -97,15 +94,7 @@ export default story(
         abort,
         "workspace to mount before opening Settings",
       )
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings dialog to open",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-      await page.locator(SETTINGS_TAB, { hasText: "Accounts" }).click()
+      await openSettings(page, abort, "Security")
 
       const unlockDialog = page.locator(UNLOCK_DIALOG)
       await waitFor(

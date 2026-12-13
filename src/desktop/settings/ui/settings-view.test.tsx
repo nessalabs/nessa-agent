@@ -415,4 +415,63 @@ describe("what Settings offers", () => {
     })
     expect(document.activeElement).toBe(search)
   })
+
+  it("renders a data-section anchor for every tab of every multi-section category", async () => {
+    await mount()
+    await act(async () => setOpen(true))
+    for (const category of settingsCategories) {
+      if (category.tabs.length <= 1) continue
+      const button = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          ".settings-nav-item:not(.settings-result)",
+        ),
+      ].find((each) => each.textContent?.trim() === category.label)
+      expect(button, category.id).toBeDefined()
+      await act(async () => button?.click())
+      for (const tab of category.tabs) {
+        expect(
+          document.querySelector(`[data-section="${tab.id}"]`),
+          `${category.id}/${tab.id}`,
+        ).not.toBeNull()
+      }
+    }
+  })
+
+  it("scrolls to the matching stacked section when a section search result is chosen", async () => {
+    await mount()
+    await act(async () => setOpen(true))
+    const scrolled: string[] = []
+    const originalScrollIntoView = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      const section = this.getAttribute("data-section")
+      if (section) scrolled.push(section)
+    }
+    try {
+      const search = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search settings"]',
+      )
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set
+      for (const [query, expectedSection] of [
+        ["motion", "motion"],
+        ["keyboard", "keyboard"],
+        ["setup", "setup"],
+      ] as const) {
+        await act(async () => {
+          setter?.call(search, query)
+          search?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        const result = [
+          ...document.querySelectorAll<HTMLButtonElement>("#settings-results button"),
+        ].find((each) => each.textContent?.toLowerCase().includes(query))
+        expect(result, query).toBeDefined()
+        await act(async () => result?.click())
+        expect(scrolled.at(-1), query).toBe(expectedSection)
+      }
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView
+    }
+  })
 })
