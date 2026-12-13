@@ -19,7 +19,14 @@ one mechanism:
   before it, the fork's copy and then the conversation's own, as one JSON
   text block placed first in the prompt (`history_before`,
   `prompt_content.rs`). A later turn is the new session's own, so it is
-  given nothing.
+  given nothing. A restart (Start fresh, or the one new session opened by
+  itself) is never taken when a turn is saved: the first turn whose dispatch
+  the provider owns after it takes it, and that take is saved as its own
+  journal change (`SessionChange::HandoffTaken`, `handoffs::dispatch_take`,
+  `SessionManager::record_take`), so a replay reads who took it instead of
+  guessing. A turn refused before anything was sent leaves it for the next;
+  a take lost to a crash before its save gives the next turn the history
+  again.
 - The view lists each handoff (`ConversationView.handoffs`,
   `ConversationHandoff::of`), and every transcript draws it as one line
   (`TranscriptDivider`): a switch after the turn it followed, a fork's copied
@@ -126,11 +133,14 @@ sequenceDiagram
 `conversation.startFresh {conversationId, requestId}`. Opening a used chat
 asks the agent to resume its saved session. When the agent answers
 `session/resume` with an error, or offers no resume, the SDK worker fails the
-opening with `AgentError::ContextNotRestored`, and the attachment fails with
-code `context_not_restored`. While it has, a new message is refused with
-`context_not_restored` before it is accepted, so no turn fails and the agent is
-not relaunched behind the person's back (restoration invariant 4: a provider
-error never resets a used context).
+open with `AgentError::ContextNotRestored`. The session manager then opens
+once more in the same opening without a restore, with a restart intent whose
+actor is Nessa (`nessa` / `automatic_fresh`), and saves the restart record
+with the new session id, so the waiting message goes on. Only if that open
+fails too does the attachment fail with code `context_not_restored`. While it
+has, a new message is refused with `context_not_restored` before it is
+accepted, so no turn fails and the agent is not relaunched again behind the
+person's back (restoration invariant 4).
 
 Any JSON-RPC error answer during resume is the refusal, internal error
 (-32603) included, since that is how agents answer a session they no longer
@@ -189,6 +199,7 @@ is pending is refused `request_conflict` (`store.rs`,
 | H3 | The turns before a turn are the fork's copy, then the conversation's own | `the_history_before_a_turn_is_the_forks_copy_then_its_own_turns` |
 | H4 | A fork is first in a history and never of itself; a switch follows the identity the history holds | `a_fork_comes_first_and_never_from_itself`, `a_switch_leaves_the_identity_the_history_holds_after_its_last_turn` |
 | H5 | Only the first turn after the latest handoff takes it | `only_the_first_turn_after_the_latest_handoff_takes_it` |
+| H5b | A restart is taken by the first turn dispatched after it, once the provider owns the dispatch, saved as its own change; only a restart is taken at dispatch; older journals that took it at admission still replay | `a_restart_is_taken_by_the_first_turn_dispatched_after_it`, `only_a_restart_is_taken_at_dispatch`, `a_restart_taken_at_admission_still_replays`, `a_handoff_take_round_trips_through_the_semantic_stream`, `a_restart_is_taken_only_once_its_turn_is_dispatched`, `the_fold_records_a_take_and_a_failed_unit_takes_it_back` |
 | H6 | A saved handoff out of place, or taken twice, is corrupt | `a_saved_handoff_out_of_place_or_taken_twice_is_corrupt`, `a_stored_handoff_its_rules_refuse_is_corrupt` |
 | H7 | The fold records a handoff and a failed unit takes it back; a checkpoint keeps it | `the_fold_records_a_switch_and_a_failed_unit_takes_it_back`, `a_checkpoint_keeps_its_handoffs_and_the_turns_that_took_them` |
 | H8 | A switch or fork carries an agent-authored input with its source conversation and execution through storage, model context and copied UI | `agent_origin_survives_provider_switch_and_a_fork_of_that_history`, handoff codec round trips, prompt frame and gateway projection tests; stress `delegate` forks the report conversation |

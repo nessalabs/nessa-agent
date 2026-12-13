@@ -8,6 +8,7 @@ import { applyStagedModel, modelChanging } from "./model-commands"
 import {
   atWork,
   messageText,
+  refusedOpening,
   type TurnMessage,
   type QuestionChoice,
 } from "../../model/transcript"
@@ -413,6 +414,27 @@ export function resendMessage({
     )
     if (!admitted) return "not-asked"
     return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
+  }
+}
+
+export function retryOpening({
+  sessionId,
+  initiator,
+}: {
+  sessionId: string
+  initiator: Initiator
+}): WorkspaceCommand<Promise<"started" | "refused">> {
+  return async (dispatch, getState, { workspace }) => {
+    const started = workspace.startFresh
+      ? await workspace.startFresh(sessionId).catch(() => false)
+      : false
+    const refused =
+      entry(getState().workspace.outbox, sessionId)?.filter((message) =>
+        refusedOpening(message.delivery),
+      ) ?? []
+    for (const message of refused)
+      await dispatch(resendMessage({ sessionId, messageId: message.id, initiator }))
+    return started ? "started" : "refused"
   }
 }
 

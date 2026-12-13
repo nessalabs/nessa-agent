@@ -252,6 +252,7 @@ pub(crate) fn affected_execution(change: &SessionChange) -> Option<&ExecutionId>
         | SessionChange::DeclineAcknowledged { execution_id }
         | SessionChange::CancellationPrepared { execution_id, .. }
         | SessionChange::CancellationAcknowledged { execution_id }
+        | SessionChange::HandoffTaken { execution_id, .. }
         | SessionChange::ReceiptUpdated { execution_id, .. }
         | SessionChange::StopDecision { execution_id, .. }
         | SessionChange::ProviderReport { execution_id, .. }
@@ -272,6 +273,7 @@ pub(super) enum ChangeUndo {
     Scheduling(usize),
     Decline(usize, Option<super::DeclineDecision>),
     Cancellation(usize, Option<super::CancellationDecision>),
+    HandoffTaken(usize),
     // Boxed: a tool observation carried inline made this variant larger than
     // the rest of the undo by enough to trip the size lint, once an MCP
     // call's arguments joined the observation.
@@ -802,6 +804,20 @@ impl continuation::Continuation {
                 undo.push(ChangeUndo::Cancellation(index, None));
                 record.cancellation_delivery = Some(decision.clone());
             }
+            SessionChange::HandoffTaken {
+                execution_id,
+                handoff,
+            } => {
+                let snapshot = candidate
+                    .as_mut()
+                    .ok_or_else(|| corrupt("handoff take precedes session open"))?;
+                let index = *positions
+                    .get(execution_id)
+                    .ok_or_else(|| corrupt("handoff take has no input"))?;
+                super::handoffs::admit_dispatch_take(snapshot, index, handoff)?;
+                snapshot.invocations[index].handoff = Some(handoff.clone());
+                undo.push(ChangeUndo::HandoffTaken(index));
+            }
             SessionChange::CancellationAcknowledged { execution_id } => {
                 let snapshot = candidate.as_mut().ok_or_else(|| {
                     corrupt("cancellation_delivery acknowledgement precedes session open")
@@ -1279,6 +1295,18 @@ impl continuation::Continuation {
                         super::retained::scheduling_payload(decision.event())
                     }));
                 record.decline = original;
+            }
+            ChangeUndo::HandoffTaken(index) => {
+                let taken = self
+                    .snapshot
+                    .as_mut()
+                    .expect("handoff take snapshot")
+                    .invocations[index]
+                    .handoff
+                    .take();
+                self.snapshot_bytes = self
+                    .snapshot_bytes
+                    .saturating_sub(taken.map_or(0, |id| id.as_str().len()));
             }
             ChangeUndo::Cancellation(index, original) => {
                 let record = &mut self

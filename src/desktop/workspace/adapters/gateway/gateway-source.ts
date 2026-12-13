@@ -224,7 +224,7 @@ export interface GatewayClient {
     | "delete"
     | "unpublish"
   > &
-    Partial<Pick<ConversationApi, "message">>
+    Partial<Pick<ConversationApi, "message" | "startFresh">>
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   readonly team?: TeamApi
@@ -2238,6 +2238,16 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         reapply(sessionId)
         return held !== undefined
       }),
+    startFresh: (sessionId) =>
+      within((live) =>
+        dispatch(live, (connected) => {
+          const { startFresh } = connected.conversation
+          if (!startFresh) throw new WorkspaceSourceError("unavailable")
+          return startFresh(sessionId, { requestId: crypto.randomUUID() })
+        }).then((started) => started.applied, (error: unknown) => {
+          throw refusalOf(error)
+        }),
+      ),
     retryReview: (sessionId, approvalId) => {
       const key = reviewOf(approvalId)
       if (key) reviews.get(sessionId)?.retry(key)
@@ -3108,6 +3118,7 @@ function reasonFor(
     case ConversationErrorCode.SubmissionUnresolved:
     case ConversationErrorCode.SteeringUnconfirmed:
     case ConversationErrorCode.AgentStartupDeadline:
+    case ConversationErrorCode.AgentExited:
     case ConversationErrorCode.SandboxUnavailable:
     case ConversationErrorCode.EnvironmentUnavailable:
     case ConversationErrorCode.AgentOperationFailed:

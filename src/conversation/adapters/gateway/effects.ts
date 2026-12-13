@@ -307,6 +307,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   context_not_restored: "unavailable",
   conversations_not_configured: "unavailable",
   agent_startup_deadline: "unavailable",
+  agent_exited: "unavailable",
   // No lease was granted for the agent's run. Whether one will be later
   // depends on the machine, not on this conversation, so nothing is promised.
   sandbox_unavailable: "unavailable",

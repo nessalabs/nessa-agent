@@ -724,6 +724,8 @@ pub enum ConversationStartupFailureCode {
     AgentUnavailable,
     #[serde(rename = "context_not_restored")]
     ContextNotRestored,
+    #[serde(rename = "agent_exited")]
+    AgentExited,
 }
 impl ConversationStartupFailureCode {
     pub fn as_str(self) -> &'static str {
@@ -734,6 +736,7 @@ impl ConversationStartupFailureCode {
             Self::Cleanup => "cleanup",
             Self::AgentUnavailable => "agent_unavailable",
             Self::ContextNotRestored => "context_not_restored",
+            Self::AgentExited => "agent_exited",
         }
     }
 }
@@ -742,6 +745,16 @@ impl ConversationStartupFailureCode {
 pub struct ConversationStartupFailure {
     pub code: ConversationStartupFailureCode,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit: Option<ConversationAgentExit>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationAgentExit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10354,7 +10367,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 306
+                items.len() <= 307
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()

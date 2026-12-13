@@ -31,13 +31,14 @@ import {
   useRememberedValue,
 } from "../../adapters/store/remembered-session"
 import { ProviderSignIn } from "./provider-sign-in"
+import { OpeningRefused } from "./opening-refused"
 import { useTravelToPlan } from "./plan-in-chat"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
 import { Message } from "./message"
 import { QuestionCard } from "./question-card"
 import { OwnerAsk } from "./owner-ask"
-import { type Message as MessageValue } from "../../model/transcript"
+import { type Message as MessageValue, refusedOpening } from "../../model/transcript"
 import { TranscriptHeading } from "./transcript-heading"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import "./transcript.css"
@@ -249,6 +250,10 @@ export const Transcript = memo(function Transcript({
       transcript?.latestInputId,
       outbox,
     )
+  const openingRefused =
+    transcript?.openingRefused === true ||
+    (outbox ?? []).some((message) => refusedOpening(message.delivery))
+  const refusalCard = own && transcript?.agent !== undefined && openingRefused
   const titleRef = useRef<HTMLHeadingElement>(null)
   // The turns' window: it owns whether the reader follows the end, and where
   // they are when anything above them changes (`@nessa-ui/react/virtual-stack`).
@@ -602,9 +607,17 @@ export const Transcript = memo(function Transcript({
         arrived.current.set(message.id, first)
         isNew = now - first < entranceWindow
       }
-      return <Message sessionId={sessionId} message={message} isNew={isNew} view={view} />
+      return (
+        <Message
+          sessionId={sessionId}
+          message={message}
+          isNew={isNew}
+          view={view}
+          refusalCard={refusalCard}
+        />
+      )
     },
-    [sessionId, view],
+    [sessionId, view, refusalCard],
   )
 
   return (
@@ -682,6 +695,9 @@ export const Transcript = memo(function Transcript({
               sessionId={sessionId}
               refusedText={transcript?.authenticationRefusalText}
             />
+          ) : null}
+          {refusalCard && transcript?.agent ? (
+            <OpeningRefused sessionId={sessionId} agent={transcript.agent} />
           ) : null}
           {transcript?.interactionNotice ? (
             <p

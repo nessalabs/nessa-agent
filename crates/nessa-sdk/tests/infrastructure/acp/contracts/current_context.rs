@@ -198,6 +198,7 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
         // A failed native resume does not authorize context replacement, and
         // opening the adapter anew must retain the original invocation evidence.
         std::fs::remove_file(root.path().join("saved-session")).unwrap();
+        std::fs::write(root.path().join("new-session-refused"), "").unwrap();
         let error = open(current, &storage_path, &id, false)
             .await
             .err()
@@ -460,6 +461,7 @@ async fn withdrawal_while_fresh_context_opens_preserves_admitted_work_after_rest
         native["id"].as_str(),
         Some(old.provider_context.recorded().unwrap().as_str())
     );
+    std::fs::write(root.path().join("new-session-refused"), "").unwrap();
     let error = open(current, &storage_path, &id, false)
         .await
         .err()

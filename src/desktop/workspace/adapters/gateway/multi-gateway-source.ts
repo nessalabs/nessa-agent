@@ -431,6 +431,12 @@ export function multiGatewaySource(
       await gateway.workspace.comment(rawId, text)
     },
 
+    async startFresh(sessionId: string): Promise<boolean> {
+      const { gateway, rawId } = resolveOwner(sessionId)
+      if (!gateway.workspace.startFresh) throw new WorkspaceSourceError("unavailable")
+      return gateway.workspace.startFresh(rawId)
+    },
+
     async stop(sessionId: string, initiator: Initiator): Promise<void> {
       const { gateway, rawId } = resolveOwner(sessionId)
       await gateway.workspace.stop(rawId, initiator)

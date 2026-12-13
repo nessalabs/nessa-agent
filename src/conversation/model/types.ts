@@ -524,7 +524,9 @@ type ConversationState = {
           | "cleanup"
           | "agent_unavailable"
           | "context_not_restored"
+          | "agent_exited"
         message: string
+        exit?: { code?: number; signal?: number }
       }
       evidenceFailure?: {
         code: "audit"

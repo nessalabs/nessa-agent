@@ -12,6 +12,7 @@
 //! prove about them is that this profile translates those shapes correctly —
 //! not that Opencode sends them.
 use super::support::*;
+use crate::application::agent_execution::agents::AgentExit;
 use crate::domain::agent_execution::tools::ToolContent;
 use crate::domain::model_metadata::entities::ModelMetadata;
 use crate::infrastructure::{model_metadata_json::load_catalog, process::ProcessScope};
@@ -1455,6 +1456,25 @@ async fn spec_hostrt_043_an_agent_that_dies_at_start_leaves_its_stderr_in_the_lo
     );
     assert!(!line.contains("caller-home"), "{line}");
     assert!(line.contains("exit status: 3"), "{line}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_044_an_agent_that_dies_at_start_fails_with_its_exit_code() {
+    let _process_slot = process_test_slot().await;
+    let (_root, binding) = test_opencode_binding("dies-at-start", 16);
+    let refused = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .err()
+        .expect("an agent that exits at start opens no session");
+    assert_eq!(
+        refused.cause(),
+        &AgentError::AgentExited(AgentExit {
+            code: Some(3),
+            signal: None
+        }),
+        "{refused:?}"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

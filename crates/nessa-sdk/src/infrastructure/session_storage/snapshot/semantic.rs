@@ -208,6 +208,10 @@ enum WireChange<E = Event> {
     CancellationAcknowledged {
         execution_id: String,
     },
+    HandoffTaken {
+        execution_id: String,
+        handoff: String,
+    },
     ProviderObservation(E),
     ReceiptUpdated {
         execution_id: String,
@@ -321,6 +325,13 @@ impl<'a> From<&'a SessionChange> for WireChange<Event<&'a str>> {
             } => Self::CancellationPrepared {
                 execution_id: execution_id.as_str().into(),
                 decision: decision.into(),
+            },
+            SessionChange::HandoffTaken {
+                execution_id,
+                handoff,
+            } => Self::HandoffTaken {
+                execution_id: execution_id.as_str().to_owned(),
+                handoff: handoff.as_str().to_owned(),
             },
             SessionChange::CancellationAcknowledged { execution_id } => {
                 Self::CancellationAcknowledged {
@@ -445,6 +456,14 @@ impl TryFrom<WireChange> for SessionChange {
             } => Self::CancellationPrepared {
                 execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
                 decision: decision.decode()?,
+            },
+            WireChange::HandoffTaken {
+                execution_id,
+                handoff,
+            } => Self::HandoffTaken {
+                execution_id: ExecutionId::new(execution_id).map_err(corrupt)?,
+                handoff: crate::application::agent_execution::sessions::HandoffId::new(handoff)
+                    .map_err(corrupt)?,
             },
             WireChange::CancellationAcknowledged { execution_id } => {
                 Self::CancellationAcknowledged {

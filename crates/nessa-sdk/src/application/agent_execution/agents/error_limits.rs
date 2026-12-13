@@ -111,6 +111,7 @@ impl AgentError {
                 | Self::Closed
                 | Self::StalePermission
                 | Self::Deadline
+                | Self::AgentExited(_)
                 | Self::StartupDeadline(_)
                 | Self::Backpressure
                 | Self::CleanupUncertain

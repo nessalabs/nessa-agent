@@ -33,13 +33,13 @@ export default story(
 
     await world.server.restart()
     client = await people.owner.app()
-    const resumeFault = join(
-      agentControlDir(world.gateway.namespace, "codex"),
-      "session-resume",
-    )
+    const control = agentControlDir(world.gateway.namespace, "codex")
+    const resumeFault = join(control, "session-resume")
+    const newSessionFault = join(control, "session-new")
     writeFileSync(resumeFault, "")
+    writeFileSync(newSessionFault, "")
     try {
-      const firstPrompt = "message after refused resume"
+      const firstPrompt = "message after refused resume and failed new session"
       const firstAnswer = await client.conversation
         .submit(client.conversation.prepare(conversationId, firstPrompt))
         .then(() => "accepted", refusalCode)
@@ -70,6 +70,7 @@ export default story(
       assert.equal(refused, "context_not_restored")
     } finally {
       rmSync(resumeFault, { force: true })
+      rmSync(newSessionFault, { force: true })
     }
 
     const framesBefore = (await codex.frames()).length

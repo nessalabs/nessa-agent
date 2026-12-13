@@ -121,6 +121,7 @@ export {
   forkSession,
   loadEarlier,
   resendMessage,
+  retryOpening,
   retryReview,
   sendMessage,
   commentOn,
