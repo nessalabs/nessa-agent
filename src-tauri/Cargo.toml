@@ -54,6 +54,8 @@ tokio-tungstenite = { version = "0.29", default-features = false, features = ["c
 tauri-plugin-clipboard-manager = "2"
 # Preview pages use a child webview without the desktop IPC bridge.
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
+nessa-browser-contracts = { path = "../crates/nessa-browser-contracts" }
+nessa-browser-policy = { path = "../crates/nessa-browser-policy" }
 
 # The frosted surface is a native NSVisualEffectView rather than a CSS
 # `backdrop-filter`: on a transparent, undecorated macOS window the CSS filter
@@ -203,6 +205,7 @@ futures-lite = "2"
 # a hand-rolled decoder beside a cryptographic check is not worth the risk.
 [dev-dependencies]
 tempfile = "3"
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 minisign-verify = "0.2"
 base64 = "0.22"
 json-patch = "3"

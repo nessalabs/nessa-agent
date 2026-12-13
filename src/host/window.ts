@@ -77,6 +77,7 @@ const HOST_EVENTS = {
   callPillPress: "nessa://call-pill-press",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
+  browserPasskey: "nessa://browser-passkey",
 } as const
 
 /** How many staged runtime files have finished `sync_all`.
@@ -1928,6 +1929,7 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
+  passkeyFallback?: boolean
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" }
@@ -1981,6 +1983,22 @@ export async function browserProfile(query: ProfileQuery): Promise<ProfileAnswer
 export interface BrowserPopup {
   key: string
   open: boolean
+}
+
+export interface BrowserPasskey {
+  key: string
+}
+
+export async function listenBrowserPasskey(
+  handler: (notice: BrowserPasskey) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>(HOST_EVENTS.browserPasskey, ({ payload }) => {
+    if (!payload || typeof payload !== "object") return
+    const key = (payload as { key?: unknown }).key
+    if (typeof key === "string") handler({ key })
+  })
 }
 
 export async function listenBrowserPopup(

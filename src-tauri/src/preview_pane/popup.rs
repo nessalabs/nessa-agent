@@ -8,6 +8,7 @@ use wry::{
     NewWindowFeatures, NewWindowResponse, Rect, WebViewBuilder,
 };
 
+use super::enterprise::EnterpriseSession;
 use super::profile::{sheet_rect, PaneRect};
 use super::{website, Bounds, Browser};
 
@@ -23,6 +24,8 @@ pub(super) struct Popups {
     next: Cell<u64>,
     list: RefCell<Vec<Popup>>,
     suppressing: Cell<bool>,
+    enterprise: EnterpriseSession,
+    passkey: Rc<Cell<bool>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -32,7 +35,12 @@ struct PopupNotice<'a> {
 }
 
 impl Popups {
-    pub(super) fn new(window: WebviewWindow, key: String, bounds: Option<&Bounds>) -> Rc<Self> {
+    pub(super) fn new(
+        window: WebviewWindow,
+        key: String,
+        bounds: Option<&Bounds>,
+        enterprise: EnterpriseSession,
+    ) -> Rc<Self> {
         let popups = Rc::new(Self {
             window,
             key,
@@ -40,6 +48,8 @@ impl Popups {
             next: Cell::new(1),
             list: RefCell::new(Vec::new()),
             suppressing: Cell::new(false),
+            enterprise,
+            passkey: Rc::new(Cell::new(false)),
         });
         popups.place(bounds);
         popups
@@ -67,6 +77,29 @@ impl Popups {
         drop(removed);
         self.suppressing.set(false);
         self.announce();
+    }
+
+    pub(super) fn passkey_fallback(&self) -> bool {
+        self.passkey.get()
+    }
+
+    pub(super) fn clear_passkey(&self) {
+        self.passkey.set(false);
+    }
+
+    pub(super) fn secure<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        super::enterprise::secure(
+            builder,
+            &self.enterprise,
+            &self.passkey,
+            &self.window,
+            &self.key,
+        )
+    }
+
+    #[cfg(windows)]
+    pub(super) fn negotiate<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        super::enterprise::with_negotiate(builder, &self.enterprise)
     }
 
     pub(super) fn release(&self) {
@@ -179,7 +212,8 @@ fn build(
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = features;
-    let builder = builder
+    let builder = popups
+        .secure(builder)
         .with_navigation_handler(|target| website(&target).is_ok())
         .with_download_started_handler(super::decide_started)
         .with_new_window_req_handler(move |url, features| {
