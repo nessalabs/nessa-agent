@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react"
 import { ChangesView as ChangeReview } from "@nessa-ui/react/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
 import { ExternalLink, Github, LoaderCircle, X } from "lucide-react"
@@ -37,6 +44,7 @@ export function GithubPrCodeModal({
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<"overview" | "guide" | "diff">("diff")
   const [layout, setLayout] = useState<"unified" | "split">("unified")
+  const [sidebarWidth, setSidebarWidth] = useState(300)
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set())
   const [texts, setTexts] = useState<ReadonlyMap<string, DiffFileText>>(() => new Map())
   const requestedRef = useRef<Set<string>>(new Set())
@@ -241,6 +249,28 @@ export function GithubPrCodeModal({
     })
   }, [])
 
+  const startResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      const startX = event.clientX
+      const startWidth = sidebarWidth
+      const onMove = (moveEvent: PointerEvent) => {
+        const next = Math.min(
+          560,
+          Math.max(200, startWidth + (moveEvent.clientX - startX)),
+        )
+        setSidebarWidth(next)
+      }
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove)
+        window.removeEventListener("pointerup", onUp)
+      }
+      window.addEventListener("pointermove", onMove)
+      window.addEventListener("pointerup", onUp)
+    },
+    [sidebarWidth],
+  )
+
   const safeFilesUrl = safeHttpsUrl(`${pull.url}/files`)
 
   return (
@@ -313,7 +343,23 @@ export function GithubPrCodeModal({
                   </div>
                 </div>
                 <div className="gh-code-body">
-                  {sidebar ? <aside className="gh-code-side">{sidebar}</aside> : null}
+                  {sidebar ? (
+                    <>
+                      <aside
+                        className="gh-code-side"
+                        style={{ width: `${sidebarWidth}px` }}
+                      >
+                        {sidebar}
+                      </aside>
+                      <div
+                        className="gh-code-resize"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize files sidebar"
+                        onPointerDown={startResize}
+                      />
+                    </>
+                  ) : null}
                   <div className="gh-code-main">{main}</div>
                 </div>
               </>
