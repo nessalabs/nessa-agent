@@ -9,10 +9,14 @@ summary: One persistent store per desktop install. A view is built with no URL,
   no view open, and reopens on the same store. Only Sign out of all sites wipes
   the store. A pop-up is a sheet owned by its tab.
 parent: desktop-workspace
+sourceRevision: "381c17b910e56f5ff6b2d7ff8566e0d4e9e98f48"
 sources:
   - design/features/desktop/browser.md
+  - design/features/desktop/browser-enforcement.md
   - docs/state/tla/services/desktop/workspace/BrowserProfile.tla
+  - crates/nessa-browser-policy/src/application/enforcement.rs
   - src-tauri/src/preview_pane.rs
+  - src-tauri/src/preview_pane/enforce.rs
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-residency.ts
 diagramLinks: {}
@@ -113,8 +117,8 @@ view open, then the tabs reopen on the same store.
 A pop-up uses `NewWindowResponse::Create` and shares the opener's
 configuration, so `window.opener` keeps working. It shows as a sheet over its
 tab. Linux needs its own overlay slot and `related_view`. The tab owns it: the
-pop-up closes when the tab closes or parks. wry has no hook for a pop-up
-closing itself, so that hook is a patch, named in the feature file.
+pop-up closes when the tab closes or parks. `window.close()` uses the pinned
+wry close hook and drops that pop-up.
 
 ## Sign out of all sites
 
@@ -140,8 +144,11 @@ a closed tab and a wiped store are places the chart can rest.
   `ApplyNetwork`. It does not build a second store. The per-OS restart, park
   and network tests in P1 and P3 are the evidence for the sign-in surviving.
 
-Frames and iframes are not in the model. Windows frame navigations need
-`FrameNavigationStarting`, which is a patch.
+Frames and iframes are not in the model. The webview asks the policy gate on
+`with_frame_navigation_handler` for those navigations. The model does not
+cover that hook. This checkpoint does not add a chart: closing every view for
+a smaller allowlist, or for a proxy or CA change, is still the behavior above
+and is not what the gate wires.
 
 ## Negative controls
 

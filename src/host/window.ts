@@ -77,6 +77,7 @@ const HOST_EVENTS = {
   callPillPress: "nessa://call-pill-press",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
+  browserBlocked: "nessa://browser-blocked",
 } as const
 
 /** How many staged runtime files have finished `sync_all`.
@@ -1928,6 +1929,7 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
+  blocked?: string | null
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" }
@@ -1981,6 +1983,27 @@ export async function browserProfile(query: ProfileQuery): Promise<ProfileAnswer
 export interface BrowserPopup {
   key: string
   open: boolean
+}
+
+export function blockedNotice(value: unknown): { key: string; message: string } | null {
+  if (!value || typeof value !== "object") return null
+  if (!Object.hasOwn(value, "key") || !Object.hasOwn(value, "message")) return null
+  const key = (value as { key: unknown }).key
+  const message = (value as { message: unknown }).message
+  if (typeof key !== "string" || typeof message !== "string" || message.length === 0)
+    return null
+  return { key, message }
+}
+
+export async function listenBrowserBlocked(
+  handler: (notice: { key: string; message: string }) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>(HOST_EVENTS.browserBlocked, ({ payload }) => {
+    const notice = blockedNotice(payload)
+    if (notice) handler(notice)
+  })
 }
 
 export async function listenBrowserPopup(

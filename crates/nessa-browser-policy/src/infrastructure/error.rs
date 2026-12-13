@@ -23,6 +23,8 @@ pub enum DocumentError {
     InvalidSource,
     /// `agentAccess` is not `off`, `local_gateway_only`, or `on`.
     InvalidAgentAccess,
+    /// `browserAccess` is present and is not `off`, `read_only`, or `full`.
+    InvalidBrowserAccess,
     /// `proxy` is present and is not an endpoint wry can construct.
     InvalidProxy,
     /// `allowlist` is not an array.
@@ -48,6 +50,7 @@ impl fmt::Display for DocumentError {
             Self::InvalidRevision => "policy revision is not an integer",
             Self::InvalidSource => "policy source is not local or an organization",
             Self::InvalidAgentAccess => "agent access is not off, local_gateway_only, or on",
+            Self::InvalidBrowserAccess => "browser access is not off, read_only, or full",
             Self::InvalidProxy => "proxy endpoint is not usable",
             Self::AllowlistShape => "allowlist is not an array",
             Self::CertificateShape => "ca bundle is not an array",
