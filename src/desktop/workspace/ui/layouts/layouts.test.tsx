@@ -719,7 +719,7 @@ describe("the sidebar's Places view", () => {
       expect(tasks()?.hidden).toBe(true)
       expect(
         [...host.querySelectorAll(".sidebar-place")].map((row) => row.textContent),
-      ).toEqual(["Devices"])
+      ).toEqual(["Devices", "Issues"])
       expect(content()?.hasAttribute("inert")).toBe(true)
       expect(overview()?.hasAttribute("inert")).toBe(true)
       expect(host.querySelector(".desktop-identity-button")?.textContent).toBe(

@@ -845,6 +845,18 @@
       "lane": "requests",
       "result": "GithubRepositoriesResult"
     },
+    "github.feed": {
+      "params": "GithubFeedParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubFeedResult"
+    },
+    "github.comments": {
+      "params": "GithubCommentsParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubCommentsResult"
+    },
     "peer.enroll": {
       "params": "PeerEnrollParams",
       "grant": "credential.manage",

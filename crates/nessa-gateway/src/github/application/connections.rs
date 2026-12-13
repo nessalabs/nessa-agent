@@ -63,7 +63,7 @@ struct Inner {
     store: Arc<dyn GithubTokenStore>,
     audit: Arc<dyn GithubAudit>,
     timer: Arc<dyn Timer>,
-    changes: Mutex<Option<(u64, Arc<tokio::sync::Mutex<()>>)>>,
+    changes: Mutex<Option<(u64, Arc<tokio::sync::RwLock<()>>)>>,
     sign_ins: AtomicU64,
     state: Mutex<State>,
     budget: GithubBudget,
@@ -243,11 +243,11 @@ impl GithubConnections {
             .access
             .generation()
             .ok_or(GithubReadError::NotConnected)?;
-        let _change = tokio::select! {
+        let _read = tokio::select! {
             biased;
             _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
-            change = self.inner.change_in(generation) => {
-                change.map_err(|_| GithubReadError::NotConnected)?
+            read = self.inner.read_in(generation) => {
+                read.map_err(|_| GithubReadError::NotConnected)?
             }
         };
         // Cancellation can arrive as the gate opens. Inspect it before copying
@@ -302,9 +302,9 @@ impl GithubConnections {
             .access
             .generation()
             .ok_or(GithubReadError::NotConnected)?;
-        let _change = self
+        let _read = self
             .inner
-            .change_in(generation)
+            .read_in(generation)
             .await
             .map_err(|_| GithubReadError::NotConnected)?;
         let token = match &*self.inner.state.lock().unwrap() {
@@ -594,23 +594,37 @@ impl Inner {
         self.sign_ins.fetch_add(1, Ordering::Relaxed) + 1
     }
 
+    fn gate_for(&self, generation: u64) -> Result<Arc<tokio::sync::RwLock<()>>, GithubError> {
+        let mut changes = self.changes.lock().unwrap();
+        if self.access.generation() != Some(generation) {
+            return Err(GithubError::StoreUnavailable);
+        }
+        if changes.as_ref().is_none_or(|(held, _)| *held != generation) {
+            *changes = Some((generation, Arc::new(tokio::sync::RwLock::new(()))));
+        }
+        Ok(changes.as_ref().expect("assigned above").1.clone())
+    }
+
+    async fn read_in(
+        &self,
+        generation: u64,
+    ) -> Result<tokio::sync::OwnedRwLockReadGuard<()>, GithubError> {
+        let gate = self.gate_for(generation)?;
+        let guard = gate.read_owned().await;
+        if self.access.generation() != Some(generation) {
+            return Err(GithubError::StoreUnavailable);
+        }
+        Ok(guard)
+    }
+
     /// Same-session IO and publication have one ordering owner. Replacing the
     /// gate for a new vault generation never makes its unlock wait on old IO.
     async fn change_in(
         &self,
         generation: u64,
-    ) -> Result<tokio::sync::OwnedMutexGuard<()>, GithubError> {
-        let gate = {
-            let mut changes = self.changes.lock().unwrap();
-            if self.access.generation() != Some(generation) {
-                return Err(GithubError::StoreUnavailable);
-            }
-            if changes.as_ref().is_none_or(|(held, _)| *held != generation) {
-                *changes = Some((generation, Arc::new(tokio::sync::Mutex::new(()))));
-            }
-            changes.as_ref().expect("assigned above").1.clone()
-        };
-        let guard = gate.lock_owned().await;
+    ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, GithubError> {
+        let gate = self.gate_for(generation)?;
+        let guard = gate.write_owned().await;
         if self.access.generation() != Some(generation) {
             return Err(GithubError::StoreUnavailable);
         }

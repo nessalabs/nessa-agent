@@ -38,11 +38,41 @@ pub(super) async fn dispatch(
     if admitted_generation == Some(None) {
         return failure(&frame.id, "vault_locked");
     }
-    if frame.method != "github.liveEvents" && frame.params != json!({}) {
+    if frame.method != "github.liveEvents"
+        && frame.method != "github.feed"
+        && frame.method != "github.comments"
+        && frame.params != json!({})
+    {
         return failure(&frame.id, "invalid_request");
     }
     if frame.method == "github.repositories" {
         return repositories(github, &frame).await;
+    }
+    if frame.method == "github.feed" {
+        let reply = super::github_feed::feed(github, &frame, state.clock.unix_milliseconds()).await;
+        if state
+            .accounts
+            .vault
+            .as_ref()
+            .map(|vault| vault.vault.unlocked_generation())
+            != admitted_generation
+        {
+            return failure(&frame.id, "vault_locked");
+        }
+        return reply;
+    }
+    if frame.method == "github.comments" {
+        let reply = super::github_feed::comments(github, &frame).await;
+        if state
+            .accounts
+            .vault
+            .as_ref()
+            .map(|vault| vault.vault.unlocked_generation())
+            != admitted_generation
+        {
+            return failure(&frame.id, "vault_locked");
+        }
+        return reply;
     }
     let _change = github.changes.lock().await;
     let still_admitted = || {

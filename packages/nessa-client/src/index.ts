@@ -302,7 +302,15 @@ export {
   GithubErrorCode,
   type GithubAccount,
   type GithubCode,
+  type GithubCommentsParams,
+  type GithubCommentsResult,
   type GithubConnection,
+  type GithubFeedCheckRun,
+  type GithubFeedComment,
+  type GithubFeedIssue,
+  type GithubFeedParams,
+  type GithubFeedPull,
+  type GithubFeedResult,
   type GithubRepositoriesResult,
 } from "./generated/product.js"
 export { type CheckedAppPackage } from "./presentation/apps-api.js"

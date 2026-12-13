@@ -85,6 +85,7 @@ mod cloud_boxes;
 mod conversation;
 mod directory;
 mod github;
+mod github_feed;
 mod groups;
 mod id_page;
 mod installed_apps;

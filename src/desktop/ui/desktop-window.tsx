@@ -9,6 +9,7 @@ import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-prefe
 import { SettingsHost, useSettingsOpening } from "../settings"
 import { Suspense, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
+import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
 import { loadIssuesLayout, useNeedsYouLink } from "../issues"
 import { lazySurface, SurfaceBoundary } from "../lazy/lazy-surface"
@@ -31,6 +32,7 @@ import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
 export const devicesView = lazySurface("Devices", loadDevicesView)
+export const githubIssuesView = lazySurface("GitHub Issues", loadGithubIssuesView)
 export const issuesLayout = lazySurface("Issues", loadIssuesLayout)
 export const libraryPage = lazySurface("Library", loadLibraryPage)
 
@@ -52,6 +54,13 @@ const placeViews = {
     <SurfaceBoundary place="inline">
       <Suspense fallback={null}>
         <devicesView.Surface />
+      </Suspense>
+    </SurfaceBoundary>
+  ),
+  github: (
+    <SurfaceBoundary place="inline">
+      <Suspense fallback={null}>
+        <githubIssuesView.Surface />
       </Suspense>
     </SurfaceBoundary>
   ),

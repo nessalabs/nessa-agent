@@ -149,6 +149,7 @@ function useAttention(): { readonly waiting: boolean; readonly label: string } {
 const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
   devices: (count) =>
     count === 1 ? "1 phone wants to connect" : `${count} phones want to connect`,
+  github: (count) => (count === 1 ? "1 open GitHub item" : `${count} open GitHub items`),
 }
 
 /**
@@ -177,7 +178,10 @@ export function SidebarTopRows() {
   return <>{useContext(TopRows)}</>
 }
 
-const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = { devices: "device" }
+const placeIcons: Record<SidebarPlaceId, DesktopIconRole> = {
+  devices: "device",
+  github: "repositories",
+}
 
 /**
  * nessa's mark, which flips the sidebar: four tiles, the top-right one lit
