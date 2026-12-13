@@ -1,4 +1,11 @@
-import { isValidElement, useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
@@ -9,6 +16,7 @@ import {
   ExternalLink,
   GitPullRequest,
   Paperclip,
+  Reply,
   ThumbsUp,
   UserCheck,
 } from "lucide-react"
@@ -123,10 +131,9 @@ export function GithubActivity({
   const [actionError, setActionError] = useState<string | null>(null)
   const [draft, setDraft] = useState("")
   const [sendingDraft, setSendingDraft] = useState(false)
-  const [replyDrafts, setReplyDrafts] = useState<Readonly<Record<number, string>>>({})
-  const [sendingReplyId, setSendingReplyId] = useState<number | null>(null)
   const [likedIds, setLikedIds] = useState<ReadonlySet<number>>(() => new Set())
   const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
+  const composerRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -240,12 +247,8 @@ export function GithubActivity({
         <div className="gh-act-event muted">{error}</div>
       ) : (
         comments.map((comment) => {
-          const replyText = Object.hasOwn(replyDrafts, comment.id)
-            ? (replyDrafts[comment.id] ?? "")
-            : ""
           const likes = comment.likesCount ?? 0
           const liked = likedIds.has(comment.id)
-          const sendingReply = sendingReplyId === comment.id
           return (
             <article key={comment.id} className="gh-act-card">
               <header className="gh-act-card-head">
@@ -275,6 +278,25 @@ export function GithubActivity({
                   <button
                     type="button"
                     className="gh-act-tool"
+                    aria-label={`Reply to ${comment.author}`}
+                    title={`Reply to ${comment.author}`}
+                    onClick={() => {
+                      const mention = comment.author.endsWith("[bot]")
+                        ? ""
+                        : `@${comment.author} `
+                      if (mention) {
+                        setDraft((prev) =>
+                          prev.startsWith(mention) ? prev : `${mention}${prev}`,
+                        )
+                      }
+                      composerRef.current?.focus()
+                    }}
+                  >
+                    <Reply />
+                  </button>
+                  <button
+                    type="button"
+                    className="gh-act-tool"
                     aria-label="Open comment on GitHub"
                     title="Open comment on GitHub"
                     onClick={() => openOnGithub(comment.url)}
@@ -285,52 +307,6 @@ export function GithubActivity({
               </header>
 
               <GithubMarkdown body={comment.body} />
-
-              <form
-                className="gh-act-reply"
-                onSubmit={async (e) => {
-                  e.preventDefault()
-                  const trimmed = replyText.trim()
-                  if (!trimmed || sendingReply) return
-                  setSendingReplyId(comment.id)
-                  const mention = comment.author.endsWith("[bot]")
-                    ? trimmed
-                    : `@${comment.author} ${trimmed}`
-                  const ok = await postComment(mention)
-                  setSendingReplyId(null)
-                  if (ok) {
-                    setReplyDrafts((prev) => ({ ...prev, [comment.id]: "" }))
-                  }
-                }}
-              >
-                <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
-                <input
-                  value={replyText}
-                  placeholder="Leave a reply…"
-                  aria-label={`Reply to ${comment.author}`}
-                  disabled={sendingReply}
-                  onChange={(e) =>
-                    setReplyDrafts((prev) => ({ ...prev, [comment.id]: e.target.value }))
-                  }
-                />
-                <button
-                  type="button"
-                  className="gh-act-tool"
-                  aria-label="Open on GitHub to attach"
-                  onClick={() => openOnGithub(comment.url)}
-                >
-                  <Paperclip />
-                </button>
-                <button
-                  type="submit"
-                  className="gh-act-send"
-                  aria-label="Send reply"
-                  title="Send reply"
-                  disabled={sendingReply || !replyText.trim()}
-                >
-                  <ArrowUp />
-                </button>
-              </form>
             </article>
           )
         })
@@ -364,6 +340,7 @@ export function GithubActivity({
       >
         <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
         <input
+          ref={composerRef}
           value={draft}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
