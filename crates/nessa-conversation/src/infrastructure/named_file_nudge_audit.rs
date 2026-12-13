@@ -64,6 +64,7 @@ fn record_value(id: &str, record: &NamedFileNudgeAuditRecord) -> Value {
         "decision": record.decision.name(),
         "cause": "named_file",
         "names": record.names,
+        "found": record.found.iter().map(|each| each.name()).collect::<Vec<_>>(),
         "because": record.because,
         "initiator": { "kind": "gateway", "surfaceId": NAMED_FILE_NUDGE_SURFACE },
         "onBehalfOf": {
@@ -77,7 +78,7 @@ fn record_value(id: &str, record: &NamedFileNudgeAuditRecord) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::NamedFileNudgeDecision;
+    use crate::application::{NamedFileFound, NamedFileNudgeDecision};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use nessa_protocol::conversation::domain::ConversationId;
 
@@ -88,6 +89,7 @@ mod tests {
             settled_execution: "turn/../1".into(),
             decision,
             names: vec!["report.md".into()],
+            found: vec![NamedFileFound::Created],
             because: None,
             on_behalf_of_principal_id: PrincipalId::new("owner").unwrap(),
             on_behalf_of_surface_id: "credential-1".into(),
@@ -129,6 +131,7 @@ mod tests {
         assert_eq!(stored["decision"], "queued");
         assert_eq!(stored["cause"], "named_file");
         assert_eq!(stored["names"], json!(["report.md"]));
+        assert_eq!(stored["found"], json!(["created"]));
         assert_eq!(stored["target"]["settledExecutionId"], "turn/../1");
         assert_eq!(stored["observedAtMs"], 5);
         assert_eq!(stored["initiator"]["kind"], "gateway");

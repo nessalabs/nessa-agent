@@ -3,6 +3,7 @@
  * read the workspace store or dispatch.
  */
 import {
+  Fragment,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,16 +18,21 @@ import { IdentityButton, IdentityRow } from "../../ui/identity"
 import { EdgePeekStrip } from "../../ui/edge-peek-strip"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
+  categoryGroup,
   settingsCategory,
   settingsResultKey,
+  settingsScope,
+  settingsScopes,
   type SettingsCategoryId,
+  type SettingsMatch,
+  type SettingsScopeId,
   type SettingsTab,
   type SettingsTabId,
 } from "../model/settings-catalogue"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import { FoundSetting } from "./settings-controls"
+import { FoundSetting, SettingsGroupSurface } from "./settings-controls"
 import { SettingsMasthead } from "./settings-masthead"
-import { settingsTabPages } from "./settings-tabs"
+import { settingsCategoryPages } from "./settings-tabs"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
 import "./settings.css"
 import { tooltip } from "../../ui/tooltip"
@@ -37,12 +43,20 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   workspace: "workspace",
   chat: "chatSettings",
   terminal: "terminal",
-  connections: "connections",
   browser: "site",
-  teams: "teams",
+  accounts: "connections",
+  security: "privateChannel",
+  devices: "phone",
   privacy: "privacy",
   advanced: "advanced",
   about: "about",
+  agents: "model",
+  integrations: "server",
+  gateways: "cloudDevice",
+  webhooks: "share",
+  people: "teams",
+  teams: "teams",
+  usage: "timer",
 }
 
 export function SettingsLayout(model: SettingsSurfaceModel) {
@@ -65,6 +79,9 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     revealSidebar,
     sidebarAction,
     sidebarShortcut,
+    scope,
+    scopes,
+    chooseScope,
     category,
     categories,
     chooseCategory,
@@ -80,12 +97,47 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     go,
     moveInResults,
   } = model
-  const Page = settingsTabPages[tab]
+  const Page = settingsCategoryPages[category]
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
+  const scopeListRef = useRef<HTMLDivElement>(null)
   // Where the UI kit's layers opened from a page land — a modal, a menu, a
   // tooltip. Settings is a fixed layer above the window, so one portalled to
   // the body would be drawn underneath it; inside, it paints over the page.
   const [layers, setLayers] = useState<HTMLDivElement | null>(null)
+  const onScopeKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const index = scopes.findIndex((each) => each.id === scope)
+    const next =
+      event.key === "ArrowRight"
+        ? (index + 1) % scopes.length
+        : event.key === "ArrowLeft"
+          ? (index - 1 + scopes.length) % scopes.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? scopes.length - 1
+              : -1
+    const target = scopes[next]
+    if (!target) return
+    event.preventDefault()
+    chooseScope(target.id)
+    scopeListRef.current
+      ?.querySelector<HTMLElement>(`[data-scope="${target.id}"]`)
+      ?.focus()
+  }
+  let displayedIndex = 0
+  const groupedResults: readonly {
+    scope: SettingsScopeId
+    label: string
+    items: { match: SettingsMatch; index: number }[]
+  }[] = settingsScopes
+    .map((each) => ({
+      scope: each.id,
+      label: each.label,
+      items: results
+        .filter((match) => match.scope === each.id)
+        .map((match) => ({ match, index: displayedIndex++ })),
+    }))
+    .filter((group) => group.items.length > 0)
   return (
     <PortalContainerProvider container={layers}>
       <div
@@ -142,43 +194,68 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           {...(sidebarOpen ? {} : peek.holders)}
         >
           <nav className="settings-glass" aria-label="Settings categories">
-            <label className="settings-search">
-              <DesktopIcon name="search" />
-              <input
-                ref={searchRef}
-                type="search"
-                placeholder="Search"
-                aria-label="Search settings"
-                aria-controls="settings-results"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && results[0]) {
-                    go(results[0])
-                  } else if (event.key === "ArrowDown") {
-                    event.preventDefault()
-                    resultsRef.current?.querySelector("button")?.focus()
-                  } else if (event.key === "Escape" && query) {
-                    // Clears the search; Esc never closes Settings.
-                    event.stopPropagation()
-                    setQuery("")
-                  }
-                }}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className="settings-search-clear"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    setQuery("")
-                    searchRef.current?.focus()
+            <div className="settings-sidebar-top">
+              <div
+                ref={scopeListRef}
+                className="settings-scopes"
+                role="tablist"
+                aria-label="Settings scope"
+                onKeyDown={onScopeKeyDown}
+              >
+                {scopes.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    className="settings-scope"
+                    data-scope={item.id}
+                    aria-selected={item.id === scope}
+                    tabIndex={item.id === scope ? 0 : -1}
+                    onClick={() => chooseScope(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <label className="settings-search">
+                <DesktopIcon name="search" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  placeholder="Search settings"
+                  aria-label="Search settings"
+                  aria-controls="settings-results"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    const firstDisplayed = groupedResults[0]?.items[0]?.match
+                    if (event.key === "Enter" && firstDisplayed) {
+                      go(firstDisplayed)
+                    } else if (event.key === "ArrowDown") {
+                      event.preventDefault()
+                      resultsRef.current?.querySelector("button")?.focus()
+                    } else if (event.key === "Escape" && query) {
+                      event.stopPropagation()
+                      setQuery("")
+                    }
                   }}
-                >
-                  <DesktopIcon name="close" />
-                </button>
-              ) : null}
-            </label>
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    className="settings-search-clear"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setQuery("")
+                      searchRef.current?.focus()
+                    }}
+                  >
+                    <DesktopIcon name="close" />
+                  </button>
+                ) : null}
+              </label>
+            </div>
 
             {query.trim() ? (
               <ul
@@ -187,27 +264,34 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                 className="settings-nav"
                 aria-label="Search results"
               >
-                {results.map((match, index) => (
-                  <li key={settingsResultKey(match)}>
-                    <button
-                      type="button"
-                      className="settings-nav-item settings-result"
-                      aria-current={
-                        settingsResultKey(match) === picked ? "true" : undefined
-                      }
-                      onClick={() => go(match)}
-                      onKeyDown={(event) => moveInResults(event, index)}
-                    >
-                      <DesktopIcon
-                        name={categoryIcons[match.category]}
-                        className="settings-nav-icon"
-                      />
-                      <span className="settings-result-text">
-                        <span>{match.label}</span>
-                        {match.trail ? <small>{match.trail}</small> : null}
-                      </span>
-                    </button>
-                  </li>
+                {groupedResults.map((group) => (
+                  <Fragment key={group.scope}>
+                    <li className="settings-nav-group" role="presentation">
+                      {settingsScope(group.scope).label}
+                    </li>
+                    {group.items.map(({ match, index }) => (
+                      <li key={settingsResultKey(match)}>
+                        <button
+                          type="button"
+                          className="settings-nav-item settings-result"
+                          aria-current={
+                            settingsResultKey(match) === picked ? "true" : undefined
+                          }
+                          onClick={() => go(match)}
+                          onKeyDown={(event) => moveInResults(event, index)}
+                        >
+                          <DesktopIcon
+                            name={categoryIcons[match.category]}
+                            className="settings-nav-icon"
+                          />
+                          <span className="settings-result-text">
+                            <span>{match.label}</span>
+                            {match.trail ? <small>{match.trail}</small> : null}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </Fragment>
                 ))}
                 {results.length === 0 ? (
                   <li className="settings-nav-empty">No results for “{query.trim()}”</li>
@@ -215,27 +299,40 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
               </ul>
             ) : (
               <ul className="settings-nav">
-                {categories.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className="settings-nav-item"
-                      aria-current={item.id === category ? "page" : undefined}
-                      onClick={() => chooseCategory(item.id)}
-                    >
-                      <DesktopIcon
-                        name={categoryIcons[item.id]}
-                        className="settings-nav-icon"
-                      />
-                      {item.label}
-                    </button>
-                  </li>
-                ))}
+                {categories.map((item, index) => {
+                  const group = categoryGroup(item.id)
+                  const previous =
+                    index > 0 ? categoryGroup(categories[index - 1].id) : undefined
+                  const showGroup = group !== undefined && group !== previous
+                  return (
+                    <Fragment key={item.id}>
+                      {showGroup ? (
+                        <li className="settings-nav-group" role="presentation">
+                          {group}
+                        </li>
+                      ) : null}
+                      <li>
+                        <button
+                          type="button"
+                          className="settings-nav-item"
+                          aria-current={item.id === category ? "page" : undefined}
+                          onClick={() => chooseCategory(item.id)}
+                        >
+                          <DesktopIcon
+                            name={categoryIcons[item.id]}
+                            className="settings-nav-icon"
+                          />
+                          {item.label}
+                        </button>
+                      </li>
+                    </Fragment>
+                  )
+                })}
               </ul>
             )}
 
             {/* Where "nessa Studio" opened Settings, the way back to the app. */}
-            <IdentityRow as="div" mark="none">
+            <IdentityRow as="div" mark="none" className="settings-footer">
               <IdentityButton
                 product="Studio"
                 back
@@ -258,17 +355,19 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             </span>
           </div>
           <div ref={scrollRef} className="settings-scroll">
-            <SettingsPage
-              key={category}
-              category={category}
-              tab={tab}
-              tabs={tabsShown ? tabs : undefined}
-              onTab={showTab}
-            >
-              <FoundSetting.Provider value={found}>
-                <Page />
-              </FoundSetting.Provider>
-            </SettingsPage>
+            <SettingsGroupSurface.Provider value="card">
+              <SettingsPage
+                key={category}
+                category={category}
+                tab={tab}
+                tabs={tabsShown ? tabs : undefined}
+                onTab={showTab}
+              >
+                <FoundSetting.Provider value={found}>
+                  <Page />
+                </FoundSetting.Provider>
+              </SettingsPage>
+            </SettingsGroupSurface.Provider>
           </div>
         </main>
         <div ref={setLayers} className="settings-layers" data-settings-layers />
@@ -279,11 +378,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
 
 const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
 
-/**
- * One category's page in the centred column: its masthead — the title, and
- * the strip of tabs under it when it has several — then the open tab's
- * settings, the strip's panel.
- */
 function SettingsPage({
   category,
   tab,
@@ -306,7 +400,6 @@ function SettingsPage({
         {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
       </SettingsMasthead>
       <div
-        key={tab}
         id="settings-panel"
         className="settings-panel"
         role={tabs ? "tabpanel" : undefined}

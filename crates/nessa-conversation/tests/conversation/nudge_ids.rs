@@ -26,7 +26,8 @@ async fn a_person_cannot_send_an_input_under_a_nudge_id() {
             caller(),
             nudge::nudge_execution("turn-1"),
             SubmittedMessage {
-                text: "[Named files] Your reply names `report.md` but did not show them.".into(),
+                text: "[Unshown files] Your turn wrote or named `report.md` but did not show them."
+                    .into(),
                 ..SubmittedMessage::default()
             },
             SubmissionMode::Queue,

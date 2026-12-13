@@ -5,6 +5,7 @@ import {
   closeSettings,
   gateway,
   mock,
+  openSettings,
   story,
   waitFor,
   type PersonClient,
@@ -37,17 +38,7 @@ export default story(
     const openMockAgentsTab = async (
       page: Awaited<ReturnType<typeof people.owner.window>>["page"],
     ) => {
-      if ((await page.locator(".settings").count()) === 0) {
-        await page.keyboard.press("ControlOrMeta+,")
-      }
-      await page.locator(".settings-nav-item", { hasText: "Advanced" }).click({
-        timeout: STEP_MS,
-      })
-      await page
-        .locator('.settings-tabs [role="tab"]', { hasText: "Mock agents" })
-        .click({
-          timeout: STEP_MS,
-        })
+      await openSettings(page, abort, "Advanced")
     }
 
     const waitForGateway = async (

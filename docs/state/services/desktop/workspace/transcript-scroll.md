@@ -15,6 +15,8 @@ sources:
   - .vendor/nessa_ui/packages/react/src/components/virtual-stack.tsx
   - .vendor/nessa_ui/packages/react/src/lib/virtual-window.ts
   - .vendor/nessa_ui/packages/react/src/lib/virtual-window.test.ts
+  - .vendor/nessa_ui/packages/react/src/lib/size-holders.ts
+  - .vendor/nessa_ui/packages/react/src/lib/size-holders.test.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/transcript-window.tla
@@ -52,6 +54,8 @@ A row the stack stops drawing is unmounted, so state held inside it would go wit
 The stack is the only thing that moves the scroller apart from the reader: it turns off the browser's own scroll anchoring inside it (`overflow-anchor: none`), which would otherwise shift the scroller under a growing row and read as the reader moving. It also keeps the scroller's reach between passes, so content getting shorter cannot lower the position either ([Stop following the end only when the reader leaves it](transcript-follow.md)). Return to latest asks the stack to follow the end, and so does the person sending a message from this window (a message new to the outbox), as in any chat; the disclosure hold asks it to recheck from where the reader is.
 
 Nothing watches a box that holds the turns. The stack's pass runs inside its rows' resize report and resizes the stack, its holder and the stand-ins; a watched box above those rows changing then is one the browser must report again in the same frame, which WebKit reports as a ResizeObserver loop. So the stack follows its drawn rows and the scroller, and the scroller only by its border box, which a classic scrollbar coming or going leaves alone. The transcript's Jump to Latest learns of the turns' size from the stack's `onLayout`, after each pass that settles, and reads layout there without changing it. It watches only the scroller (by its border box) and the turns' siblings (the live row, a card), and its own pass for them runs in the next frame, never inside the observer's callback. Rows measured at one width are forgotten when the stack's width changes, so a narrower pane does not lay out with the old heights.
+
+The transcript keeps each chat's measured heights after it closes, so opening the chat again lays every row out at its real height at once. One chat can be drawn twice at two widths, in its pane and in the chat beside an open document, and both are handed the same kept heights. Only one mounted stack writes them: the first to commit holds them, and its passes write them. A stack that finds them held reads nothing more from them and measures into heights of its own for as long as it is mounted, so no kept heights are written at two widths (TRANSCRIPT-002). A pass writes only the heights its stack's last commit held, never ones a render that may be thrown away chose. `size-holders.test.ts` replays every interleaving of renders, commits, passes and unmounts of three stacks over two kept stores and checks that each pass writes only what its stack holds.
 
 ```mermaid
 stateDiagram-v2

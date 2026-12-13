@@ -1,10 +1,7 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const CLAUDE_TOGGLE = '[data-setting="claude-native-hooks"] [role="switch"]'
 const CODEX_TOGGLE = '[data-setting="codex-native-hooks"] [role="switch"]'
 
@@ -141,25 +138,7 @@ export default story(
         abort,
         "workspace to mount before opening Settings",
       )
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings to open",
-      )
-      await page
-        .locator(SETTINGS_CATEGORY, { hasText: "Privacy & Permissions" })
-        .first()
-        .click()
-      const hooksTab = page.locator(SETTINGS_TAB, { hasText: "Native hooks" }).first()
-      await waitFor(
-        () => hooksTab.count(),
-        (count) => count === 1,
-        abort,
-        "Privacy & Permissions Native hooks tab to appear",
-      )
-      await hooksTab.click()
+      await openSettings(page, abort, "Privacy & Permissions")
 
       const claude = page.locator(CLAUDE_TOGGLE)
       const codex = page.locator(CODEX_TOGGLE)

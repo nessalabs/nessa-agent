@@ -58,13 +58,11 @@ export interface TeamsGateway {
   profiles(teamId: string): Promise<TeamProfiles>
   saveProfile(revision: number, teamId: string, draft: ProfileDraft): Promise<number>
   removeProfile(revision: number, profileId: string): Promise<number>
-  invited(): Promise<Invited>
+  invited(after?: string): Promise<Invited>
   sendInvite(sent: InviteSent): Promise<void>
   modelKeys(teamId: string): Promise<ModelKeys>
   changeKey(revision: number, teamId: string, change: KeyChange): Promise<number>
 }
-
-const INVITE_PAGES = 16
 
 function wireProvider(provider: string): ModelProviderName {
   const known: readonly string[] = Object.values(ModelProviderName)
@@ -183,30 +181,27 @@ export function teamsGateway({
       const team = await teamApi(connected)
       return (await team.removeProfile(revision, profileId)).revision
     },
-    async invited() {
+    async invited(after) {
       const { people } = await connected()
       const { managed, source } = await people.membership()
-      if (!managed) return { managed: false }
-      const invites = []
-      let after: string | undefined
-      let whole = false
-      for (let page = 0; page < INVITE_PAGES && !whole; page++) {
-        const read = await people.invites(after)
-        invites.push(...read.invites)
-        after = read.next
-        whole = after === undefined
-      }
-      return {
-        managed: true,
-        keeper: source === "listing" ? "provider" : "gateway",
-        whole,
-        invites: invites.map(({ inviteId, email, role, displayName, expiresAt }) => ({
+      if (!managed) return { managed: false, reason: source ? "provider" : "local" }
+      const read = await people.invites(after)
+      const invites = read.invites.map(
+        ({ inviteId, email, role, displayName, expiresAt }) => ({
           id: inviteId,
           email,
           role,
           ...(displayName ? { name: displayName } : {}),
           ...(expiresAt === undefined ? {} : { expiresAt }),
-        })),
+        }),
+      )
+      return {
+        managed: true,
+        keeper: source === "listing" ? "provider" : "gateway",
+        invites,
+        ...(read.next === undefined
+          ? { whole: true as const }
+          : { whole: false as const, next: read.next }),
       }
     },
     async sendInvite(sent) {

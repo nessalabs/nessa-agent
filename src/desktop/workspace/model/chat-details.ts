@@ -1,4 +1,6 @@
-export type ChatViewKind = "decisions" | "outputs" | "changes" | "artifact"
+import type { OpenedImage } from "../../../conversation"
+
+export type ChatViewKind = "decisions" | "outputs" | "changes" | "artifact" | "image"
 
 export type ArtifactMode = "viewing" | "editing"
 
@@ -46,6 +48,7 @@ export type ChatView =
       readonly mode: ChangesMode
       readonly chosen: SidebarChoice
     })
+  | (ViewBase & { readonly kind: "image"; readonly image: OpenedImage })
 
 export type ChatViewRequest =
   | {
@@ -55,6 +58,7 @@ export type ChatViewRequest =
     }
   | { readonly kind: "outputs"; readonly sessionId: string; readonly file?: string }
   | { readonly kind: "changes"; readonly sessionId: string }
+  | { readonly kind: "image"; readonly sessionId: string; readonly image: OpenedImage }
   | {
       readonly kind: "artifact"
       readonly sessionId: string
@@ -114,6 +118,8 @@ export function chatViewOf(request: ChatViewRequest): ChatView {
       }
     case "changes":
       return { ...base, kind: "changes", mode: "overview", chosen: "unset" }
+    case "image":
+      return { ...base, kind: "image", image: request.image }
   }
 }
 

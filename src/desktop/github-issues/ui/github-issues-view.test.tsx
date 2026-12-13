@@ -1,0 +1,207 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import { fromGatewayFeed } from "../model/github-issues-model"
+import type { GithubFeedGateway } from "../adapters/github-feed-gateway"
+import { GithubFeedProvider } from "./github-issues-context"
+import GithubIssuesView from "./github-issues-view"
+
+const fixedNow = 1_797_126_000_000
+const hour = 3_600_000
+
+const feedData = fromGatewayFeed({
+  viewerLogin: "saurav",
+  repositories: ["nessalabs/pulse", "nessalabs/nessa-agent"],
+  issues: [
+    {
+      number: 142,
+      repository: "nessalabs/pulse",
+      title: "Health plugin crashes when sensor stream reconnects",
+      body: "Re-subscribes twice on reconnect.",
+      state: "open",
+      labels: ["bug", "performance"],
+      assignee: "saurav",
+      author: "maya",
+      comments: 6,
+      linkedPr: "nessalabs/pulse#21",
+      createdAtMs: fixedNow - 30 * hour,
+      updatedAtMs: fixedNow - 2 * hour,
+      url: "https://github.com/nessalabs/pulse/issues/142",
+    },
+    {
+      number: 98,
+      repository: "nessalabs/pulse",
+      title: "Device heartbeat drops after VPN switch",
+      body: "Closed issue body.",
+      state: "closed",
+      labels: ["bug"],
+      assignee: "saurav",
+      author: "saurav",
+      comments: 9,
+      createdAtMs: fixedNow - 600 * hour,
+      updatedAtMs: fixedNow - 72 * hour,
+      url: "https://github.com/nessalabs/pulse/issues/98",
+    },
+  ],
+  pullRequests: [
+    {
+      number: 21,
+      repository: "nessalabs/pulse",
+      title: "Feature/health plugin",
+      body: "Fixes #142",
+      state: "open",
+      review: "required",
+      reviewers: ["saurav", "maya"],
+      checks: "fail",
+      checkRuns: [
+        { name: "Build", status: "pass", detail: "Successful", durationSeconds: 72 },
+        {
+          name: "Unit tests",
+          status: "fail",
+          detail: "2 failed · spec.ts",
+          durationSeconds: 123,
+        },
+      ],
+      author: "ava",
+      branch: "feature/health-plugin",
+      base: "main",
+      additions: 13756,
+      deletions: 355,
+      linkedIssue: 142,
+      hasConflicts: true,
+      comments: 11,
+      labels: ["plugin"],
+      createdAtMs: fixedNow - 30 * hour,
+      updatedAtMs: fixedNow - hour,
+      url: "https://github.com/nessalabs/pulse/pull/21",
+    },
+  ],
+  truncated: false,
+  fetchedAtMs: fixedNow,
+})
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+async function renderView(gateway?: GithubFeedGateway) {
+  await act(async () => {
+    root.render(
+      <ClockProvider now={() => fixedNow} elapsed={() => 0}>
+        <GithubFeedProvider gateway={gateway}>
+          <GithubIssuesView initialData={gateway ? undefined : feedData} />
+        </GithubFeedProvider>
+      </ClockProvider>,
+    )
+  })
+}
+
+function buttonWithText(pattern: RegExp): HTMLButtonElement {
+  const found = [...host.querySelectorAll("button")].find((btn) =>
+    pattern.test(btn.textContent ?? ""),
+  )
+  if (!found) throw new Error(`No button matching ${pattern}`)
+  return found
+}
+
+describe("GithubIssuesView", () => {
+  it("switches between Issues and Pull requests and reveals closed issues", async () => {
+    await renderView()
+
+    expect(host.querySelector("h1")?.textContent).toBe("Issues")
+    expect(host.textContent).toContain(
+      "Health plugin crashes when sensor stream reconnects",
+    )
+    expect(host.textContent).not.toContain("Device heartbeat drops after VPN switch")
+
+    await act(async () => {
+      buttonWithText(/Show 1 closed/i).click()
+    })
+    expect(host.textContent).toContain("Device heartbeat drops after VPN switch")
+
+    await act(async () => {
+      buttonWithText(/Pull requests/i).click()
+    })
+    expect(host.querySelector("h1")?.textContent).toBe("Pull requests")
+    expect(host.textContent).toContain("Feature/health plugin")
+    expect(host.querySelector('[aria-label="Review state"]')).not.toBeNull()
+  })
+
+  it("opens the merge status popover with conflicts and failing checks", async () => {
+    await renderView()
+    await act(async () => {
+      buttonWithText(/Pull requests/i).click()
+    })
+    const statusBtn = host.querySelector<HTMLButtonElement>(".gh-ckbtn")
+    expect(statusBtn).not.toBeNull()
+    await act(async () => {
+      statusBtn?.click()
+    })
+
+    const dialog = host.querySelector('[role="dialog"][aria-label="Merge status"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain("Conflicts with main")
+    expect(dialog?.textContent).toContain("Unit tests")
+  })
+
+  it("opens the detail modal, renders Linear-style Activity comments, and jumps to linked PR", async () => {
+    const readComments = vi.fn().mockResolvedValue({
+      ok: true,
+      comments: [
+        {
+          id: 1,
+          author: "vercel",
+          body: "**Make your repository public.** See [click here](https://vercel.com).",
+          createdAtMs: fixedNow - 10 * hour,
+          updatedAtMs: fixedNow - 10 * hour,
+          url: "https://github.com/nessalabs/pulse/issues/142#issuecomment-1",
+        },
+      ],
+      truncated: false,
+    })
+    const gateway: GithubFeedGateway = {
+      read: vi.fn().mockResolvedValue({ ok: true, data: feedData }),
+      readComments,
+    }
+    await renderView(gateway)
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const row = host.querySelector<HTMLElement>(".gh-row")
+    expect(row).not.toBeNull()
+    await act(async () => {
+      row?.click()
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const modal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
+    expect(modal).not.toBeNull()
+    expect(modal?.textContent).toContain("Activity")
+    expect(modal?.textContent).toContain("vercel")
+    expect(modal?.textContent).toContain("Make your repository public.")
+
+    const jumpBtn = modal?.querySelector<HTMLButtonElement>(".gh-link")
+    expect(jumpBtn).not.toBeNull()
+    await act(async () => {
+      jumpBtn?.click()
+    })
+    const jumpedModal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
+    expect(jumpedModal?.textContent).toContain("feature/health-plugin")
+  })
+})

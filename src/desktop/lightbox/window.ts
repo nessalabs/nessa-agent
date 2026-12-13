@@ -2,7 +2,9 @@ import { page, type PlayContext } from "@nessalabs/lightbox"
 import type { Chord } from "../model/keyboard"
 import {
   setting,
+  settingsCategories,
   settingsCategory,
+  settingsScope,
   settingsTab,
 } from "../settings/model/settings-catalogue"
 import { workspaceShortcuts } from "../workspace/ui/layouts/shortcuts"
@@ -53,6 +55,11 @@ export async function openSettings(
   tab?: string,
 ): Promise<void> {
   await key("Mod+,")
+  const match = settingsCategories.find((each) => each.label === category)
+  if (match && match.scope !== "general") {
+    const scope = settingsScope(match.scope)
+    await click({ text: exactly(scope.label), among: ".settings-scope" })
+  }
   await click({
     text: exactly(category),
     among: ".settings-nav-item:not(.settings-result)",

@@ -14,13 +14,17 @@ sources:
   - crates/nessa-conversation/src/infrastructure/folder_files.rs
   - crates/nessa-conversation/src/attachments.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-conversation/src/application/publish_file.rs
+  - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
+sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/attachments/PublishFile.tla
   config: tla/services/gateway/attachments/PublishFile.cfg
 modelCheck:
+  sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
   checker: tlc-1.7.4
-  date: 2026-11-30T10:14:40.587Z
+  date: 2026-12-13T08:35:12.091Z
   config: tla/services/gateway/attachments/PublishFile.cfg
   modelDigest: 9252a2194f91574d191a700b72299b805ad9e73604a7aae22b3079c6ebaee7a4
   states: 796
@@ -109,7 +113,11 @@ The controls are in
 [`scripts/state-docs/probes/publish-file.mjs`](../../../../../scripts/state-docs/probes/publish-file.mjs).
 Path containment (inside the folder, symlinks resolved, no escaping link),
 the size bound, the media type and the per-name view are pure checks and are
-unit-tested.
+unit-tested. The media type has one owner: `media_type_for`, read from the
+extension of the path as the call gave it (a link keeps the link's own
+name). The agent cannot declare one and the
+artifact's name never decides it, so the chip, Outputs and the Library all
+show the kind the file is.
 
 ## Model coverage
 

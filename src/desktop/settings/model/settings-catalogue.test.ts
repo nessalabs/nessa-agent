@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest"
 import {
+  categoryGroup,
   firstTabOf,
   namesItsTab,
+  scopeOfCategory,
   searchSettings,
   setting,
   settingsCategories,
   settingsCategory,
   settingsEntries,
+  settingsScopes,
   settingsTab,
   showsTabs,
   tabsOf,
@@ -27,11 +30,47 @@ describe("the settings catalogue", () => {
     expect(new Set(settings).size).toBe(settings.length)
   })
 
-  it("keeps the sidebar short", () => {
-    expect(settingsCategories.length).toBeLessThanOrEqual(10)
+  it("organizes settings into three scopes: General, Agents, and Teams", () => {
+    expect(settingsScopes.map((scope) => scope.id)).toEqual([
+      "general",
+      "agents",
+      "teams",
+    ])
     expect(
-      settingsCategories.filter((category) => !("feature" in category)).length,
-    ).toBeLessThanOrEqual(8)
+      settingsCategories
+        .filter((category) => category.scope === "general")
+        .map((category) => category.id),
+    ).toEqual([
+      "appearance",
+      "workspace",
+      "chat",
+      "terminal",
+      "browser",
+      "accounts",
+      "security",
+      "devices",
+      "privacy",
+      "advanced",
+      "about",
+    ])
+    expect(
+      settingsCategories
+        .filter((category) => category.scope === "agents")
+        .map((category) => category.id),
+    ).toEqual(["agents", "integrations", "gateways", "webhooks"])
+    expect(
+      settingsCategories
+        .filter((category) => category.scope === "teams")
+        .map((category) => category.id),
+    ).toEqual(["people", "teams", "usage"])
+    expect(categoryGroup("accounts")).toBe("Account")
+    expect(categoryGroup("security")).toBe("Account")
+    expect(categoryGroup("devices")).toBe("Account")
+    expect(categoryGroup("privacy")).toBe("Account")
+    expect(categoryGroup("advanced")).toBe("App")
+    expect(categoryGroup("about")).toBe("App")
+    expect(categoryGroup("integrations")).toBe("Tools")
+    expect(categoryGroup("usage")).toBe("Spend")
   })
 
   it("puts every tab under the category that lists it", () => {
@@ -54,11 +93,21 @@ describe("the settings catalogue", () => {
       tab: "header",
       label: "Tint app from header picture",
     })
+    expect(setting("vault-passphrase")).toMatchObject({
+      tab: "security",
+      label: "Vault passphrase",
+    })
+    expect(setting("reply-style")).toMatchObject({
+      tab: "replies",
+      label: "Reply style",
+    })
   })
 
-  it("keeps the mode and experiments under Advanced, just before About", () => {
-    const ids = settingsCategories.map((category) => category.id)
-    expect(ids.slice(-2)).toEqual(["advanced", "about"])
+  it("keeps the mode and experiments under Advanced, just before About in General", () => {
+    const generalIds = settingsCategories
+      .filter((category) => category.scope === "general")
+      .map((category) => category.id)
+    expect(generalIds.slice(-2)).toEqual(["advanced", "about"])
     expect(tabsOf("advanced").map((tab) => tab.id)).toEqual([
       "mode",
       "experimental",
@@ -81,88 +130,55 @@ describe("the settings catalogue", () => {
     expect(setting("subagents-preview").label).toBe("Subagents")
   })
 
-  it("shows a category's tabs only when it has several to choose from", () => {
-    expect(showsTabs("appearance")).toBe(true)
-    expect(showsTabs("advanced")).toBe(true)
-    expect(showsTabs("about")).toBe(false)
+  it("stacks sections vertically on each page without horizontal tab strips", () => {
+    for (const category of settingsCategories) {
+      expect(showsTabs(category.id)).toBe(false)
+    }
   })
 
-  it("leaves a gated tab out of the strip and out of search while its gate is closed", () => {
+  it("leaves a gated page out of search while its gate is closed", () => {
     const closed = () => false
-    expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams", "usage"])
-    expect(tabsOf("teams", closed).map((tab) => tab.id)).toEqual(["teams"])
-    expect(showsTabs("teams", closed)).toBe(false)
     const labels = (open?: () => boolean) =>
       searchSettings("usage", () => true, open).map((match) => match.label)
     expect(labels()).toContain("Usage & limits")
     expect(labels(closed)).not.toContain("Usage & limits")
   })
 
-  it("never names a tab in the strip as its category is named, so no word shows twice at once", () => {
-    for (const category of settingsCategories)
-      if (showsTabs(category.id))
-        for (const tab of tabsOf(category.id))
-          expect(tab.label, category.id).not.toBe(category.label)
-  })
-
-  it("lists only what is built: no page of controls that would do nothing", () => {
-    expect(settingsCategories.map((category) => category.id)).toEqual([
-      "appearance",
-      "workspace",
-      "chat",
-      "terminal",
-      "connections",
-      "browser",
-      "teams",
-      "privacy",
-      "advanced",
-      "about",
-    ])
-    expect(tabsOf("chat").map((tab) => tab.id)).toEqual(["decisions"])
-    expect(tabsOf("terminal").map((tab) => tab.id)).toEqual(["terminal-resume"])
-    expect(tabsOf("connections").map((tab) => tab.id)).toEqual([
-      "agents",
-      "integrations",
-      "accounts",
-      "devices",
-      "gateways",
-      "webhooks",
-    ])
-    expect(tabsOf("teams").map((tab) => tab.id)).toEqual(["teams", "usage"])
-    expect(tabsOf("privacy").map((tab) => tab.id)).toEqual(["access", "native-hooks"])
-    for (const category of settingsCategories) expect("dek" in category).toBe(false)
-  })
-
-  it("finds auto-pick under Chat settings › Decisions", () => {
+  it("finds auto-pick and replies under Chat", () => {
     expect(searchSettings("auto-pick")[0]).toMatchObject({
+      scope: "general",
       category: "chat",
       tab: "decisions",
       setting: "auto-pick",
-      trail: "Chat settings",
+      trail: "Chat",
     })
     expect(searchSettings("pick after")[0]).toMatchObject({ setting: "auto-pick-after" })
+    expect(searchSettings("reply style")[0]).toMatchObject({
+      scope: "general",
+      category: "chat",
+      tab: "replies",
+      setting: "reply-style",
+    })
     expect(searchSettings("terminal")[0]).toMatchObject({ category: "terminal" })
     const hidden = searchSettings("terminal resume", (id) => id !== "terminal")
     expect(hidden.some((match) => match.category === "terminal")).toBe(false)
   })
 
-  it("knows a setting named like its tab, whose group needs no title on screen", () => {
-    expect(namesItsTab("workspace-layout")).toBe(true)
+  it("knows a setting named like its page, whose group needs no title on screen", () => {
     expect(namesItsTab("mcp-servers")).toBe(true)
+    expect(namesItsTab("workspace-layout")).toBe(false)
+    expect(namesItsTab("theme-colour")).toBe(false)
     expect(namesItsTab("icon-family")).toBe(false)
     expect(namesItsTab("github")).toBe(false)
   })
 
-  it("keeps Access first and routes hook settings to their own privacy tab", () => {
-    expect(firstTabOf("privacy")).toBe("access")
-    expect(settingsTab("native-hooks")).toMatchObject({
-      category: "privacy",
-      label: "Native hooks",
-    })
-    expect(searchSettings("hooks")[0]).toMatchObject({
-      category: "privacy",
-      tab: "native-hooks",
-    })
+  it("maps every page back to its owning scope", () => {
+    expect(scopeOfCategory("appearance")).toBe("general")
+    expect(scopeOfCategory("security")).toBe("general")
+    expect(scopeOfCategory("agents")).toBe("agents")
+    expect(scopeOfCategory("integrations")).toBe("agents")
+    expect(scopeOfCategory("teams")).toBe("teams")
+    expect(scopeOfCategory("usage")).toBe("teams")
   })
 
   it("names every category by its label", () => {
@@ -176,19 +192,21 @@ describe("searchSettings", () => {
     expect(searchSettings("   ")).toEqual([])
   })
 
-  it("jumps to the tab that holds a setting", () => {
+  it("jumps to the page and scope that holds a setting", () => {
     const [first] = searchSettings("tint")
     expect(first).toEqual({
+      scope: "general",
       category: "appearance",
       tab: "header",
       setting: "tint-from-picture",
       label: "Tint app from header picture",
-      trail: "Appearance › Header",
+      trail: "Appearance",
     })
   })
 
-  it("finds a tab by its label", () => {
+  it("finds a section by its label", () => {
     expect(searchSettings("keyboard")[0]).toEqual({
+      scope: "general",
       category: "workspace",
       tab: "keyboard",
       label: "Keyboard",
@@ -196,11 +214,18 @@ describe("searchSettings", () => {
     })
   })
 
-  it("finds a category by its label, on its first tab", () => {
-    expect(searchSettings("connections")[0]).toMatchObject({
-      category: "connections",
-      tab: "agents",
-      label: "Connections",
+  it("finds pages across Agents and Teams scopes", () => {
+    expect(searchSettings("mcp servers")[0]).toMatchObject({
+      scope: "agents",
+      category: "integrations",
+      tab: "integrations",
+      label: "MCP servers",
+    })
+    expect(searchSettings("usage")[0]).toMatchObject({
+      scope: "teams",
+      category: "usage",
+      tab: "usage",
+      label: "Usage & limits",
     })
   })
 
@@ -233,12 +258,13 @@ describe("searchSettings", () => {
     expect(searchSettings("about").filter((m) => m.label === "About")).toHaveLength(1)
   })
 
-  it("names a single-tab category alone in the trail", () => {
+  it("names a single-section category alone in the trail", () => {
     expect(searchSettings("version")[0]).toMatchObject({ tab: "about", trail: "About" })
   })
 
   it("finds Advanced, its Mode, and Experimental by their names and by what people call them", () => {
     expect(searchSettings("advanced")[0]).toEqual({
+      scope: "general",
       category: "advanced",
       tab: "mode",
       label: "Advanced",
@@ -248,9 +274,15 @@ describe("searchSettings", () => {
       expect(
         searchSettings(query).find((match) => match.setting === "advanced-mode"),
         query,
-      ).toMatchObject({ category: "advanced", tab: "mode", trail: "Advanced › Mode" })
+      ).toMatchObject({
+        scope: "general",
+        category: "advanced",
+        tab: "mode",
+        trail: "Advanced",
+      })
     for (const query of ["experimental", "labs", "preview"])
       expect(searchSettings(query)[0], query).toEqual({
+        scope: "general",
         category: "advanced",
         tab: "experimental",
         label: "Experimental",
@@ -263,7 +295,25 @@ describe("searchSettings", () => {
       expect(
         searchSettings(query).find((match) => match.setting === "replay-onboarding"),
         query,
-      ).toMatchObject({ category: "advanced", tab: "setup", trail: "Advanced › Setup" })
+      ).toMatchObject({
+        scope: "general",
+        category: "advanced",
+        tab: "setup",
+        trail: "Advanced",
+      })
+  })
+
+  it("preserves single-section page keywords and descriptions without duplicating results", () => {
+    for (const query of ["protocol", "model context", "mcp"]) {
+      const hits = searchSettings(query).filter((m) => m.category === "integrations")
+      expect(hits, query).toHaveLength(1)
+      expect(hits[0]).toMatchObject({ scope: "agents", label: "MCP servers" })
+    }
+    for (const query of ["incoming", "encrypted"]) {
+      const hits = searchSettings(query).filter((m) => m.category === "webhooks")
+      expect(hits, query).toHaveLength(1)
+      expect(hits[0]).toMatchObject({ scope: "agents", label: "Webhooks" })
+    }
   })
 
   it("treats search syntax as plain text", () => {

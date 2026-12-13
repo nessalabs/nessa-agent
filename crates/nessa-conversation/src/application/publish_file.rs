@@ -45,6 +45,12 @@ impl FolderFileRefusal {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderPath {
+    pub real: PathBuf,
+    pub inside: String,
+}
+
 pub trait FolderFiles: Send + Sync {
     fn open<'a>(
         &'a self,
@@ -55,7 +61,7 @@ pub trait FolderFiles: Send + Sync {
         &'a self,
         folder: &'a Path,
         path: &'a str,
-    ) -> PublishFuture<'a, PathBuf, FolderFileRefusal>;
+    ) -> PublishFuture<'a, FolderPath, FolderFileRefusal>;
 }
 
 pub type PublishRecorded = Box<dyn FnOnce() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send>;
@@ -306,5 +312,21 @@ mod tests {
             media_type_for("Makefile").as_str(),
             "application/octet-stream"
         );
+    }
+
+    #[test]
+    fn spec_publish_003_only_the_published_file_names_its_type() {
+        let cases = [
+            ("lupin.md", "text/markdown"),
+            ("sherlock_holmes_research.md", "text/markdown"),
+            ("Brief.MARKDOWN", "text/markdown"),
+            ("site.htm", "text/html"),
+            ("report", "application/octet-stream"),
+            ("Makefile", "application/octet-stream"),
+            ("shot.png", "image/png"),
+        ];
+        for (file, expected) in cases {
+            assert_eq!(media_type_for(file).as_str(), expected, "{file}");
+        }
     }
 }

@@ -6,6 +6,16 @@
   color: var(--foreground);
 }
 
+.webhooks-dialog .settings-form [data-choice-trigger] {
+  max-width: 240px;
+}
+
+.webhooks-dialog .settings-form [data-choice-trigger] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .webhooks-hint {
   margin: 0;
   font-size: var(--desktop-text-footnote);

@@ -219,7 +219,8 @@ mod ports;
 mod publish_file;
 pub use publish_file::{
     artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+    FolderFiles, FolderPath, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
+    PublishRefusal,
 };
 mod provider_sessions;
 mod record_read;
@@ -304,7 +305,7 @@ pub use browser_policy::{
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 pub(crate) use service::browser_act::{site_host, BrowserRequest};
-pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal};
+pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
@@ -335,7 +336,7 @@ pub use ports::{
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
-    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
+    NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
     NAMED_FILE_NUDGE_SURFACE,
 };
 pub use provider_sessions::{

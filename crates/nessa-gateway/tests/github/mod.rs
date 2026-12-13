@@ -13,7 +13,7 @@ use crate::github::application::{
     ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAnswerMeta,
     GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody, GithubCaller,
     GithubConnections, GithubError, GithubReadError, GithubReadFailure, GithubResponse,
-    GithubTokenStore, PollAnswer, StoreUnavailable,
+    GithubTokenStore, PollAnswer, RefreshedTokens, StoreUnavailable,
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
@@ -56,10 +56,15 @@ struct ScriptedGithub {
     accounts: Mutex<VecDeque<Result<GithubAccount, ApiFailure>>>,
     reads: Mutex<Vec<(AccessToken, GithubRepository, GithubReadKind)>>,
     read_answer: Mutex<Result<Value, GithubReadFailure>>,
+    read_answers: Mutex<VecDeque<Result<Value, GithubReadFailure>>>,
     read_meta: Mutex<GithubAnswerMeta>,
     sent_etags: Mutex<Vec<Option<String>>>,
     read_started: Notify,
     hold_reads: Mutex<Option<Arc<Notify>>>,
+    refreshes: Mutex<VecDeque<Result<RefreshedTokens, ApiFailure>>>,
+    refresh_calls: Mutex<usize>,
+    refresh_started: Notify,
+    hold_refresh: Mutex<Option<Arc<Notify>>>,
 }
 
 impl Default for ScriptedGithub {
@@ -81,10 +86,15 @@ impl Default for ScriptedGithub {
             accounts: Mutex::default(),
             reads: Mutex::default(),
             read_answer: Mutex::new(Err(GithubReadFailure::NotFound)),
+            read_answers: Mutex::default(),
             read_meta: Mutex::default(),
             sent_etags: Mutex::default(),
             read_started: Notify::new(),
             hold_reads: Mutex::new(None),
+            refreshes: Mutex::default(),
+            refresh_calls: Mutex::new(0),
+            refresh_started: Notify::new(),
+            hold_refresh: Mutex::new(None),
         }
     }
 }
@@ -147,7 +157,13 @@ impl GithubApi for ScriptedGithub {
             hold.notified().await;
         }
         let meta = self.read_meta.lock().unwrap().clone();
-        let body = match self.read_answer.lock().unwrap().clone() {
+        let next = self
+            .read_answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| self.read_answer.lock().unwrap().clone());
+        let body = match next {
             Ok(_) if etag.is_some() && etag == meta.etag.as_deref() => Ok(GithubBody::NotModified),
             Ok(value) => Ok(GithubBody::Fresh {
                 bytes: value.to_string().len(),
@@ -156,6 +172,22 @@ impl GithubApi for ScriptedGithub {
             Err(failure) => Err(failure),
         };
         GithubResponse { meta, body }
+    }
+    async fn refresh_token(
+        &self,
+        _refresh_token: &AccessToken,
+    ) -> Result<RefreshedTokens, ApiFailure> {
+        *self.refresh_calls.lock().unwrap() += 1;
+        self.refresh_started.notify_waiters();
+        let hold = self.hold_refresh.lock().unwrap().clone();
+        if let Some(hold) = hold {
+            hold.notified().await;
+        }
+        self.refreshes
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Err(ApiFailure::Unauthorized))
     }
 }
 
@@ -369,6 +401,7 @@ async fn a_kept_sign_in_is_held_again_and_an_unreadable_store_says_so() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_kept"),
+        refresh_token: None,
     });
     let connections = fixture.connections().await;
     assert_eq!(connections.status(), connected());
@@ -413,7 +446,8 @@ async fn an_approved_code_signs_in_records_first_and_gives_agents_the_token() {
         fixture.store.held.lock().unwrap().clone(),
         Some(GithubSignIn {
             account: octo(),
-            token: token("ghu_new")
+            token: token("ghu_new"),
+            refresh_token: None,
         })
     );
     assert_eq!(
@@ -574,6 +608,7 @@ async fn a_disconnect_while_signed_out_deletes_a_stray_token() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_stray"),
+        refresh_token: None,
     });
     assert_eq!(
         connections.disconnect(caller("panel")).await,
@@ -584,6 +619,7 @@ async fn a_disconnect_while_signed_out_deletes_a_stray_token() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_stray"),
+        refresh_token: None,
     });
     *fixture.store.unwritable.lock().unwrap() = true;
     assert_eq!(
@@ -801,6 +837,7 @@ async fn signed_in(fixture: &Fixture) -> GithubConnections {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_kept"),
+        refresh_token: None,
     });
     fixture.connections().await
 }
@@ -1012,6 +1049,7 @@ async fn stale_connected_cache_is_not_reused_and_old_cleanup_preserves_new_resto
     *f.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("private-test-token"),
+        refresh_token: None,
     });
     let access = Arc::new(ChangingVault(std::sync::atomic::AtomicU64::new(1)));
     let connections = GithubConnections::load(
@@ -1093,6 +1131,7 @@ async fn a_restore_receipt_from_an_old_generation_cannot_revive_its_token() {
     *f.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("old-receipt"),
+        refresh_token: None,
     });
     let access = Arc::new(ChangingVault(std::sync::atomic::AtomicU64::new(1)));
     let connections = Arc::new(
@@ -1120,6 +1159,7 @@ async fn a_restore_receipt_from_an_old_generation_cannot_revive_its_token() {
     *f.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("current-receipt"),
+        refresh_token: None,
     });
     hold.notify_one();
     assert!(matches!(
@@ -1163,6 +1203,7 @@ async fn new_restore_does_not_wait_for_or_get_erased_by_an_old_provider_request(
         *f.store.held.lock().unwrap() = Some(GithubSignIn {
             account: octo(),
             token: token("new-session-token"),
+            refresh_token: None,
         });
         tokio::time::timeout(Duration::from_secs(5), connections.restore())
             .await
@@ -1193,6 +1234,7 @@ async fn same_generation_disconnect_follows_restore_and_cannot_be_undone_by_its_
     *f.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("captured-before-disconnect"),
+        refresh_token: None,
     });
     let hold = Arc::new(Notify::new());
     *f.store.hold_load.lock().unwrap() = Some(hold.clone());
@@ -1418,6 +1460,7 @@ async fn a_closed_vault_during_approved_receipts_preserves_a_new_restoration_and
         *f.store.held.lock().unwrap() = Some(GithubSignIn {
             account: octo(),
             token: token("new-session-token"),
+            refresh_token: None,
         });
         // When the old save has not started, model the scoped store's refusal.
         // Real read/save/delete generation fences are exercised by token_vault tests.

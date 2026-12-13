@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import { chordEvent } from "../../model/keyboard"
 import { settingsCategories } from "../model/settings-catalogue"
-import { settingsTabPages } from "./settings-tabs"
+import { settingsCategoryPages } from "./settings-tabs"
 import { SettingsHost } from "./settings-view"
 import { testStore } from "../../workspace/testing"
 
@@ -144,8 +144,8 @@ describe("the keys Settings names", () => {
         root.render(
           <Provider store={testStore()}>
             {(() => {
-              const Keyboard = settingsTabPages.keyboard
-              return <Keyboard />
+              const Workspace = settingsCategoryPages.workspace
+              return <Workspace />
             })()}
           </Provider>,
         ),
@@ -178,31 +178,23 @@ describe("Advanced", () => {
     expect(navItem("Advanced")?.querySelector("svg.settings-nav-icon")).not.toBeNull()
   })
 
-  const openTab = (name: string) =>
-    act(async () =>
-      [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-        .find((tab) => tab.textContent?.trim() === name)
-        ?.click(),
-    )
-
   it("opens on Mode: Simple, until Advanced mode lists the features to choose", async () => {
     localStorage.removeItem("nessa.desktop.app-mode")
     try {
       await mount()
       await act(async () => setOpen(true))
       await act(async () => navItem("Advanced")?.click())
-      expect(tabNames()).toEqual(["Mode", "Experimental", "Mock agents", "Setup"])
+      expect(tabNames()).toEqual([])
       const panel = () => document.querySelector("#settings-panel")
-      const switches = () => [
-        ...(panel()?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
-      ]
+      const advancedSwitch = () =>
+        panel()?.querySelector<HTMLButtonElement>(
+          '[data-setting="advanced-mode"] [role="switch"]',
+        )
       expect(panel()?.textContent).toContain("Advanced mode")
-      expect(switches().map((each) => each.getAttribute("aria-checked"))).toEqual([
-        "false",
-      ])
+      expect(advancedSwitch()?.getAttribute("aria-checked")).toBe("false")
       expect(panel()?.querySelector("[data-feature]")).toBeNull()
       expect(navItem("Terminal")).toBeUndefined()
-      await act(async () => switches()[0]?.click())
+      await act(async () => advancedSwitch()?.click())
       const features = () =>
         [...(panel()?.querySelectorAll<HTMLElement>("[data-feature]") ?? [])].map(
           (each) => [
@@ -239,7 +231,7 @@ describe("Advanced", () => {
           ?.click(),
       )
       expect(navItem("Terminal")).toBeUndefined()
-      await act(async () => switches()[0]?.click())
+      await act(async () => advancedSwitch()?.click())
       expect(panel()?.querySelector("[data-feature]")).toBeNull()
       expect(
         JSON.parse(localStorage.getItem("nessa.desktop.app-mode") ?? "null"),
@@ -252,31 +244,29 @@ describe("Advanced", () => {
     }
   })
 
-  it("shows its Experimental tab, with the previews on offer", async () => {
+  it("shows Experimental stacked on the Advanced page, with the previews on offer", async () => {
     await mount()
     await act(async () => setOpen(true))
     await act(async () => navItem("Advanced")?.click())
     expect(document.querySelector("#settings-heading")?.textContent).toBe("Advanced")
     expect(document.querySelector(".settings-dek")).toBeNull()
-    await openTab("Experimental")
     const panel = document.querySelector("#settings-panel")
     expect(panel?.textContent).toContain("Subagents")
     expect(panel?.textContent).toContain(
       "A panel of the agents a conversation put to work.",
     )
     expect(panel?.textContent).not.toContain("Side rail")
-    const [subagents] = [
-      ...(panel?.querySelectorAll<HTMLButtonElement>('[role="switch"]') ?? []),
-    ]
+    const subagents = panel?.querySelector<HTMLButtonElement>(
+      '[data-setting="subagents-preview"] [role="switch"]',
+    )
     expect(subagents?.getAttribute("aria-checked")).toBe("true")
-    expect(panel?.querySelectorAll("button, input, [role='switch']").length).toBe(1)
     await act(async () => subagents?.click())
     expect(subagents?.getAttribute("aria-checked")).toBe("false")
   })
 })
 
 describe("Privacy & Permissions", () => {
-  it("keeps common access controls on Access and offers hooks on their own tab", async () => {
+  it("stacks remembered rules, notifications, and native hooks on the Privacy & Permissions page", async () => {
     vi.stubGlobal("Notification", { permission: "default", requestPermission: vi.fn() })
     await mount()
     await act(async () => setOpen(true))
@@ -285,25 +275,14 @@ describe("Privacy & Permissions", () => {
     ].find((item) => item.textContent?.trim() === "Privacy & Permissions")
     expect(privacy).toBeDefined()
     await act(async () => privacy?.click())
-    expect(
-      document.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Access")
     for (const id of ["remembered-rules", "review-notices"])
       expect(document.querySelector(`[data-setting="${id}"]`), id).not.toBeNull()
-    for (const id of ["claude-native-hooks", "codex-native-hooks"])
-      expect(document.querySelector(`[data-setting="${id}"]`), id).toBeNull()
-    const hooks = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
-      (tab) => tab.textContent?.trim() === "Native hooks",
-    )
-    expect(hooks).toBeDefined()
-    await act(async () => hooks?.click())
     for (const id of ["claude-native-hooks", "codex-native-hooks"]) {
       const row = document.querySelector(`[data-setting="${id}"]`)
       expect(row, id).not.toBeNull()
       expect(row?.hasAttribute("data-disabled"), id).toBe(true)
       expect(row?.querySelector('[role="switch"]'), id).toBeNull()
     }
-    expect(document.querySelector('[data-setting="remembered-rules"]')).toBeNull()
     expect(document.querySelector("#settings-panel")?.textContent).toContain(
       "Hooks can approve or change tool calls without asking",
     )
@@ -312,16 +291,13 @@ describe("Privacy & Permissions", () => {
 
 describe("what Settings offers", () => {
   it("offers no control that would do nothing", async () => {
-    const tabs = settingsCategories.flatMap((category) =>
-      category.tabs.map((tab) => tab.id),
-    )
     await act(async () =>
       root.render(
         <ClockProvider now={() => 1000} elapsed={() => 1000}>
           <Provider store={testStore()}>
-            {tabs.map((tab) => {
-              const Page = settingsTabPages[tab]
-              return <Page key={tab} />
+            {settingsCategories.map((category) => {
+              const Page = settingsCategoryPages[category.id]
+              return <Page key={category.id} />
             })}
           </Provider>
         </ClockProvider>,
@@ -335,16 +311,9 @@ describe("what Settings offers", () => {
     ).toBe(true)
   })
 
-  it("never titles a group as its page or its tab is named, so no word shows twice at once", async () => {
-    const pages = settingsCategories.flatMap((category) =>
-      category.tabs.map((tab) => ({
-        category: category.label,
-        tab: tab.label,
-        id: tab.id,
-      })),
-    )
-    for (const { category, tab, id } of pages) {
-      const Page = settingsTabPages[id]
+  it("never titles a group as its page is named, so no word shows twice at once", async () => {
+    for (const category of settingsCategories) {
+      const Page = settingsCategoryPages[category.id]
       await act(async () =>
         root.render(
           <ClockProvider now={() => 1000} elapsed={() => 1000}>
@@ -357,8 +326,7 @@ describe("what Settings offers", () => {
       const titles = [
         ...host.querySelectorAll('.settings-group:not([data-title="hidden"]) > h2'),
       ].map((title) => title.textContent?.trim())
-      expect(titles, id).not.toContain(category)
-      expect(titles, id).not.toContain(tab)
+      expect(titles, category.id).not.toContain(category.label)
     }
   })
 
@@ -382,9 +350,10 @@ describe("what Settings offers", () => {
         await act(async () =>
           root.render(
             <Provider store={testStore()}>
-              {[settingsTabPages.layout, settingsTabPages.sessions].map((Page, index) => (
-                <Page key={index} />
-              ))}
+              {(() => {
+                const Workspace = settingsCategoryPages.workspace
+                return <Workspace />
+              })()}
             </Provider>,
           ),
         )
@@ -400,4 +369,109 @@ describe("what Settings offers", () => {
         else Reflect.deleteProperty(window, "localStorage")
       }
     })
+
+  it("walks scope-grouped search results in displayed order with ArrowDown and ArrowUp", async () => {
+    await mount()
+    await act(async () => setOpen(true))
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search settings"]',
+    )
+    expect(search).not.toBeNull()
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set
+    await act(async () => {
+      setter?.call(search, "agent")
+      search?.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const buttons = [
+      ...document.querySelectorAll<HTMLButtonElement>("#settings-results button"),
+    ]
+    expect(buttons.length).toBeGreaterThanOrEqual(2)
+    search?.focus()
+    await act(async () => {
+      search?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => {
+      buttons[0]?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(buttons[1])
+    await act(async () => {
+      buttons[1]?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => {
+      buttons[0]?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(search)
+  })
+
+  it("renders a data-section anchor for every tab of every multi-section category", async () => {
+    await mount()
+    await act(async () => setOpen(true))
+    for (const category of settingsCategories) {
+      if (category.tabs.length <= 1) continue
+      const button = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          ".settings-nav-item:not(.settings-result)",
+        ),
+      ].find((each) => each.textContent?.trim() === category.label)
+      expect(button, category.id).toBeDefined()
+      await act(async () => button?.click())
+      for (const tab of category.tabs) {
+        expect(
+          document.querySelector(`[data-section="${tab.id}"]`),
+          `${category.id}/${tab.id}`,
+        ).not.toBeNull()
+      }
+    }
+  })
+
+  it("scrolls to the matching stacked section when a section search result is chosen", async () => {
+    await mount()
+    await act(async () => setOpen(true))
+    const scrolled: string[] = []
+    const originalScrollIntoView = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      const section = this.getAttribute("data-section")
+      if (section) scrolled.push(section)
+    }
+    try {
+      const search = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Search settings"]',
+      )
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set
+      for (const [query, expectedSection] of [
+        ["motion", "motion"],
+        ["keyboard", "keyboard"],
+        ["setup", "setup"],
+      ] as const) {
+        await act(async () => {
+          setter?.call(search, query)
+          search?.dispatchEvent(new Event("input", { bubbles: true }))
+        })
+        const result = [
+          ...document.querySelectorAll<HTMLButtonElement>("#settings-results button"),
+        ].find((each) => each.textContent?.toLowerCase().includes(query))
+        expect(result, query).toBeDefined()
+        await act(async () => result?.click())
+        expect(scrolled.at(-1), query).toBe(expectedSection)
+      }
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView
+    }
+  })
 })

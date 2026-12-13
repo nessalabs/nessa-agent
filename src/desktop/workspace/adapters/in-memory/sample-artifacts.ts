@@ -113,6 +113,22 @@ const prototype = artifact(
   prototypeHtml,
 )
 
+const sketchSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
+  <rect width="480" height="320" rx="24" fill="#1f2937"/>
+  <rect x="140" y="56" width="200" height="208" rx="20" fill="#111827" stroke="#374151" stroke-width="2"/>
+  <circle cx="240" cy="132" r="34" fill="none" stroke="#f9fafb" stroke-width="6"/>
+  <path d="M240 166v20" stroke="#f9fafb" stroke-width="6" stroke-linecap="round"/>
+  <rect x="176" y="212" width="128" height="28" rx="14" fill="#2563eb"/>
+</svg>
+`
+
+const sketch = artifact(
+  "5ce7c400a1b2c3d4e5f60718293a4b5c",
+  "unlock-sketch.svg",
+  "image/svg+xml",
+  sketchSvg,
+)
+
 const hour = 3_600_000
 
 function own(
@@ -277,6 +293,12 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
   },
   {
     sessionId: "vault-passphrase",
+    file: sketch,
+    text: sketchSvg,
+    comments: [],
+  },
+  {
+    sessionId: "vault-passphrase",
     file: prototype,
     text: prototypeHtml,
     listed: own(
@@ -305,7 +327,7 @@ export const artifactsSample: SampleSession = {
     contextWindowTokens: 1_000_000,
   },
   lease: { state: "live", environment: "here" },
-  published: [plan, prototype],
+  published: [plan, prototype, sketch],
   messages: [
     [
       "user",
@@ -328,6 +350,8 @@ export const artifactsSample: SampleSession = {
         plan,
         text("And a quick prototype of the unlock screen, so you can feel the flow:"),
         prototype,
+        text("Here is the screen as a sketch:"),
+        sketch,
       ],
     ],
     ["user", 6, [text("Sounds good, let's plan the sandbox in too.")]],

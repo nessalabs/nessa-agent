@@ -150,4 +150,37 @@ export const probes = [
         "ObserverSettled == TRUE",
       ),
   },
+  {
+    document: nudge,
+    name: "Ask about every file the chain wrote, edited ones included",
+    expectedRules: ["OnlyCandidates"],
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        'Candidate == found = "named" \\/ (found = "created" /\\ doc)',
+        'Candidate == found = "named" \\/ (found \\in {"created", "edited"} /\\ doc)',
+      ),
+  },
+  {
+    document: nudge,
+    name: "Ask about a created file whatever its kind",
+    expectedRules: ["OnlyCandidates"],
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        'Candidate == found = "named" \\/ (found = "created" /\\ doc)',
+        'Candidate == found \\in {"named", "created"}',
+      ),
+  },
+  {
+    document: nudge,
+    name: "Ask only about named files, so a written document nobody named stays unshown",
+    expectedRules: ["NudgesEveryNamedFile"],
+    mutate: (spec) =>
+      replaceOnce(
+        spec,
+        'Candidate == found = "named" \\/ (found = "created" /\\ doc)',
+        'Candidate == found = "named"',
+      ),
+  },
 ]

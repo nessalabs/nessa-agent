@@ -207,18 +207,25 @@ async fn a_published_file_shows_in_outputs_and_the_same_name_again_replaces_it()
     let renamed = tools
         .call(
             "publish_file",
-            json!({"path": plan.to_str().unwrap(), "name": "Plan.txt", "mediaType": "text/plain"}),
+            json!({"path": plan.to_str().unwrap(), "name": "Plan.md"}),
         )
         .await;
     assert_eq!(
         renamed["structuredContent"]["mediaType"], "text/plain",
         "{renamed}"
     );
+    let declared = tools
+        .call(
+            "publish_file",
+            json!({"path": "out/plan.txt", "mediaType": "text/markdown"}),
+        )
+        .await;
+    assert_eq!(refused(&declared), "invalid_request", "{declared}");
     assert_eq!(
         outputs(&fixture).await,
         [
             ("plan.txt".to_owned(), digest(b"# Plan v1\n")),
-            ("Plan.txt".to_owned(), digest(b"# Plan v1\n")),
+            ("Plan.md".to_owned(), digest(b"# Plan v1\n")),
         ]
     );
     let held: Vec<_> = fixture

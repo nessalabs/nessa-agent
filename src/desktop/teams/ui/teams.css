@@ -522,20 +522,49 @@ button.teams-item,
 .teams-profile-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .teams-profile-name {
   block-size: 32px;
 }
 
-.teams-profile-choice,
-.teams-profile-model {
-  align-self: flex-start;
+.teams-profile-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
 }
 
-.teams-profile-model {
-  border-radius: var(--radius-md);
+.teams-profile-label {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+}
+
+.teams-profile-field {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.teams-profile-model,
+.teams-profile-access {
+  max-width: 100%;
+}
+
+.teams-profile-field > .teams-profile-access {
+  padding: 0 12px;
+  background: color-mix(
+    in oklab,
+    var(--foreground) var(--nessa-state-hover-strong),
+    transparent
+  );
+  color: var(--foreground);
+}
+
+.teams-profile-field > .teams-profile-access[data-access-mode="full-access"] {
+  color: var(--destructive);
 }
 
 .teams-invite-dialog .teams-choices {
@@ -551,4 +580,51 @@ button.teams-item,
 
 .teams-invite-note[data-refusal] {
   color: var(--foreground);
+}
+
+.teams-people-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.teams-people-bar {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.teams-people-list {
+  margin-top: 12px;
+}
+
+.teams-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.teams-picker-search {
+  width: 100%;
+}
+
+.teams-picker-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.teams-dialog-foot {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.teams-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

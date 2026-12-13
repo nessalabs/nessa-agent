@@ -12,14 +12,18 @@ export interface WaitingInvite {
 
 export type InviteKeeper = "gateway" | "provider"
 
+export type UnmanagedReason = "provider" | "local"
+
 export type Invited =
-  | { readonly managed: false }
-  | {
+  | { readonly managed: false; readonly reason?: UnmanagedReason }
+  | ({
       readonly managed: true
       readonly keeper: InviteKeeper
       readonly invites: readonly WaitingInvite[]
-      readonly whole: boolean
-    }
+    } & (
+      | { readonly whole: true; readonly next?: undefined }
+      | { readonly whole: false; readonly next?: string }
+    ))
 
 export interface InviteDraft {
   readonly email: string
@@ -57,7 +61,7 @@ export type InvitesState = { readonly seq: number } & (
 )
 
 export type InvitesEvent =
-  | { readonly type: "open" }
+  | { readonly type: "open"; readonly email?: string }
   | { readonly type: "draft"; readonly draft: InviteDraft }
   | { readonly type: "cancel" }
   | { readonly type: "send"; readonly fits: InviteFits }
@@ -106,7 +110,13 @@ export function invitesReducer(state: InvitesState, event: InvitesEvent): Invite
   const { seq } = state
   switch (event.type) {
     case "open":
-      return state.kind === "idle" ? { kind: "drafting", draft: emptyInvite, seq } : state
+      return state.kind === "idle"
+        ? {
+            kind: "drafting",
+            draft: event.email ? { ...emptyInvite, email: event.email } : emptyInvite,
+            seq,
+          }
+        : state
     case "draft":
       return state.kind === "drafting"
         ? { kind: "drafting", draft: event.draft, seq }

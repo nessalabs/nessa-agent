@@ -1,18 +1,18 @@
 ---
 id: gateway-named-file-nudge
-title: Ask the agent to show a file its reply names
+title: Ask the agent to show a file its reply names or its turn created
 kind: statechart
 status: implemented
 parent: gateway
 summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
-  names a regular file inside the chat's folder that is not among the resolved
-  paths of the chain's own publish_file calls and whose bytes are not the newest
-  version of an artifact in the chat, the gateway queues one Nessa input
-  nudge-{settled execution} asking the agent to publish it; the condition is
-  decided under the submission lock, the first decision for a chain is audited
-  and stands, a nudge lost in a crash is dropped, and the gateway publishes
-  nothing itself.
+  names, or its own file tools created as a markdown or HTML file, a regular
+  file inside the chat's folder that is not among the resolved paths of the
+  chain's own publish_file calls and whose bytes are not the newest version of
+  an artifact in the chat, the gateway queues one Nessa input nudge-{settled
+  execution} asking the agent to publish it; the condition is decided under the
+  submission lock, the first decision for a chain is audited and stands, a nudge
+  lost in a crash is dropped, and the gateway publishes nothing itself.
 sources:
   - crates/nessa-conversation/src/application/service/settled_turns.rs
   - crates/nessa-conversation/src/application/ports.rs
@@ -29,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
+sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -71,12 +71,12 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
+  sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
   checker: tlc-1.7.4
-  date: 2026-12-12T14:06:49.323Z
+  date: 2026-12-13T08:45:37.505Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: 2d215cbb3ca70e95898b0e9ed7ce21b14f8914ed1684e457f3b6c1d9dff3e66a
-  states: 871
+  modelDigest: b4c04c79833357ede98b32c5294079f0b69abe90403e04ba8f8b23b9ac0635a2
+  states: 898
   held:
     - OneNudgePerChain
     - NoNudgeForANudge
@@ -86,13 +86,14 @@ modelCheck:
     - NotAfterPerson
     - NotAfterLeaseChange
     - NamesOnlyUnpublishedInFolder
+    - OnlyCandidates
     - NotAlreadyShown
     - ReadsTheFinalReply
     - NudgesEveryNamedFile
   broke: []
   unchecked: []
 ---
-# Ask the agent to show a file its reply names
+# Ask the agent to show a file its reply names or its turn created
 
 An agent sometimes writes a file and says so in its reply ("the report is in
 `report.md`") without calling `publish_file`. The person then has a path, not
@@ -170,12 +171,30 @@ All of these hold, or the chain is Done with no nudge:
    input, and not a nudge (`Nudge`, new). The chain ended `Completed`, not
    stopped, failed or cut off by a limit. No question waits for the person.
    Everything else gets no nudge in v1.
-2. **A file inside the folder.** `FolderFiles` resolves the path to a regular
+2. **A candidate.** The path is named in the final reply, or the chain's own
+   completed edit-kind tool calls report it with no old text, no earlier
+   tool call in the conversation's saved record touched a path that
+   `FolderFiles` resolves to the same file, and `media_type_for`, the one
+   owner of a published file's type, makes both the written path and the
+   file it resolves to a document or a page. A call touched every path any
+   of its updates reported. Every earlier path is resolved; past 1024 of
+   them nothing counts as created. No clock
+   or file time is read, so "created" means exactly this record condition.
+   Claude must read a file before its `Write` overwrites it, and that read is
+   the earlier touch that keeps an overwritten file out; an agent that
+   overwrites a file it never read with a write reported as having no old
+   text makes the file look created, which costs at most one extra ask. A
+   file the chain only edited, or created with another extension, is a
+   candidate only when the reply names it. A created
+   file is written in the nudge by its path inside the chat's folder, and
+   created files come before named ones in the four names. The decision
+   record says, beside each name, whether it was named or created.
+3. **A file inside the folder.** `FolderFiles` resolves the path to a regular
    file inside the chat's folder, with its own canonicalising; `~/` is not
    expanded. A chat with no folder on this gateway is skipped. A name the
    nudge's text cannot quote (a backtick or a line break in it) is never a
    candidate.
-3. **Not among the chain's own publishes.** The resolved path is not among
+4. **Not among the chain's own publishes.** The resolved path is not among
    the resolved paths of the chain's own `publish_file` calls, read when the
    check runs. The comparison is by resolved path, never by artifact name: a
    publish that gave the file another name still counts, and another file
@@ -197,7 +216,7 @@ the owner). Its execution id is `nudge-{settled execution}`, so the held
 invocation is the receipt, as `background-{id}` is for a background
 outcome. The turn's origin is `TurnOrigin::Nudge` and its audit cause
 `named_file`. The text, built in `nessa-protocol` so the desktop reads it with
-the same rule, reads "[Named files] Your reply names `report.md` but did not
+the same rule, reads "[Unshown files] Your turn wrote or named `report.md` but did not
 show them. Show each with publish_file, then refer to it by its name. Do not
 repeat the rest of your reply."; the transcript shows a quiet Nessa line,
 "Asked to show report.md", in place of that text.
@@ -250,8 +269,9 @@ that names the file. A nudge already queued survives in the session.
 
 ## Rules the model checks
 
-The model follows one chain and one path its reply names, in three parts
-chosen once so each fits the state bound: the scope (who started the chain,
+The model follows one chain and one candidate path, in four parts chosen
+once so each fits the state bound: how the path became a candidate (named,
+created, only edited) and whether it is a document; the scope (who started the chain,
 its outcome, a waiting question); the file (a regular file inside the
 folder, a path outside it, a chat with no folder; the chain published the
 path, under its file name or another, or published another file under the
@@ -270,8 +290,9 @@ giving the chain twice, the publish landing late).
 | `NotAfterLeaseChange` | No nudge is queued once the lease changed since the settle. |
 | `NamesOnlyUnpublishedInFolder` | A nudge names only a file inside the chat's folder that the chain had not published when it settled. |
 | `ReadsTheFinalReply` | The nudge read the chain's final reply: no invocation followed it. |
+| `OnlyCandidates` | A nudge names only a file the reply names, or a document or page the chain created. |
 | `NotAlreadyShown` | No nudge names a file whose current bytes the chat already shows. |
-| `NudgesEveryNamedFile` | A settled chain in scope whose reply names an in-folder file the chain never published and the chat does not already show, with no person input since and the same lease, is nudged, unless a restart dropped it. |
+| `NudgesEveryNamedFile` | A settled chain in scope whose reply names an in-folder file, or whose tools created an in-folder document or page, the chain never published and the chat does not already show, with no person input since and the same lease, is nudged, unless a restart dropped it. |
 
 Each negative control in
 [named-file-nudge.mjs](../../../../scripts/state-docs/probes/named-file-nudge.mjs)
@@ -283,8 +304,10 @@ with no folder; not reading the chain's publishes; comparing artifact names
 instead of resolved paths; the person input and the lease decided only at
 the check, not under the submission lock; a fresh id each time instead of
 `nudge-{settled execution}`; the invocation hook taken as the settle
-instead of the observer; and asking about a file whose bytes the chat
-already shows.
+instead of the observer; asking about a file whose bytes the chat
+already shows; asking about every file the chain wrote, edited ones
+included; asking about a created file whatever its kind; and asking only
+about named files, which leaves a written document nobody named unshown.
 
 The model leaves out the reply's text (one path stands for up to 4, which go
 into the one nudge), what the agent does with the nudge (its own

@@ -2,13 +2,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use nessa_browser_contracts::bridge::{
-    ActBatch, Begin, EffectKind, EffectOutcome, EffectRequest, EffectSession, Navigated,
+    accept_navigate, accept_policy, accept_view, act_request, navigate_request, policy_request,
+    view_request, ActAsk, ActBatch, ActReport, Begin, EffectKind, EffectOutcome, EffectPage,
+    EffectRequest, EffectSession, NavigateAsk, NavigateReport, Navigated, PageFault, PolicyReport,
     RecordingPage, TabActivitySink,
 };
 use nessa_browser_contracts::identity::{
     Deadline, DocumentToken, PolicyRevision, RequestId, TabId,
 };
-use nessa_browser_contracts::page::PageUrl;
+use nessa_browser_contracts::lifecycle::TabResidency;
+use nessa_browser_contracts::page::{PageUrl, PublishedSite};
+use nessa_browser_contracts::AgentAccessMode;
 use nessa_sdk::application::agent_execution::permissions::PermissionRules;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
@@ -102,8 +106,39 @@ impl TabActivitySink for SignalSink {
     }
 }
 
+pub enum EffectLinkFault {
+    Before,
+    After,
+}
+
+pub trait EffectLink: Send + Sync {
+    fn exchange(&self, request: String) -> Result<String, EffectLinkFault>;
+}
+
+enum HostPage {
+    Record(RecordingPage),
+    Desktop(Box<DesktopPage>),
+}
+
+struct DesktopPage {
+    link: Arc<dyn EffectLink>,
+    applied: std::cell::Cell<PolicyRevision>,
+    runs: std::cell::Cell<u32>,
+    site: std::cell::RefCell<Option<PublishedSite>>,
+    armed: std::cell::RefCell<Option<ArmedEffect>>,
+}
+
+#[derive(Clone)]
+struct ArmedEffect {
+    id: String,
+    request: RequestId,
+    document: DocumentToken,
+    revision: u64,
+    site: PublishedSite,
+}
+
 pub struct BrowserActs {
-    session: Arc<Mutex<EffectSession<RecordingPage>>>,
+    session: Arc<Mutex<EffectSession<HostPage>>>,
     policy: Arc<dyn BrowserPolicyEvaluator>,
     rules: Arc<dyn PermissionRules>,
     sites: Mutex<BrowserSiteSet>,
@@ -111,6 +146,7 @@ pub struct BrowserActs {
     budget: Mutex<Duration>,
     clock: Arc<dyn ActClock>,
     events: broadcast::Sender<BrowserAgentSignal>,
+    link: Option<Arc<dyn EffectLink>>,
 }
 
 pub trait ActClock: Send + Sync {
@@ -176,7 +212,7 @@ struct Flight {
 }
 
 struct FlightGuard {
-    session: Arc<Mutex<EffectSession<RecordingPage>>>,
+    session: Arc<Mutex<EffectSession<HostPage>>>,
     flight: Flight,
 }
 
@@ -192,6 +228,188 @@ impl Drop for FlightGuard {
     }
 }
 
+impl DesktopPage {
+    fn new(link: Arc<dyn EffectLink>) -> Self {
+        Self {
+            link,
+            applied: std::cell::Cell::new(PolicyRevision::new(0)),
+            runs: std::cell::Cell::new(0),
+            site: std::cell::RefCell::new(None),
+            armed: std::cell::RefCell::new(None),
+        }
+    }
+}
+
+impl HostPage {
+    fn set_applied(&mut self, revision: PolicyRevision) {
+        match self {
+            Self::Record(page) => page.set_applied(revision),
+            Self::Desktop(page) => page.applied.set(revision),
+        }
+    }
+
+    #[cfg(test)]
+    fn insert(&mut self, tab: TabId, document: DocumentToken) {
+        if let Self::Record(page) = self {
+            page.insert(tab, document);
+        }
+    }
+
+    #[cfg(test)]
+    fn lose_next(&mut self, fault: PageFault) {
+        if let Self::Record(page) = self {
+            page.lose_next(fault);
+        }
+    }
+
+    fn arm(&mut self, armed: ArmedEffect) {
+        if let Self::Desktop(page) = self {
+            *page.armed.borrow_mut() = Some(armed);
+        }
+    }
+
+    fn last_site(&self) -> Option<PublishedSite> {
+        match self {
+            Self::Record(_) => None,
+            Self::Desktop(page) => page.site.borrow().clone(),
+        }
+    }
+}
+
+impl EffectPage for HostPage {
+    fn view(&self, tab: TabId) -> Option<nessa_browser_contracts::TabView> {
+        match self {
+            Self::Record(page) => page.view(tab),
+            Self::Desktop(page) => page.view(tab),
+        }
+    }
+
+    fn applied(&self) -> PolicyRevision {
+        match self {
+            Self::Record(page) => page.applied(),
+            Self::Desktop(page) => page.applied.get(),
+        }
+    }
+
+    fn navigate(&mut self, tab: TabId, url: &PageUrl) -> Result<Navigated, PageFault> {
+        match self {
+            Self::Record(page) => page.navigate(tab, url),
+            Self::Desktop(page) => page.navigate(tab, url),
+        }
+    }
+
+    fn act(
+        &mut self,
+        tab: TabId,
+        batch: &ActBatch,
+    ) -> Result<nessa_browser_contracts::Acted, PageFault> {
+        match self {
+            Self::Record(page) => page.act(tab, batch),
+            Self::Desktop(page) => page.act(tab, batch),
+        }
+    }
+
+    fn runs(&self) -> u32 {
+        match self {
+            Self::Record(page) => page.runs(),
+            Self::Desktop(page) => page.runs.get(),
+        }
+    }
+}
+
+impl DesktopPage {
+    fn view(&self, tab: TabId) -> Option<nessa_browser_contracts::TabView> {
+        let id = effect_message("view", &tab.to_string());
+        let request = view_request(&id, tab).ok()?;
+        let line = self.link.exchange(request).ok()?;
+        let report = accept_view(&line, &id).ok()?;
+        self.applied.set(PolicyRevision::new(report.revision));
+        *self.site.borrow_mut() = report.site;
+        report
+            .view
+            .filter(|view| view.residency == TabResidency::Live)
+    }
+
+    fn navigate(&self, tab: TabId, url: &PageUrl) -> Result<Navigated, PageFault> {
+        let armed = self.armed.borrow().clone().ok_or(PageFault::Before)?;
+        let ask = NavigateAsk {
+            id: armed.id.clone(),
+            tab,
+            url: url.clone(),
+            request: armed.request.clone(),
+            document: armed.document,
+            revision: armed.revision,
+        };
+        let request = navigate_request(&ask).map_err(|_| PageFault::Before)?;
+        let line = self.link.exchange(request)?;
+        let report =
+            accept_navigate(&line, &armed.id, &armed.request).map_err(|_| PageFault::After)?;
+        match report {
+            NavigateReport::Loaded {
+                tab,
+                document,
+                site,
+            } => {
+                self.runs.set(self.runs.get().saturating_add(1));
+                Ok(Navigated::new(tab, document, site))
+            }
+            NavigateReport::Refused { .. } => Err(PageFault::Before),
+            NavigateReport::Unconfirmed { ran: false } => Err(PageFault::Before),
+            NavigateReport::Unconfirmed { ran: true } => Err(PageFault::After),
+        }
+    }
+
+    fn act(
+        &self,
+        tab: TabId,
+        batch: &ActBatch,
+    ) -> Result<nessa_browser_contracts::Acted, PageFault> {
+        let _ = tab;
+        let armed = self.armed.borrow().clone().ok_or(PageFault::Before)?;
+        let ask = ActAsk {
+            id: armed.id,
+            tab,
+            request: armed.request.clone(),
+            document: armed.document,
+            revision: armed.revision,
+            site: armed.site,
+            batch: batch.clone(),
+        };
+        let request = act_request(&ask).map_err(|_| PageFault::Before)?;
+        let line = self.link.exchange(request)?;
+        let report = nessa_browser_contracts::accept_act(&line, &ask.id, &armed.request)
+            .map_err(|_| PageFault::After)?;
+        match report {
+            ActReport::Done { steps } => {
+                self.runs.set(self.runs.get().saturating_add(1));
+                Ok(nessa_browser_contracts::Acted::new(steps, None))
+            }
+            ActReport::Refused { .. } => Err(PageFault::Before),
+            ActReport::Unconfirmed { ran: false } => Err(PageFault::Before),
+            ActReport::Unconfirmed { ran: true } => Err(PageFault::After),
+        }
+    }
+}
+
+impl From<EffectLinkFault> for PageFault {
+    fn from(fault: EffectLinkFault) -> Self {
+        match fault {
+            EffectLinkFault::Before => PageFault::Before,
+            EffectLinkFault::After => PageFault::After,
+        }
+    }
+}
+
+fn effect_message(prefix: &str, rest: &str) -> String {
+    let mut text = format!("{prefix}-{rest}");
+    text.retain(|character| character.is_ascii_graphic() && character != '"' && character != '\\');
+    if text.is_empty() {
+        text = prefix.to_owned();
+    }
+    text.truncate(64);
+    text
+}
+
 impl BrowserActs {
     pub fn new(
         policy: Arc<dyn BrowserPolicyEvaluator>,
@@ -204,7 +422,7 @@ impl BrowserActs {
         });
         Self {
             session: Arc::new(Mutex::new(EffectSession::new(
-                RecordingPage::new(PolicyRevision::new(0)),
+                HostPage::Record(RecordingPage::new(PolicyRevision::new(0))),
                 sink,
             ))),
             policy,
@@ -214,7 +432,28 @@ impl BrowserActs {
             budget: Mutex::new(APP_REVIEW_DEADLINE),
             clock,
             events,
+            link: None,
         }
+    }
+
+    pub fn connected(
+        policy: Arc<dyn BrowserPolicyEvaluator>,
+        rules: Arc<dyn PermissionRules>,
+        clock: Arc<dyn ActClock>,
+        link: Arc<dyn EffectLink>,
+    ) -> Self {
+        let mut host = Self::new(policy, rules, clock);
+        let (events, _) = broadcast::channel(64);
+        let sink = Arc::new(SignalSink {
+            events: events.clone(),
+        });
+        host.events = events;
+        host.session = Arc::new(Mutex::new(EffectSession::new(
+            HostPage::Desktop(Box::new(DesktopPage::new(Arc::clone(&link)))),
+            sink,
+        )));
+        host.link = Some(link);
+        host
     }
 
     #[cfg(test)]
@@ -354,6 +593,10 @@ impl BrowserActs {
         if *stop.borrow() || deadline.has_passed(self.clock.now()) {
             return Ok(self.expire(effect, flight, deadline));
         }
+        if let Err(code) = self.prepare(effect) {
+            self.release(flight);
+            return Err(code);
+        }
         let sites = self
             .sites
             .lock()
@@ -420,6 +663,13 @@ impl BrowserActs {
                 return Err("always_ask".to_owned());
             }
         };
+        let sites = match self.prepare(effect) {
+            Ok(sites) => sites,
+            Err(code) => {
+                self.release(flight);
+                return Err(code);
+            }
+        };
         if let Err(refusal) = recheck_browser_send(
             &grant,
             self.policy.as_ref(),
@@ -455,6 +705,129 @@ impl BrowserActs {
         Ok(outcome)
     }
 
+    fn prepare(&self, effect: &BrowserEffect) -> Result<BrowserSiteSet, String> {
+        if self.link.is_none() {
+            return Ok(self
+                .sites
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .clone());
+        }
+        self.require_live(effect.tab)?;
+        let (host, port) = self.probe_target(effect)?;
+        let report = self.probe(&host, port)?;
+        self.store_report(&host, &report)
+    }
+
+    fn require_live(&self, tab: TabId) -> Result<(), String> {
+        let live = self
+            .session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .view(tab)
+            .is_some_and(|view| view.residency == TabResidency::Live);
+        if live {
+            Ok(())
+        } else {
+            Err("unknown_tab".to_owned())
+        }
+    }
+
+    fn probe_target(&self, effect: &BrowserEffect) -> Result<(String, u16), String> {
+        if let Some(url) = &effect.url {
+            let site = PublishedSite::from_page(url);
+            if site.grant_host() != Some(effect.site.as_str()) {
+                return Err("host_denied".to_owned());
+            }
+            return Ok((site.host().to_owned(), probe_port(&site)));
+        }
+        let site = self
+            .session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .last_site();
+        let Some(site) = site else {
+            return Ok((effect.site.clone(), 443));
+        };
+        if site.grant_host() != Some(effect.site.as_str()) && site.host() != effect.site {
+            return Err("host_denied".to_owned());
+        }
+        Ok((site.host().to_owned(), probe_port(&site)))
+    }
+
+    fn probe(&self, host: &str, port: u16) -> Result<PolicyReport, String> {
+        let link = self.link.as_ref().ok_or("browser_unavailable")?;
+        let request =
+            policy_request("policy", host, port).map_err(|_| "browser_unavailable".to_owned())?;
+        let line = link
+            .exchange(request)
+            .map_err(|_| "browser_unavailable".to_owned())?;
+        accept_policy(&line, "policy").map_err(|_| "browser_unavailable".to_owned())
+    }
+
+    fn store_report(&self, host: &str, report: &PolicyReport) -> Result<BrowserSiteSet, String> {
+        let access = match report.access {
+            AgentAccessMode::Off => AgentAccess::Off,
+            AgentAccessMode::LocalGatewayOnly => AgentAccess::LocalGatewayOnly,
+            AgentAccessMode::On => AgentAccess::On,
+        };
+        if access == AgentAccess::Off {
+            return Err("browser_off".to_owned());
+        }
+        if !report.allowed {
+            return Err("host_denied".to_owned());
+        }
+        let Some(site) = Site::parse(host) else {
+            return Err("host_denied".to_owned());
+        };
+        let set = BrowserSiteSet {
+            access,
+            gateway_local: true,
+            allowed: vec![site],
+            revision: report.revision,
+        };
+        *self
+            .sites
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = set.clone();
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .set_applied(PolicyRevision::new(report.revision));
+        Ok(set)
+    }
+
+    fn effect_site(&self, effect: &BrowserEffect) -> PublishedSite {
+        if let Some(url) = &effect.url {
+            return PublishedSite::from_page(url);
+        }
+        if let Some(site) = self
+            .session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .last_site()
+        {
+            return site;
+        }
+        PublishedSite::parse(&format!("https://{}/", effect.site)).unwrap_or_else(|_| {
+            PublishedSite::parse("https://invalid.example/").expect("published site")
+        })
+    }
+
+    fn armed(&self, effect: &BrowserEffect, request: &EffectRequest) -> ArmedEffect {
+        ArmedEffect {
+            id: message_of(&request.request),
+            request: request.request.clone(),
+            document: request.approved_document,
+            revision: request.grant_revision.get(),
+            site: self.effect_site(effect),
+        }
+    }
+
     fn expire(&self, effect: &BrowserEffect, flight: &mut Flight, deadline: Deadline) -> Value {
         let request = EffectRequest {
             request: effect.request.clone(),
@@ -471,10 +844,12 @@ impl BrowserActs {
 
     fn finish(&self, effect: &BrowserEffect, request: &EffectRequest) -> Value {
         self.note(effect, "pending", "started", false);
+        let armed = self.armed(effect, request);
         let mut session = self
             .session
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
+        session.page_mut().arm(armed);
         let (value, after, ran) = match (&effect.url, &effect.batch, effect.tool) {
             (Some(url), _, BrowserTool::Navigate) => {
                 let outcome = session.finish_navigate(request, url);
@@ -530,7 +905,7 @@ impl BrowserActs {
             .unwrap_or_else(|poison| poison.into_inner())
             .push(BrowserActAudit {
                 request_id: effect.request.as_str().to_owned(),
-                site: effect.site.clone(),
+                site: audit_site(&effect.site),
                 tool: effect.tool.name(),
                 before,
                 after,
@@ -548,6 +923,42 @@ impl Drop for BrowserActs {
             reset: true,
             tabs: Vec::new(),
         });
+    }
+}
+
+fn audit_site(site: &str) -> String {
+    site.split(['?', '#']).next().unwrap_or(site).to_owned()
+}
+
+fn probe_port(site: &PublishedSite) -> u16 {
+    let text = site.as_str();
+    let after = text.split("://").nth(1).unwrap_or("");
+    let host = after.split('/').next().unwrap_or("");
+    if let Some((_, port)) = host.rsplit_once(':') {
+        if let Ok(port) = port.parse::<u16>() {
+            if port != 0 {
+                return port;
+            }
+        }
+    }
+    if site.scheme() == "http" {
+        80
+    } else {
+        443
+    }
+}
+
+fn message_of(request: &RequestId) -> String {
+    let text = request.as_str();
+    if !text.is_empty()
+        && text.len() <= 64
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'"' && byte != b'\\')
+    {
+        text.to_owned()
+    } else {
+        "effect".to_owned()
     }
 }
 
@@ -648,11 +1059,13 @@ impl ConversationService {
         &self,
         policy: Arc<dyn BrowserPolicyEvaluator>,
         rules: Arc<dyn PermissionRules>,
+        link: Arc<dyn EffectLink>,
     ) {
-        let _ = self.inner.browser_acts.set(Arc::new(BrowserActs::new(
+        let _ = self.inner.browser_acts.set(Arc::new(BrowserActs::connected(
             policy,
             rules,
             Arc::new(RuntimeActClock::new()),
+            link,
         )));
     }
 
@@ -731,9 +1144,9 @@ impl ConversationService {
         let call_id = call.to_owned();
         let shown = json!({
             "tool": tool_name,
-            "site": &review_effect,
+            "site": audit_site(&review_effect),
             "tab": effect.tab.to_string(),
-            "url": effect.url.as_ref().map(PageUrl::as_str),
+            "url": effect.url.as_ref().map(|url| PublishedSite::from_page(url).as_str().to_owned()),
         })
         .to_string();
         let apps = Arc::clone(&live.app_reviews);
@@ -1101,5 +1514,270 @@ mod tests {
         assert_eq!(outcome["outcome"], "unconfirmed");
         assert_eq!(asked.load(Ordering::SeqCst), 0);
         assert_eq!(host.runs(), 0);
+    }
+
+    struct Scripted {
+        access: nessa_browser_contracts::AgentAccessMode,
+        allowed: bool,
+        live: bool,
+        fail: std::sync::Mutex<Option<super::EffectLinkFault>>,
+        ops: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl super::EffectLink for Scripted {
+        fn exchange(&self, request: String) -> Result<String, super::EffectLinkFault> {
+            let value: serde_json::Value = serde_json::from_str(&request).unwrap();
+            let op = value["op"].as_str().unwrap().to_owned();
+            let id = value["id"].as_str().unwrap();
+            self.ops.lock().unwrap().push(op.clone());
+            if op == "navigate" || op == "act" {
+                if let Some(fault) = self.fail.lock().unwrap().take() {
+                    return Err(fault);
+                }
+            }
+            let site = nessa_browser_contracts::PublishedSite::parse("https://wiki.corp.example/a")
+                .unwrap();
+            let document = DocumentToken::from_number(1);
+            match op.as_str() {
+                "policy" => Ok(nessa_browser_contracts::policy_line(
+                    id,
+                    &nessa_browser_contracts::PolicyReport {
+                        access: self.access,
+                        revision: 4,
+                        allowed: self.allowed,
+                    },
+                )),
+                "view" => Ok(nessa_browser_contracts::view_line(
+                    id,
+                    &nessa_browser_contracts::ViewReport {
+                        revision: 4,
+                        view: self.live.then_some(nessa_browser_contracts::TabView {
+                            residency: nessa_browser_contracts::lifecycle::TabResidency::Live,
+                            document,
+                        }),
+                        site: self.live.then_some(site.clone()),
+                    },
+                )),
+                "navigate" => {
+                    let request = RequestId::parse(value["request"].as_str().unwrap()).unwrap();
+                    Ok(nessa_browser_contracts::navigate_line(
+                        id,
+                        &request,
+                        &nessa_browser_contracts::NavigateReport::Loaded {
+                            tab: TabId::from_number(1),
+                            document: DocumentToken::from_number(2),
+                            site,
+                        },
+                    ))
+                }
+                "act" => {
+                    let request = RequestId::parse(value["request"].as_str().unwrap()).unwrap();
+                    Ok(nessa_browser_contracts::act_line(
+                        id,
+                        &request,
+                        &nessa_browser_contracts::ActReport::Done { steps: 1 },
+                    ))
+                }
+                _ => Err(super::EffectLinkFault::Before),
+            }
+        }
+    }
+
+    struct OwnerOnly;
+
+    impl BrowserPolicyEvaluator for OwnerOnly {
+        fn use_browser(
+            &self,
+            ask: crate::application::BrowserUse<'_>,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            if ask.principal == RulePrincipal::Grant
+                || !ask
+                    .allowed_sites
+                    .iter()
+                    .any(|site| site.as_str() == ask.site.as_str())
+            {
+                return Ok(BrowserDecision::Refuse {
+                    rules: vec!["browser.use.shared_chat".to_owned()],
+                });
+            }
+            Ok(BrowserDecision::Allow {
+                rules: vec!["browser.use.on".to_owned()],
+            })
+        }
+
+        fn skip_review(
+            &self,
+            _: crate::application::BrowserReview,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Refuse {
+                rules: vec!["browser.skip_review.full_read".to_owned()],
+            })
+        }
+    }
+
+    fn wired(scripted: Scripted) -> BrowserActs {
+        let clock = Arc::new(Manual {
+            now: std::sync::Mutex::new(Moment::from_origin(Duration::ZERO)),
+        });
+        BrowserActs::connected(
+            Arc::new(OwnerOnly),
+            Arc::new(IdlePermissionRules),
+            clock,
+            Arc::new(scripted),
+        )
+    }
+
+    fn scripted(
+        access: nessa_browser_contracts::AgentAccessMode,
+        allowed: bool,
+        live: bool,
+    ) -> Scripted {
+        Scripted {
+            access,
+            allowed,
+            live,
+            fail: std::sync::Mutex::new(None),
+            ops: std::sync::Mutex::new(Vec::new()),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_wired_navigation_strips_the_query_and_clears_the_tint() {
+        let link = Arc::new(scripted(
+            nessa_browser_contracts::AgentAccessMode::On,
+            true,
+            true,
+        ));
+        let clock = Arc::new(Manual {
+            now: std::sync::Mutex::new(Moment::from_origin(Duration::ZERO)),
+        });
+        let host = BrowserActs::connected(
+            ask_review(),
+            Arc::new(IdlePermissionRules),
+            clock,
+            Arc::clone(&link) as Arc<dyn super::EffectLink>,
+        );
+        let mut call = effect("wired", 1);
+        call.url = Some(PageUrl::parse("https://wiki.corp.example/a?token=secret#frag").unwrap());
+        let mut signals = host.subscribe();
+        let outcome = run(&host, call, PersonAnswer::Allow).await.unwrap();
+        assert_eq!(outcome["outcome"], "ok");
+        assert!(!outcome.to_string().contains("secret"), "{outcome}");
+        assert!(!outcome.to_string().contains('?'), "{outcome}");
+        assert_eq!(host.runs(), 1);
+        assert!(host.active_tabs().is_empty());
+        let first = signals.try_recv().unwrap();
+        let second = signals.try_recv().unwrap();
+        assert!(first.active);
+        assert!(!second.active);
+        assert!(link.ops.lock().unwrap().iter().any(|op| op == "navigate"));
+        assert!(host.audits().iter().all(|row| !row.site.contains('?')));
+    }
+
+    #[tokio::test]
+    async fn a_wired_act_runs_and_a_lost_answer_clears_the_tint() {
+        let link = Arc::new(scripted(
+            nessa_browser_contracts::AgentAccessMode::On,
+            true,
+            true,
+        ));
+        let clock = Arc::new(Manual {
+            now: std::sync::Mutex::new(Moment::from_origin(Duration::ZERO)),
+        });
+        let host = BrowserActs::connected(
+            ask_review(),
+            Arc::new(IdlePermissionRules),
+            clock,
+            Arc::clone(&link) as Arc<dyn super::EffectLink>,
+        );
+        let mut call = effect("act-1", 1);
+        call.tool = BrowserTool::Act;
+        call.url = None;
+        call.batch = Some(
+            nessa_browser_contracts::ActBatch::try_new(
+                vec![nessa_browser_contracts::ActStep::click(1).unwrap()],
+                false,
+            )
+            .unwrap(),
+        );
+        let mut signals = host.subscribe();
+        let outcome = run(&host, call, PersonAnswer::Allow).await.unwrap();
+        assert_eq!(outcome["outcome"], "ok");
+        assert_eq!(outcome["steps"], 1);
+        assert_eq!(host.runs(), 1);
+        let _ = signals.try_recv();
+        let _ = signals.try_recv();
+        assert!(host.active_tabs().is_empty());
+        *link.fail.lock().unwrap() = Some(super::EffectLinkFault::After);
+        let mut lost = effect("act-2", 1);
+        lost.tool = BrowserTool::Act;
+        lost.url = None;
+        lost.batch = Some(
+            nessa_browser_contracts::ActBatch::try_new(
+                vec![nessa_browser_contracts::ActStep::click(1).unwrap()],
+                false,
+            )
+            .unwrap(),
+        );
+        let mut signals = host.subscribe();
+        let outcome = run(&host, lost, PersonAnswer::Allow).await.unwrap();
+        assert_eq!(outcome["outcome"], "unconfirmed");
+        assert_eq!(host.runs(), 1);
+        assert!(host.active_tabs().is_empty());
+        assert!(signals.try_recv().unwrap().active);
+        assert!(!signals.try_recv().unwrap().active);
+    }
+
+    #[tokio::test]
+    async fn a_wired_host_refuses_off_denied_private_and_shared_without_running() {
+        let off = wired(scripted(
+            nessa_browser_contracts::AgentAccessMode::Off,
+            true,
+            true,
+        ));
+        let refused = run(&off, effect("off", 1), PersonAnswer::Allow).await;
+        assert_eq!(refused.unwrap_err(), "browser_off");
+        assert_eq!(off.runs(), 0);
+        let denied = wired(scripted(
+            nessa_browser_contracts::AgentAccessMode::On,
+            false,
+            true,
+        ));
+        let refused = run(&denied, effect("denied", 1), PersonAnswer::Allow).await;
+        assert_eq!(refused.unwrap_err(), "host_denied");
+        assert_eq!(denied.runs(), 0);
+        let private = wired(scripted(
+            nessa_browser_contracts::AgentAccessMode::On,
+            true,
+            false,
+        ));
+        let refused = run(&private, effect("private", 1), PersonAnswer::Allow).await;
+        assert_eq!(refused.unwrap_err(), "unknown_tab");
+        assert_eq!(private.runs(), 0);
+        let shared_link = Arc::new(scripted(
+            nessa_browser_contracts::AgentAccessMode::On,
+            true,
+            true,
+        ));
+        let clock = Arc::new(Manual {
+            now: std::sync::Mutex::new(Moment::from_origin(Duration::ZERO)),
+        });
+        let shared = BrowserActs::connected(
+            Arc::new(OwnerOnly),
+            Arc::new(IdlePermissionRules),
+            clock,
+            Arc::clone(&shared_link) as Arc<dyn super::EffectLink>,
+        );
+        let mut call = effect("shared", 1);
+        call.principal = RulePrincipal::Grant;
+        let refused = run(&shared, call, PersonAnswer::Allow).await;
+        assert_eq!(refused.unwrap_err(), "use_refused");
+        assert_eq!(shared.runs(), 0);
+        assert!(shared_link
+            .ops
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|op| op != "navigate" && op != "act"));
     }
 }

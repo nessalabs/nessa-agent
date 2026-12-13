@@ -135,7 +135,7 @@ describe("a group's title", () => {
   it("names a card of choices, and stays only for assistive technology when it repeats its tab", async () => {
     await render(
       <>
-        <SettingGroup id="workspace-layout">
+        <SettingGroup id="mcp-servers">
           <Choices
             options={[{ id: "columns", label: "Three columns" }]}
             value="columns"
@@ -153,11 +153,11 @@ describe("a group's title", () => {
         </SettingGroup>
       </>,
     )
-    const [layout, icons] = host.querySelectorAll(".settings-group")
-    expect(layout.getAttribute("data-title")).toBe("hidden")
+    const [mcp, icons] = host.querySelectorAll(".settings-group")
+    expect(mcp.getAttribute("data-title")).toBe("hidden")
     expect(icons.getAttribute("data-title")).toBeNull()
-    expect(textOf(layout.querySelector('[role="radiogroup"]'), "aria-labelledby")).toBe(
-      "Layout",
+    expect(textOf(mcp.querySelector('[role="radiogroup"]'), "aria-labelledby")).toBe(
+      "MCP servers",
     )
     expect(textOf(icons.querySelector('[role="radiogroup"]'), "aria-labelledby")).toBe(
       "Icons",

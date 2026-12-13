@@ -644,7 +644,7 @@ describe("ProjectAccess", () => {
       />,
     )
     expect(document.body.textContent).toContain("300 people")
-    expect(document.body.textContent).toContain("Show the first 128")
+    expect(document.body.textContent).toContain("Show 25 more")
     expect(document.body.textContent).toContain("172 more aren’t listed here.")
   })
 

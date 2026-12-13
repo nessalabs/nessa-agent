@@ -1,12 +1,9 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import productProtocol from "../../../../protocol/product/v1.json" with { type: "json" }
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const SETTINGS_PANEL = "#settings-panel"
 const LINKED = "[data-linked]"
 const LINKING_SWITCH = "[data-linking-switch] [role='switch']"
@@ -44,15 +41,7 @@ async function openLinkedDevicesTab(page: Page, abort: AbortSignal): Promise<voi
     abort,
     "workspace to mount before opening Linked devices",
   )
-  await page.keyboard.press("ControlOrMeta+,")
-  await waitFor(
-    () => page.locator(SETTINGS).isVisible(),
-    (visible) => visible,
-    abort,
-    "Settings dialog to open",
-  )
-  await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-  await page.locator(SETTINGS_TAB, { hasText: "Linked devices" }).click()
+  await openSettings(page, abort, "Devices")
   await waitFor(
     async () => {
       const root = page.locator(LINKED)
@@ -242,23 +231,6 @@ export default story(
       await openLinkedDevicesTab(page, abort)
 
       assert.equal(await page.locator(LINKED).getAttribute("data-linked"), "off")
-      await waitFor(
-        () =>
-          page.evaluate(async () => {
-            await document.fonts.ready
-            const list = document.querySelector<HTMLElement>(".settings-tabs")
-            const tab = list?.querySelector<HTMLElement>('[aria-selected="true"]')
-            if (!list || !tab) return null
-            const style = getComputedStyle(list)
-            return (
-              style.getPropertyValue("--settings-tab-x") === `${tab.offsetLeft}px` &&
-              style.getPropertyValue("--settings-tab-w") === `${tab.offsetWidth}px`
-            )
-          }),
-        (placed) => placed === true,
-        abort,
-        "the selected tab's pill to sit exactly under Linked devices once fonts load",
-      )
       assert.equal(await page.locator(LINKING_SWITCH).count(), 0)
       assert.equal(await page.locator(linkedAction("pair")).count(), 1)
       assertNoWireCodes(await page.locator(SETTINGS_PANEL).innerText())

@@ -223,25 +223,76 @@
   z-index: 20;
 }
 
-/* A soft filled capsule; focus deepens the fill a little and adds no ring. */
+.settings-sidebar-top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 10px;
+}
+
+.settings-scopes {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--settings-hairline);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--foreground) 3%, var(--background));
+}
+
+.settings-scope {
+  height: 28px;
+  flex: 1 1 auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.settings-scope:hover {
+  color: var(--foreground);
+}
+
+.settings-scope[aria-selected="true"] {
+  background: var(--desktop-selected);
+  color: var(--foreground);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.settings .settings-scope:focus-visible {
+  outline-offset: -2px;
+}
+
 .settings-search {
   display: flex;
-  height: 30px;
+  height: 32px;
   flex: none;
   align-items: center;
-  gap: 7px;
-  margin: 2px 10px 10px;
-  padding: 0 6px 0 10px;
-  border-radius: 999px;
+  gap: 8px;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--settings-hairline);
+  border-radius: var(--desktop-radius-sm);
   background: var(--settings-fill);
   color: var(--desktop-faint);
   transition:
     background-color 160ms ease,
-    color 160ms ease;
+    color 160ms ease,
+    border-color 160ms ease;
 }
 
 .settings-search:focus-within {
-  background: color-mix(in oklab, var(--foreground) 6.5%, transparent);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  border-color: color-mix(in oklab, var(--foreground) 16%, transparent);
   color: var(--desktop-muted);
 }
 
@@ -260,6 +311,7 @@
   background: transparent;
   color: var(--foreground);
   font: inherit;
+  font-size: 13px;
   outline: none;
   box-shadow: none;
   appearance: none;
@@ -297,26 +349,33 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   margin: 0;
-  padding: 0 10px 8px;
+  padding: 2px 12px 12px;
   overflow-y: auto;
   scrollbar-width: none;
   list-style: none;
 }
 
+.settings-nav-group {
+  padding: 12px 10px 4px;
+  color: var(--desktop-faint);
+  font-size: 11px;
+  font-weight: 500;
+  user-select: none;
+}
+
 .settings-nav-item {
   display: flex;
   width: 100%;
-  /* The window's sidebar row (`styles.css`), on Settings' wider pad and gap. */
   min-height: var(--desktop-row-height);
   align-items: center;
   gap: 10px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--desktop-radius-sm);
+  border-radius: 7px;
   background: transparent;
-  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
   font: inherit;
   font-size: var(--desktop-row-text);
   text-align: left;
@@ -335,6 +394,7 @@
 .settings-nav-item[aria-current] {
   background: var(--desktop-selected);
   color: var(--foreground);
+  font-weight: 500;
 }
 
 .settings-nav-icon {
@@ -347,6 +407,13 @@
 
 .settings-nav-item[aria-current] .settings-nav-icon {
   color: var(--foreground);
+}
+
+.settings-footer {
+  border-top: 1px solid var(--settings-hairline);
+  margin-inline: calc(-1 * var(--desktop-gutter)) 0;
+  padding-inline-start: var(--desktop-gutter);
+  padding-top: 6px;
 }
 
 .settings-result {
@@ -556,22 +623,27 @@
   gap: 10px;
 }
 
+.settings-section {
+  scroll-margin-top: 24px;
+}
+
 .settings-group + .settings-group,
+.settings-section + .settings-section,
+.settings-section + .settings-group,
+.settings-group + .settings-section,
 .settings-servers > .settings-group + .settings-group {
   margin-top: 32px;
 }
 
-/* A group's title, where a tab has several: small and quiet, over its card. */
 :is(.settings, .settings-surface) .settings-group > h2 {
   margin: 0;
-  padding: 0 16px;
+  padding: 0 4px;
   color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
 }
 
-/* A group named like its tab: the tab already says it; the name stays for assistive technology. */
 :is(.settings, .settings-surface) .settings-group[data-title="hidden"] > h2 {
   position: absolute;
   width: 1px;
@@ -590,7 +662,7 @@
 :is(.settings, .settings-surface) .settings-card {
   overflow: hidden;
   border: 0;
-  border-radius: var(--desktop-radius);
+  border-radius: var(--desktop-radius-md);
   background: var(--settings-fill);
   box-shadow: inset 0 0 0 1px var(--settings-hairline);
 }
@@ -607,7 +679,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 
 :is(.settings, .settings-surface) [data-slot="settings-group-footnote"] {
-  padding: 0 16px;
+  padding: 0 4px;
   color: var(--desktop-faint);
   font-size: var(--desktop-text-footnote);
   line-height: 1.45;
@@ -616,7 +688,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 /* A note a tab writes under its groups itself, such as what the gateway answered. */
 .settings-footnote {
   margin: 0;
-  padding: 0 16px;
+  padding: 0 4px;
   color: var(--desktop-faint);
   font-size: var(--desktop-text-footnote);
 }
@@ -630,7 +702,8 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 :is(.settings, .settings-surface) .settings-row {
   position: relative;
   gap: 8px;
-  padding: 12px 16px;
+  min-height: 48px;
+  padding: 10px 16px;
 }
 
 :is(.settings, .settings-surface) .settings-row > :first-child {
@@ -638,11 +711,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   gap: 16px;
 }
 
-/*
- * A flat group (the kit's `surface="flat"`, every group on a Settings page)
- * is rows on the page: their words, its heading and its footnote line up
- * with the page's title, and the hairlines run the column's full width.
- */
 :is(.settings, .settings-surface)
   [data-settings-surface="flat"]
   [data-slot="settings-row"] {
@@ -667,7 +735,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   left: 0;
 }
 
-/* Hairlines between rows, starting where the words do, as a list's rules do. */
 :is(.settings, .settings-surface)
   [data-slot="settings-group-card"]
   > .settings-row
@@ -681,15 +748,54 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   + .settings-row::before,
 .settings
   [data-slot="settings-group-card"]
+  .settings-reply-style
   > .settings-row
-  + .settings-servers-add::before {
+  + .settings-row::before,
+.settings
+  [data-slot="settings-group-card"]
+  > .settings-row
+  + .settings-servers-add::before,
+.settings [data-slot="settings-group-card"] > .settings-row + .settings-row-link::before {
   content: "";
   position: absolute;
   top: 0;
   right: 0;
-  left: 16px;
+  left: 0;
   height: 1px;
   background: var(--settings-hairline);
+}
+
+.settings-row-link {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  text-align: left;
+  cursor: default;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.settings-row-link:hover {
+  background: var(--settings-hover);
+  color: var(--foreground);
+}
+
+.settings-row-link-chevron {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--desktop-faint);
 }
 
 :is(.settings, .settings-surface) [data-slot="settings-row-label"] {
@@ -842,10 +948,15 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 
 .settings-kbd {
+  padding: 2px 7px;
+  border: 1px solid var(--settings-hairline);
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
   color: var(--desktop-muted);
-  font: inherit;
-  font-size: var(--desktop-text-footnote);
+  font-family: var(--font-mono);
+  font-size: 12px;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 /* A mark on a small glass tile, like an app icon: agents and providers. */
@@ -1293,29 +1404,37 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 
 .settings-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 14px;
-  padding-block: 14px;
+  grid-template-columns: repeat(var(--settings-choices-n, 4), minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+
+@container (max-width: 520px) {
+  .settings-choices {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
 }
 
 .settings-choice {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: var(--desktop-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
+  text-align: left;
   cursor: default;
   transition: color 120ms ease;
 }
 
 .settings-choice[aria-checked="true"] {
   color: var(--foreground);
+  font-weight: 500;
 }
 
 /* The card itself carries the halo, not the whole button with its caption. */
@@ -1332,36 +1451,34 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 .settings-choice-art {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 10;
+  height: 76px;
+  overflow: hidden;
+  border: 1px solid var(--settings-hairline);
   border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--settings-hairline);
-  transition: box-shadow 180ms ease;
+  transition: border-color 180ms ease;
 }
 
-/* Chosen: a fine ring in the theme's edge colour and a small check, nothing louder. */
+.settings-choice:hover .settings-choice-art {
+  border-color: color-mix(in oklab, var(--foreground) 24%, transparent);
+}
+
 .settings-choice[aria-checked="true"] .settings-choice-art {
-  /* Written out rather than read from --settings-accent: a theme card's ring is its own theme's edge. */
-  box-shadow: inset 0 0 0 1.5px
-    color-mix(
-      in oklab,
-      color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%) 70%,
-      transparent
-    );
+  border-color: var(--foreground);
 }
 
 .settings-choice-check {
   position: absolute;
+  top: 6px;
   right: 6px;
-  bottom: 6px;
   display: grid;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   place-items: center;
   border-radius: 50%;
-  background: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%);
+  background: var(--foreground);
   color: var(--background);
   opacity: 0;
-  transform: scale(0.6);
+  transform: scale(0.75);
   transition:
     opacity 160ms ease,
     transform 200ms var(--desktop-spring);
@@ -1378,10 +1495,47 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 }
 
 .settings-theme-preview {
+  display: flex;
   background:
     radial-gradient(80% 90% at 20% 10%, var(--desktop-light-high), transparent 70%),
     radial-gradient(80% 90% at 90% 100%, var(--desktop-light-low), transparent 70%),
     var(--background);
+}
+
+.settings-theme-side {
+  width: 28%;
+  flex: none;
+  background: color-mix(in oklab, var(--foreground) 7%, var(--background));
+  border-right: 1px solid color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.settings-theme-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+}
+
+.settings-theme-main i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+.settings-theme-main i:nth-child(2) {
+  width: 60%;
+}
+
+.settings-theme-main b {
+  display: block;
+  width: 42%;
+  height: 12px;
+  margin-top: auto;
+  align-self: flex-end;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%);
 }
 
 .settings-icon-preview {

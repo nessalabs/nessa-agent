@@ -2,10 +2,28 @@ import { NessaGithubError, type GithubMethod } from "../application/github-error
 import type { RpcRequester } from "../application/session-port.js"
 import {
   ProductMethod,
+  type GithubAddCommentParams,
+  type GithubAddCommentResult,
+  type GithubCommentsParams,
+  type GithubCommentsResult,
   type GithubConnection,
+  type GithubFeedParams,
+  type GithubFeedResult,
+  type GithubReactCommentParams,
+  type GithubReactCommentResult,
   type GithubRepositoriesResult,
+  type GithubUnreactCommentParams,
+  type GithubUnreactCommentResult,
 } from "../generated/product.js"
-import { githubConnection, githubRepositories } from "../protocol/github-validate.js"
+import {
+  githubAddComment,
+  githubComments,
+  githubConnection,
+  githubFeed,
+  githubReactComment,
+  githubRepositories,
+  githubUnreactComment,
+} from "../protocol/github-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /**
@@ -34,6 +52,11 @@ export type GithubApi = {
   /** The repositories a project can take its issues from. Only reads GitHub;
    * refused `github_not_connected` with no sign-in to read with. */
   repositories(): Promise<GithubRepositoriesResult>
+  feed(params?: GithubFeedParams): Promise<GithubFeedResult>
+  comments(params: GithubCommentsParams): Promise<GithubCommentsResult>
+  addComment(params: GithubAddCommentParams): Promise<GithubAddCommentResult>
+  reactComment(params: GithubReactCommentParams): Promise<GithubReactCommentResult>
+  unreactComment(params: GithubUnreactCommentParams): Promise<GithubUnreactCommentResult>
 }
 
 export function createGithubApi(port: RpcRequester): GithubApi {
@@ -62,6 +85,47 @@ export function createGithubApi(port: RpcRequester): GithubApi {
         )
       } catch (cause) {
         throw new NessaGithubError(ProductMethod.GithubRepositories, cause)
+      }
+    },
+    async feed(params = {}) {
+      try {
+        return githubFeed(await session.request(ProductMethod.GithubFeed, params))
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubFeed, cause)
+      }
+    },
+    async comments(params) {
+      try {
+        return githubComments(await session.request(ProductMethod.GithubComments, params))
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubComments, cause)
+      }
+    },
+    async addComment(params) {
+      try {
+        return githubAddComment(
+          await session.request(ProductMethod.GithubAddComment, params),
+        )
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubAddComment, cause)
+      }
+    },
+    async reactComment(params) {
+      try {
+        return githubReactComment(
+          await session.request(ProductMethod.GithubReactComment, params),
+        )
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubReactComment, cause)
+      }
+    },
+    async unreactComment(params) {
+      try {
+        return githubUnreactComment(
+          await session.request(ProductMethod.GithubUnreactComment, params),
+        )
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubUnreactComment, cause)
       }
     },
   }

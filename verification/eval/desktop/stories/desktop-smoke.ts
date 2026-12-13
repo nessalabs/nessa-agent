@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { closeSettings, gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  closeSettings,
+  gateway,
+  mock,
+  openSettings,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openFilePicker, sendAndExpectReply } from "../pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
@@ -7,10 +14,7 @@ const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const FIELD = 'textarea[aria-label="Message"]'
 const AMBIENT_GRAIN = ".desktop-grain"
 const SESSION_ROW = "[data-session-row]"
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
 const SETTINGS_HEADING = "#settings-heading"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const SETTINGS_PANEL = "#settings-panel"
 const WORKSPACE = "[data-workspace]"
 const OVERVIEW_ENTRY = ".workspace-sidebar .agents-overview-entry"
@@ -179,21 +183,13 @@ export default story(
       "split shortcut to add a pane",
     )
 
-    await page.keyboard.press("ControlOrMeta+,")
-    await waitFor(
-      () => page.locator(SETTINGS).isVisible(),
-      (visible) => visible,
-      abort,
-      "Settings to open",
-    )
-    await page.locator(SETTINGS_CATEGORY, { hasText: "Advanced" }).click()
+    await openSettings(page, abort, "Advanced")
     await waitFor(
       () => page.locator(SETTINGS_HEADING, { hasText: "Advanced" }).isVisible(),
       (visible) => visible,
       abort,
       "Advanced settings heading to show",
     )
-    await page.locator(SETTINGS_TAB, { hasText: "Experimental" }).click()
     await waitFor(
       async () => {
         const panel = page.locator(SETTINGS_PANEL)

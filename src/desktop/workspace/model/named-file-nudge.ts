@@ -1,5 +1,5 @@
 const PREFIX = "nudge-"
-const START = "[Named files] Your reply names "
+const START = "[Unshown files] Your turn wrote or named "
 const END = " but did not show them."
 const MOST = 4
 

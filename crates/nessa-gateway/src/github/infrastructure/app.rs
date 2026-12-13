@@ -128,12 +128,12 @@ mod tests {
     #[test]
     fn the_released_app_is_nessas_on_github() {
         let app = GithubApp::released();
-        assert_eq!(app.slug, "nessa-agent");
+        assert_eq!(app.slug, "nessalabs");
         assert_eq!(app.web_url.as_str(), "https://github.com/");
         assert_eq!(app.api_url.as_str(), "https://api.github.com/");
         assert_eq!(
             app.install_url(),
-            "https://github.com/apps/nessa-agent/installations/new"
+            "https://github.com/apps/nessalabs/installations/new"
         );
     }
 

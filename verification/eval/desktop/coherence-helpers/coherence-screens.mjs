@@ -111,7 +111,47 @@ async function advancedDevices(page) {
   await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
 }
 
+const chatImageSources = [
+  "src/desktop/workspace/ui/chat-views/chat-image.tsx",
+  "src/desktop/workspace/ui/chat-views/save-held-file.tsx",
+  "src/desktop/workspace/ui/transcript/transcript.css",
+  "src/conversation/ui/published-files.tsx",
+  "src/conversation/ui/message-images.tsx",
+]
+
+const sketchPicture = (page) =>
+  page
+    .locator('[data-published-file="unlock-sketch.svg"]')
+    .getByRole("button", { name: "Open unlock-sketch.svg" })
+
 export const screens = [
+  {
+    name: "chat-image-tile",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await sketchPicture(page).first().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(600)
+    },
+    sources: chatImageSources,
+  },
+  {
+    name: "chat-image-view",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await sketchPicture(page).first().click()
+      await page
+        .locator('[data-image-view] [data-slot="file-preview-image"] img')
+        .waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: chatImageSources,
+  },
   {
     name: "artifact-document",
     page: "/desktop.html",
@@ -851,6 +891,49 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/teams/ui/people-page.tsx",
+      "src/desktop/teams/ui/teams.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
+    name: "settings-people-invited",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByText("Invited", { exact: false }).first().click()
+      await page.locator("[data-invite-row]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/invites-section.tsx",
+      "src/desktop/teams/ui/people-page.tsx",
+    ],
+  },
+  {
+    name: "settings-teams-add-people",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.getByRole("button", { name: "Engineering" }).click()
+      await page.locator('button[aria-label="Add people"]').click()
+      await page.locator(".teams-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/add-people-dialog.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,
@@ -1107,7 +1190,6 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
       await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
@@ -1124,7 +1206,6 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
       await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
@@ -1382,7 +1463,6 @@ async function openLibrary(page) {
 async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-  await page.locator(css.settingsTab, { hasText: "Layout" }).click()
   await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
@@ -1473,6 +1553,9 @@ async function usageTableFindings(page) {
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
-  await page.locator(css.settingsCategory, { hasText: names.teams }).click()
-  await page.locator(css.settingsTab, { hasText: tab }).click()
+  await page.locator(".settings-scope", { hasText: names.teams }).click()
+  const pageName = tab === "All teams" ? names.teams : tab
+  await page
+    .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })
+    .click()
 }

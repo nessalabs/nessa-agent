@@ -3,7 +3,7 @@ import { Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { Card } from "@nessa-ui/react/card"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
-import { previewableImage, type PublishedFile } from "../model"
+import { previewableImage, type OpenedImage, type PublishedFile } from "../model"
 import {
   HELD_FILE_NOT_SAVED_TEXT,
   heldFileFailureText,
@@ -37,10 +37,12 @@ export function previewedInCard(file: PublishedFile): boolean {
 export function PublishedFiles({
   conversationId,
   files,
+  onOpen,
 }: {
   /** The gateway's identity for the conversation that holds them. */
   conversationId: string | undefined
   files: readonly PublishedFile[]
+  onOpen?: (image: OpenedImage) => void
 }) {
   if (files.length === 0) return null
   return (
@@ -54,7 +56,25 @@ export function PublishedFiles({
       {files.map((file, index) => (
         // The same file may be published twice; its place tells the two apart.
         <li key={`${file.digest}:${file.mimeType}:${index}`} className="max-w-full">
-          <PublishedFileCard conversationId={conversationId} file={file} />
+          <PublishedFileCard
+            conversationId={conversationId}
+            file={file}
+            onOpen={
+              onOpen
+                ? () =>
+                    onOpen({
+                      kind: "held",
+                      name: file.name,
+                      fileName: file.name,
+                      image: {
+                        digest: file.digest,
+                        mimeType: file.mimeType,
+                        size: file.size,
+                      },
+                    })
+                : undefined
+            }
+          />
         </li>
       ))}
     </ul>
@@ -64,9 +84,11 @@ export function PublishedFiles({
 function PublishedFileCard({
   conversationId,
   file,
+  onOpen,
 }: {
   conversationId: string | undefined
   file: PublishedFile
+  onOpen: (() => void) | undefined
 }) {
   const previewed = previewedInCard(file)
   const size = formatFileSize(file.size)
@@ -79,7 +101,7 @@ function PublishedFileCard({
       title={`${file.name}, ${size}`}
     >
       {previewed ? (
-        <PublishedPicture conversationId={conversationId} file={file} />
+        <PublishedPicture conversationId={conversationId} file={file} onOpen={onOpen} />
       ) : null}
       <div className="flex min-w-0 items-center gap-2 py-1.5 ps-3 pe-1.5">
         {previewableImage(file.mimeType) ? (
@@ -111,23 +133,39 @@ const pictureArea = "flex h-48 w-full items-center justify-center bg-accent"
 function PublishedPicture({
   conversationId,
   file,
+  onOpen,
 }: {
   conversationId: string | undefined
   file: PublishedFile
+  onOpen: (() => void) | undefined
 }) {
   const shown = useHeldFile(conversationId, file)
   const retry = useRetryHeldFile(conversationId, file)
-  if (shown?.state === "shown")
-    return (
+  if (shown?.state === "shown") {
+    const picture = (
+      <img
+        src={shown.url}
+        alt={onOpen ? "" : file.name}
+        draggable={false}
+        className="max-h-full max-w-full object-contain"
+      />
+    )
+    return onOpen ? (
+      <button
+        type="button"
+        aria-label={`Open ${file.name}`}
+        className={`${pictureArea} cursor-pointer border-0 p-0`}
+        data-held-file="shown"
+        onClick={onOpen}
+      >
+        {picture}
+      </button>
+    ) : (
       <span className={pictureArea} data-held-file="shown">
-        <img
-          src={shown.url}
-          alt={file.name}
-          draggable={false}
-          className="max-h-full max-w-full object-contain"
-        />
+        {picture}
       </span>
     )
+  }
   if (shown?.state === "failed")
     return (
       <span

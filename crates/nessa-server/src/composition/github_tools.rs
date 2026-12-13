@@ -77,7 +77,9 @@ fn error(error: GithubReadError) -> &'static str {
         GithubReadError::Cancelled => "github_call_cancelled",
         GithubReadError::NotConnected => "github_not_connected",
         GithubReadError::Api(GithubReadFailure::NotFound) => "github_not_found",
-        GithubReadError::Api(GithubReadFailure::Unauthorized) => "github_unauthorized",
+        GithubReadError::Api(GithubReadFailure::Unauthorized | GithubReadFailure::Forbidden) => {
+            "github_unauthorized"
+        }
         GithubReadError::Api(GithubReadFailure::Unreachable) => "github_unreachable",
         GithubReadError::Api(GithubReadFailure::RateLimited) => "github_rate_limited",
         GithubReadError::Api(

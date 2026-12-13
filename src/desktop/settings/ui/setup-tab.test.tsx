@@ -13,7 +13,7 @@ vi.mock("../../../host", async (original) => ({
   replayOnboarding: host.replayOnboarding,
 }))
 
-import { settingsTabPages } from "./settings-tabs"
+import { SetupTab } from "./settings-tabs"
 
 let container: HTMLDivElement
 let root: Root
@@ -33,8 +33,7 @@ afterEach(() => {
 })
 
 async function mount() {
-  const Page = settingsTabPages.setup
-  await act(async () => root.render(<Page />))
+  await act(async () => root.render(<SetupTab />))
 }
 
 const replay = () =>

@@ -35,6 +35,8 @@ struct Stored {
     account_id: u64,
     login: String,
     token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refresh_token: Option<String>,
 }
 
 impl GithubTokenVault {
@@ -67,6 +69,10 @@ impl GithubTokenVault {
                 account_id: sign_in.account.id,
                 login: sign_in.account.login.clone(),
                 token: sign_in.token.expose().to_owned(),
+                refresh_token: sign_in
+                    .refresh_token
+                    .as_ref()
+                    .map(|refresh| refresh.expose().to_owned()),
             })
             .map_err(|_| StoreUnavailable)?,
         );
@@ -142,6 +148,10 @@ fn decode(bytes: &[u8]) -> Result<GithubSignIn, StoreUnavailable> {
             login: stored.login,
         },
         token: AccessToken::new(stored.token).ok_or(StoreUnavailable)?,
+        refresh_token: match stored.refresh_token {
+            Some(raw) => Some(AccessToken::new(raw).ok_or(StoreUnavailable)?),
+            None => None,
+        },
     })
 }
 
@@ -201,6 +211,7 @@ mod tests {
                 login: "octo".into(),
             },
             token: AccessToken::new(token.into()).unwrap(),
+            refresh_token: None,
         }
     }
 
@@ -281,6 +292,12 @@ mod tests {
         store.delete(1).await.unwrap();
         store.delete(1).await.unwrap();
         assert_eq!(store.load(1).await, Ok(None));
+        let with_refresh = GithubSignIn {
+            refresh_token: Some(AccessToken::new("ghr_keep".into()).unwrap()),
+            ..sign_in("ghu_three")
+        };
+        store.save(1, &with_refresh).await.unwrap();
+        assert_eq!(store.load(1).await, Ok(Some(with_refresh)));
     }
 
     #[tokio::test]

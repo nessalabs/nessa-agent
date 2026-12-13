@@ -191,7 +191,9 @@ mod github_source {
         match error {
             GithubReadError::NotConnected => SourceError::NotConnected,
             GithubReadError::Api(GithubReadFailure::NotFound) => SourceError::NotFound,
-            GithubReadError::Api(GithubReadFailure::Unauthorized) => SourceError::Unauthorized,
+            GithubReadError::Api(
+                GithubReadFailure::Unauthorized | GithubReadFailure::Forbidden,
+            ) => SourceError::Unauthorized,
             GithubReadError::Api(GithubReadFailure::RateLimited) => SourceError::RateLimited,
             GithubReadError::Cancelled
             | GithubReadError::Api(

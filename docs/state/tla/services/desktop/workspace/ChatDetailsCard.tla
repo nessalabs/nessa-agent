@@ -14,6 +14,8 @@
 \* draft and its commits belong to the ArtifactDrafts owner
 \* (ArtifactDraft.tla, ArtifactDraftSave.tla), so closing the view drops
 \* nothing: closing is one of the owner's commit triggers.
+\* An "image" view opens the same way from an image in a chat, with its chat
+\* hidden; whose bytes it shows is ChatImageView.tla.
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Panes, NoPane
@@ -113,16 +115,16 @@ OpenView(p, kind) ==
   /\ OpenedView(kind)
   /\ UNCHANGED <<alive, focus, ranInView>>
 
-\* An artifact's chip in a pane's chat opens the artifact view; any card
+\* An artifact's chip or an image in a pane's chat opens its view; any card
 \* closes at once.
-OpenArtifact(p) ==
+OpenFromChat(p, kind) ==
   /\ views = {} /\ p \in alive
-  /\ views' = {[kind |-> "artifact", session |-> p]}
+  /\ views' = {[kind |-> kind, session |-> p]}
   /\ card' = [q \in Panes |-> "closed"]
-  /\ OpenedView("artifact")
+  /\ OpenedView(kind)
   /\ UNCHANGED <<alive, focus, ranInView>>
 
-\* A decision, or an artifact's chip, in the chat beside the view opens
+\* A decision, an artifact's chip or an image in the chat beside the view opens
 \* that view in its place.
 OpenFromSideChat(kind) ==
   /\ views # {} /\ sideChat
@@ -166,10 +168,10 @@ Next ==
   \/ \E p \in Panes:
        \/ Click(p) \/ Settle(p) \/ Dismiss(p) \/ FocusPane(p) \/ SessionGone(p)
        \/ \E k \in Kinds: OpenView(p, k)
-       \/ OpenArtifact(p)
+       \/ \E k \in {"artifact", "image"}: OpenFromChat(p, k)
   \/ \E c \in {"toggleChatDetails", "closePane"}: Key(c)
   \/ \E m \in {"overview", "guide", "diff"}: SetMode(m)
-  \/ \E k \in {"decisions", "artifact"}: OpenFromSideChat(k)
+  \/ \E k \in {"decisions", "artifact", "image"}: OpenFromSideChat(k)
   \/ CloseView \/ ToggleSideChat \/ ToggleSidebar
 
 \* At most one card is open or opening in the window.

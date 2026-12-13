@@ -1,12 +1,8 @@
 import assert from "node:assert/strict"
 import { chmodSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
-
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 
 type ConfigFile = {
   agents?: {
@@ -53,16 +49,7 @@ export default story(
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
 
-    await page.keyboard.press("ControlOrMeta+Comma")
-    await waitFor(
-      () => page.locator(SETTINGS).count(),
-      (count) => count > 0,
-      abort,
-      "Settings to open for duplicate MCP servers check",
-    )
-    await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).first().click()
-    const tab = page.locator(SETTINGS_TAB, { hasText: "MCP servers" }).first()
-    if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click()
+    await openSettings(page, abort, "MCP servers")
 
     const group = page.locator(`[data-mcp-group="${duplicateName}"]`)
     await waitFor(
@@ -152,21 +139,7 @@ export default story(
         abort,
         "non-admin workspace to mount",
       )
-      await nonAdmin.page.keyboard.press("ControlOrMeta+Comma")
-      await waitFor(
-        () => nonAdmin.page.locator(SETTINGS).count(),
-        (count) => count > 0,
-        abort,
-        "non-admin Settings to open",
-      )
-      await nonAdmin.page
-        .locator(SETTINGS_CATEGORY, { hasText: "Connections" })
-        .first()
-        .click()
-      await nonAdmin.page
-        .locator(SETTINGS_TAB, { hasText: "MCP servers" })
-        .first()
-        .click()
+      await openSettings(nonAdmin.page, abort, "MCP servers")
       await waitFor(
         () => nonAdmin.page.locator("[data-mcp-notice], [data-mcp-unreachable]").count(),
         (count) => count > 0,

@@ -984,6 +984,21 @@ impl NamedFileNudgeDecision {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedFileFound {
+    Named,
+    Created,
+}
+
+impl NamedFileFound {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Named => "named",
+            Self::Created => "created",
+        }
+    }
+}
+
 pub const NAMED_FILE_NUDGE_SURFACE: &str = "nessa.named-file-nudge";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -993,6 +1008,7 @@ pub struct NamedFileNudgeAuditRecord {
     pub settled_execution: String,
     pub decision: NamedFileNudgeDecision,
     pub names: Vec<String>,
+    pub found: Vec<NamedFileFound>,
     pub because: Option<String>,
     pub on_behalf_of_principal_id: PrincipalId,
     pub on_behalf_of_surface_id: String,

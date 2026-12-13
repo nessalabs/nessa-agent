@@ -11,6 +11,7 @@ import type { ChangesView } from "./changes-view"
 import type { ChatDecisions } from "./chat-decisions"
 import type { ChatOutputs } from "./chat-outputs"
 import type { ArtifactFocus } from "../artifacts/artifact-focus"
+import type { ChatImage } from "./chat-image"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import type { ViewFrame } from "./view-frame"
 import "./chat-views.css"
@@ -36,6 +37,10 @@ export const artifactView = lazySurface<ComponentProps<typeof ArtifactFocus>>(
     import("../artifacts/artifact-focus").then((module) => ({
       default: module.ArtifactFocus,
     })),
+)
+
+export const chatImageView = lazySurface<ComponentProps<typeof ChatImage>>("Image", () =>
+  import("./chat-image").then((module) => ({ default: module.ChatImage })),
 )
 
 export function ChatViews() {
@@ -85,6 +90,13 @@ export function ChatViews() {
             />
           ) : view.kind === "artifact" ? (
             <artifactView.Surface key={view.artifactId} view={view} frame={frame} />
+          ) : view.kind === "image" ? (
+            <chatImageView.Surface
+              key={view.image.kind === "held" ? view.image.image.digest : view.image.url}
+              sessionId={view.sessionId}
+              image={view.image}
+              frame={frame}
+            />
           ) : (
             <changesView.Surface view={view} frame={frame} />
           )}

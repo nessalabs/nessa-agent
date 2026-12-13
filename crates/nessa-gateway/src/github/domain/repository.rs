@@ -85,6 +85,23 @@ pub enum GithubReadKind {
         number: u64,
         page: u32,
     },
+    RecentIssues {
+        per_page: u32,
+    },
+    RecentPulls {
+        per_page: u32,
+    },
+    IssueComments {
+        number: u64,
+        page: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubWriteKind {
+    IssueComment { number: u64 },
+    CommentReaction { comment_id: u64 },
+    DeleteCommentReaction { comment_id: u64, reaction_id: u64 },
 }
 
 /// A full commit id: forty lowercase hexadecimal characters.
@@ -122,9 +139,12 @@ impl GithubReadKind {
     /// body runs to about 256 KB, so one issue may be large.
     pub fn answer_limit(self) -> usize {
         match self {
-            Self::IssuesSince { .. } | Self::IssueTimeline { .. } | Self::CheckRuns { .. } => {
-                4 * 1024 * 1024
-            }
+            Self::IssuesSince { .. }
+            | Self::IssueTimeline { .. }
+            | Self::CheckRuns { .. }
+            | Self::RecentIssues { .. }
+            | Self::RecentPulls { .. }
+            | Self::IssueComments { .. } => 4 * 1024 * 1024,
             Self::Issue(_)
             | Self::PullRequest(_)
             | Self::PullReviews { .. }
@@ -250,6 +270,45 @@ impl GithubRepository {
             }
             GithubReadKind::CombinedStatus { sha } => {
                 format!("{root}/commits/{}/status?per_page=100", sha.as_str())
+            }
+            GithubReadKind::RecentIssues { per_page }
+                if (GithubReadKind::MIN_PER_PAGE..=GithubReadKind::ISSUES_PER_PAGE)
+                    .contains(&per_page) =>
+            {
+                format!("{root}/issues?state=all&sort=updated&direction=desc&per_page={per_page}")
+            }
+            GithubReadKind::RecentPulls { per_page }
+                if (GithubReadKind::MIN_PER_PAGE..=GithubReadKind::ISSUES_PER_PAGE)
+                    .contains(&per_page) =>
+            {
+                format!("{root}/pulls?state=all&sort=updated&direction=desc&per_page={per_page}")
+            }
+            GithubReadKind::IssueComments { number, page }
+                if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!("{root}/issues/{number}/comments?per_page=100&page={page}")
+            }
+            _ => return Err(GithubReadInputError::Number),
+        })
+    }
+
+    pub fn write_path(&self, kind: GithubWriteKind) -> Result<String, GithubReadInputError> {
+        let root = match &self.address {
+            Address::Named { owner, name } => format!("repos/{owner}/{name}"),
+            Address::Id(id) => format!("repositories/{id}"),
+        };
+        Ok(match kind {
+            GithubWriteKind::IssueComment { number } if number > 0 => {
+                format!("{root}/issues/{number}/comments")
+            }
+            GithubWriteKind::CommentReaction { comment_id } if comment_id > 0 => {
+                format!("{root}/issues/comments/{comment_id}/reactions")
+            }
+            GithubWriteKind::DeleteCommentReaction {
+                comment_id,
+                reaction_id,
+            } if comment_id > 0 && reaction_id > 0 => {
+                format!("{root}/issues/comments/{comment_id}/reactions/{reaction_id}")
             }
             _ => return Err(GithubReadInputError::Number),
         })

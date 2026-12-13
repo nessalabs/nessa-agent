@@ -3,11 +3,12 @@ import { Agent37Row } from "./agent37-row"
 import { InstalledAppsTab } from "../../installed-apps/ui/installed-apps-tab"
 import { BoatRow } from "./boat-row"
 import { NessaCloudRow } from "./nessa-cloud-row"
+import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
 import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
-import { useCallback, useState, type ComponentType } from "react"
+import { useCallback, useState, type ComponentType, type ReactNode } from "react"
 import { hasNativeHost, replayOnboarding } from "../../../host"
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
@@ -16,7 +17,7 @@ import { useSwitchSurface } from "../../ui/surface-switch"
 import { iconFamilies } from "../../model/icon-family"
 import { chordLabel } from "../../model/keyboard"
 import { isMac } from "../../adapters/platform"
-import type { SettingsTabId } from "../model/settings-catalogue"
+import type { SettingsCategoryId, SettingsTabId } from "../model/settings-catalogue"
 import { version as appVersion } from "../../../../package.json"
 import { desktopThemes } from "../../model/theme"
 import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
@@ -69,6 +70,7 @@ import { LinkedDevicesTab } from "./linked-devices-tab"
 import { GatewaysTab } from "./gateways-tab"
 import { WebhooksTab } from "./webhooks-tab"
 import { DecisionSettingsRows } from "./decision-settings-rows"
+import { ReplyStyleControl, useReplyStyleGateway } from "./reply-style-control"
 import { TerminalResumeRows } from "./terminal-resume-rows"
 import { BrowserTab } from "./browser-settings"
 import { NativeHooksRows } from "./native-hooks-rows"
@@ -83,48 +85,52 @@ import {
   type AppFeature,
 } from "../../app-mode"
 
-/**
- * What each tab shows. Every setting shown is real and remembered: theme,
- * icons, tint, the picture in conversations, greeting, motion, drifting
- * light, layout, the subagents preview, the session list, ⌘-click, running
- * first. A setting not built yet is not in the catalogue at all, so nothing
- * here looks as if it works when it does nothing.
- * Integrations is the gateway's stored MCP servers where the window has a
- * gateway, and pending where it has none (`integrations-tab.tsx`).
- * Linked devices pairs and revokes where the window has a gateway, and is
- * pending where it has none (`linked-devices-tab.tsx`).
- * Native hooks lists Claude and Codex native hooks where the window has a gateway,
- * and rests those rows where it has none (`native-hooks-rows.tsx`).
- */
-export const settingsTabPages: Record<SettingsTabId, ComponentType> = {
-  theme: ThemeTab,
-  header: HeaderTab,
-  motion: MotionTab,
-  layout: LayoutTab,
-  sessions: SessionsTab,
-  keyboard: KeyboardTab,
-  decisions: DecisionSettingsRows,
-  "terminal-resume": TerminalResumeRows,
-  "installed-apps": InstalledAppsTab,
-  agents: AgentRuntimesTab,
-  accounts: AccountsTab,
-  integrations: IntegrationsTab,
+export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = {
+  appearance: AppearancePage,
+  workspace: WorkspacePage,
+  chat: ChatPage,
+  terminal: TerminalResumeRows,
+  browser: BrowserTab,
+  accounts: AccountsPage,
+  security: SecurityPage,
   devices: LinkedDevicesTab,
+  privacy: PrivacyPage,
+  advanced: AdvancedPage,
+  about: AboutTab,
+  agents: AgentRuntimesTab,
+  integrations: IntegrationsTab,
   gateways: GatewaysTab,
   webhooks: WebhooksTab,
-  browser: BrowserTab,
-  access: AccessTab,
+  people: PeopleTab,
   teams: TeamsTab,
   usage: UsageTab,
-  "native-hooks": NativeHooksRows,
-  mode: ModeTab,
-  experimental: ExperimentalTab,
-  "mock-agents": LaunchSourceRows,
-  setup: SetupTab,
-  about: AboutTab,
+}
+
+function Section({ id, children }: { id: SettingsTabId; children: ReactNode }) {
+  return (
+    <div className="settings-section" data-section={id}>
+      {children}
+    </div>
+  )
 }
 
 /* ——— Appearance ——— */
+
+function AppearancePage() {
+  return (
+    <>
+      <Section id="theme">
+        <ThemeTab />
+      </Section>
+      <Section id="header">
+        <HeaderTab />
+      </Section>
+      <Section id="motion">
+        <MotionTab />
+      </Section>
+    </>
+  )
+}
 
 /** What the Icons choice shows of each family: a few of the window's everyday icons. */
 const iconPreview: readonly DesktopIconRole[] = [
@@ -154,6 +160,12 @@ function ThemeTab() {
               data-desktop-theme={id}
               aria-hidden="true"
             >
+              <span className="settings-theme-side" />
+              <span className="settings-theme-main">
+                <i />
+                <i />
+                <b />
+              </span>
               <ChoiceCheck />
             </span>
           )}
@@ -200,7 +212,10 @@ function HeaderTab() {
   const [greeting, setGreeting] = useGreetingPreference()
   const [inConversations, setInConversations] = usePictureInConversationsPreference()
   return (
-    <Group note="Choose or frame the picture from Customize on the home header.">
+    <Group
+      title="Header picture"
+      note="Choose or frame the picture from Customize on the home header."
+    >
       <Row id="tint-from-picture">
         <Toggle checked={tint} onChange={setTint} />
       </Row>
@@ -224,7 +239,10 @@ function MotionTab() {
   const [motion, setMotion] = useMotionPreference()
   const [drift, setDrift] = useDriftPreference()
   return (
-    <Group note="System follows Reduce motion in macOS Accessibility settings.">
+    <Group
+      title="Motion"
+      note="System follows Reduce motion in macOS Accessibility settings."
+    >
       <Row id="animations">
         <Segmented value={motion} onChange={setMotion} options={motionChoices} />
       </Row>
@@ -256,126 +274,166 @@ function LayoutSketch({ id }: { id: WorkspaceLayoutId }) {
   )
 }
 
-function LayoutTab() {
+function WorkspacePage() {
   const [layout, setLayout] = useWorkspaceLayoutPreference()
   const dispatch = useWorkspaceDispatch()
-  // The same choice as the layout's own toggle (⌥⌘S): the workspace holds it.
   const list = useWorkspaceSelector(selectSessionListChosen)
+  const [runningFirst, setRunningFirst] = useRunningFirstPreference()
   const [beside, setBeside] = useBesidePreference()
   return (
     <>
-      <SettingGroup id="workspace-layout">
-        <Choices
-          options={workspaceLayouts}
-          value={layout}
-          onChange={setLayout}
-          art={(id) => <LayoutSketch id={id} />}
-        />
-      </SettingGroup>
-      <Group>
-        <Row id="show-session-list">
-          <Toggle
-            checked={list}
-            onChange={(open) => dispatch(toggleSessionList({ open }))}
+      <Section id="layout">
+        <SettingGroup id="workspace-layout">
+          <Choices
+            options={workspaceLayouts}
+            value={layout}
+            onChange={setLayout}
+            art={(id) => <LayoutSketch id={id} />}
           />
-        </Row>
-        <Row id="cmd-click-beside">
-          <Toggle
-            checked={beside === "on"}
-            onChange={(on) => setBeside(on ? "on" : "off")}
-          />
-        </Row>
-      </Group>
+        </SettingGroup>
+      </Section>
+      <Section id="sessions">
+        <Group>
+          <Row id="show-session-list">
+            <Toggle
+              checked={list}
+              onChange={(open) => dispatch(toggleSessionList({ open }))}
+            />
+          </Row>
+          <Row id="running-first">
+            <Toggle
+              checked={runningFirst === "on"}
+              onChange={(on) => setRunningFirst(on ? "on" : "off")}
+            />
+          </Row>
+          <Row id="cmd-click-beside">
+            <Toggle
+              checked={beside === "on"}
+              onChange={(on) => setBeside(on ? "on" : "off")}
+            />
+          </Row>
+        </Group>
+      </Section>
+      <Section id="keyboard">
+        <ShortcutsPreview />
+      </Section>
+      <Section id="installed-apps">
+        <InstalledAppsTab />
+      </Section>
     </>
   )
 }
 
-function SessionsTab() {
-  const [runningFirst, setRunningFirst] = useRunningFirstPreference()
+function ShortcutsPreview() {
+  const zooms = useZoomAvailable()
+  const [expanded, setExpanded] = useState(false)
+  const all = [
+    {
+      key: "settings",
+      label: "Settings",
+      chord: chordLabel({ code: "Comma", command: true }, isMac),
+    },
+    ...(zooms
+      ? (Object.keys(zoomNames) as ZoomCommand[]).map((command) => ({
+          key: `zoom-${command}`,
+          label: zoomNames[command],
+          chord: labelOf(zoomShortcuts, command),
+        }))
+      : []),
+    ...workspaceShortcuts.map((binding) => ({
+      key: binding.command,
+      label: shortcutNames[binding.command],
+      chord: chordLabel(binding.chord, isMac),
+    })),
+  ]
+  const shown = expanded ? all : all.slice(0, 3)
   return (
-    <Group>
-      <Row id="running-first">
-        <Toggle
-          checked={runningFirst === "on"}
-          onChange={(on) => setRunningFirst(on ? "on" : "off")}
+    <Group title="Shortcuts">
+      {shown.map((item) => (
+        <ItemRow
+          key={item.key}
+          setting={item.key === "settings" ? "shortcuts" : undefined}
+          label={item.label}
+          control={<kbd className="settings-kbd">{item.chord}</kbd>}
         />
-      </Row>
+      ))}
+      {all.length > 3 ? (
+        <button
+          type="button"
+          className="settings-row-link"
+          onClick={() => setExpanded((was) => !was)}
+        >
+          <span>
+            {expanded ? "Show fewer shortcuts" : `View all ${all.length} shortcuts`}
+          </span>
+          <DesktopIcon
+            name={expanded ? "chevronUp" : "chevronRight"}
+            className="settings-row-link-chevron"
+          />
+        </button>
+      ) : null}
     </Group>
   )
 }
 
-/**
- * The window's keyboard, read from the one map the keys themselves run
- * (`workspaceShortcuts`), so what Settings lists is what the keys do.
- */
-function KeyboardTab() {
-  const zooms = useZoomAvailable()
+function RepliesSection() {
+  const replyStyle = useReplyStyleGateway()
+  return (
+    <Group title="Replies">
+      <div data-setting="reply-style" data-disabled={!replyStyle || undefined}>
+        <ReplyStyleControl gateway={replyStyle} />
+      </div>
+    </Group>
+  )
+}
+
+function ChatPage() {
   return (
     <>
-      <Group title="Window">
-        <ItemRow
-          label="Settings"
-          control={
-            <kbd className="settings-kbd">
-              {chordLabel({ code: "Comma", command: true }, isMac)}
-            </kbd>
-          }
-        />
-        {/* The zoom's keys, where the window zooms itself: in a browser they are the browser's. */}
-        {zooms
-          ? (Object.keys(zoomNames) as ZoomCommand[]).map((command) => (
-              <ItemRow
-                key={command}
-                label={zoomNames[command]}
-                control={
-                  <kbd className="settings-kbd">{labelOf(zoomShortcuts, command)}</kbd>
-                }
-              />
-            ))
-          : null}
-      </Group>
-      <Group title="Panes and sessions">
-        {workspaceShortcuts.map((binding) => (
-          <ItemRow
-            key={binding.command}
-            label={shortcutNames[binding.command]}
-            control={
-              <kbd className="settings-kbd">{chordLabel(binding.chord, isMac)}</kbd>
-            }
-          />
-        ))}
-      </Group>
+      <Section id="decisions">
+        <DecisionSettingsRows />
+      </Section>
+      <Section id="replies">
+        <RepliesSection />
+      </Section>
     </>
   )
 }
 
-/* ——— Connections ——— */
-
-function AccountsTab() {
-  // Each cloud's row says when its connection changes, so the default cloud
-  // shows once two are connected and goes once only one is.
+function AccountsPage() {
   const [clouds, setClouds] = useState(0)
   const changed = useCallback(() => setClouds((n) => n + 1), [])
   return (
     <>
-      <Group>
+      <Group title="Nessa">
         <NessaCloudRow />
+      </Group>
+      <Group title="Code">
         <GithubRow />
+      </Group>
+      <Group title="Voice">
         <VoiceKeyRow />
+      </Group>
+      <Group title="Cloud workspaces">
         <BoatRow onChange={changed} />
         <Agent37Row onChange={changed} />
         <DefaultCloudRow seen={clouds} />
-        <Row id="vault-passphrase">
-          <VaultPassphraseControl />
-        </Row>
-        <TouchIdRow />
       </Group>
     </>
   )
 }
 
-/** Shown only where this Mac can check a fingerprint. It turns on from the
- * unlock dialog, which has the passphrase; here it only turns off. */
+function SecurityPage() {
+  return (
+    <Group title="Vault">
+      <Row id="vault-passphrase">
+        <VaultPassphraseControl />
+      </Row>
+      <TouchIdRow />
+    </Group>
+  )
+}
+
 function TouchIdRow() {
   const touchId = useVaultTouchId()
   if (!touchId?.available) return null
@@ -392,19 +450,41 @@ function TouchIdRow() {
   )
 }
 
-/* ——— Privacy & Permissions ——— */
-
-function AccessTab() {
+function PrivacyPage() {
   return (
     <>
-      <PermissionRuleRows />
-      <TrustedAppRows />
-      <ReviewNoticeRows />
+      <Section id="access">
+        <PermissionRuleRows />
+        <TrustedAppRows />
+        <ReviewNoticeRows />
+      </Section>
+      <Section id="native-hooks">
+        <NativeHooksRows />
+      </Section>
     </>
   )
 }
 
 /* ——— Advanced ——— */
+
+function AdvancedPage() {
+  return (
+    <>
+      <Section id="mode">
+        <ModeTab />
+      </Section>
+      <Section id="experimental">
+        <ExperimentalTab />
+      </Section>
+      <Section id="mock-agents">
+        <LaunchSourceRows />
+      </Section>
+      <Section id="setup">
+        <SetupTab />
+      </Section>
+    </>
+  )
+}
 
 /**
  * The app's mode. Simple shows a fixed set of features and offers no
@@ -416,7 +496,7 @@ function ModeTab() {
   const advanced = settings.mode === "advanced"
   return (
     <>
-      <Group>
+      <Group title="Mode">
         <Row id="advanced-mode">
           <Toggle
             checked={advanced}
@@ -454,7 +534,7 @@ function ModeTab() {
 function ExperimentalTab() {
   const [preview, setPreview] = useSubagentsPreview()
   return (
-    <Group>
+    <Group title="Experimental">
       <Row id="subagents-preview">
         <Toggle
           checked={preview === "on"}
@@ -470,14 +550,18 @@ function ExperimentalTab() {
  * open, so elsewhere the page says that instead of offering a button that
  * could do nothing.
  */
-function SetupTab() {
+export function SetupTab() {
   const [state, setState] = useState<"idle" | "opening" | "failed">("idle")
   if (!hasNativeHost())
     return (
-      <div className="settings-empty">
-        <DesktopIcon name="advanced" />
-        <p>Setup can be replayed in the Nessa app.</p>
-      </div>
+      <Group title="Setup">
+        <ItemRow
+          setting="replay-onboarding"
+          label="Replay onboarding"
+          detail="Setup can be replayed in the Nessa app."
+          unavailable
+        />
+      </Group>
     )
   const replay = () => {
     setState("opening")
@@ -488,6 +572,7 @@ function SetupTab() {
   }
   return (
     <Group
+      title="Setup"
       note={state === "failed" ? "Setup did not open. Try again in a moment." : undefined}
     >
       <Row id="replay-onboarding">

@@ -3,10 +3,8 @@ import { teamRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
-import {
-  SegmentedControl,
-  SegmentedControlOption,
-} from "@nessa-ui/react/segmented-control"
+import { ComposerAccessMode } from "@nessa-ui/react/composer-access-mode"
+import { accessFor, shieldFor } from "../../ui/access-shield"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import { CatalogueModelPicker } from "../../ui/catalogue-model-picker"
 import { shortModelName, type ComposerModel } from "../../model/composer-options"
@@ -23,12 +21,10 @@ import {
   draftReady,
   initialProfiles,
   modelsFor,
-  profileAccesses,
   profileAgents,
   profilesReducer,
   modelRefOf,
   withModel,
-  type ProfileAccess,
   type ProfileAgent,
   type ProfileChange,
   type ProfileDraft,
@@ -39,12 +35,6 @@ import type { Shown } from "../model/team-reads"
 import { ReadFailure } from "./read-failure"
 import { profileRefusalText } from "./refusal-text"
 import "./teams.css"
-
-const accessWords: Record<ProfileAccess, string> = {
-  ask: "Ask",
-  auto: "Auto",
-  full: "Full",
-}
 
 function modelWord(
   agent: ProfileAgent,
@@ -242,26 +232,39 @@ function ProfileSheet({
           value={draft.name}
           onChange={(event) => onDraft({ ...draft, name: event.target.value })}
         />
-        <CatalogueModelPicker
-          models={models}
-          value={modelRefOf(draft, models)}
-          agents={profileAgents()}
-          disabled={sending}
-          onChange={(model) => onDraft(withModel(draft, model))}
-          className="teams-profile-model"
-        />
-        <SegmentedControl
-          aria-label="Access"
-          className="teams-profile-choice"
-          value={draft.access}
-          onValueChange={(value) => onDraft({ ...draft, access: value as ProfileAccess })}
-        >
-          {profileAccesses.map((access) => (
-            <SegmentedControlOption key={access} value={access} disabled={sending}>
-              {accessWords[access]}
-            </SegmentedControlOption>
-          ))}
-        </SegmentedControl>
+        <div className="teams-profile-fields">
+          <span className="teams-profile-label" id="teams-profile-model-label">
+            Model
+          </span>
+          <span
+            className="teams-profile-field"
+            role="group"
+            aria-labelledby="teams-profile-model-label"
+          >
+            <CatalogueModelPicker
+              models={models}
+              value={modelRefOf(draft, models)}
+              agents={profileAgents()}
+              disabled={sending}
+              onChange={(model) => onDraft(withModel(draft, model))}
+              className="teams-profile-model"
+            />
+          </span>
+          <span className="teams-profile-label" aria-hidden="true">
+            Access
+          </span>
+          <span className="teams-profile-field">
+            <ComposerAccessMode
+              showLabel
+              value={shieldFor(draft.access)}
+              disabled={sending}
+              onValueChange={(mode) => onDraft({ ...draft, access: accessFor(mode) })}
+              className="desktop-chip teams-profile-access"
+              contentClassName="desktop-popover"
+              title=""
+            />
+          </span>
+        </div>
         {refusal ? (
           <p className="teams-refusal" role="status">
             {refusal}

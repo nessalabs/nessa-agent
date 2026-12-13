@@ -321,13 +321,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": PUBLISH_FILE_TOOL,
-                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type, and whether the bytes were new (held) or already kept (alreadyHeld).",
+                "description": "Show the person a file you made, in this conversation's Outputs, where they can open it. Use it for a deliverable they should see (a report, a plan, a page, an image, an export), not for every file you touch. Give its path, relative to this conversation's folder or absolute inside it; a path or link that leads outside the folder is refused (outside_folder). A regular file of 1 byte to 64 MiB (too_large, empty, not_a_file, not_found). It is shown under its file name, or under name if you give one. Its type comes from the file's own extension, never from name: write a document as .md and a page as .html so it opens as one; a file with no known extension is shown as a download. Publishing the same name again makes its next version, which Outputs shows. A markdown or HTML document is changed with edit_artifact; publishing over one replaces all of it and needs artifactId, baseVersion (its newest version) and replace: true (replace_required, stale_version), and is recorded as a replacement. Answers artifactId, version, the name, digest, size and media type, and whether the bytes were new (held) or already kept (alreadyHeld).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "path": {"type": "string", "minLength": 1, "maxLength": 4096, "description": "The file, relative to this conversation's folder or absolute inside it."},
                         "name": {"type": "string", "minLength": 1, "maxLength": 255, "description": "What Outputs calls it. Defaults to the file name."},
-                        "mediaType": {"type": "string", "minLength": 3, "maxLength": 127, "description": "Its media type, such as text/markdown. Defaults to one read from the name."},
                         "artifactId": {"type": "string", "minLength": 32, "maxLength": 32, "pattern": "^[0-9a-f]{32}$", "description": "The artifact this publish is a new version of, as an earlier publish answered it."},
                         "baseVersion": {"type": "integer", "minimum": 1, "maximum": nessa_sdk::application::agent_execution::sessions::ArtifactRecord::MAX_VERSIONS, "description": "The artifact's newest version, which this replaces. Required with artifactId."},
                         "replace": {"type": "boolean", "description": "Replace all of a markdown or HTML document. Only when you mean to discard what is there."},
@@ -474,8 +473,6 @@ struct Publish {
     path: String,
     #[serde(default, deserialize_with = "supplied")]
     name: Option<String>,
-    #[serde(default, deserialize_with = "supplied")]
-    media_type: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
     artifact_id: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
@@ -1303,7 +1300,7 @@ async fn run(
                 (None, Some(_)) => return Err("invalid_request".to_owned()),
             };
             let published = service
-                .publish_file(source, &args.path, args.name, args.media_type, over)
+                .publish_file(source, &args.path, args.name, over)
                 .await
                 .map_err(|error| error.code().to_owned())?;
             Ok(json!({

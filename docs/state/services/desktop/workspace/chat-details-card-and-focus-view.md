@@ -11,16 +11,17 @@ sources:
   - docs/state/tla/services/desktop/workspace/ChatDetailsCard.tla
   - src/desktop/workspace/ui/layouts/use-workspace-window.ts
   - src/desktop/workspace/ui/layouts/shortcuts.ts
+sourceRevision: "06e7a97549eea6c0dec70b3eab20dee291a0effc"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatDetailsCard.tla
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-10T08:01:46.611Z
+  date: 2026-12-13T01:22:08.206Z
   config: tla/services/desktop/workspace/ChatDetailsCard.cfg
-  modelDigest: 9ea66696f1335271bc285615b00290e97402d5b0b11bfb2de06b511a12b9b4b7
-  states: 95
+  modelDigest: 8a6997cfbe3be4bd3f4f8c9a425d36241d8f1e4ab2f10c2716e42100d79a92cc
+  states: 101
   held:
     - OneCard
     - OneView
@@ -49,7 +50,7 @@ The window's workspace store holds both facts, per window:
 - which pane's card is showing, and its phase (`opening`, `open`,
   `closing`), at most one pane;
 - which focus view is open:
-  `{ kind: "decisions" | "outputs" | "changes" | "artifact", sessionId, sideChat } | null`.
+  `{ kind: "decisions" | "outputs" | "changes" | "artifact" | "image", sessionId, sideChat } | null`.
   An `artifact` view also holds the artifact's id and what the person chose
   for it: viewing or editing, the outline, the comments rail. What it shows is
   [Show an artifact in the focus view](artifact-view.md); its draft belongs to
@@ -57,7 +58,9 @@ The window's workspace store holds both facts, per window:
   nothing: closing is one of the draft owner's commit triggers. An artifact
   view opens from the artifact's chip in a pane's chat or in the chat beside
   a view, not from a card row, and it opens with its chat beside it; the
-  other views open with the chat hidden.
+  other views open with the chat hidden. An `image` view holds the image
+  it shows and opens from that image in a chat, with the chat hidden; whose
+  bytes it shows is [Open a chat image in the focus view](chat-image-view.md).
 
 `pane.tsx` keeps no `useState` for either. The pane, the header button and the
 ⌥⌘I shortcut all read the store and dispatch to it (`openView(view)`,
@@ -164,7 +167,8 @@ sequenceDiagram
 [`ChatDetailsCard.tla`](../../../tla/services/desktop/workspace/ChatDetailsCard.tla)
 models one window with two panes (symmetric), the view kinds that differ
 (Outputs behaves as Decisions here; an artifact view opens from its chip,
-with its chat beside it, and closes like the others), the workspace key handler with its `own`,
+with its chat beside it, an image view from its image with the chat hidden,
+and both close like the others), the workspace key handler with its `own`,
 `paused` and `before` inputs, a shared shortcut that closes the focused pane, and a
 session deleted from elsewhere.
 

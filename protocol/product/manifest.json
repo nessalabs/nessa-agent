@@ -845,6 +845,36 @@
       "lane": "requests",
       "result": "GithubRepositoriesResult"
     },
+    "github.feed": {
+      "params": "GithubFeedParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubFeedResult"
+    },
+    "github.comments": {
+      "params": "GithubCommentsParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubCommentsResult"
+    },
+    "github.addComment": {
+      "params": "GithubAddCommentParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubAddCommentResult"
+    },
+    "github.reactComment": {
+      "params": "GithubReactCommentParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubReactCommentResult"
+    },
+    "github.unreactComment": {
+      "params": "GithubUnreactCommentParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "GithubUnreactCommentResult"
+    },
     "peer.enroll": {
       "params": "PeerEnrollParams",
       "grant": "credential.manage",

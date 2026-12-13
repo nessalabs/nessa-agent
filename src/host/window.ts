@@ -2090,7 +2090,7 @@ export async function previewPane(
 
 export async function publishBrowserTabs(
   scope: string,
-  tabs: { id: string; title: string; url: string; front: boolean }[],
+  tabs: { id: string; title: string; url: string; front: boolean; private?: boolean }[],
 ): Promise<void> {
   if (!inTauri) return
   await previewPane("publish", { kind: "publish", scope, tabs }).catch(() => undefined)

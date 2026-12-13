@@ -14,16 +14,17 @@ sources:
   - crates/nessa-conversation/src/domain/artifact_edits.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "83015c4f2023d46d95db44435a0ec70b66c3cced"
+sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactEdits.tla
   config: tla/services/gateway/ArtifactEdits.cfg
 modelCheck:
+  sourceRevision: "b96fca371f06f3aaeb106f894a5dc00ec487ebc7"
   checker: tlc-1.7.4
-  date: 2026-12-10T06:17:59.727Z
+  date: 2026-12-13T08:45:36.519Z
   config: tla/services/gateway/ArtifactEdits.cfg
-  modelDigest: 9d967a5636799b97692f12cb5ca180859a0d8302c9b16026e019b080ae783dc3
+  modelDigest: 7ae3b7b97bd557950ac62c286f975663f12b128028b5b745c1b2c1f8da07d74f
   states: 297
   held:
     - NewestKeepsAcceptedEdits
@@ -59,7 +60,7 @@ stateDiagram-v2
   before it.
 - **A whole write is a replacement.** Over an artifact whose newest version is
   markdown or HTML, `publish_file` needs `{artifactId, baseVersion}` equal to
-  the newest and `replace: true`, whatever media type the new bytes declare.
+  the newest and `replace: true`, whatever type the file's extension gives it.
   It is always audited as a replacement.
 - **A person's revise.** `artifact.revise` must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone

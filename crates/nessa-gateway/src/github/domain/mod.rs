@@ -3,7 +3,7 @@
 mod repository;
 pub use repository::{
     parse_rfc3339, rfc3339, CommitSha, GithubReadInputError, GithubReadKind, GithubRepository,
-    GithubUserRead,
+    GithubUserRead, GithubWriteKind,
 };
 
 /// The GitHub account a sign-in belongs to: its numeric id, which never
@@ -43,6 +43,7 @@ impl std::fmt::Debug for AccessToken {
 pub struct GithubSignIn {
     pub account: GithubAccount,
     pub token: AccessToken,
+    pub refresh_token: Option<AccessToken>,
 }
 
 /// Why a sign-in that was started did not end signed in.
