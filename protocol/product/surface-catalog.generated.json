@@ -1030,6 +1030,20 @@
       "destructive": false
     },
     {
+      "name": "github.feed",
+      "params": "GithubFeedParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "github.comments",
+      "params": "GithubCommentsParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "peer.enroll",
       "params": "PeerEnrollParams",
       "grant": "credential.manage",

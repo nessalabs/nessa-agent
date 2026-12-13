@@ -32,6 +32,8 @@ export type GithubMethod =
   | "github.disconnect"
   | "github.liveEvents"
   | "github.repositories"
+  | "github.feed"
+  | "github.comments"
 
 /**
  * A `github.*` method that did not answer with a result.

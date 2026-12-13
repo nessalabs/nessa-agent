@@ -429,7 +429,7 @@ describe("NessaCloudRow device list line", () => {
           account,
           directory: { state: "notListed", reason: "linkingOff" },
         },
-        "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
+        null,
       ],
       [
         {
@@ -437,7 +437,7 @@ describe("NessaCloudRow device list line", () => {
           account,
           directory: { state: "notListed", reason: "noRelay" },
         },
-        "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
+        null,
       ],
       [
         {

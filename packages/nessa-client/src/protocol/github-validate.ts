@@ -5,7 +5,9 @@
  */
 import {
   GithubConnectState,
+  type GithubCommentsResult,
   type GithubConnection,
+  type GithubFeedResult,
   type GithubRepositoriesResult,
 } from "../generated/product.js"
 
@@ -32,4 +34,12 @@ export function githubConnection(value: unknown): GithubConnection {
 /** The answer to `github.repositories`: the repositories a project can take its issues from. */
 export function githubRepositories(value: unknown): GithubRepositoriesResult {
   return value as GithubRepositoriesResult
+}
+
+export function githubFeed(value: unknown): GithubFeedResult {
+  return value as GithubFeedResult
+}
+
+export function githubComments(value: unknown): GithubCommentsResult {
+  return value as GithubCommentsResult
 }

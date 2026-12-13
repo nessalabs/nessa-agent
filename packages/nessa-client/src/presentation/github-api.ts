@@ -2,10 +2,19 @@ import { NessaGithubError, type GithubMethod } from "../application/github-error
 import type { RpcRequester } from "../application/session-port.js"
 import {
   ProductMethod,
+  type GithubCommentsParams,
+  type GithubCommentsResult,
   type GithubConnection,
+  type GithubFeedParams,
+  type GithubFeedResult,
   type GithubRepositoriesResult,
 } from "../generated/product.js"
-import { githubConnection, githubRepositories } from "../protocol/github-validate.js"
+import {
+  githubComments,
+  githubConnection,
+  githubFeed,
+  githubRepositories,
+} from "../protocol/github-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /**
@@ -34,6 +43,8 @@ export type GithubApi = {
   /** The repositories a project can take its issues from. Only reads GitHub;
    * refused `github_not_connected` with no sign-in to read with. */
   repositories(): Promise<GithubRepositoriesResult>
+  feed(params?: GithubFeedParams): Promise<GithubFeedResult>
+  comments(params: GithubCommentsParams): Promise<GithubCommentsResult>
 }
 
 export function createGithubApi(port: RpcRequester): GithubApi {
@@ -62,6 +73,20 @@ export function createGithubApi(port: RpcRequester): GithubApi {
         )
       } catch (cause) {
         throw new NessaGithubError(ProductMethod.GithubRepositories, cause)
+      }
+    },
+    async feed(params = {}) {
+      try {
+        return githubFeed(await session.request(ProductMethod.GithubFeed, params))
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubFeed, cause)
+      }
+    },
+    async comments(params) {
+      try {
+        return githubComments(await session.request(ProductMethod.GithubComments, params))
+      } catch (cause) {
+        throw new NessaGithubError(ProductMethod.GithubComments, cause)
       }
     },
   }

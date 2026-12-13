@@ -515,6 +515,14 @@
     "readOnly": true,
     "destructive": false
   },
+  "github.feed": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "github.comments": {
+    "readOnly": true,
+    "destructive": false
+  },
   "peer.enroll": {
     "readOnly": false,
     "destructive": false

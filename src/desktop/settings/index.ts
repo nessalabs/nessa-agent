@@ -68,7 +68,12 @@
  * the native-hooks gateway and the GitHub gateway over the window's client and `main.tsx` provides
  * them; with none, those tabs are pending and the hook rows rest.
  */
-export { openSettings, SettingsHost, useSettingsOpening } from "./ui/settings-view"
+export {
+  openSettings,
+  settingsClosedEvent,
+  SettingsHost,
+  useSettingsOpening,
+} from "./ui/settings-view"
 export { useUsageAccess } from "./ui/teams-context"
 export { useMockedAgents } from "./ui/use-mocked-agents"
 export {

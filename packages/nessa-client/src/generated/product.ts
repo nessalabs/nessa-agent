@@ -4750,6 +4750,96 @@ export interface GithubRepositoriesResult {
   /** Where the person adds repositories to the app. */
   installUrl: string
 }
+/** Parameters for github.feed. */
+export interface GithubFeedParams {
+  /** Optional owner/repository filter; when omitted, reads the most recently active repositories accessible to the GitHub sign-in. */
+  repositories?: string[]
+}
+/** One CI check run on a pull request head commit. */
+export interface GithubFeedCheckRun {
+  /** Check run or status context name. */
+  name: string
+  /** Normalized check outcome. */
+  status: "pass" | "fail" | "pending"
+  /** Short summary or failure detail. */
+  detail: string
+  /** Elapsed runtime in seconds when completed. */
+  durationSeconds?: number
+  /** Link to the check run on GitHub. */
+  url?: string
+}
+/** A GitHub issue shown in the unified Issues & Pull requests view. */
+export interface GithubFeedIssue {
+  number: number
+  repository: string
+  title: string
+  body: string
+  state: "open" | "closed"
+  labels: string[]
+  assignee?: string
+  author: string
+  comments: number
+  linkedPr?: string
+  createdAtMs: number
+  updatedAtMs: number
+  url: string
+}
+/** A GitHub pull request shown in the unified Issues & Pull requests view. */
+export interface GithubFeedPull {
+  number: number
+  repository: string
+  title: string
+  body: string
+  state: "open" | "draft" | "merged" | "closed"
+  review: "required" | "changes" | "approved"
+  reviewers: string[]
+  checks: "pass" | "fail" | "pending"
+  checkRuns: GithubFeedCheckRun[]
+  author: string
+  branch: string
+  base: string
+  additions: number
+  deletions: number
+  linkedIssue?: number
+  hasConflicts: boolean
+  comments: number
+  labels: string[]
+  createdAtMs: number
+  updatedAtMs: number
+  url: string
+}
+/** Issues and pull requests read from the signed-in GitHub account (github.feed). */
+export interface GithubFeedResult {
+  /** Signed-in GitHub account login. */
+  viewerLogin: string
+  /** Repositories included in this feed. */
+  repositories: string[]
+  issues: GithubFeedIssue[]
+  pullRequests: GithubFeedPull[]
+  /** True when the feed was trimmed to fit the frame or repository cap. */
+  truncated: boolean
+  fetchedAtMs: number
+}
+/** Parameters for github.comments. */
+export interface GithubCommentsParams {
+  repository: string
+  number: number
+}
+/** A comment on a GitHub issue or pull request. */
+export interface GithubFeedComment {
+  id: number
+  author: string
+  authorAvatarUrl?: string
+  body: string
+  createdAtMs: number
+  updatedAtMs: number
+  url: string
+}
+/** Comments for a GitHub issue or pull request (github.comments). */
+export interface GithubCommentsResult {
+  comments: GithubFeedComment[]
+  truncated: boolean
+}
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */
 export interface PeerEnrollParams {
   /** The peer gateway's native listen address, as an IP address and port (`192.0.2.7:7443`, `[2001:db8::7]:7443`). No name is resolved. */
@@ -8708,7 +8798,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 308,
+  maxReadyMethods: 310,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9084,6 +9174,8 @@ export const ProductMethod = {
   GithubCancel: "github.cancel",
   GithubDisconnect: "github.disconnect",
   GithubRepositories: "github.repositories",
+  GithubFeed: "github.feed",
+  GithubComments: "github.comments",
   PeerEnroll: "peer.enroll",
   PeerList: "peer.list",
   PeerForget: "peer.forget",
@@ -9417,6 +9509,8 @@ export const productReadyMethods = [
   "github.cancel",
   "github.disconnect",
   "github.repositories",
+  "github.feed",
+  "github.comments",
   "peer.enroll",
   "peer.list",
   "peer.forget",
@@ -9729,6 +9823,8 @@ export const productMethodGrants = {
   "github.cancel": "credential.manage",
   "github.disconnect": "credential.manage",
   "github.repositories": "credential.manage",
+  "github.feed": "credential.manage",
+  "github.comments": "credential.manage",
   "peer.enroll": "credential.manage",
   "peer.list": "credential.manage",
   "peer.forget": "credential.manage",

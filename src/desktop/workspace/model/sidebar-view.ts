@@ -25,7 +25,10 @@
  */
 
 /** The places, in the order the Places view lists them. */
-export const sidebarPlaces = [{ id: "devices", name: "Devices" }] as const
+export const sidebarPlaces = [
+  { id: "devices", name: "Devices" },
+  { id: "github", name: "Issues" },
+] as const
 
 export type SidebarPlaceId = (typeof sidebarPlaces)[number]["id"]
 

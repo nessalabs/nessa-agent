@@ -7,6 +7,7 @@ import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-contex
 import { TeamsProvider } from "./settings/ui/teams-context"
 import { SharesProvider } from "./shares"
 import { DevicesProvider } from "./devices"
+import { GithubFeedProvider } from "./github-issues"
 import { ToastsProvider } from "./toasts"
 import { OrgLinkProvider } from "./org-link"
 import { IssuesProvider } from "./issues"
@@ -590,71 +591,80 @@ function startWindow(
                                                                                   githubAvatar
                                                                                 }
                                                                               >
-                                                                                <VoiceKeyProvider
+                                                                                <GithubFeedProvider
                                                                                   gateway={
-                                                                                    dependencies.voiceKey
+                                                                                    dependencies.githubFeed
                                                                                   }
+                                                                                  openUrl={openInBrowser(
+                                                                                    hasNativeHost(),
+                                                                                  )}
                                                                                 >
-                                                                                  <VoiceProvider
-                                                                                    controller={
-                                                                                      voice
-                                                                                    }
-                                                                                    keys={
+                                                                                  <VoiceKeyProvider
+                                                                                    gateway={
                                                                                       dependencies.voiceKey
                                                                                     }
-                                                                                    title={(
-                                                                                      sessionId,
-                                                                                    ) => {
-                                                                                      const sessions =
-                                                                                        store.getState()
-                                                                                          .workspace
-                                                                                          .sessions
-                                                                                      return Object.hasOwn(
-                                                                                        sessions,
-                                                                                        sessionId,
-                                                                                      )
-                                                                                        ? sessions[
-                                                                                            sessionId
-                                                                                          ]
-                                                                                            .title
-                                                                                        : null
-                                                                                    }}
-                                                                                    showChat={(
-                                                                                      sessionId,
-                                                                                    ) =>
-                                                                                      void store.dispatch(
-                                                                                        openSession(
-                                                                                          {
-                                                                                            sessionId,
-                                                                                          },
-                                                                                        ),
-                                                                                      )
-                                                                                    }
                                                                                   >
-                                                                                    <CodeBlockProvider mode="dark">
-                                                                                      <WindowZoomProvider
-                                                                                        value={
-                                                                                          windowZoom
-                                                                                        }
-                                                                                      >
-                                                                                        <DesktopWindow
-                                                                                          hostKind={
-                                                                                            host.kind
+                                                                                    <VoiceProvider
+                                                                                      controller={
+                                                                                        voice
+                                                                                      }
+                                                                                      keys={
+                                                                                        dependencies.voiceKey
+                                                                                      }
+                                                                                      title={(
+                                                                                        sessionId,
+                                                                                      ) => {
+                                                                                        const sessions =
+                                                                                          store.getState()
+                                                                                            .workspace
+                                                                                            .sessions
+                                                                                        return Object.hasOwn(
+                                                                                          sessions,
+                                                                                          sessionId,
+                                                                                        )
+                                                                                          ? sessions[
+                                                                                              sessionId
+                                                                                            ]
+                                                                                              .title
+                                                                                          : null
+                                                                                      }}
+                                                                                      showChat={(
+                                                                                        sessionId,
+                                                                                      ) =>
+                                                                                        void store.dispatch(
+                                                                                          openSession(
+                                                                                            {
+                                                                                              sessionId,
+                                                                                            },
+                                                                                          ),
+                                                                                        )
+                                                                                      }
+                                                                                    >
+                                                                                      <CodeBlockProvider mode="dark">
+                                                                                        <WindowZoomProvider
+                                                                                          value={
+                                                                                            windowZoom
                                                                                           }
-                                                                                          browserSurface={
-                                                                                            host.kind ===
-                                                                                            "browser"
-                                                                                          }
-                                                                                          inspectable={
-                                                                                            import.meta
-                                                                                              .env
-                                                                                              .DEV
-                                                                                          }
-                                                                                        />
-                                                                                      </WindowZoomProvider>
-                                                                                    </CodeBlockProvider>
-                                                                                  </VoiceProvider>
-                                                                                </VoiceKeyProvider>
+                                                                                        >
+                                                                                          <DesktopWindow
+                                                                                            hostKind={
+                                                                                              host.kind
+                                                                                            }
+                                                                                            browserSurface={
+                                                                                              host.kind ===
+                                                                                              "browser"
+                                                                                            }
+                                                                                            inspectable={
+                                                                                              import.meta
+                                                                                                .env
+                                                                                                .DEV
+                                                                                            }
+                                                                                          />
+                                                                                        </WindowZoomProvider>
+                                                                                      </CodeBlockProvider>
+                                                                                    </VoiceProvider>
+                                                                                  </VoiceKeyProvider>
+                                                                                </GithubFeedProvider>
                                                                               </GithubProvider>
                                                                             </Agent37Provider>
                                                                           </InstalledAppsProvider>
