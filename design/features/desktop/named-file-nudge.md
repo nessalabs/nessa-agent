@@ -42,15 +42,17 @@ Sources, each quoted where a rule below rests on it:
 - "Already shown" means the file's current bytes match the newest version of
   an artifact in this chat, under any name, or the chain itself published that
   path.
-- "Created" is decided by the folder, not by the agent's report: a completed
-  edit-kind tool call of the chain whose diff carries no old text names the
-  path, and the file counts only when `FolderFiles` says it was born at or
-  after the chain's first observed event. An agent such as Claude reports a
-  `Write` that overwrites a file with no old text too; the birth time keeps an
-  overwritten README out. A file system that keeps no birth time gives no
-  created files. An agent that does not report its writes as diffs, or a file
-  written by a shell command, is covered only by NUDGE-001. Created files come
-  before named ones in the nudge's four names. Whether the file is a
+- "Created" is read from the chat's own saved record, never from clocks or
+  file times: a completed edit-kind tool call of the chain reports a diff with
+  no old text for the path, and no earlier tool call in the conversation (an
+  earlier turn, or earlier in this chain) touched a path that `FolderFiles`
+  resolves to the same file. An agent such as Claude reports a `Write` that
+  overwrites a file with no old text too, but it has to read a file before it
+  overwrites it, so the read is the earlier touch that keeps an overwritten
+  README out. A file the record never saw that a write reports with no old
+  text counts as created. An agent that does not report its writes as diffs,
+  or a file written by a shell command, is covered only by NUDGE-001. Created
+  files come before named ones in the nudge's four names. Whether the file is a
   document or a page is read from its extension by `media_type_for`, the one
   owner of a published file's type (PUBLISH-003), so the nudge asks about
   exactly the files that would open as a document or page once published.
@@ -65,7 +67,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: person-spoke-first
 - **NUDGE-004**: A turn that failed gets no nudge decision at all; the next completed turn is judged on its own.
   Required scenarios: failed-turn-not-asked
-- **NUDGE-005**: A completed turn the person started whose own file tools created a markdown or HTML file in the chat's folder (born during the turn, by the folder's word), and that did not show it, gets the same one nudge, even when the reply never names it, and the nudge names it by its path inside the folder; a file the turn only edited or overwrote, or created with another extension, is asked about only when named.
+- **NUDGE-005**: A completed turn the person started whose own file tools created a markdown or HTML file in the chat's folder (a write with no old text to a file no earlier tool call in the chat touched), and that did not show it, gets the same one nudge, even when the reply never names it, and the nudge names it by its path inside the folder; a file the turn only edited or overwrote, or created with another extension, is asked about only when named.
   Required scenarios: created-document-shown-after-nudge
 
 ## Plan

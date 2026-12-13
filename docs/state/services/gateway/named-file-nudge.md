@@ -172,12 +172,13 @@ All of these hold, or the chain is Done with no nudge:
    stopped, failed or cut off by a limit. No question waits for the person.
    Everything else gets no nudge in v1.
 2. **A candidate.** The path is named in the final reply, or the chain's own
-   completed edit-kind tool calls report it with no old text, `FolderFiles`
-   says the file was born at or after the chain's first observed event, and
-   `media_type_for`, the one owner of a published file's type, makes it a
-   document or a page. The birth time is the folder's answer, so a `Write`
-   that overwrites an existing file (reported with no old text too) is not
-   created. A file the chain only edited or overwrote, or created with
+   completed edit-kind tool calls report it with no old text, no earlier
+   tool call in the conversation's saved record touched a path that
+   `FolderFiles` resolves to the same file, and `media_type_for`, the one
+   owner of a published file's type, makes it a document or a page. No clock
+   or file time is read: a `Write` that overwrites a file is reported with no
+   old text too, but the read an agent makes before overwriting is the
+   earlier touch that keeps it out. A file the chain only edited or overwrote, or created with
    another extension, is a candidate only when the reply names it. A created
    file is written in the nudge by its path inside the chat's folder, and
    created files come before named ones in the four names.

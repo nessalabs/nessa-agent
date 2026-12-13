@@ -25,7 +25,34 @@ export default story(
     await codex.queueTurn({
       steps: [
         writeFile("notes.md", "# Notes\n"),
+        editFile("old.md", "# Old\n"),
+        publish("old.md"),
+        say("Shown: old"),
+        end,
+      ],
+    })
+    const earlier = "start the notes"
+    const before = await send(client, conversationId, earlier)
+    const { turn: first } = await waitForTurn(
+      client,
+      conversationId,
+      before,
+      earlier,
+      abort,
+      "the notes turn",
+    )
+    const shown = await decisionFor(
+      world.records,
+      conversationId,
+      first.executionId,
+      abort,
+    )
+    assert.equal(shown.decision, "already_shown")
+
+    await codex.queueTurn({
+      steps: [
         editFile("notes.md", "# Notes\n\nMore.\n"),
+        editFile("old.md", "# Old, rewritten\n", null),
         editFile("brief.md", "# Sherlock Holmes\n\nA brief.\n"),
         editFile("main.rs", "fn main() {}\n"),
         roomToQueue,

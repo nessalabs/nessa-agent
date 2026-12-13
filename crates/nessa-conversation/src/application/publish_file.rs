@@ -49,7 +49,6 @@ impl FolderFileRefusal {
 pub struct FolderPath {
     pub real: PathBuf,
     pub inside: String,
-    pub born_at_ms: Option<u64>,
 }
 
 pub trait FolderFiles: Send + Sync {

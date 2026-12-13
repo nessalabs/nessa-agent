@@ -58,8 +58,9 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \*   conversation publishes (published by any chain, under any name).
 \* found: how the path became a candidate. "named": the final reply names
 \*   it; "created": a completed write tool of the chain reported it with
-\*   no old text and FolderFiles says it was born during the chain;
-\*   "edited": a write tool changed or overwrote a file born before.
+\*   no old text and no earlier tool call in the conversation's record
+\*   touched the same file; "edited": a write tool changed or overwrote a
+\*   file the record had seen.
 \* doc: the media type the publish owner reads from its extension is a
 \*   document or a page.
 \* phase: "ended" the last invocation's hook ran, its settlement not yet

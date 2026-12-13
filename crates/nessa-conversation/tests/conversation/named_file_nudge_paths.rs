@@ -1,6 +1,7 @@
-use super::{created_documents, named_paths};
+use super::{created_documents, named_paths, FirstSeen};
 use nessa_sdk::domain::agent_execution::tools::{
-    FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolObservation, ToolStatus,
+    FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolObservation,
+    ToolStatus,
 };
 
 fn write(
@@ -59,7 +60,71 @@ fn spec_nudge_005_a_document_or_page_the_turn_created_is_a_candidate() {
             None,
         ),
     ];
-    assert_eq!(created_documents(calls), vec!["/w/brief.md", "site.html"]);
+    let first = created_documents(Vec::new(), calls);
+    assert_eq!(
+        first,
+        FirstSeen {
+            created: vec![(0, "/w/brief.md".to_owned()), (1, "site.html".to_owned())],
+            seen: Vec::new(),
+        }
+    );
+}
+
+fn read(id: &str, path: &str) -> ToolObservation {
+    ToolObservation::default().with_update(ToolCallUpdate::new(
+        ToolCallId::new(id).unwrap(),
+        None,
+        Some(ToolKind::Read),
+        Some(ToolStatus::Completed),
+        Some(vec![FileLocation::new(FilePath::new(path).unwrap(), None)]),
+        None,
+    ))
+}
+
+#[test]
+fn spec_nudge_005_a_write_over_a_path_the_chat_saw_before_is_not_created() {
+    let earlier = vec![read("r", "/w/README.md"), read("s", "docs/guide.md")];
+    let chain = vec![
+        write(
+            "a",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "/w/README.md",
+            None,
+        ),
+        read("b", "/w/out/plan.md"),
+        write(
+            "c",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "/w/out/plan.md",
+            None,
+        ),
+        write(
+            "d",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "/w/docs/guide.md",
+            None,
+        ),
+        write(
+            "e",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "/w/brief.md",
+            None,
+        ),
+        read("f", "brief.md"),
+    ];
+    let first = created_documents(earlier, chain);
+    assert_eq!(
+        first.created,
+        vec![
+            (5, "/w/docs/guide.md".to_owned()),
+            (6, "/w/brief.md".to_owned())
+        ]
+    );
+    assert_eq!(first.seen, vec![(1, "docs/guide.md".to_owned())]);
 }
 
 #[test]

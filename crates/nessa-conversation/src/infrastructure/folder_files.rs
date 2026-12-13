@@ -88,18 +88,11 @@ fn folder_path(folder: &Path, path: &str) -> Result<FolderPath, FolderFileRefusa
     let inside = real
         .strip_prefix(&folder)
         .map_err(|_| FolderFileRefusal::OutsideFolder)?
-        .to_string_lossy()
-        .into_owned();
-    let born_at_ms = std::fs::metadata(&real)
-        .and_then(|metadata| metadata.created())
-        .ok()
-        .and_then(|born| born.duration_since(std::time::UNIX_EPOCH).ok())
-        .and_then(|since| u64::try_from(since.as_millis()).ok());
-    Ok(FolderPath {
-        real,
-        inside,
-        born_at_ms,
-    })
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/");
+    Ok(FolderPath { real, inside })
 }
 
 fn open_inside(folder: &Path, path: &str) -> Result<FolderFile, FolderFileRefusal> {
