@@ -16,14 +16,15 @@ sources:
   - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/application/publish_file.rs
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
-sourceRevision: "PENDING"
+sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/attachments/PublishFile.tla
   config: tla/services/gateway/attachments/PublishFile.cfg
 modelCheck:
+  sourceRevision: "ac540033fd607ce0a6f0c40a409357bf61ca6871"
   checker: tlc-1.7.4
-  date: 2026-11-30T10:14:40.587Z
+  date: 2026-12-13T08:35:12.091Z
   config: tla/services/gateway/attachments/PublishFile.cfg
   modelDigest: 9252a2194f91574d191a700b72299b805ad9e73604a7aae22b3079c6ebaee7a4
   states: 796

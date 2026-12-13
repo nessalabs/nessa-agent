@@ -20,10 +20,11 @@ model:
   spec: tla/services/gateway/ArtifactEdits.tla
   config: tla/services/gateway/ArtifactEdits.cfg
 modelCheck:
+  sourceRevision: "83015c4f2023d46d95db44435a0ec70b66c3cced"
   checker: tlc-1.7.4
-  date: 2026-12-10T06:17:59.727Z
+  date: 2026-12-13T08:35:11.127Z
   config: tla/services/gateway/ArtifactEdits.cfg
-  modelDigest: 9d967a5636799b97692f12cb5ca180859a0d8302c9b16026e019b080ae783dc3
+  modelDigest: 7ae3b7b97bd557950ac62c286f975663f12b128028b5b745c1b2c1f8da07d74f
   states: 297
   held:
     - NewestKeepsAcceptedEdits
