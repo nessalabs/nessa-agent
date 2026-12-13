@@ -26,7 +26,7 @@ Sources:
   Model rules: desktop-workspace-chat-image-view#ViewedLive, desktop-workspace-chat-image-view#NothingKept, desktop-workspace-chat-image-view#NamedLive
 - **CHATIMG-002**: A sent image is a button; clicking it opens the whole picture in the focus view: one the conversation holds by its reference, with Save, and a pasted one still in the outbox by its URL. Escape closes the view.
   Required scenarios: held-image-opens, pasted-image-opens
-- **CHATIMG-003**: A picture an agent published is a button; clicking it opens that exact version whole in the focus view, with Save, even when the same file was published again later.
+- **CHATIMG-003**: A picture an agent published is a button; clicking it opens that exact version whole in the focus view, with Save. It opens by the digest its card shows, so the view always shows the bytes the card painted.
   Required scenarios: published-picture-opens-its-version
 - **CHATIMG-004**: The workspace store keeps a pasted image's bytes while the image view shows them, even after the conversation takes the message, lets them go when the view closes, and refuses to open bytes nothing names any more.
   Required scenarios: pasted-image-survives-hold, stale-tile-refused
@@ -41,10 +41,11 @@ Sources:
 
 ## Adversarial review
 
-Round 2 found that opening a published picture in Outputs showed the newest
-version of the file, not the one clicked, and nothing for a picture outside
-the listed page: the check looked at the file's name while the card is one
-version. Published pictures now open in the image view by their own digest.
+Round 2 found that opening a published picture in Outputs keyed it by file
+name, while the card shows one digest, and opened nothing for a picture
+outside the listed page of outputs. Published pictures now open in the image
+view by the digest the card painted. (The gateway keeps one card per name, so
+two versions never show at once; the story checks one publish.)
 The visual review found the tiles had no focus ring (a workspace-wide
 `:focus-visible` reset outranks the kit's), hover or press state; the
 transcript styles now give both buttons the artifact chip's states.

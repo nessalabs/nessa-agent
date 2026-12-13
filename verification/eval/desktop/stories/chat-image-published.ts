@@ -62,44 +62,29 @@ export default story(
       abort,
       "first published picture to be a button",
     )
-    await agent.queueTurn(publishTurn(svg(80, "#f59e0b"), "second published"))
-    await field.fill("publish it again, larger")
-    await send.click()
-    await waitFor(
-      () => pictures.count(),
-      (count) => count === 2,
-      abort,
-      "both published versions to be buttons",
-    )
-
     const view = page.locator(IMAGE_VIEW)
     const shownWidth = () =>
       view
         .locator('[data-slot="file-preview-image"] img')
         .evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0))
         .catch(() => 0)
-    for (const [index, width] of [
-      [0, 40],
-      [1, 80],
-    ] as const) {
-      await pictures.nth(index).click()
-      await waitFor(
-        async () =>
-          (await view.count()) === 1 &&
-          (await view.getAttribute("data-image-view")) === NAME &&
-          (await shownWidth()) === width,
-        (open) => open,
-        abort,
-        `image view to show version ${index + 1} of ${NAME}, ${width} px wide`,
-      )
-      await page.keyboard.press("Escape")
-      await waitFor(
-        () => view.count(),
-        (count) => count === 0,
-        abort,
-        "Escape to close the image view",
-      )
-    }
+    await pictures.click()
+    await waitFor(
+      async () =>
+        (await view.count()) === 1 &&
+        (await view.getAttribute("data-image-view")) === NAME &&
+        (await shownWidth()) === 40,
+      (open) => open,
+      abort,
+      `image view to show ${NAME} whole, 40 px wide`,
+    )
+    await page.keyboard.press("Escape")
+    await waitFor(
+      () => view.count(),
+      (count) => count === 0,
+      abort,
+      "Escape to close the image view",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -37,10 +37,10 @@ modelCheck:
 An image in a chat is a button. A sent image, pasted or picked, and a picture
 an agent published both open whole in the window's focus view
 (`kind: "image"`), with a name in the toolbar and a Save action when the
-conversation holds it. A published picture opens by its own digest, so an
-older version of a file opens as that version, and a picture outside the
-transcript's listed page of outputs opens too; Outputs keys files by name and
-shows only the newest, so it is not used for this. The view is the one focus view slot of
+conversation holds it. A published picture opens by the digest its card
+painted, so the view shows those bytes, and a picture outside the
+transcript's listed page of outputs opens too; Outputs keys files by name, so
+it is not used for this. The view is the one focus view slot of
 [Open the chat details card and a focus view](chat-details-card-and-focus-view.md):
 it replaces any open view, closes with Escape or close, and goes when its
 session leaves the window.
