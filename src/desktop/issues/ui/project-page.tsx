@@ -104,6 +104,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               title: tab.title ?? "",
               url: tab.url,
               front: tab.id === state.front,
+              private: tab.private === true,
             },
           ]
         : [],

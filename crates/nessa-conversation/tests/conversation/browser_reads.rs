@@ -187,6 +187,10 @@ impl BrowserReadBridge for Host {
             BridgeCall::Describe { .. } => "describe",
             BridgeCall::Read(_) => "read",
             BridgeCall::Screenshot(_) => "screenshot",
+            BridgeCall::Policy(_) => "policy",
+            BridgeCall::View { .. } => "view",
+            BridgeCall::Navigate(_) => "navigate",
+            BridgeCall::Act(_) => "act",
         };
         self.calls.lock().expect("calls").push(op.to_owned());
         match call {
@@ -321,6 +325,10 @@ impl BrowserReadBridge for Host {
                     &ShotWire::Delivered { request, image },
                 ))
             }
+            BridgeCall::Policy(_)
+            | BridgeCall::View { .. }
+            | BridgeCall::Navigate(_)
+            | BridgeCall::Act(_) => Err(()),
         }
     }
 }

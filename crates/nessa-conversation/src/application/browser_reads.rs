@@ -111,6 +111,7 @@ fn agent_code(code: &str) -> &'static str {
         "site_changed" => "site_changed",
         "host_denied" => "host_denied",
         "browser_off" => "browser_off",
+        "incognito" => "incognito",
         _ => "browser_refused",
     }
 }

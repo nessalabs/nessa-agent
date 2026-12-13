@@ -6,12 +6,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{
-    accept_screenshot, clipped_element, present_read, FittedScreenshot, ReadError, ReadResult,
-    ReadShape, Refusal,
+    accept_screenshot, clipped_element, present_read, ActBatch, ActStep, FittedScreenshot,
+    ReadError, ReadResult, ReadShape, Refusal, TabView,
 };
-use crate::caps::{MAX_PUBLISHED_TABS, MAX_READ_ELEMENTS, MAX_SCREENSHOT_BYTES};
+use crate::caps::{MAX_ACT_STEPS, MAX_PUBLISHED_TABS, MAX_READ_ELEMENTS, MAX_SCREENSHOT_BYTES};
 use crate::identity::{DocumentToken, RequestId, TabId};
-use crate::page::{PageError, PublishedSite};
+use crate::lifecycle::TabResidency;
+use crate::page::{PageError, PageUrl, PublishedSite};
 use crate::policy::AgentAccessMode;
 
 const PROFILE: &str = "browser";
@@ -141,6 +142,132 @@ pub enum BridgeCall {
     Read(HostAsk),
     /// Screenshot one tab.
     Screenshot(HostAsk),
+    /// Whether one host is on the loaded policy.
+    Policy(PolicyAsk),
+    /// The residency and document of one tab.
+    View {
+        /// The message id.
+        id: String,
+        /// The tab.
+        tab: TabId,
+    },
+    /// Open a page in one tab.
+    Navigate(NavigateAsk),
+    /// Run steps in one tab.
+    Act(ActAsk),
+}
+
+/// A policy question. The host is a concrete name, not a URL.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PolicyAsk {
+    /// The message id.
+    pub id: String,
+    /// The host, without a scheme or a port.
+    pub host: String,
+    /// The port the page would use.
+    pub port: u16,
+}
+
+/// The loaded policy's answer. It does not repeat the host.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PolicyReport {
+    /// The provider's access mode.
+    pub access: AgentAccessMode,
+    /// The provider's revision.
+    pub revision: u64,
+    /// Whether the asked host and port are allowed.
+    pub allowed: bool,
+}
+
+/// What the desktop currently knows about one tab.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewReport {
+    /// The provider's revision.
+    pub revision: u64,
+    /// The view, when the tab is the person's ordinary profile and is known.
+    pub view: Option<TabView>,
+    /// The published site, with no query and no fragment. Absent for a private tab.
+    pub site: Option<PublishedSite>,
+}
+
+/// A navigation the person has already been asked about.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NavigateAsk {
+    /// The message id.
+    pub id: String,
+    /// The tab.
+    pub tab: TabId,
+    /// The page to open. The published result drops its query and fragment.
+    pub url: PageUrl,
+    /// The effect id.
+    pub request: RequestId,
+    /// The document the person approved.
+    pub document: DocumentToken,
+    /// The revision the grant was stamped with.
+    pub revision: u64,
+}
+
+/// Steps the person has already been asked about.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ActAsk {
+    /// The message id.
+    pub id: String,
+    /// The tab.
+    pub tab: TabId,
+    /// The effect id.
+    pub request: RequestId,
+    /// The document the person approved.
+    pub document: DocumentToken,
+    /// The revision the grant was stamped with.
+    pub revision: u64,
+    /// The site the grant approved.
+    pub site: PublishedSite,
+    /// The steps.
+    pub batch: ActBatch,
+}
+
+/// A navigation the desktop finished.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NavigateReport {
+    /// The page was opened. `site` has no query and no fragment.
+    Loaded {
+        /// The tab.
+        tab: TabId,
+        /// The document token planted for the new page.
+        document: DocumentToken,
+        /// The published site.
+        site: PublishedSite,
+    },
+    /// The navigation did not run.
+    Refused {
+        /// A short reason code.
+        code: String,
+    },
+    /// The answer was lost.
+    Unconfirmed {
+        /// Whether the load may already have started.
+        ran: bool,
+    },
+}
+
+/// An act the desktop finished.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ActReport {
+    /// The steps that ran.
+    Done {
+        /// How many steps the script finished.
+        steps: u32,
+    },
+    /// The act did not run.
+    Refused {
+        /// A short reason code.
+        code: String,
+    },
+    /// The answer was lost.
+    Unconfirmed {
+        /// Whether a step may already have run.
+        ran: bool,
+    },
 }
 
 /// A read or a screenshot asked of one tab.
@@ -356,6 +483,30 @@ struct RawCall {
     deadline_ns: Option<u64>,
     #[serde(default)]
     site: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    host: Option<String>,
+    #[serde(default)]
+    port: Option<u16>,
+    #[serde(default)]
+    steps: Option<Vec<RawStep>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawStep {
+    kind: String,
+    #[serde(default)]
+    element: Option<u32>,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    key: Option<String>,
+    #[serde(default)]
+    delta_y: Option<i32>,
+    #[serde(default)]
+    value: Option<String>,
 }
 
 /// Accept a request. A site that still has a query or a fragment is rejected.
@@ -367,11 +518,28 @@ pub fn accept_call(line: &str) -> Result<BridgeCall, WireError> {
     let id = message_id(&raw.id)?.to_owned();
     match raw.op.as_str() {
         "describe" => {
-            if raw.tab.is_some() || raw.site.is_some() || raw.request.is_some() {
+            if raw.tab.is_some()
+                || raw.site.is_some()
+                || raw.request.is_some()
+                || raw.url.is_some()
+                || raw.host.is_some()
+                || raw.steps.is_some()
+            {
                 return Err(WireError);
             }
             Ok(BridgeCall::Describe { id })
         }
+        "policy" => policy_call(id, raw),
+        "view" => {
+            if raw.url.is_some() || raw.host.is_some() || raw.steps.is_some() || raw.site.is_some()
+            {
+                return Err(WireError);
+            }
+            let tab = TabId::parse(raw.tab.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+            Ok(BridgeCall::View { id, tab })
+        }
+        "navigate" => navigate_call(id, raw),
+        "act" => act_call(id, raw),
         "read" | "screenshot" => {
             let tab = TabId::parse(raw.tab.as_deref().unwrap_or("")).map_err(|_| WireError)?;
             let document = match raw.document.as_deref() {
@@ -778,5 +946,457 @@ pub fn accept_shot(
             })
         }
         _ => Err(WireError),
+    }
+}
+
+fn policy_call(id: String, raw: RawCall) -> Result<BridgeCall, WireError> {
+    if raw.tab.is_some() || raw.url.is_some() || raw.site.is_some() || raw.steps.is_some() {
+        return Err(WireError);
+    }
+    let host = plain_host(&raw.host.unwrap_or_default()).ok_or(WireError)?;
+    let port = raw.port.filter(|port| *port != 0).ok_or(WireError)?;
+    Ok(BridgeCall::Policy(PolicyAsk { id, host, port }))
+}
+
+fn navigate_call(id: String, raw: RawCall) -> Result<BridgeCall, WireError> {
+    if raw.host.is_some() || raw.steps.is_some() || raw.site.is_some() {
+        return Err(WireError);
+    }
+    let tab = TabId::parse(raw.tab.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    let url = PageUrl::parse(raw.url.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    if url.as_str().len() > 8 * 1024 {
+        return Err(WireError);
+    }
+    let request = RequestId::parse(raw.request.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    let document =
+        DocumentToken::parse(raw.document.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    Ok(BridgeCall::Navigate(NavigateAsk {
+        id,
+        tab,
+        url,
+        request,
+        document,
+        revision: raw.revision.ok_or(WireError)?,
+    }))
+}
+
+fn act_call(id: String, raw: RawCall) -> Result<BridgeCall, WireError> {
+    if raw.url.is_some() || raw.host.is_some() {
+        return Err(WireError);
+    }
+    let tab = TabId::parse(raw.tab.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    let request = RequestId::parse(raw.request.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    let document =
+        DocumentToken::parse(raw.document.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    let site = published(raw.site.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+    let batch = act_batch(raw.steps.unwrap_or_default())?;
+    Ok(BridgeCall::Act(ActAsk {
+        id,
+        tab,
+        request,
+        document,
+        revision: raw.revision.ok_or(WireError)?,
+        site,
+        batch,
+    }))
+}
+
+fn act_batch(steps: Vec<RawStep>) -> Result<ActBatch, WireError> {
+    if steps.is_empty() || steps.len() > MAX_ACT_STEPS {
+        return Err(WireError);
+    }
+    let mut built = Vec::new();
+    for step in steps {
+        let parsed = match step.kind.as_str() {
+            "click" => ActStep::click(step.element.unwrap_or(0)),
+            "type" => ActStep::type_text(
+                step.element.unwrap_or(0),
+                step.text.as_deref().unwrap_or(""),
+            ),
+            "press" => ActStep::press(step.key.as_deref().unwrap_or("")),
+            "scroll" => ActStep::scroll(step.delta_y.unwrap_or(0)),
+            "select" => ActStep::select(
+                step.element.unwrap_or(0),
+                step.value.as_deref().unwrap_or(""),
+            ),
+            "waitForLoad" => Ok(ActStep::WaitForLoad),
+            _ => return Err(WireError),
+        };
+        built.push(parsed.map_err(|_| WireError)?);
+    }
+    ActBatch::try_new(built, false).map_err(|_| WireError)
+}
+
+/// The policy question. `host` is a concrete name.
+pub fn policy_request(id: &str, host: &str, port: u16) -> Result<String, WireError> {
+    let id = message_id(id)?;
+    let host = plain_host(host).ok_or(WireError)?;
+    if port == 0 {
+        return Err(WireError);
+    }
+    Ok(json!({"id": id, "op": "policy", "host": host, "port": port}).to_string())
+}
+
+/// The policy answer. The host is not repeated.
+pub fn policy_line(id: &str, report: &PolicyReport) -> String {
+    json!({
+        "id": id,
+        "op": "policy",
+        "access": access_name(report.access),
+        "revision": report.revision,
+        "allowed": report.allowed,
+    })
+    .to_string()
+}
+
+/// Accept a policy answer. A line that names a URL is rejected.
+pub fn accept_policy(line: &str, message_id: &str) -> Result<PolicyReport, WireError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        id: String,
+        op: String,
+        access: String,
+        revision: u64,
+        allowed: bool,
+    }
+    if line.len() > 512 || line.contains('?') || line.contains('#') {
+        return Err(WireError);
+    }
+    let raw: Raw = serde_json::from_str(line).map_err(|_| WireError)?;
+    if raw.id != message_id || raw.op != "policy" {
+        return Err(WireError);
+    }
+    Ok(PolicyReport {
+        access: parse_access(&raw.access)?,
+        revision: raw.revision,
+        allowed: raw.allowed,
+    })
+}
+
+/// The view question.
+pub fn view_request(id: &str, tab: TabId) -> Result<String, WireError> {
+    let id = message_id(id)?;
+    Ok(json!({"id": id, "op": "view", "tab": tab.to_string()}).to_string())
+}
+
+/// The view answer. A private tab is `closed` and has no document.
+pub fn view_line(id: &str, report: &ViewReport) -> String {
+    let residency = match report.view.as_ref().map(|view| view.residency) {
+        Some(TabResidency::Live) => "live",
+        Some(TabResidency::Parked) => "parked",
+        Some(TabResidency::Closed) | None => "closed",
+    };
+    json!({
+        "id": id,
+        "op": "view",
+        "revision": report.revision,
+        "residency": residency,
+        "document": report.view.as_ref().map(|view| view.document.to_string()),
+        "site": report.site.as_ref().map(PublishedSite::as_str),
+    })
+    .to_string()
+}
+
+/// Accept a view answer.
+pub fn accept_view(line: &str, message_id: &str) -> Result<ViewReport, WireError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        id: String,
+        op: String,
+        revision: u64,
+        residency: String,
+        #[serde(default)]
+        document: Option<String>,
+        #[serde(default)]
+        site: Option<String>,
+    }
+    if line.len() > 512 {
+        return Err(WireError);
+    }
+    let raw: Raw = serde_json::from_str(line).map_err(|_| WireError)?;
+    if raw.id != message_id || raw.op != "view" {
+        return Err(WireError);
+    }
+    let residency = match raw.residency.as_str() {
+        "live" => Some(TabResidency::Live),
+        "parked" => Some(TabResidency::Parked),
+        "closed" => None,
+        _ => return Err(WireError),
+    };
+    let view = match residency {
+        None => None,
+        Some(residency) => {
+            let document = DocumentToken::parse(raw.document.as_deref().unwrap_or(""))
+                .map_err(|_| WireError)?;
+            Some(TabView {
+                residency,
+                document,
+            })
+        }
+    };
+    let site = match raw.site.as_deref() {
+        None | Some("") => None,
+        Some(text) => Some(published(text).map_err(|_| WireError)?),
+    };
+    Ok(ViewReport {
+        revision: raw.revision,
+        view,
+        site,
+    })
+}
+
+/// The navigation request. The URL is the page to open, not the published site.
+pub fn navigate_request(ask: &NavigateAsk) -> Result<String, WireError> {
+    let _ = message_id(&ask.id)?;
+    if ask.url.as_str().len() > 8 * 1024 {
+        return Err(WireError);
+    }
+    Ok(json!({
+        "id": ask.id,
+        "op": "navigate",
+        "tab": ask.tab.to_string(),
+        "url": ask.url.as_str(),
+        "request": ask.request.as_str(),
+        "document": ask.document.to_string(),
+        "revision": ask.revision,
+    })
+    .to_string())
+}
+
+/// The navigation answer. `site` is written only from [`PublishedSite`].
+pub fn navigate_line(id: &str, request: &RequestId, report: &NavigateReport) -> String {
+    match report {
+        NavigateReport::Loaded {
+            tab,
+            document,
+            site,
+        } => json!({
+            "id": id,
+            "op": "navigate",
+            "request": request.as_str(),
+            "outcome": "ok",
+            "tab": tab.to_string(),
+            "document": document.to_string(),
+            "site": site.as_str(),
+        })
+        .to_string(),
+        NavigateReport::Refused { code } => json!({
+            "id": id,
+            "op": "navigate",
+            "request": request.as_str(),
+            "outcome": "refused",
+            "reason": code,
+        })
+        .to_string(),
+        NavigateReport::Unconfirmed { ran } => json!({
+            "id": id,
+            "op": "navigate",
+            "request": request.as_str(),
+            "outcome": "unconfirmed",
+            "ran": ran,
+        })
+        .to_string(),
+    }
+}
+
+/// Accept a navigation answer. A site that still has a query or a fragment rejects the line.
+pub fn accept_navigate(
+    line: &str,
+    message_id: &str,
+    request: &RequestId,
+) -> Result<NavigateReport, WireError> {
+    effect_outcome(line, message_id, request, "navigate")
+}
+
+/// The act request.
+pub fn act_request(ask: &ActAsk) -> Result<String, WireError> {
+    let _ = message_id(&ask.id)?;
+    let steps: Vec<_> = ask
+        .batch
+        .steps()
+        .iter()
+        .map(|step| match step {
+            ActStep::Click { element } => json!({"kind": "click", "element": element}),
+            ActStep::Type { element, text } => {
+                json!({"kind": "type", "element": element, "text": text})
+            }
+            ActStep::Press { key } => json!({"kind": "press", "key": key}),
+            ActStep::Scroll { delta_y } => json!({"kind": "scroll", "deltaY": delta_y.get()}),
+            ActStep::Select { element, value } => {
+                json!({"kind": "select", "element": element, "value": value})
+            }
+            ActStep::WaitForLoad => json!({"kind": "waitForLoad"}),
+        })
+        .collect();
+    Ok(json!({
+        "id": ask.id,
+        "op": "act",
+        "tab": ask.tab.to_string(),
+        "request": ask.request.as_str(),
+        "document": ask.document.to_string(),
+        "revision": ask.revision,
+        "site": ask.site.as_str(),
+        "steps": steps,
+    })
+    .to_string())
+}
+
+/// The act answer. It carries a step count, not page text.
+pub fn act_line(id: &str, request: &RequestId, report: &ActReport) -> String {
+    match report {
+        ActReport::Done { steps } => json!({
+            "id": id,
+            "op": "act",
+            "request": request.as_str(),
+            "outcome": "ok",
+            "steps": steps,
+        })
+        .to_string(),
+        ActReport::Refused { code } => json!({
+            "id": id,
+            "op": "act",
+            "request": request.as_str(),
+            "outcome": "refused",
+            "reason": code,
+        })
+        .to_string(),
+        ActReport::Unconfirmed { ran } => json!({
+            "id": id,
+            "op": "act",
+            "request": request.as_str(),
+            "outcome": "unconfirmed",
+            "ran": ran,
+        })
+        .to_string(),
+    }
+}
+
+/// Accept an act answer.
+pub fn accept_act(
+    line: &str,
+    message_id: &str,
+    request: &RequestId,
+) -> Result<ActReport, WireError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        id: String,
+        op: String,
+        request: String,
+        outcome: String,
+        #[serde(default)]
+        reason: Option<String>,
+        #[serde(default)]
+        steps: Option<u32>,
+        #[serde(default)]
+        ran: Option<bool>,
+    }
+    if line.len() > 1024 || line.contains('?') || line.contains('#') {
+        return Err(WireError);
+    }
+    let raw: Raw = serde_json::from_str(line).map_err(|_| WireError)?;
+    if raw.id != message_id || raw.op != "act" || raw.request != request.as_str() {
+        return Err(WireError);
+    }
+    match raw.outcome.as_str() {
+        "ok" => Ok(ActReport::Done {
+            steps: raw.steps.ok_or(WireError)?,
+        }),
+        "refused" => Ok(ActReport::Refused {
+            code: plain_code(raw.reason.as_deref().unwrap_or("")).ok_or(WireError)?,
+        }),
+        "unconfirmed" => Ok(ActReport::Unconfirmed {
+            ran: raw.ran.unwrap_or(false),
+        }),
+        _ => Err(WireError),
+    }
+}
+
+fn effect_outcome(
+    line: &str,
+    message_id: &str,
+    request: &RequestId,
+    op: &str,
+) -> Result<NavigateReport, WireError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Raw {
+        id: String,
+        op: String,
+        request: String,
+        outcome: String,
+        #[serde(default)]
+        reason: Option<String>,
+        #[serde(default)]
+        tab: Option<String>,
+        #[serde(default)]
+        document: Option<String>,
+        #[serde(default)]
+        site: Option<String>,
+        #[serde(default)]
+        ran: Option<bool>,
+    }
+    if line.len() > 8 * 1024 {
+        return Err(WireError);
+    }
+    let raw: Raw = serde_json::from_str(line).map_err(|_| WireError)?;
+    if raw.id != message_id || raw.op != op || raw.request != request.as_str() {
+        return Err(WireError);
+    }
+    match raw.outcome.as_str() {
+        "ok" => {
+            let tab = TabId::parse(raw.tab.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+            let document = DocumentToken::parse(raw.document.as_deref().unwrap_or(""))
+                .map_err(|_| WireError)?;
+            let site = published(raw.site.as_deref().unwrap_or("")).map_err(|_| WireError)?;
+            Ok(NavigateReport::Loaded {
+                tab,
+                document,
+                site,
+            })
+        }
+        "refused" => Ok(NavigateReport::Refused {
+            code: plain_code(raw.reason.as_deref().unwrap_or("")).ok_or(WireError)?,
+        }),
+        "unconfirmed" => Ok(NavigateReport::Unconfirmed {
+            ran: raw.ran.unwrap_or(false),
+        }),
+        _ => Err(WireError),
+    }
+}
+
+#[cfg(test)]
+mod effect_wire_tests {
+    use super::*;
+
+    #[test]
+    fn a_navigation_result_rejects_a_query() {
+        let request = RequestId::parse("nav-1").unwrap();
+        let leaked = json!({
+            "id": "nav-1",
+            "op": "navigate",
+            "request": "nav-1",
+            "outcome": "ok",
+            "tab": "web:1",
+            "document": "doc:2",
+            "site": "https://wiki.example/docs?token=secret",
+        })
+        .to_string();
+        assert!(accept_navigate(&leaked, "nav-1", &request).is_err());
+        let site = PublishedSite::parse("https://wiki.example/docs").unwrap();
+        let line = navigate_line(
+            "nav-1",
+            &request,
+            &NavigateReport::Loaded {
+                tab: TabId::from_number(1),
+                document: DocumentToken::from_number(2),
+                site,
+            },
+        );
+        assert!(!line.contains('?'));
+        assert!(!line.contains('#'));
+        assert!(accept_navigate(&line, "nav-1", &request).is_ok());
     }
 }
