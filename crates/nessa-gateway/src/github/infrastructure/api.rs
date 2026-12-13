@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::app::GithubApp;
 use crate::github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
-    GithubReadFailure, GithubResponse, PollAnswer,
+    GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
 };
 use crate::github::domain::{
     AccessToken, CommitSha, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
@@ -179,6 +179,24 @@ impl GithubApi for GithubHttps {
             )
             .await?;
         poll_answer(&answer)
+    }
+
+    async fn refresh_token(
+        &self,
+        refresh_token: &AccessToken,
+    ) -> Result<RefreshedTokens, ApiFailure> {
+        let url = self.app.at(&self.app.web_url, "login/oauth/access_token");
+        let answer = self
+            .post_form(
+                url,
+                &[
+                    ("client_id", &self.app.client_id),
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", refresh_token.expose()),
+                ],
+            )
+            .await?;
+        refresh_answer(&answer)
     }
 
     async fn account(&self, token: &AccessToken) -> Result<GithubAccount, ApiFailure> {
@@ -398,9 +416,18 @@ pub(super) fn poll_answer(answer: &Answer) -> Result<PollAnswer, ApiFailure> {
     }
     let body = json(answer)?;
     if let Some(token) = body.get("access_token").and_then(Value::as_str) {
-        return AccessToken::new(token.to_owned())
-            .map(PollAnswer::Granted)
-            .ok_or(ApiFailure::Malformed);
+        let access = AccessToken::new(token.to_owned()).ok_or(ApiFailure::Malformed)?;
+        if let Some(refresh) = body
+            .get("refresh_token")
+            .and_then(Value::as_str)
+            .and_then(|raw| AccessToken::new(raw.to_owned()))
+        {
+            return Ok(PollAnswer::GrantedWithRefresh {
+                token: access,
+                refresh_token: refresh,
+            });
+        }
+        return Ok(PollAnswer::Granted(access));
     }
     match body.get("error").and_then(Value::as_str) {
         Some("authorization_pending") => Ok(PollAnswer::Pending),
@@ -415,6 +442,28 @@ pub(super) fn poll_answer(answer: &Answer) -> Result<PollAnswer, ApiFailure> {
         Some(_) => Err(ApiFailure::Rejected),
         None => Err(ApiFailure::Malformed),
     }
+}
+
+pub(super) fn refresh_answer(answer: &Answer) -> Result<RefreshedTokens, ApiFailure> {
+    if answer.status != 200 {
+        return Err(refused(answer.status));
+    }
+    let body = json(answer)?;
+    if let Some(token) = body.get("access_token").and_then(Value::as_str) {
+        let access = AccessToken::new(token.to_owned()).ok_or(ApiFailure::Malformed)?;
+        let refresh_token = body
+            .get("refresh_token")
+            .and_then(Value::as_str)
+            .and_then(|raw| AccessToken::new(raw.to_owned()));
+        return Ok(RefreshedTokens {
+            token: access,
+            refresh_token,
+        });
+    }
+    if body.get("error").and_then(Value::as_str).is_some() {
+        return Err(ApiFailure::Unauthorized);
+    }
+    Err(ApiFailure::Malformed)
 }
 
 pub(super) fn account(answer: &Answer) -> Result<GithubAccount, ApiFailure> {
@@ -681,6 +730,36 @@ mod tests {
         assert_eq!(
             meta(&reqwest::header::HeaderMap::new()),
             GithubAnswerMeta::default()
+        );
+    }
+
+    #[test]
+    fn poll_and_refresh_answers_parse_refresh_tokens() {
+        let granted = poll_answer(&answer(
+            200,
+            json!({"access_token": "ghu_one", "refresh_token": "ghr_one"}),
+        ));
+        assert_eq!(
+            granted,
+            Ok(PollAnswer::GrantedWithRefresh {
+                token: AccessToken::new("ghu_one".into()).unwrap(),
+                refresh_token: AccessToken::new("ghr_one".into()).unwrap(),
+            })
+        );
+        let refreshed = refresh_answer(&answer(
+            200,
+            json!({"access_token": "ghu_two", "refresh_token": "ghr_two"}),
+        ));
+        assert_eq!(
+            refreshed,
+            Ok(RefreshedTokens {
+                token: AccessToken::new("ghu_two".into()).unwrap(),
+                refresh_token: Some(AccessToken::new("ghr_two".into()).unwrap()),
+            })
+        );
+        assert_eq!(
+            refresh_answer(&answer(200, json!({"error": "bad_refresh_token"}))),
+            Err(ApiFailure::Unauthorized)
         );
     }
 }

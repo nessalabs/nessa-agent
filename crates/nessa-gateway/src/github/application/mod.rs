@@ -15,7 +15,7 @@ pub use ports::{
     ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAccess,
     GithubAnswerMeta, GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody,
     GithubCaller, GithubReadFailure, GithubResponse, GithubSecret, GithubTokenStore, PollAnswer,
-    StoreUnavailable,
+    RefreshedTokens, StoreUnavailable,
 };
 pub use team_app::{
     wall_ms, AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, GithubAppRegistration,

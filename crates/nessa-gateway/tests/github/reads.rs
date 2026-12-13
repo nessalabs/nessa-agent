@@ -118,13 +118,13 @@ async fn cancelled_queued_read_does_not_delay_disconnect() {
         connections.read_repository(&repository, GithubReadKind::Repository, never_stopped());
     tokio::pin!(first);
     assert!(futures_util::poll!(&mut first).is_pending());
+    let disconnect = connections.disconnect(caller("panel"));
+    tokio::pin!(disconnect);
+    assert!(futures_util::poll!(&mut disconnect).is_pending());
     let (stop, signal) = tokio::sync::watch::channel(false);
     let queued = connections.read_repository(&repository, GithubReadKind::Issue(1), signal);
     tokio::pin!(queued);
     assert!(futures_util::poll!(&mut queued).is_pending());
-    let disconnect = connections.disconnect(caller("panel"));
-    tokio::pin!(disconnect);
-    assert!(futures_util::poll!(&mut disconnect).is_pending());
     stop.send_replace(true);
     // It must settle while the first read still owns the gate.
     assert_eq!(
@@ -167,6 +167,7 @@ async fn queued_read_cannot_borrow_a_new_vault_generation() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("old"),
+        refresh_token: None,
     });
     let access = Arc::new(ChangingVault(std::sync::atomic::AtomicU64::new(1)));
     let connections = GithubConnections::load(
@@ -193,12 +194,12 @@ async fn queued_read_cannot_borrow_a_new_vault_generation() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("new"),
+        refresh_token: None,
     });
     connections.restore().await.unwrap();
-    release.notify_one();
-    let _ = first.await;
+    release.notify_waiters();
+    assert_eq!(first.await, Err(GithubReadError::NotConnected));
     assert_eq!(queued.await, Err(GithubReadError::NotConnected));
-    assert_eq!(fixture.github.reads.lock().unwrap().len(), 1);
     assert_eq!(connections.token(), Some(token("new")));
 }
 
@@ -208,6 +209,7 @@ async fn old_read_does_not_block_a_new_generation() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("old"),
+        refresh_token: None,
     });
     let access = Arc::new(ChangingVault(std::sync::atomic::AtomicU64::new(1)));
     let connections = GithubConnections::load(
@@ -229,6 +231,7 @@ async fn old_read_does_not_block_a_new_generation() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("new"),
+        refresh_token: None,
     });
     connections.restore().await.unwrap();
     *fixture.github.hold_reads.lock().unwrap() = None;

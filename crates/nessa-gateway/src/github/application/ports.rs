@@ -44,6 +44,10 @@ pub enum PollAnswer {
     SlowDown { interval: Duration },
     /// Approved.
     Granted(AccessToken),
+    GrantedWithRefresh {
+        token: AccessToken,
+        refresh_token: AccessToken,
+    },
     /// The code's time ran out.
     Expired,
     /// The person refused.
@@ -108,12 +112,24 @@ pub struct GithubResponse {
     pub body: Result<GithubBody, GithubReadFailure>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RefreshedTokens {
+    pub token: AccessToken,
+    pub refresh_token: Option<AccessToken>,
+}
+
 /// The three calls of a device-flow sign-in, for the Nessa GitHub App the
 /// adapter was built for.
 #[async_trait]
 pub trait GithubApi: Send + Sync {
     async fn request_device_code(&self) -> Result<DeviceAuthorization, ApiFailure>;
     async fn poll(&self, device_code: &DeviceCode) -> Result<PollAnswer, ApiFailure>;
+    async fn refresh_token(
+        &self,
+        _refresh_token: &AccessToken,
+    ) -> Result<RefreshedTokens, ApiFailure> {
+        Err(ApiFailure::Unauthorized)
+    }
     /// The account `token` signs in as.
     async fn account(&self, token: &AccessToken) -> Result<GithubAccount, ApiFailure>;
     /// One bounded GET beneath the configured GitHub API host and repository.

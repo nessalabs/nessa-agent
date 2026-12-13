@@ -43,6 +43,7 @@ impl std::fmt::Debug for AccessToken {
 pub struct GithubSignIn {
     pub account: GithubAccount,
     pub token: AccessToken,
+    pub refresh_token: Option<AccessToken>,
 }
 
 /// Why a sign-in that was started did not end signed in.
