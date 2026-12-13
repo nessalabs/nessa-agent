@@ -8,6 +8,7 @@ export interface OutputHost {
   readonly installApp: boolean
   readonly pin: boolean
   readonly delete: boolean
+  readonly refresh: boolean
 }
 
 export function installablePage(
@@ -31,7 +32,7 @@ export function outputActions(
   if (file && host.installApp && installablePage(file)) first.push("installApp")
   const groups: OutputAction[][] = [
     first,
-    ["refresh"],
+    host.refresh ? ["refresh"] : [],
     file && host.delete ? ["delete"] : [],
   ]
   return groups.filter((group) => group.length > 0)

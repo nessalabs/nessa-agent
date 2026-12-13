@@ -1043,7 +1043,14 @@ struct RememberingRules {
 }
 
 impl PermissionRules for RememberingRules {
-    fn settle(&self, _: PermissionCaller, _: &str, _: &str, _: &str) -> Option<SettledRule> {
+    fn settle(
+        &self,
+        _: PermissionCaller,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Option<SettledRule> {
         self.live.lock().unwrap().last().cloned()
     }
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {

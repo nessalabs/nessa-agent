@@ -8,6 +8,7 @@ pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
+pub(super) mod browser_act;
 mod changes;
 mod channels;
 mod creation;
@@ -36,10 +37,12 @@ mod artifact_comments;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactText, ReadArtifactError};
 mod artifact_library;
+mod artifact_opened;
 pub use artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LIBRARY_SCAN_BUDGET,
-    OWNER_ARTIFACT_READ, SHARE_READ,
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
 };
+pub use artifact_opened::OPENED_MARK_FORWARD_MS;
 mod records;
 mod reply_styles;
 mod resource_shares;
@@ -1275,6 +1278,7 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
+    browser_acts: OnceLock<Arc<browser_act::BrowserActs>>,
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
@@ -1987,6 +1991,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 artifact_comments: OnceLock::new(),
                 credential_devices: OnceLock::new(),
+                browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),
                 team_profiles: OnceLock::new(),
                 resource_shares: OnceLock::new(),

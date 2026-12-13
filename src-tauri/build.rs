@@ -35,6 +35,9 @@ fn main() {
         verify_frontend_stage(&known, &stage);
     }
     println!("cargo:rustc-env=NESSA_BUNDLE_STAGE={stage}");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rustc-link-arg=-mmacosx-version-min=14.0");
+    }
     write_titlebar_height();
     bundle_app_client();
 

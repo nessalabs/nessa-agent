@@ -82,12 +82,43 @@ pub struct WalkedRow {
     pub conversation: String,
     pub seq: i64,
     pub artifact: ListedArtifact,
+    pub at: u64,
+    pub opened_at_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListingPlace {
+    pub at: u64,
+    pub seq: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalkOrder {
+    Newest { below: Option<i64> },
+    Recent { below: Option<ListingPlace> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Walk {
-    pub below: Option<i64>,
+    pub person: String,
+    pub order: WalkOrder,
     pub limit: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenedMark {
+    pub person: String,
+    pub conversation: String,
+    pub artifact: String,
+    pub at_ms: u64,
+    pub forward_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marked {
+    Written,
+    Kept,
+    NotListed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,6 +142,7 @@ pub trait ArtifactListingStore: Send + Sync {
     fn owe_listed(&self, conversations: Vec<String>) -> ConversationFuture<'_, usize>;
     fn incarnation(&self) -> ConversationFuture<'_, String>;
     fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>>;
+    fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked>;
 }
 
 pub struct ArtifactListingIndex {

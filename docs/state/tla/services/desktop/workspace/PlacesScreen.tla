@@ -2,7 +2,7 @@
 \* Places is a screen of its own. nessa's mark at the sidebar's foot turns
 \* the window from Tasks (the chats) to Places: the sidebar lists the places
 \* and the chosen place's page stands over everything beside the sidebar.
-\* Shared with you is a page like a place's.
+\* Shared with you and the Library are pages like a place's.
 \*
 \* The sidebar view reducer (`workspace/model/sidebar-view.ts`) is the one
 \* owner of which screen shows. Two kinds of input reach the window while a
@@ -29,7 +29,7 @@ MaxFront == 1
 VARIABLES view, sidebar, list, panel, maxed, front, entryFront, step, was, wasMaxed
 vars == <<view, sidebar, list, panel, maxed, front, entryFront, step, was, wasMaxed>>
 
-Views == {"tasks", "places", "shared"}
+Views == {"tasks", "places", "shared", "library"}
 
 \* The steps that change only the window's columns, or only ask.
 ColumnSteps ==
@@ -45,7 +45,7 @@ TypeOK ==
   /\ sidebar \in BOOLEAN /\ list \in BOOLEAN
   /\ panel \in BOOLEAN /\ maxed \in BOOLEAN /\ wasMaxed \in BOOLEAN
   /\ front \in 0..MaxFront /\ entryFront \in 0..MaxFront
-  /\ step \in ColumnSteps \cup {"init", "flip", "pick", "shared", "front", "workKey",
+  /\ step \in ColumnSteps \cup {"init", "flip", "pick", "shared", "library", "front", "workKey",
                                  "panelButton", "maxButton", "listButton"}
 
 \* What the window draws from the state.
@@ -80,8 +80,14 @@ ShowShared ==
   /\ Go("shared", "shared", front)
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
+\* The Library's row.
+ShowLibrary ==
+  /\ Go("library", "library", front)
+  /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
+
 \* Something else brought in front by a notice, an agent, the switcher's
-\* pick, a chat opened from the Shared with you page, a project chosen in
+\* pick, a chat opened from the Shared with you page, an artifact opened
+\* from the Library, a project chosen in
 \* the Tasks sidebar (drawn on Tasks and beside Shared with you), the
 \* overview or a new channel. It docks a maximized panel, so what it brings
 \* is seen: from a page the turn back docks it (one owner,
@@ -176,7 +182,7 @@ Ask ==
   /\ UNCHANGED <<sidebar, list, panel, maxed, front>>
 
 Next ==
-  \/ Flip \/ Pick \/ ShowShared \/ BringInFront \/ WorkKey \/ DeclinedWorkKey \/ Escape
+  \/ Flip \/ Pick \/ ShowShared \/ ShowLibrary \/ BringInFront \/ WorkKey \/ DeclinedWorkKey \/ Escape
   \/ SidebarToggle \/ ListByAgent \/ PanelByAgent
   \/ PanelButton \/ MaxButton \/ ListButton \/ PanelKey \/ ListKey \/ Ask
 

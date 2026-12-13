@@ -8,16 +8,17 @@ export type LibraryRow = Awaited<
   ReturnType<PersonClient["artifacts"]["library"]>
 >["rows"][number]
 
-export type LibraryAsk = Omit<
-  Parameters<PersonClient["artifacts"]["library"]>[0],
-  "sort" | "cursor"
->
+type LibraryParams = Parameters<PersonClient["artifacts"]["library"]>[0]
+
+export type LibraryAsk = Omit<LibraryParams, "sort" | "cursor"> & {
+  readonly sort?: LibraryParams["sort"]
+}
 
 export async function libraryPage(
   person: PersonClient,
   ask: LibraryAsk = {},
 ): ReturnType<PersonClient["artifacts"]["library"]> {
-  return person.artifacts.library({ sort: "newest", ...ask })
+  return person.artifacts.library({ ...ask, sort: ask.sort ?? "newest" })
 }
 
 export async function libraryRows(
@@ -29,7 +30,11 @@ export async function libraryRows(
   let whole = page.whole
   rows.push(...page.rows)
   while (page.next) {
-    page = await person.artifacts.library({ sort: "newest", ...ask, cursor: page.next })
+    page = await person.artifacts.library({
+      ...ask,
+      sort: ask.sort ?? "newest",
+      cursor: page.next,
+    })
     whole &&= page.whole
     rows.push(...page.rows)
   }
@@ -61,8 +66,8 @@ export function plantUnreadableChats(path: string, count: number): void {
     )
     const insert = database.prepare(
       "INSERT INTO artifact_listing (conversation, artifact, name, name_folded, media_type, " +
-        "size, version, digest, recorded_at_ms, actor_kind, turn, seq) " +
-        "VALUES (?, ?, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?, 7, 'agent', NULL, ?)",
+        "size, version, digest, recorded_at_ms, actor_kind, turn, seq, recent_ms) " +
+        "VALUES (?, ?, 'theirs.md', 'theirs.md', 'text/markdown', 3, 1, ?, 7, 'agent', NULL, ?, 7)",
     )
     for (let index = 0; index < count; index += 1) {
       insert.run(

@@ -1,0 +1,13 @@
+[package]
+name = "nessa-host-pattern"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Host-pattern matching for an allowlist: exact names, one wildcard label, and an optional port."
+
+[dependencies]
+idna = "1.1"
+
+[lints]
+workspace = true

@@ -15,16 +15,17 @@ sources:
   - src/desktop/workspace/ui/chrome/sidebar-view.tsx
   - src/desktop/workspace/ui/layouts/use-workspace-window.ts
   - src/desktop/workspace/ui/layouts/workspace-layout.tsx
+  - src/desktop/library/ui/library-row.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/PlacesScreen.tla
   config: tla/services/desktop/workspace/PlacesScreen.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T09:29:53.850Z
+  date: 2026-12-12T19:06:14.082Z
   config: tla/services/desktop/workspace/PlacesScreen.cfg
-  modelDigest: 3a143bb5a8fdd601d74d6967652c94a427197b14f4d4f8f602bf7418ec8b178c
-  states: 1093
+  modelDigest: 69df510dd72c4ab7641640194e00308bfd32afe799b83de114b41ba74422d04c
+  states: 1501
   held:
     - TypeOK
     - NothingHiddenUnderPage
@@ -43,7 +44,8 @@ layout's own sidebar, the session list, the chats and the right panel.
 **Places** is everything else the window holds, one row per place (Devices
 for now) in the sidebar and the chosen place's page beside it. nessa's mark
 at the sidebar's foot flips between them. [Shared with you](shared-with-you.md)
-is a page like a place's, shown beside the Tasks sidebar.
+and the [Library](library-feed.md) are pages like a place's, shown beside the
+Tasks sidebar; opening an artifact from the Library brings its chat in front.
 
 ```mermaid
 stateDiagram-v2
@@ -54,6 +56,8 @@ stateDiagram-v2
     Shared --> Places: the mark
     Places --> Tasks: work brought in front
     Shared --> Tasks: work brought in front
+    Tasks --> Library: the Library row
+    Library --> Tasks: work brought in front (an artifact opened)
     Places --> Places: the sidebar shown, hidden, dragged or folded; a column changed by an agent or the window's width; the panel or list key (declined); the switcher's key
     Shared --> Shared: the same
 ```

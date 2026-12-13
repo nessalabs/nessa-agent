@@ -14,6 +14,7 @@
 mod artifact_comments;
 mod artifact_edits;
 mod background_task;
+mod browser_bridge;
 mod command_policy;
 pub use artifact_comments::{
     admit_change, anchor_admitted, anchorable, artifact_change, artifact_removal_change,
@@ -33,6 +34,10 @@ mod receiver;
 mod scheduled_message;
 mod value_objects;
 pub mod voice_reading;
+pub use browser_bridge::{
+    AgentAccess, AnswerRefusal, BrowserBridgeGrant, BrowserBridgeRecord, BrowserTool, ChatAccess,
+    GrantBasis, GrantInitiator, Site,
+};
 pub use command_policy::{program_name, CommandPolicy};
 pub use entities::{Conversation, ConversationRefusal, Creation};
 pub use profile_id::ProfileId;

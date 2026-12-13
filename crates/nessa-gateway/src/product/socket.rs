@@ -1319,6 +1319,15 @@ async fn serve_authenticated<S>(
             Arc::clone(&ordinary_slots),
         ))
     });
+    let agent_tab_task = state.conversation.service.as_ref().and_then(|service| {
+        service.subscribe_browser_agent().map(|feed| {
+            tokio::spawn(forward_browser_agent(
+                feed,
+                ordinary_send.clone(),
+                Arc::clone(&ordinary_slots),
+            ))
+        })
+    });
     let pairing_task = state
         .linking
         .commands
@@ -1823,6 +1832,10 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
+    if let Some(task) = agent_tab_task {
+        task.abort();
+        let _ = task.await;
+    }
     if let Some(task) = pairing_task {
         task.abort();
         let _ = task.await;
@@ -1836,6 +1849,100 @@ async fn serve_authenticated<S>(
     drop(record_send);
     if !writer_finished {
         let _ = writer.await;
+    }
+}
+
+async fn forward_browser_agent(
+    mut feed: crate::conversation::application::BrowserAgentFeed,
+    send: mpsc::Sender<QueuedResponse>,
+    slots: Arc<Semaphore>,
+) {
+    let _reset = BrowserAgentReset {
+        send: send.clone(),
+        slots: Arc::clone(&slots),
+    };
+    if !send_browser_snapshot(&feed, &send, &slots).await {
+        return;
+    }
+    loop {
+        match feed.recv().await {
+            Ok(signal) => {
+                if !send_browser_signal(&signal, &send, &slots).await {
+                    break;
+                }
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                if !send_browser_snapshot(&feed, &send, &slots).await {
+                    break;
+                }
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+        }
+    }
+}
+
+async fn send_browser_snapshot(
+    feed: &crate::conversation::application::BrowserAgentFeed,
+    send: &mpsc::Sender<QueuedResponse>,
+    slots: &Arc<Semaphore>,
+) -> bool {
+    for signal in feed.snapshot() {
+        if !send_browser_signal(&signal, send, slots).await {
+            return false;
+        }
+    }
+    true
+}
+
+async fn send_browser_signal(
+    signal: &crate::conversation::application::BrowserAgentSignal,
+    send: &mpsc::Sender<QueuedResponse>,
+    slots: &Arc<Semaphore>,
+) -> bool {
+    let Ok(permit) = slots.clone().acquire_owned().await else {
+        return false;
+    };
+    let queued = QueuedResponse {
+        message: WireResponse::Terminal {
+            name: "browser.agent",
+            payload: Box::new(serde_json::json!({
+                "tab": signal.tab,
+                "active": signal.active,
+                "reset": signal.reset,
+                "tabs": signal.tabs,
+            })),
+        },
+        _slot: Arc::new(permit),
+        _record_work: None,
+        _mount: None,
+    };
+    send.send(queued).await.is_ok()
+}
+
+struct BrowserAgentReset {
+    send: mpsc::Sender<QueuedResponse>,
+    slots: Arc<Semaphore>,
+}
+
+impl Drop for BrowserAgentReset {
+    fn drop(&mut self) {
+        let Ok(permit) = self.slots.clone().try_acquire_owned() else {
+            return;
+        };
+        let _ = self.send.try_send(QueuedResponse {
+            message: WireResponse::Terminal {
+                name: "browser.agent",
+                payload: Box::new(serde_json::json!({
+                    "tab": "",
+                    "active": false,
+                    "reset": true,
+                    "tabs": [],
+                })),
+            },
+            _slot: Arc::new(permit),
+            _record_work: None,
+            _mount: None,
+        });
     }
 }
 
@@ -3180,6 +3287,9 @@ async fn dispatch_authorized(
         }
         ProductMethod::ArtifactLibrary => {
             super::artifact_library::dispatch(state, session, frame).await
+        }
+        ProductMethod::ArtifactOpened => {
+            super::artifact_opened::dispatch(state, session, frame).await
         }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
@@ -4528,6 +4638,7 @@ mod tests {
                 workspace: "/work",
                 source: "claude",
                 tool: "Bash",
+                site: None,
                 effect: PermissionEffect::Allow,
                 granted_by: &ActionContext::new("owner", "surface", "request").unwrap(),
                 caller: PermissionCaller::Owner,

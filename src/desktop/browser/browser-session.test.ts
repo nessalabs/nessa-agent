@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest"
+import type { ProfileAnswer, ProfileQuery } from "../../host/window"
+import { registerBrowserSurface, signOutOfAllSites } from "./browser-session"
+
+describe("sign out of all sites", () => {
+  it("closes views before the wipe and reopens only after it", async () => {
+    const order: string[] = []
+    let views = 1
+    const unregister = registerBrowserSurface({
+      async close() {
+        order.push("close")
+        views = 0
+      },
+      async reopen() {
+        order.push("reopen")
+        views = 1
+      },
+    })
+    const ask = async (query: ProfileQuery): Promise<ProfileAnswer> => {
+      order.push(query.kind)
+      if (query.kind === "signOut" && views > 0) {
+        return {
+          kind: "refused",
+          code: "views-open",
+          message: "Sign-out waits until every browser view is closed.",
+        }
+      }
+      return { kind: "wiped" }
+    }
+    const answer = await signOutOfAllSites(ask)
+    unregister()
+    expect(answer.kind).toBe("wiped")
+    expect(order).toEqual(["close", "signOut", "reopen"])
+  })
+})

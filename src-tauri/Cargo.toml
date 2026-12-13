@@ -53,7 +53,9 @@ http-body-util = "0.1"
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tauri-plugin-clipboard-manager = "2"
 # Preview pages use a child webview without the desktop IPC bridge.
+# The workspace patch pins the fork that adds frame navigation and pop-up close.
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
+nessa-browser-policy = { path = "../crates/nessa-browser-policy" }
 
 # The frosted surface is a native NSVisualEffectView rather than a CSS
 # `backdrop-filter`: on a transparent, undecorated macOS window the CSS filter
@@ -84,7 +86,7 @@ webview2-com = "0.38"
 # picture is written into an `IStream` and read back.
 windows = { version = "0.61", features = ["Win32_System_Com"] }
 windows-core = "0.61"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
@@ -102,6 +104,10 @@ objc2-app-kit = { version = "0.3", features = [
   "NSImage",
   "NSImageRep",
   "NSBitmapImageRep",
+  # The browser download prompt is NSSavePanel, on the main thread the
+  # download callback already runs on. NSPanel is what that class is.
+  "NSSavePanel",
+  "NSPanel",
 ] }
 # `NSURL`, `NSString` and `NSError` are the added features: `attachments`
 # asks the filesystem for a path's content type through `NSURLContentTypeKey`,
@@ -121,6 +127,9 @@ objc2-foundation = { version = "0.3", features = [
   # will serve.
   "NSArray",
   "NSBundle",
+  # The in-app browser reads the OS major version and refuses to open below 14
+  # rather than sharing the app webview's website data store.
+  "NSProcessInfo",
   "NSData",
   "NSDictionary",
   "NSValue",
@@ -169,7 +178,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 # Already in the tree under objc2-app-kit. `CFRunLoop` is how
 # `traffic_lights.rs` puts the buttons back each time the main run loop is about
 # to sleep, after whatever AppKit moved without saying so.
-objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "block2"] }
+objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFDate", "block2"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already in the tree as wry's own dependencies. Named here so

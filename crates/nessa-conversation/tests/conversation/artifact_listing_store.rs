@@ -164,7 +164,258 @@ async fn spec_library_002_a_deleted_chat_still_listed_is_owed_at_start() {
 }
 
 fn walk(below: Option<i64>, limit: usize) -> Walk {
-    Walk { below, limit }
+    Walk {
+        person: "kai".to_owned(),
+        order: WalkOrder::Newest { below },
+        limit,
+    }
+}
+
+fn recent(person: &str, below: Option<(u64, i64)>, limit: usize) -> Walk {
+    Walk {
+        person: person.to_owned(),
+        order: WalkOrder::Recent {
+            below: below.map(|(at, seq)| crate::application::ListingPlace { at, seq }),
+        },
+        limit,
+    }
+}
+
+fn recorded(artifact: &str, version: u32, at: u64) -> ListedArtifact {
+    ListedArtifact {
+        recorded_at_ms: at,
+        ..head(
+            artifact,
+            artifact,
+            version,
+            &format!("d{artifact}{version}"),
+        )
+    }
+}
+
+fn opened(person: &str, conversation: &str, artifact: &str, at_ms: u64) -> OpenedMark {
+    OpenedMark {
+        person: person.to_owned(),
+        conversation: conversation.to_owned(),
+        artifact: artifact.to_owned(),
+        at_ms,
+        forward_ms: 60_000,
+    }
+}
+
+fn placed(rows: &[WalkedRow]) -> Vec<(&str, u64, Option<u64>)> {
+    rows.iter()
+        .map(|row| (row.artifact.artifact.as_str(), row.at, row.opened_at_ms))
+        .collect()
+}
+
+async fn publish(store: &LocalArtifactListing, conversation: &str, heads: Vec<ListedArtifact>) {
+    let token = store.owe(conversation).await.unwrap();
+    store.replace(conversation, heads, token).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_library_008_an_open_moves_a_row_to_the_front_of_its_persons_recents_only() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    publish(
+        &store,
+        "c1",
+        vec![
+            recorded("a", 1, 100_000),
+            recorded("b", 1, 200_000),
+            recorded("c", 1, 300_000),
+        ],
+    )
+    .await;
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c1", "a", 400_000))
+            .await
+            .unwrap(),
+        Marked::Written
+    );
+    let rows = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(
+        placed(&rows),
+        [
+            ("a", 400_000, Some(400_000)),
+            ("c", 300_000, None),
+            ("b", 200_000, None)
+        ]
+    );
+    let rows = store.walk(recent("ana", None, 10)).await.unwrap();
+    assert_eq!(
+        placed(&rows),
+        [
+            ("c", 300_000, None),
+            ("b", 200_000, None),
+            ("a", 100_000, None)
+        ],
+        "a mark orders only its own person's walk"
+    );
+    let newest = store.walk(walk(None, 10)).await.unwrap();
+    assert_eq!(
+        newest
+            .iter()
+            .map(|row| (row.artifact.artifact.as_str(), row.opened_at_ms))
+            .collect::<Vec<_>>(),
+        [("c", None), ("b", None), ("a", Some(400_000))],
+        "the newest order is the seq, and still says the caller's mark"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_008_a_mark_moves_only_forward_by_the_threshold_and_only_on_a_listed_row() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    publish(&store, "c1", vec![recorded("a", 1, 100_000)]).await;
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c1", "a", 200_000))
+            .await
+            .unwrap(),
+        Marked::Written
+    );
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c1", "a", 259_999))
+            .await
+            .unwrap(),
+        Marked::Kept,
+        "a sooner open writes nothing"
+    );
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c1", "a", 150_000))
+            .await
+            .unwrap(),
+        Marked::Kept,
+        "a clock behind the mark never moves it back"
+    );
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c1", "a", 260_000))
+            .await
+            .unwrap(),
+        Marked::Written
+    );
+    let rows = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(placed(&rows), [("a", 260_000, Some(260_000))]);
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c1", "missing", 900_000))
+            .await
+            .unwrap(),
+        Marked::NotListed
+    );
+    assert_eq!(
+        store
+            .mark_opened(opened("kai", "c2", "a", 900_000))
+            .await
+            .unwrap(),
+        Marked::NotListed
+    );
+}
+
+#[tokio::test]
+async fn spec_library_009_a_new_head_never_moves_its_row_back_in_recents() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    publish(
+        &store,
+        "c1",
+        vec![recorded("a", 1, 500_000), recorded("b", 1, 400_000)],
+    )
+    .await;
+    let first = store.walk(recent("kai", None, 1)).await.unwrap();
+    assert_eq!(placed(&first), [("a", 500_000, None)]);
+    let cursor = (first[0].at, first[0].seq);
+    publish(
+        &store,
+        "c1",
+        vec![recorded("a", 2, 300_000), recorded("b", 1, 400_000)],
+    )
+    .await;
+    let rest = store.walk(recent("kai", Some(cursor), 10)).await.unwrap();
+    assert_eq!(
+        placed(&rest),
+        [("b", 400_000, None)],
+        "a new head recorded on a clock that stepped back keeps its place, so it is not given again"
+    );
+    let all = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(placed(&all), [("a", 500_000, None), ("b", 400_000, None)]);
+    assert_eq!(all[0].artifact.recorded_at_ms, 300_000);
+    assert_eq!(all[0].artifact.version, 2);
+}
+
+#[tokio::test]
+async fn spec_library_009_rows_tied_on_their_place_page_by_seq() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    publish(
+        &store,
+        "c1",
+        vec![recorded("a", 1, 100_000), recorded("b", 1, 100_000)],
+    )
+    .await;
+    publish(&store, "c2", vec![recorded("c", 1, 50_000)]).await;
+    store
+        .mark_opened(opened("kai", "c2", "c", 100_000))
+        .await
+        .unwrap();
+    let mut given = Vec::new();
+    let mut below = None;
+    loop {
+        let page = store.walk(recent("kai", below, 1)).await.unwrap();
+        let Some(row) = page.first() else { break };
+        given.push(row.artifact.artifact.clone());
+        below = Some((row.at, row.seq));
+    }
+    assert_eq!(
+        given,
+        ["c", "b", "a"],
+        "every tied row once, newest seq first"
+    );
+}
+
+#[tokio::test]
+async fn spec_library_008_a_rows_marks_go_with_it_when_the_drain_deletes_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = LocalArtifactListing::open(&private(&directory).join("listing.sqlite3")).unwrap();
+    publish(
+        &store,
+        "c1",
+        vec![recorded("a", 1, 100_000), recorded("b", 1, 100_000)],
+    )
+    .await;
+    store
+        .mark_opened(opened("kai", "c1", "a", 200_000))
+        .await
+        .unwrap();
+    store
+        .mark_opened(opened("kai", "c1", "b", 200_000))
+        .await
+        .unwrap();
+    publish(&store, "c1", vec![recorded("b", 2, 150_000)]).await;
+    let marks: Vec<String> = {
+        let connection = store.connection.lock().unwrap();
+        let mut statement = connection
+            .prepare("SELECT artifact FROM artifact_opened ORDER BY artifact")
+            .unwrap();
+        statement
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    assert_eq!(
+        marks,
+        ["b"],
+        "a removed row's mark is deleted; a new head keeps its mark"
+    );
+    let rows = store.walk(recent("kai", None, 10)).await.unwrap();
+    assert_eq!(placed(&rows), [("b", 200_000, Some(200_000))]);
 }
 
 fn walked(rows: &[WalkedRow]) -> Vec<(&str, &str, i64)> {

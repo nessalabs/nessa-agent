@@ -1,0 +1,358 @@
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+
+use serde::Serialize;
+use tauri::{Emitter, WebviewWindow};
+use wry::{
+    dpi::{LogicalPosition, LogicalSize},
+    NewWindowFeatures, NewWindowResponse, Rect, WebViewBuilder,
+};
+
+use nessa_browser_policy::{EnforcementGate, Surface};
+
+use super::profile::{sheet_rect, PaneRect};
+use super::{website, Bounds, Browser};
+
+struct Popup {
+    id: u64,
+    view: Browser,
+}
+
+pub(super) struct Popups {
+    window: WebviewWindow,
+    key: String,
+    sheet: Cell<Option<PaneRect>>,
+    next: Cell<u64>,
+    list: RefCell<Vec<Popup>>,
+    suppressing: Cell<bool>,
+    gate: Rc<RefCell<EnforcementGate>>,
+}
+
+#[derive(Clone, Serialize)]
+struct PopupNotice<'a> {
+    key: &'a str,
+    open: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct BlockedNotice<'a> {
+    key: &'a str,
+    message: &'a str,
+}
+
+impl Popups {
+    pub(super) fn new(
+        window: WebviewWindow,
+        key: String,
+        bounds: Option<&Bounds>,
+        gate: Rc<RefCell<EnforcementGate>>,
+    ) -> Rc<Self> {
+        let popups = Rc::new(Self {
+            window,
+            key,
+            sheet: Cell::new(None),
+            next: Cell::new(1),
+            list: RefCell::new(Vec::new()),
+            suppressing: Cell::new(false),
+            gate,
+        });
+        popups.place(bounds);
+        popups
+    }
+
+    pub(super) fn notifier(self: &Rc<Self>) -> impl Fn(&'static str) + 'static {
+        let popups = sheet_owner(self);
+        move |message| {
+            if let Some(popups) = popups.upgrade() {
+                popups.blocked(message);
+            }
+        }
+    }
+
+    pub(super) fn blocked(&self, message: &str) {
+        let _ = self.window.emit(
+            crate::host::BROWSER_BLOCKED,
+            BlockedNotice {
+                key: &self.key,
+                message,
+            },
+        );
+    }
+
+    pub(super) fn close_id(&self, id: u64) {
+        if self.suppressing.get() {
+            return;
+        }
+        let Ok(mut list) = self.list.try_borrow_mut() else {
+            return;
+        };
+        let Some(index) = list.iter().position(|popup| popup.id == id) else {
+            return;
+        };
+        let popup = list.remove(index);
+        drop(list);
+        self.announce();
+        drop(popup);
+    }
+
+    pub(super) fn place(&self, bounds: Option<&Bounds>) {
+        self.sheet.set(bounds.and_then(pane_of));
+        let sheet = self.sheet.get().and_then(sheet_rect);
+        let Ok(list) = self.list.try_borrow() else {
+            return;
+        };
+        for popup in list.iter() {
+            if let Some(sheet) = sheet {
+                place_view(&popup.view, as_rect(sheet));
+                let _ = popup.view.set_visible(true);
+            } else {
+                let _ = popup.view.set_visible(false);
+            }
+        }
+    }
+
+    pub(super) fn close_one(&self) {
+        self.suppressing.set(true);
+        let removed = self.list.borrow_mut().pop();
+        drop(removed);
+        self.suppressing.set(false);
+        self.announce();
+    }
+
+    pub(super) fn release(&self) {
+        self.suppressing.set(true);
+        self.list.borrow_mut().clear();
+    }
+
+    fn announce(&self) {
+        let open = self
+            .list
+            .try_borrow()
+            .map(|list| !list.is_empty())
+            .unwrap_or(false);
+        let _ = self.window.emit(
+            crate::host::BROWSER_POPUP,
+            PopupNotice {
+                key: &self.key,
+                open,
+            },
+        );
+    }
+}
+
+impl Drop for Popups {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+fn sheet_owner<T>(owner: &Rc<T>) -> Weak<T> {
+    Rc::downgrade(owner)
+}
+
+pub(super) fn accept(
+    popups: &Rc<Popups>,
+    url: String,
+    features: NewWindowFeatures,
+) -> NewWindowResponse {
+    let decision = popups
+        .gate
+        .borrow_mut()
+        .navigation_allowed(Surface::Popup, &url);
+    if !decision.allowed() {
+        if !decision.message().is_empty() {
+            popups.blocked(decision.message());
+        }
+        return NewWindowResponse::Deny;
+    }
+    if website(&url).is_err() {
+        return NewWindowResponse::Deny;
+    }
+    let Some(sheet) = popups.sheet.get().and_then(sheet_rect) else {
+        return NewWindowResponse::Deny;
+    };
+    let Ok(mut list) = popups.list.try_borrow_mut() else {
+        return NewWindowResponse::Deny;
+    };
+    let id = popups.next.get();
+    popups.next.set(id.wrapping_add(1));
+    let Ok(view) = build(popups, features, sheet, id) else {
+        return NewWindowResponse::Deny;
+    };
+    watch_page_close(&view, popups, id);
+    let response = created(&view);
+    list.push(Popup { id, view });
+    drop(list);
+    popups.announce();
+    response
+}
+
+fn pane_of(bounds: &Bounds) -> Option<PaneRect> {
+    bounds.rect().ok()?;
+    Some(PaneRect {
+        left: bounds.left,
+        top: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+    })
+}
+
+fn as_rect(pane: PaneRect) -> Rect {
+    Rect {
+        position: LogicalPosition::new(pane.left, pane.top).into(),
+        size: LogicalSize::new(pane.width, pane.height).into(),
+    }
+}
+
+fn bounds_of(pane: PaneRect) -> Bounds {
+    Bounds {
+        left: pane.left,
+        top: pane.top,
+        width: pane.width,
+        height: pane.height,
+    }
+}
+
+fn build(
+    popups: &Rc<Popups>,
+    features: NewWindowFeatures,
+    sheet: PaneRect,
+    id: u64,
+) -> Result<Browser, String> {
+    let nested = sheet_owner(popups);
+    let builder = WebViewBuilder::new()
+        .with_bounds(as_rect(sheet))
+        .with_visible(true);
+    #[cfg(target_os = "linux")]
+    let builder = {
+        use wry::WebViewBuilderExtUnix;
+        builder.with_related_view(features.opener.webview)
+    };
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder.with_environment(features.opener.environment)
+    };
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use wry::WebViewBuilderExtMacos;
+        builder.with_webview_configuration(features.opener.target_configuration)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    let _ = features;
+    let close_owner = sheet_owner(popups);
+    let builder =
+        super::enforce::navigation_rules(builder, &popups.gate, popups.notifier(), move || {
+            if let Some(popups) = close_owner.upgrade() {
+                popups.close_id(id);
+            }
+        })
+        .with_new_window_req_handler(move |url, features| {
+            let Some(popups) = nested.upgrade() else {
+                return NewWindowResponse::Deny;
+            };
+            accept(&popups, url, features)
+        });
+    #[cfg(target_os = "linux")]
+    {
+        super::linux::attach(&popups.window, builder, Some(bounds_of(sheet)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        builder
+            .build_as_child(&popups.window)
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn place_view(view: &Browser, rect: Rect) {
+    #[cfg(target_os = "linux")]
+    super::linux::place(view, rect);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = view.set_bounds(rect);
+    }
+}
+
+fn created(view: &Browser) -> NewWindowResponse {
+    #[cfg(target_os = "linux")]
+    {
+        use wry::WebViewExtUnix;
+        NewWindowResponse::Create {
+            webview: view.webview(),
+        }
+    }
+    #[cfg(windows)]
+    {
+        use wry::WebViewExtWindows;
+        NewWindowResponse::Create {
+            webview: view.webview(),
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::rc::Retained;
+        use wry::{WebViewExtMacOS, WryWebView};
+        NewWindowResponse::Create {
+            webview: Retained::<WryWebView>::into_super(view.webview()),
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        let _ = view;
+        NewWindowResponse::Deny
+    }
+}
+
+fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::WebViewExt;
+        use wry::WebViewExtUnix;
+        let popups = sheet_owner(popups);
+        view.webview().connect_close(move |_| {
+            let Some(popups) = popups.upgrade() else {
+                return;
+            };
+            popups.close_id(id);
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (view, popups, id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sheet_owner;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn sheet_owner_does_not_keep_the_tab_alive() {
+        let drops = Rc::new(Cell::new(0));
+        struct Tab(Rc<Cell<u8>>);
+        impl Drop for Tab {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+        let tab = Rc::new(Tab(Rc::clone(&drops)));
+        let sheet = sheet_owner(&tab);
+        assert!(sheet.upgrade().is_some());
+        drop(tab);
+        assert!(sheet.upgrade().is_none());
+        assert_eq!(drops.get(), 1);
+    }
+
+    #[test]
+    fn a_sheet_handler_does_not_store_a_strong_owner() {
+        let source = include_str!("popup.rs");
+        let strong = format!("{}{}", "Rc::clone", "(popups)");
+        assert!(!source.contains(&strong));
+        let linux = include_str!("linux.rs");
+        let forgotten = format!("{}{}", "mem::", "forget");
+        assert!(!linux.contains(&forgotten));
+    }
+}

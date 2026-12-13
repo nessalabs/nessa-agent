@@ -4,7 +4,7 @@
  * so they agree on what opens a site, what searches Google, and what is refused.
  */
 
-const defaultSearchPrefix = "https://www.google.com/search?q="
+export const googleSearchTemplate = "https://www.google.com/search?q=%s"
 const local = /^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i
 const hostPort = /^[^/:?#@\s]+\.[^/:?#@\s]+:\d+(?=[/?#]|$)/u
 const explicitScheme = /^[a-z][a-z\d+.-]*:/i
@@ -30,14 +30,24 @@ function validHttpUrl(candidate: string): string | null {
   return url.href
 }
 
-export function searchUrl(query: string): string {
-  return `${defaultSearchPrefix}${encodeURIComponent(query.trim())}`
+export function searchUrl(query: string, template = googleSearchTemplate): string {
+  return template.replace("%s", encodeURIComponent(query.trim()))
 }
 
-export function parseBrowserInput(text: string): ParsedBrowserInput {
+export function customSearchTemplate(template: string): string | null {
+  const value = template.trim()
+  if (value.split("%s").length !== 2) return null
+  return validHttpUrl(value.replace("%s", "n")) ? value : null
+}
+
+export function parseBrowserInput(
+  text: string,
+  template = googleSearchTemplate,
+): ParsedBrowserInput {
   const input = text.trim()
   if (!input) return { kind: "empty" }
-  if (/\s/.test(input)) return { kind: "search", query: input, url: searchUrl(input) }
+  if (/\s/.test(input))
+    return { kind: "search", query: input, url: searchUrl(input, template) }
 
   const isLocal = local.test(input)
   const isHostPort = !isLocal && hostPort.test(input)
@@ -57,7 +67,7 @@ export function parseBrowserInput(text: string): ParsedBrowserInput {
     if (url) return { kind: "site", url }
   }
 
-  return { kind: "search", query: input, url: searchUrl(input) }
+  return { kind: "search", query: input, url: searchUrl(input, template) }
 }
 
 export function siteOf(text: string): string | null {
@@ -65,8 +75,8 @@ export function siteOf(text: string): string | null {
   return parsed.kind === "site" ? parsed.url : null
 }
 
-export function browserAddress(text: string): string {
-  const parsed = parseBrowserInput(text)
+export function browserAddress(text: string, template = googleSearchTemplate): string {
+  const parsed = parseBrowserInput(text, template)
   switch (parsed.kind) {
     case "site":
     case "search":

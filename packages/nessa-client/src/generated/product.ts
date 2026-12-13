@@ -936,18 +936,20 @@ export type ArtifactKind = (typeof ArtifactKind)[keyof typeof ArtifactKind]
 /** How the caller reaches the chat an artifact is in: own, a chat the caller owns; group, a chat a team the caller is in owns; share, a chat someone shared with the caller or a team of theirs, or that is in a project shared so. */
 export const ArtifactReach = { Own: "own", Group: "group", Share: "share" } as const
 export type ArtifactReach = (typeof ArtifactReach)[keyof typeof ArtifactReach]
-/** newest: the most recently published or changed artifacts first, by the listing's sequence. */
-export const ArtifactLibrarySort = { Newest: "newest" } as const
+/** newest: the most recently published or changed artifacts first, by the listing's sequence. recent: the artifacts the caller opened or that were published most recently first, by the later of the caller's opened mark and the row's own time, the listing's sequence breaking ties. */
+export const ArtifactLibrarySort = { Newest: "newest", Recent: "recent" } as const
 export type ArtifactLibrarySort =
   (typeof ArtifactLibrarySort)[keyof typeof ArtifactLibrarySort]
-/** Where the next page starts: the listing file the walk began in and the sequence of the last row given. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. */
+/** Where the next page starts: the listing file the walk began in, the sequence of the last row given and, for sort recent, its place in that order. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request. */
 export interface ArtifactLibraryCursor {
   /** The listing file's identity. */
   incarnation: string
   /** The last row's sequence; the next page gives rows below it. */
   seq: number
+  /** Sort recent only: the last row's place in the order, in milliseconds since the Unix epoch; the next page gives rows below it and seq. */
+  at?: number
 }
-/** One page of the artifacts in every chat the caller may read, across chats and projects, newest first. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
+/** One page of the artifacts in every chat the caller may read, across chats and projects, in the order sort names. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
 export interface ArtifactLibraryParams {
   /** The order of the rows. */
   sort: ArtifactLibrarySort
@@ -992,15 +994,31 @@ export interface ArtifactLibraryRow {
   channelId?: string
   /** Its chat's title. Absent when none is on record. */
   chatTitle?: string
+  /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made. */
+  openedAt?: number
+  /** Sort recent only: the row's place in the order, in milliseconds since the Unix epoch, the key the page is ordered by. A client that merges recent pages from several gateways merges by it. Absent for sort newest. */
+  recentAt?: number
 }
-/** One page of the Library, newest first. */
+/** One page of the Library, in the order the params asked for. */
 export interface ArtifactLibraryResult {
-  /** This page's artifacts, newest first, at most limit of them. */
+  /** This page's artifacts, in order, at most limit of them. */
   rows: ArtifactLibraryRow[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ArtifactLibraryCursor
   /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
   whole: boolean
+}
+/** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
+export interface ArtifactOpenedParams {
+  /** The chat the artifact is in. */
+  conversationId: string
+  /** The artifact opened. */
+  artifactId: ArtifactId
+}
+/** Whether a mark was written. */
+export interface ArtifactOpenedResult {
+  /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
+  marked: boolean
 }
 /** List every version of one artifact. */
 export interface ArtifactVersionsParams {
@@ -5167,6 +5185,8 @@ export interface PermissionRule {
   source: "claude" | "codex"
   /** Tool name the rule answers. */
   tool: string
+  /** Host this rule is scoped to. Present for a browser read of one site, and absent for every other rule. */
+  site?: string
   /** Allow or deny. */
   effect: PermissionRuleEffect
 }
@@ -8625,6 +8645,7 @@ export const subscriptionLimits = {
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
 export const maxViewCursorIncarnationLength = 128 as const
 export const maxLibraryPage = 200 as const
+export const maxLibraryQueryCharacters = 128 as const
 export const transcriptStates = [
   "not_loaded",
   "partial",
@@ -8687,7 +8708,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 307,
+  maxReadyMethods: 308,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8987,6 +9008,7 @@ export const ProductMethod = {
   ArtifactGet: "artifact.get",
   ArtifactVersions: "artifact.versions",
   ArtifactLibrary: "artifact.library",
+  ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
@@ -9319,6 +9341,7 @@ export const productReadyMethods = [
   "artifact.get",
   "artifact.versions",
   "artifact.library",
+  "artifact.opened",
   "artifact.revise",
   "artifact.comments",
   "artifact.replies",
@@ -9630,6 +9653,7 @@ export const productMethodGrants = {
   "artifact.get": "conversation.read",
   "artifact.versions": "conversation.read",
   "artifact.library": "conversation.read",
+  "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",

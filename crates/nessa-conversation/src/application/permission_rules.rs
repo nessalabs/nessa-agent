@@ -36,6 +36,12 @@ pub enum RuleChange {
     List,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuleSubject<'a> {
+    pub tool: &'a str,
+    pub site: Option<&'a str>,
+}
+
 /// One stored rule the evaluator is asked about. The text is the row; the
 /// evaluator does not trust a Rust verdict beside it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +56,7 @@ pub struct StoredPermissionRule {
     pub source: String,
     /// Tool name.
     pub tool: String,
+    pub site: Option<String>,
     /// Allow or deny.
     pub effect: PermissionEffect,
     /// Who granted this revision.
@@ -83,6 +90,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         workspace: &str,
         source: &str,
         tool: &str,
+        site: Option<&str>,
         rules: &[StoredPermissionRule],
     ) -> Result<RuleSettlement, PermissionRuleUnavailable>;
 
@@ -91,6 +99,7 @@ pub trait PermissionRulePolicyEvaluator: Send + Sync {
         &self,
         principal: RulePrincipal,
         change: RuleChange,
+        grant: Option<RuleSubject<'_>>,
     ) -> Result<bool, PermissionRuleUnavailable>;
 }
 
@@ -107,6 +116,7 @@ pub struct ListedPermissionRule {
     pub source: String,
     /// Tool name.
     pub tool: String,
+    pub site: Option<String>,
     /// `allow` or `deny`.
     pub effect: &'static str,
 }

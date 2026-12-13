@@ -134,6 +134,8 @@ pub const REVIEW_NOTICE_OPENED: &str = "nessa://review-notice-opened";
 /// An installed app started or stopped. Sent to the desktop window, whose
 /// Settings › Apps shows which apps are running.
 pub const INSTALLED_APPS_CHANGED: &str = "nessa://installed-apps-changed";
+pub const BROWSER_POPUP: &str = "nessa://browser-popup";
+pub const BROWSER_BLOCKED: &str = "nessa://browser-blocked";
 
 /// Whether the host could put itself together at launch (ADR 221). Asked by
 /// the page before anything else; only `Ready` has product dependencies.

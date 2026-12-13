@@ -10,11 +10,29 @@ import {
   type ArtifactVersion,
 } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
+import type {
+  LibraryKind,
+  LibraryPage,
+  LibraryReach,
+  LibraryWireRow,
+} from "../../model/artifact-library"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
+
+export interface SeededListing {
+  readonly kind: LibraryKind
+  readonly reach: LibraryReach
+  readonly publisher: "person" | "agent"
+  readonly agoMs: number
+  readonly openedAgoMs?: number
+  readonly channelId?: string
+  readonly chatTitle?: string
+}
 
 export interface SeededArtifact {
   readonly sessionId: string
   readonly file: FilePart
   readonly text: string
+  readonly listed?: SeededListing
   readonly comments: readonly {
     readonly quote?: string
     readonly text: string
@@ -25,6 +43,7 @@ export interface SeededArtifact {
 
 interface Held {
   readonly sessionId: string
+  readonly listed?: SeededListing
   readonly versions: { version: ArtifactVersion; text: string }[]
   comments: ArtifactComment[]
   change: number
@@ -62,6 +81,7 @@ export function inMemoryArtifacts({
   digestOf: (artifactId: string, version: number) => string
 }): InMemoryArtifacts {
   const held = new Map<string, Held>()
+  const opens = new Map<string, number>()
   const receipts = new Map<string, { version: number; change: number }>()
   const listeners = new Set<(change: ArtifactChange) => void>()
 
@@ -105,6 +125,7 @@ export function inMemoryArtifacts({
     })
     held.set(seed.file.artifactId, {
       sessionId: seed.sessionId,
+      ...(seed.listed ? { listed: seed.listed } : {}),
       versions: [{ version: versionOf(seed.file, 1, seed.text, agent), text: seed.text }],
       comments,
       change: 1 + comments.length,
@@ -239,6 +260,77 @@ export function inMemoryArtifacts({
         found.comments = found.comments.map((entry) => (entry === thread ? next : entry))
         return next
       })
+    },
+    async library(gatewayId, ask) {
+      if (gatewayId !== LOCAL_GATEWAY_ID) return { rows: [], whole: true }
+      const query = ask.query?.toLocaleLowerCase()
+      const recent = ask.sort === "recent"
+      const rows = [...held.values()]
+        .flatMap((found): LibraryWireRow[] => {
+          const listed = found.listed
+          if (!listed || found.gone) return []
+          const newest = newestOf(found).version
+          const recordedAt = now() - listed.agoMs
+          const openedAt =
+            opens.get(`${found.sessionId}\n${newest.artifactId}`) ??
+            (listed.openedAgoMs === undefined ? undefined : now() - listed.openedAgoMs)
+          return [
+            {
+              conversationId: parseQualifiedId(found.sessionId).rawId,
+              artifactId: newest.artifactId,
+              name: newest.name,
+              mimeType: newest.mimeType,
+              kind: listed.kind,
+              size: newest.size,
+              version: newest.version,
+              digest: newest.digest,
+              recordedAt,
+              ...(openedAt !== undefined ? { openedAt } : {}),
+              ...(recent
+                ? {
+                    recentAt:
+                      openedAt !== undefined && openedAt > recordedAt
+                        ? openedAt
+                        : recordedAt,
+                  }
+                : {}),
+              publisher: listed.publisher,
+              reach: listed.reach,
+              ...(listed.channelId ? { channelId: listed.channelId } : {}),
+              ...(listed.chatTitle ? { chatTitle: listed.chatTitle } : {}),
+            },
+          ]
+        })
+        .filter(
+          (row) =>
+            (ask.channelId === undefined || row.channelId === ask.channelId) &&
+            (ask.reach === undefined || row.reach === ask.reach) &&
+            (ask.kind === undefined || row.kind === ask.kind) &&
+            (query === undefined || row.name.toLocaleLowerCase().includes(query)),
+        )
+        .sort((a, b) =>
+          recent ? (b.recentAt ?? 0) - (a.recentAt ?? 0) : b.recordedAt - a.recordedAt,
+        )
+      const from = ask.cursor?.seq ?? 0
+      const page: LibraryPage = {
+        rows: rows.slice(from, from + ask.limit),
+        ...(from + ask.limit < rows.length
+          ? {
+              next: {
+                incarnation: "sample",
+                seq: from + ask.limit,
+                ...(recent ? { at: rows[from + ask.limit - 1]?.recentAt ?? 0 } : {}),
+              },
+            }
+          : {}),
+        whole: true,
+      }
+      return page
+    },
+    async opened(key) {
+      const found = held.get(key.artifactId)
+      if (found?.listed && !found.gone)
+        opens.set(`${key.sessionId}\n${key.artifactId}`, now())
     },
     async revise(key, commit) {
       const receipt = receipts.get(`${key.artifactId}\n${commit.requestId}`)

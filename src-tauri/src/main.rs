@@ -150,6 +150,7 @@ fn main() {
             desktop_window::desktop_zoom,
             diagnostics::record_window_failure,
             preview_pane::preview_pane,
+            preview_pane::browser_profile,
             preview_forward::start_forward,
             preview_forward::stop_forward,
             ssh_hosts::ssh_forwards_hold,
@@ -596,6 +597,9 @@ fn assemble_host(
             detail: error.to_string(),
         })?;
 
+    if let Some(root) = crate::local_data::config_root(app, stage) {
+        browser_commands.use_profile(root.join("browser-profile"));
+    }
     HostDependencies::assemble(app, stage.to_owned(), browser_commands)
 }
 

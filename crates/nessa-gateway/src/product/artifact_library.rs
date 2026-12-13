@@ -1,11 +1,11 @@
 use super::{
-    read_access::catalogue_reader,
+    read_access::library_reader,
     socket::{failure, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::{
     error_code, ArtifactKind as Kind, ConversationError, LibraryAsk, LibraryCursor, LibraryPage,
-    LibraryReach, LibraryRow, ListedActor, Reader,
+    LibraryReach, LibraryRow, LibrarySort, ListedActor, ListingPlace,
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -21,10 +21,8 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    match catalogue_reader(state, session).await {
-        Ok(scope) if matches!(scope.reader, Reader::Owner) => {}
-        Ok(_) => return failure(&frame.id, "forbidden"),
-        Err(code) => return failure(&frame.id, code),
+    if let Err(code) = library_reader(state, session).await {
+        return failure(&frame.id, code);
     }
     let Some(service) = state.conversation.service.as_ref() else {
         return failure(&frame.id, "conversations_not_configured");
@@ -34,19 +32,26 @@ pub(super) async fn dispatch(
     };
     let caller = super::conversation::caller(session, frame.id.clone());
     let answer = match ask(params) {
-        Ok(ask) => service.artifact_library(&caller, ask).await,
+        Ok(ask) => {
+            let sort = ask.sort;
+            service
+                .artifact_library(&caller, ask)
+                .await
+                .and_then(|page| fitted(sort, page))
+        }
         Err(error) => Err(error),
     };
-    match answer.and_then(fitted) {
+    match answer {
         Ok(result) => success(&frame.id, &result),
         Err(error) => failure(&frame.id, error_code(&error).as_str()),
     }
 }
 
 fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
-    match params.sort {
-        ArtifactLibrarySort::Newest => {}
-    }
+    let sort = match params.sort {
+        ArtifactLibrarySort::Newest => LibrarySort::Newest,
+        ArtifactLibrarySort::Recent => LibrarySort::Recent,
+    };
     let limit = match params.limit {
         Some(limit) => usize::try_from(limit)
             .ok()
@@ -65,10 +70,19 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
         Some(cursor) => Some(LibraryCursor {
             incarnation: cursor.incarnation,
             seq: i64::try_from(cursor.seq).map_err(|_| ConversationError::InvalidInput)?,
+            at: cursor
+                .at
+                .map(|at| {
+                    i64::try_from(at)
+                        .map(i64::unsigned_abs)
+                        .map_err(|_| ConversationError::InvalidInput)
+                })
+                .transpose()?,
         }),
         None => None,
     };
     Ok(LibraryAsk {
+        sort,
         cursor,
         limit,
         channel: params
@@ -85,13 +99,19 @@ fn ask(params: ArtifactLibraryParams) -> Result<LibraryAsk, ConversationError> {
     })
 }
 
-fn fitted(page: LibraryPage) -> Result<ArtifactLibraryResult, ConversationError> {
+fn fitted(
+    sort: LibrarySort,
+    page: LibraryPage,
+) -> Result<ArtifactLibraryResult, ConversationError> {
     let count = page.rows.len();
-    let mut rows: Vec<(i64, ArtifactLibraryRow)> = Vec::with_capacity(count);
+    let mut rows: Vec<(ListingPlace, ArtifactLibraryRow)> = Vec::with_capacity(count);
     let mut used = 0_usize;
     for row in page.rows {
-        let seq = row.seq;
-        let wire = wire_row(row)?;
+        let place = ListingPlace {
+            at: row.at,
+            seq: row.seq,
+        };
+        let wire = wire_row(sort, row)?;
         let bytes = serde_json::to_vec(&wire)
             .map_err(|_| ConversationError::Metadata)?
             .len()
@@ -100,18 +120,22 @@ fn fitted(page: LibraryPage) -> Result<ArtifactLibraryResult, ConversationError>
             break;
         }
         used += bytes;
-        rows.push((seq, wire));
+        rows.push((place, wire));
     }
     let next = if rows.len() < count {
-        rows.last().map(|(seq, _)| *seq)
+        rows.last().map(|(place, _)| *place)
     } else {
         page.next
     };
     let next = next
-        .map(|seq| {
-            u64::try_from(seq).map(|seq| ArtifactLibraryCursor {
+        .map(|place| {
+            u64::try_from(place.seq).map(|seq| ArtifactLibraryCursor {
                 incarnation: page.incarnation.clone(),
                 seq,
+                at: match sort {
+                    LibrarySort::Newest => None,
+                    LibrarySort::Recent => Some(place.at),
+                },
             })
         })
         .transpose()
@@ -123,8 +147,12 @@ fn fitted(page: LibraryPage) -> Result<ArtifactLibraryResult, ConversationError>
     })
 }
 
-fn wire_row(row: LibraryRow) -> Result<ArtifactLibraryRow, ConversationError> {
+fn wire_row(sort: LibrarySort, row: LibraryRow) -> Result<ArtifactLibraryRow, ConversationError> {
     Ok(ArtifactLibraryRow {
+        recent_at: match sort {
+            LibrarySort::Newest => None,
+            LibrarySort::Recent => Some(row.at),
+        },
         conversation_id: row.conversation.to_string(),
         artifact_id: row.artifact.artifact,
         name: row.artifact.name,
@@ -145,6 +173,7 @@ fn wire_row(row: LibraryRow) -> Result<ArtifactLibraryRow, ConversationError> {
         },
         channel_id: row.channel.map(|channel| channel.as_str().to_owned()),
         chat_title: row.title,
+        opened_at: row.opened_at_ms,
     })
 }
 

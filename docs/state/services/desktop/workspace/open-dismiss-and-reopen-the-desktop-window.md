@@ -286,7 +286,7 @@ adapter for capture/indicator stop, permission denied and unanswered, late
 grant and confirmed disposal, false or missing proof (including timeout),
 reopen/reload and stale or duplicate replies. Verify idle and Talk-only
 close, Talk pill/reopen, no-tray exit and hide-failure behavior without
-regression. Preserve the macOS 13.5 deployment target; no platform support
+regression. Preserve the macOS 14.0 deployment target; no platform support
 or device behavior is established by this model.
 
 ## Further reading

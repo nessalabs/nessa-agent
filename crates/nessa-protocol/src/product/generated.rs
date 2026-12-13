@@ -1176,11 +1176,14 @@ impl ArtifactReach {
 pub enum ArtifactLibrarySort {
     #[serde(rename = "newest")]
     Newest,
+    #[serde(rename = "recent")]
+    Recent,
 }
 impl ArtifactLibrarySort {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Newest => "newest",
+            Self::Recent => "recent",
         }
     }
 }
@@ -1189,6 +1192,8 @@ impl ArtifactLibrarySort {
 pub struct ArtifactLibraryCursor {
     pub incarnation: String,
     pub seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1225,6 +1230,10 @@ pub struct ArtifactLibraryRow {
     pub channel_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_at: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1233,6 +1242,17 @@ pub struct ArtifactLibraryResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ArtifactLibraryCursor>,
     pub whole: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactOpenedParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactOpenedResult {
+    pub marked: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5512,6 +5532,8 @@ pub struct PermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
     pub effect: PermissionRuleEffect,
 }
 #[derive(Deserialize, Serialize)]
@@ -9909,6 +9931,7 @@ pub mod product_method {
     pub const ARTIFACT_GET: &str = "artifact.get";
     pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
     pub const ARTIFACT_LIBRARY: &str = "artifact.library";
+    pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
@@ -10367,7 +10390,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 307
+                items.len() <= 308
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10454,6 +10477,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.get",
     "artifact.versions",
     "artifact.library",
+    "artifact.opened",
     "artifact.revise",
     "artifact.comments",
     "artifact.replies",
@@ -10829,6 +10853,7 @@ pub enum ProductMethod {
     ArtifactGet,
     ArtifactVersions,
     ArtifactLibrary,
+    ArtifactOpened,
     ArtifactRevise,
     ArtifactComments,
     ArtifactReplies,
@@ -11142,6 +11167,7 @@ impl ProductMethod {
         ProductMethod::ArtifactGet,
         ProductMethod::ArtifactVersions,
         ProductMethod::ArtifactLibrary,
+        ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
@@ -11458,6 +11484,7 @@ impl ProductMethod {
             "artifact.get" => Some(ProductMethod::ArtifactGet),
             "artifact.versions" => Some(ProductMethod::ArtifactVersions),
             "artifact.library" => Some(ProductMethod::ArtifactLibrary),
+            "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
@@ -11779,6 +11806,7 @@ impl ProductMethod {
             ProductMethod::ArtifactGet => "artifact.get",
             ProductMethod::ArtifactVersions => "artifact.versions",
             ProductMethod::ArtifactLibrary => "artifact.library",
+            ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
@@ -12096,6 +12124,7 @@ impl ProductMethod {
             ProductMethod::ArtifactGet => Some("conversation.read"),
             ProductMethod::ArtifactVersions => Some("conversation.read"),
             ProductMethod::ArtifactLibrary => Some("conversation.read"),
+            ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
@@ -12412,6 +12441,7 @@ impl ProductMethod {
             ProductMethod::ArtifactGet => true,
             ProductMethod::ArtifactVersions => true,
             ProductMethod::ArtifactLibrary => false,
+            ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
@@ -12726,6 +12756,7 @@ impl ProductMethod {
             ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
             ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
             ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
@@ -13047,6 +13078,7 @@ impl ProductMethod {
             ProductMethod::ArtifactGet => Some(&["ArtifactGetResult"]),
             ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
             ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
+            ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
@@ -13511,6 +13543,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactLibrary => ProductParams::ArtifactLibrary(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactOpened => ProductParams::ArtifactOpened(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
@@ -14389,6 +14424,7 @@ pub enum ProductParams {
     ArtifactGet(ArtifactGetParams),
     ArtifactVersions(ArtifactVersionsParams),
     ArtifactLibrary(ArtifactLibraryParams),
+    ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
@@ -14713,6 +14749,7 @@ impl ProductParams {
             ProductParams::ArtifactGet(_) => ProductMethod::ArtifactGet,
             ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
             ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,
+            ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,

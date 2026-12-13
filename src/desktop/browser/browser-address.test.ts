@@ -73,4 +73,10 @@ describe("browser address and search resolution", () => {
       "https://www.google.com/search?q=hello%20india",
     )
   })
+
+  it("searches with the template Settings chose", () => {
+    const duck = "https://duckduckgo.com/?q=%s"
+    expect(searchUrl("nessa", duck)).toBe("https://duckduckgo.com/?q=nessa")
+    expect(browserAddress("nessa", duck)).toBe("https://duckduckgo.com/?q=nessa")
+  })
 })
