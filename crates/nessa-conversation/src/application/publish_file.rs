@@ -185,15 +185,6 @@ pub fn artifact_kind(media_type: &str) -> ArtifactKind {
     }
 }
 
-pub fn published_media_type(file_name: &str, title: &str) -> MediaType {
-    let of_file = media_type_for(file_name);
-    if of_file.as_str() == "application/octet-stream" {
-        media_type_for(title)
-    } else {
-        of_file
-    }
-}
-
 pub fn media_type_for(name: &str) -> MediaType {
     let extension = name
         .rsplit_once('.')
@@ -232,7 +223,7 @@ pub fn media_type_for(name: &str) -> MediaType {
 
 #[cfg(test)]
 mod tests {
-    use super::{artifact_kind, media_type_for, published_media_type, ArtifactKind};
+    use super::{artifact_kind, media_type_for, ArtifactKind};
 
     #[test]
     fn spec_library_004_every_published_media_type_has_one_kind() {
@@ -318,20 +309,18 @@ mod tests {
     }
 
     #[test]
-    fn spec_publish_003_the_file_says_its_type_before_the_title_does() {
+    fn spec_publish_003_only_the_published_file_names_its_type() {
         let cases = [
-            ("lupin.md", "Lupin Plant Overview", "text/markdown"),
-            ("lupin.md", "lupin.html", "text/markdown"),
-            ("report", "report.md", "text/markdown"),
-            ("Makefile", "Build steps", "application/octet-stream"),
-            ("shot.png", "Shot", "image/png"),
+            ("lupin.md", "text/markdown"),
+            ("sherlock_holmes_research.md", "text/markdown"),
+            ("Brief.MARKDOWN", "text/markdown"),
+            ("site.htm", "text/html"),
+            ("report", "application/octet-stream"),
+            ("Makefile", "application/octet-stream"),
+            ("shot.png", "image/png"),
         ];
-        for (file, title, expected) in cases {
-            assert_eq!(
-                published_media_type(file, title).as_str(),
-                expected,
-                "{file} titled {title}"
-            );
+        for (file, expected) in cases {
+            assert_eq!(media_type_for(file).as_str(), expected, "{file}");
         }
     }
 }

@@ -8,12 +8,18 @@ the agent once to show that file with `publish_file`. The person sees one quiet
 line, "Asked to show report.md", and then the file's card. Nessa never
 publishes for the agent, never asks when the person has already written again,
 and never asks about a file whose current bytes the chat already shows.
+The same ask covers a document or page the turn's own file tools created and
+the reply never named, so a written doc reaches the chat as a card whether or
+not the agent mentions it.
 
 Sources, each quoted where a rule below rests on it:
 
 - Tracking issue `#2181`, Saurav: "the agent should always show things like an
   artifact instead of mentioning it by name or path it wrote things to".
   Every rule below rests on it.
+- Saurav, 2026-12-13: "The agent always doesnt put documents as artifacts can
+  we have a proper systematic way in which artifacts will be produced".
+  NUDGE-005 rests on it.
 - [Named-file nudge](../../../docs/state/services/gateway/named-file-nudge.md):
   the statechart page, with the model `NamedFileNudge.tla` and its negative
   controls.
@@ -36,6 +42,12 @@ Sources, each quoted where a rule below rests on it:
 - "Already shown" means the file's current bytes match the newest version of
   an artifact in this chat, under any name, or the chain itself published that
   path.
+- "Created" means a completed edit-kind tool call of the chain whose diff
+  carries no old text, as the agent reported it. An agent that does not report
+  its writes as diffs is covered only by NUDGE-001. Whether the file is a
+  document or a page is read from its extension by `media_type_for`, the one
+  owner of a published file's type (PUBLISH-003), so the nudge asks about
+  exactly the files that would open as a document or page once published.
 
 ## Requirements
 
@@ -47,6 +59,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: person-spoke-first
 - **NUDGE-004**: A turn that failed gets no nudge decision at all; the next completed turn is judged on its own.
   Required scenarios: failed-turn-not-asked
+- **NUDGE-005**: A completed turn the person started whose own file tools created a markdown or HTML file in the chat's folder, and that did not show it, gets the same one nudge as a named file, even when the reply never names it; a file the turn only edited, or created with another extension, is asked about only when named.
+  Required scenarios: created-document-shown-after-nudge
 
 ## Plan
 
@@ -57,8 +71,13 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-already-shown.ts`.
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-person-first.ts`.
 - [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-failed-turn.ts`.
+- [x] `model` `NamedFileNudge.tla` mode `source` with OnlyCandidates and the
+  controls "every file the chain wrote", "a created file whatever its kind"
+  and "only named files" (NUDGE-005).
+- [x] `eval` Story `verification/eval/desktop/stories/named-file-nudge-created-document.ts`.
 - [x] `unit` `crates/nessa-conversation/tests/conversation/named_file_nudge_paths.rs`
-  (which words of a reply are paths, and the nudge text the desktop reads).
+  (which words of a reply are paths, which created files are candidates, and
+  the nudge text the desktop reads).
 - [x] `unit` `crates/nessa-protocol/src/conversation/nudge.rs` (ids and text).
 - [x] `unit` `src/desktop/workspace/model/named-file-nudge.test.ts` (the line
   the window shows, from the shared fixture).
@@ -70,5 +89,6 @@ Sources, each quoted where a rule below rests on it:
 - `verification/eval/desktop/stories/named-file-nudge-already-shown.ts`
 - `verification/eval/desktop/stories/named-file-nudge-person-first.ts`
 - `verification/eval/desktop/stories/named-file-nudge-failed-turn.ts`
+- `verification/eval/desktop/stories/named-file-nudge-created-document.ts`
 - `crates/nessa-conversation/tests/conversation/named_file_nudge_paths.rs`
 - `src/desktop/workspace/model/named-file-nudge.test.ts`

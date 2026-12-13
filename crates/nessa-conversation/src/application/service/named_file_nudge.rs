@@ -6,8 +6,8 @@ use super::{
 };
 use crate::application::drive_tools::DIRECTORY_TOOL_SERVER;
 use crate::application::{
-    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
-    NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
+    artifact_kind, media_type_for, ArtifactKind, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
+    NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
 use nessa_protocol::conversation::{domain::ConversationId, nudge};
@@ -19,11 +19,13 @@ use nessa_sdk::application::agent_execution::{
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
 use nessa_sdk::domain::agent_execution::prompts::MessageSender;
-use nessa_sdk::domain::agent_execution::tools::{ToolObservation, ToolStatus};
+use nessa_sdk::domain::agent_execution::tools::{
+    ToolContentView, ToolKind, ToolObservation, ToolStatus,
+};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -167,9 +169,6 @@ impl ConversationService {
             Ok(summary) if summary.as_ref().and_then(|s| s.ask()).is_none() => {}
             _ => return,
         }
-        let Some(reply) = chain.reply.as_deref() else {
-            return;
-        };
         let Some(files) = self.inner.folder_files.get().cloned() else {
             return;
         };
@@ -178,18 +177,34 @@ impl ConversationService {
             _ => return,
         };
         let mut named: Vec<Named> = Vec::new();
-        for candidate in named_paths(reply)
+        let candidates = chain
+            .reply
+            .as_deref()
+            .map(named_paths)
+            .unwrap_or_default()
             .into_iter()
-            .filter(|name| nudge::quotable(name))
-        {
+            .chain(created_documents(chain.records.iter().flat_map(tool_calls)))
+            .filter(|name| nudge::quotable(name));
+        for candidate in candidates {
             let Ok(resolved) = files.resolve(&folder, &candidate).await else {
                 continue;
             };
             if named.iter().any(|each| each.resolved == resolved) {
                 continue;
             }
+            let name = match folder.canonicalize().ok().and_then(|root| {
+                resolved
+                    .strip_prefix(root)
+                    .ok()
+                    .map(|inside| inside.to_string_lossy().into_owned())
+            }) {
+                Some(inside) if Path::new(&candidate).is_absolute() && nudge::quotable(&inside) => {
+                    inside
+                }
+                _ => candidate,
+            };
             named.push(Named {
-                name: candidate,
+                name,
                 resolved,
                 digest: None,
             });
@@ -426,41 +441,69 @@ impl ConversationService {
     }
 }
 
-fn publish_paths(records: &[InvocationRecord]) -> Vec<String> {
-    let mut paths = Vec::new();
-    for record in records {
-        let mut calls: HashMap<String, ToolObservation> = HashMap::new();
-        let mut order: Vec<String> = Vec::new();
-        for event in &record.events {
-            if let ExecutionUpdate::Tool(update) = event.update() {
-                let id = update.id().as_str().to_owned();
-                let old = calls.remove(&id).unwrap_or_else(|| {
-                    order.push(id.clone());
-                    ToolObservation::default()
-                });
-                calls.insert(id, old.with_update(update.clone()));
-            }
+fn tool_calls(record: &InvocationRecord) -> Vec<ToolObservation> {
+    let mut calls: HashMap<String, ToolObservation> = HashMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for event in &record.events {
+        if let ExecutionUpdate::Tool(update) = event.update() {
+            let id = update.id().as_str().to_owned();
+            let old = calls.remove(&id).unwrap_or_else(|| {
+                order.push(id.clone());
+                ToolObservation::default()
+            });
+            calls.insert(id, old.with_update(update.clone()));
         }
-        for id in order {
-            let Some(call) = calls.get(&id) else {
+    }
+    order
+        .into_iter()
+        .filter_map(|id| calls.remove(&id))
+        .collect()
+}
+
+pub(super) fn created_documents(calls: impl IntoIterator<Item = ToolObservation>) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for call in calls {
+        if call.kind() != &Some(ToolKind::Edit) || call.status() != &Some(ToolStatus::Completed) {
+            continue;
+        }
+        for content in call.content().iter().flatten() {
+            let ToolContentView::Diff {
+                path, old: None, ..
+            } = content.view()
+            else {
                 continue;
             };
-            let publish = call.mcp_tool().is_some_and(|tool| {
-                tool.server() == DIRECTORY_TOOL_SERVER && tool.tool() == PUBLISH_FILE_TOOL
-            });
-            if !publish || call.status() != &Some(ToolStatus::Completed) {
-                continue;
+            let path = path.as_str();
+            let shows = matches!(
+                artifact_kind(media_type_for(path).as_str()),
+                ArtifactKind::Document | ArtifactKind::Page
+            );
+            if shows && paths.len() < MAX_CANDIDATES && !paths.iter().any(|seen| seen == path) {
+                paths.push(path.to_owned());
             }
-            let arguments = call
-                .mcp_arguments()
-                .map(|arguments| arguments.as_str())
-                .or_else(|| call.input().map(|input| input.as_str()));
-            if let Some(path) = arguments
-                .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
-                .and_then(|value| value.get("path")?.as_str().map(str::to_owned))
-            {
-                paths.push(path);
-            }
+        }
+    }
+    paths
+}
+
+fn publish_paths(records: &[InvocationRecord]) -> Vec<String> {
+    let mut paths = Vec::new();
+    for call in records.iter().flat_map(tool_calls) {
+        let publish = call.mcp_tool().is_some_and(|tool| {
+            tool.server() == DIRECTORY_TOOL_SERVER && tool.tool() == PUBLISH_FILE_TOOL
+        });
+        if !publish || call.status() != &Some(ToolStatus::Completed) {
+            continue;
+        }
+        let arguments = call
+            .mcp_arguments()
+            .map(|arguments| arguments.as_str())
+            .or_else(|| call.input().map(|input| input.as_str()));
+        if let Some(path) = arguments
+            .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
+            .and_then(|value| value.get("path")?.as_str().map(str::to_owned))
+        {
+            paths.push(path);
         }
     }
     paths

@@ -109,7 +109,10 @@ The controls are in
 [`scripts/state-docs/probes/publish-file.mjs`](../../../../../scripts/state-docs/probes/publish-file.mjs).
 Path containment (inside the folder, symlinks resolved, no escaping link),
 the size bound, the media type and the per-name view are pure checks and are
-unit-tested.
+unit-tested. The media type has one owner: `media_type_for`, read from the
+published file's own extension. The agent cannot declare one and the
+artifact's name never decides it, so the chip, Outputs and the Library all
+show the kind the file is.
 
 ## Model coverage
 
