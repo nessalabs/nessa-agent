@@ -97,6 +97,13 @@ pub enum GithubReadKind {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubWriteKind {
+    IssueComment { number: u64 },
+    CommentReaction { comment_id: u64 },
+    DeleteCommentReaction { comment_id: u64, reaction_id: u64 },
+}
+
 /// A full commit id: forty lowercase hexadecimal characters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommitSha([u8; 40]);
@@ -280,6 +287,28 @@ impl GithubRepository {
                 if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
             {
                 format!("{root}/issues/{number}/comments?per_page=100&page={page}")
+            }
+            _ => return Err(GithubReadInputError::Number),
+        })
+    }
+
+    pub fn write_path(&self, kind: GithubWriteKind) -> Result<String, GithubReadInputError> {
+        let root = match &self.address {
+            Address::Named { owner, name } => format!("repos/{owner}/{name}"),
+            Address::Id(id) => format!("repositories/{id}"),
+        };
+        Ok(match kind {
+            GithubWriteKind::IssueComment { number } if number > 0 => {
+                format!("{root}/issues/{number}/comments")
+            }
+            GithubWriteKind::CommentReaction { comment_id } if comment_id > 0 => {
+                format!("{root}/issues/comments/{comment_id}/reactions")
+            }
+            GithubWriteKind::DeleteCommentReaction {
+                comment_id,
+                reaction_id,
+            } if comment_id > 0 && reaction_id > 0 => {
+                format!("{root}/issues/comments/{comment_id}/reactions/{reaction_id}")
             }
             _ => return Err(GithubReadInputError::Number),
         })

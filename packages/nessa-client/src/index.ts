@@ -301,6 +301,8 @@ export {
   GithubConnectState,
   GithubErrorCode,
   type GithubAccount,
+  type GithubAddCommentParams,
+  type GithubAddCommentResult,
   type GithubCode,
   type GithubCommentsParams,
   type GithubCommentsResult,
@@ -311,7 +313,11 @@ export {
   type GithubFeedParams,
   type GithubFeedPull,
   type GithubFeedResult,
+  type GithubReactCommentParams,
+  type GithubReactCommentResult,
   type GithubRepositoriesResult,
+  type GithubUnreactCommentParams,
+  type GithubUnreactCommentResult,
 } from "./generated/product.js"
 export { type CheckedAppPackage } from "./presentation/apps-api.js"
 export {

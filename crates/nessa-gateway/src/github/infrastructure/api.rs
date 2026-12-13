@@ -13,10 +13,10 @@ use serde_json::Value;
 use super::app::GithubApp;
 use crate::github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
-    GithubReadFailure, GithubResponse, PollAnswer,
+    GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
 };
 use crate::github::domain::{
-    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
+    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead, GithubWriteKind,
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
@@ -137,6 +137,7 @@ fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
         remaining: number("x-ratelimit-remaining"),
         reset: number("x-ratelimit-reset").and_then(|reset| i64::try_from(reset).ok()),
         retry_after: number("retry-after"),
+        created: false,
     }
 }
 
@@ -178,6 +179,24 @@ impl GithubApi for GithubHttps {
             )
             .await?;
         poll_answer(&answer)
+    }
+
+    async fn refresh_token(
+        &self,
+        refresh_token: &AccessToken,
+    ) -> Result<RefreshedTokens, ApiFailure> {
+        let url = self.app.at(&self.app.web_url, "login/oauth/access_token");
+        let answer = self
+            .post_form(
+                url,
+                &[
+                    ("client_id", &self.app.client_id),
+                    ("grant_type", "refresh_token"),
+                    ("refresh_token", refresh_token.expose()),
+                ],
+            )
+            .await?;
+        refresh_answer(&answer)
     }
 
     async fn account(&self, token: &AccessToken) -> Result<GithubAccount, ApiFailure> {
@@ -234,6 +253,58 @@ impl GithubApi for GithubHttps {
             false,
         )
     }
+
+    async fn write_repository(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubWriteKind,
+        payload: Value,
+    ) -> GithubResponse {
+        let Ok(path) = repository.write_path(kind) else {
+            return GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(GithubReadFailure::InvalidAnswer),
+            };
+        };
+        let url = self.app.at(&self.app.api_url, &path);
+        let base = match kind {
+            GithubWriteKind::DeleteCommentReaction { .. } => self.client.delete(url),
+            GithubWriteKind::IssueComment { .. } | GithubWriteKind::CommentReaction { .. } => {
+                self.client.post(url).json(&payload)
+            }
+        };
+        let request = base
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose());
+        write_response(self.send_within(request, 256 * 1024).await)
+    }
+}
+
+fn write_response(sent: Result<Answer, Failed>) -> GithubResponse {
+    match sent {
+        Ok(answer) => {
+            let mut meta = answer.meta.clone();
+            meta.created = answer.status == 201;
+            GithubResponse {
+                body: write_answer(&answer).map(|value| GithubBody::Fresh {
+                    value,
+                    bytes: answer.body.len(),
+                }),
+                meta,
+            }
+        }
+        Err(Failed { failure, meta }) => GithubResponse {
+            meta,
+            body: Err(match failure {
+                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                ApiFailure::TooLarge => GithubReadFailure::TooLarge,
+                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
+            }),
+        },
+    }
 }
 
 fn read_response(sent: Result<Answer, Failed>, sent_etag: bool) -> GithubResponse {
@@ -274,11 +345,22 @@ fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
             Err(GithubReadFailure::RateLimited)
         }
         429 => Err(GithubReadFailure::RateLimited),
-        401 | 403 => Err(GithubReadFailure::Unauthorized),
+        401 => Err(GithubReadFailure::Unauthorized),
+        403 => Err(GithubReadFailure::Forbidden),
         404 | 410 => Err(GithubReadFailure::NotFound),
         301 | 302 | 307 | 308 => Err(GithubReadFailure::Moved),
         500..=599 => Err(GithubReadFailure::Unreachable),
         _ => Err(GithubReadFailure::InvalidAnswer),
+    }
+}
+
+fn write_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
+    match answer.status {
+        200 | 201 => {
+            serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
+        }
+        204 => Ok(Value::Null),
+        _ => repository_answer(answer),
     }
 }
 
@@ -348,9 +430,16 @@ pub(super) fn poll_answer(answer: &Answer) -> Result<PollAnswer, ApiFailure> {
     }
     let body = json(answer)?;
     if let Some(token) = body.get("access_token").and_then(Value::as_str) {
-        return AccessToken::new(token.to_owned())
-            .map(PollAnswer::Granted)
-            .ok_or(ApiFailure::Malformed);
+        let access = AccessToken::new(token.to_owned()).ok_or(ApiFailure::Malformed)?;
+        if let Some(raw_refresh) = body.get("refresh_token").filter(|value| !value.is_null()) {
+            let raw = raw_refresh.as_str().ok_or(ApiFailure::Malformed)?;
+            let refresh = AccessToken::new(raw.to_owned()).ok_or(ApiFailure::Malformed)?;
+            return Ok(PollAnswer::GrantedWithRefresh {
+                token: access,
+                refresh_token: refresh,
+            });
+        }
+        return Ok(PollAnswer::Granted(access));
     }
     match body.get("error").and_then(Value::as_str) {
         Some("authorization_pending") => Ok(PollAnswer::Pending),
@@ -362,6 +451,37 @@ pub(super) fn poll_answer(answer: &Answer) -> Result<PollAnswer, ApiFailure> {
         }),
         Some("expired_token") => Ok(PollAnswer::Expired),
         Some("access_denied") => Ok(PollAnswer::Denied),
+        Some(_) => Err(ApiFailure::Rejected),
+        None => Err(ApiFailure::Malformed),
+    }
+}
+
+pub(super) fn refresh_answer(answer: &Answer) -> Result<RefreshedTokens, ApiFailure> {
+    if answer.status != 200 {
+        return Err(refused(answer.status));
+    }
+    let body = json(answer)?;
+    if let Some(token) = body.get("access_token").and_then(Value::as_str) {
+        let access = AccessToken::new(token.to_owned()).ok_or(ApiFailure::Malformed)?;
+        let refresh_token = match body.get("refresh_token").filter(|value| !value.is_null()) {
+            Some(raw_refresh) => {
+                let raw = raw_refresh.as_str().ok_or(ApiFailure::Malformed)?;
+                Some(AccessToken::new(raw.to_owned()).ok_or(ApiFailure::Malformed)?)
+            }
+            None => None,
+        };
+        return Ok(RefreshedTokens {
+            token: access,
+            refresh_token,
+        });
+    }
+    match body.get("error").and_then(Value::as_str) {
+        Some("server_error" | "temporarily_unavailable" | "slow_down") => {
+            Err(ApiFailure::Unreachable)
+        }
+        Some("bad_refresh_token" | "invalid_grant" | "unauthorized_client") => {
+            Err(ApiFailure::Unauthorized)
+        }
         Some(_) => Err(ApiFailure::Rejected),
         None => Err(ApiFailure::Malformed),
     }
@@ -545,7 +665,7 @@ mod tests {
             (302, GithubReadFailure::Moved),
             (304, GithubReadFailure::InvalidAnswer),
             (401, GithubReadFailure::Unauthorized),
-            (403, GithubReadFailure::Unauthorized),
+            (403, GithubReadFailure::Forbidden),
             (404, GithubReadFailure::NotFound),
             (410, GithubReadFailure::NotFound),
             (429, GithubReadFailure::RateLimited),
@@ -631,6 +751,36 @@ mod tests {
         assert_eq!(
             meta(&reqwest::header::HeaderMap::new()),
             GithubAnswerMeta::default()
+        );
+    }
+
+    #[test]
+    fn poll_and_refresh_answers_parse_refresh_tokens() {
+        let granted = poll_answer(&answer(
+            200,
+            json!({"access_token": "ghu_one", "refresh_token": "ghr_one"}),
+        ));
+        assert_eq!(
+            granted,
+            Ok(PollAnswer::GrantedWithRefresh {
+                token: AccessToken::new("ghu_one".into()).unwrap(),
+                refresh_token: AccessToken::new("ghr_one".into()).unwrap(),
+            })
+        );
+        let refreshed = refresh_answer(&answer(
+            200,
+            json!({"access_token": "ghu_two", "refresh_token": "ghr_two"}),
+        ));
+        assert_eq!(
+            refreshed,
+            Ok(RefreshedTokens {
+                token: AccessToken::new("ghu_two".into()).unwrap(),
+                refresh_token: Some(AccessToken::new("ghr_two".into()).unwrap()),
+            })
+        );
+        assert_eq!(
+            refresh_answer(&answer(200, json!({"error": "bad_refresh_token"}))),
+            Err(ApiFailure::Unauthorized)
         );
     }
 }

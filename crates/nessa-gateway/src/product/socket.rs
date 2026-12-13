@@ -3352,7 +3352,12 @@ async fn dispatch_authorized(
         | ProductMethod::GithubDisconnect
         | ProductMethod::GithubRepositories
         | ProductMethod::GithubFeed
-        | ProductMethod::GithubComments => super::github::dispatch(state, session, frame).await,
+        | ProductMethod::GithubComments
+        | ProductMethod::GithubAddComment
+        | ProductMethod::GithubReactComment
+        | ProductMethod::GithubUnreactComment => {
+            super::github::dispatch(state, session, frame).await
+        }
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey

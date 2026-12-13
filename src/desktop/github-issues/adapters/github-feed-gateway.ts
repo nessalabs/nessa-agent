@@ -3,12 +3,14 @@ import {
   NessaGithubError,
   type GithubApi,
   type GithubFeedComment,
+  type GithubReactCommentParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client"
 import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-model"
 
 export interface GithubFeedClient {
-  readonly github: Pick<GithubApi, "feed" | "comments">
+  readonly github: Pick<GithubApi, "feed" | "comments"> &
+    Partial<Pick<GithubApi, "addComment" | "reactComment" | "unreactComment">>
 }
 
 export type GithubCommentsOutcome =
@@ -17,6 +19,23 @@ export type GithubCommentsOutcome =
       readonly comments: readonly GithubFeedComment[]
       readonly truncated: boolean
     }
+  | { readonly ok: false; readonly sentence: string }
+
+export type GithubAddCommentOutcome =
+  | { readonly ok: true; readonly comment: GithubFeedComment }
+  | { readonly ok: false; readonly sentence: string }
+
+export type GithubReactOutcome =
+  | {
+      readonly ok: true
+      readonly id: number
+      readonly content: string
+      readonly created: boolean
+    }
+  | { readonly ok: false; readonly sentence: string }
+
+export type GithubUnreactOutcome =
+  | { readonly ok: true; readonly removed: boolean }
   | { readonly ok: false; readonly sentence: string }
 
 export type GithubFeedOutcome =
@@ -37,6 +56,23 @@ export interface GithubFeedGateway {
   read(repositories?: readonly string[]): Promise<GithubFeedOutcome>
   peekComments?(repository: string, number: number): GithubCommentsSnapshot | undefined
   readComments?(repository: string, number: number): Promise<GithubCommentsOutcome>
+  addComment?(
+    repository: string,
+    number: number,
+    body: string,
+  ): Promise<GithubAddCommentOutcome>
+  reactComment?(
+    repository: string,
+    number: number,
+    commentId: number,
+    content: GithubReactCommentParams["content"],
+  ): Promise<GithubReactOutcome>
+  unreactComment?(
+    repository: string,
+    number: number,
+    commentId: number,
+    reactionId: number,
+  ): Promise<GithubUnreactOutcome>
 }
 
 const refusals: Readonly<Partial<Record<GithubRefusal, string>>> = {
@@ -81,9 +117,34 @@ export function githubFeedGateway(options: {
 }): GithubFeedGateway {
   const feedCache = new Map<string, GithubFeedData>()
   const commentsCache = new Map<string, GithubCommentsSnapshot>()
+  const feedReadSeq = new Map<string, number>()
+  const commentsSeq = new Map<string, number>()
+  let cacheEpoch = 0
+  const bumpCommentsSeq = (key: string): number => {
+    const next = (commentsSeq.get(key) ?? 0) + 1
+    commentsSeq.set(key, next)
+    return next
+  }
   const clearCaches = () => {
+    cacheEpoch += 1
     feedCache.clear()
     commentsCache.clear()
+    feedReadSeq.clear()
+    commentsSeq.clear()
+  }
+
+  const errorSentence = (cause: unknown, fallback: string): string => {
+    const refusal = cause instanceof NessaGithubError ? cause.refusal : undefined
+    if (
+      refusal === GithubRefusalCode.VaultLocked ||
+      refusal === GithubRefusalCode.GithubNotConnected
+    ) {
+      clearCaches()
+    }
+    return (
+      (refusal && Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ??
+      fallback
+    )
   }
 
   return {
@@ -92,6 +153,9 @@ export function githubFeedGateway(options: {
     },
     async read(repositories) {
       const key = feedCacheKey(repositories)
+      const epoch = cacheEpoch
+      const seq = (feedReadSeq.get(key) ?? 0) + 1
+      feedReadSeq.set(key, seq)
       try {
         const client = await options.connected()
         const result = await client.github.feed(
@@ -100,7 +164,9 @@ export function githubFeedGateway(options: {
             : {},
         )
         const data = fromGatewayFeed(result)
-        remember(feedCache, key, data, MAX_FEED_CACHE)
+        if (epoch === cacheEpoch && feedReadSeq.get(key) === seq) {
+          remember(feedCache, key, data, MAX_FEED_CACHE)
+        }
         return { ok: true, data }
       } catch (cause) {
         const refusal = cause instanceof NessaGithubError ? cause.refusal : undefined
@@ -128,6 +194,8 @@ export function githubFeedGateway(options: {
     },
     async readComments(repository, number) {
       const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
+      const seq = bumpCommentsSeq(key)
       try {
         const client = await options.connected()
         const result = await client.github.comments({ repository, number })
@@ -135,20 +203,132 @@ export function githubFeedGateway(options: {
           comments: result.comments,
           truncated: result.truncated,
         }
-        remember(commentsCache, key, snapshot, MAX_COMMENTS_CACHE)
+        if (epoch === cacheEpoch && commentsSeq.get(key) === seq) {
+          remember(commentsCache, key, snapshot, MAX_COMMENTS_CACHE)
+        }
         return { ok: true, comments: snapshot.comments, truncated: snapshot.truncated }
       } catch (cause) {
-        const refusal = cause instanceof NessaGithubError ? cause.refusal : undefined
-        if (
-          refusal === GithubRefusalCode.VaultLocked ||
-          refusal === GithubRefusalCode.GithubNotConnected
-        ) {
-          clearCaches()
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t load comments from GitHub."),
         }
-        const sentence =
-          (refusal && Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ??
-          "Couldn’t load comments from GitHub."
-        return { ok: false, sentence }
+      }
+    },
+    async addComment(repository, number, body) {
+      const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
+      try {
+        const client = await options.connected()
+        if (!client.github.addComment) {
+          return { ok: false, sentence: "Commenting isn’t available on this gateway." }
+        }
+        const result = await client.github.addComment({ repository, number, body })
+        if (epoch === cacheEpoch) {
+          bumpCommentsSeq(key)
+          const cached = commentsCache.get(key)
+          if (cached) {
+            remember(
+              commentsCache,
+              key,
+              {
+                comments: cached.comments.some((c) => c.id === result.comment.id)
+                  ? cached.comments
+                  : [...cached.comments, result.comment],
+                truncated: cached.truncated,
+              },
+              MAX_COMMENTS_CACHE,
+            )
+          }
+        }
+        return { ok: true, comment: result.comment }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t post comment to GitHub."),
+        }
+      }
+    },
+    async reactComment(repository, number, commentId, content) {
+      const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
+      try {
+        const client = await options.connected()
+        if (!client.github.reactComment) {
+          return { ok: false, sentence: "Reactions aren’t available on this gateway." }
+        }
+        const result = await client.github.reactComment({
+          repository,
+          commentId,
+          content,
+        })
+        if (epoch === cacheEpoch && content === "+1" && result.created) {
+          bumpCommentsSeq(key)
+          const cached = commentsCache.get(key)
+          if (cached) {
+            remember(
+              commentsCache,
+              key,
+              {
+                comments: cached.comments.map((c) =>
+                  c.id === commentId ? { ...c, likesCount: (c.likesCount ?? 0) + 1 } : c,
+                ),
+                truncated: cached.truncated,
+              },
+              MAX_COMMENTS_CACHE,
+            )
+          }
+        }
+        return {
+          ok: true,
+          id: result.id,
+          content: result.content,
+          created: result.created,
+        }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t add reaction on GitHub."),
+        }
+      }
+    },
+    async unreactComment(repository, number, commentId, reactionId) {
+      const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
+      try {
+        const client = await options.connected()
+        if (!client.github.unreactComment) {
+          return { ok: false, sentence: "Reactions aren’t available on this gateway." }
+        }
+        const result = await client.github.unreactComment({
+          repository,
+          commentId,
+          reactionId,
+        })
+        if (epoch === cacheEpoch) {
+          bumpCommentsSeq(key)
+          const cached = commentsCache.get(key)
+          if (cached) {
+            remember(
+              commentsCache,
+              key,
+              {
+                comments: cached.comments.map((c) =>
+                  c.id === commentId
+                    ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+                    : c,
+                ),
+                truncated: cached.truncated,
+              },
+              MAX_COMMENTS_CACHE,
+            )
+          }
+        }
+        return { ok: true, removed: result.removed }
+      } catch (cause) {
+        return {
+          ok: false,
+          sentence: errorSentence(cause, "Couldn’t remove reaction on GitHub."),
+        }
       }
     },
   }

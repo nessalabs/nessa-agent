@@ -34,6 +34,9 @@ export type GithubMethod =
   | "github.repositories"
   | "github.feed"
   | "github.comments"
+  | "github.addComment"
+  | "github.reactComment"
+  | "github.unreactComment"
 
 /**
  * A `github.*` method that did not answer with a result.

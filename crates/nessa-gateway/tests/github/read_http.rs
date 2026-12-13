@@ -18,6 +18,7 @@ async fn cancelled_http_read_and_queued_read_release_disconnect() {
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
         account: octo(),
         token: token("ghu_synthetic_http"),
+        refresh_token: None,
     });
     let connections = Arc::new(
         GithubConnections::load(
@@ -61,13 +62,13 @@ async fn cancelled_http_read_and_queued_read_release_disconnect() {
         .contains("authorization: bearer ghu_synthetic_http\r\n"));
     // The server deliberately sends no response. Queue a second call and a
     // Disconnect behind that real, already authenticated GET.
+    let disconnect = connections.disconnect(caller("http-test"));
+    tokio::pin!(disconnect);
+    assert!(futures_util::poll!(&mut disconnect).is_pending());
     let (queued_stop, signal) = tokio::sync::watch::channel(false);
     let queued = connections.read_repository(&repository, GithubReadKind::Issue(1), signal);
     tokio::pin!(queued);
     assert!(futures_util::poll!(&mut queued).is_pending());
-    let disconnect = connections.disconnect(caller("http-test"));
-    tokio::pin!(disconnect);
-    assert!(futures_util::poll!(&mut disconnect).is_pending());
     queued_stop.send_replace(true);
     assert_eq!(
         futures_util::poll!(&mut queued),

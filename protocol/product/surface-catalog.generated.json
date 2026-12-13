@@ -1044,6 +1044,27 @@
       "destructive": false
     },
     {
+      "name": "github.addComment",
+      "params": "GithubAddCommentParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.reactComment",
+      "params": "GithubReactCommentParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "github.unreactComment",
+      "params": "GithubUnreactCommentParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "peer.enroll",
       "params": "PeerEnrollParams",
       "grant": "credential.manage",

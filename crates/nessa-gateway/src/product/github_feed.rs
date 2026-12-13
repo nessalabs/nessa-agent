@@ -5,18 +5,21 @@ use super::{
 use crate::github::application::{GithubReadError, GithubReadFailure};
 use crate::github::domain::{
     parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
+    GithubWriteKind,
 };
 use futures_util::stream::{self, StreamExt};
 use nessa_protocol::product::generated::{
-    GithubCommentsParams, GithubCommentsResult, GithubErrorCode, GithubFeedCheckRun,
-    GithubFeedComment, GithubFeedIssue, GithubFeedParams, GithubFeedPull, GithubFeedResult,
+    GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
+    GithubErrorCode, GithubFeedCheckRun, GithubFeedComment, GithubFeedIssue, GithubFeedParams,
+    GithubFeedPull, GithubFeedResult, GithubReactCommentParams, GithubReactCommentResult,
+    GithubUnreactCommentParams, GithubUnreactCommentResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::Value;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 
-const MAX_REPOSITORIES: usize = 12;
+const MAX_REPOSITORIES: usize = 64;
 const PER_REPO_ITEMS: u32 = 30;
 const MAX_ENRICHED_PULLS: usize = 15;
 const FETCH_CONCURRENCY: usize = 6;
@@ -221,16 +224,15 @@ pub(super) async fn feed(
     .collect()
     .await;
 
-    let is_disconnected = |error: &GithubReadError| matches!(error, GithubReadError::NotConnected);
     for (idx, detail_res, reviews_res, checks_res, status_res) in enriched_results {
-        if detail_res.as_ref().is_err_and(is_disconnected)
-            || reviews_res.as_ref().is_err_and(is_disconnected)
+        if detail_res.as_ref().is_err_and(is_auth_error)
+            || reviews_res.as_ref().is_err_and(is_auth_error)
             || checks_res
                 .as_ref()
-                .is_some_and(|r| r.as_ref().is_err_and(is_disconnected))
+                .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
             || status_res
                 .as_ref()
-                .is_some_and(|r| r.as_ref().is_err_and(is_disconnected))
+                .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
         {
             return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
         }
@@ -343,40 +345,170 @@ pub(super) async fn comments(github: &GithubRoutes, frame: &RequestFrame) -> Out
     let parsed: Vec<GithubFeedComment> = items
         .iter()
         .take(MAX_COMMENTS)
-        .filter_map(|item| {
-            let id = item["id"].as_u64()?;
-            if id == 0 {
-                return None;
-            }
-            let author = non_empty(item["user"]["login"].as_str().unwrap_or(""), "unknown", 256);
-            let author_avatar_url = item["user"]["avatar_url"]
-                .as_str()
-                .and_then(safe_avatar_url);
-            let body = truncate_chars(item["body"].as_str().unwrap_or(""), MAX_COMMENT_BODY_CHARS);
-            let created_at_ms = parse_ts_ms(item["created_at"].as_str());
-            let updated_at_ms = parse_ts_ms(item["updated_at"].as_str()).max(created_at_ms);
-            let fallback_url = format!(
-                "https://github.com/{}/issues/{}#issuecomment-{id}",
-                params.repository, params.number
-            );
-            let url = item["html_url"]
-                .as_str()
-                .and_then(safe_https_url)
-                .unwrap_or(fallback_url);
-            Some(GithubFeedComment {
-                id,
-                author,
-                author_avatar_url,
-                body,
-                created_at_ms,
-                updated_at_ms,
-                url,
-            })
-        })
+        .filter_map(|item| parse_comment(&params.repository, params.number, item))
         .collect();
     let truncated = items.len() > MAX_COMMENTS;
     let result = within_comments_budget(&frame.id, parsed, truncated);
     success(&frame.id, &result)
+}
+
+fn parse_comment(repository: &str, number: u64, item: &Value) -> Option<GithubFeedComment> {
+    let id = item["id"].as_u64()?;
+    if id == 0 {
+        return None;
+    }
+    let author = non_empty(item["user"]["login"].as_str().unwrap_or(""), "unknown", 256);
+    let author_avatar_url = item["user"]["avatar_url"]
+        .as_str()
+        .and_then(safe_avatar_url);
+    let body = truncate_chars(item["body"].as_str().unwrap_or(""), MAX_COMMENT_BODY_CHARS);
+    let created_at_ms = parse_ts_ms(item["created_at"].as_str());
+    let updated_at_ms = parse_ts_ms(item["updated_at"].as_str()).max(created_at_ms);
+    let fallback_url = format!("https://github.com/{repository}/issues/{number}#issuecomment-{id}");
+    let url = item["html_url"]
+        .as_str()
+        .and_then(safe_https_url)
+        .unwrap_or(fallback_url);
+    let likes_count = item["reactions"]["+1"].as_u64();
+    Some(GithubFeedComment {
+        id,
+        author,
+        author_avatar_url,
+        body,
+        created_at_ms,
+        updated_at_ms,
+        url,
+        likes_count,
+    })
+}
+
+pub(super) async fn add_comment(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubAddCommentParams>(frame.params.clone()) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let trimmed = params.body.trim();
+    if params.number == 0
+        || trimmed.is_empty()
+        || params.body.chars().count() > MAX_COMMENT_BODY_CHARS
+    {
+        return failure(&frame.id, "invalid_request");
+    }
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let outcome = match github
+        .connections
+        .write_repository(
+            &repo,
+            GithubWriteKind::IssueComment {
+                number: params.number,
+            },
+            serde_json::json!({ "body": trimmed }),
+        )
+        .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) if is_auth_error(&error) => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+    let Some(comment) = parse_comment(&params.repository, params.number, &outcome.value) else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    success(&frame.id, &GithubAddCommentResult { comment })
+}
+
+pub(super) async fn react_comment(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubReactCommentParams>(frame.params.clone())
+    else {
+        return failure(&frame.id, "invalid_request");
+    };
+    if params.comment_id == 0 {
+        return failure(&frame.id, "invalid_request");
+    }
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let content = match params.content.as_str() {
+        "+1" | "-1" | "laugh" | "confused" | "heart" | "hooray" | "rocket" | "eyes" => {
+            params.content.as_str()
+        }
+        _ => return failure(&frame.id, "invalid_request"),
+    };
+    let outcome = match github
+        .connections
+        .write_repository(
+            &repo,
+            GithubWriteKind::CommentReaction {
+                comment_id: params.comment_id,
+            },
+            serde_json::json!({ "content": content }),
+        )
+        .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) if is_auth_error(&error) => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+    let Some(id) = outcome.value["id"].as_u64().filter(|id| *id > 0) else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    success(
+        &frame.id,
+        &GithubReactCommentResult {
+            id,
+            content: content.to_owned(),
+            created: outcome.created,
+        },
+    )
+}
+
+pub(super) async fn unreact_comment(
+    github: &GithubRoutes,
+    frame: &RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubUnreactCommentParams>(frame.params.clone())
+    else {
+        return failure(&frame.id, "invalid_request");
+    };
+    if params.comment_id == 0 || params.reaction_id == 0 {
+        return failure(&frame.id, "invalid_request");
+    }
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    match github
+        .connections
+        .write_repository(
+            &repo,
+            GithubWriteKind::DeleteCommentReaction {
+                comment_id: params.comment_id,
+                reaction_id: params.reaction_id,
+            },
+            Value::Null,
+        )
+        .await
+    {
+        Ok(_) | Err(GithubReadError::Api(GithubReadFailure::NotFound)) => {
+            success(&frame.id, &GithubUnreactCommentResult { removed: true })
+        }
+        Err(error) if is_auth_error(&error) => {
+            failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str())
+        }
+        Err(_) => failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    }
 }
 
 enum ResolveError {
@@ -453,6 +585,9 @@ async fn resolve_repositories(
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut any_inst_succeeded = inst_answers.is_empty();
     let mut first_inst_error: Option<GithubReadError> = None;
+    let mut truncated = installations["total_count"]
+        .as_u64()
+        .is_some_and(|total| total > listed.len() as u64);
     for answer in inst_answers {
         let answer = match answer {
             Ok(value) => {
@@ -461,7 +596,11 @@ async fn resolve_repositories(
             }
             Err(error) => {
                 tracing::warn!(?error, "github.feed installation repositories read failed");
-                if first_inst_error.is_none() {
+                truncated = true;
+                if first_inst_error.is_none()
+                    || (is_auth_error(&error)
+                        && !first_inst_error.as_ref().is_some_and(is_auth_error))
+                {
                     first_inst_error = Some(error);
                 }
                 continue;
@@ -470,6 +609,13 @@ async fn resolve_repositories(
         let Some(found) = answer["repositories"].as_array() else {
             continue;
         };
+        if found.len() >= 100
+            || answer["total_count"]
+                .as_u64()
+                .is_some_and(|total| total > found.len() as u64)
+        {
+            truncated = true;
+        }
         for repo_json in found {
             if repo_json["archived"].as_bool().unwrap_or(false) {
                 continue;
@@ -500,7 +646,9 @@ async fn resolve_repositories(
         }
     }
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    let truncated = candidates.len() > MAX_REPOSITORIES;
+    if candidates.len() > MAX_REPOSITORIES {
+        truncated = true;
+    }
     let resolved = candidates
         .into_iter()
         .take(MAX_REPOSITORIES)

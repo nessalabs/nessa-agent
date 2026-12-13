@@ -548,6 +548,7 @@ async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() 
             login: "octo".into(),
         },
         token: AccessToken::new("fixture-token".into()).unwrap(),
+        refresh_token: None,
     };
     store.save(old_generation, &sign_in).await.unwrap();
     let connections = Arc::new(

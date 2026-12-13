@@ -2,11 +2,15 @@
 .gh-scrim {
   --gh-panel: var(--background, #0a0a0a);
   --gh-card: color-mix(in oklab, var(--foreground, #f2f2f2) 4.5%, var(--gh-panel));
-  --gh-card-sub: color-mix(in oklab, var(--foreground, #f2f2f2) 2.5%, var(--gh-panel));
-  --gh-card-hi: color-mix(in oklab, var(--foreground, #f2f2f2) 8%, var(--gh-panel));
-  --gh-card-active: color-mix(in oklab, var(--foreground, #f2f2f2) 12%, var(--gh-panel));
-  --gh-line: color-mix(in oklab, var(--foreground, #f2f2f2) 6.5%, var(--gh-panel));
-  --gh-line-subtle: color-mix(in oklab, var(--foreground, #f2f2f2) 4%, var(--gh-panel));
+  --gh-card-sub: color-mix(in oklab, var(--foreground, #f2f2f2) 7.5%, var(--gh-panel));
+  --gh-card-hi: color-mix(in oklab, var(--foreground, #f2f2f2) 10%, var(--gh-panel));
+  --gh-card-active: color-mix(
+    in oklab,
+    var(--foreground, #f2f2f2) 13.5%,
+    var(--gh-panel)
+  );
+  --gh-line: color-mix(in oklab, var(--foreground, #f2f2f2) 10%, var(--gh-panel));
+  --gh-line-subtle: color-mix(in oklab, var(--foreground, #f2f2f2) 9%, var(--gh-panel));
   --gh-text: var(--foreground, #f2f2f2);
   --gh-body: color-mix(in oklab, var(--foreground, #f2f2f2) 82%, var(--gh-panel));
   --gh-muted: var(
@@ -99,6 +103,14 @@
   background-color: color-mix(in oklab, var(--foreground, #f2f2f2) 35%, transparent);
 }
 
+.gh-titlebar-drag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--desktop-titlebar-height, 38px);
+}
+
 .gh-inner {
   max-width: 920px;
   margin: 0 auto;
@@ -128,6 +140,7 @@
   letter-spacing: -0.02em;
   margin: 0;
   color: var(--gh-text);
+  user-select: none;
 }
 
 .gh-pill {
@@ -1018,17 +1031,18 @@ a.gh-run:hover {
   backdrop-filter: blur(4px);
   display: grid;
   place-items: center;
-  padding: 28px;
+  padding: max(48px, calc(var(--desktop-titlebar-height, 38px) + 10px)) 24px 24px;
   z-index: 60;
   color: var(--gh-text);
 }
 
 .gh-modal {
-  width: min(1080px, 100%);
-  height: min(760px, 100%);
+  width: 100%;
+  max-width: 1520px;
+  height: 100%;
   background: var(--gh-card);
   border: 1px solid var(--gh-line);
-  border-radius: 24px;
+  border-radius: 20px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1193,7 +1207,7 @@ a.gh-run:hover {
 
 .gh-act-card {
   background: var(--gh-card-sub);
-  border: 1px solid var(--gh-line-subtle);
+  border: 1px solid var(--gh-line);
   border-radius: 14px;
   overflow: hidden;
   display: flex;
@@ -1213,6 +1227,8 @@ a.gh-run:hover {
   border-radius: 50%;
   object-fit: cover;
   flex: none;
+  background: color-mix(in oklab, var(--foreground, #f2f2f2) 10%, var(--gh-panel));
+  border: 1px solid var(--gh-line-subtle);
 }
 
 .gh-act-author {
@@ -1250,6 +1266,32 @@ a.gh-run:hover {
 .gh-act-tool svg {
   width: 14px;
   height: 14px;
+}
+
+.gh-act-like {
+  width: auto;
+  min-width: 26px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.gh-act-like.liked {
+  color: var(--gh-text);
+  background: var(--gh-card-hi);
+}
+
+.gh-act-like-n {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-act-error {
+  font-size: 12.5px;
+  color: var(--gh-red);
+  padding: 2px 4px;
 }
 
 .gh-md {
@@ -1312,7 +1354,7 @@ a.gh-run:hover {
   font-weight: 600;
 }
 
-.gh-md code {
+.gh-md :not(pre) > code {
   font-family: ui-monospace, "Geist Mono", "SF Mono", monospace;
   font-size: 12px;
   background: var(--gh-card-hi);
@@ -1344,6 +1386,34 @@ a.gh-run:hover {
 
 .gh-md a:hover {
   text-decoration: underline;
+}
+
+.gh-md a.gh-md-status-ready {
+  color: var(--gh-green);
+  font-weight: 500;
+}
+
+.gh-md a.gh-md-status-bad {
+  color: var(--gh-red);
+  font-weight: 500;
+}
+
+.gh-md a.gh-md-status-wait {
+  color: var(--gh-amber);
+  font-weight: 500;
+}
+
+.gh-md td,
+.gh-md th {
+  vertical-align: middle;
+}
+
+.gh-md td img,
+.gh-md th img,
+.gh-md p img {
+  display: inline-block;
+  vertical-align: -2px;
+  max-height: 18px;
 }
 
 .gh-mention {
@@ -1441,7 +1511,7 @@ a.gh-run:hover {
   gap: 10px;
   padding: 10px 12px;
   background: var(--gh-card-sub);
-  border: 1px solid var(--gh-line-subtle);
+  border: 1px solid var(--gh-line);
   border-radius: 12px;
 }
 
@@ -1470,9 +1540,14 @@ a.gh-run:hover {
   flex: none;
 }
 
-.gh-act-send:hover {
+.gh-act-send:hover:not(:disabled) {
   background: var(--gh-line);
   color: var(--gh-text);
+}
+
+.gh-act-send:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .gh-act-send svg {

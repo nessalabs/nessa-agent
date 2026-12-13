@@ -1,16 +1,23 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
 } from "@nessa-ui/react/reply-markdown"
 import {
   ArrowUp,
-  Check,
   CircleDot,
+  ExternalLink,
   GitPullRequest,
-  MoreHorizontal,
   Paperclip,
-  SmilePlus,
+  Reply,
+  ThumbsUp,
   UserCheck,
 } from "lucide-react"
 import type { GithubFeedComment } from "@nessa/client"
@@ -22,6 +29,30 @@ import {
 } from "../model/github-issues-model"
 import { splitGithubMarkdown } from "../model/github-markdown"
 import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+
+function extractPlainText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(extractPlainText).join("")
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractPlainText(node.props.children)
+  }
+  return ""
+}
+
+function deploymentStatusClass(href: string, children: ReactNode): string | undefined {
+  let host: string
+  try {
+    host = new URL(href).hostname.toLowerCase()
+  } catch {
+    return undefined
+  }
+  if (host !== "vercel.com" && !host.endsWith(".vercel.com")) return undefined
+  const label = extractPlainText(children).trim().toLowerCase()
+  if (label === "ready") return "gh-md-status-ready"
+  if (label === "error" || label === "failed") return "gh-md-status-bad"
+  if (label === "building" || label === "queued") return "gh-md-status-wait"
+  return undefined
+}
 
 export function GithubMarkdown({
   body,
@@ -37,9 +68,11 @@ export function GithubMarkdown({
       a: ({ href, children }: Record<string, unknown> & { children?: ReactNode }) => {
         const safe = typeof href === "string" ? safeHttpsUrl(href) : undefined
         if (!safe) return <span>{children}</span>
+        const statusClass = deploymentStatusClass(safe, children)
         return (
           <a
             href={safe}
+            className={statusClass}
             onClick={(event) => {
               event.preventDefault()
               openUrl(safe)
@@ -101,11 +134,36 @@ export function GithubActivity({
   const [comments, setComments] = useState<readonly GithubFeedComment[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [draft, setDraft] = useState("")
-  const [replyDrafts, setReplyDrafts] = useState<Readonly<Record<number, string>>>({})
+  const [sendingDraft, setSendingDraft] = useState(false)
+  const [likedReactions, setLikedReactions] = useState<ReadonlyMap<number, number>>(
+    () => new Map(),
+  )
+  const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
+  const composerRef = useRef<HTMLInputElement>(null)
+
+  const mountedRef = useRef(true)
+  const visitSeqRef = useRef(0)
+  const mutationSeqRef = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
+    visitSeqRef.current += 1
+    const visitToken = visitSeqRef.current
+    mutationSeqRef.current += 1
+    const startMutationSeq = mutationSeqRef.current
+    setDraft("")
+    setSendingDraft(false)
+    setLikedReactions(new Map())
+    setLikingIds(new Set())
     if (!gateway?.readComments) {
       setComments([])
       setLoading(false)
@@ -121,11 +179,14 @@ export function GithubActivity({
       setLoading(true)
     }
     setError(null)
+    setActionError(null)
     void gateway.readComments(item.fullRepo, item.number).then((outcome) => {
-      if (cancelled) return
+      if (cancelled || !mountedRef.current || visitSeqRef.current !== visitToken) return
       setLoading(false)
       if (outcome.ok) {
-        setComments(outcome.comments)
+        if (mutationSeqRef.current === startMutationSeq) {
+          setComments(outcome.comments)
+        }
       } else if (!cached) {
         setError(outcome.sentence)
       }
@@ -134,6 +195,128 @@ export function GithubActivity({
       cancelled = true
     }
   }, [gateway, item.fullRepo, item.number])
+
+  const isStillActive = (visitToken: number) =>
+    mountedRef.current && visitSeqRef.current === visitToken
+
+  const postComment = async (body: string): Promise<boolean> => {
+    const trimmed = body.trim()
+    if (!trimmed) return false
+    if (!gateway?.addComment) {
+      openOnGithub(`${item.url}#new_comment_field`)
+      return false
+    }
+    const visitToken = visitSeqRef.current
+    setActionError(null)
+    const outcome = await gateway.addComment(item.fullRepo, item.number, trimmed)
+    if (!isStillActive(visitToken)) return false
+    if (outcome.ok) {
+      mutationSeqRef.current += 1
+      setComments((prev) =>
+        prev.some((c) => c.id === outcome.comment.id) ? prev : [...prev, outcome.comment],
+      )
+      return true
+    }
+    setActionError(outcome.sentence)
+    return false
+  }
+
+  const handleLike = async (comment: GithubFeedComment) => {
+    if (!gateway?.reactComment) {
+      openOnGithub(comment.url)
+      return
+    }
+    if (likingIds.has(comment.id)) return
+    const visitToken = visitSeqRef.current
+    const existingReactionId = likedReactions.get(comment.id)
+    if (existingReactionId !== undefined) {
+      if (!gateway.unreactComment || existingReactionId <= 0) return
+      mutationSeqRef.current += 1
+      setActionError(null)
+      setLikingIds((prev) => new Set(prev).add(comment.id))
+      setLikedReactions((prev) => {
+        const next = new Map(prev)
+        next.delete(comment.id)
+        return next
+      })
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === comment.id
+            ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+            : c,
+        ),
+      )
+      const outcome = await gateway.unreactComment(
+        item.fullRepo,
+        item.number,
+        comment.id,
+        existingReactionId,
+      )
+      if (!isStillActive(visitToken)) return
+      setLikingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(comment.id)
+        return next
+      })
+      if (!outcome.ok) {
+        setLikedReactions((prev) => new Map(prev).set(comment.id, existingReactionId))
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === comment.id ? { ...c, likesCount: (c.likesCount ?? 0) + 1 } : c,
+          ),
+        )
+        setActionError(outcome.sentence)
+      }
+      return
+    }
+    mutationSeqRef.current += 1
+    setActionError(null)
+    setLikingIds((prev) => new Set(prev).add(comment.id))
+    setLikedReactions((prev) => new Map(prev).set(comment.id, 0))
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === comment.id ? { ...c, likesCount: (c.likesCount ?? 0) + 1 } : c,
+      ),
+    )
+    const outcome = await gateway.reactComment(
+      item.fullRepo,
+      item.number,
+      comment.id,
+      "+1",
+    )
+    if (!isStillActive(visitToken)) return
+    setLikingIds((prev) => {
+      const next = new Set(prev)
+      next.delete(comment.id)
+      return next
+    })
+    if (outcome.ok) {
+      setLikedReactions((prev) => new Map(prev).set(comment.id, outcome.id))
+      if (!outcome.created) {
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === comment.id
+              ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+              : c,
+          ),
+        )
+      }
+    } else {
+      setLikedReactions((prev) => {
+        const next = new Map(prev)
+        next.delete(comment.id)
+        return next
+      })
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === comment.id
+            ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+            : c,
+        ),
+      )
+      setActionError(outcome.sentence)
+    }
+  }
 
   return (
     <section className="gh-act" aria-label="Activity">
@@ -154,9 +337,8 @@ export function GithubActivity({
         <div className="gh-act-event muted">{error}</div>
       ) : (
         comments.map((comment) => {
-          const replyText = Object.hasOwn(replyDrafts, comment.id)
-            ? (replyDrafts[comment.id] ?? "")
-            : ""
+          const likes = comment.likesCount ?? 0
+          const liked = likedReactions.has(comment.id)
           return (
             <article key={comment.id} className="gh-act-card">
               <header className="gh-act-card-head">
@@ -171,21 +353,36 @@ export function GithubActivity({
                 <span className="gh-act-tools">
                   <button
                     type="button"
-                    className="gh-act-tool"
-                    aria-label="React on GitHub"
-                    title="React on GitHub"
-                    onClick={() => openOnGithub(comment.url)}
+                    className={`gh-act-tool gh-act-like ${liked ? "liked" : ""}`}
+                    aria-label={liked ? "Unlike comment" : "Like comment"}
+                    aria-pressed={liked}
+                    title={liked ? "Unlike comment" : "Like comment (+1)"}
+                    disabled={likingIds.has(comment.id)}
+                    onClick={() => {
+                      void handleLike(comment)
+                    }}
                   >
-                    <SmilePlus />
+                    <ThumbsUp />
+                    {likes > 0 ? <span className="gh-act-like-n">{likes}</span> : null}
                   </button>
                   <button
                     type="button"
                     className="gh-act-tool"
-                    aria-label="View on GitHub"
-                    title="View on GitHub"
-                    onClick={() => openOnGithub(comment.url)}
+                    aria-label={`Reply to ${comment.author}`}
+                    title={`Reply to ${comment.author}`}
+                    onClick={() => {
+                      const mention = comment.author.endsWith("[bot]")
+                        ? ""
+                        : `@${comment.author} `
+                      if (mention) {
+                        setDraft((prev) =>
+                          prev.startsWith(mention) ? prev : `${mention}${prev}`,
+                        )
+                      }
+                      composerRef.current?.focus()
+                    }}
                   >
-                    <Check />
+                    <Reply />
                   </button>
                   <button
                     type="button"
@@ -194,46 +391,12 @@ export function GithubActivity({
                     title="Open comment on GitHub"
                     onClick={() => openOnGithub(comment.url)}
                   >
-                    <MoreHorizontal />
+                    <ExternalLink />
                   </button>
                 </span>
               </header>
 
               <GithubMarkdown body={comment.body} />
-
-              <form
-                className="gh-act-reply"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  openOnGithub(comment.url)
-                }}
-              >
-                <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
-                <input
-                  value={replyText}
-                  placeholder="Leave a reply…"
-                  aria-label={`Reply to ${comment.author}`}
-                  onChange={(e) =>
-                    setReplyDrafts((prev) => ({ ...prev, [comment.id]: e.target.value }))
-                  }
-                />
-                <button
-                  type="button"
-                  className="gh-act-tool"
-                  aria-label="Open on GitHub to attach"
-                  onClick={() => openOnGithub(comment.url)}
-                >
-                  <Paperclip />
-                </button>
-                <button
-                  type="submit"
-                  className="gh-act-send"
-                  aria-label="Reply on GitHub"
-                  title="Reply on GitHub"
-                >
-                  <ArrowUp />
-                </button>
-              </form>
             </article>
           )
         })
@@ -251,18 +414,30 @@ export function GithubActivity({
         </div>
       ) : null}
 
+      {actionError ? <div className="gh-act-error">{actionError}</div> : null}
+
       <form
         className="gh-act-composer"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
-          openOnGithub(`${item.url}#new_comment_field`)
+          const trimmed = draft.trim()
+          if (!trimmed || sendingDraft) return
+          const visitToken = visitSeqRef.current
+          setSendingDraft(true)
+          const ok = await postComment(trimmed)
+          if (!isStillActive(visitToken)) return
+          setSendingDraft(false)
+          if (ok) setDraft("")
         }}
       >
         <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
         <input
+          ref={composerRef}
           value={draft}
+          maxLength={8192}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
+          disabled={sendingDraft}
           onChange={(e) => setDraft(e.target.value)}
         />
         <button
@@ -276,8 +451,9 @@ export function GithubActivity({
         <button
           type="submit"
           className="gh-act-send"
-          aria-label="Comment on GitHub"
-          title="Comment on GitHub"
+          aria-label="Post comment"
+          title="Post comment"
+          disabled={sendingDraft || !draft.trim()}
         >
           <ArrowUp />
         </button>

@@ -293,8 +293,12 @@ export default function GithubIssuesView({
 
   const iFields = useMemo(() => issueFilterFields(issues), [issues])
   const pFields = useMemo(
-    () => pullFilterFields(pulls, viewerLogin),
-    [pulls, viewerLogin],
+    () =>
+      pullFilterFields(pulls, viewerLogin, [
+        ...issues.map((i) => i.author),
+        ...issues.flatMap((i) => (i.assignee ? [i.assignee] : [])),
+      ]),
+    [pulls, issues, viewerLogin],
   )
 
   const openIssueCount = useMemo(() => issues.filter((i) => i.open).length, [issues])
@@ -774,9 +778,10 @@ export default function GithubIssuesView({
         if (popover) setPopover(null)
       }}
     >
+      <div className="gh-titlebar-drag" data-tauri-drag-region />
       <div className="gh-inner">
-        <div className="gh-head">
-          <h1>{kind === "issue" ? "Issues" : "Pull requests"}</h1>
+        <div className="gh-head" data-tauri-drag-region>
+          <h1 data-tauri-drag-region>{kind === "issue" ? "Issues" : "Pull requests"}</h1>
           <div className="gh-head-actions">
             {gateway ? (
               <button
@@ -1118,6 +1123,7 @@ export default function GithubIssuesView({
 
       {modalItem ? (
         <GithubDetailModal
+          key={modalItem.key}
           item={modalItem}
           viewerLogin={viewerLogin}
           positionText={

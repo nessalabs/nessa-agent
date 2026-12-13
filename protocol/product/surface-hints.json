@@ -523,6 +523,18 @@
     "readOnly": true,
     "destructive": false
   },
+  "github.addComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.reactComment": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "github.unreactComment": {
+    "readOnly": false,
+    "destructive": false
+  },
   "peer.enroll": {
     "readOnly": false,
     "destructive": false

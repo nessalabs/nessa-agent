@@ -5,10 +5,13 @@
  */
 import {
   GithubConnectState,
+  type GithubAddCommentResult,
   type GithubCommentsResult,
   type GithubConnection,
   type GithubFeedResult,
+  type GithubReactCommentResult,
   type GithubRepositoriesResult,
+  type GithubUnreactCommentResult,
 } from "../generated/product.js"
 
 function invalid(what: string): never {
@@ -42,4 +45,16 @@ export function githubFeed(value: unknown): GithubFeedResult {
 
 export function githubComments(value: unknown): GithubCommentsResult {
   return value as GithubCommentsResult
+}
+
+export function githubAddComment(value: unknown): GithubAddCommentResult {
+  return value as GithubAddCommentResult
+}
+
+export function githubReactComment(value: unknown): GithubReactCommentResult {
+  return value as GithubReactCommentResult
+}
+
+export function githubUnreactComment(value: unknown): GithubUnreactCommentResult {
+  return value as GithubUnreactCommentResult
 }

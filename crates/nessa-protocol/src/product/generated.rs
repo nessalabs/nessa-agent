@@ -5077,12 +5077,52 @@ pub struct GithubFeedComment {
     pub created_at_ms: u64,
     pub updated_at_ms: u64,
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub likes_count: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GithubCommentsResult {
     pub comments: Vec<GithubFeedComment>,
     pub truncated: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAddCommentParams {
+    pub repository: String,
+    pub number: u64,
+    pub body: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAddCommentResult {
+    pub comment: GithubFeedComment,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubReactCommentParams {
+    pub repository: String,
+    pub comment_id: u64,
+    pub content: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubReactCommentResult {
+    pub id: u64,
+    pub content: String,
+    pub created: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubUnreactCommentParams {
+    pub repository: String,
+    pub comment_id: u64,
+    pub reaction_id: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubUnreactCommentResult {
+    pub removed: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10106,6 +10146,9 @@ pub mod product_method {
     pub const GITHUB_REPOSITORIES: &str = "github.repositories";
     pub const GITHUB_FEED: &str = "github.feed";
     pub const GITHUB_COMMENTS: &str = "github.comments";
+    pub const GITHUB_ADD_COMMENT: &str = "github.addComment";
+    pub const GITHUB_REACT_COMMENT: &str = "github.reactComment";
+    pub const GITHUB_UNREACT_COMMENT: &str = "github.unreactComment";
     pub const PEER_ENROLL: &str = "peer.enroll";
     pub const PEER_LIST: &str = "peer.list";
     pub const PEER_FORGET: &str = "peer.forget";
@@ -10488,7 +10531,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 310
+                items.len() <= 313
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10653,6 +10696,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "github.repositories",
     "github.feed",
     "github.comments",
+    "github.addComment",
+    "github.reactComment",
+    "github.unreactComment",
     "peer.enroll",
     "peer.list",
     "peer.forget",
@@ -11031,6 +11077,9 @@ pub enum ProductMethod {
     GithubRepositories,
     GithubFeed,
     GithubComments,
+    GithubAddComment,
+    GithubReactComment,
+    GithubUnreactComment,
     PeerEnroll,
     PeerList,
     PeerForget,
@@ -11347,6 +11396,9 @@ impl ProductMethod {
         ProductMethod::GithubRepositories,
         ProductMethod::GithubFeed,
         ProductMethod::GithubComments,
+        ProductMethod::GithubAddComment,
+        ProductMethod::GithubReactComment,
+        ProductMethod::GithubUnreactComment,
         ProductMethod::PeerEnroll,
         ProductMethod::PeerList,
         ProductMethod::PeerForget,
@@ -11668,6 +11720,9 @@ impl ProductMethod {
             "github.repositories" => Some(ProductMethod::GithubRepositories),
             "github.feed" => Some(ProductMethod::GithubFeed),
             "github.comments" => Some(ProductMethod::GithubComments),
+            "github.addComment" => Some(ProductMethod::GithubAddComment),
+            "github.reactComment" => Some(ProductMethod::GithubReactComment),
+            "github.unreactComment" => Some(ProductMethod::GithubUnreactComment),
             "peer.enroll" => Some(ProductMethod::PeerEnroll),
             "peer.list" => Some(ProductMethod::PeerList),
             "peer.forget" => Some(ProductMethod::PeerForget),
@@ -11992,6 +12047,9 @@ impl ProductMethod {
             ProductMethod::GithubRepositories => "github.repositories",
             ProductMethod::GithubFeed => "github.feed",
             ProductMethod::GithubComments => "github.comments",
+            ProductMethod::GithubAddComment => "github.addComment",
+            ProductMethod::GithubReactComment => "github.reactComment",
+            ProductMethod::GithubUnreactComment => "github.unreactComment",
             ProductMethod::PeerEnroll => "peer.enroll",
             ProductMethod::PeerList => "peer.list",
             ProductMethod::PeerForget => "peer.forget",
@@ -12310,6 +12368,9 @@ impl ProductMethod {
             ProductMethod::GithubRepositories => Some("credential.manage"),
             ProductMethod::GithubFeed => Some("credential.manage"),
             ProductMethod::GithubComments => Some("credential.manage"),
+            ProductMethod::GithubAddComment => Some("credential.manage"),
+            ProductMethod::GithubReactComment => Some("credential.manage"),
+            ProductMethod::GithubUnreactComment => Some("credential.manage"),
             ProductMethod::PeerEnroll => Some("credential.manage"),
             ProductMethod::PeerList => Some("credential.manage"),
             ProductMethod::PeerForget => Some("credential.manage"),
@@ -12629,6 +12690,9 @@ impl ProductMethod {
             ProductMethod::GithubRepositories => false,
             ProductMethod::GithubFeed => false,
             ProductMethod::GithubComments => false,
+            ProductMethod::GithubAddComment => false,
+            ProductMethod::GithubReactComment => false,
+            ProductMethod::GithubUnreactComment => false,
             ProductMethod::PeerEnroll => false,
             ProductMethod::PeerList => false,
             ProductMethod::PeerForget => false,
@@ -12946,6 +13010,9 @@ impl ProductMethod {
             ProductMethod::GithubRepositories => ProductLane::Requests,
             ProductMethod::GithubFeed => ProductLane::Requests,
             ProductMethod::GithubComments => ProductLane::Requests,
+            ProductMethod::GithubAddComment => ProductLane::Requests,
+            ProductMethod::GithubReactComment => ProductLane::Requests,
+            ProductMethod::GithubUnreactComment => ProductLane::Requests,
             ProductMethod::PeerEnroll => ProductLane::Requests,
             ProductMethod::PeerList => ProductLane::Requests,
             ProductMethod::PeerForget => ProductLane::Requests,
@@ -13278,6 +13345,9 @@ impl ProductMethod {
             ProductMethod::GithubRepositories => Some(&["GithubRepositoriesResult"]),
             ProductMethod::GithubFeed => Some(&["GithubFeedResult"]),
             ProductMethod::GithubComments => Some(&["GithubCommentsResult"]),
+            ProductMethod::GithubAddComment => Some(&["GithubAddCommentResult"]),
+            ProductMethod::GithubReactComment => Some(&["GithubReactCommentResult"]),
+            ProductMethod::GithubUnreactComment => Some(&["GithubUnreactCommentResult"]),
             ProductMethod::PeerEnroll => Some(&["PeerGateway"]),
             ProductMethod::PeerList => Some(&["PeerListResult"]),
             ProductMethod::PeerForget => Some(&["PeerGateway"]),
@@ -13917,6 +13987,15 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::GithubComments => ProductParams::GithubComments(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GithubAddComment => ProductParams::GithubAddComment(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GithubReactComment => ProductParams::GithubReactComment(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::GithubUnreactComment => ProductParams::GithubUnreactComment(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::PeerEnroll => ProductParams::PeerEnroll(
@@ -14624,6 +14703,9 @@ pub enum ProductParams {
     GithubRepositories,
     GithubFeed(GithubFeedParams),
     GithubComments(GithubCommentsParams),
+    GithubAddComment(GithubAddCommentParams),
+    GithubReactComment(GithubReactCommentParams),
+    GithubUnreactComment(GithubUnreactCommentParams),
     PeerEnroll(PeerEnrollParams),
     PeerList,
     PeerForget(PeerForgetParams),
@@ -14959,6 +15041,9 @@ impl ProductParams {
             ProductParams::GithubRepositories => ProductMethod::GithubRepositories,
             ProductParams::GithubFeed(_) => ProductMethod::GithubFeed,
             ProductParams::GithubComments(_) => ProductMethod::GithubComments,
+            ProductParams::GithubAddComment(_) => ProductMethod::GithubAddComment,
+            ProductParams::GithubReactComment(_) => ProductMethod::GithubReactComment,
+            ProductParams::GithubUnreactComment(_) => ProductMethod::GithubUnreactComment,
             ProductParams::PeerEnroll(_) => ProductMethod::PeerEnroll,
             ProductParams::PeerList => ProductMethod::PeerList,
             ProductParams::PeerForget(_) => ProductMethod::PeerForget,

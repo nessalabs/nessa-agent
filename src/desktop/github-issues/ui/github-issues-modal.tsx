@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import {
   ArrowRight,
   ArrowUpRight,
@@ -127,7 +128,6 @@ function LinkCard({
 export function GithubDetailModal({
   item,
   viewerLogin,
-  positionText,
   nowMs,
   linkedItem,
   onClose,
@@ -137,7 +137,7 @@ export function GithubDetailModal({
 }: {
   item: FeedItem
   viewerLogin: string
-  positionText: string
+  positionText?: string
   nowMs: number
   linkedItem: FeedItem | null
   onClose: () => void
@@ -156,7 +156,7 @@ export function GithubDetailModal({
   const failingRuns =
     item.kind === "pr" ? item.checkRuns.filter((r) => r.status === "fail") : []
 
-  return (
+  const modal = (
     <div
       className="gh-scrim"
       onClick={(e) => {
@@ -175,9 +175,6 @@ export function GithubDetailModal({
             {item.repo} · {item.kind === "pr" ? "PR " : ""}#{item.number}
           </span>
           <span className="sp" />
-          {positionText ? <span className="gh-mpos">{positionText}</span> : null}
-          <span className="gh-kbd">J</span>
-          <span className="gh-kbd">K</span>
           {safeItemUrl ? (
             <button
               type="button"
@@ -385,4 +382,6 @@ export function GithubDetailModal({
       </div>
     </div>
   )
+
+  return typeof document !== "undefined" ? createPortal(modal, document.body) : modal
 }
