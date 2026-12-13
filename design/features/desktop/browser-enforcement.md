@@ -39,6 +39,13 @@ decide that again.
   refused. `localhost` is not `127.0.0.1` and is not `evil.localhost`.
   On Linux, an unnamed iframe has no frame name, so the frame hook does not
   see it; the top-level hook still judges that navigation.
+- A download is a separate decision from the page that started it. The gate
+  judges the URL the webview presents when the download starts. The pinned wry
+  revision on macOS presents `WKDownload.originalRequest` and does not ask
+  again for an HTTP redirect of that download, so a 302 from an allowlisted
+  URL to another host is not visible here. The gate denies that second host
+  when the webview presents it. Subresource loads (scripts and images) are
+  not navigations and are not judged by these hooks.
 - The blocked sentences are fixed. The page and the audit record do not copy
   the URL, so a query cannot land in the message or the history.
 - Every refusal and every enforcement decision under a published policy is

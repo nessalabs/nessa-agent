@@ -204,6 +204,27 @@ fn spec_benf_002_encoded_hosts() {
 }
 
 #[test]
+fn spec_benf_002_download_redirect_is_its_own_host() {
+    let mut gate = EnforcementGate::open();
+    publish(&mut gate, &local(1, "full", r#""ok.example""#));
+    let first = gate.navigation_allowed(Surface::Download, "https://ok.example/bounce");
+    assert!(first.allowed());
+    let landed = gate.navigation_allowed(
+        Surface::Download,
+        "https://evil.example/secret.pdf?token=s3cret-token",
+    );
+    assert!(!landed.allowed());
+    assert_eq!(landed.message(), BLOCKED_DOWNLOAD);
+    assert_eq!(
+        gate.history().last().map(|record| record.cause()),
+        Some(Cause::Host)
+    );
+    let rendered = format!("{:?}", gate.history());
+    assert!(!rendered.contains("s3cret-token"));
+    assert!(!rendered.contains("secret.pdf"));
+}
+
+#[test]
 fn spec_benf_003_access_modes() {
     let allow = r#""ok.example""#;
     let mut off = EnforcementGate::open();
