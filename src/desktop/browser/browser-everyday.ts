@@ -1,8 +1,3 @@
-/**
- * The desktop's questions about downloads, permissions, and history.
- * Outside the app the calls do nothing, so the browser can render in tests.
- */
-
 const downloadsEvent = "nessa://browser-downloads"
 const permissionEvent = "nessa://browser-permission"
 const openTabEvent = "nessa://browser-open-tab"

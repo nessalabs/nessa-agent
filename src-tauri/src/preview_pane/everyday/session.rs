@@ -1,9 +1,3 @@
-//! One browser child applying the everyday stores.
-//!
-//! The page channel, the download callbacks, and the menu all meet here.
-//! A private child never writes, and a path leaves the store only for the
-//! host's own open and reveal.
-
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;

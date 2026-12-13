@@ -182,12 +182,10 @@ pub trait Host: Send + Sync {
         Err("This computer can't open the file from here.".into())
     }
 
-    /// Open a download the store named. Not the text-editor opener.
     fn open_download(&self, _path: &std::path::Path) -> Result<(), String> {
         Err("This computer can't open the file from here.".into())
     }
 
-    /// Show a download in its folder. The path comes from the store.
     fn reveal_download(&self, _path: &std::path::Path) -> Result<(), String> {
         Err("This computer can't show the file from here.".into())
     }

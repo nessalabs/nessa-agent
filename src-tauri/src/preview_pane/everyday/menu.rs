@@ -1,12 +1,6 @@
-//! Which lines a context target offers.
-//!
-//! The host turns the lines into a native menu. A link or an image that is
-//! not an `http` or `https` page is omitted.
-
 use nessa_browser_contracts::everyday::SitePrompt;
 use nessa_browser_contracts::page::PageUrl;
 
-/// What the pointer was on, plus what the tab can do.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) struct MenuTarget {
     pub can_back: bool,
@@ -17,7 +11,6 @@ pub(in crate::preview_pane) struct MenuTarget {
     pub page: Option<PageUrl>,
 }
 
-/// One line, in menu order.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) struct MenuLine {
     pub id: &'static str,
@@ -26,7 +19,6 @@ pub(in crate::preview_pane) struct MenuLine {
     pub command: MenuCommand,
 }
 
-/// What choosing the line does. The host fills in the tab.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) enum MenuCommand {
     Back,
@@ -38,7 +30,6 @@ pub(in crate::preview_pane) enum MenuCommand {
     SaveImage(String),
 }
 
-/// A chosen line, remembered until the menu is replaced.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) struct Armed {
     pub key: String,

@@ -49,7 +49,7 @@ impl Host for Other {
     }
 
     #[cfg(windows)]
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn reveal_download(&self, path: &std::path::Path) -> Result<(), String> {
         let mut argument = std::ffi::OsString::from("/select,");
         argument.push(path);

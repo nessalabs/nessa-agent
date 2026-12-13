@@ -1,10 +1,3 @@
-//! Messages a page may post on its own channel.
-//!
-//! The origin is the page address the host already has. A field in the
-//! message that names an origin is ignored. A message is kept only when it
-//! carries the channel given to that view's main frame. Anything that is not
-//! a permission ask or a context target is ignored.
-
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use nessa_browser_contracts::everyday::SitePrompt;
@@ -13,7 +6,6 @@ use serde_json::Value;
 
 const MAX_BODY: usize = 2_048;
 
-/// A page asked for something the host can answer.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) enum PageEvent {
     Permission {
@@ -26,7 +18,6 @@ pub(in crate::preview_pane) enum PageEvent {
     },
 }
 
-/// How a stored answer is handed back to the page script.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) enum Settle {
     Allow,

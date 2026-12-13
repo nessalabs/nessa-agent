@@ -1,8 +1,3 @@
-//! The install's downloads, permission answers, and history.
-//!
-//! A record that does not parse is skipped. The rest of the file is kept.
-//! Private history and private permission answers are not part of the file.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -87,7 +82,6 @@ enum StackMove {
     Pushed,
 }
 
-/// Downloads, answers, and visits for one install.
 pub(in crate::preview_pane) struct EverydayStores {
     path: Option<PathBuf>,
     next_id: u64,
@@ -104,7 +98,6 @@ pub(in crate::preview_pane) struct EverydayStores {
     menu_nonce: u64,
 }
 
-/// A download row the panel shows. The path stays in the store.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadWire {
@@ -114,7 +107,6 @@ pub struct DownloadWire {
     pub can_open: bool,
 }
 
-/// A remembered answer for one prompt.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PermissionWire {
@@ -122,7 +114,6 @@ pub struct PermissionWire {
     pub answer: String,
 }
 
-/// One visit the address field can offer.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisitWire {
@@ -130,7 +121,6 @@ pub struct VisitWire {
     pub title: String,
 }
 
-/// Visits matching a query, and how many older visits were dropped.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryWire {

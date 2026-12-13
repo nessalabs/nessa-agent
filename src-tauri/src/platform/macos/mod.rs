@@ -162,12 +162,12 @@ impl Host for Macos {
         Ok(())
     }
 
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn open_download(&self, path: &std::path::Path) -> Result<(), String> {
         open_path(&[path.as_os_str()])
     }
 
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn reveal_download(&self, path: &std::path::Path) -> Result<(), String> {
         open_path(&[std::ffi::OsStr::new("-R"), path.as_os_str()])
     }
@@ -194,7 +194,7 @@ pub(crate) use install::{
 };
 pub use provider_login::MacosProviderLogin;
 
-#[allow(clippy::disallowed_types)] // the process adapter's own spawn
+#[allow(clippy::disallowed_types)]
 fn open_path(args: &[&std::ffi::OsStr]) -> Result<(), String> {
     let mut child = Command::new("/usr/bin/open")
         .args(args)

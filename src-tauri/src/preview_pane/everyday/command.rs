@@ -1,5 +1,3 @@
-//! The desktop's questions about everyday browsing, and the answers.
-
 use serde::{Deserialize, Serialize};
 
 use super::store::{DownloadWire, PermissionWire, VisitWire};

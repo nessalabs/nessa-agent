@@ -135,14 +135,8 @@ pub const REVIEW_NOTICE_OPENED: &str = "nessa://review-notice-opened";
 /// Settings › Apps shows which apps are running.
 pub const INSTALLED_APPS_CHANGED: &str = "nessa://installed-apps-changed";
 pub const BROWSER_POPUP: &str = "nessa://browser-popup";
-
-/// Downloads for the open browser, without filesystem paths.
 pub const BROWSER_DOWNLOADS: &str = "nessa://browser-downloads";
-
-/// A page is waiting for a per-site answer.
 pub const BROWSER_PERMISSION: &str = "nessa://browser-permission";
-
-/// Open a link from the browser menu in another tab.
 pub const BROWSER_OPEN_TAB: &str = "nessa://browser-open-tab";
 
 /// Whether the host could put itself together at launch (ADR 221). Asked by

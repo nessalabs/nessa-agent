@@ -72,12 +72,12 @@ impl Host for Linux {
         Ok(())
     }
 
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn open_download(&self, path: &std::path::Path) -> Result<(), String> {
         open_with_xdg(path)
     }
 
-    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    #[allow(clippy::disallowed_types)]
     fn reveal_download(&self, path: &std::path::Path) -> Result<(), String> {
         let folder = path
             .parent()
@@ -103,7 +103,7 @@ impl Host for Linux {
 
 pub use provider_login::LinuxProviderLogin;
 
-#[allow(clippy::disallowed_types)] // the process adapter's own spawn
+#[allow(clippy::disallowed_types)]
 fn open_with_xdg(path: &std::path::Path) -> Result<(), String> {
     let mut child = Command::new("xdg-open")
         .arg(path)
