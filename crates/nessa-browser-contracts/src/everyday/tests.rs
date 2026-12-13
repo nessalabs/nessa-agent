@@ -1,8 +1,8 @@
 use super::{
     DownloadHandoff, DownloadId, DownloadRecord, DownloadRegistry, FakeDownloadRegistry,
-    FakeHistoryStore, FakeSearchEngines, FakeSitePermissions, HistoryStore, PermissionAnswer,
-    Recorded, SearchEngine, SearchEngineConfig, SearchTemplate, SiteOrigin, SitePermissionStore,
-    SitePrompt,
+    FakeHistoryStore, FakeSearchEngines, FakeSitePermissions, History, HistoryStore,
+    PermissionAnswer, Recorded, SavedDownload, SearchEngine, SearchEngineConfig, SearchTemplate,
+    SiteOrigin, SitePermissionStore, SitePrompt,
 };
 use crate::caps::MAX_HISTORY_ENTRIES;
 use crate::identity::TabId;
@@ -28,6 +28,32 @@ fn spec_bcon_008_history_survives_restart() {
     assert_eq!(stack.omitted(), 0);
     assert_eq!(stack.entries()[0].as_str(), "https://example.com/a");
     assert!(stack.entries()[1].as_str().contains("x=1"));
+}
+
+#[test]
+fn spec_bcon_008_history_restore_keeps_omitted() {
+    let kept = History::restore(
+        vec![page("https://example.com/a"), page("https://example.com/b")],
+        Some(0),
+        4,
+    );
+    let stack = kept.stack();
+    assert_eq!(stack.entries().len(), 2);
+    assert_eq!(stack.index(), Some(0));
+    assert_eq!(stack.omitted(), 4);
+    let mut again = History::restore(stack.entries().to_vec(), Some(0), stack.omitted());
+    again.push(page("https://example.com/c"));
+    assert_eq!(again.stack().index(), Some(1));
+    assert_eq!(again.stack().omitted(), 4);
+}
+
+#[test]
+fn spec_bcon_008_saved_download_pairs_the_handoff() {
+    let id = DownloadId::parse("dl-9").expect("id");
+    let handoff = DownloadHandoff::new("a.txt", "/tmp/a.txt").expect("handoff");
+    let saved = SavedDownload::new(id.clone(), handoff.clone());
+    assert_eq!(saved.id(), &id);
+    assert_eq!(saved.handoff(), &handoff);
 }
 
 #[test]

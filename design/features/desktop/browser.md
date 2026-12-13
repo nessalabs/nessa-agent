@@ -50,7 +50,8 @@ Sources this file rests on:
 - The passkey entitlement lives in a separate entitlements file added only by
   official signing. The app checks at runtime whether it holds it, and
   otherwise tells the site's passkey ask that it is not available in this
-  build. That file is not part of this change.
+  build. The decision and the toolbar sentence are in
+  [Browser enterprise auth](browser-enterprise-auth.md).
 - The host-pattern matcher, the `site` attribute and the `forbid` on
   `rule.grant`, and the wry patches (authentication challenge, pop-up close,
   Windows `FrameNavigationStarting`, isolated content worlds) are later
@@ -127,6 +128,38 @@ Sources this file rests on:
 - **BROWSER-034**: A WebRTC or service-worker fetch that skips the navigation rules still goes through the proxy.
   Required scenarios: webrtc-uses-proxy
 
+## Everyday browsing
+
+The contracts crate owns the history stack, the saved-download record, the
+permission answer, and the search template. The preview pane owns the file
+those records are kept in, next to the browser profile. A private tab is a
+wry incognito view, and so is a popup it opens. Its history and permission
+answers stay in memory and are dropped with the last private tab. They are
+never written. Turning private off closes that page and does not open it in
+the normal view. Open link in new tab from a private page opens another
+private tab.
+
+The saved list is the registry's saved rows. A download that is still saving,
+failed, or canceled is shown in the panel and is not a saved row. The first
+record for an id stands. A permission is one answer per origin and prompt.
+No answer means ask. Reset removes the answer, so the site is asked again.
+The address field searches the visit list. The list keeps the newest 50
+visits and the count of older ones that were dropped. Search URLs are still
+built only in `browser-address.ts`, from the engine Settings stores. The
+query is encoded the same way as `SearchEngine` in the contracts crate.
+
+The context menu is a native menu on the page and the toolbar. It does not
+register Nessa for `http` or `https`. The child page can post a permission
+ask or a context target on its own channel. That channel is not the desktop
+command bridge: the host reads the origin from the page address and ignores
+every other message. The post is kept only when it carries the channel the
+main frame was given, and a request id that is already waiting is not settled
+for a different prompt.
+
+The state chart still checks one saved download, one answer per site, and a
+restored stack. Saving, failure, cancel, search, and the menu sit outside
+that chart, as that page already says.
+
 ## Plan
 
 - [x] `model` `BrowserProfile.tla` and `scripts/state-docs/probes/browser-profile.mjs` (BROWSER-001 through BROWSER-006).
@@ -137,8 +170,9 @@ Sources this file rests on:
 - [ ] `unit` A `site` attribute on the permission-rule row, and a `forbid` on `rule.grant` in `rules.cedar` that refuses a `browser_*` rule with no site and any remembered rule for navigate or act. The site is in the evaluator context.
 - [ ] `unit` wry patches, sent upstream and pinned on a fork: authentication challenge, pop-up close on three operating systems, Windows `FrameNavigationStarting`, and isolated content worlds.
 - [ ] `eval` P1 scenarios: a cookie survives restart and park, the address field searches the chosen engine, a pop-up redirects and closes with `window.close()` and with its tab, and `download-prompt`.
+- [x] `unit` The preview pane's everyday stores: a saved download is listed once, a failure is not saved, a permission is per origin and resets to ask, a private tab writes neither history nor permissions, history keeps the newest 50 and its omitted count, and a context target becomes the menu lines.
 - [ ] `eval` P1b scenarios named on BROWSER-012 and BROWSER-026, plus a download in the list and a remembered permission answer.
-- [ ] `eval` P2 scenarios named on BROWSER-013, BROWSER-014, and BROWSER-027.
+- [ ] `eval` P2 scenarios named on BROWSER-013, BROWSER-014, and BROWSER-027. The decision and toolbar sentence are specified in [Browser enterprise auth](browser-enterprise-auth.md).
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.
 - [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
 - [x] `unit` `browser_navigate` and `browser_act` ask every time, then admission and settle (BROWSER-016, BROWSER-021 through BROWSER-024). A passed deadline is unconfirmed before a bad document token. The active tab is BROWSER-032.

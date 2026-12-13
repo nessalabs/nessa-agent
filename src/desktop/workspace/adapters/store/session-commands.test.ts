@@ -37,6 +37,7 @@ import {
   pinSession,
   removeComposerImage,
   resendMessage,
+  retryOpening,
   sendMessage,
   setComposerText,
 } from "./commands"
@@ -93,6 +94,48 @@ describe("sending", () => {
     )
     const typed = source.calls.filter((call) => call[0] === "send").at(-1)?.[1]
     expect(typed).not.toHaveProperty("spoken")
+  })
+
+  it("opens a refused chat in a new session, then sends its refused message again", async () => {
+    const { store, source } = await ready()
+    store.dispatch(newSession())
+    const [draftId] = shown(store)
+    source.refuse("send", "not-supported", {
+      message: "context_not_restored",
+      code: "context_not_restored",
+    })
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Carry on." }),
+    )
+    expect(outboxOf(store, draftId)[0].delivery).toMatchObject({ state: "failed" })
+    source.refuse("send", undefined)
+    expect(
+      await store.dispatch(retryOpening({ sessionId: draftId, initiator: "person" })),
+    ).toBe("started")
+    const order = source.calls
+      .map((call) => call[0])
+      .filter((method) => method === "startFresh" || method === "send")
+    expect(order).toEqual(["send", "startFresh", "send"])
+    expect(outboxOf(store, draftId)[0].delivery?.state).not.toBe("failed")
+  })
+
+  it("sends the refused message again as an ordinary send when the new session is refused", async () => {
+    const { store, source } = await ready()
+    store.dispatch(newSession())
+    const [draftId] = shown(store)
+    source.refuse("send", "not-supported", {
+      message: "context_not_restored",
+      code: "context_not_restored",
+    })
+    await store.dispatch(
+      sendMessage({ initiator: "person", sessionId: draftId, text: "Carry on." }),
+    )
+    source.refuse("startFresh", "not-supported")
+    expect(
+      await store.dispatch(retryOpening({ sessionId: draftId, initiator: "person" })),
+    ).toBe("refused")
+    expect(source.calls.filter((call) => call[0] === "send")).toHaveLength(2)
+    expect(outboxOf(store, draftId)[0].delivery).toMatchObject({ state: "failed" })
   })
 
   it("takes the images and files put on a composer onto the person's message, which may be attachments alone", async () => {

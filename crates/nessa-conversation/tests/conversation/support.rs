@@ -1636,6 +1636,7 @@ pub struct ProviderFactory {
     /// restore: `session/resume` of a recorded session, or `None` for new.
     pub provider_opens: Mutex<Vec<(ExecutionSessionId, Option<ExecutionSessionId>)>>,
     pub open_failure: Mutex<Option<AgentError>>,
+    pub then_open_failure: Mutex<Option<AgentError>>,
     pub opening: Notify,
     pub open_gate: Mutex<Option<Receiver<()>>>,
     pub executions: Mutex<Vec<String>>,
@@ -2445,7 +2446,10 @@ impl AgentProvider for Provider {
             if let Some(gate) = gate {
                 let _ = gate.await;
             }
-            if let Some(error) = self.factory.open_failure.lock().unwrap().take() {
+            let failure = self.factory.open_failure.lock().unwrap().take();
+            if let Some(error) = failure {
+                let next = self.factory.then_open_failure.lock().unwrap().take();
+                *self.factory.open_failure.lock().unwrap() = next;
                 return Err(ProviderOpenError::no_resources(error));
             }
             let (sender, receiver) = mpsc::unbounded_channel();

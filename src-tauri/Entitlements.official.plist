@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Official signing only. tauri.conf.json keeps Entitlements.plist so a local
+  or fork signature does not claim an entitlement Apple has not granted.
+  Point the signing job at this file with appEntitlements({ official: true })
+  after Apple has granted the passkey entitlement. Live activation waits
+  until the app is submitted to Apple.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.developer.web-browser.public-key-credential</key>
+  <true/>
+</dict>
+</plist>

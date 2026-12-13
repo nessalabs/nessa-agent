@@ -93,6 +93,8 @@ function nothingWasDone(
   switch (reason) {
     case "agent-startup-deadline":
       return "The agent was still starting and ran out of time, so nothing was done. Starting it is slowest the first time after an install or update; once the runtime is warm this normally works."
+    case "agent-exited":
+      return "The agent stopped before it started, so nothing was done."
     case "agent-sign-in-required":
       return "The agent is not signed in on the computer this conversation runs on, so nothing was done. Sign it in there, then try again."
     // This conversation's agent specifically, and not the gateway's agents in

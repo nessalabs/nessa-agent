@@ -1214,6 +1214,7 @@ async fn repeated_failed_restoration_recovers_on_the_same_agent() {
         Ok(ExecutionOutcome::Completed)
     );
     agent.close(close_action()).await.unwrap();
+    std::fs::write(root.path().join("new-session-refused"), "").unwrap();
     // Preparation returns before Agent polls its reader. Failed startups must
     // therefore release their reserved slots without relying on a reader poll.
     for index in 0..24 {
@@ -1225,6 +1226,7 @@ async fn repeated_failed_restoration_recovers_on_the_same_agent() {
             "restoration {index} must reach the provider rather than exhaust the reader queue"
         );
     }
+    std::fs::remove_file(root.path().join("new-session-refused")).unwrap();
     std::fs::write(root.path().join("resume-healthy"), "ready").unwrap();
     attach_agent(&agent, AttachmentRequest::CallerRequested(close_action()))
         .await
@@ -1245,7 +1247,11 @@ async fn repeated_failed_restoration_recovers_on_the_same_agent() {
     assert_eq!(saved["history"].as_array().unwrap().len(), 2);
     let launches: Vec<i32> =
         serde_json::from_slice(&std::fs::read(root.path().join("launches")).unwrap()).unwrap();
-    assert_eq!(launches.len(), 26);
+    assert_eq!(
+        launches.len(),
+        50,
+        "each refused resume opens one new session"
+    );
     for pid in launches {
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
     }
@@ -1444,21 +1450,40 @@ async fn claude_replaces_only_uninvoked_context_and_requires_resume_after_work()
     assert!(root.path().join("resume-observed").exists());
     third.close(close_action()).await.unwrap();
     drop(third);
-    // Losing real provider history is not permission to silently start over.
     std::fs::remove_file(root.path().join("saved-session")).unwrap();
+    std::fs::write(root.path().join("new-session-refused"), "").unwrap();
     let error = open()
         .await
         .err()
-        .expect("used context must resume successfully");
+        .expect("a refused resume whose new session fails too fails");
     assert!(matches!(error, AgentError::ContextNotRestored { .. }));
-    let committed = storage.read_committed(id).await.unwrap().unwrap();
+    let committed = storage.read_committed(id.clone()).await.unwrap().unwrap();
     let saved = committed.snapshot().unwrap();
     assert_eq!(saved.provider_context, used_context);
     assert_eq!(saved.invocations.len(), 1);
+    assert!(saved.handoffs.is_empty());
     assert_eq!(
         std::fs::read_to_string(root.path().join("new-session-count")).unwrap(),
         "2"
     );
+    std::fs::remove_file(root.path().join("new-session-refused")).unwrap();
+    let fourth = open()
+        .await
+        .expect("a refused resume opens one new session by itself");
+    let fresh = fourth.session_manager().snapshot().await.unwrap();
+    assert_ne!(fresh.provider_context, used_context);
+    assert_eq!(fresh.invocations.len(), 1);
+    assert_eq!(fresh.handoffs.len(), 1);
+    assert!(matches!(
+        fresh.handoffs[0].kind,
+        crate::application::agent_execution::sessions::HandoffKind::Restart { .. }
+    ));
+    assert_eq!(fresh.handoffs[0].actor.principal_id(), "nessa");
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("new-session-count")).unwrap(),
+        "3"
+    );
+    fourth.close(close_action()).await.unwrap();
 }
 
 /// A message queued behind a turn that owes a restart runs once that turn

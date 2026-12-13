@@ -181,6 +181,14 @@ pub trait Host: Send + Sync {
     fn open_file(&self, _path: &std::path::Path) -> Result<(), String> {
         Err("This computer can't open the file from here.".into())
     }
+
+    fn open_download(&self, _path: &std::path::Path) -> Result<(), String> {
+        Err("This computer can't open the file from here.".into())
+    }
+
+    fn reveal_download(&self, _path: &std::path::Path) -> Result<(), String> {
+        Err("This computer can't show the file from here.".into())
+    }
 }
 
 /// The host for this binary. Compile-time DI: only one of the platform

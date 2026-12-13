@@ -523,6 +523,15 @@ pub enum SessionChange {
         /// The validated new edge.
         event: InvocationSchedulingEvent,
     },
+    /// The turn that took the latest handoff, a restart, when it first ran:
+    /// the first turn the restart's new native session ran
+    /// (design/features/agents/start-fresh.md, FRESH-005).
+    HandoffTaken {
+        /// The turn that took it.
+        execution_id: ExecutionId,
+        /// The restart it took.
+        handoff: super::HandoffId,
+    },
     /// Save the original queued cancellation before attempting its audit.
     CancellationPrepared {
         /// Accepted input whose queued work is being cancelled.

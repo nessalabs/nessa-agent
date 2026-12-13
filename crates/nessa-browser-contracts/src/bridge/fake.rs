@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use super::read::present_read;
+use super::read::{present_against, present_read, PageCapture};
 use super::{
     admission, admission_tab, admission_timed, settle, ActBatch, Acted, Admission,
     BrowserBridgeHost, EffectAttempt, EffectCall, EffectOutcome, EffectRecord, Navigated,
@@ -261,20 +261,22 @@ impl BrowserBridgeHost for FakeBridgeHost {
         let slot = self.tabs.get(&tab).expect("admitted tab");
         let source = slot.text.clone();
         let source_elements = slot.elements.clone();
-        let unchanged = shape == ReadShape::Diff
-            && slot.last_read.as_deref() == Some(source.as_str())
-            && slot.last_elements.as_deref() == Some(source_elements.as_slice());
-        let elements = if unchanged {
-            Vec::new()
-        } else {
-            source_elements.clone()
+        let capture = PageCapture {
+            text: source.clone(),
+            elements: source_elements.clone(),
+            text_omitted: 0,
+            elements_omitted: 0,
         };
-        let text = if unchanged {
-            String::new()
-        } else {
-            source.clone()
+        let prior = match (&slot.last_read, &slot.last_elements) {
+            (Some(text), Some(elements)) => Some(PageCapture {
+                text: text.clone(),
+                elements: elements.clone(),
+                text_omitted: 0,
+                elements_omitted: 0,
+            }),
+            _ => None,
         };
-        let body = present_read(slot.document, shape, &text, &elements);
+        let body = present_against(slot.document, shape, &capture, prior.as_ref());
         let outcome = self.after_run(call.request(), body, Stored::Read);
         if matches!(outcome, EffectOutcome::Ok { .. }) {
             let slot = self.tabs.get_mut(&tab).expect("admitted tab");

@@ -38,8 +38,8 @@ use crate::application::agent_execution::providers::{
     SessionCloseRequest, SessionConfigurationKind,
 };
 use crate::application::agent_execution::sessions::{
-    AttachmentOpenFailureSource, InvocationCancellationEvent, MessageCommitSleep, ProviderContext,
-    SessionManager, StorageError,
+    AttachmentOpenFailureSource, HandoffId, InvocationCancellationEvent, MessageCommitSleep,
+    ProviderContext, SessionManager, StorageError,
 };
 use crate::application::agent_execution::tools::ToolReviewInput;
 use crate::application::agent_execution::traces::{GenAiSpan, LocalTraceStore};
@@ -1442,6 +1442,7 @@ impl Agent {
                         AgentError::ContextNotRestored { .. } => {
                             AttachmentFailureCode::ContextNotRestored
                         }
+                        AgentError::AgentExited(exit) => AttachmentFailureCode::AgentExited(*exit),
                         _ => AttachmentFailureCode::Provider,
                     }
                 };
@@ -1823,20 +1824,21 @@ impl Agent {
     }
 
     /// `input` as the provider is given it: with the notes its saved turn
-    /// took, when it took any, and the earlier turns, when it is the first
-    /// after a fork or an agent switch.
+    /// took, when it took any, and the earlier turns, when it took a handoff
+    /// (a fork, an agent switch or a restart), with the restart it takes
+    /// once dispatched.
     async fn with_taken_notes(
         &self,
         index: usize,
         input: &ExecutionRequest,
-    ) -> Result<ExecutionRequest, AgentError> {
+    ) -> Result<(ExecutionRequest, Option<HandoffId>), AgentError> {
         let notes = self
             .inner
             .manager
             .taken_notes(index)
             .await
             .map_err(AgentError::Storage)?;
-        let history = self
+        let (history, taking) = self
             .inner
             .manager
             .carried_history(index)
@@ -1844,7 +1846,7 @@ impl Agent {
             .map_err(AgentError::Storage)?;
         let input = self.with_artifact_shown(input.clone()).await?;
         if notes.is_empty() && history.is_none() {
-            return Ok(input);
+            return Ok((input, taking));
         }
         let mut user_message = input
             .user_message
@@ -1854,10 +1856,13 @@ impl Agent {
         if let Some(history) = history {
             user_message = user_message.with_history(history);
         }
-        Ok(ExecutionRequest {
-            user_message,
-            ..input
-        })
+        Ok((
+            ExecutionRequest {
+                user_message,
+                ..input
+            },
+            taking,
+        ))
     }
 
     pub(super) async fn with_artifact_shown(
@@ -1992,12 +1997,15 @@ impl Agent {
         // or the turn fails here with nothing sent.
         let dispatched = match preparation {
             Ok(()) => match self.with_taken_notes(index, &input).await {
-                Ok(dispatched) => attached.session.validate(&dispatched).map(|()| dispatched),
+                Ok(dispatched) => attached
+                    .session
+                    .validate(&dispatched.0)
+                    .map(|()| dispatched),
                 Err(error) => Err(error),
             },
             Err(error) => Err(error),
         };
-        let dispatched = match dispatched {
+        let (dispatched, mut taking) = match dispatched {
             Ok(dispatched) => dispatched,
             Err(mut error) => {
                 if let Err(storage) = self
@@ -2108,6 +2116,14 @@ impl Agent {
                 let mut cleanup_failure = None;
                 admission_rejected = matches!(&outcome, ProviderExecutionReply::Rejected(_));
                 if let ProviderExecutionReply::Finished(settlement) = &outcome {
+                    if let Some(handoff) = taking.take() {
+                        if let Err(error) = self.inner.manager.record_take(index, handoff).await {
+                            tracing::warn!(
+                                %error,
+                                "a turn's take of a restart was not recorded; the next turn is given the earlier turns again"
+                            );
+                        }
+                    }
                     let cancellation = (settlement.source()
                         == ExecutionReportSource::LocalCancellation)
                         .then_some(cancellation_at_reply)

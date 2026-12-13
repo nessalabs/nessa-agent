@@ -382,3 +382,102 @@ fn the_fold_records_a_fork_first() {
     assert_eq!(folded.carried_history().turns().len(), 1);
     assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
 }
+
+fn restart(request: &str, after: &str) -> HandoffRecord {
+    HandoffRecord {
+        id: HandoffId::of_request(&actor(request)),
+        kind: HandoffKind::Restart {
+            identity: identity("provider", "model"),
+        },
+        actor: actor(request),
+        at_ms: 9,
+        after_execution: Some(ExecutionId::new(after).unwrap()),
+    }
+}
+fn waiting(id: &str) -> InvocationRecord {
+    let mut record = answered(id, id, &["unsent"]);
+    record.events.clear();
+    record.result = None;
+    record.local_outcome = None;
+    record
+}
+
+/// FRESH-005: a restart is taken by the first turn its new session runs, as
+/// it is dispatched, never when a turn is saved: a message already waiting
+/// takes it, and a message sent later does not take it at admission.
+#[test]
+fn a_restart_is_taken_by_the_first_turn_dispatched_after_it() {
+    let mut saved = snapshot(vec![answered("one", "a", &["b"]), waiting("two")]);
+    let auto = restart("auto", "two");
+    saved.handoffs.push(auto.clone());
+    assert_eq!(select(&saved), None, "a turn saved now does not take it");
+    assert_eq!(dispatch_take(&saved, 1), Some(auto.id.clone()));
+    assert_eq!(admit_dispatch_take(&saved, 1, &auto.id), Ok(()));
+    saved.invocations[1].handoff = Some(auto.id.clone());
+    assert_eq!(validate_saved(&saved), Ok(()), "a waiting turn may take it");
+    saved.invocations.push(waiting("three"));
+    assert_eq!(dispatch_take(&saved, 2), None, "taken once");
+    assert!(matches!(
+        admit_dispatch_take(&saved, 2, &auto.id),
+        Err(StorageError::Corrupt(_))
+    ));
+}
+
+/// A switch is still taken when the next turn is saved, and never at
+/// dispatch.
+#[test]
+fn only_a_restart_is_taken_at_dispatch() {
+    let mut saved = snapshot(vec![answered("one", "a", &["b"])]);
+    let moved = switch("s", Some("one"), identity("other", "model"));
+    saved.handoffs.push(moved.clone());
+    saved.invocations.push(waiting("two"));
+    assert_eq!(dispatch_take(&saved, 1), None);
+    assert!(matches!(
+        admit_dispatch_take(&saved, 1, &moved.id),
+        Err(StorageError::Corrupt(_))
+    ));
+}
+
+/// A restart a turn took when it was saved, as the first Start fresh build
+/// recorded it, still replays.
+#[test]
+fn a_restart_taken_at_admission_still_replays() {
+    let mut saved = snapshot(vec![answered("one", "a", &["b"])]);
+    let fresh = restart("fresh", "one");
+    saved.handoffs.push(fresh.clone());
+    assert_eq!(admit_taken(&saved, Some(&fresh.id)), Ok(()));
+    let mut taking = answered("two", "c", &["d"]);
+    taking.handoff = Some(fresh.id.clone());
+    saved.invocations.push(taking);
+    assert_eq!(validate_saved(&saved), Ok(()));
+}
+
+/// The fold records a turn's take of a restart, counts the id it keeps, and a
+/// unit that fails after it takes it back.
+#[test]
+fn the_fold_records_a_take_and_a_failed_unit_takes_it_back() {
+    let saved = snapshot(vec![answered("one", "a", &["b"])]);
+    let mut continuation = Continuation::empty();
+    continuation.apply_unit(&record_log(&saved)).unwrap();
+    continuation
+        .apply_unit(&[SessionChange::InputAccepted(Box::new(waiting("two")))])
+        .unwrap();
+    let auto = restart("auto", "two");
+    continuation
+        .apply_unit(&[SessionChange::Handoff(auto.clone())])
+        .unwrap();
+    let take = SessionChange::HandoffTaken {
+        execution_id: ExecutionId::new("two").unwrap(),
+        handoff: auto.id.clone(),
+    };
+    let refused = continuation.apply_unit(&[take.clone(), take.clone()]);
+    assert!(matches!(refused, Err(StorageError::Corrupt(_))));
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert_eq!(folded.invocations[1].handoff, None);
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+
+    continuation.apply_unit(&[take]).unwrap();
+    let folded = continuation.snapshot.as_ref().unwrap();
+    assert_eq!(folded.invocations[1].handoff, Some(auto.id.clone()));
+    assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+}

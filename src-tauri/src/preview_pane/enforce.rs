@@ -53,6 +53,14 @@ pub(super) fn reload(gate: &RefCell<EnforcementGate>, root: &std::path::Path) {
     }
 }
 
+pub(super) fn download_allowed(
+    gate: &Rc<RefCell<EnforcementGate>>,
+    url: &str,
+    notify: &dyn Fn(&'static str),
+) -> bool {
+    admit(gate, Surface::Download, url, notify)
+}
+
 fn silent(_: &'static str) {}
 
 fn admit(

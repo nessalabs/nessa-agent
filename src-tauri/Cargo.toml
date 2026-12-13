@@ -18,6 +18,7 @@ json-patch = "3"
 serde_json = "1"
 
 [dependencies]
+nessa-browser-contracts = { path = "../crates/nessa-browser-contracts" }
 nessa-timer = { path = "../crates/nessa-timer" }
 nessa-ssh-forward = { path = "../crates/nessa-ssh-forward" }
 zeroize = { version = "=1.9.0", features = ["serde"] }
@@ -205,6 +206,7 @@ futures-lite = "2"
 # a hand-rolled decoder beside a cryptographic check is not worth the risk.
 [dev-dependencies]
 tempfile = "3"
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 minisign-verify = "0.2"
 base64 = "0.22"
 json-patch = "3"

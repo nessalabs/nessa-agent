@@ -241,6 +241,20 @@ mod tests {
         }
     }
 
+    /// FRESH-005: the turn that took a restart as it was dispatched is one
+    /// saved change, and round-trips.
+    #[test]
+    fn a_handoff_take_round_trips_through_the_semantic_stream() {
+        let change = SessionChange::HandoffTaken {
+            execution_id: crate::domain::agent_execution::executions::ExecutionId::new("input-1")
+                .unwrap(),
+            handoff: restart("three", "input-0").id,
+        };
+        let encoded = encode_batch(std::slice::from_ref(&change)).unwrap();
+        let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
+        assert_eq!(decoded, vec![change]);
+    }
+
     /// A checkpoint writes no handoffs until one is recorded, then keeps
     /// them and the turn that took each.
     #[test]

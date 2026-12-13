@@ -4,11 +4,12 @@ title: Start fresh when an agent will not reopen a chat
 kind: statechart
 status: implemented
 summary: "Opening a used chat asks the agent to resume its saved session. An
-  agent that refuses leaves the attachment failed with context_not_restored; a
-  send is then refused before it is accepted, and only the person's Start fresh,
-  admitted from that failure, opens a new native session of the same agent,
-  saved together with its restart record. The first turn after it is given the
-  chat's earlier turns."
+  agent that refuses gets one new native session of the same agent in the same
+  opening, saved together with its restart record, so the waiting message goes
+  on. Only if that open fails too is the attachment failed with
+  context_not_restored; a send is then refused before it is accepted, and only
+  the person's Start fresh (Retry), admitted from that failure, opens a new
+  session. The first turn in a new session is given the chat's earlier turns."
 parent: sdk
 sources:
   - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
@@ -27,9 +28,13 @@ model:
       Start fresh seed, or asks the agent to resume the saved session.
     ResumeOk: The agent resumed the saved session.
     ResumeRefused: The agent answered session/resume with an error, or offers no
-      resume; the attachment fails with context_not_restored.
+      resume; the same opening goes on to open one new session.
     ResumeBroken: The transport broke or the start deadline passed during resume;
       another failure, not a refusal.
+    AutoFreshOpened: The one new session after a refusal opens, saved with its
+      restart record in the same save.
+    AutoFreshFailed: The new session after a refusal did not open; the attachment
+      fails with context_not_restored.
     Send: A message; refused before it is accepted while the failure is
       context_not_restored.
     StartFresh: The person's Start fresh with a request id, admitted only from
@@ -45,13 +50,14 @@ model:
     FreshFailed: The fresh opening failed; nothing was recorded.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-12T20:20:17.140Z
+  date: 2026-12-12T22:15:16.817Z
   config: tla/services/sdk/StartFresh.cfg
-  modelDigest: c675ac59a126537e98e52834f00c8a8a6b9b98d122a56372c9d344e01f3ad52d
-  states: 130
+  modelDigest: ac6184a8f15f00d9ef0248cb6ff5226c6222d62514917c002c27d5b31492e8ed
+  states: 1060
   held:
     - TypeOK
     - NoSilentReset
+    - OneAutoFreshPerRefusal
     - RestartWithItsSession
     - NoTurnIntoRefusal
     - FreshOnlyFromRefusalHolds
@@ -61,10 +67,11 @@ modelCheck:
   unchecked: []
 ---
 A chat that has run turns reopens on the agent's own saved session. When the
-agent refuses that, Nessa does not throw the session away by itself
-(restoration invariant 4). It tells the person and offers Start fresh, which
-goes on in a new session of the same agent given the chat's earlier turns, as
-a switch of agent does (FRESH-001..003).
+agent refuses that, Nessa opens one new session of the same agent by itself,
+given the chat's earlier turns as a switch of agent is, so the person's message
+goes on (Saurav, 2026-12-12: the agent loses only its internal state, and the
+turns are kept). Only if that open fails too does the person see "Error opening
+chat" with Retry, which is Start fresh (FRESH-001..005).
 
 ~~~mermaid card=lifecycle
 stateDiagram-v2
@@ -72,12 +79,14 @@ stateDiagram-v2
     Attached --> Absent: agent stops
     Absent --> Restoring: send or Retry / session/resume
     Restoring --> Attached: resumed
-    Restoring --> Refused: agent refused, or offers no resume
+    Restoring --> AutoFresh: agent refused, or offers no resume
+    AutoFresh --> Attached: new session + restart record, one save
+    AutoFresh --> Refused: new session did not open
     Restoring --> Failed: transport broke, deadline
     Failed --> Restoring: send
     Refused --> Refused: send / refused, draft kept
     Refused --> Absent: gateway restart (failure forgotten)
-    Refused --> Fresh: Start fresh (person) / seed, stop, open
+    Refused --> Fresh: Retry = Start fresh (person) / seed, stop, open
     Fresh --> Attached: new session + restart record, one save
     Fresh --> Failed: opening failed, nothing recorded
     class Attached done
@@ -86,8 +95,9 @@ stateDiagram-v2
 
 | Rule | Invariant |
 | --- | --- |
-| FRESH-001 A refusal never opens a new session by itself | `NoSilentReset` |
-| FRESH-002 No message is accepted while the failure is context_not_restored | `NoTurnIntoRefusal` |
+| FRESH-001 A new session opens only for a refusal or the person's Start fresh | `NoSilentReset` |
+| FRESH-005 A refusal opens at most one new session by itself | `OneAutoFreshPerRefusal` |
+| FRESH-002 No message is accepted while the failure is context_not_restored (after the new session failed too) | `NoTurnIntoRefusal` |
 | FRESH-003 Start fresh is admitted only from context_not_restored | `FreshOnlyFromRefusalHolds` |
 | FRESH-003 The restart record and its new session are one save | `RestartWithItsSession` |
 | FRESH-003 One request admits once | `OneAdmissionPerRequest` |
@@ -97,6 +107,7 @@ Negative controls: accepting a send after a refusal (`RefuseSendOnRefusal`
 off) breaks `NoTurnIntoRefusal`; admitting Start fresh from any phase
 (`FreshOnlyFromRefusal` off) breaks `FreshOnlyFromRefusalHolds`; saving the
 record after the session (`SaveTogether` off) breaks `RestartWithItsSession`;
-opening fresh on a refusal by itself (`NoAutoFresh` off) breaks
-`NoSilentReset`; leaving the seed after the stop (`SeedBeforeStop` off) lets
+opening the new session again after it failed (`AutoFreshOnce` off) breaks
+`OneAutoFreshPerRefusal`; opening one on another failure such as a broken
+transport (`AutoFreshOnlyOnRefusal` off) breaks `OneAutoFreshPerRefusal`; leaving the seed after the stop (`SeedBeforeStop` off) lets
 a window's read open the chat in between and breaks `NoLostStartFresh`.

@@ -268,3 +268,84 @@ impl ScreenshotResult {
         self.scale
     }
 }
+
+/// Page text and elements, before a diff decides what to send.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PageCapture {
+    /// The page text, before the read cap.
+    pub text: String,
+    /// The elements, before the read cap.
+    pub elements: Vec<AccessibilityElement>,
+    /// Bytes the capture already left out. A non-zero value means the text is not the whole page.
+    pub text_omitted: usize,
+    /// Elements the capture already left out. A non-zero value means the list is not the whole page.
+    pub elements_omitted: usize,
+}
+
+/// The read to send for `capture`.
+///
+/// A diff whose text and elements both match `baseline` sends neither. Any
+/// other read sends the page. This function does not store `baseline`.
+pub fn present_against(
+    document: DocumentToken,
+    shape: ReadShape,
+    capture: &PageCapture,
+    baseline: Option<&PageCapture>,
+) -> ReadResult {
+    let whole = |page: &PageCapture| page.text_omitted == 0 && page.elements_omitted == 0;
+    let same = shape == ReadShape::Diff
+        && whole(capture)
+        && baseline.is_some_and(|prior| {
+            whole(prior) && prior.text == capture.text && prior.elements == capture.elements
+        });
+    let body = if same {
+        present_read(document, shape, "", &[])
+    } else {
+        present_read(document, shape, &capture.text, &capture.elements)
+    };
+    let elements_omitted =
+        if capture.elements_omitted > 0 && body.elements().len() == MAX_READ_ELEMENTS {
+            body.elements_omitted()
+                .saturating_add(capture.elements_omitted)
+        } else {
+            body.elements_omitted()
+        };
+    ReadResult::try_new(
+        body.document(),
+        body.shape(),
+        body.text(),
+        body.text_omitted_bytes()
+            .saturating_add(capture.text_omitted),
+        body.elements().to_vec(),
+        elements_omitted,
+    )
+    .expect("capped read fits")
+}
+
+/// `text` with control characters removed and cut to the element field cap.
+pub fn clip_field(text: &str) -> String {
+    let mut out = String::new();
+    for character in text.chars() {
+        if character.is_control() {
+            continue;
+        }
+        if out.len() + character.len_utf8() > MAX_ELEMENT_FIELD_BYTES {
+            break;
+        }
+        out.push(character);
+    }
+    out
+}
+
+/// An element whose role and name fit the field cap.
+///
+/// An empty role becomes `generic`. [`present_read`] renumbers.
+pub fn clipped_element(role: &str, name: &str) -> AccessibilityElement {
+    let role = clip_field(role);
+    let role = if role.is_empty() {
+        "generic".to_string()
+    } else {
+        role
+    };
+    AccessibilityElement::new(1, &role, &clip_field(name)).expect("clipped element fields fit")
+}

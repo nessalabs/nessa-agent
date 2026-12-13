@@ -357,6 +357,7 @@ fn agent(out: &mut String, error: &AgentError) {
             return group.end();
         }
         A::Transport(_) => "socket",
+        A::AgentExited(_) => "agent-exited",
         A::Deadline => "deadline",
         A::StartupDeadline(step) => {
             let mut group = Group::new(out, "startup-deadline");

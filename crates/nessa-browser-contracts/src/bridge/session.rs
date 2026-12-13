@@ -1,18 +1,8 @@
-//! One effect at a time for a request id, through admission and settle.
+//! One effect at a time, and one read's stored outcome.
 //!
-//! ```text
-//! begin ── stored ──▶ that outcome, nothing runs
-//!       ── flying ──▶ busy, nothing runs
-//!       ── ready  ──▶ reserved
-//! finish ── deadline ──▶ Unconfirmed, nothing runs (before the document)
-//!        ── mismatch ─▶ Refused, nothing runs
-//!        ── proceed ──▶ hold tint ──▶ page ──▶ settle ──▶ drop tint
-//! abandon (drop) ──▶ Unconfirmed, tint already dropped
-//! ```
-//!
-//! The tint hold is dropped when `finish` returns and when it unwinds. A
-//! page that panics is stored as `Unconfirmed`, so a resend does not run it
-//! again. `settle` keeps a ran effect from being reported as `Refused`.
+//! Navigate and act go through [`EffectSession`]. A read's baseline lives in
+//! [`ReadMemory`] and advances only when the delivered page is stored as `Ok`.
+//! A screenshot is remembered by [`ShotMemory`] the same way.
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -803,5 +793,127 @@ mod tests {
             session.begin(&RequestId::parse("boom").unwrap(), EffectKind::Navigate),
             Begin::Navigate(EffectOutcome::Unconfirmed { .. })
         ));
+    }
+}
+
+use super::{present_against, PageCapture, ReadResult, ReadShape, ScreenshotResult};
+
+/// What a read attempt became, before it is stored.
+pub enum ReadFinish<'a> {
+    /// The page was read. The baseline advances only when this is stored as `Ok`.
+    Page(&'a PageCapture),
+    /// The read did not run.
+    Refused(Refusal),
+    /// The answer was lost. The baseline stays.
+    Unconfirmed,
+}
+
+/// Stored reads and the last delivered page of each tab.
+#[derive(Debug, Default)]
+pub struct ReadMemory {
+    baselines: BTreeMap<TabId, PageCapture>,
+    settled: BTreeMap<RequestId, EffectRecord<ReadResult>>,
+}
+
+impl ReadMemory {
+    /// Empty memory.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The outcome already stored for `request`, if this id was finished.
+    pub fn outcome(&self, request: &RequestId) -> Option<EffectOutcome<ReadResult>> {
+        self.settled
+            .get(request)
+            .map(|record| record.outcome().clone())
+    }
+
+    /// The last page delivered as `Ok` for `tab`.
+    pub fn baseline(&self, tab: TabId) -> Option<&PageCapture> {
+        self.baselines.get(&tab)
+    }
+
+    /// Store `attempt` for `request`, or return the outcome already stored.
+    ///
+    /// A repeat does not change the baseline. A refusal or a lost answer does
+    /// not either. Only a newly stored `Ok` replaces that tab's baseline.
+    pub fn finish(
+        &mut self,
+        request: &RequestId,
+        tab: TabId,
+        document: DocumentToken,
+        shape: ReadShape,
+        attempt: ReadFinish<'_>,
+    ) -> EffectOutcome<ReadResult> {
+        if let Some(existing) = self.outcome(request) {
+            return existing;
+        }
+        let (stored, advance) = match attempt {
+            ReadFinish::Page(capture) => {
+                let body = present_against(document, shape, capture, self.baselines.get(&tab));
+                (EffectAttempt::Delivered(body), Some(capture.clone()))
+            }
+            ReadFinish::Refused(reason) => (EffectAttempt::Refused(reason), None),
+            ReadFinish::Unconfirmed => (EffectAttempt::Unconfirmed { ran: false }, None),
+        };
+        let record = settle(None, request, stored);
+        let outcome = record.outcome().clone();
+        if matches!(outcome, EffectOutcome::Ok { .. }) {
+            if let Some(capture) = advance {
+                self.baselines.insert(tab, capture);
+            }
+        }
+        self.settled.insert(request.clone(), record);
+        outcome
+    }
+}
+
+/// What a screenshot attempt became, before it is stored.
+pub enum ShotFinish {
+    /// The image was taken.
+    Image(ScreenshotResult),
+    /// The shot did not run.
+    Refused(Refusal),
+    /// The answer was lost.
+    Unconfirmed,
+}
+
+/// Stored screenshot outcomes. A repeat returns the stored image and does not take another.
+#[derive(Debug, Default)]
+pub struct ShotMemory {
+    settled: BTreeMap<RequestId, EffectRecord<ScreenshotResult>>,
+}
+
+impl ShotMemory {
+    /// Empty memory.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The outcome already stored for `request`, if this id was finished.
+    pub fn outcome(&self, request: &RequestId) -> Option<EffectOutcome<ScreenshotResult>> {
+        self.settled
+            .get(request)
+            .map(|record| record.outcome().clone())
+    }
+
+    /// Store `attempt` for `request`, or return the outcome already stored.
+    pub fn finish(
+        &mut self,
+        request: &RequestId,
+        attempt: ShotFinish,
+    ) -> EffectOutcome<ScreenshotResult> {
+        if let Some(existing) = self.settled.get(request) {
+            return existing.outcome().clone();
+        }
+        let stored = match attempt {
+            ShotFinish::Image(image) => EffectAttempt::Delivered(image),
+            ShotFinish::Refused(reason) => EffectAttempt::Refused(reason),
+            ShotFinish::Unconfirmed => EffectAttempt::Unconfirmed { ran: false },
+        };
+        let record = settle(None, request, stored);
+        let outcome = record.outcome().clone();
+        self.settled.insert(request.clone(), record);
+        outcome
     }
 }

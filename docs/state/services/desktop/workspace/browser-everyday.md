@@ -13,7 +13,9 @@ sources:
   - docs/state/tla/services/desktop/workspace/BrowserEveryday.tla
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-residency.ts
+  - src/desktop/browser/browser-address.ts
   - src-tauri/src/preview_pane.rs
+  - src-tauri/src/preview_pane/everyday/store.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/BrowserEveryday.tla
@@ -82,8 +84,10 @@ stateDiagram-v2
     Going --> Failed: it fails and the list does not hold it
 ```
 
-**DownloadListed.** The list holds at most one row for this download. The row
-is present exactly when the download saved, and absent when it failed.
+**DownloadListed.** The saved registry holds at most one row for this
+download. That row is present exactly when the download saved, and absent
+when it failed. The panel also shows a download that is still saving, or
+that failed or was canceled. Those rows are not saved rows.
 
 ## Permission answers
 
@@ -107,8 +111,9 @@ stateDiagram-v2
 Command-click, the context menu, pinning a site, the file upload picker, find,
 zoom, print, full screen video, and registering Nessa as the default browser
 are BROWSER-012. Searchable history is BROWSER-026. The download prompt,
-before a file is listed, is BROWSER-025. Search-with is BROWSER-007. None of
-those are states here.
+before a file is listed, is BROWSER-025. Search-with is BROWSER-007. Private
+browsing is outside this chart: leaving it does not record the page, and a
+link opened from a private page stays private. None of those are states here.
 
 ## Negative controls
 

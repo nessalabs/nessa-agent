@@ -22,7 +22,7 @@ import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
-import type { Handoff } from "../../model/transcript"
+import { type Handoff, refusedOpening } from "../../model/transcript"
 import { useSessionModels } from "../../adapters/store/remembered-session"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
@@ -106,6 +106,7 @@ export const Message = memo(function Message({
   message,
   isNew,
   view = "detailed",
+  refusalCard = false,
 }: {
   sessionId: string
   message: MessageValue
@@ -113,6 +114,7 @@ export const Message = memo(function Message({
   isNew: boolean
   /** How much of the agent's work to show; detailed where not said. */
   view?: TranscriptView
+  refusalCard?: boolean
 }) {
   if (message.role === "note")
     return (
@@ -209,7 +211,8 @@ export const Message = memo(function Message({
             <LocalImages sessionId={sessionId} images={message.localImages} />
           ) : null}
         </div>
-        {message.delivery?.state === "failed" ? (
+        {message.delivery?.state === "failed" &&
+        !(refusalCard && refusedOpening(message.delivery)) ? (
           <UnsentRow sessionId={sessionId} message={message} />
         ) : null}
         {message.retry?.phase === "failed" ? (

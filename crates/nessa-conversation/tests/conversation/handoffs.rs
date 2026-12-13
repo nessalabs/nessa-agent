@@ -2049,7 +2049,7 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on() {
+async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
     use nessa_protocol::conversation::view::ConversationStartupFailureCode;
     use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
     use std::sync::atomic::Ordering;
@@ -2087,6 +2087,8 @@ async fn a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on() {
 
     *fixture.claude.open_failure.lock().unwrap() =
         Some(AgentError::ContextNotRestored { diagnostic: None });
+    *fixture.claude.then_open_failure.lock().unwrap() =
+        Some(AgentError::Protocol("the new session did not open".into()));
     let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
         AttachmentFailureCode::ContextNotRestored,
     ));
@@ -2187,5 +2189,70 @@ async fn a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on() {
         .cloned()
         .unwrap();
     assert_eq!(given.history().unwrap().turns().len(), 1);
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_resume_opens_a_new_session_once_and_the_message_goes_on() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    fixture.turn(&id, "first").await;
+    let slot = fixture
+        .service
+        .inner
+        .conversations
+        .lock()
+        .await
+        .get(&id)
+        .cloned()
+        .unwrap();
+    fixture
+        .service
+        .stop_and_release(
+            &id,
+            slot,
+            &caller("stop").actor().unwrap(),
+            &McpAppInitiator::System,
+            LeaseEndCause::Stopped,
+            AgentEnd::Suspend,
+        )
+        .await
+        .unwrap();
+    *fixture.claude.open_failure.lock().unwrap() =
+        Some(AgentError::ContextNotRestored { diagnostic: None });
+
+    fixture.turn(&id, "second").await;
+
+    let opens = fixture.claude.provider_opens.lock().unwrap().clone();
+    assert_eq!(
+        opens.last().map(|(_, restored)| restored.clone()),
+        Some(None),
+        "the open after the refusal asks for a new session"
+    );
+    let snapshot = fixture.snapshot(&id).await;
+    assert_eq!(snapshot.handoffs.len(), 1);
+    assert!(matches!(
+        snapshot.handoffs[0].kind,
+        HandoffKind::Restart { .. }
+    ));
+    let given = fixture
+        .claude
+        .messages
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        given.history().unwrap().turns().len(),
+        1,
+        "the new session is given the turn before it"
+    );
+    let view = fixture
+        .service
+        .read(id.clone(), caller("read"))
+        .await
+        .unwrap();
+    assert_eq!(view.lifecycle.failure, None);
     fixture.retire().await;
 }

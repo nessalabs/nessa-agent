@@ -15,8 +15,10 @@
 //! same agent. A switch carries the same conversation on under another
 //! provider or model, in a new native session of it. A restart carries it on
 //! under the same provider in a new native session, when the agent refused to
-//! restore the saved one and the person asked to start fresh
-//! (design/features/agents/start-fresh.md). All are one record,
+//! restore the saved one: once by itself, in the same opening, or when the
+//! person asked to start fresh (design/features/agents/start-fresh.md). A
+//! restart is taken by the first turn its new session runs, recorded as it is
+//! dispatched ([`dispatch_take`]), so a turn already waiting can take it. All are one record,
 //! [`SessionChange::Handoff`], and from there on they are the same thing.
 //!
 //! Each fact has one record, as a note's do: the handoff itself, the turn
@@ -254,12 +256,54 @@ fn carried_turn(record: &InvocationRecord) -> Option<CarriedTurn> {
 
 /// The handoff a turn admitted now takes: the latest, when no turn took it.
 pub(super) fn select(snapshot: &SessionSnapshot) -> Option<HandoffId> {
+    latest_untaken(snapshot).filter(|_| {
+        !matches!(
+            snapshot.handoffs.last().map(|latest| &latest.kind),
+            Some(HandoffKind::Restart { .. })
+        )
+    })
+}
+
+fn latest_untaken(snapshot: &SessionSnapshot) -> Option<HandoffId> {
     let latest = snapshot.handoffs.last()?;
     let taken = snapshot
         .invocations
         .iter()
         .any(|record| record.handoff.as_ref() == Some(&latest.id));
     (!taken).then(|| latest.id.clone())
+}
+
+/// The restart the turn at `index` takes as it is first dispatched: the
+/// latest handoff, when it is a restart no turn has taken yet and this turn
+/// took none. A restart is taken when its new native session first runs a
+/// turn, never when a turn is saved, so a message already waiting when the
+/// new session opened, or one sent while it opened, is the one given the
+/// earlier turns, whichever runs first.
+pub(crate) fn dispatch_take(snapshot: &SessionSnapshot, index: usize) -> Option<HandoffId> {
+    let record = snapshot.invocations.get(index)?;
+    if record.handoff.is_some() {
+        return None;
+    }
+    let latest = snapshot.handoffs.last()?;
+    if !matches!(latest.kind, HandoffKind::Restart { .. }) {
+        return None;
+    }
+    latest_untaken(snapshot)
+}
+
+/// Whether [`SessionChange::HandoffTaken`](super::SessionChange::HandoffTaken)
+/// for the turn at `index` may be folded into `snapshot`.
+pub(super) fn admit_dispatch_take(
+    snapshot: &SessionSnapshot,
+    index: usize,
+    handoff: &HandoffId,
+) -> Result<(), StorageError> {
+    if dispatch_take(snapshot, index).as_ref() != Some(handoff) {
+        return Err(corrupt(
+            "a turn takes a restart that was not waiting for it",
+        ));
+    }
+    Ok(())
 }
 
 /// Whether the handoff a turn names may be folded into `snapshot` with it:
@@ -271,12 +315,17 @@ pub(super) fn admit_taken(
     let Some(taken) = taken else {
         return Ok(());
     };
-    if select(snapshot).as_ref() != Some(taken) {
+    if latest_untaken(snapshot).as_ref() != Some(taken) {
         return Err(corrupt(
             "a turn takes a handoff that is not the latest one waiting",
         ));
     }
     Ok(())
+}
+
+/// Whether the conversation may keep one more handoff.
+pub(super) fn has_room(snapshot: &SessionSnapshot) -> bool {
+    snapshot.handoffs.len() < HandoffRecord::MAX_PER_CONVERSATION
 }
 
 /// Whether `record` may follow what `snapshot` already records: within the
@@ -288,7 +337,7 @@ pub(super) fn admit_saved(
     snapshot: &SessionSnapshot,
     record: &HandoffRecord,
 ) -> Result<(), StorageError> {
-    if snapshot.handoffs.len() >= HandoffRecord::MAX_PER_CONVERSATION {
+    if !has_room(snapshot) {
         return Err(corrupt("the conversation keeps more handoffs than it may"));
     }
     if record.at_ms > HandoffRecord::MAX_AT_MS {
@@ -403,7 +452,8 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
             .iter()
             .position(|handoff| &handoff.id == id)
             .ok_or_else(|| corrupt("a turn takes a handoff the conversation does not hold"))?;
-        if follows[at].is_some_and(|after| after >= index) || !taken.insert(id) {
+        let restart = matches!(snapshot.handoffs[at].kind, HandoffKind::Restart { .. });
+        if (!restart && follows[at].is_some_and(|after| after >= index)) || !taken.insert(id) {
             return Err(corrupt("a turn takes a handoff that was not waiting"));
         }
     }

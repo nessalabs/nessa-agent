@@ -71,7 +71,7 @@ use nessa_protocol::{
 };
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_sdk::application::agent_execution::{
-    agents::AgentError,
+    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     commands::{
         CreationFailure, CreationReceipt, CreationStage, CreationStorageError, MutationFailure,
         MutationOutcome, MutationReceipt, MutationStage,
@@ -116,10 +116,32 @@ pub async fn dispatch_from(
                 ConversationError::PermissionAnswer { error, selection } => {
                     permission_answer_failure(&request_id, error, selection)
                 }
-                error => failure(&request_id, error_code(&error).as_str()),
+                error => match agent_exit(&error) {
+                    Some(details) => {
+                        failure_with_details(&request_id, error_code(&error).as_str(), details)
+                    }
+                    None => failure(&request_id, error_code(&error).as_str()),
+                },
             }
         }
     }
+}
+
+fn agent_exit(error: &ConversationError) -> Option<serde_json::Value> {
+    let exit = match error {
+        ConversationError::Agent(
+            AgentError::AgentExited(exit)
+            | AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::AgentExited(exit),
+            )),
+        ) => exit,
+        _ => return None,
+    };
+    serde_json::to_value(nessa_protocol::conversation::view::ConversationAgentExit {
+        code: exit.code,
+        signal: exit.signal,
+    })
+    .ok()
 }
 
 /// The command's answer, or the refusal `dispatch` answers and logs. A

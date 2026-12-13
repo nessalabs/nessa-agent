@@ -27,7 +27,8 @@ use super::{
     wire,
 };
 use crate::application::agent_execution::agents::{
-    AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep, ProviderDiagnostic,
+    AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+    ProviderDiagnostic,
 };
 use crate::application::agent_execution::executions::{
     AdmittedQuestion, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent,
@@ -1178,26 +1179,26 @@ impl<P: AcpProfile> Worker<P> {
         self.send_encoded(frame, deadline).await
     }
 
-    async fn log_failed_start(&mut self, error: &AgentError) {
+    /// Logs what an agent that failed before it answered `initialize`
+    /// printed, and answers how its process ended when it has ended.
+    async fn log_failed_start(&mut self, error: &AgentError) -> Option<AgentExit> {
         let now = self.config.clock.now();
         let deadline = match error {
             AgentError::StartupDeadline(_) => now,
             AgentError::Transport(_) => now + FAILED_START_STDERR_WAIT,
-            _ => return,
+            _ => return None,
         };
-        let Some((stderr, status)) = self
+        let (stderr, status) = self
             .scope
             .failed_start_output(self.config.clock.as_ref(), deadline)
-            .await
-        else {
-            return;
-        };
+            .await?;
         tracing::warn!(
             error = %error,
             exit_status = status.map(|status| status.to_string()),
             stderr = stderr.trim_end(),
             "agent failed before it answered initialize"
         );
+        status.map(AgentExit::from_status)
     }
 
     async fn rpc(
@@ -1356,7 +1357,10 @@ impl<P: AcpProfile> Worker<P> {
             }
             Err(error) => {
                 let error = startup_deadline(error, AgentStartupPhase::Initialize, context);
-                self.log_failed_start(&error).await;
+                let error = match self.log_failed_start(&error).await {
+                    Some(exit) => AgentError::AgentExited(exit),
+                    None => error,
+                };
                 return Err(error.into());
             }
         };

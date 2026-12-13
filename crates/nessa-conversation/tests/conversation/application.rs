@@ -1038,7 +1038,7 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_sdk::{
     application::agent_execution::{
         agents::{
-            AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+            AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
             AttachmentFailureCode,
         },
         permissions::PermissionSelectionState,
@@ -1104,6 +1104,24 @@ fn attachment_failure_messages_follow_only_their_typed_category() {
         (
             AttachmentFailureCode::AgentUnavailable,
             "This gateway does not offer the conversation's agent right now.",
+        ),
+        (
+            AttachmentFailureCode::AgentExited(AgentExit {
+                code: Some(3),
+                signal: None,
+            }),
+            "Agent stopped at start (exit code 3)",
+        ),
+        (
+            AttachmentFailureCode::AgentExited(AgentExit {
+                code: None,
+                signal: Some(9),
+            }),
+            "Agent stopped at start (signal 9)",
+        ),
+        (
+            AttachmentFailureCode::AgentExited(AgentExit::default()),
+            "Agent stopped at start",
         ),
     ] {
         let message = attachment_failure_message(code);

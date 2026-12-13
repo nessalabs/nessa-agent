@@ -46,6 +46,39 @@ impl fmt::Display for CertificateError {
 
 impl std::error::Error for CertificateError {}
 
+/// SHA-256 of the first CERTIFICATE block.
+///
+/// The block does not have to be a CA. A PEM that also carries a private
+/// key is rejected, so a key file cannot be read as a certificate.
+pub fn leaf_fingerprint(pem: &str) -> Result<[u8; 32], CertificateError> {
+    if pem.len() > MAX_CERTIFICATE_PEM_BYTES || pem.contains("PRIVATE KEY") {
+        return Err(CertificateError::NotCertificate);
+    }
+    let der = first_certificate_der(pem)?;
+    Ok(Sha256::digest(&der).into())
+}
+
+fn first_certificate_der(pem: &str) -> Result<Vec<u8>, CertificateError> {
+    let trimmed = pem.trim();
+    if !trimmed.contains("-----BEGIN CERTIFICATE-----") {
+        return Err(CertificateError::NotPem);
+    }
+    let mut blocks = Pem::iter_from_buffer(trimmed.as_bytes());
+    let block = blocks
+        .next()
+        .ok_or(CertificateError::NotPem)?
+        .map_err(|_| CertificateError::NotPem)?;
+    if block.label != "CERTIFICATE" {
+        return Err(CertificateError::NotPem);
+    }
+    let (rest, _certificate) =
+        X509Certificate::from_der(&block.contents).map_err(|_| CertificateError::NotCertificate)?;
+    if !rest.is_empty() || block.contents.is_empty() {
+        return Err(CertificateError::NotCertificate);
+    }
+    Ok(block.contents)
+}
+
 /// One extra CA, stored as the DER encoding.
 ///
 /// Equality is the SHA-256 of that encoding. PEM whitespace is not part of the value.

@@ -147,6 +147,17 @@ const placesSlice = createSlice({
       return state.creating ? state : { ...state, creating: true }
     },
     newTaskClosed: (state) => (state.creating ? { ...state, creating: false } : state),
+    browserOpened: (
+      state,
+      { payload }: PayloadAction<Project & { url: string; private?: boolean }>,
+    ) => {
+      if (!Object.hasOwn(state.projects, payload.project)) return state
+      const opened = state.opened + 1
+      const next = change(state, payload.project, (tabs) =>
+        tabsModel.openBrowser(tabs, payload.url, opened, payload.private === true),
+      )
+      return next === state ? state : { ...next, opened }
+    },
     browserMoved: (
       state,
       {

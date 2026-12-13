@@ -206,6 +206,7 @@ export interface WorkspaceSource {
    * whose answer was lost is sent again with its first identity.
    */
   comment?(sessionId: string, text: string): Promise<void>
+  startFresh?(sessionId: string): Promise<boolean>
   /**
    * Allows, or refuses, what a session's agent waits to run. Like pinning and
    * archiving, a consequential call: the in-memory source records it — what

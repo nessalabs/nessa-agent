@@ -33,6 +33,9 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPicture?: (picture: BrowserPicture) => void
   onPageGone?: () => void
   controlRef?: Ref<BrowserControls>
+  tabId?: string
+  privateTab?: boolean
+  onOpenTab?: (url: string, priv?: boolean) => void
 }
 
 export function BrowserView({
@@ -42,6 +45,9 @@ export function BrowserView({
   onPicture,
   onPageGone,
   controlRef,
+  tabId,
+  privateTab,
+  onOpenTab,
   active = true,
   ...region
 }: BrowserProps) {
@@ -60,6 +66,9 @@ export function BrowserView({
           onPicture={onPicture}
           onPageGone={onPageGone}
           controlRef={controlRef}
+          tabId={tabId}
+          privateTab={privateTab}
+          onOpenTab={onOpenTab}
           active={active}
         />
       )}
@@ -75,6 +84,9 @@ function OwnedBrowser({
   onPageGone,
   forwardSource,
   controlRef,
+  tabId,
+  privateTab,
+  onOpenTab,
   ...region
 }: BrowserProps) {
   const [disconnect, setDisconnect] = useState(0)
@@ -168,6 +180,9 @@ function OwnedBrowser({
           onPicture={onPicture}
           onPageGone={onPageGone}
           controlRef={controlRef}
+          tabId={tabId}
+          privateTab={privateTab}
+          onOpenTab={onOpenTab}
           resolveAddress={resolveAddress}
           onAttach={attach}
           onDetach={detach}

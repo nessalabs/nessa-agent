@@ -118,6 +118,14 @@ impl ProviderOpenControl {
         }
     }
 
+    /// Watch the same generation's stop from a second open of that generation.
+    pub(crate) fn same_generation(&self) -> Self {
+        Self {
+            session: self.session.clone(),
+            receiver: self.receiver.clone(),
+        }
+    }
+
     /// Return a stop already published for this generation, if any.
     pub fn requested(&self) -> Option<SessionCloseRequest> {
         self.receiver.borrow().clone()

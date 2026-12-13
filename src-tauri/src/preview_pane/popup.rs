@@ -1,6 +1,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use super::everyday::EverydayStores;
+
 use serde::Serialize;
 use tauri::{Emitter, WebviewWindow};
 use wry::{
@@ -10,6 +12,7 @@ use wry::{
 
 use nessa_browser_policy::{EnforcementGate, Surface};
 
+use super::enterprise::EnterpriseSession;
 use super::profile::{sheet_rect, PaneRect};
 use super::{website, Bounds, Browser};
 
@@ -25,6 +28,10 @@ pub(super) struct Popups {
     next: Cell<u64>,
     list: RefCell<Vec<Popup>>,
     suppressing: Cell<bool>,
+    stores: Rc<RefCell<EverydayStores>>,
+    private: bool,
+    enterprise: EnterpriseSession,
+    passkey: Rc<Cell<bool>>,
     gate: Rc<RefCell<EnforcementGate>>,
 }
 
@@ -44,7 +51,10 @@ impl Popups {
     pub(super) fn new(
         window: WebviewWindow,
         key: String,
-        bounds: Option<&Bounds>,
+        bounds: Option<&super::Bounds>,
+        stores: Rc<RefCell<EverydayStores>>,
+        private: bool,
+        enterprise: EnterpriseSession,
         gate: Rc<RefCell<EnforcementGate>>,
     ) -> Rc<Self> {
         let popups = Rc::new(Self {
@@ -54,6 +64,10 @@ impl Popups {
             next: Cell::new(1),
             list: RefCell::new(Vec::new()),
             suppressing: Cell::new(false),
+            stores,
+            private,
+            enterprise,
+            passkey: Rc::new(Cell::new(false)),
             gate,
         });
         popups.place(bounds);
@@ -117,6 +131,38 @@ impl Popups {
         drop(removed);
         self.suppressing.set(false);
         self.announce();
+    }
+
+    pub(super) fn passkey_fallback(&self) -> bool {
+        self.passkey.get()
+    }
+
+    pub(super) fn clear_passkey(&self) {
+        self.passkey.set(false);
+    }
+
+    pub(super) fn secure<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        self.secure_page(builder, |_| {})
+    }
+
+    pub(super) fn secure_page<'a>(
+        &self,
+        builder: WebViewBuilder<'a>,
+        on_page: impl Fn(wry::http::Request<String>) + 'static,
+    ) -> WebViewBuilder<'a> {
+        super::enterprise::secure(
+            builder,
+            &self.enterprise,
+            &self.passkey,
+            &self.window,
+            &self.key,
+            on_page,
+        )
+    }
+
+    #[cfg(windows)]
+    pub(super) fn negotiate<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        super::enterprise::with_negotiate(builder, &self.enterprise)
     }
 
     pub(super) fn release(&self) {
@@ -221,6 +267,7 @@ fn build(
 ) -> Result<Browser, String> {
     let nested = sheet_owner(popups);
     let builder = WebViewBuilder::new()
+        .with_incognito(popups.private)
         .with_bounds(as_rect(sheet))
         .with_visible(true);
     #[cfg(target_os = "linux")]
@@ -240,12 +287,35 @@ fn build(
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = features;
+    let stores_started = Rc::clone(&popups.stores);
+    let window_started = popups.window.clone();
+    let stores_finished = Rc::clone(&popups.stores);
+    let window_finished = popups.window.clone();
+    let private = popups.private;
+    let gate = Rc::clone(&popups.gate);
+    let download_notice = popups.notifier();
     let close_owner = sheet_owner(popups);
+    let builder = popups.secure(builder);
     let builder =
         super::enforce::navigation_rules(builder, &popups.gate, popups.notifier(), move || {
             if let Some(popups) = close_owner.upgrade() {
                 popups.close_id(id);
             }
+        })
+        .with_download_started_handler(move |url, destination| {
+            if !super::enforce::download_allowed(&gate, &url, &download_notice) {
+                return false;
+            }
+            super::everyday::begin_download(
+                &stores_started,
+                &window_started,
+                private,
+                url,
+                destination,
+            )
+        })
+        .with_download_completed_handler(move |url, _path, success| {
+            super::everyday::end_download(&stores_finished, &window_finished, &url, success);
         })
         .with_new_window_req_handler(move |url, features| {
             let Some(popups) = nested.upgrade() else {
@@ -351,6 +421,7 @@ mod tests {
         let source = include_str!("popup.rs");
         let strong = format!("{}{}", "Rc::clone", "(popups)");
         assert!(!source.contains(&strong));
+        assert!(source.contains(".with_incognito(popups.private)"));
         let linux = include_str!("linux.rs");
         let forgotten = format!("{}{}", "mem::", "forget");
         assert!(!linux.contains(&forgotten));

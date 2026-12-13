@@ -155,6 +155,7 @@ export type CommandFailure =
   /** The channel a new conversation named is not one of the person's. */
   | "channel-not-found"
   | "agent-startup-deadline"
+  | "agent-exited"
   /**
    * The agent is not signed in where the conversation runs (a VM or SSH host
    * with no saved login for it); nothing was sent to it.
@@ -524,7 +525,9 @@ type ConversationState = {
           | "cleanup"
           | "agent_unavailable"
           | "context_not_restored"
+          | "agent_exited"
         message: string
+        exit?: { code?: number; signal?: number }
       }
       evidenceFailure?: {
         code: "audit"

@@ -30,8 +30,26 @@ function validHttpUrl(candidate: string): string | null {
   return url.href
 }
 
+const maxQueryBytes = 2000
+
+function queryBytes(text: string): number {
+  return new TextEncoder().encode(text).length
+}
+
+function encodeSearchQuery(query: string): string {
+  return encodeURIComponent(query).replace(
+    /[!'()*]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+}
+
 export function searchUrl(query: string, template = googleSearchTemplate): string {
-  return template.replace("%s", encodeURIComponent(query.trim()))
+  return template.replace("%s", encodeSearchQuery(query.trim()))
+}
+
+function asSearch(input: string, template: string): ParsedBrowserInput {
+  if (queryBytes(input) > maxQueryBytes) return { kind: "invalid" }
+  return { kind: "search", query: input, url: searchUrl(input, template) }
 }
 
 export function customSearchTemplate(template: string): string | null {
@@ -46,8 +64,7 @@ export function parseBrowserInput(
 ): ParsedBrowserInput {
   const input = text.trim()
   if (!input) return { kind: "empty" }
-  if (/\s/.test(input))
-    return { kind: "search", query: input, url: searchUrl(input, template) }
+  if (/\s/.test(input)) return asSearch(input, template)
 
   const isLocal = local.test(input)
   const isHostPort = !isLocal && hostPort.test(input)
@@ -67,7 +84,7 @@ export function parseBrowserInput(
     if (url) return { kind: "site", url }
   }
 
-  return { kind: "search", query: input, url: searchUrl(input, template) }
+  return asSearch(input, template)
 }
 
 export function siteOf(text: string): string | null {
@@ -84,6 +101,7 @@ export function browserAddress(text: string, template = googleSearchTemplate): s
     case "empty":
       throw Error("Enter a web address or search")
     case "invalid":
+      if (queryBytes(text.trim()) > maxQueryBytes) throw Error("That search is too long")
       throw Error("Enter an HTTP or HTTPS address")
   }
 }

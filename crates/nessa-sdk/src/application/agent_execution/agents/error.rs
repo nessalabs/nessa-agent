@@ -2,7 +2,9 @@
 #![deny(missing_docs)]
 
 use super::usage_limit::UsageLimit;
-use crate::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+use crate::application::agent_execution::agents::{
+    AgentExit, AttachmentFailureCode, AttachmentPhase,
+};
 use crate::application::agent_execution::hooks::HookFailure;
 use crate::application::agent_execution::{
     providers::{CloseOutcome, ImageInputRefusal, UserFileError, UserImageError},
@@ -318,9 +320,10 @@ pub enum AgentError {
     UsageLimitReached(UsageLimit),
     /// The provider refused to restore the saved native session of a used
     /// conversation: it answered `session/resume` with an error, or offers no
-    /// resume. Nothing was opened in its place. Trying the same restore again
-    /// is not expected to differ; only the person's Start fresh opens a new
-    /// native session (design/features/agents/start-fresh.md, FRESH-001).
+    /// resume. The opening then opens one new native session by itself; this
+    /// error is the attachment's failure only when that open failed too.
+    /// Trying the same restore again is not expected to differ; the person's
+    /// Start fresh opens a new native session (design/features/agents/start-fresh.md).
     ContextNotRestored {
         /// Bounded provider context, when the agent answered with one.
         diagnostic: Option<ProviderDiagnostic>,
@@ -335,6 +338,11 @@ pub enum AgentError {
     },
     /// A pipe or transport operation failed; delivery may be uncertain.
     Transport(String),
+    /// The agent's process ended before it answered `initialize`. No session
+    /// was opened and no input reached it. What it printed is in the gateway
+    /// log (HOSTRT-043); the exit status is all a caller is given
+    /// (HOSTRT-044). Trying again starts it again.
+    AgentExited(AgentExit),
     /// An explicitly bounded write, audit, steering, or execution operation timed out.
     /// Startup has its own [`Self::StartupDeadline`], which names the step that expired.
     Deadline,
@@ -411,6 +419,7 @@ impl AgentError {
             | Self::Protocol(_)
             | Self::Provider { .. }
             | Self::Transport(_)
+            | Self::AgentExited(_)
             | Self::Deadline
             | Self::StartupDeadline(_)
             | Self::Backpressure => true,

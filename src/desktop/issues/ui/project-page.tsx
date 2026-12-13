@@ -22,6 +22,7 @@ import {
 } from "../../browser/browser-view"
 import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity"
 import { browserFavicons } from "../../browser/favicon-cache"
+import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
@@ -94,6 +95,24 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
   const dispatch = useDispatch()
   const front = state.tabs.find((tab) => tab.id === state.front) ?? null
+  useEffect(() => {
+    const tabs = state.tabs.flatMap((tab) =>
+      tab.kind === "browser"
+        ? [
+            {
+              id: tab.id,
+              title: tab.title ?? "",
+              url: tab.url,
+              front: tab.id === state.front,
+            },
+          ]
+        : [],
+    )
+    void publishBrowserTabs(project, tabs)
+    return () => {
+      void publishBrowserTabs(project, [])
+    }
+  }, [project, state.front, state.tabs])
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(
@@ -265,6 +284,15 @@ function BrowserTab({
     (location: BrowserLocation | null) => {
       if (!location?.url) {
         onFavicon(tab.id, undefined)
+        if (location && location.url === "")
+          dispatch(
+            issuesActions.browserMoved({
+              project,
+              tab: tab.id,
+              url: "",
+              title: null,
+            }),
+          )
         return
       }
       onFavicon(tab.id, location.parked ? undefined : location.favicon)
@@ -307,6 +335,11 @@ function BrowserTab({
       onPicture={pictured}
       onPageGone={gone}
       controlRef={controlRef}
+      tabId={tab.id}
+      privateTab={tab.private === true}
+      onOpenTab={(url, priv) =>
+        dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
+      }
       aria-label={tab.title ?? "Browser"}
     />
   )

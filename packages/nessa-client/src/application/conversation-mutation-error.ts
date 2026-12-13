@@ -1,7 +1,9 @@
 import { conversationErrorCode } from "./conversation-error-code.js"
 import { NessaRpcError } from "./rpc-error.js"
+import { fitsProductShape } from "../protocol/product-shape.js"
 import {
   ConversationErrorCode,
+  type ConversationAgentExit,
   type ConversationPermissionSelectionState,
 } from "../generated/product.js"
 
@@ -82,7 +84,22 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
  */
 function refusal(cause: unknown): string | undefined {
   const code = rejectionCode(cause)
+  if (code === ConversationErrorCode.AgentExited) return exitedRefusal(cause)
   return code === undefined ? undefined : REFUSALS[code]
+}
+
+function exitedRefusal(cause: unknown): string {
+  const details = cause instanceof NessaRpcError ? cause.details : undefined
+  const exit: ConversationAgentExit = fitsProductShape(details, "ConversationAgentExit")
+    ? (details as ConversationAgentExit)
+    : {}
+  const how =
+    exit.code !== undefined
+      ? ` (exit code ${exit.code})`
+      : exit.signal !== undefined
+        ? ` (signal ${exit.signal})`
+        : ""
+  return `Agent stopped at start${how}`
 }
 
 /**
@@ -126,6 +143,7 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.ConversationsNotConfigured:
     case ConversationErrorCode.InvalidRequest:
     case ConversationErrorCode.AgentStartupDeadline:
+    case ConversationErrorCode.AgentExited:
     case ConversationErrorCode.AgentSignInRequired: // the provider refused a session before any input reached it
     case ConversationErrorCode.ConversationNotFound:
     case ConversationErrorCode.ChannelNotFound:

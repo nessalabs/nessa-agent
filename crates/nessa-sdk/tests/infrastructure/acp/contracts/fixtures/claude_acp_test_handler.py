@@ -230,6 +230,9 @@ while True:
                 result(msg["id"], {"sessionId": "different-session", **configs()})
                 continue
         else:
+            if (root / "new-session-refused").exists():
+                send({"id": msg["id"], "error": {"code": -32003, "message": "new session refused"}})
+                continue
             if mode == "uninvoked-context" and (root / "hold-new-context").exists():
                 record("new-context-waiting", session)
                 stdin_lines.wait_for_file("release-new-context")

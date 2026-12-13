@@ -606,6 +606,9 @@ pub(super) fn touched(
                 .map_or(0, |decision| scheduling_payload(decision.event()))
         }),
         SessionChange::CancellationAcknowledged { .. } => 0,
+        SessionChange::HandoffTaken { .. } => record
+            .and_then(|record| record.handoff.as_ref())
+            .map_or(0, |id| id.as_str().len()),
         SessionChange::SchedulingTransition { .. } => record.map_or(0, |record| {
             record
                 .scheduling
