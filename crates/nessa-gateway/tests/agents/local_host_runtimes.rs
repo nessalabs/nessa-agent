@@ -3,7 +3,7 @@ use crate::agents::application::{CaptureFailure, CaptureGeneration};
 use nessa_catalog::application::Catalog;
 use nessa_catalog::domain::CatalogSource;
 use nessa_catalog::infrastructure::{baseline, parse_runtime_rules};
-use nessa_types::agents::runtimes::{CatalogRevision, RuntimeState};
+use nessa_types::agents::runtimes::{CatalogRevision, RuntimeNoteKind, RuntimeState};
 use std::collections::HashSet;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -74,6 +74,9 @@ struct FakeProbe {
     asked: Mutex<Vec<PathBuf>>,
     search_paths: Mutex<Vec<Vec<PathBuf>>>,
     silent: Mutex<HashSet<PathBuf>>,
+    links: Mutex<BTreeMap<PathBuf, PathBuf>>,
+    by_name_only: Mutex<HashSet<PathBuf>>,
+    move_on_ask: Mutex<Option<(PathBuf, PathBuf)>>,
 }
 
 impl FakeProbe {
@@ -92,6 +95,22 @@ impl FakeProbe {
         );
     }
 
+    fn link(&self, path: &str, target: &str) {
+        self.links
+            .lock()
+            .unwrap()
+            .insert(PathBuf::from(path), PathBuf::from(target));
+    }
+
+    fn file_of(&self, path: &Path) -> PathBuf {
+        self.links
+            .lock()
+            .unwrap()
+            .get(path)
+            .cloned()
+            .unwrap_or_else(|| path.to_path_buf())
+    }
+
     fn remove(&self, path: &str) {
         self.files.lock().unwrap().remove(Path::new(path));
     }
@@ -105,27 +124,23 @@ impl FakeProbe {
 
 impl RuntimeProbe for FakeProbe {
     fn inspect(&self, path: &Path) -> Inspection {
-        match self.files.lock().unwrap().get(path) {
+        let file = self.file_of(path);
+        match self.files.lock().unwrap().get(&file) {
             Some((identity, _)) => Inspection::File {
-                executable: path.to_path_buf(),
+                executable: file.clone(),
                 identity: *identity,
             },
             None => Inspection::Absent,
         }
     }
 
-    fn identity(&self, executable: &Path) -> Option<FileIdentity> {
-        self.files
-            .lock()
-            .unwrap()
-            .get(executable)
-            .map(|(identity, _)| *identity)
-    }
-
-    fn version(&self, executable: &Path, _: &[String], search_path: &[PathBuf]) -> VersionAnswer {
-        self.asked.lock().unwrap().push(executable.to_path_buf());
+    fn version(&self, program: &Path, _: &[String], search_path: &[PathBuf]) -> VersionAnswer {
+        self.asked.lock().unwrap().push(program.to_path_buf());
         self.search_paths.lock().unwrap().push(search_path.to_vec());
-        let silent = self.silent.lock().unwrap().contains(executable);
+        let executable = &self.file_of(program);
+        let silent = self.silent.lock().unwrap().contains(executable)
+            || (program == executable.as_path()
+                && self.by_name_only.lock().unwrap().contains(executable));
         let answer = self
             .files
             .lock()
@@ -134,12 +149,39 @@ impl RuntimeProbe for FakeProbe {
             .filter(|_| !silent)
             .map(|(_, version)| format!("opencode {version}"));
         let held = self.held.lock().unwrap().remove(executable);
+        if let Some((link, target)) = self.move_on_ask.lock().unwrap().take() {
+            self.links.lock().unwrap().insert(link, target);
+        }
         Box::pin(async move {
             if let Some(held) = held {
                 let _ = held.await;
             }
             answer
         })
+    }
+}
+
+#[derive(Default)]
+struct SettingsNotes {
+    model: Mutex<bool>,
+}
+
+impl RuntimeNotes for SettingsNotes {
+    fn notes(&self, _: AgentId, capture: &Capture) -> Vec<RuntimeNote> {
+        let model = (*self.model.lock().unwrap()).then(|| RuntimeNote {
+            kind: RuntimeNoteKind::ModelInSettings,
+            names: vec!["MODEL".to_owned()],
+        });
+        let shell = match &capture.state {
+            CaptureState::Ready(environment) if !environment.credential_names().is_empty() => {
+                Some(RuntimeNote {
+                    kind: RuntimeNoteKind::CredentialsInShell,
+                    names: environment.credential_names().to_vec(),
+                })
+            }
+            _ => None,
+        };
+        model.into_iter().chain(shell).collect()
     }
 }
 
@@ -152,6 +194,7 @@ impl RuntimePins for FixedPins {
 }
 
 struct World {
+    notes: Arc<SettingsNotes>,
     environment: Arc<FakeEnvironment>,
     probe: Arc<FakeProbe>,
     pins: Arc<FixedPins>,
@@ -160,28 +203,43 @@ struct World {
 }
 
 fn world(state: CaptureState, process_path: &[&str]) -> World {
+    world_on(baseline().unwrap(), state, process_path)
+}
+
+fn world_on(catalog: Catalog, state: CaptureState, process_path: &[&str]) -> World {
+    world_capped(catalog, state, process_path, 16)
+}
+
+fn world_capped(
+    catalog: Catalog,
+    state: CaptureState,
+    process_path: &[&str],
+    max_candidates: usize,
+) -> World {
     let environment = FakeEnvironment::new(state);
     let probe = Arc::new(FakeProbe::default());
     let pins = Arc::new(FixedPins(Mutex::new(None)));
-    let catalog = baseline().unwrap();
+    let notes = Arc::new(SettingsNotes::default());
     let runtimes = LocalHostRuntimes::start(HostRuntimeParts {
         environment: environment.clone(),
         catalog: Arc::new(catalog.clone()),
         probe: probe.clone(),
         pins: pins.clone(),
+        notes: notes.clone(),
         settings: HostRuntimeSettings {
             platform: Platform::Linux,
             home: Some(PathBuf::from("/home/person")),
             process_path: process_path.iter().map(PathBuf::from).collect(),
             adapters: BTreeMap::new(),
             probe_permits: 2,
-            max_candidates: 16,
+            max_candidates,
         },
     });
     World {
         environment,
         probe,
         pins,
+        notes,
         catalog,
         runtimes,
     }
@@ -205,10 +263,13 @@ fn publish_blocking(catalog: &Catalog, version: &str) {
             catalog.current().id().next(),
             CatalogRevision::new(2).unwrap(),
             CatalogSource::Baseline,
-            catalog
-                .current()
-                .members()
-                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
             nessa_catalog::domain::OverrideState::None,
         )
         .unwrap();
@@ -373,6 +434,111 @@ async fn spec_hostrt_012_pinned_missing() {
     );
 }
 
+fn with_quokka() -> (Catalog, nessa_catalog::application::CatalogMembers) {
+    use nessa_catalog::application::{CatalogInputs, CatalogSources};
+    let rules: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
+    let mut quokka = rules["agents"]["opencode"].clone();
+    quokka["detection"]["names"] = serde_json::json!(["quokka"]);
+    quokka["detection"]["fallbackPaths"] = serde_json::json!({ "macos": [], "linux": [] });
+    quokka["detection"]["versionArguments"] = serde_json::json!(["--version"]);
+    quokka["bands"] = serde_json::json!([{
+        "adapter": "direct",
+        "minCliVersion": "0.0.1",
+        "maxTestedCliVersion": "99.0.0",
+        "enforceMaxTested": false,
+        "blockedCliVersions": []
+    }]);
+    let layer = serde_json::json!({
+        "agents": [{
+            "name": "quokka", "kind": "standard-acp", "displayName": "Quokka",
+            "program": "quokka", "arguments": ["acp"], "harness": "Quokka ACP",
+            "catalogProvider": "quokka", "defaultModel": "quokka-one",
+            "signIn": { "terminal": "quokka sign-in" }, "offeredAtSetup": false, "mark": null
+        }],
+        "models": [{
+            "provider": "quokka", "modelId": "quokka-one", "displayName": "Quokka One",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true, "reasoning": null, "fastMode": false,
+            "maxContextWindowTokens": 400000, "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-01", "documentationUrl": "https://example.invalid/q"
+        }],
+        "runtimes": { "quokka": quokka }
+    });
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let mut sources = CatalogSources {
+        layer: Some(serde_json::to_vec(&layer).unwrap()),
+        enablements: Default::default(),
+    };
+    let offered = inputs.members_with(None, &sources).unwrap();
+    let facts = offered
+        .agents()
+        .described(AgentId::parse("quokka").unwrap())
+        .and_then(|entry| entry.standard())
+        .unwrap()
+        .clone();
+    let catalog = Catalog::start(
+        CatalogRevision::new(1).unwrap(),
+        CatalogSource::Baseline,
+        offered,
+        nessa_catalog::domain::OverrideState::None,
+    );
+    sources
+        .enablements
+        .insert(facts.entry().name, facts.enabling());
+    (catalog, inputs.members_with(None, &sources).unwrap())
+}
+
+#[tokio::test]
+async fn spec_agent_037_a_hot_enabled_catalog_agent_is_found_and_never_runs_a_pin() {
+    let quokka = AgentId::parse("quokka").unwrap();
+    let (catalog, enabled) = with_quokka();
+    let world = world_on(catalog, login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/quokka", 1, IN_BAND);
+    world.probe.install("/pinned/quokka", 2, IN_BAND);
+    assert!(world
+        .runtimes
+        .statuses()
+        .iter()
+        .all(|status| status.agent != quokka));
+    world
+        .catalog
+        .publish(
+            world.catalog.current().id().next(),
+            CatalogRevision::new(1).unwrap(),
+            CatalogSource::Baseline,
+            enabled,
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
+    let settled = || async {
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            settled_status(&world.runtimes, quokka),
+        )
+        .await
+        .unwrap()
+    };
+    let login = PathBuf::from("/login").join("quokka");
+    assert_eq!(settled().await.path.as_deref(), login.to_str());
+    assert!(world
+        .runtimes
+        .admit(quokka, &world.catalog.admission())
+        .is_ok());
+    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/quokka"));
+    world.runtimes.after_pin_change(quokka);
+    let status = settled().await;
+    assert!(status.pinned);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(quokka, &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Invalid
+    );
+}
+
 #[tokio::test]
 async fn spec_hostrt_003_pin_changed_before_spawn() {
     let world = world(login(&[Path::new("/login")]), &[]);
@@ -459,7 +625,7 @@ async fn spec_hostrt_002_generation_per_agent() {
         .iter()
         .map(|status| status.agent)
         .collect();
-    assert_eq!(agents.len(), AgentId::ALL.len());
+    assert_eq!(agents.len(), nessa_types::agents::vendors::ids().count());
     let first = settle(&world).await.generation;
     let next = world.runtimes.after_pin_change(opencode());
     assert!(next > first);
@@ -518,11 +684,13 @@ async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
             world.catalog.current().id().next(),
             CatalogRevision::new(2).unwrap(),
             CatalogSource::Baseline,
-            world
-                .catalog
-                .current()
-                .members()
-                .with_runtimes(parse_runtime_rules(&serde_json::to_vec(&rules).unwrap()).unwrap()),
+            world.catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
             nessa_catalog::domain::OverrideState::None,
         )
         .unwrap();
@@ -542,6 +710,12 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
     world.probe.install("/login/opencode", 1, IN_BAND);
     world.probe.install("/login/kiro-cli", 2, "kiro-cli 3.8.1");
     settle(&world).await;
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        settled_status(&world.runtimes, AgentId::KIRO),
+    )
+    .await
+    .unwrap();
     let admission = world.catalog.admission();
     let opencode = world
         .runtimes
@@ -576,4 +750,168 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
             max_tested: "3.8.0".into(),
         })
     );
+}
+
+fn login_with_credentials(folder: &Path, credentials: &[&str]) -> CaptureState {
+    CaptureState::Ready(Arc::new(CapturedEnvironment::new(
+        vec![folder.to_path_buf()],
+        BTreeMap::new(),
+        BTreeMap::new(),
+        credentials.iter().map(|name| (*name).to_owned()).collect(),
+    )))
+}
+
+#[tokio::test]
+async fn spec_hostrt_030_a_status_carries_the_notes_of_the_capture_it_was_resolved_from() {
+    let world = world(
+        login_with_credentials(Path::new("/login"), &["SECRET_KEY"]),
+        &[],
+    );
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let noted = settle(&world).await;
+    assert_eq!(noted.state, RuntimeState::Ready);
+    assert_eq!(
+        noted.notes,
+        [RuntimeNote {
+            kind: RuntimeNoteKind::CredentialsInShell,
+            names: vec!["SECRET_KEY".to_owned()],
+        }]
+    );
+    assert!(world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .is_ok());
+    world.environment.land(login(&[Path::new("/login")]));
+    let cleared = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = settle(&world).await;
+            if status.generation > noted.generation {
+                return status;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(cleared.notes.is_empty());
+}
+
+#[tokio::test]
+async fn spec_hostrt_027_a_settings_note_is_read_again_on_check_again() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let before = settle(&world).await;
+    assert!(before.notes.is_empty());
+    *world.notes.model.lock().unwrap() = true;
+    world.runtimes.recheck(Some(opencode())).unwrap();
+    let after = settle(&world).await;
+    assert!(after.generation > before.generation);
+    assert_eq!(
+        after.notes.iter().map(|note| note.kind).collect::<Vec<_>>(),
+        [RuntimeNoteKind::ModelInSettings]
+    );
+    assert_eq!(after.state, RuntimeState::Ready);
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_multiplexer_answers_by_name() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/tools/launcher", 4, IN_BAND);
+    world
+        .probe
+        .by_name_only
+        .lock()
+        .unwrap()
+        .insert(PathBuf::from("/tools/launcher"));
+    world.probe.link("/login/opencode", "/tools/launcher");
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    assert_eq!(status.path.as_deref(), Some("/login/opencode"));
+    assert!(world
+        .probe
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|asked| asked != Path::new("/tools/launcher")));
+    let admitted = world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .unwrap();
+    assert_eq!(admitted.program, PathBuf::from("/login/opencode"));
+    assert_eq!(admitted.executable, PathBuf::from("/tools/launcher"));
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_link_moved_before_spawn() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/tools/a", 4, IN_BAND);
+    world.probe.install("/tools/b", 5, "0.1.0");
+    world.probe.link("/login/opencode", "/tools/a");
+    world.runtimes.recheck(None).unwrap();
+    let before = settle(&world).await;
+    assert_eq!(before.state, RuntimeState::Ready);
+    world.probe.link("/login/opencode", "/tools/b");
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Changed
+    );
+    let after = settle(&world).await;
+    assert!(after.generation > before.generation);
+    assert_ne!(after.state, RuntimeState::Ready);
+    assert!(world
+        .runtimes
+        .admit(opencode(), &world.catalog.admission())
+        .is_err());
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_link_moved_while_its_version_is_asked() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    settle(&world).await;
+    world.probe.asked.lock().unwrap().clear();
+    world.probe.install("/tools/a", 4, IN_BAND);
+    world.probe.install("/tools/b", 5, "0.1.0");
+    world.probe.link("/login/opencode", "/tools/a");
+    *world.probe.move_on_ask.lock().unwrap() =
+        Some((PathBuf::from("/login/opencode"), PathBuf::from("/tools/b")));
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_ne!(status.state, RuntimeState::Ready);
+    assert_eq!(world.probe.asked.lock().unwrap().len(), 2);
+    world.probe.link("/login/opencode", "/tools/a");
+    world.runtimes.after_pin_change(opencode());
+    let back = settle(&world).await;
+    assert_eq!(back.state, RuntimeState::Ready);
+    assert_eq!(world.probe.asked.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn spec_hostrt_041_fallback_past_long_path() {
+    let folders: Vec<PathBuf> = (0..24)
+        .map(|n| PathBuf::from(format!("/path{n}")))
+        .collect();
+    let borrowed: Vec<&Path> = folders.iter().map(PathBuf::as_path).collect();
+    let world = world_capped(baseline().unwrap(), login(&borrowed), &["/process"], 4);
+    world
+        .probe
+        .install("/home/person/.opencode/bin/opencode", 1, IN_BAND);
+    world.runtimes.recheck(None).unwrap();
+    let status = settle(&world).await;
+    assert_eq!(status.state, RuntimeState::Ready);
+    assert_eq!(
+        status.path.as_deref(),
+        Some("/home/person/.opencode/bin/opencode")
+    );
+    let asked = world.probe.asked.lock().unwrap().clone();
+    assert!(!asked.is_empty());
+    assert!(asked
+        .iter()
+        .all(|path| path == Path::new("/home/person/.opencode/bin/opencode")));
 }

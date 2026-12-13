@@ -28,7 +28,7 @@ describe("the settings catalogue", () => {
   })
 
   it("keeps the sidebar short", () => {
-    expect(settingsCategories.length).toBeLessThanOrEqual(9)
+    expect(settingsCategories.length).toBeLessThanOrEqual(10)
     expect(
       settingsCategories.filter((category) => !("feature" in category)).length,
     ).toBeLessThanOrEqual(8)
@@ -112,6 +112,7 @@ describe("the settings catalogue", () => {
       "chat",
       "terminal",
       "connections",
+      "browser",
       "teams",
       "privacy",
       "advanced",

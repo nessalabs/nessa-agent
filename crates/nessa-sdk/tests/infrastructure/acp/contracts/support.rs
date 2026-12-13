@@ -225,23 +225,26 @@ pub(super) fn test_acp_configuration(
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: text,
-        image_input: None,
-        output: text,
-        tool_use: true,
-        reasoning: Some(ReasoningDto {
-            effort_levels: vec![],
-        }),
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: text,
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: Some(ReasoningDto {
+                effort_levels: vec![],
+            }),
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let config = AcpConfig {
         executable: ExecutableUseSnapshot::unmanaged(PathBuf::from("/usr/bin/python3")),
@@ -319,23 +322,26 @@ pub(super) fn codex_configuration(
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "openai".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: text,
-        output: text,
-        tool_use: true,
-        reasoning: Some(ReasoningDto {
-            effort_levels: vec![],
-        }),
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-        image_input: None,
-    })
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "openai".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: text,
+            output: text,
+            tool_use: true,
+            reasoning: Some(ReasoningDto {
+                effort_levels: vec![],
+            }),
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+            image_input: None,
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     (root, config, model)
 }
@@ -429,21 +435,24 @@ pub(super) fn opencode_configuration(
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "opencode".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: text,
-        output: text,
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-        image_input: None,
-    })
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "opencode".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: text,
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+            image_input: None,
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     (root, config, model)
 }
@@ -504,39 +513,38 @@ pub(super) fn test_opencode_binding_on_a_model_that_takes_images_from(
 ) -> (TempDir, AcpBinding<Opencode>) {
     let (root, mut config, model) = opencode_configuration(mode, capacity);
     config.images = images;
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "opencode".into(),
-        model_id: model.key().model_id().into(),
-        display_name: "Fixture that takes images".into(),
-        input: ModalitiesDto {
-            text: true,
-            image: true,
-            audio: false,
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "opencode".into(),
+            model_id: model.key().model_id().into(),
+            display_name: "Fixture that takes images".into(),
+            input: ModalitiesDto {
+                text: true,
+                image: true,
+                audio: false,
+            },
+            image_input: Some(ImageInputLimitsDto {
+                media_types: vec!["image/png".into(), "image/jpeg".into()],
+                max_encoded_bytes: 5_000_000,
+                max_edge_px: 8000,
+                many_images_max_edge_px: 2000,
+                native_long_edge_px: 1568,
+            }),
+            output: ModalitiesDto {
+                text: true,
+                image: false,
+                audio: false,
+            },
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
         },
-        // Recorded limits, not just the modality. A model whose limits are not
-        // recorded is offered no images whatever its modality says, so without
-        // these the assertion below would hold for a reason that has nothing to
-        // do with the binding — which is the one thing it is there to test.
-        image_input: Some(ImageInputLimitsDto {
-            media_types: vec!["image/png".into(), "image/jpeg".into()],
-            max_encoded_bytes: 5_000_000,
-            max_edge_px: 8000,
-            many_images_max_edge_px: 2000,
-            native_long_edge_px: 1568,
-        }),
-        output: ModalitiesDto {
-            text: true,
-            image: false,
-            audio: false,
-        },
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     (
         root,
@@ -722,4 +730,36 @@ pub(super) fn recorded_program(
     version: &'static str,
 ) -> ExecutableUseSnapshot {
     checked_program(executable, Arc::new(RecordedVersion(version)))
+}
+
+#[derive(Clone, Default)]
+pub(super) struct CapturedLog(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for CapturedLog {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl CapturedLog {
+    pub(super) fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+}
+
+impl CapturedLog {
+    pub(super) fn install(&self) -> tracing::subscriber::DefaultGuard {
+        let writer = self.clone();
+        tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .without_time()
+                .with_ansi(false)
+                .with_writer(move || writer.clone())
+                .finish(),
+        )
+    }
 }

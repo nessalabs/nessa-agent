@@ -17,6 +17,7 @@
 
 use super::{handoffs::ForkSeed, resumption::Retry, AppReviews};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::HandoffIntent;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak},
@@ -90,6 +91,7 @@ pub(super) struct ConversationRecord {
     pub(super) unfinished: Option<Retry>,
     /// A fork one creation asked for, waiting for that creation's opening.
     pub(super) fork: Option<ForkSeed>,
+    pub(super) restart: Option<HandoffIntent>,
     /// The conversation's MCP Apps, kept for the conversation rather than its
     /// live agent: a release is kept across openings and before one. Once
     /// made they are kept, deleted ones too, so a release or an opening
@@ -104,6 +106,7 @@ impl ConversationRecord {
             && !self.model_reconcile_owed
             && self.unfinished.is_none()
             && self.fork.is_none()
+            && self.restart.is_none()
             && self.apps.is_none()
     }
 }

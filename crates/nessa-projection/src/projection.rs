@@ -4,10 +4,10 @@ use crate::view_of::{IntoView, ViewOf};
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
 };
+use nessa_protocol::conversation::nudge;
 use nessa_protocol::conversation::plan::{
     checked, finished, ConversationAgentPlan, ConversationPlanStep,
 };
@@ -963,7 +963,7 @@ pub fn retained_activity(snapshot: Option<&SessionSnapshot>) -> (u64, u64) {
 /// is one this product has an agent for. A mode the fold did not record stays
 /// ask, which is the mode a new conversation is opened in.
 fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelectionView> {
-    let agent = AgentId::of_provider(snapshot.provider.name())?;
+    let agent = nessa_protocol::agents::of_session_provider(snapshot.provider.name())?;
     let approval_mode = snapshot
         .current_configuration
         .as_ref()
@@ -1301,10 +1301,7 @@ impl Projection {
                     next.view.queue_complete = false;
                     continue;
                 };
-                let internal = matches!(
-                    record.request.user_message.sender(),
-                    MessageSender::Internal
-                );
+                let internal = hidden_input(record);
                 let text = if internal { "" } else { person_text(record) };
                 let mode = match record.submission {
                     SubmissionMode::Steering | SubmissionMode::BoundarySteering => {
@@ -2257,10 +2254,7 @@ impl Projection {
             self.person_turns.remove(id);
         }
         let index = self.ensure_message(id);
-        let internal = matches!(
-            record.request.user_message.sender(),
-            MessageSender::Internal
-        );
+        let internal = hidden_input(record);
         // A successor turn's text opens with a notice for the model; the
         // person sees their own words, marked as sent again.
         self.view.messages[index].retried = resumed_request(record).is_some().then_some(true);
@@ -3173,6 +3167,13 @@ mod earlier_turn_tests;
 #[cfg(test)]
 #[path = "../tests/plan.rs"]
 mod plan_tests;
+
+fn hidden_input(record: &InvocationRecord) -> bool {
+    matches!(
+        record.request.user_message.sender(),
+        MessageSender::Internal
+    ) && nudge::settled_execution(record.request.execution_id.as_str()).is_none()
+}
 
 /// The words the person sent with a turn: a successor turn's own text opens
 /// with a notice for the model, which is dropped. The queued preview and the

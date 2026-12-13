@@ -30,8 +30,9 @@ fn keys(object: &Value) -> BTreeSet<String> {
 }
 
 fn agents_where(fact: impl Fn(&AgentDescriptor) -> bool) -> BTreeSet<String> {
-    agents::all()
-        .iter()
+    agents::AgentRegistry::compiled()
+        .listed()
+        .map(|entry| entry.descriptor())
         .filter(|agent| fact(agent))
         .map(|agent| agent.name.to_owned())
         .collect()
@@ -50,7 +51,7 @@ fn spec_agent_001_registries_match_descriptors_agent_lists_hold_every_agent() {
             .as_u64()
             .unwrap();
         assert!(
-            most >= agents::all().len() as u64,
+            most >= agents::AgentRegistry::MAX_AGENTS as u64,
             "{definition_name}.{field} holds at most {most}"
         );
     }

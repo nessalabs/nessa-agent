@@ -84,7 +84,7 @@ webview2-com = "0.38"
 # picture is written into an `IStream` and read back.
 windows = { version = "0.61", features = ["Win32_System_Com"] }
 windows-core = "0.61"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
@@ -102,6 +102,10 @@ objc2-app-kit = { version = "0.3", features = [
   "NSImage",
   "NSImageRep",
   "NSBitmapImageRep",
+  # The browser download prompt is NSSavePanel, on the main thread the
+  # download callback already runs on. NSPanel is what that class is.
+  "NSSavePanel",
+  "NSPanel",
 ] }
 # `NSURL`, `NSString` and `NSError` are the added features: `attachments`
 # asks the filesystem for a path's content type through `NSURLContentTypeKey`,
@@ -121,6 +125,9 @@ objc2-foundation = { version = "0.3", features = [
   # will serve.
   "NSArray",
   "NSBundle",
+  # The in-app browser reads the OS major version and refuses to open below 14
+  # rather than sharing the app webview's website data store.
+  "NSProcessInfo",
   "NSData",
   "NSDictionary",
   "NSValue",
@@ -169,7 +176,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 # Already in the tree under objc2-app-kit. `CFRunLoop` is how
 # `traffic_lights.rs` puts the buttons back each time the main run loop is about
 # to sleep, after whatever AppKit moved without saying so.
-objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "block2"] }
+objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFDate", "block2"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Already in the tree as wry's own dependencies. Named here so
@@ -241,8 +248,6 @@ futures-lite = "2"
 default = ["custom-protocol"]
 # Used for production builds or when a dev server is not specified. Do not remove.
 custom-protocol = ["tauri/custom-protocol"]
-# The test-only fixture agent (design/features/agents/agent-descriptors.md, AGENT-002).
-fixture-agent = ["nessa-types/fixture-agent"]
 
 # Build profiles live in the workspace root Cargo.toml — cargo ignores
 # [profile.*] on non-root packages once a workspace is defined.

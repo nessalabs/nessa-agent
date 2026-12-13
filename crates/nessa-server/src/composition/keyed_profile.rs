@@ -20,6 +20,7 @@ use crate::agents::application::{AgentCredential, AgentCredentialKind, ProbeFail
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_protocol::agents::AgentId;
 use nessa_types::agents::launch::ApiKeyLaunch;
+use nessa_types::agents::{vendors, AgentDescriptor};
 
 /// A keyed agent: one whose descriptor says how it runs on a kept API key.
 /// Everything else about the keyed agents is the same path.
@@ -27,15 +28,16 @@ use nessa_types::agents::launch::ApiKeyLaunch;
 pub(super) struct KeyedAgent {
     pub(super) agent: AgentId,
     pub(super) launch: &'static ApiKeyLaunch,
+    pub(super) descriptor: &'static AgentDescriptor,
 }
 
 pub(super) fn keyed(agent: AgentId) -> Option<KeyedAgent> {
-    agent
-        .descriptor()
-        .launch
-        .api_key
-        .as_ref()
-        .map(|launch| KeyedAgent { agent, launch })
+    let descriptor = vendors::compiled(agent)?;
+    descriptor.launch.api_key.as_ref().map(|launch| KeyedAgent {
+        agent,
+        launch,
+        descriptor,
+    })
 }
 
 pub(super) fn is_keyed(agent: AgentId) -> bool {
@@ -101,9 +103,8 @@ impl EffectiveKeyedProfile {
         catalog: &CatalogSnapshot,
         packaged: bool,
     ) -> Vec<(AgentId, Self)> {
-        AgentId::ALL
-            .iter()
-            .filter_map(|agent| keyed(*agent))
+        vendors::ids()
+            .filter_map(keyed)
             .map(|spec| {
                 let captured = (!packaged)
                     .then(|| std::env::var_os(spec.launch.variable))
@@ -138,7 +139,7 @@ impl EffectiveKeyedProfile {
             Some(explicit) if explicit.args != arguments => {
                 return Self::InvalidPolicy(format!(
                     "{} launched from this computer takes exactly the arguments {arguments:?}",
-                    spec.agent.descriptor().display_name
+                    spec.descriptor.display_name
                 ));
             }
             Some(explicit) => KeyedRuntimePolicy::from(explicit),
@@ -263,7 +264,7 @@ impl KeyedProfile {
         &self,
         started: crate::agents::application::StartedSource,
     ) -> Option<AgentRuntime> {
-        let mock = self.spec.agent.descriptor().mock_command?;
+        let mock = self.spec.descriptor.mock_command?;
         (started != crate::agents::application::StartedSource::Default).then(|| {
             self.runtime.runtime(
                 ExecutableUseSnapshot::unmanaged(PathBuf::from(mock)),

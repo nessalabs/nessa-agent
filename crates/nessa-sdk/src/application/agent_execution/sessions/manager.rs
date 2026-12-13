@@ -395,6 +395,9 @@ pub struct SessionManager {
     // saves it with the new native session's id (docs/design/conversation-handoffs.md).
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
     switching: std::sync::Mutex<Option<(ActionContext, u64)>>,
+    /// A restart the person asked for, accepted by prepare and saved by attach
+    /// with the new native session's id (design/features/agents/start-fresh.md).
+    restarting: std::sync::Mutex<Option<(ActionContext, u64)>>,
 }
 #[derive(Clone, Copy)]
 enum ObservationAuthority {
@@ -535,6 +538,7 @@ impl SessionManager {
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
             switching: std::sync::Mutex::new(None),
+            restarting: std::sync::Mutex::new(None),
         })
     }
     /// Ask the next preparation of this conversation to record `intent`: a
@@ -866,6 +870,7 @@ impl SessionManager {
         let intent = if preparation == Preparation::Provider {
             self.open_fresh_context.store(false, Ordering::Relaxed);
             *self.switching.lock().expect("switch") = None;
+            *self.restarting.lock().expect("restart") = None;
             self.handoff.get_mut().expect("handoff intent").take()
         } else {
             None
@@ -877,6 +882,23 @@ impl SessionManager {
                 return Err(AgentError::InvalidInput(
                     "a conversation with no history has nothing to switch".into(),
                 ));
+            }
+            (Some(HandoffIntent::Restart { .. }), None) => {
+                return Err(AgentError::InvalidInput(
+                    "a conversation with no history has nothing to restart".into(),
+                ));
+            }
+            (Some(HandoffIntent::Restart { .. }), Some(snapshot))
+                if snapshot.invocations.is_empty() =>
+            {
+                return Err(AgentError::InvalidInput(
+                    "a conversation with no turn has nothing to restart".into(),
+                ));
+            }
+            (Some(HandoffIntent::Restart { .. }), Some(snapshot))
+                if super::handoffs::switches(&snapshot.provider, &identity) =>
+            {
+                return Err(AgentError::Storage(StorageError::IdentityMismatch));
             }
             (Some(HandoffIntent::Fork { actor, .. }), Some(snapshot))
                 if !forks_into(snapshot, actor) =>
@@ -909,6 +931,10 @@ impl SessionManager {
             }
             _ => None,
         };
+        if let Some(HandoffIntent::Restart { actor, at_ms }) = &intent {
+            self.open_fresh_context.store(true, Ordering::Relaxed);
+            *self.restarting.lock().expect("restart") = Some((actor.clone(), *at_ms));
+        }
         let created = compacted.is_none();
         let restore_queue = preparation == Preparation::Provider
             && match &compacted {
@@ -1195,6 +1221,7 @@ impl SessionManager {
                 let current = provider.identity();
                 let saved = evidence.observed().expect("prepared session evidence");
                 let switching = self.switching.lock().expect("switch").clone();
+                let restarting = self.restarting.lock().expect("restart").clone();
                 match switching {
                     // The switch the host asked for, and the new native
                     // session it goes on in, are one save.
@@ -1222,6 +1249,20 @@ impl SessionManager {
                         });
                     }
                     _ => {}
+                }
+                if let Some((actor, at_ms)) = restarting {
+                    changes.push(SessionChange::Handoff(HandoffRecord {
+                        id: HandoffId::of_request(&actor),
+                        kind: super::HandoffKind::Restart {
+                            identity: provider.identity(),
+                        },
+                        actor,
+                        at_ms: at_ms.min(HandoffRecord::MAX_AT_MS),
+                        after_execution: saved
+                            .invocations
+                            .last()
+                            .map(|turn| turn.request.execution_id.clone()),
+                    }));
                 }
             }
             let before = evidence
@@ -1280,6 +1321,7 @@ impl SessionManager {
         // instead of resuming the saved session under the new fingerprint.
         self.open_fresh_context.store(false, Ordering::Relaxed);
         *self.switching.lock().expect("switch") = None;
+        *self.restarting.lock().expect("restart") = None;
         Ok(AttachedProvider { session, events })
     }
     pub(crate) fn attachment(&self) -> Arc<AttachmentLease> {

@@ -54,10 +54,6 @@ pub enum ProviderSessionErasure {
     /// The agent does not offer deleting a session, so it was not asked. Its
     /// record is still there.
     NotSupported,
-    /// The conversation names an agent this build has no adapter for, so no
-    /// run of it can ask that agent. Its record is still there. An agent this
-    /// build has an adapter for but did not start this run is not this: its
-    /// deletion stays unfinished until it can be asked.
     NoHandler,
 }
 

@@ -115,6 +115,8 @@ pub enum ConversationErrorCode {
     ModelChangeUncertain,
     #[serde(rename = "agent_sign_in_required")]
     AgentSignInRequired,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
     #[serde(rename = "approval_request_conflict")]
     ApprovalRequestConflict,
     #[serde(rename = "turn_running")]
@@ -265,6 +267,8 @@ pub enum ConversationErrorCode {
     CommentTargetGone,
     #[serde(rename = "rate_limited")]
     RateLimited,
+    #[serde(rename = "context_not_restored")]
+    ContextNotRestored,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -281,6 +285,7 @@ impl ConversationErrorCode {
             Self::ModelChangeNotApplied => "model_change_not_applied",
             Self::ModelChangeUncertain => "model_change_uncertain",
             Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentUnavailable => "agent_unavailable",
             Self::ApprovalRequestConflict => "approval_request_conflict",
             Self::TurnRunning => "turn_running",
             Self::ConversationsNotConfigured => "conversations_not_configured",
@@ -356,6 +361,7 @@ impl ConversationErrorCode {
             Self::OutputsFull => "outputs_full",
             Self::CommentTargetGone => "comment_target_gone",
             Self::RateLimited => "rate_limited",
+            Self::ContextNotRestored => "context_not_restored",
         }
     }
 }

@@ -467,9 +467,8 @@ jobs:
       # The hostedSignIn step signs the phone's Rust path in through this example.
       - name: Build the hosted phone example
         run: cargo build -p nessa-device-client --example hosted_phone
-      # The accountLaunch step runs the fixture agent's launch on an account.
-      - name: Build the fixture agent launch test
-        run: cargo test -p nessa-server --features fixture-agent --lib --no-run
+      - name: Build the account launch tests
+        run: cargo test -p nessa-server --lib --no-run
       # The eval pr tier runs the areas a pull request reaches (each area's
       # reach.json) and reports the rest as not reached; a push runs them all.
       # Its bound is the areas' pr budgets plus the headroom in
@@ -502,11 +501,6 @@ jobs:
       # mapped back, still match.
       - name: Compare the renamed build with the golden recordings
         run: pnpm agents:renamed
-      # AGENT-002: a test-only agent from its descriptor alone is listed and
-      # described, signs in by its own command, and runs a turn against the
-      # scripted ACP agent. The desktop half runs in check-desktop.mjs.
-      - name: Run the fixture agent build
-        run: cargo test -p nessa-gateway -p nessa-server --features nessa-server/fixture-agent --lib spec_agent_002
       - name: Verify GitHub live-event opt-in
         run: node verification/eval/src/run.ts --only GHACCT-001 --out "$STRESS_EVIDENCE/github-live-events"
       - name: Verify the chat details card and Outputs

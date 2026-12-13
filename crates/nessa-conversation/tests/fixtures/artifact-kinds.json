@@ -1,0 +1,14 @@
+{
+  "about": "Which media types the chat's artifact chip calls a document or a page (the desktop's artifactKindOf) and which kind the Library gives them (publish_file.rs, artifact_kind). Both tests read this file, so the two cannot drift: a chip kind other than file must be the Library's kind.",
+  "cases": [
+    { "mediaType": "text/markdown", "chip": "document", "library": "document" },
+    { "mediaType": "text/html", "chip": "page", "library": "page" },
+    { "mediaType": "application/xhtml+xml", "chip": "page", "library": "page" },
+    { "mediaType": "text/plain", "chip": "file", "library": "text" },
+    { "mediaType": "text/csv", "chip": "file", "library": "spreadsheet" },
+    { "mediaType": "application/pdf", "chip": "file", "library": "pdf" },
+    { "mediaType": "image/png", "chip": "file", "library": "image" },
+    { "mediaType": "application/json", "chip": "file", "library": "data" },
+    { "mediaType": "application/octet-stream", "chip": "file", "library": "other" }
+  ]
+}

@@ -5,7 +5,6 @@
 //! depend on the SDK. A conversion is [`ViewOf`] when it maps one value to one
 //! view value, and a function when it needs more than one record.
 use crate::view_of::{IntoView, ViewOf};
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::view::*;
 use nessa_sdk::{
     application::agent_execution::{
@@ -292,7 +291,8 @@ pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
 /// `handoff` as a view shows it.
 pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
     let agent = |identity: &ProviderIdentity| ConversationHandoffAgent {
-        agent: AgentId::of_provider(identity.name()).map(|agent| agent.name().into()),
+        agent: nessa_protocol::agents::of_session_provider(identity.name())
+            .map(|agent| agent.name().into()),
         model: identity.model_id().into(),
     };
     let (kind, from, to, turns, omitted_turns) = match &handoff.kind {
@@ -300,6 +300,13 @@ pub fn handoff(handoff: &HandoffRecord) -> ConversationHandoff {
             ConversationHandoffKind::Switch,
             Some(agent(before)),
             Some(agent(after)),
+            Vec::new(),
+            0,
+        ),
+        HandoffKind::Restart { identity } => (
+            ConversationHandoffKind::Restart,
+            None,
+            Some(agent(identity)),
             Vec::new(),
             0,
         ),

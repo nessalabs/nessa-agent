@@ -1,5 +1,12 @@
+import type { AgentsDescribeResult } from "@nessa/client"
 import { describe, expect, it } from "vitest"
+import described from "../../../protocol/defaults/agents-described.json"
 import {
+  describedAtOrAfter,
+  describedStamp,
+  learnAgents,
+  subscribeAgents,
+  subscribeDescribedStamp,
   agentChoices,
   setupAgents,
   agentChoice,
@@ -451,5 +458,47 @@ describe("going back a step", () => {
     const unanswered = goBack(clearReadiness(atSummon()))
     expect(unanswered.step).toBe("agent")
     expect(unanswered.agent).toBeUndefined()
+  })
+})
+
+describe("agent descriptions in snapshot order", () => {
+  const answer = (gatewayEpoch: string, snapshotId: number, names: string[]) =>
+    ({
+      ...(described as AgentsDescribeResult),
+      gatewayEpoch,
+      snapshotId,
+      agents: (described as AgentsDescribeResult).agents.filter((agent) =>
+        names.includes(agent.name),
+      ),
+    }) satisfies AgentsDescribeResult
+
+  it("drops an older snapshot's answer that lands after a newer one", () => {
+    learnAgents(answer("order-a", 4, ["claude", "codex"]))
+    learnAgents(answer("order-a", 3, ["claude"]))
+    expect(agentChoices().map((choice) => choice.id)).toEqual(["claude", "codex"])
+    expect(describedStamp()).toEqual({ gatewayEpoch: "order-a", snapshotId: 4 })
+  })
+
+  it("keeps any answer from another gateway process", () => {
+    learnAgents(answer("order-b", 9, ["claude", "codex"]))
+    learnAgents(answer("order-c", 1, ["claude"]))
+    expect(agentChoices().map((choice) => choice.id)).toEqual(["claude"])
+    expect(describedAtOrAfter({ gatewayEpoch: "order-c", snapshotId: 1 })).toBe(true)
+    expect(describedAtOrAfter({ gatewayEpoch: "order-c", snapshotId: 2 })).toBe(false)
+    expect(describedAtOrAfter({ gatewayEpoch: "order-b", snapshotId: 1 })).toBe(false)
+  })
+
+  it("tells stamp watchers about a newer snapshot that describes the same agents", () => {
+    learnAgents(answer("order-d", 1, ["claude"]))
+    const stamps: unknown[] = []
+    let changes = 0
+    const stopStamp = subscribeDescribedStamp(() => stamps.push(describedStamp()))
+    const stopChanges = subscribeAgents(() => (changes += 1))
+    learnAgents(answer("order-d", 2, ["claude"]))
+    learnAgents(answer("order-d", 1, ["claude"]))
+    stopStamp()
+    stopChanges()
+    expect(stamps).toEqual([{ gatewayEpoch: "order-d", snapshotId: 2 }])
+    expect(changes).toBe(0)
   })
 })

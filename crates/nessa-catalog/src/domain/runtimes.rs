@@ -1,4 +1,4 @@
-use nessa_types::agents::AgentId;
+use nessa_types::agents::{AgentId, AgentRegistry};
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -116,22 +116,20 @@ impl AgentRuntimeRules {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeRules {
-    agents: BTreeMap<&'static str, AgentRuntimeRules>,
+    agents: BTreeMap<AgentId, AgentRuntimeRules>,
 }
 
 impl RuntimeRules {
     pub fn agent(&self, agent: AgentId) -> Option<&AgentRuntimeRules> {
-        self.agents.get(agent.name())
+        self.agents.get(&agent)
     }
 
     pub fn new(
-        agents: BTreeMap<&'static str, AgentRuntimeRules>,
+        agents: BTreeMap<AgentId, AgentRuntimeRules>,
+        registry: &AgentRegistry,
     ) -> Result<Self, RuntimeRulesError> {
-        if let Some(agent) = AgentId::ALL
-            .iter()
-            .find(|agent| !agents.contains_key(agent.name()))
-        {
-            return Err(RuntimeRulesError::MissingAgent(agent.name()));
+        if let Some(agent) = registry.ids().find(|agent| !agents.contains_key(agent)) {
+            return Err(RuntimeRulesError::MissingAgent(agent));
         }
         Ok(Self { agents })
     }
@@ -142,9 +140,9 @@ impl RuntimeRules {
     ) -> Result<Self, RuntimeRulesError> {
         let mut agents = self.agents.clone();
         for (agent, tightening) in tightenings {
-            let name = agent.name();
+            let name = *agent;
             let rules = agents
-                .get_mut(name)
+                .get_mut(agent)
                 .ok_or(RuntimeRulesError::MissingAgent(name))?;
             for band in &mut rules.bands {
                 if let Some(minimum) = &tightening.min_cli_version {
@@ -175,8 +173,8 @@ pub const MAX_BLOCKED_VERSIONS: usize = 32;
 pub enum RuntimeRulesError {
     Shape(String),
     UnknownAgent(String),
-    MissingAgent(&'static str),
-    Invalid(&'static str, &'static str),
+    MissingAgent(AgentId),
+    Invalid(AgentId, &'static str),
 }
 
 impl fmt::Display for RuntimeRulesError {

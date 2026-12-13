@@ -16,8 +16,9 @@ sources:
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-conversation/src/infrastructure/store/acquisition.rs
   - crates/nessa-conversation/src/application/provider_sessions.rs
+  - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-conversation/src/domain/value_objects/conversation_deletion.rs
-sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
+sourceRevision: "758807c08f6cefc1723e90392b54fbfa5690793c"
 model:
   spec: tla/services/gateway/RetiredAgentData.tla
   config: tla/services/gateway/RetiredAgentData.cfg
@@ -35,9 +36,9 @@ model:
     Start: The gateway starts and sweeps account folders.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "bf1b0eef2b54638931526c2df41238fc7a115a48"
+  sourceRevision: "758807c08f6cefc1723e90392b54fbfa5690793c"
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:55.143Z
+  date: 2026-12-11T06:21:14.944Z
   config: tla/services/gateway/RetiredAgentData.cfg
   modelDigest: 9541d6387aa7af2500514dc9459a9f28aeabc4d317b9ae64036232bc999a7609
   states: 682
@@ -81,16 +82,17 @@ stateDiagram-v2
 ## Kept, not deleted
 
 Starting never fails because a row, folder, record, agent switch, profile,
-channel or saved usage limit names an unlisted agent. Latent on main today
-(reached only by a build that lacks a compiled agent a row names, such as a
-fixture dev build or a downgrade): `registry.rs:727-729` returns
-`AccountStoreFailed` and composition stops at `local_auth.rs:2730-2732`
-(control `TolerantStart`). The start sweep keeps every row (control
+channel or saved usage limit names an unlisted agent. An account row names
+its agent by slug, so a row of an agent no snapshot lists still reads; a row
+whose agent or id cannot be read at all is skipped with a warning and kept in
+the store (control `TolerantStart`; test
+`spec_agent_034_a_start_keeps_rows_and_folders_naming_an_unlisted_or_unreadable_agent`,
+eval `registry-restart-with-retired-agent`). The start seeds defaults and
+lists accounts only for listed agents. The start sweep keeps every row (control
 `KeepRetiredRows`, rule RowsSurviveStart) and deletes only folders without a
 row (control `KeepRetiredFolders`). A record keeps its agent's name as stored;
-the store reads names up to `AgentId::MAX_BYTES` (latent on main:
-`acquisition.rs:27-46` reads at most 22 bytes); checked by store tests, not
-the model.
+the store reads names up to `AgentId::MAX_BYTES` (32 bytes); checked by the
+store test `spec_agent_034_long_name_round_trips`, not the model.
 
 ## A sign-in never adds an account to an unlisted agent
 
@@ -103,9 +105,27 @@ finish as `agent_unavailable` with nothing written (control
 ## An erasure waits for the agent
 
 Deleting a conversation of an unlisted agent removes it for the person and
-records that the agent's copy is owed, unlike today's final `NoHandler`
-(`provider_sessions.rs:48-62`, latent on main), which was right only while
-"unknown" meant "this build has no adapter" (control `OweErasure`).
+records that the agent's copy is owed: a record names its agent by slug, and
+the provider-session lookup answers `AgentNotConfigured` for a named agent
+nothing here can ask, which keeps the erasure pending (control `OweErasure`;
+test `spec_agent_035_erasure_of_an_unlisted_agent_stays_owed`). Only a record
+whose agent field is not a name at all is answered the final `NoHandler`: no
+snapshot can ever list it.
+
+Who is asked is decided at the moment of the ask, not at start. An agent with a
+compiled driver configured here has its eraser registered when the gateway
+starts. An agent the current catalog snapshot lists as a catalog agent is asked
+through one eraser made for it on its first ask; any other agent is decided
+again on its next ask, with no agent slot taken (`ProviderSessionErasers::register_others`,
+test `spec_agent_035_a_catalog_agent_is_asked_through_the_one_eraser_made_for_it`).
+That eraser reads the current catalog snapshot each time: a catalog agent that
+is listed and enabled for its current launch, with its program installed, is
+asked through the same binding a chat on it would use. One that is listed but
+not enabled, whose launch changed, or whose program is missing answers
+`agent_unavailable` before anything is started; one no longer listed answers
+`agent_not_configured`. Either way the erasure stays owed and finishes once the agent is
+offered again (eval `registry-delete-owed`). Made erasers are waited for at
+retirement like registered ones.
 
 ## Rules
 

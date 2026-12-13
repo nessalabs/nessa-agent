@@ -3,17 +3,13 @@
 //! A webview owns its console, so its warnings and errors otherwise disappear
 //! unless developer tools happen to be open. The page keeps writing to that
 //! console and, in a debug build, mirrors those two levels through this plugin.
-//! Release builds register no command and receive no page diagnostics.
 
-use tauri::{plugin::TauriPlugin, Runtime};
-
-#[cfg(debug_assertions)]
 use serde::Deserialize;
+use tauri::{plugin::TauriPlugin, Runtime, WebviewWindow};
 
-#[cfg(debug_assertions)]
 const MOST_MESSAGE_BYTES: usize = 16 * 1024;
-#[cfg(debug_assertions)]
 const MOST_SOURCE_BYTES: usize = 8 * 1024;
+const MOST_FAILURE_MESSAGE_BYTES: usize = 8 * 1024;
 
 #[cfg(debug_assertions)]
 #[derive(Deserialize)]
@@ -53,6 +49,33 @@ fn forward_webview_console(entry: ConsoleEntry) {
     );
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowFailure {
+    message: String,
+    details: String,
+}
+
+#[tauri::command]
+pub fn record_window_failure(window: WebviewWindow, failure: WindowFailure) -> Result<(), String> {
+    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+        return Err(format!(
+            "{} may not record a window failure",
+            window.label()
+        ));
+    }
+    crate::host_log::error(failure_line(&failure));
+    Ok(())
+}
+
+fn failure_line(failure: &WindowFailure) -> String {
+    format!(
+        "a part of the desktop window stopped working: {:?} details={:?}",
+        bounded(&failure.message, MOST_FAILURE_MESSAGE_BYTES),
+        bounded(&failure.details, MOST_MESSAGE_BYTES)
+    )
+}
+
 /// Installs the developer-only page diagnostic command.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = tauri::plugin::Builder::new("dev-console");
@@ -61,7 +84,6 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     builder.build()
 }
 
-#[cfg(debug_assertions)]
 fn bounded(value: &str, most_bytes: usize) -> &str {
     if value.len() <= most_bytes {
         return value;
@@ -73,13 +95,34 @@ fn bounded(value: &str, most_bytes: usize) -> &str {
     &value[..end]
 }
 
-#[cfg(all(test, debug_assertions))]
+#[cfg(test)]
 mod tests {
-    use super::bounded;
+    use super::{bounded, failure_line, WindowFailure, MOST_MESSAGE_BYTES};
 
     #[test]
     fn terminal_fields_are_bounded_at_a_character_boundary() {
         assert_eq!(bounded("one 🐇 two", 6), "one ");
         assert_eq!(bounded("short", 6), "short");
+    }
+
+    #[test]
+    fn a_window_failure_line_names_the_error_and_keeps_its_details_bounded() {
+        let line = failure_line(&WindowFailure {
+            message: "Cannot read properties of undefined".into(),
+            details: "x".repeat(MOST_MESSAGE_BYTES + 10),
+        });
+        assert!(line.starts_with(
+            "a part of the desktop window stopped working: \"Cannot read properties of undefined\" details=\""
+        ));
+        assert!(line.len() < MOST_MESSAGE_BYTES + 200);
+    }
+
+    #[test]
+    fn a_window_failure_stays_on_one_log_line() {
+        let line = failure_line(&WindowFailure {
+            message: "one\n2026-01-01 WARN nessa: forged".into(),
+            details: "stack\nat Broken".into(),
+        });
+        assert!(!line.contains('\n'));
     }
 }

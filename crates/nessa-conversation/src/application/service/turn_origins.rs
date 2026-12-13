@@ -36,12 +36,18 @@ use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
 };
-use nessa_protocol::conversation::{domain::ConversationId, view::AUTO_PICK_SURFACE};
+use nessa_protocol::conversation::{domain::ConversationId, nudge, view::AUTO_PICK_SURFACE};
 use nessa_sdk::{
     application::agent_execution::sessions::InvocationRecord,
-    domain::agent_execution::{executions::Initiator, prompts::MessageSender},
+    domain::agent_execution::{
+        executions::{Initiator, InvocationStage},
+        prompts::MessageSender,
+    },
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 /// The most turns one read follows. A relay chain longer than this is
 /// answered as cut, with the turns read so far.
@@ -87,27 +93,47 @@ impl From<CredentialDevice> for Device {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TurnOrigin {
     /// The conversation's owner sent it themselves, from this device.
-    Person { device: Device },
+    Person {
+        device: Device,
+    },
     /// Someone the conversation is shared with sent it, under this grant.
-    Grant { grant: String, device: Device },
+    Grant {
+        grant: String,
+        device: Device,
+    },
     /// An agent sent it from the turn this links to. A thread's report back to
     /// its sender links to the reporting thread's turn.
-    Agent { thread: String, execution: String },
+    Agent {
+        thread: String,
+        execution: String,
+    },
     /// The turn picks up the one this links to, in the same thread, after a
     /// restart or a provider failure.
-    Resumed { execution: String },
+    Resumed {
+        execution: String,
+    },
     /// The gateway sent it after a usage limit, to continue the turn this
     /// links to in the same thread.
-    Continued { execution: String },
+    Continued {
+        execution: String,
+    },
     /// The gateway admitted it for an external event from this source.
-    Event { source: String },
+    Event {
+        source: String,
+    },
     /// Auto-pick sent the recommended choice of a decision for the owner,
     /// who had not answered in the time they set.
     AutoPick,
     /// An app sent it on the person's behalf, from this tool call.
-    App { server: String, tool: String },
+    App {
+        server: String,
+        tool: String,
+    },
     /// The gateway wrote it itself, such as a background command's outcome.
     Internal,
+    Nudge {
+        execution: String,
+    },
 }
 
 /// One saved turn of a chain.
@@ -220,6 +246,46 @@ impl ConversationService {
         Origins::new(self)
             .sent(thread, execution, sender, surface, initiator)
             .await
+    }
+
+    pub(super) async fn turn_origin(
+        &self,
+        thread: &ConversationId,
+        record: &InvocationRecord,
+    ) -> Result<TurnOrigin, ConversationError> {
+        Origins::new(self).of(thread, record).await
+    }
+
+    pub(super) async fn person_input_after(
+        &self,
+        thread: &ConversationId,
+        history: &[InvocationRecord],
+        after: &str,
+        skip: &HashSet<&str>,
+    ) -> Result<Option<String>, ConversationError> {
+        let Some(start) = history
+            .iter()
+            .position(|record| record.request.execution_id.as_str() == after)
+        else {
+            return Ok(None);
+        };
+        let mut origins = Origins::new(self);
+        for record in &history[start + 1..] {
+            let steered_into_skipped = record.scheduling.last().is_some_and(|event| {
+                event.stage == InvocationStage::Injected
+                    && event
+                        .target
+                        .as_ref()
+                        .is_some_and(|target| skip.contains(target.as_str()))
+            });
+            if skip.contains(record.request.execution_id.as_str()) || steered_into_skipped {
+                continue;
+            }
+            if origins.of(thread, record).await?.is_a_person() {
+                return Ok(Some(record.request.execution_id.as_str().to_owned()));
+            }
+        }
+        Ok(None)
     }
 
     /// Read turn `execution` of `thread`, then each turn its input came from,
@@ -377,6 +443,7 @@ impl TurnOrigin {
             Self::AutoPick => "autoPick",
             Self::App { .. } => "app",
             Self::Internal => "internal",
+            Self::Nudge { .. } => "nudge",
         }
     }
 
@@ -390,7 +457,7 @@ impl TurnOrigin {
             Self::Event { .. } => OriginKind::Event,
             Self::AutoPick => OriginKind::AutoPick,
             Self::App { .. } => OriginKind::App,
-            Self::Internal => OriginKind::Internal,
+            Self::Internal | Self::Nudge { .. } => OriginKind::Internal,
         }
     }
 
@@ -464,7 +531,14 @@ impl<'a> Origins<'a> {
                     tool: app.tool().tool().to_owned(),
                 })
             }
-            MessageSender::Internal => return Ok(TurnOrigin::Internal),
+            MessageSender::Internal => {
+                return Ok(nudge::settled_execution(execution).map_or(
+                    TurnOrigin::Internal,
+                    |settled| TurnOrigin::Nudge {
+                        execution: settled.to_owned(),
+                    },
+                ))
+            }
             MessageSender::Person => {}
         }
         self.sent_as_person(thread, execution, surface, initiator)

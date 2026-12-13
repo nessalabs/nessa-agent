@@ -18,7 +18,7 @@ import {
   httpAgentReadiness,
   refreshedAgentReadiness,
 } from "../onboarding/adapters/agents"
-import { learnAgentsFrom } from "../onboarding/adapters/agents"
+import { learnAgentsFrom, neverListed } from "../onboarding/adapters/agents"
 import { loadAssignedGatewayEndpoint, loadChosenAgent, onSetupRecorded } from "../host"
 import type { AgentReadinessSource } from "../onboarding/application/ports"
 import { hasNativeHost } from "../host"
@@ -112,14 +112,22 @@ export function createDependencies(
   // conversation UI nor its gateway adapter reads `Date.now()` itself. It is a
   // steady wall timeline, so a countdown does not jump with an OS clock change.
   const now = options.now ?? monotonicWallClock()
-  learnAgentsFrom((listener) => {
-    const adopted = () => {
-      const client = session.get()
-      if (client) listener(client)
-    }
-    adopted()
-    return session.subscribe(adopted)
-  })
+  const retryAfter = (ms: number, run: () => void) => {
+    const timer = setTimeout(run, ms)
+    return () => clearTimeout(timer)
+  }
+  learnAgentsFrom(
+    (listener) => {
+      const adopted = () => {
+        const client = session.get()
+        if (client) listener(client)
+      }
+      adopted()
+      return session.subscribe(adopted)
+    },
+    neverListed,
+    retryAfter,
+  )
   return {
     // The pickers' catalog, followed so it changes as agents and their
     // hooks switch do; after a failure it is asked again at the pace the

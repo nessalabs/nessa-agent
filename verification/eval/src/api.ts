@@ -44,6 +44,7 @@ export type Capability =
   | "artifact.comments"
   | "artifact.agent"
   | "artifact.window"
+  | "artifact.library"
   | `legacy.${LegacyKind}`
   | "legacy.junit"
 
@@ -261,6 +262,7 @@ export type GatewayServer = {
   readonly directory: string
   restart(options?: GatewayRestart): Promise<void>
   run(args: readonly string[], options?: GatewayRun): Promise<RunResult>
+  output(): string
 }
 
 export type AgentKind = "claude" | "codex" | "opencode" | "kiro"

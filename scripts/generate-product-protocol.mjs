@@ -589,6 +589,24 @@ if (
 ts += `export const maxViewCursorIncarnationLength = ${incarnation.maxLength} as const\n`
 rs += `pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.minLength};\n`
 rs += `pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = ${incarnation.maxLength};\n`
+const library = schema.$defs.ArtifactLibraryParams.properties
+const libraryResult = schema.$defs.ArtifactLibraryResult
+if (
+  !Number.isSafeInteger(library.limit.maximum) ||
+  !Number.isSafeInteger(library.limit["x-default"]) ||
+  library.limit["x-default"] < library.limit.minimum ||
+  library.limit["x-default"] > library.limit.maximum ||
+  libraryResult.properties.rows.maxItems !== library.limit.maximum ||
+  !Number.isSafeInteger(library.query.maxLength) ||
+  !Number.isSafeInteger(libraryResult["x-pageBytes"])
+)
+  throw new Error("Invalid Library page publication")
+rs += `pub const MAX_LIBRARY_PAGE: usize = ${library.limit.maximum};\n`
+rs += `pub const DEFAULT_LIBRARY_PAGE: usize = ${library.limit["x-default"]};\n`
+rs += `pub const MAX_LIBRARY_QUERY_CHARS: usize = ${library.query.maxLength};\n`
+rs += `pub const LIBRARY_PAGE_BYTES: usize = ${libraryResult["x-pageBytes"]};\n`
+ts += `export const maxLibraryPage = ${library.limit.maximum} as const\n`
+ts += `export const maxLibraryQueryCharacters = ${library.query.maxLength} as const\n`
 const transcriptStates = schema.$defs.ConversationView.properties.transcriptState.enum
 if (
   !Array.isArray(transcriptStates) ||
@@ -848,6 +866,10 @@ const bounds = {
   maxListedCredentials: schema.$defs.CredentialListResult.properties.credentials.maxItems,
   maxListedDirectoryGrants: schema.$defs.DirectoryGrantsResult.properties.grants.maxItems,
   maxConfiguredAgents: schema.$defs.AgentsListResult.properties.agents.maxItems,
+  maxRuntimeNotes: schema.$defs.AgentRuntimeStatus.properties.notes.maxItems,
+  maxRuntimeNoteNames: schema.$defs.AgentRuntimeNote.properties.names.maxItems,
+  maxRuntimeNoteNameBytes:
+    schema.$defs.AgentRuntimeNote.properties.names.items["x-utf8MaxBytes"],
   // A drive grant's tool policy, as the share dialog budgets it: each list of
   // patterns.
   maxToolPolicyPatterns: agreeing("tool policy allow and deny lengths", [
@@ -1023,6 +1045,9 @@ const bounds = {
     mcpResource.uri["x-utf8MaxBytes"],
     schema.$defs.McpInspectedUi.properties.uri["x-utf8MaxBytes"],
   ]),
+  maxVoiceReadPathCharacters: schema.$defs.VoiceReadArguments.properties.path.maxLength,
+  maxVoiceReadQueryCharacters: schema.$defs.VoiceReadArguments.properties.query.maxLength,
+  maxVoiceReadOffset: schema.$defs.VoiceReadArguments.properties.offset.maximum,
   mcpAppMimeType: mcpResource.mimeType.const,
   maxMcpResourceBytes: mcpResource.size.maximum,
   mcpResourceDigestPattern: mcpResource.sha256.pattern,
@@ -1076,6 +1101,15 @@ for (const name of [
   "minMcpMessageCharacters",
 ]) {
   rs += `/// Published bound from the product schema.\npub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
+}
+for (const name of [
+  "maxVoiceReadPathCharacters",
+  "maxVoiceReadQueryCharacters",
+  "maxVoiceReadOffset",
+  "maxRuntimeNotes",
+  "maxRuntimeNoteNames",
+]) {
+  rs += `pub const ${snake(name).toUpperCase()}: usize = ${bounds[name]};\n`
 }
 rs += `pub const RECHECKS_PER_WINDOW: usize = ${recheckBudget.perWindow};\n`
 rs += `pub const REMEMBERED_RECHECKS: usize = ${recheckBudget.remembered};\n`

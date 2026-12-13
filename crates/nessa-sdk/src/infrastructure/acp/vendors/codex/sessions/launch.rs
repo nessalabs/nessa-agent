@@ -39,7 +39,10 @@ use tokio::process::Command;
 /// native hook suppression as unsupported.
 impl VendorWire for super::super::Codex {
     type Profile = CodexProfile;
-    const DESCRIPTOR: &'static AgentDescriptor = &nessa_types::agents::vendors::codex::DESCRIPTOR;
+    type Facts = ();
+    fn descriptor(_: &()) -> &'static AgentDescriptor {
+        &nessa_types::agents::vendors::codex::DESCRIPTOR
+    }
     const LAUNCH_VARIABLES: &'static [&'static str] =
         &["CODEX_CONFIG", "INITIAL_AGENT_MODE", "NO_BROWSER"];
     /// Only the harness's own default: it configures no sandbox of its own.
@@ -64,6 +67,7 @@ impl VendorWire for super::super::Codex {
     /// limit through ACP, so these bound what this binding admits rather than
     /// what the provider does.
     fn capabilities(
+        _: &(),
         model: &ModelMetadata,
         limits: TokenLimits,
         tools_enabled: bool,
@@ -75,7 +79,7 @@ impl VendorWire for super::super::Codex {
                     .into(),
             ));
         }
-        if model.key().provider() != ModelProvider::of(Self::DESCRIPTOR) {
+        if model.key().provider() != ModelProvider::of(Self::descriptor(&())) {
             return Err(AgentError::Configuration(
                 "Codex requires an OpenAI model".into(),
             ));

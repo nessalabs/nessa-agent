@@ -1,5 +1,7 @@
 use super::*;
-use crate::application::{ConversationFuture, ConversationLimits, RequestedConversation};
+use crate::application::{
+    ConversationFuture, ConversationLimits, RequestedConversation, VoiceReadFailure,
+};
 use crate::conversation_test_support::fixture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use std::sync::Mutex;
@@ -99,4 +101,54 @@ async fn an_audit_that_fails_refuses_the_changes_command() {
         service.read_change_guide(&caller("person"), &id).await,
         Err(ChangesFailure::Unavailable)
     );
+}
+
+#[tokio::test]
+async fn dvoice_001_a_call_and_its_reads_need_the_ask_to_be_waiting() {
+    use crate::application::VoiceRead;
+    let (service, _, _, _) = fixture(ConversationLimits::default());
+    let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    service
+        .create(
+            id.clone(),
+            caller("person"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    let ask = "a".repeat(32);
+    assert_eq!(
+        service
+            .decision_for_call(&caller("person"), &id, &ask)
+            .await,
+        Err(VoiceReadFailure::NotWaiting)
+    );
+    for read in [
+        VoiceRead::Chat { skip: 0 },
+        VoiceRead::Files {
+            path: String::new(),
+        },
+        VoiceRead::File {
+            path: "a.txt".into(),
+            offset: 0,
+        },
+        VoiceRead::Search { query: "a".into() },
+        VoiceRead::Changes,
+        VoiceRead::Change {
+            path: "a.txt".into(),
+            offset: 0,
+        },
+    ] {
+        assert_eq!(
+            service
+                .voice_read(&caller("person"), &id, &ask, read.clone())
+                .await,
+            Err(VoiceReadFailure::NotWaiting),
+            "{read:?}"
+        );
+        assert!(service
+            .voice_read(&caller("stranger"), &id, &ask, read)
+            .await
+            .is_err());
+    }
 }

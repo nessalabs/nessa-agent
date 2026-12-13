@@ -52,6 +52,8 @@ const awsSetup = (state) => ({
 
 const SHARES = "src/desktop/shares/"
 
+const librarySources = ["src/desktop/library/"]
+
 const sharedProjectSources = [
   "shares-preview.html",
   `${SHARES}fixture/preview.tsx`,
@@ -76,6 +78,38 @@ const artifactSources = [
   "src/desktop/workspace/ui/chat-views/",
   "src/desktop/workspace/adapters/in-memory/sample-artifacts.ts",
 ]
+
+const TOASTS = [
+  "src/desktop/toasts/ui/toast-stack.tsx",
+  "src/desktop/toasts/ui/toast-stack.css",
+  "src/desktop/toasts/ui/toaster.tsx",
+  "src/desktop/ui/notice-card.css",
+  "src/desktop/ui/icon-button.",
+]
+
+const SSH_HOSTS = [
+  "src/desktop/devices/ui/ssh-hosts.tsx",
+  "src/desktop/devices/ui/devices-view.tsx",
+  "src/desktop/settings/ui/ssh-hosts-group.tsx",
+  "src/desktop/settings/ui/item-row.css",
+  "src/desktop/settings/ui/settings-controls.tsx",
+  "src/desktop/workspace/ui/terminals/command-terminal.tsx",
+]
+
+async function advancedDevices(page) {
+  const dark = await page.evaluate(() =>
+    document.documentElement.classList.contains("dark"),
+  )
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "nessa.desktop.app-mode",
+      JSON.stringify({ mode: "advanced", picks: {} }),
+    ),
+  )
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.locator('[data-devices-action="add"]').first().waitFor()
+  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+}
 
 export const screens = [
   {
@@ -197,6 +231,67 @@ export const screens = [
       "nessa-ui-revision",
     ],
   },
+  ...[
+    ["plan-in-chat", "top"],
+    ["plan-in-chat-unfolded", "unfold"],
+    ["plan-pill", "end"],
+  ].map(([name, view]) => ({
+    name,
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&plan`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const scroller = page.locator(css.transcript)
+      await scroller.waitFor()
+      await page.locator(css.message).first().waitFor()
+      if (view === "end") {
+        await scroller.evaluate((element) => {
+          element.scrollTop = element.scrollHeight
+        })
+        await page.locator('[data-slot="tray-item"][data-value="plan"]').waitFor()
+      } else {
+        const card = page.locator("[data-plan-in-chat]")
+        await card.scrollIntoViewIfNeeded()
+        if (view === "unfold") await card.locator('[data-slot="plan-steps-more"]').click()
+      }
+      const box = await scroller.boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/seeded-window.ts",
+      "src/desktop/workspace/ui/transcript/plan-in-chat.tsx",
+      "src/desktop/workspace/ui/transcript/plan-in-chat.css",
+      "src/desktop/workspace/ui/transcript/transcript.css",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/tray/chat-tray.tsx",
+      "src/desktop/workspace/ui/tray/chat-tray.css",
+      "nessa-ui-revision",
+    ],
+  })),
+  {
+    name: "named-file-nudge",
+    page: `/desktop.html${seededSearch({ ...longChatSpec, unreadTurns: undefined })}&nudge`,
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(selectorFor.sessionListRowFor("load-00000")).click()
+      const line = page.locator('[data-role="nudge"]')
+      await line.waitFor()
+      await line.scrollIntoViewIfNeeded()
+      const box = await page.locator(css.transcript).boundingBox()
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
+      await page.waitForTimeout(300)
+    },
+    sources: [
+      "src/desktop/seeded-window.ts",
+      "src/desktop/workspace/ui/transcript/message.tsx",
+      "src/desktop/workspace/ui/transcript/chat-pill.css",
+      "src/desktop/workspace/model/named-file-nudge.ts",
+      "nessa-ui-revision",
+    ],
+  },
   {
     name: "team-chat-profile",
     page: "/desktop.html",
@@ -269,7 +364,24 @@ export const screens = [
       "src/desktop/fixture/home-setup-preview.tsx",
       "src/onboarding/ui/selected-agent-setup.tsx",
       "src/onboarding/ui/agent-api-key-form.tsx",
+      "src/onboarding/model/setup-frame.ts",
       "src/provider-authentication/ui/agent-action-card.",
+      "src/provider-authentication/ui/agent-mark-card.",
+      "src/provider-authentication/ui/sign-in-light.tsx",
+    ],
+  })),
+  ...["claude", "codex"].map((name) => ({
+    name: `sign-in-card-${name}`,
+    page: `/sign-in-card-preview.html?agent=${name}`,
+    ready: ".provider-sign-in",
+    size: { width: 760, height: 200 },
+    sources: [
+      "sign-in-card-preview.html",
+      "src/desktop/fixture/sign-in-card-preview.tsx",
+      "src/provider-authentication/ui/provider-sign-in.tsx",
+      "src/provider-authentication/ui/agent-mark-card.",
+      "src/provider-authentication/ui/agent-action-card.",
+      "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
   {
@@ -292,6 +404,43 @@ export const screens = [
       "src/panel/ui/app.tsx",
     ],
   },
+  ...["listening", "picked", "dropped", "card"].map((state) => ({
+    name: `decision-call-${state}`,
+    page: `/decision-call-preview.html?state=${state}`,
+    ready: "[data-decision-talk]",
+    size: { width: 1100, height: 760 },
+    sources: [
+      "decision-call-preview.html",
+      "src/desktop/voice/fixture/decision-call-preview.tsx",
+      "src/desktop/voice/ui/decision-call.states.tsx",
+      "src/desktop/voice/ui/voice-context.tsx",
+      "src/desktop/voice/ui/decision-call.tsx",
+      "src/desktop/voice/ui/decision-call.css",
+      "src/desktop/workspace/ui/decisions/decisions-accent.css",
+      "src/desktop/workspace/ui/decisions/decisions-view.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.css",
+      "src/desktop/workspace/ui/transcript/owner-ask.tsx",
+    ],
+  })),
+  ...[
+    ["crashed", "inline"],
+    ["crashed", "overlay"],
+    ["unloaded", "inline"],
+  ].map(([state, place]) => ({
+    name: `surface-failure-${state}-${place}`,
+    page: `/surface-failure-preview.html?state=${state}&place=${place}`,
+    ready: "[data-surface-load]",
+    size: { width: 1100, height: 760 },
+    sources: [
+      "surface-failure-preview.html",
+      "src/desktop/lazy/surface-failure-preview.tsx",
+      "src/desktop/lazy/surface-failure-card.tsx",
+      "src/desktop/lazy/lazy-surface.states.tsx",
+      "src/desktop/lazy/lazy-surface.tsx",
+      "src/desktop/lazy/lazy-surface.css",
+      "src/desktop/ui/copy-error-details.tsx",
+    ],
+  })),
   {
     name: "settings-terminal-overflow",
     page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
@@ -380,6 +529,59 @@ export const screens = [
     ],
   },
   {
+    name: "toast-one",
+    page: "/devices-preview.html?ssh=add&toast=one",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-stack",
+    page: "/devices-preview.html?ssh=add&toast=stack",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "toast-stack-expanded",
+    page: "/devices-preview.html?ssh=add&toast=stack",
+    ready: "[data-toast]",
+    open: async (page) => {
+      await page.locator("[data-toasts]").hover()
+      await page.locator("[data-toasts][data-expanded]").waitFor()
+    },
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
+    name: "devices-ssh-add",
+    page: "/devices-preview.html?ssh=add",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await advancedDevices(page)
+      await page.locator('[data-devices-action="add"]').first().click()
+      await page.locator('[data-devices-add="ssh"]').click()
+      await page.locator("[data-ssh-host]").first().waitFor()
+    },
+    sources: SSH_HOSTS,
+  },
+  {
+    name: "devices-ssh-host",
+    page: "/devices-preview.html?ssh",
+    ready: '[data-devices-action="add"]',
+    size: { width: 1280, height: 860 },
+    open: async (page) => {
+      await advancedDevices(page)
+      await page.locator("[data-devices-ssh-host]").first().click()
+      await page.locator("[data-ssh-host-page]").first().waitFor()
+    },
+    sources: SSH_HOSTS,
+  },
+  {
     name: "devices-phone-notice",
     page: "/devices-preview.html?notice",
     ready: "[data-phone-request]",
@@ -387,6 +589,7 @@ export const screens = [
     sources: [
       "src/desktop/devices/ui/phone-request-notices.tsx",
       "src/desktop/devices/ui/phone-request-notices.css",
+      "src/desktop/ui/notice-card.css",
       "src/desktop/ui/icons/",
     ],
   },
@@ -432,6 +635,87 @@ export const screens = [
       "src/desktop/settings/ui/agent-runtimes-tab.tsx",
       "src/desktop/settings/ui/agent-runtimes.css",
     ],
+  },
+  {
+    name: "settings-agents-catalog",
+    page: "/settings-preview.html?view=agents&catalog=off",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/ui/agent-runtimes-provider.tsx",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-catalog-enabled",
+    page: "/settings-preview.html?view=agents&catalog=enabled",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-turning-off",
+    page: "/settings-preview.html?view=agents&catalog=turning-off",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page
+        .locator(".agent-runtime-dialog")
+        .getByRole("button", { name: /^Turn off Quokka/ })
+        .click()
+      await page.getByText("Turning off…").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/ui/agent-runtimes-tab.tsx",
+      "src/desktop/settings/fixture/agent-runtimes-fixture.tsx",
+    ],
+  },
+  {
+    name: "settings-agents-enable",
+    page: "/settings-preview.html?view=agents&catalog=off",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page.locator(".agent-runtime-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-enable-changed",
+    page: "/settings-preview.html?view=agents&catalog=changed",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page
+        .locator(".agent-runtime-dialog")
+        .getByRole("button", { name: "Enable" })
+        .click()
+      await page.getByText("Its command changed. Enable it again.").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
+  },
+  {
+    name: "settings-agents-enable-member",
+    page: "/settings-preview.html?view=agents&catalog=member",
+    ready: '[data-agent-runtime="quokka"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-agent-runtime="quokka"]').click()
+      await page
+        .locator(".agent-runtime-dialog")
+        .getByRole("button", { name: "Enable" })
+        .click()
+      await page.getByText("Only an admin can enable it.").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/agent-runtimes-tab.tsx"],
   },
   {
     name: "settings-accounts",
@@ -490,6 +774,13 @@ export const screens = [
       "src/desktop/settings/ui/webhooks-tab.css",
       "src/desktop/settings/ui/settings-wiring.tsx",
     ],
+  },
+  {
+    name: "settings-browser",
+    page: "/settings-preview.html?view=browser",
+    ready: '[aria-label="Search with: Google"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/browser-settings.tsx"],
   },
   {
     name: "settings-webhooks-disconnected",
@@ -718,6 +1009,54 @@ export const screens = [
     ],
   },
   {
+    name: "library-grid",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: openLibrary,
+    sources: librarySources,
+  },
+  {
+    name: "library-list",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("radio", { name: "List" }).click()
+      await page.locator("[data-library-results='list']").waitFor()
+    },
+    sources: librarySources,
+  },
+  {
+    name: "issues-library",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await chooseIssuesLayout(page)
+      await page.locator(".issues-side").getByText("Library", { exact: true }).click()
+      await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+    },
+    sources: [
+      ...librarySources,
+      "src/desktop/issues/ui/issues-sidebar.tsx",
+      "src/desktop/issues/ui/issue-glyphs.tsx",
+    ],
+  },
+  {
+    name: "project-artifacts",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-tile", { hasText: "Artifacts" }).click()
+      await page.locator("[data-project-artifacts] [data-library-card]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "project-browser-tab",
     page: "/desktop.html",
     ready: css.workspace,
@@ -824,7 +1163,11 @@ export const screens = [
       await page.locator("[data-overview-item]").first().click()
       await page.locator(css.peekConversation).waitFor()
     },
-    sources: ["src/desktop/workspace/ui/overview/"],
+    sources: [
+      "src/desktop/workspace/ui/overview/",
+      "src/desktop/workspace/ui/transcript/approval-request.tsx",
+      "src/desktop/workspace/ui/transcript/approval-card.css",
+    ],
   },
   teams("list", ["teams-list.tsx"]),
   teams(
@@ -1031,16 +1374,25 @@ export const screens = [
   },
 ]
 
-async function openProjectNewTab(page) {
+async function openLibrary(page) {
+  await page.locator(".library-entry").first().click()
+  await page.locator("[data-library-page] [data-library-card]").first().waitFor()
+}
+
+async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
   await page.locator(css.settingsTab, { hasText: "Layout" }).click()
   await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
+}
+
+async function openProjectNewTab(page) {
+  await chooseIssuesLayout(page)
   await page.locator(css.issuesProjectRow).first().click()
   await page.locator(css.projectPage).waitFor()
-  await page.keyboard.press(keys.newTab)
+  await page.locator(".project-tabs-add").first().click()
   await page.locator(".project-new-tab-field input").waitFor()
 }
 

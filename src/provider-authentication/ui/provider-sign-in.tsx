@@ -1,10 +1,7 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react"
-import { AgentMark } from "../../onboarding/ui/agent-mark"
-import { SIGN_IN_LIGHT, PLAIN_LIGHT, type Light } from "../../agents/vendors/sign-in-art"
-import { signInArt, signInName, type SignInAgent } from "../model/recovery"
+import { useEffect, useRef, useState } from "react"
+import { signInName, type SignInAgent } from "../model/recovery"
 import { AgentActionButton } from "./agent-action-card"
-import { SignInLight } from "./sign-in-light"
-import "./provider-sign-in.css"
+import { AgentMarkCard } from "./agent-mark-card"
 
 /**
  * The agent's login expired, so its turn was refused and not retried. Sign in
@@ -91,51 +88,38 @@ export function ProviderSignInCard({
       setRetryPending(false)
     }
   }
-  const light = signInLight(provider)
   return (
-    <div
+    <AgentMarkCard
       className="provider-sign-in"
-      role="group"
-      aria-label={`Your ${name} login expired`}
-    >
-      <SignInLight tint={light.tint} tint2={light.tint2} />
-      <span
-        className="provider-sign-in-mark"
-        style={{ "--sign-in-halo": light.halo } as CSSProperties}
-      >
-        <AgentMark id={provider} name={name} />
-      </span>
-      <div className="provider-sign-in-text">
-        <h3>{`Your ${name} login expired`}</h3>
-        {failed ? (
+      agent={provider}
+      name={name}
+      label={`Your ${name} login expired`}
+      title={`Your ${name} login expired`}
+      line={
+        failed ? (
           <p role="status">Could not open sign-in. Try again.</p>
         ) : (
           <p>Sign in again, then try your message once more.</p>
-        )}
-      </div>
-      <div className="provider-sign-in-actions">
-        {onRetry ? (
-          <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
-            Try again
+        )
+      }
+      actions={
+        <>
+          {onRetry ? (
+            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
+              Try again
+            </AgentActionButton>
+          ) : null}
+          <AgentActionButton
+            data-action="sign-in"
+            className="is-primary"
+            disabled={pending || !available}
+            title={!available ? "Sign-in is unavailable on this host" : undefined}
+            onClick={() => void signIn()}
+          >
+            {`Sign in to ${name}`}
           </AgentActionButton>
-        ) : null}
-        <AgentActionButton
-          data-action="sign-in"
-          className="is-primary"
-          disabled={pending || !available}
-          title={!available ? "Sign-in is unavailable on this host" : undefined}
-          onClick={() => void signIn()}
-        >
-          {`Sign in to ${name}`}
-        </AgentActionButton>
-      </div>
-    </div>
+        </>
+      }
+    />
   )
-}
-
-function signInLight(agent: SignInAgent): Light {
-  const art = signInArt(agent)
-  return art !== undefined && Object.hasOwn(SIGN_IN_LIGHT, art)
-    ? SIGN_IN_LIGHT[art]
-    : PLAIN_LIGHT
 }

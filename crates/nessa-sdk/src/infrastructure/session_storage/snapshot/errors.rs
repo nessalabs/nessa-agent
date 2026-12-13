@@ -31,16 +31,21 @@ impl<'de> Deserialize<'de> for SavedProviderDiagnostic {
 pub(super) struct SavedUsageLimitProvider(UsageLimitProvider);
 impl Serialize for SavedUsageLimitProvider {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.0.agent().descriptor().display_name)
+        match nessa_types::agents::vendors::compiled(self.0.agent()) {
+            Some(descriptor) => serializer.serialize_str(descriptor.display_name),
+            None => serializer.serialize_str(self.0.agent().name()),
+        }
     }
 }
 impl<'de> Deserialize<'de> for SavedUsageLimitProvider {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let saved = String::deserialize(deserializer)?;
-        nessa_types::agents::AgentId::ALL
-            .iter()
-            .copied()
-            .find(|agent| agent.descriptor().display_name == saved)
+        nessa_types::agents::vendors::ids()
+            .find(|agent| {
+                nessa_types::agents::vendors::compiled(*agent)
+                    .is_some_and(|descriptor| descriptor.display_name == saved)
+            })
+            .or_else(|| nessa_types::agents::AgentId::parse(&saved))
             .map(|agent| Self(UsageLimitProvider::of(agent)))
             .ok_or_else(|| de::Error::custom(format_args!("unknown usage limit agent `{saved}`")))
     }
@@ -384,7 +389,11 @@ pub(super) enum SavedError {
         delivery_error: Box<SavedError>,
         cleanup_error: Option<Box<SavedError>>,
     },
+    AgentUnavailable,
     AuthenticationRequired {
+        diagnostic: Option<SavedProviderDiagnostic>,
+    },
+    ContextNotRestored {
         diagnostic: Option<SavedProviderDiagnostic>,
     },
     /// Boxed: the same JSON as a struct variant, without growing every error.
@@ -422,6 +431,8 @@ pub(super) enum AttachmentFailure {
     Provider,
     Storage,
     Cleanup,
+    AgentUnavailable,
+    ContextNotRestored,
 }
 impl From<AttachmentPhase> for AttachmentState {
     fn from(value: AttachmentPhase) -> Self {
@@ -435,6 +446,8 @@ impl From<AttachmentPhase> for AttachmentState {
                 AttachmentFailureCode::Provider => AttachmentFailure::Provider,
                 AttachmentFailureCode::Storage => AttachmentFailure::Storage,
                 AttachmentFailureCode::Cleanup => AttachmentFailure::Cleanup,
+                AttachmentFailureCode::AgentUnavailable => AttachmentFailure::AgentUnavailable,
+                AttachmentFailureCode::ContextNotRestored => AttachmentFailure::ContextNotRestored,
             }),
         }
     }
@@ -451,6 +464,8 @@ impl From<AttachmentState> for AttachmentPhase {
                 AttachmentFailure::Provider => AttachmentFailureCode::Provider,
                 AttachmentFailure::Storage => AttachmentFailureCode::Storage,
                 AttachmentFailure::Cleanup => AttachmentFailureCode::Cleanup,
+                AttachmentFailure::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
+                AttachmentFailure::ContextNotRestored => AttachmentFailureCode::ContextNotRestored,
             }),
         }
     }
@@ -618,6 +633,7 @@ impl TryFrom<SavedError> for AgentError {
             SavedError::Busy => Self::Busy,
             SavedError::ApprovalModeChanged => Self::ApprovalModeChanged,
             SavedError::Closed => Self::Closed,
+            SavedError::AgentUnavailable => Self::AgentUnavailable,
             SavedError::SteeringUnconfirmed => Self::SteeringUnconfirmed,
             SavedError::RefusedAfterSave => Self::RefusedAfterSave,
             SavedError::AfterSaveUnavailable => Self::AfterSaveUnavailable,
@@ -638,6 +654,9 @@ impl TryFrom<SavedError> for AgentError {
                     .transpose()?,
             },
             SavedError::AuthenticationRequired { diagnostic } => Self::AuthenticationRequired {
+                diagnostic: diagnostic.map(|value| value.0),
+            },
+            SavedError::ContextNotRestored { diagnostic } => Self::ContextNotRestored {
                 diagnostic: diagnostic.map(|value| value.0),
             },
             SavedError::UsageLimitReached(saved) => {
@@ -772,6 +791,7 @@ impl From<AgentError> for SavedError {
             AgentError::Busy => Self::Busy,
             AgentError::ApprovalModeChanged => Self::ApprovalModeChanged,
             AgentError::Closed => Self::Closed,
+            AgentError::AgentUnavailable => Self::AgentUnavailable,
             AgentError::SteeringUnconfirmed => Self::SteeringUnconfirmed,
             AgentError::RefusedAfterSave => Self::RefusedAfterSave,
             AgentError::AfterSaveUnavailable => Self::AfterSaveUnavailable,
@@ -790,6 +810,9 @@ impl From<AgentError> for SavedError {
                 cleanup_error: cleanup_error.map(|error| Box::new((*error).into())),
             },
             AgentError::AuthenticationRequired { diagnostic } => Self::AuthenticationRequired {
+                diagnostic: diagnostic.map(SavedProviderDiagnostic),
+            },
+            AgentError::ContextNotRestored { diagnostic } => Self::ContextNotRestored {
                 diagnostic: diagnostic.map(SavedProviderDiagnostic),
             },
             AgentError::UsageLimitReached(limit) => {

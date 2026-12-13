@@ -9,12 +9,17 @@ import {
   type RealtimeEvent,
   type SendResult,
   type TurnState,
+  type PickOutcome,
   type VoiceConversation,
+  type VoiceDecision,
+  type VoiceGateway,
+  type VoicePick,
 } from "./ports"
 import {
   HEARING_CHECK_MS,
   hearingHint,
   RESUMED,
+  DECIDED_GRACE_MS,
   TRANSCRIPT_WAIT_MS,
   VoiceController,
 } from "./voice-controller"
@@ -163,22 +168,24 @@ function setup(
   options: {
     start?: () => Promise<VoiceCall>
     connect?: (call: VoiceCall, signal: AbortSignal) => Promise<RealtimeConnection>
+    read?: VoiceGateway["read"]
   } = {},
 ) {
   const connection = new FakeConnection()
   const conversation = new FakeConversation()
   const clock = manualTimers()
   const startCall = vi.fn(options.start ?? (async () => grant))
+  const read = vi.fn(options.read ?? (async () => ({ kind: "read" as const, text: "" })))
   const connect = vi.fn(
     options.connect ?? (async (_call: VoiceCall, _signal: AbortSignal) => connection),
   )
   const controller = new VoiceController({
-    gateway: { startCall },
+    gateway: { startCall, read },
     transports: { webrtc: { connect }, scripted: { connect } },
     conversations: () => conversation,
     timers: clock.timers,
   })
-  return { controller, connection, conversation, clock, startCall, connect }
+  return { controller, connection, conversation, clock, startCall, connect, read }
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -199,11 +206,50 @@ function calls(
   name: string,
   callId: string,
   status = "completed",
+  given?: Record<string, unknown>,
 ) {
   connection.emit({
     type: "response.done",
-    response: { status, output: [{ type: "function_call", name, call_id: callId }] },
+    response: {
+      status,
+      output: [
+        {
+          type: "function_call",
+          name,
+          call_id: callId,
+          ...(given ? { arguments: JSON.stringify(given) } : {}),
+        },
+      ],
+    },
   })
+}
+
+class FakeDecision implements VoiceDecision {
+  readonly askId = "a".repeat(32)
+  readonly picks: VoicePick[] = []
+  pickAnswer: PickOutcome = "filled"
+  answered: string | null = null
+  readonly listeners = new Set<() => void>()
+  pick(pick: VoicePick): PickOutcome {
+    this.picks.push(pick)
+    return this.pickAnswer
+  }
+  decided() {
+    return this.answered
+  }
+  onChange(listener: () => void) {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  decide(words: string) {
+    this.answered = words
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+const decisionGrant: VoiceCall = {
+  ...grant,
+  grantId: "11111111-1111-4111-8111-111111111111",
 }
 
 /** The voice sends what it heard, and the agent starts on it. */
@@ -1133,6 +1179,177 @@ describe("VoiceController", () => {
       await controller.resume()
       expect(opened[1].microphone).toBe(false)
       expect(controller.snapshot().microphoneOn).toBe(false)
+    })
+  })
+
+  describe("decision calls", () => {
+    const decisionSetup = (read?: VoiceGateway["read"]) =>
+      setup({ start: async () => decisionGrant, ...(read ? { read } : {}) })
+
+    it("DVOICE-001: asks for the decision's call and is handed no chat of its own", async () => {
+      const { controller, connection, conversation, startCall } = decisionSetup()
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      expect(startCall).toHaveBeenCalledWith("s-1", decision.askId)
+      expect(controller.snapshot()).toMatchObject({
+        phase: "listening",
+        sessionId: "s-1",
+        askId: decision.askId,
+      })
+      expect(connection.told()).toEqual([])
+      expect(conversation.listeners.size).toBe(0)
+    })
+
+    it("DVOICE-001: a decision call the gateway answered without a grant does not open", async () => {
+      const { controller, connect } = setup()
+      await controller.start("s-1", new FakeDecision())
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        askId: "a".repeat(32),
+      })
+      expect(connect).not.toHaveBeenCalled()
+    })
+
+    it("DVOICE-002: a read goes through the call's grant and is handed to the voice", async () => {
+      const { controller, connection, read } = decisionSetup(async () => ({
+        kind: "read",
+        text: "fn handle() {}",
+        next: 20_480,
+      }))
+      await controller.start("s-1", new FakeDecision())
+      calls(connection, "read_file", "call-1", "completed", {
+        path: "billing/webhook.rs",
+        offset: 4096,
+        extra: "dropped",
+      })
+      expect(controller.snapshot().phase).toBe("working")
+      await settle()
+      expect(read).toHaveBeenCalledWith(decisionGrant.grantId, "read_file", {
+        path: "billing/webhook.rs",
+        offset: 4096,
+      })
+      expect(connection.outputs()).toEqual([
+        "fn handle() {}\n(More follows: read on with offset 20480.)",
+      ])
+      expect(controller.snapshot().phase).toBe("speaking")
+    })
+
+    it("DVOICE-002: a refused read says why, in the gateway's words", async () => {
+      const { controller, connection } = decisionSetup(async () => ({
+        kind: "refused",
+        sentence: "This call can’t read anymore.",
+      }))
+      await controller.start("s-1", new FakeDecision())
+      calls(connection, "list_files", "call-1")
+      await settle()
+      expect(connection.outputs()).toEqual(["This call can’t read anymore."])
+    })
+
+    it("DVOICE-003: the voice never messages the agent on a decision call", async () => {
+      const { controller, connection, conversation } = decisionSetup()
+      await controller.start("s-1", new FakeDecision())
+      says(connection, "item-1", "pick the queue")
+      calls(connection, "send_to_agent", "call-1")
+      calls(connection, "stop_agent", "call-2")
+      await settle()
+      expect(conversation.sent).toEqual([])
+      expect(conversation.stops).toBe(0)
+      expect(connection.outputs()).toEqual(["unknown_tool", "unknown_tool"])
+    })
+
+    it("DVOICE-003: a pick fills the person's answer, and says when it could not", async () => {
+      const { controller, connection } = decisionSetup()
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      calls(connection, "pick_choice", "call-1", "completed", { choice: 2 })
+      await settle()
+      expect(decision.picks).toEqual([{ choice: 2 }])
+      decision.pickAnswer = "locked"
+      calls(connection, "pick_choice", "call-2", "completed", { text: " my own words " })
+      calls(connection, "pick_choice", "call-3", "completed", { choice: 0 })
+      await settle()
+      expect(decision.picks).toEqual([{ choice: 2 }, { own: "my own words" }])
+      expect(connection.outputs()).toEqual(["filled", "locked", "no_such_choice"])
+    })
+
+    it("DVOICE-004: a read answered after the call paused is not handed to the new connection", async () => {
+      let answer: (value: {
+        kind: "read"
+        text: string
+        next?: number
+      }) => void = () => {}
+      const first = new FakeConnection()
+      const second = new FakeConnection()
+      const opened = [first, second]
+      const { controller } = setup({
+        start: async () => decisionGrant,
+        connect: async () => opened.shift() ?? second,
+        read: () => new Promise((resolve) => (answer = resolve)),
+      })
+      await controller.start("s-1", new FakeDecision())
+      calls(first, "read_chat", "call-1")
+      controller.pause()
+      await controller.resume()
+      expect(controller.snapshot().phase).toBe("listening")
+      answer({ kind: "read", text: "late" })
+      await settle()
+      expect(first.outputs()).toEqual([])
+      expect(second.outputs()).toEqual([])
+      expect(controller.snapshot().phase).toBe("listening")
+    })
+
+    it("DVOICE-005: told once that the decision was made, the voice says so and the call ends", async () => {
+      const { controller, connection, clock } = decisionSetup()
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      decision.decide("Add a retry queue")
+      decision.decide("Add a retry queue")
+      expect(connection.told()).toEqual(["Decided: Add a retry queue"])
+      expect(connection.responses()).toBe(1)
+      expect(controller.snapshot().phase).not.toBe("idle")
+      connection.emit({ type: "response.done", response: { status: "completed" } })
+      expect(controller.snapshot().phase).toBe("idle")
+      expect(connection.closed).toBe(true)
+      expect(clock.pending.size).toBe(0)
+    })
+
+    it("DVOICE-005: a read that comes back after the voice was told is not handed over", async () => {
+      let answer: (value: {
+        kind: "read"
+        text: string
+        next?: number
+      }) => void = () => {}
+      const { controller, connection } = decisionSetup(
+        () => new Promise((resolve) => (answer = resolve)),
+      )
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      calls(connection, "read_file", "call-1", "completed", { path: "a.rs" })
+      decision.decide("Retry in place")
+      answer({ kind: "read", text: "late" })
+      await settle()
+      expect(connection.outputs()).toEqual([])
+      expect(connection.responses()).toBe(1)
+    })
+
+    it("DVOICE-005: a voice that never says it still ends the call", async () => {
+      const { controller, clock } = decisionSetup()
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      decision.decide("Retry in place")
+      expect(DECIDED_GRACE_MS).toBeGreaterThan(0)
+      clock.fire()
+      expect(controller.snapshot().phase).toBe("idle")
+    })
+
+    it("DVOICE-005: decided while paused, the call ends without a word", async () => {
+      const { controller, connection } = decisionSetup()
+      const decision = new FakeDecision()
+      await controller.start("s-1", decision)
+      controller.pause()
+      decision.decide("Retry in place")
+      expect(connection.told()).toEqual([])
+      expect(controller.snapshot().phase).toBe("idle")
     })
   })
 })

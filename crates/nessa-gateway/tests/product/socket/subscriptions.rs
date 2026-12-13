@@ -4973,20 +4973,26 @@ impl CatalogFixture {
         )
         .unwrap();
         inner.state = inner.state.clone().with_native_hooks(hooks.clone());
-        Self {
+        let fixture = Self {
             inner,
             hooks,
             _hooks_directory: hooks_directory,
-        }
+        };
+        fixture.change(false, "fixture-off").await;
+        fixture
     }
 
     /// Claude's native hooks switched on or off, by one command.
     async fn switch(&self, on: bool) {
+        self.change(on, &format!("request-{on}")).await;
+    }
+
+    async fn change(&self, on: bool, request_id: &str) {
         self.hooks
             .set(crate::agents::application::NativeHooksChange {
                 agent: crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
                 enabled: on,
-                request_id: format!("request-{on}"),
+                request_id: request_id.to_owned(),
                 organization_id: "organization".into(),
                 principal_id: "principal".into(),
                 surface_id: "surface".into(),
@@ -5613,12 +5619,6 @@ fn drive_preset(
     ShareAccess::new(Capabilities::drive(), Some(ToolPolicy::preset(preset))).unwrap()
 }
 
-/// Row J26: a Drive grant's message, sent or steered, is refused
-/// `drive_policy_unenforceable` where its tools cannot all be checked: the
-/// conversation in an approval mode other than Ask, or its agent's own hooks
-/// allowed to answer first. Nothing is saved. Back in Ask, it is admitted,
-/// and a retry of it is answered from what was saved; the owner's messages
-/// are never refused for it.
 #[tokio::test]
 async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
     use crate::conversation::application::ShareGrantTransition;
@@ -5684,8 +5684,11 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
     let turns = fixture.turns().await;
     fixture.turn("driven").await;
     assert_eq!(fixture.turns().await, turns);
+}
 
-    // The agent's own hooks allowed, from its first start.
+#[tokio::test]
+async fn a_drive_turn_is_admitted_with_the_agents_hooks_on() {
+    use crate::conversation::application::ShareGrantTransition;
     let fixture = SubscriptionFixture::new().await;
     fixture.provider.native_hooks.store(true, Ordering::SeqCst);
     fixture.turn("first").await;
@@ -5698,17 +5701,8 @@ async fn a_drive_turn_is_refused_where_its_tools_cannot_be_checked() {
         &["conversation.write", "conversation.read", "server.read"],
     );
     let turns = fixture.turns().await;
-    let answer = fixture
-        .call(
-            "conversation.send",
-            drive_params("conversation.send", &fixture.id, "hooked"),
-        )
-        .await;
-    assert_eq!(
-        answer["error"]["code"], "drive_policy_unenforceable",
-        "{answer}"
-    );
-    assert_eq!(fixture.turns().await, turns);
+    fixture.turn("hooked").await;
+    assert_ne!(fixture.turns().await, turns);
     fixture.owner_turn("owner-hooked").await;
 }
 
@@ -5823,13 +5817,9 @@ async fn a_drivers_tool_call_is_checked_against_the_grants_policy() {
     assert_eq!(fixture.provider.permission_answers.lock().unwrap().len(), 1);
 }
 
-/// Row J26: a Drive turn admitted while its tools could be checked, and
-/// still queued when they no longer can (the agent's own hooks allowed by
-/// the time it is sent), is settled unsent: the agent never sees it.
 #[tokio::test]
-async fn a_queued_drive_turn_is_not_sent_where_its_tools_can_no_longer_be_checked() {
+async fn a_queued_drive_turn_is_sent_when_the_agents_hooks_are_allowed_meanwhile() {
     use crate::conversation::application::ShareGrantTransition;
-    use nessa_sdk::application::agent_execution::agents::AgentError;
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     fixture.settled_read(1).await;
@@ -5862,7 +5852,6 @@ async fn a_queued_drive_turn_is_not_sent_where_its_tools_can_no_longer_be_checke
     })
     .await
     .unwrap();
-    // Admitted behind the owner's turn, then the agent's hooks are allowed.
     fixture.turn("queued").await;
     fixture.provider.native_hooks.store(true, Ordering::SeqCst);
     go.send(()).unwrap();
@@ -5890,11 +5879,8 @@ async fn a_queued_drive_turn_is_not_sent_where_its_tools_can_no_longer_be_checke
     })
     .await
     .unwrap();
-    assert!(
-        matches!(&result, Err(AgentError::Unsupported(reason)) if reason.contains("checked turn")),
-        "{result:?}"
-    );
-    assert!(!fixture
+    assert!(result.is_ok(), "{result:?}");
+    assert!(fixture
         .provider
         .executions
         .lock()

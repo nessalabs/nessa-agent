@@ -3000,6 +3000,9 @@ async fn dispatch_authorized(
         ProductMethod::AgentsSetExecutablePath => {
             super::agent_runtime::set_executable_path(state, session, frame).await
         }
+        ProductMethod::AgentsSetEnabled => {
+            super::agent_runtime::set_enabled(state, session, frame).await
+        }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             super::webhook_reset::dispatch(state, session, frame).await
         }
@@ -3156,6 +3159,7 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationPeek
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent
+        | ProductMethod::ConversationStartFresh
         | ProductMethod::ConversationFork
         | ProductMethod::ArtifactUnpublish
         | ProductMethod::ArtifactGet
@@ -3173,6 +3177,12 @@ async fn dispatch_authorized(
         ProductMethod::AttachmentBegin => super::attachment::dispatch(state, session, frame).await,
         ProductMethod::ArtifactRead => {
             super::attachment::dispatch_read(state, session, frame).await
+        }
+        ProductMethod::ArtifactLibrary => {
+            super::artifact_library::dispatch(state, session, frame).await
+        }
+        ProductMethod::ArtifactOpened => {
+            super::artifact_opened::dispatch(state, session, frame).await
         }
         ProductMethod::ChangesRead
         | ProductMethod::ChangesFile
@@ -3237,7 +3247,8 @@ async fn dispatch_authorized(
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey
-        | ProductMethod::VoiceStartCall => super::voice::dispatch(state, session, frame).await,
+        | ProductMethod::VoiceStartCall
+        | ProductMethod::VoiceRead => super::voice::dispatch(state, session, frame).await,
         ProductMethod::NessaCloudStatus
         | ProductMethod::NessaCloudSignIn
         | ProductMethod::NessaCloudCancelSignIn
@@ -4520,6 +4531,7 @@ mod tests {
                 workspace: "/work",
                 source: "claude",
                 tool: "Bash",
+                site: None,
                 effect: PermissionEffect::Allow,
                 granted_by: &ActionContext::new("owner", "surface", "request").unwrap(),
                 caller: PermissionCaller::Owner,
@@ -6117,6 +6129,10 @@ mod tests {
                 "agents.setExecutablePath",
                 json!({"agent": "codex", "path": null, "requestId": "pin"}),
             ),
+            (
+                "agents.setEnabled",
+                json!({"agent": "quokka", "enabled": true, "launchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": "on"}),
+            ),
         ];
         for (method, _) in &commands {
             assert_eq!(action_for_method(method), Some("runtime.manage"));
@@ -6144,7 +6160,9 @@ mod tests {
                 assert!(!ok);
                 let expected = match (reached, *method) {
                     (false, _) => "forbidden",
-                    (true, "agents.setExecutablePath") => "conversations_not_configured",
+                    (true, "agents.setExecutablePath" | "agents.setEnabled") => {
+                        "conversations_not_configured"
+                    }
                     (true, _) => "temporarily_unavailable",
                 };
                 assert_eq!(answer["code"], expected, "{method} for {role:?}");
@@ -6161,6 +6179,22 @@ mod tests {
                 (
                     "agents.setExecutablePath",
                     json!({"agent": "codex", "path": "/usr/bin/a\u{0}b", "requestId": "pin"}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "Not A Slug", "enabled": true, "requestId": "on"}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "quokka", "enabled": true, "launchDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "requestId": ""}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "quokka", "enabled": true, "requestId": "on"}),
+                ),
+                (
+                    "agents.setEnabled",
+                    json!({"agent": "quokka", "enabled": true, "launchDigest": "ABC", "requestId": "on"}),
                 ),
             ];
             for (method, params) in malformed.iter().filter(|_| reached) {
@@ -10068,7 +10102,16 @@ mod tests {
                 Box::new(CedarAgentAccountPolicy::new().unwrap()),
                 Box::new(DiskAccountFolders::new(directory)),
                 Box::new(RandomAccountIds),
-                vec![AgentId::CLAUDE, AgentId::CODEX],
+                std::sync::Arc::new(
+                    nessa_catalog::infrastructure::baseline_listing(
+                        nessa_types::agents::AgentRegistry::of_compiled(&[
+                            AgentId::CLAUDE,
+                            AgentId::CODEX,
+                        ])
+                        .expect("registry"),
+                    )
+                    .expect("catalog"),
+                ),
                 crate::agents::application::AdmissionParts {
                     records: Box::new(store),
                     groups: Box::new(crate::agents::infrastructure::accounts::SystemProcessGroups),

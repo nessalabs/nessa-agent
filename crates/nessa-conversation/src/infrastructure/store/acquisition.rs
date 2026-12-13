@@ -24,11 +24,6 @@ pub(super) fn text(column: &str, utf8_max: usize, nullable: bool) -> String {
 pub(super) fn conversation(prefix: &str) -> String {
     let column = |name: &str| format!("{prefix}{name}");
     let agent = column("agent");
-    let agent_max = AgentId::ALL
-        .iter()
-        .map(|agent| agent.name().len())
-        .max()
-        .unwrap_or(0);
     let mode_max = ConversationApprovalMode::ALL
         .iter()
         .map(|mode| mode.as_str().len())
@@ -42,9 +37,7 @@ pub(super) fn conversation(prefix: &str) -> String {
         text(&column("creator_surface"), Conversation::MAX_CREATOR_CONTEXT_BYTES, false),
         text(&column("creation_action"), Conversation::MAX_CREATOR_CONTEXT_BYTES, false),
         column("creation_requested_at_ms"),
-        // Overlong text cannot name a supported agent. Preserve unsupported
-        // semantics without acquiring the original text; wrong types refuse.
-        format!("CASE WHEN typeof({agent}) != 'text' THEN X'' WHEN octet_length({agent}) > {} THEN NULL ELSE {agent} END", agent_max * 2),
+        format!("CASE WHEN typeof({agent}) != 'text' THEN X'' WHEN octet_length({agent}) > {} THEN NULL ELSE {agent} END", AgentId::MAX_BYTES),
         text(&column("model"), ConversationModelId::MAX_BYTES, false),
         text(&column("approval_mode"), mode_max, false),
         text(&column("app_namespace"), MAX_EXTENSION_APP_ID_BYTES, false),

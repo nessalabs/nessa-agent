@@ -85,6 +85,17 @@ export const settingsCategories = [
     ],
   },
   {
+    id: "browser",
+    label: "Browser",
+    tabs: [
+      {
+        id: "browser",
+        label: "Browser",
+        keywords: "search engine sign-in cookies download",
+      },
+    ],
+  },
+  {
     id: "teams",
     label: "Teams",
     feature: "teams",
@@ -450,6 +461,18 @@ export const settingsEntries = [
     detail:
       "Shows first-run setup again. Your agent and settings stay as they are unless you finish it.",
     keywords: "onboarding setup welcome first run again restart intro",
+  },
+  {
+    id: "search-with",
+    tab: "browser",
+    label: "Search with",
+    keywords: "google bing duckduckgo search engine",
+  },
+  {
+    id: "browser-sign-out",
+    tab: "browser",
+    label: "Sign out of all",
+    keywords: "sign out sites cookies",
   },
   { id: "version", tab: "about", label: "Version", keywords: "build release" },
 ] as const satisfies readonly SettingShape[]

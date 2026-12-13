@@ -4,8 +4,8 @@ mod infrastructure;
 
 pub const TOKEN_HELPER_SUBCOMMAND: &str = "token-helper";
 
-pub fn native_home_name(agent: nessa_agent_launch::spec::LaunchAgent) -> &'static str {
-    agent.agent().name()
+pub fn native_home_name(agent: nessa_agent_launch::spec::LaunchAgent) -> String {
+    agent.agent().name().to_owned()
 }
 
 pub use gate::{GateEffect, TurnGate};

@@ -1,0 +1,9 @@
+:root {
+  --decisions-ask: oklch(0.52 0.09 228);
+  --decisions-on-ask: #ffffff;
+}
+
+:root.dark {
+  --decisions-ask: oklch(0.84 0.08 215);
+  --decisions-on-ask: oklch(0.2 0.02 230);
+}

@@ -292,15 +292,9 @@ impl AgentsConfig {
             .wait()
     }
 
-    /// Each configured agent, in the order [`AgentId::ALL`] lists them.
-    ///
-    /// Silent about a name no adapter exists for; [`Self::unknown`] is what
-    /// reports one, so that reading the configuration and refusing it stay
-    /// separate concerns.
     pub fn agents(&self) -> Vec<(AgentId, &AgentRuntime)> {
-        AgentId::ALL
-            .iter()
-            .filter_map(|agent| self.runtime(*agent).map(|runtime| (*agent, runtime)))
+        nessa_types::agents::vendors::ids()
+            .filter_map(|agent| self.runtime(agent).map(|runtime| (agent, runtime)))
             .collect()
     }
 
@@ -320,7 +314,11 @@ impl AgentsConfig {
             .runtimes
             .keys()
             .map(String::as_str)
-            .filter(|name| AgentId::parse(name).is_none())
+            .filter(|name| {
+                AgentId::parse(name)
+                    .and_then(nessa_types::agents::vendors::compiled)
+                    .is_none()
+            })
             .collect();
         // The map has no order of its own, so the same configuration must not
         // name a different one of its mistakes on each startup.
@@ -444,11 +442,9 @@ pub(super) fn shell_environment(
         crate::agents::application::CaptureState::Ready(environment) => Some(environment),
         _ => None,
     };
-    agent
-        .descriptor()
-        .launch
-        .shell_environment
-        .iter()
+    nessa_types::agents::vendors::compiled(agent)
+        .into_iter()
+        .flat_map(|descriptor| descriptor.launch.shell_environment)
         .filter_map(|variable| {
             let captured = match variable.role {
                 ShellVariableRole::Selector => {
@@ -481,7 +477,9 @@ fn inherited_environment(
     lookup: impl Fn(&str) -> Option<OsString>,
 ) -> BTreeMap<OsString, OsString> {
     let mut environment = BTreeMap::new();
-    let vendor = agent.descriptor().launch.inherited_environment;
+    let vendor = nessa_types::agents::vendors::compiled(agent).map_or(&[][..], |descriptor| {
+        descriptor.launch.inherited_environment
+    });
     // `PATH` is not in this list: it is decided above rather than inherited.
     let shared = ["HOME", "USER", "LOGNAME", "TMPDIR"];
     for key in shared.into_iter().chain(vendor.iter().copied()) {
@@ -505,7 +503,10 @@ fn inherited_environment(
 #[cfg(unix)]
 fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
     let mut environment = BTreeMap::new();
-    for key in agent.descriptor().credential_variables() {
+    for key in nessa_types::agents::vendors::compiled(agent)
+        .into_iter()
+        .flat_map(|descriptor| descriptor.credential_variables())
+    {
         if let Some(value) = std::env::var_os(key) {
             environment.insert(key.into(), value);
         }
@@ -543,8 +544,16 @@ pub(super) fn launch_environment(
 /// to it, so a catalog entry from another vendor is a model that agent cannot
 /// reach, and saying so at startup beats a provider refusing every prompt.
 #[cfg(unix)]
-pub(super) fn catalog_provider(agent: AgentId) -> &'static str {
-    agent.descriptor().catalog_provider
+pub(super) fn catalog_provider(agent: AgentId, catalog: &CatalogSnapshot) -> &'static str {
+    catalog
+        .agents()
+        .get(agent)
+        .map(|entry| entry.descriptor().catalog_provider)
+        .or_else(|| {
+            nessa_types::agents::vendors::compiled(agent)
+                .map(|descriptor| descriptor.catalog_provider)
+        })
+        .unwrap_or("")
 }
 
 #[cfg(unix)]
@@ -553,8 +562,17 @@ pub(super) fn offered_modes(
     catalog: &CatalogSnapshot,
     model_id: &str,
 ) -> Vec<nessa_sdk::application::agent_execution::providers::ApprovalModeChoice> {
-    let added = catalog.added_by_override(catalog_provider(agent), model_id);
-    nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+    let added = catalog.added_by_override(catalog_provider(agent, catalog), model_id);
+    let modes = if catalog
+        .agents()
+        .get(agent)
+        .is_some_and(|entry| entry.standard().is_some())
+    {
+        nessa_sdk::infrastructure::acp::vendors::standard_approval_modes(model_id)
+    } else {
+        nessa_sdk::infrastructure::acp::vendors::approval_modes(agent, model_id)
+    };
+    modes
         .iter()
         .filter(|choice| !added || choice.id == ApprovalMode::Ask)
         .copied()
@@ -581,11 +599,12 @@ fn model_by_id(
     catalog: &CatalogSnapshot,
     model_id: &str,
 ) -> Result<ModelMetadata, RunError> {
-    ModelMetadata::try_from(
+    ModelMetadata::from_dto(
         catalog
             .models()
-            .select(catalog_provider(agent), model_id)
+            .select(catalog_provider(agent, catalog), model_id)
             .map_err(|e| RunError::Agent(e.to_string()))?,
+        catalog.agents(),
     )
     .map_err(|e| RunError::Agent(e.to_string()))
 }
@@ -979,6 +998,78 @@ pub(super) fn provider_for_mocked_adapter(
     )
 }
 
+#[cfg(unix)]
+pub(super) fn provider_for_standard(
+    facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    command: ExecutableUseSnapshot,
+    config: &AgentsConfig,
+    model: Option<&str>,
+    dependencies: &ProviderDependencies,
+) -> Result<ConversationAgent, RunError> {
+    let (runtime, composed) = standard_composition(facts, command, config, model, dependencies)?;
+    let build::ProviderComposition {
+        workspace,
+        provider,
+        execution_audit,
+        sandbox,
+        session_eraser: _,
+    } = composed;
+    Ok(ConversationAgent {
+        workspace,
+        provider,
+        execution_audit,
+        reserved_output_tokens: runtime.output_tokens,
+        readiness: None,
+        sandbox,
+    })
+}
+
+#[cfg(unix)]
+pub(super) fn session_eraser_for_standard(
+    facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    command: ExecutableUseSnapshot,
+    config: &AgentsConfig,
+    dependencies: &ProviderDependencies,
+) -> Result<Arc<dyn crate::conversation::application::ProviderSessionEraser>, RunError> {
+    standard_composition(facts, command, config, None, dependencies)
+        .map(|(_, composed)| composed.session_eraser)
+}
+
+#[cfg(unix)]
+fn standard_composition(
+    facts: Arc<nessa_types::agents::StandardAcpFacts>,
+    command: ExecutableUseSnapshot,
+    config: &AgentsConfig,
+    model: Option<&str>,
+    dependencies: &ProviderDependencies,
+) -> Result<(AgentRuntime, build::ProviderComposition), RunError> {
+    let agent = facts.entry().name;
+    let enabled = facts
+        .enabled()
+        .ok_or_else(|| RunError::Agent(format!("{} is not enabled", agent.name())))?;
+    let runtime = AgentRuntime {
+        command,
+        staged_runtime: Vec::new(),
+        args: facts.entry().arguments.clone(),
+        model: model.unwrap_or(&enabled.model).to_owned(),
+        context_tokens: enabled.context_tokens,
+        output_tokens: enabled.output_tokens,
+        tools_enabled: true,
+        mock: false,
+    };
+    let composed = build::provider_of(
+        agent,
+        config,
+        &runtime,
+        ApprovalMode::Ask,
+        dependencies,
+        build::environment(agent, &dependencies.capture, BTreeMap::new()),
+        None,
+        Some(facts.clone()),
+    )?;
+    Ok((runtime, composed))
+}
+
 /// How one agent built from a current observation deletes its own record of a
 /// session: the same binding [`provider_for`] would build, for the eraser
 /// alone.
@@ -1090,13 +1181,12 @@ impl From<HashMap<AgentId, StartedSource>> for StartedSources {
 impl StartedSources {
     pub(super) fn at_start(selection: &LaunchSourceSelection) -> Self {
         Self(
-            AgentId::ALL
-                .iter()
+            nessa_types::agents::vendors::ids()
                 .map(|agent| {
-                    let choice = selection.get(*agent);
+                    let choice = selection.get(agent);
                     let found = choice == LaunchSourceChoice::Mock
-                        && build::mock_command(*agent, std::env::var_os("PATH")).is_some();
-                    (*agent, StartedSource::at_start(choice, found))
+                        && build::mock_command(agent, std::env::var_os("PATH")).is_some();
+                    (agent, StartedSource::at_start(choice, found))
                 })
                 .collect(),
         )
@@ -1174,7 +1264,9 @@ pub(super) fn remembered_rules(
     use nessa_sdk::application::agent_execution::permissions::{
         IdlePermissionRules, IdleReviewNotices,
     };
-    if agent.descriptor().launch.remembers_rules {
+    if nessa_types::agents::vendors::compiled(agent)
+        .is_some_and(|descriptor| descriptor.launch.remembers_rules)
+    {
         (
             dependencies.permission_rules.clone(),
             dependencies.review_notices.clone(),
@@ -1192,7 +1284,7 @@ pub(super) mod build {
     };
     use crate::agents::infrastructure::{Launch, LaunchedProvider};
     use crate::conversation::{
-        application::ProviderSessionEraser,
+        application::{ProviderSessionEraser, PUBLISH_FILE_TOOL},
         infrastructure::{
             BindingSessionEraser, DurableExecutionAudit, GenAiTelemetry, ObservedExecutionAudit,
         },
@@ -1317,7 +1409,9 @@ pub(super) mod build {
             .text(
                 PromptSource::new(PromptSourceKind::Core, "nessa/gateway")
                     .map_err(|e| RunError::Agent(e.to_string()))?,
-                "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it.",
+                format!(
+                    "You are Nessa, a helpful assistant. Follow the user's request. Use your native tools for file operations and web research. All Nessa tools are provided through MCP. For shell commands use the Nessa MCP shell tool, which tracks execution through Shepherd; never substitute an unmanaged shell path. Report tool failures accurately. When work takes more than a couple of steps, keep your plan with the Nessa update_plan tool instead of any todo or plan tool of your own: call it when you start, and again each time a step starts, finishes, fails or is dropped. Mark a step you decide not to do as skipped with a short note rather than removing it. When you make a file the person should see, show it with the Nessa {PUBLISH_FILE_TOOL} tool, whose description says which files, and refer to it in your reply by its name, never by its path: the chat shows it as a card they open.",
+                ),
             );
         let builder = match &config.channel_instructions {
             Some(channel) => builder.text(
@@ -1377,23 +1471,25 @@ pub(super) mod build {
         mut environment: BTreeMap<OsString, OsString>,
     ) -> (BTreeMap<OsString, OsString>, BTreeMap<OsString, OsString>) {
         let mut runtime = BTreeMap::new();
-        let adapters = AgentId::ALL.iter().filter_map(|agent| {
-            agent
-                .descriptor()
-                .launch
-                .bundled
-                .as_ref()
-                .map(|adapter| adapter.executable_variable)
-        });
-        let plumbing = AgentId::ALL.iter().flat_map(|agent| {
-            agent
-                .descriptor()
-                .launch
-                .shell_environment
-                .iter()
-                .filter(|variable| variable.role != ShellVariableRole::Selector)
-                .map(|variable| variable.name)
-        });
+        let adapters = nessa_types::agents::vendors::ids()
+            .filter_map(nessa_types::agents::vendors::compiled)
+            .filter_map(|descriptor| {
+                descriptor
+                    .launch
+                    .bundled
+                    .as_ref()
+                    .map(|adapter| adapter.executable_variable)
+            });
+        let plumbing = nessa_types::agents::vendors::ids()
+            .filter_map(nessa_types::agents::vendors::compiled)
+            .flat_map(|descriptor| {
+                descriptor
+                    .launch
+                    .shell_environment
+                    .iter()
+                    .filter(|variable| variable.role != ShellVariableRole::Selector)
+                    .map(|variable| variable.name)
+            });
         for key in RUNTIME_ENVIRONMENT
             .iter()
             .copied()
@@ -1483,7 +1579,8 @@ pub(super) mod build {
         runtime: &AgentRuntime,
         mut environment: LaunchEnvironment,
     ) -> Result<(AgentRuntime, LaunchEnvironment), RunError> {
-        let descriptor = agent.descriptor();
+        let descriptor = nessa_types::agents::vendors::compiled(agent)
+            .ok_or_else(|| RunError::Agent(format!("{} has no driver", agent.name())))?;
         let name = descriptor
             .mock_command
             .ok_or_else(|| RunError::Agent(format!("{} has no mock", agent.name())))?;
@@ -1515,7 +1612,7 @@ pub(super) mod build {
         agent: AgentId,
         gateway_path: Option<OsString>,
     ) -> Option<PathBuf> {
-        let name = agent.descriptor().mock_command?;
+        let name = nessa_types::agents::vendors::compiled(agent)?.mock_command?;
         gateway_path
             .iter()
             .flat_map(std::env::split_paths)
@@ -1577,7 +1674,8 @@ pub(super) mod build {
         credentials: &mut BTreeMap<OsString, OsString>,
     ) -> nessa_sdk::infrastructure::acp::sessions::ProviderSettings {
         let mut forwarded = nessa_sdk::infrastructure::acp::sessions::ProviderSettings::default();
-        let shell = &agent.descriptor().launch.shell_environment;
+        let shell = nessa_types::agents::vendors::compiled(agent)
+            .map_or(&[][..], |descriptor| descriptor.launch.shell_environment);
         for (name, value) in settings.env {
             let named = shell
                 .iter()
@@ -1639,6 +1737,29 @@ pub(super) mod build {
         environment: LaunchEnvironment,
         validated_keyed: Option<&ValidatedKeyedPolicy>,
     ) -> Result<ProviderComposition, RunError> {
+        provider_of(
+            agent,
+            config,
+            runtime,
+            approval_mode,
+            dependencies,
+            environment,
+            validated_keyed,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn provider_of(
+        agent: AgentId,
+        config: &AgentsConfig,
+        runtime: &AgentRuntime,
+        approval_mode: ApprovalMode,
+        dependencies: &ProviderDependencies,
+        environment: LaunchEnvironment,
+        validated_keyed: Option<&ValidatedKeyedPolicy>,
+        standard: Option<Arc<nessa_types::agents::StandardAcpFacts>>,
+    ) -> Result<ProviderComposition, RunError> {
         let started = dependencies.started_sources.get(agent);
         let (mocked, environment) = match started {
             StartedSource::Default => (runtime.clone(), environment),
@@ -1652,17 +1773,25 @@ pub(super) mod build {
             on_account(agent, account, environment, |name: &str| {
                 std::env::var_os(name)
             });
-        let mocked = match agent.descriptor().launch.bundled {
-            Some(_) => mocked,
-            None => AgentRuntime {
-                command: crate::composition::host_adapter::direct_program_use(
-                    agent,
-                    mocked.command.clone(),
-                    dependencies.catalog.clone(),
-                ),
-                ..mocked
-            },
+        let launch_digest = standard
+            .as_ref()
+            .map(|facts| facts.entry().launch_digest.clone());
+        let command = match nessa_types::agents::vendors::compiled(agent)
+            .and_then(|descriptor| descriptor.launch.bundled.as_ref())
+        {
+            Some(_) => crate::composition::host_adapter::listed_program_use(
+                agent,
+                mocked.command.clone(),
+                dependencies.catalog.clone(),
+            ),
+            None => crate::composition::host_adapter::direct_program_use(
+                agent,
+                mocked.command.clone(),
+                dependencies.catalog.clone(),
+                launch_digest,
+            ),
         };
+        let mocked = AgentRuntime { command, ..mocked };
         let runtime = &mocked;
         let invalid = |error| RunError::Agent(format!("{error}"));
         let model = match validated_keyed {
@@ -1750,6 +1879,7 @@ pub(super) mod build {
                 state_directory,
                 sign_in_folder: environment.sign_in_folder.clone(),
                 admission: None,
+                standard,
             },
             match account {
                 _ if started != StartedSource::Default => None,

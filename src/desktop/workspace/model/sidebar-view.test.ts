@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
+import type { ShortcutCommand } from "../ui/workspace-frame"
 import {
   initialSidebarView,
   nextSidebarView,
+  pageKey,
   sidebarPlaces,
+  type PageKeyRole,
   type SidebarViewEvent,
   type SidebarViewState,
 } from "./sidebar-view"
@@ -21,12 +24,18 @@ const states: SidebarViewState[] = [
   ...sidebarPlaces.flatMap((place) =>
     chats.map((shared) => ({ view: "shared" as const, place: place.id, shared })),
   ),
+  ...sidebarPlaces.map((place) => ({
+    view: "library" as const,
+    place: place.id,
+    shared: null,
+  })),
 ]
 const events: SidebarViewEvent[] = [
   { type: "flip" },
   { type: "workspaceMoved" },
   ...sidebarPlaces.map((place) => ({ type: "pick" as const, place: place.id })),
   ...chats.map((open) => ({ type: "showShared" as const, open })),
+  { type: "showLibrary" },
 ]
 
 /** Every state reachable from the first by any run of events. */
@@ -64,7 +73,7 @@ describe("the sidebar's view, every state by every event", () => {
         expect(next.view).toBe(state.view === "places" ? "tasks" : "places")
         expect(next.place).toBe(state.place)
         expect(next.shared).toBeNull()
-        if (state.view !== "shared")
+        if (state.view === "tasks" || state.view === "places")
           expect(nextSidebarView(next, { type: "flip" })).toEqual(state)
       })
 
@@ -83,6 +92,12 @@ describe("the sidebar's view, every state by every event", () => {
             expect(next).toBe(state)
         })
 
+      it("the Library's row opens the Library, keeping the place", () => {
+        const next = nextSidebarView(state, { type: "showLibrary" })
+        expect(next).toEqual({ view: "library", place: state.place, shared: null })
+        if (state.view === "library") expect(next).toBe(state)
+      })
+
       for (const open of chats)
         it(`Shared with you opens ${JSON.stringify(open) ?? "its list"}`, () => {
           const next = nextSidebarView(state, { type: "showShared", open })
@@ -97,4 +112,57 @@ describe("the sidebar's view, every state by every event", () => {
           expect(nextSidebarView(state, { type: "showShared", open: copy })).toBe(state)
         })
     })
+})
+
+describe("what a window key does while a page shows", () => {
+  // Every command, so a new one has to be placed here: the table is checked
+  // against the window's own list of commands.
+  const expected = {
+    toggleSidebar: "acts",
+    togglePanel: "declined",
+    toggleSessionList: "declined",
+    switcher: "asks",
+    openBeside: "asks",
+    newSession: "leaves",
+    newSessionBeside: "leaves",
+    newTerminal: "leaves",
+    splitRight: "leaves",
+    splitDown: "leaves",
+    closePane: "leaves",
+    search: "leaves",
+    focusPane1: "leaves",
+    focusPane2: "leaves",
+    focusPane3: "leaves",
+    focusPane4: "leaves",
+    focusPrevious: "leaves",
+    focusNext: "leaves",
+    moveLeft: "leaves",
+    moveRight: "leaves",
+    moveUp: "leaves",
+    moveDown: "leaves",
+    showOverview: "leaves",
+    toggleChatDetails: "leaves",
+  } as const satisfies Record<ShortcutCommand, PageKeyRole>
+  const withList = { sessionList: true }
+
+  for (const [command, role] of Object.entries(expected))
+    it(`${command} ${role}`, () => {
+      expect(pageKey(command, withList)).toBe(role)
+    })
+
+  it("an unknown name, or one off Object's prototype, acts on the chats", () => {
+    expect(pageKey("constructor", withList)).toBe("leaves")
+    expect(pageKey("toString", withList)).toBe("leaves")
+  })
+
+  it("search only asks where no session list shows, since there it opens the switcher", () => {
+    expect(pageKey("search", { sessionList: false })).toBe("asks")
+    expect(pageKey("search", withList)).toBe("leaves")
+  })
+
+  it("the sidebar's key is the only one that acts and keeps the page", () => {
+    expect(Object.entries(expected).filter(([, role]) => role === "acts")).toEqual([
+      ["toggleSidebar", "acts"],
+    ])
+  })
 })

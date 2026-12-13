@@ -1,0 +1,177 @@
+use super::*;
+use crate::conversation::application::{ListedArtifact, ListingPlace};
+use nessa_protocol::conversation::domain::ConversationId;
+
+fn row(seq: i64, name: &str) -> LibraryRow {
+    LibraryRow {
+        conversation: ConversationId::new("6f1c2c9e-5a0b-4b5e-9a39-7c2f1d0e8b11").unwrap(),
+        seq,
+        at: 1_000 + seq.unsigned_abs(),
+        opened_at_ms: None,
+        artifact: ListedArtifact {
+            artifact: "0".repeat(32),
+            name: name.to_owned(),
+            name_folded: name.to_lowercase(),
+            media_type: "text/markdown".to_owned(),
+            size: 3,
+            version: 1,
+            digest: format!("sha256:{}", "a".repeat(64)),
+            recorded_at_ms: 7,
+            actor: ListedActor::Person,
+            turn: None,
+        },
+        kind: Kind::Document,
+        reach: LibraryReach::Own,
+        channel: None,
+        title: Some("A chat".to_owned()),
+    }
+}
+
+fn page(rows: Vec<LibraryRow>, next: Option<i64>) -> LibraryPage {
+    LibraryPage {
+        incarnation: "f".repeat(32),
+        rows,
+        next: next.map(|seq| ListingPlace {
+            at: 1_000 + seq.unsigned_abs(),
+            seq,
+        }),
+        whole: true,
+    }
+}
+
+#[test]
+fn spec_library_007_a_page_stops_before_its_rows_pass_the_byte_budget_and_names_the_last_row() {
+    let name = "n".repeat(250);
+    let rows: Vec<LibraryRow> = (1..=200).rev().map(|seq| row(seq, &name)).collect();
+    let answer = fitted(LibrarySort::Newest, page(rows, None)).unwrap();
+    assert!(answer.rows.len() < 200, "200 long rows do not fit one page");
+    let used: usize = answer
+        .rows
+        .iter()
+        .map(|row| serde_json::to_vec(row).unwrap().len() + 1)
+        .sum();
+    assert!(used <= LIBRARY_PAGE_BYTES);
+    let next = answer.next.expect("a cut page names where the next starts");
+    assert_eq!(next.seq, 200 - answer.rows.len() as u64 + 1);
+    assert_eq!(next.incarnation, "f".repeat(32));
+}
+
+#[test]
+fn spec_library_007_a_page_that_fits_keeps_the_walks_next() {
+    let answer = fitted(
+        LibrarySort::Newest,
+        page(vec![row(9, "a.md"), row(4, "b.md")], Some(4)),
+    )
+    .unwrap();
+    assert_eq!(answer.rows.len(), 2);
+    assert_eq!(answer.next.as_ref().map(|next| next.seq), Some(4));
+    assert_eq!(answer.rows[0].kind, ArtifactKind::Document);
+    assert_eq!(answer.rows[0].publisher, ArtifactActorKind::Person);
+    assert_eq!(answer.rows[0].chat_title.as_deref(), Some("A chat"));
+    assert_eq!(answer.next.and_then(|next| next.at), None);
+    assert_eq!(answer.rows[0].recent_at, None);
+    let last = fitted(LibrarySort::Newest, page(vec![row(9, "a.md")], None)).unwrap();
+    assert!(last.next.is_none());
+}
+
+#[test]
+fn spec_library_010_a_recent_page_names_its_next_by_place_and_says_the_open() {
+    let mut opened = row(9, "a.md");
+    opened.opened_at_ms = Some(5_000);
+    let answer = fitted(
+        LibrarySort::Recent,
+        page(vec![opened, row(4, "b.md")], Some(4)),
+    )
+    .unwrap();
+    let next = answer.next.expect("later rows may remain");
+    assert_eq!((next.seq, next.at), (4, Some(1_004)));
+    assert_eq!(answer.rows[0].opened_at, Some(5_000));
+    assert_eq!(answer.rows[1].opened_at, None);
+    assert_eq!(
+        answer
+            .rows
+            .iter()
+            .map(|row| row.recent_at)
+            .collect::<Vec<_>>(),
+        vec![Some(1_009), Some(1_004)]
+    );
+    let name = "n".repeat(250);
+    let rows: Vec<LibraryRow> = (1..=200).rev().map(|seq| row(seq, &name)).collect();
+    let cut = fitted(LibrarySort::Recent, page(rows, None)).unwrap();
+    let next = cut.next.expect("a cut page names the last row kept");
+    assert_eq!(next.at, Some(1_000 + next.seq));
+}
+
+#[test]
+fn spec_library_004_every_wire_kind_is_one_library_kind() {
+    for kind in Kind::ALL {
+        assert_eq!(domain_kind(wire_kind(kind)), kind);
+    }
+}
+
+#[test]
+fn spec_library_007_a_limit_or_query_past_the_schema_bound_is_refused() {
+    let params = |limit: Option<u64>, query: Option<String>| ArtifactLibraryParams {
+        sort: ArtifactLibrarySort::Newest,
+        cursor: None,
+        limit,
+        channel_id: None,
+        reach: None,
+        kind: None,
+        query,
+    };
+    assert_eq!(ask(params(None, None)).unwrap().limit, DEFAULT_LIBRARY_PAGE);
+    assert_eq!(
+        ask(params(Some(MAX_LIBRARY_PAGE as u64), None))
+            .unwrap()
+            .limit,
+        MAX_LIBRARY_PAGE
+    );
+    for limit in [0, MAX_LIBRARY_PAGE as u64 + 1] {
+        assert!(matches!(
+            ask(params(Some(limit), None)),
+            Err(ConversationError::InvalidInput)
+        ));
+    }
+    assert!(ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS)))).is_ok());
+    assert!(matches!(
+        ask(params(None, Some("é".repeat(MAX_LIBRARY_QUERY_CHARS + 1)))),
+        Err(ConversationError::InvalidInput)
+    ));
+    assert!(matches!(
+        ask(ArtifactLibraryParams {
+            channel_id: Some("not-a-channel".into()),
+            ..params(None, None)
+        }),
+        Err(ConversationError::InvalidInput)
+    ));
+}
+
+#[test]
+fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
+    let params = |at: u64| ArtifactLibraryParams {
+        sort: ArtifactLibrarySort::Recent,
+        cursor: Some(ArtifactLibraryCursor {
+            incarnation: "f".repeat(32),
+            seq: 1,
+            at: Some(at),
+        }),
+        limit: None,
+        channel_id: None,
+        reach: None,
+        kind: None,
+        query: None,
+    };
+    assert_eq!(
+        ask(params(i64::MAX.unsigned_abs()))
+            .unwrap()
+            .cursor
+            .unwrap()
+            .at,
+        Some(i64::MAX.unsigned_abs())
+    );
+    assert!(matches!(
+        ask(params(i64::MAX.unsigned_abs() + 1)),
+        Err(ConversationError::InvalidInput)
+    ));
+}

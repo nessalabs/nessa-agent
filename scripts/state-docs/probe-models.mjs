@@ -13,12 +13,14 @@ import { probes as installOwnership } from "./probes/install-ownership.mjs"
 import { probes as issuesCore } from "./probes/issues-core.mjs"
 import { probes as issuesSource } from "./probes/issues-source.mjs"
 import { probes as issuesDesktop } from "./probes/issues-desktop.mjs"
+import { probes as decisionCall } from "./probes/decision-call.mjs"
 import { probes as issuesAgents } from "./probes/issues-agents.mjs"
 import { probes as issuesGithub } from "./probes/issues-github.mjs"
 import { probes as projectTabs } from "./probes/project-tabs.mjs"
 import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
+import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
@@ -28,12 +30,16 @@ import { probes as artifactComments } from "./probes/artifact-comments.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
+import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
+import { probes as artifactIndex } from "./probes/artifact-index.mjs"
+import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
 import { probes as agentSignInEvidence } from "./probes/agent-sign-in-evidence.mjs"
 import { probes as agentReadinessCache } from "./probes/agent-readiness-cache.mjs"
+import { probes as standardAgentSignIn } from "./probes/standard-agent-sign-in.mjs"
 import { probes as signInRecovery } from "./probes/sign-in-recovery.mjs"
 import { probes as retryRow } from "./probes/retry-row.mjs"
 import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
@@ -55,6 +61,11 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as browserProfile } from "./probes/browser-profile.mjs"
+import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
+import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
+import { probes as browserEveryday } from "./probes/browser-everyday.mjs"
+import { probes as placesScreen } from "./probes/places-screen.mjs"
 import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
@@ -75,6 +86,7 @@ import { probes as swarmDelivery } from "./probes/swarm-delivery.mjs"
 import { probes as teamOwners } from "./probes/team-owners.mjs"
 import { probes as shareDialog } from "./probes/share-dialog.mjs"
 import { probes as sharedWithYou } from "./probes/shared-with-you.mjs"
+import { probes as libraryFeed } from "./probes/library-feed.mjs"
 import { probes as sharedProject } from "./probes/shared-project.mjs"
 import { probes as teamMembers } from "./probes/team-members.mjs"
 import { probes as teamChatProfile } from "./probes/team-chat-profile.mjs"
@@ -126,6 +138,8 @@ import { probes as enterpriseVisitorConnection } from "./probes/visitor-connecti
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
+import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
+import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
 
 const probes = [
   ...desktop,
@@ -137,12 +151,14 @@ const probes = [
   ...issuesCore,
   ...issuesSource,
   ...issuesDesktop,
+  ...decisionCall,
   ...issuesAgents,
   ...issuesGithub,
   ...projectTabs,
   ...projectChats,
   ...projectTabsSplit,
   ...turnProgress,
+  ...agentStartStderr,
   ...midTurnInput,
   ...publishFile,
   ...outputUnpublish,
@@ -152,12 +168,16 @@ const probes = [
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,
+  ...namedFileNudge,
+  ...artifactIndex,
+  ...artifactRecents,
   ...chatDetails,
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,
   ...agentSignInEvidence,
   ...agentReadinessCache,
+  ...standardAgentSignIn,
   ...signInRecovery,
   ...retryRow,
   ...cleanupProof,
@@ -177,6 +197,11 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...browserProfile,
+  ...browserBridgeGrant,
+  ...browserBridgeEffect,
+  ...browserEveryday,
+  ...placesScreen,
   ...desktopCatalogFollow,
   ...orgOfferKeeper,
   ...teammateReach,
@@ -197,6 +222,7 @@ const probes = [
   ...teamOwners,
   ...shareDialog,
   ...sharedWithYou,
+  ...libraryFeed,
   ...sharedProject,
   ...teamMembers,
   ...teamChatProfile,
@@ -250,6 +276,8 @@ const probes = [
   ...enterpriseCrossOrgShare,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
+  ...desktopAgentEnable,
+  ...desktopFailureToasts,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

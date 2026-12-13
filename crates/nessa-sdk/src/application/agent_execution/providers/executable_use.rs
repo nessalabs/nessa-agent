@@ -13,22 +13,38 @@ use std::{
 /// The message is diagnostic only. Callers must use the failed operation and
 /// the still-owned guard to decide whether another release attempt is needed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExecutableUseError {
-    message: String,
+pub struct ExecutableUseError(Refusal);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Refusal {
+    AgentUnavailable,
+    Other(String),
 }
 
 impl ExecutableUseError {
     /// Creates a diagnostic for a failed durable use operation.
     pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
+        Self(Refusal::Other(message.into()))
+    }
+
+    /// The agent is not offered where it would run right now: the catalog
+    /// does not list it, or does not list the launch it was built with.
+    pub fn agent_unavailable() -> Self {
+        Self(Refusal::AgentUnavailable)
+    }
+
+    /// Whether this refusal is [`Self::agent_unavailable`].
+    pub fn is_agent_unavailable(&self) -> bool {
+        self.0 == Refusal::AgentUnavailable
     }
 }
 
 impl fmt::Display for ExecutableUseError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+        match &self.0 {
+            Refusal::AgentUnavailable => formatter.write_str("agent_unavailable"),
+            Refusal::Other(message) => formatter.write_str(message),
+        }
     }
 }
 
@@ -157,6 +173,20 @@ pub trait ExecutableUse: Send + Sync {
     fn check_session(&self) -> Result<(), ExecutableUseError> {
         Ok(())
     }
+
+    /// Checks, right before a prompt is sent to a running process, that its
+    /// agent may still take a turn.
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        Ok(())
+    }
+
+    /// Whether the agent is still offered as [`Self::check_turn`] would
+    /// answer, read without waiting for an admission: a hint for ending an
+    /// idle process, never a fence. A turn is still checked by
+    /// [`Self::check_turn`].
+    fn offered(&self) -> bool {
+        true
+    }
 }
 
 /// One admitted executable-use generation.
@@ -193,6 +223,16 @@ pub trait ReportedVersion: Send + Sync {
     /// program it drives; the admission then answers for the program it
     /// verified. A refusal names why it may not run a turn.
     fn check(&self, reported: Option<&str>) -> Result<VersionFit, RuntimeRefusal>;
+
+    /// Checks, right before a session is opened on this process, that the
+    /// program its path runs is still the file this process was admitted on.
+    /// A path that stays the same when an update replaces the file behind it
+    /// would otherwise let a process started from the old file open a session,
+    /// and the shared [`ExecutableUse::check_session`] cannot tell which
+    /// process is asking.
+    fn check_session(&self) -> Result<(), RuntimeRefusal> {
+        Ok(())
+    }
 }
 
 /// How an accepted version stands against the newest one the catalog tested.
@@ -278,6 +318,17 @@ impl ExecutableUseSnapshot {
     /// Checks the program again right before a session is opened on it.
     pub fn check_session(&self) -> Result<(), ExecutableUseError> {
         self.authority.check_session()
+    }
+
+    /// Checks that the agent may still take a turn before a prompt is sent.
+    pub fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        self.authority.check_turn()
+    }
+
+    /// Whether the agent is still offered, read without waiting
+    /// ([`ExecutableUse::offered`]).
+    pub fn offered(&self) -> bool {
+        self.authority.offered()
     }
 }
 

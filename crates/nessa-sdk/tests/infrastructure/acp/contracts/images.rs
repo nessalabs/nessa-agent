@@ -145,32 +145,35 @@ fn image_provider_from(
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: ModalitiesDto {
-            image: true,
-            ..text
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: ModalitiesDto {
+                image: true,
+                ..text
+            },
+            image_input: limits_recorded.then(|| ImageInputLimitsDto {
+                media_types: vec!["image/png".into(), "image/jpeg".into()],
+                max_encoded_bytes: 5_000_000,
+                max_edge_px: 8000,
+                many_images_max_edge_px: 2000,
+                native_long_edge_px: 1568,
+            }),
+            output: text,
+            tool_use: true,
+            reasoning: Some(ReasoningDto {
+                effort_levels: vec![],
+            }),
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
         },
-        image_input: limits_recorded.then(|| ImageInputLimitsDto {
-            media_types: vec!["image/png".into(), "image/jpeg".into()],
-            max_encoded_bytes: 5_000_000,
-            max_edge_px: 8000,
-            many_images_max_edge_px: 2000,
-            native_long_edge_px: 1568,
-        }),
-        output: text,
-        tool_use: true,
-        reasoning: Some(ReasoningDto {
-            effort_levels: vec![],
-        }),
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let provider = AcpBinding::<Claude>::new(
         config,
@@ -1006,7 +1009,8 @@ fn codex_images(
         many_images_max_edge_px: 2048,
         native_long_edge_px: 2048,
     });
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let provider = AcpBinding::<Codex>::new(
         config,
         &model,

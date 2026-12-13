@@ -202,7 +202,7 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
             .await
             .err()
             .expect("missing used context must fail");
-        assert!(matches!(error, AgentError::Provider { code: -32002, .. }));
+        assert!(matches!(error, AgentError::ContextNotRestored { .. }));
         let storage = RecordStorage::new(&storage_path).unwrap();
         let committed = storage.read_committed(id).await.unwrap().unwrap();
         let saved = committed.snapshot().unwrap();
@@ -464,7 +464,7 @@ async fn withdrawal_while_fresh_context_opens_preserves_admitted_work_after_rest
         .await
         .err()
         .expect("admitted then withdrawn work still requires the saved native context");
-    assert!(matches!(error, AgentError::Provider { code: -32002, .. }));
+    assert!(matches!(error, AgentError::ContextNotRestored { .. }));
     let restored_storage = RecordStorage::new(&storage_path).unwrap();
     let committed = restored_storage.read_committed(id).await.unwrap().unwrap();
     let restored = committed.snapshot().unwrap();

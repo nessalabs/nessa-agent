@@ -11,7 +11,12 @@ import {
   type VoiceCall,
   type VoiceRefusalCode as VoiceRefusal,
 } from "@nessa/client"
-import { VoiceStartRefused, type VoiceFix, type VoiceGateway } from "../application/ports"
+import {
+  VoiceStartRefused,
+  type VoiceFix,
+  type VoiceGateway,
+  type VoiceReadAnswer,
+} from "../application/ports"
 
 /** What the voice adapters ask of the window's gateway client. */
 export interface VoiceClient {
@@ -36,6 +41,8 @@ const refusals: Record<VoiceRefusal, string> = {
   [VoiceRefusalCode.ConversationsNotConfigured]:
     "This gateway doesn’t keep chats to talk to.",
   [VoiceRefusalCode.ConversationNotFound]: "This chat isn’t there anymore.",
+  [VoiceRefusalCode.DecisionNotWaiting]: "This decision isn’t waiting anymore.",
+  [VoiceRefusalCode.VoiceGrantUnknown]: "This call can’t read anymore.",
 }
 
 const unanswered = "The gateway didn’t answer. Try again."
@@ -64,11 +71,21 @@ function fixFor(error: unknown): VoiceFix | null {
 /** The gateway side of a call, over the window's client. */
 export function voiceGateway(connected: () => Promise<VoiceClient>): VoiceGateway {
   return {
-    async startCall(conversationId: string): Promise<VoiceCall> {
+    async startCall(conversationId: string, askId?: string): Promise<VoiceCall> {
       try {
-        return await (await connected()).voice.startCall(conversationId)
+        return await (await connected()).voice.startCall(conversationId, askId)
       } catch (error) {
         throw new VoiceStartRefused(voiceRefusalSentence(error), fixFor(error))
+      }
+    },
+    async read(grantId, tool, readArguments): Promise<VoiceReadAnswer> {
+      try {
+        const answer = await (await connected()).voice.read(grantId, tool, readArguments)
+        return answer.next === undefined
+          ? { kind: "read", text: answer.text }
+          : { kind: "read", text: answer.text, next: answer.next }
+      } catch (error) {
+        return { kind: "refused", sentence: voiceRefusalSentence(error) }
       }
     },
   }

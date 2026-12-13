@@ -36,9 +36,16 @@ fn dto() -> ModelMetadataDto {
 #[test]
 fn application_accepts_injected_domain_catalog_and_projects_all_metadata() {
     let input = dto();
-    let entity = ModelMetadata::try_from(input.clone()).unwrap();
+    let entity = ModelMetadata::from_dto(
+        input.clone(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap();
     let domain = Catalog::new(Date::new("2026-09-11".into()).unwrap(), vec![entity]).unwrap();
-    let app = ModelCatalog::new(domain);
+    let app = ModelCatalog::new(
+        domain,
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    );
     assert_eq!(app.select("openai", "test-model").unwrap(), input);
     let mut projection = app.models();
     projection[0].max_output_tokens = 0;
@@ -54,8 +61,17 @@ fn application_accepts_injected_domain_catalog_and_projects_all_metadata() {
 fn importing_typed_dtos_cannot_bypass_domain_invariants() {
     let mut input = dto();
     input.max_output_tokens = input.max_context_window_tokens + 1;
-    assert!(ModelMetadata::try_from(input.clone()).is_err());
-    assert!(ModelCatalog::from_metadata("2026-09-11".into(), vec![input]).is_err());
+    assert!(ModelMetadata::from_dto(
+        input.clone(),
+        &nessa_types::agents::AgentRegistry::compiled()
+    )
+    .is_err());
+    assert!(ModelCatalog::from_metadata(
+        "2026-09-11".into(),
+        vec![input],
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    )
+    .is_err());
 }
 
 #[test]
@@ -63,7 +79,7 @@ fn typed_import_rejects_malformed_documentation_urls_at_the_domain_boundary() {
     let mut input = dto();
     input.documentation_url = "relative/model".into();
     assert!(matches!(
-        ModelMetadata::try_from(input),
+        ModelMetadata::from_dto(input, &nessa_types::agents::AgentRegistry::compiled()),
         Err(MetadataError::InvalidUrl(_))
     ));
 }
@@ -90,7 +106,11 @@ fn reasoning_and_fast_mode_round_trip_through_the_domain() {
         let mut input = dto();
         input.reasoning = reasoning;
         input.fast_mode = fast_mode;
-        let model = ModelMetadata::try_from(input.clone()).unwrap();
+        let model = ModelMetadata::from_dto(
+            input.clone(),
+            &nessa_types::agents::AgentRegistry::compiled(),
+        )
+        .unwrap();
         assert_eq!(model.features().reasoning(), input.reasoning.is_some());
         assert_eq!(model.features().fast_mode(), fast_mode);
         assert_eq!(ModelMetadataDto::from(&model), input);
@@ -109,7 +129,7 @@ fn typed_import_refuses_effort_levels_the_domain_would_not_hold() {
         input.reasoning = reasoning(levels);
         assert!(
             matches!(
-                ModelMetadata::try_from(input),
+                ModelMetadata::from_dto(input, &nessa_types::agents::AgentRegistry::compiled()),
                 Err(MetadataError::Invalid {
                     field: "reasoning effort",
                     ..

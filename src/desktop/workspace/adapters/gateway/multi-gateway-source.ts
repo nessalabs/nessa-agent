@@ -12,6 +12,7 @@ import {
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
   qualifyEntityId,
+  readsFrom,
   type GatewayConnectionState,
 } from "../../model/gateway-id"
 import type { AccessMode } from "../../model/access"
@@ -215,7 +216,7 @@ export function multiGatewaySource(
         entries.map(async (gateway) => {
           // M4 / G1: never block local startup waiting on a remote gateway that
           // is not yet connected; once it connects, topology change emits resync.
-          if (gateway.gatewayId !== LOCAL_GATEWAY_ID && gateway.status !== "connected") {
+          if (!readsFrom(gateway)) {
             throw offlineError(gateway.status)
           }
           const idx = await gateway.workspace.index()

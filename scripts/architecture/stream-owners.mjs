@@ -35,16 +35,17 @@ export const streamOwners = [
     ],
   },
   {
-    stream: "a session's artifact reads and writes, their versions and comments",
+    stream:
+      "a session's artifact reads and writes, their versions and comments, and the Library's listing",
     owners: {
       "src/desktop/": "src/desktop/workspace/adapters/gateway/artifacts-gateway.ts",
       "src/": null,
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /["'`]artifact\.(?:get|versions|revise|comments|comment|reply|resolve)["'`]/,
-      /\bProductMethod\s*\.\s*Artifact(?:Get|Versions|Revise|Comments|Comment|Reply|Resolve)\b/,
-      /\bartifacts\s*\.\s*(?:get|versions|revise|comments|comment|reply|resolve)\s*\(/,
+      /["'`]artifact\.(?:get|versions|revise|comments|comment|reply|resolve|library)["'`]/,
+      /\bProductMethod\s*\.\s*Artifact(?:Get|Versions|Revise|Comments|Comment|Reply|Resolve|Library)\b/,
+      /\bartifacts\s*\.\s*(?:get|versions|revise|comments|comment|reply|resolve|library)\s*\(/,
     ],
   },
   {
@@ -150,6 +151,16 @@ export const streamOwners = [
       /\bnessaCloudHooks\s*\.\s*(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)\s*\(/,
       /\bNessaCloudHooksApi\b/,
       /["'`]nessaCloudHooks\.(?:list|create|revoke|quota|deadLetters|dismissDeadLetter)["'`]/,
+    ],
+  },
+  {
+    stream: "the gateway's agent descriptions",
+    owners: { "src/": "src/onboarding/adapters/agents.ts" },
+    fakes: [],
+    patterns: [
+      /\bagents\s*\.\s*describe\s*\(/,
+      /\bagentsDescribe\s*\(/,
+      /["'`]agents\.describe["'`]/,
     ],
   },
 ]

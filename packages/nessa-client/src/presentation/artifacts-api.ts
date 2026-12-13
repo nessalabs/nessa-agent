@@ -8,6 +8,10 @@ import {
   type ArtifactCommentsResult,
   type ArtifactGetParams,
   type ArtifactGetResult,
+  type ArtifactLibraryParams,
+  type ArtifactLibraryResult,
+  type ArtifactOpenedParams,
+  type ArtifactOpenedResult,
   type ArtifactRepliesParams,
   type ArtifactRepliesResult,
   type ArtifactReplyParams,
@@ -16,6 +20,8 @@ import {
   type ArtifactVersionsParams,
   type ArtifactVersionsResult,
   type ArtifactWriteResult,
+  maxLibraryPage,
+  maxLibraryQueryCharacters,
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
@@ -25,11 +31,15 @@ export const artifactBounds = {
   versions: bounds.maxArtifactVersions,
   commentTextBytes: bounds.maxArtifactCommentTextBytes,
   commentTextPattern: bounds.artifactCommentTextPattern,
+  libraryPage: maxLibraryPage,
+  libraryQueryCharacters: maxLibraryQueryCharacters,
 } as const
 
 export type ArtifactsApi = {
   get(params: ArtifactGetParams): Promise<ArtifactGetResult>
   versions(params: ArtifactVersionsParams): Promise<ArtifactVersionsResult>
+  library(params: ArtifactLibraryParams): Promise<ArtifactLibraryResult>
+  opened(params: ArtifactOpenedParams): Promise<ArtifactOpenedResult>
   revise(params: ArtifactReviseParams): Promise<ArtifactWriteResult>
   comments(params: ArtifactCommentsParams): Promise<ArtifactCommentsResult>
   replies(params: ArtifactRepliesParams): Promise<ArtifactRepliesResult>
@@ -48,6 +58,16 @@ export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
         ProductMethod.ArtifactVersions,
         params,
       )) as ArtifactVersionsResult,
+    library: async (params) =>
+      (await session.request(
+        ProductMethod.ArtifactLibrary,
+        params,
+      )) as ArtifactLibraryResult,
+    opened: async (params) =>
+      (await session.request(
+        ProductMethod.ArtifactOpened,
+        params,
+      )) as ArtifactOpenedResult,
     revise: async (params) =>
       (await session.request(
         ProductMethod.ArtifactRevise,

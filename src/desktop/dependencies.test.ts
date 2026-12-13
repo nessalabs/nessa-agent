@@ -559,8 +559,16 @@ describe("the window's workspace", () => {
 
   it("learns the gateway's agents from the client it connected, without setup asking", async () => {
     const gateway = fakeGateway()
-    const answer = { agents: [{ ...described.agents[0], displayName: "Described here" }] }
-    learnAgents({ agents: [] } as unknown as AgentsDescribeResult)
+    const answer = {
+      gatewayEpoch: "learns-here",
+      snapshotId: 2,
+      agents: [{ ...described.agents[0], displayName: "Described here" }],
+    }
+    learnAgents({
+      gatewayEpoch: "learns-here",
+      snapshotId: 1,
+      agents: [],
+    } as unknown as AgentsDescribeResult)
     const { workspace } = createDesktopDependencies({
       gateway: () =>
         Promise.resolve({

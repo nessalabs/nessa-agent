@@ -371,7 +371,16 @@ mod registry_adapters {
             Box::new(CedarAgentAccountPolicy::new().expect("policy")),
             Box::new(DiskAccountFolders::new(data)),
             Box::new(RandomAccountIds),
-            vec![AgentId::CLAUDE, AgentId::CODEX],
+            std::sync::Arc::new(
+                nessa_catalog::infrastructure::baseline_listing(
+                    nessa_types::agents::AgentRegistry::of_compiled(&[
+                        AgentId::CLAUDE,
+                        AgentId::CODEX,
+                    ])
+                    .expect("registry"),
+                )
+                .expect("catalog"),
+            ),
             AdmissionParts {
                 records: Box::new(store),
                 groups: Box::new(SystemProcessGroups),
@@ -729,7 +738,7 @@ mod registry_adapters {
             .iter()
             .map(|view| {
                 (
-                    view.account.agent().name(),
+                    view.account.agent().name().to_owned(),
                     view.account.label().as_str().to_owned(),
                     view.is_default,
                 )
@@ -738,10 +747,10 @@ mod registry_adapters {
         assert_eq!(
             names,
             vec![
-                ("claude", "Default".to_owned(), false),
-                ("codex", "Default".to_owned(), false),
-                ("codex", "Work".to_owned(), false),
-                ("codex", "Home".to_owned(), true),
+                ("claude".to_owned(), "Default".to_owned(), false),
+                ("codex".to_owned(), "Default".to_owned(), false),
+                ("codex".to_owned(), "Work".to_owned(), false),
+                ("codex".to_owned(), "Home".to_owned(), true),
             ]
         );
         assert_eq!(listed[2].account, first.0);
@@ -855,5 +864,51 @@ mod registry_adapters {
             folders.delete(AgentId::CLAUDE, &AgentAccountId::default_account()),
             Err(crate::agents::application::FolderFailed)
         );
+    }
+
+    #[test]
+    fn spec_agent_034_a_start_keeps_rows_and_folders_naming_an_unlisted_or_unreadable_agent() {
+        let data = tempfile::tempdir().expect("data");
+        drop(registry(data.path()));
+        let retired = AgentId::parse("retired-agent").expect("slug");
+        let kept = RandomAccountIds.next();
+        let folders = DiskAccountFolders::new(data.path());
+        folders.make(retired, &kept).expect("folder");
+        {
+            let connection =
+                nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                    .expect("open");
+            let unreadable = RandomAccountIds.next();
+            for (agent, id) in [("retired-agent", &kept), ("Not A Name", &unreadable)] {
+                super::insert(
+                    &connection,
+                    agent,
+                    id.as_str(),
+                    Some("p1"),
+                    "Old",
+                    "folder",
+                    "active",
+                )
+                .expect("row");
+            }
+        }
+        let accounts = registry(data.path());
+        assert!(folders.path(retired, &kept).is_dir());
+        let connection =
+            nessa_local_database::rusqlite::Connection::open(agent_accounts_path(data.path()))
+                .expect("open");
+        let rows: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM agent_accounts WHERE label = 'Old'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("count");
+        assert_eq!(rows, 2);
+        assert!(accounts
+            .list(&caller("p1"))
+            .expect("list")
+            .iter()
+            .all(|view| view.account.agent() != retired));
     }
 }

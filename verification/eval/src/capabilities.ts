@@ -760,6 +760,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     means: "the desktop artifact view, drafts, merge and comments",
     absence: () => undefined,
   },
+  "artifact.library": {
+    phase: "library-3a",
+    means:
+      "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
+    absence: localWorld,
+  },
   ...legacyEntries,
   "legacy.junit": {
     phase: "S1",

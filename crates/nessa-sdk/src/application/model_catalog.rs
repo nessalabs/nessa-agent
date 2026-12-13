@@ -8,7 +8,8 @@ use crate::domain::model_metadata::{
     value_objects::{ModelKey, ModelProvider},
     MetadataError,
 };
-use std::{error::Error, fmt};
+use nessa_types::agents::AgentRegistry;
+use std::{error::Error, fmt, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CatalogError {
@@ -61,16 +62,18 @@ fn catalog_error(source: MetadataError) -> CatalogError {
 #[derive(Clone, Debug)]
 pub struct ModelCatalog {
     catalog: Catalog,
+    agents: Arc<AgentRegistry>,
 }
 impl ModelCatalog {
-    pub fn new(catalog: Catalog) -> Self {
-        Self { catalog }
+    pub fn new(catalog: Catalog, agents: Arc<AgentRegistry>) -> Self {
+        Self { catalog, agents }
     }
 
     /// Import application input through the domain's validated constructors.
     pub fn from_metadata(
         verified_on: String,
         models: Vec<ModelMetadataDto>,
+        agents: Arc<AgentRegistry>,
     ) -> Result<Self, CatalogError> {
         let verified_on = Date::new(verified_on)
             .map_err(MetadataError::from)
@@ -79,7 +82,7 @@ impl ModelCatalog {
             .into_iter()
             .enumerate()
             .map(|(index, dto)| {
-                ModelMetadata::try_from(dto).map_err(|source| CatalogError::Invalid {
+                ModelMetadata::from_dto(dto, &agents).map_err(|source| CatalogError::Invalid {
                     entry: Some(index),
                     source,
                 })
@@ -87,7 +90,11 @@ impl ModelCatalog {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self::new(
             Catalog::new(verified_on, models).map_err(catalog_error)?,
+            agents,
         ))
+    }
+    pub fn agents(&self) -> &Arc<AgentRegistry> {
+        &self.agents
     }
     pub fn verified_on(&self) -> &str {
         self.catalog.verified_on().as_str()
@@ -102,7 +109,7 @@ impl ModelCatalog {
     }
     pub fn select(&self, provider: &str, model_id: &str) -> Result<ModelMetadataDto, CatalogError> {
         let key = ModelKey::new(
-            ModelProvider::try_from(provider).map_err(catalog_error)?,
+            ModelProvider::listed(&self.agents, provider).map_err(catalog_error)?,
             model_id.into(),
         )
         .map_err(catalog_error)?;

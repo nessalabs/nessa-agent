@@ -430,7 +430,9 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
@@ -1082,7 +1084,9 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
@@ -1430,7 +1434,9 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
@@ -1721,7 +1727,9 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     // the held turn below is waited for, not one of theirs.
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
@@ -1877,7 +1885,9 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
     settled_send(&service, &source, "first-turn", "first ask").await;
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
@@ -2102,6 +2112,72 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
     })
     .await
     .unwrap_or_else(|_| panic!("the agent never ran {execution}"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
+    use crate::application::VoiceReadFailure;
+    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, _storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+    };
+    let ask = OwnerAsk {
+        ask_id: "0123456789abcdef0123456789abcdef".into(),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        access: None,
+        summary: None,
+        auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    record_ask(&service, metadata.as_ref(), &source, &ask).await;
+    let call = service
+        .decision_for_call(&caller("call"), &source, &ask.ask_id)
+        .await
+        .unwrap();
+    assert_eq!(call.ask.ask_id, ask.ask_id);
+    let held = service
+        .decisions(source.clone(), caller("decisions"))
+        .await
+        .unwrap()
+        .remove(0);
+    assert!(held.auto_pick_paused);
+    assert_eq!(held.auto_pick_due_at_ms, None);
+    service.pick_due().await;
+    assert_eq!(
+        service
+            .decisions(source.clone(), caller("decisions"))
+            .await
+            .unwrap()
+            .remove(0)
+            .outcome,
+        None
+    );
+    assert_eq!(
+        service
+            .decision_for_call(&caller("call"), &source, "f".repeat(32).as_str())
+            .await
+            .map(|found| found.ask.ask_id),
+        Err(VoiceReadFailure::NotWaiting)
+    );
 }
 
 /// An ask the agent allowed auto-pick on is answered with its recommended
@@ -2355,7 +2431,9 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     settled_send(&service, &source, "first-turn", "set up the toolchain").await;
     let _ = tokio::time::timeout(Duration::ZERO, provider.execution_started.notified()).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
@@ -3339,7 +3417,9 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     let source = id();
     opened(&service, &provider, &source).await;
     let release = hold_turn(&service, &provider, &source, "source-turn").await;
-    let tools = ConversationTools::new();
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
     tools.attach(service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
     let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));

@@ -341,9 +341,10 @@ async fn save_loaded(storage: &RecordStorage, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The agent the restored conversations ran on: the first agent listed.
 fn restored_agent() -> &'static nessa_types::agents::AgentDescriptor {
-    nessa_types::agents::all()[0]
+    nessa_types::agents::vendors::descriptors()
+        .next()
+        .expect("a build compiles at least one agent")
 }
 
 /// The model they ran, the restored agent's bundled default.

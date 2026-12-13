@@ -279,7 +279,8 @@ impl<'de> Deserialize<'de> for Login {
 /// them itself has its own login, and a gateway's is not used.
 #[must_use]
 pub fn login_variables(agent: crate::agents::AgentId) -> &'static [&'static str] {
-    agent.descriptor().launch.lease_login_variables
+    nessa_types::agents::vendors::compiled(agent)
+        .map_or(&[], |descriptor| descriptor.launch.lease_login_variables)
 }
 
 /// Where Codex finds the file its ChatGPT access token is kept in for its
@@ -313,8 +314,8 @@ pub fn is_chatgpt_access_token(login: &Login) -> bool {
 /// A ChatGPT access token for Codex ([`is_chatgpt_access_token`]) is in no
 /// variable: it goes in a file ([`CHATGPT_TOKEN_FILE_VARIABLE`]).
 #[must_use]
-pub fn login_variable(agent: crate::agents::AgentId, login: &Login) -> &'static str {
-    let descriptor = agent.descriptor();
+pub fn login_variable(agent: crate::agents::AgentId, login: &Login) -> Option<&'static str> {
+    let descriptor = nessa_types::agents::vendors::compiled(agent)?;
     descriptor
         .launch
         .api_key_prefix
@@ -326,7 +327,7 @@ pub fn login_variable(agent: crate::agents::AgentId, login: &Login) -> &'static 
                 .find(|(_, kind)| *kind == nessa_types::agents::AgentCredentialKind::ApiKey)
                 .map(|(variable, _)| *variable)
         })
-        .unwrap_or(login_variables(agent)[0])
+        .or_else(|| login_variables(agent).first().copied())
 }
 
 /// What releasing a harness, or everything a lease started, took, as the

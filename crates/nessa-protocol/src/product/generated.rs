@@ -720,6 +720,10 @@ pub enum ConversationStartupFailureCode {
     Storage,
     #[serde(rename = "cleanup")]
     Cleanup,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
+    #[serde(rename = "context_not_restored")]
+    ContextNotRestored,
 }
 impl ConversationStartupFailureCode {
     pub fn as_str(self) -> &'static str {
@@ -728,6 +732,8 @@ impl ConversationStartupFailureCode {
             Self::Provider => "provider",
             Self::Storage => "storage",
             Self::Cleanup => "cleanup",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::ContextNotRestored => "context_not_restored",
         }
     }
 }
@@ -1083,6 +1089,157 @@ pub struct ArtifactGetParams {
 pub struct ArtifactGetResult {
     pub artifact: ConversationArtifact,
     pub change: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactKind {
+    #[serde(rename = "document")]
+    Document,
+    #[serde(rename = "page")]
+    Page,
+    #[serde(rename = "text")]
+    Text,
+    #[serde(rename = "word")]
+    Word,
+    #[serde(rename = "spreadsheet")]
+    Spreadsheet,
+    #[serde(rename = "slides")]
+    Slides,
+    #[serde(rename = "pdf")]
+    Pdf,
+    #[serde(rename = "image")]
+    Image,
+    #[serde(rename = "video")]
+    Video,
+    #[serde(rename = "audio")]
+    Audio,
+    #[serde(rename = "code")]
+    Code,
+    #[serde(rename = "data")]
+    Data,
+    #[serde(rename = "archive")]
+    Archive,
+    #[serde(rename = "other")]
+    Other,
+}
+impl ArtifactKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Document => "document",
+            Self::Page => "page",
+            Self::Text => "text",
+            Self::Word => "word",
+            Self::Spreadsheet => "spreadsheet",
+            Self::Slides => "slides",
+            Self::Pdf => "pdf",
+            Self::Image => "image",
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Code => "code",
+            Self::Data => "data",
+            Self::Archive => "archive",
+            Self::Other => "other",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactReach {
+    #[serde(rename = "own")]
+    Own,
+    #[serde(rename = "group")]
+    Group,
+    #[serde(rename = "share")]
+    Share,
+}
+impl ArtifactReach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Group => "group",
+            Self::Share => "share",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ArtifactLibrarySort {
+    #[serde(rename = "newest")]
+    Newest,
+    #[serde(rename = "recent")]
+    Recent,
+}
+impl ArtifactLibrarySort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Newest => "newest",
+            Self::Recent => "recent",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryCursor {
+    pub incarnation: String,
+    pub seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryParams {
+    pub sort: ArtifactLibrarySort,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<ArtifactLibraryCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<ArtifactReach>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ArtifactKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryRow {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+    pub name: String,
+    pub mime_type: String,
+    pub kind: ArtifactKind,
+    pub size: u64,
+    pub version: ArtifactVersion,
+    pub digest: String,
+    pub recorded_at: u64,
+    pub publisher: ArtifactActorKind,
+    pub reach: ArtifactReach,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactLibraryResult {
+    pub rows: Vec<ArtifactLibraryRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ArtifactLibraryCursor>,
+    pub whole: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactOpenedParams {
+    pub conversation_id: String,
+    pub artifact_id: ArtifactId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ArtifactOpenedResult {
+    pub marked: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3702,8 +3859,6 @@ pub enum AgentRuntimeInvalidReason {
     UnsupportedShim,
     #[serde(rename = "version_unreadable")]
     VersionUnreadable,
-    #[serde(rename = "path_unstorable")]
-    PathUnstorable,
 }
 impl AgentRuntimeInvalidReason {
     pub fn as_str(self) -> &'static str {
@@ -3715,7 +3870,27 @@ impl AgentRuntimeInvalidReason {
             Self::TemporaryFolder => "temporary_folder",
             Self::UnsupportedShim => "unsupported_shim",
             Self::VersionUnreadable => "version_unreadable",
-            Self::PathUnstorable => "path_unstorable",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentRuntimeNote {
+    pub kind: AgentRuntimeNoteKind,
+    pub names: Vec<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentRuntimeNoteKind {
+    #[serde(rename = "anthropic_model_in_settings")]
+    AnthropicModelInSettings,
+    #[serde(rename = "provider_credentials_in_shell")]
+    ProviderCredentialsInShell,
+}
+impl AgentRuntimeNoteKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AnthropicModelInSettings => "anthropic_model_in_settings",
+            Self::ProviderCredentialsInShell => "provider_credentials_in_shell",
         }
     }
 }
@@ -3740,6 +3915,8 @@ pub struct AgentRuntimeStatus {
     pub install_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<AgentRuntimeNote>>,
     pub generation: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -3783,6 +3960,23 @@ pub struct AgentsSetExecutablePathResult {
     pub snapshot_id: CatalogSnapshotId,
     pub gateway_epoch: GatewayEpoch,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetEnabledParams {
+    pub agent: String,
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_digest: Option<String>,
+    pub request_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentsSetEnabledResult {
+    pub agent: String,
+    pub enabled: bool,
+    pub snapshot_id: CatalogSnapshotId,
+    pub gateway_epoch: GatewayEpoch,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentRuntimeCommandErrorCode {
     #[serde(rename = "request_reused")]
@@ -3801,6 +3995,10 @@ pub enum AgentRuntimeCommandErrorCode {
     ConversationsNotConfigured,
     #[serde(rename = "temporarily_unavailable")]
     TemporarilyUnavailable,
+    #[serde(rename = "not_a_catalog_agent")]
+    NotACatalogAgent,
+    #[serde(rename = "launch_changed")]
+    LaunchChanged,
 }
 impl AgentRuntimeCommandErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -3813,6 +4011,8 @@ impl AgentRuntimeCommandErrorCode {
             Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
             Self::ConversationsNotConfigured => "conversations_not_configured",
             Self::TemporarilyUnavailable => "temporarily_unavailable",
+            Self::NotACatalogAgent => "not_a_catalog_agent",
+            Self::LaunchChanged => "launch_changed",
         }
     }
 }
@@ -3841,8 +4041,16 @@ pub struct AgentsDescribeResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentLaunch {
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub launch_digest: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentDescription {
     pub name: String,
+    pub kind: String,
     pub display_name: String,
     pub needs_sign_in: bool,
     pub account_kinds: Vec<AgentAccountKind>,
@@ -3871,6 +4079,9 @@ pub struct AgentDescription {
     pub folder_variable: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub composer_default_model: Option<String>,
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<AgentLaunch>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum AgentAccountKind {
@@ -5308,6 +5519,8 @@ pub struct PermissionRule {
     pub workspace: String,
     pub source: String,
     pub tool: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
     pub effect: PermissionRuleEffect,
 }
 #[derive(Deserialize, Serialize)]
@@ -5414,6 +5627,12 @@ pub struct ConversationSetModelParams {
     pub conversation_id: String,
     pub request_id: String,
     pub model: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationStartFreshParams {
+    pub conversation_id: String,
+    pub request_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6841,6 +7060,8 @@ pub struct VoiceSaveKeyParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceStartCallParams {
     pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceTransport {
@@ -6863,14 +7084,86 @@ pub enum VoiceToolName {
     SendToAgent,
     #[serde(rename = "stop_agent")]
     StopAgent,
+    #[serde(rename = "read_chat")]
+    ReadChat,
+    #[serde(rename = "list_changes")]
+    ListChanges,
+    #[serde(rename = "read_change")]
+    ReadChange,
+    #[serde(rename = "list_files")]
+    ListFiles,
+    #[serde(rename = "read_file")]
+    ReadFile,
+    #[serde(rename = "search_files")]
+    SearchFiles,
+    #[serde(rename = "pick_choice")]
+    PickChoice,
 }
 impl VoiceToolName {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::SendToAgent => "send_to_agent",
             Self::StopAgent => "stop_agent",
+            Self::ReadChat => "read_chat",
+            Self::ListChanges => "list_changes",
+            Self::ReadChange => "read_change",
+            Self::ListFiles => "list_files",
+            Self::ReadFile => "read_file",
+            Self::SearchFiles => "search_files",
+            Self::PickChoice => "pick_choice",
         }
     }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum VoiceReadTool {
+    #[serde(rename = "read_chat")]
+    ReadChat,
+    #[serde(rename = "list_changes")]
+    ListChanges,
+    #[serde(rename = "read_change")]
+    ReadChange,
+    #[serde(rename = "list_files")]
+    ListFiles,
+    #[serde(rename = "read_file")]
+    ReadFile,
+    #[serde(rename = "search_files")]
+    SearchFiles,
+}
+impl VoiceReadTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadChat => "read_chat",
+            Self::ListChanges => "list_changes",
+            Self::ReadChange => "read_change",
+            Self::ListFiles => "list_files",
+            Self::ReadFile => "read_file",
+            Self::SearchFiles => "search_files",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceReadArguments {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceReadParams {
+    pub grant_id: String,
+    pub tool: VoiceReadTool,
+    pub arguments: VoiceReadArguments,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceReadResult {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -6880,6 +7173,8 @@ pub struct VoiceCall {
     pub client_secret: String,
     pub expires_at: u64,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_id: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum VoiceErrorCode {
@@ -6897,6 +7192,10 @@ pub enum VoiceErrorCode {
     VoiceAuditUnavailable,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+    #[serde(rename = "decision_not_waiting")]
+    DecisionNotWaiting,
+    #[serde(rename = "voice_grant_unknown")]
+    VoiceGrantUnknown,
 }
 impl VoiceErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -6908,6 +7207,8 @@ impl VoiceErrorCode {
             Self::VoiceStorageUnavailable => "voice_storage_unavailable",
             Self::VoiceAuditUnavailable => "voice_audit_unavailable",
             Self::VaultLocked => "vault_locked",
+            Self::DecisionNotWaiting => "decision_not_waiting",
+            Self::VoiceGrantUnknown => "voice_grant_unknown",
         }
     }
 }
@@ -9465,6 +9766,10 @@ pub const MIN_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 1;
 pub const MAX_CONVERSATION_SUBSCRIPTION_ID_CHARACTERS: usize = 20;
 pub const MIN_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 1;
 pub const MAX_VIEW_CURSOR_INCARNATION_CHARACTERS: usize = 128;
+pub const MAX_LIBRARY_PAGE: usize = 200;
+pub const DEFAULT_LIBRARY_PAGE: usize = 50;
+pub const MAX_LIBRARY_QUERY_CHARS: usize = 128;
+pub const LIBRARY_PAGE_BYTES: usize = 49152;
 /// Published `transcriptState` values. A view carrying any other is outside the contract.
 pub const TRANSCRIPT_STATES: &[&str] = &[
     "not_loaded",
@@ -9523,6 +9828,11 @@ pub const MAX_QUESTION_ENTRY_MESSAGE_BYTES: usize = 48;
 pub const MAX_MCP_CONTEXT_BYTES: usize = 8192;
 /// Published bound from the product schema.
 pub const MIN_MCP_MESSAGE_CHARACTERS: usize = 1;
+pub const MAX_VOICE_READ_PATH_CHARACTERS: usize = 1024;
+pub const MAX_VOICE_READ_QUERY_CHARACTERS: usize = 200;
+pub const MAX_VOICE_READ_OFFSET: usize = 9007199254740991;
+pub const MAX_RUNTIME_NOTES: usize = 4;
+pub const MAX_RUNTIME_NOTE_NAMES: usize = 8;
 pub const RECHECKS_PER_WINDOW: usize = 6;
 pub const REMEMBERED_RECHECKS: usize = 64;
 pub const RECHECK_WINDOW_MS: u64 = 60000;
@@ -9607,6 +9917,8 @@ pub mod product_method {
     pub const ARTIFACT_UNPUBLISH: &str = "artifact.unpublish";
     pub const ARTIFACT_GET: &str = "artifact.get";
     pub const ARTIFACT_VERSIONS: &str = "artifact.versions";
+    pub const ARTIFACT_LIBRARY: &str = "artifact.library";
+    pub const ARTIFACT_OPENED: &str = "artifact.opened";
     pub const ARTIFACT_REVISE: &str = "artifact.revise";
     pub const ARTIFACT_COMMENTS: &str = "artifact.comments";
     pub const ARTIFACT_REPLIES: &str = "artifact.replies";
@@ -9632,6 +9944,7 @@ pub mod product_method {
     pub const AGENTS_RUNTIME_STATUS: &str = "agents.runtimeStatus";
     pub const AGENTS_RECHECK_RUNTIMES: &str = "agents.recheckRuntimes";
     pub const AGENTS_SET_EXECUTABLE_PATH: &str = "agents.setExecutablePath";
+    pub const AGENTS_SET_ENABLED: &str = "agents.setEnabled";
     pub const CONVERSATION_SET_APPROVAL_MODE: &str = "conversation.setApprovalMode";
     pub const CONVERSATION_SET_USAGE_LIMIT_AUTO_CONTINUE: &str =
         "conversation.setUsageLimitAutoContinue";
@@ -9726,6 +10039,7 @@ pub mod product_method {
     pub const CONVERSATION_PEEK: &str = "conversation.peek";
     pub const CONVERSATION_SET_MODEL: &str = "conversation.setModel";
     pub const CONVERSATION_SWITCH_AGENT: &str = "conversation.switchAgent";
+    pub const CONVERSATION_START_FRESH: &str = "conversation.startFresh";
     pub const CONVERSATION_FORK: &str = "conversation.fork";
     pub const VAULT_STATUS: &str = "vault.status";
     pub const VAULT_SETUP: &str = "vault.setup";
@@ -9767,6 +10081,7 @@ pub mod product_method {
     pub const VOICE_SAVE_KEY: &str = "voice.saveKey";
     pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
     pub const VOICE_START_CALL: &str = "voice.startCall";
+    pub const VOICE_READ: &str = "voice.read";
     pub const TERMINAL_OPEN: &str = "terminal.open";
     pub const TERMINAL_LIST: &str = "terminal.list";
     pub const TERMINAL_ATTACH: &str = "terminal.attach";
@@ -10062,7 +10377,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 303
+                items.len() <= 308
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10148,6 +10463,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.unpublish",
     "artifact.get",
     "artifact.versions",
+    "artifact.library",
+    "artifact.opened",
     "artifact.revise",
     "artifact.comments",
     "artifact.replies",
@@ -10173,6 +10490,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "agents.runtimeStatus",
     "agents.recheckRuntimes",
     "agents.setExecutablePath",
+    "agents.setEnabled",
     "conversation.setApprovalMode",
     "conversation.setUsageLimitAutoContinue",
     "conversation.catalogueHead",
@@ -10266,6 +10584,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "conversation.peek",
     "conversation.setModel",
     "conversation.switchAgent",
+    "conversation.startFresh",
     "conversation.fork",
     "vault.status",
     "vault.setup",
@@ -10307,6 +10626,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "voice.saveKey",
     "voice.forgetKey",
     "voice.startCall",
+    "voice.read",
     "terminal.open",
     "terminal.list",
     "terminal.attach",
@@ -10519,6 +10839,8 @@ pub enum ProductMethod {
     ArtifactUnpublish,
     ArtifactGet,
     ArtifactVersions,
+    ArtifactLibrary,
+    ArtifactOpened,
     ArtifactRevise,
     ArtifactComments,
     ArtifactReplies,
@@ -10544,6 +10866,7 @@ pub enum ProductMethod {
     AgentsRuntimeStatus,
     AgentsRecheckRuntimes,
     AgentsSetExecutablePath,
+    AgentsSetEnabled,
     ConversationSetApprovalMode,
     ConversationSetUsageLimitAutoContinue,
     ConversationCatalogueHead,
@@ -10637,6 +10960,7 @@ pub enum ProductMethod {
     ConversationPeek,
     ConversationSetModel,
     ConversationSwitchAgent,
+    ConversationStartFresh,
     ConversationFork,
     VaultStatus,
     VaultSetup,
@@ -10678,6 +11002,7 @@ pub enum ProductMethod {
     VoiceSaveKey,
     VoiceForgetKey,
     VoiceStartCall,
+    VoiceRead,
     TerminalOpen,
     TerminalList,
     TerminalAttach,
@@ -10828,6 +11153,8 @@ impl ProductMethod {
         ProductMethod::ArtifactUnpublish,
         ProductMethod::ArtifactGet,
         ProductMethod::ArtifactVersions,
+        ProductMethod::ArtifactLibrary,
+        ProductMethod::ArtifactOpened,
         ProductMethod::ArtifactRevise,
         ProductMethod::ArtifactComments,
         ProductMethod::ArtifactReplies,
@@ -10853,6 +11180,7 @@ impl ProductMethod {
         ProductMethod::AgentsRuntimeStatus,
         ProductMethod::AgentsRecheckRuntimes,
         ProductMethod::AgentsSetExecutablePath,
+        ProductMethod::AgentsSetEnabled,
         ProductMethod::ConversationSetApprovalMode,
         ProductMethod::ConversationSetUsageLimitAutoContinue,
         ProductMethod::ConversationCatalogueHead,
@@ -10946,6 +11274,7 @@ impl ProductMethod {
         ProductMethod::ConversationPeek,
         ProductMethod::ConversationSetModel,
         ProductMethod::ConversationSwitchAgent,
+        ProductMethod::ConversationStartFresh,
         ProductMethod::ConversationFork,
         ProductMethod::VaultStatus,
         ProductMethod::VaultSetup,
@@ -10987,6 +11316,7 @@ impl ProductMethod {
         ProductMethod::VoiceSaveKey,
         ProductMethod::VoiceForgetKey,
         ProductMethod::VoiceStartCall,
+        ProductMethod::VoiceRead,
         ProductMethod::TerminalOpen,
         ProductMethod::TerminalList,
         ProductMethod::TerminalAttach,
@@ -11140,6 +11470,8 @@ impl ProductMethod {
             "artifact.unpublish" => Some(ProductMethod::ArtifactUnpublish),
             "artifact.get" => Some(ProductMethod::ArtifactGet),
             "artifact.versions" => Some(ProductMethod::ArtifactVersions),
+            "artifact.library" => Some(ProductMethod::ArtifactLibrary),
+            "artifact.opened" => Some(ProductMethod::ArtifactOpened),
             "artifact.revise" => Some(ProductMethod::ArtifactRevise),
             "artifact.comments" => Some(ProductMethod::ArtifactComments),
             "artifact.replies" => Some(ProductMethod::ArtifactReplies),
@@ -11165,6 +11497,7 @@ impl ProductMethod {
             "agents.runtimeStatus" => Some(ProductMethod::AgentsRuntimeStatus),
             "agents.recheckRuntimes" => Some(ProductMethod::AgentsRecheckRuntimes),
             "agents.setExecutablePath" => Some(ProductMethod::AgentsSetExecutablePath),
+            "agents.setEnabled" => Some(ProductMethod::AgentsSetEnabled),
             "conversation.setApprovalMode" => Some(ProductMethod::ConversationSetApprovalMode),
             "conversation.setUsageLimitAutoContinue" => {
                 Some(ProductMethod::ConversationSetUsageLimitAutoContinue)
@@ -11262,6 +11595,7 @@ impl ProductMethod {
             "conversation.peek" => Some(ProductMethod::ConversationPeek),
             "conversation.setModel" => Some(ProductMethod::ConversationSetModel),
             "conversation.switchAgent" => Some(ProductMethod::ConversationSwitchAgent),
+            "conversation.startFresh" => Some(ProductMethod::ConversationStartFresh),
             "conversation.fork" => Some(ProductMethod::ConversationFork),
             "vault.status" => Some(ProductMethod::VaultStatus),
             "vault.setup" => Some(ProductMethod::VaultSetup),
@@ -11303,6 +11637,7 @@ impl ProductMethod {
             "voice.saveKey" => Some(ProductMethod::VoiceSaveKey),
             "voice.forgetKey" => Some(ProductMethod::VoiceForgetKey),
             "voice.startCall" => Some(ProductMethod::VoiceStartCall),
+            "voice.read" => Some(ProductMethod::VoiceRead),
             "terminal.open" => Some(ProductMethod::TerminalOpen),
             "terminal.list" => Some(ProductMethod::TerminalList),
             "terminal.attach" => Some(ProductMethod::TerminalAttach),
@@ -11457,6 +11792,8 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => "artifact.unpublish",
             ProductMethod::ArtifactGet => "artifact.get",
             ProductMethod::ArtifactVersions => "artifact.versions",
+            ProductMethod::ArtifactLibrary => "artifact.library",
+            ProductMethod::ArtifactOpened => "artifact.opened",
             ProductMethod::ArtifactRevise => "artifact.revise",
             ProductMethod::ArtifactComments => "artifact.comments",
             ProductMethod::ArtifactReplies => "artifact.replies",
@@ -11482,6 +11819,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => "agents.runtimeStatus",
             ProductMethod::AgentsRecheckRuntimes => "agents.recheckRuntimes",
             ProductMethod::AgentsSetExecutablePath => "agents.setExecutablePath",
+            ProductMethod::AgentsSetEnabled => "agents.setEnabled",
             ProductMethod::ConversationSetApprovalMode => "conversation.setApprovalMode",
             ProductMethod::ConversationSetUsageLimitAutoContinue => {
                 "conversation.setUsageLimitAutoContinue"
@@ -11577,6 +11915,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => "conversation.peek",
             ProductMethod::ConversationSetModel => "conversation.setModel",
             ProductMethod::ConversationSwitchAgent => "conversation.switchAgent",
+            ProductMethod::ConversationStartFresh => "conversation.startFresh",
             ProductMethod::ConversationFork => "conversation.fork",
             ProductMethod::VaultStatus => "vault.status",
             ProductMethod::VaultSetup => "vault.setup",
@@ -11618,6 +11957,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => "voice.saveKey",
             ProductMethod::VoiceForgetKey => "voice.forgetKey",
             ProductMethod::VoiceStartCall => "voice.startCall",
+            ProductMethod::VoiceRead => "voice.read",
             ProductMethod::TerminalOpen => "terminal.open",
             ProductMethod::TerminalList => "terminal.list",
             ProductMethod::TerminalAttach => "terminal.attach",
@@ -11770,6 +12110,8 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => Some("conversation.write"),
             ProductMethod::ArtifactGet => Some("conversation.read"),
             ProductMethod::ArtifactVersions => Some("conversation.read"),
+            ProductMethod::ArtifactLibrary => Some("conversation.read"),
+            ProductMethod::ArtifactOpened => Some("conversation.read"),
             ProductMethod::ArtifactRevise => Some("conversation.write"),
             ProductMethod::ArtifactComments => Some("conversation.read"),
             ProductMethod::ArtifactReplies => Some("conversation.read"),
@@ -11795,6 +12137,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => Some("server.read"),
             ProductMethod::AgentsRecheckRuntimes => Some("runtime.manage"),
             ProductMethod::AgentsSetExecutablePath => Some("runtime.manage"),
+            ProductMethod::AgentsSetEnabled => Some("runtime.manage"),
             ProductMethod::ConversationSetApprovalMode => Some("conversation.write"),
             ProductMethod::ConversationSetUsageLimitAutoContinue => Some("credential.manage"),
             ProductMethod::ConversationCatalogueHead => Some("conversation.read"),
@@ -11888,6 +12231,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => Some("conversation.write"),
             ProductMethod::ConversationSetModel => Some("conversation.write"),
             ProductMethod::ConversationSwitchAgent => Some("conversation.write"),
+            ProductMethod::ConversationStartFresh => Some("conversation.write"),
             ProductMethod::ConversationFork => Some("conversation.write"),
             ProductMethod::VaultStatus => Some("credential.manage"),
             ProductMethod::VaultSetup => Some("credential.manage"),
@@ -11929,6 +12273,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => Some("credential.manage"),
             ProductMethod::VoiceForgetKey => Some("credential.manage"),
             ProductMethod::VoiceStartCall => Some("conversation.write"),
+            ProductMethod::VoiceRead => Some("conversation.read"),
             ProductMethod::TerminalOpen => Some("credential.manage"),
             ProductMethod::TerminalList => Some("credential.manage"),
             ProductMethod::TerminalAttach => Some("credential.manage"),
@@ -12082,6 +12427,8 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => false,
             ProductMethod::ArtifactGet => true,
             ProductMethod::ArtifactVersions => true,
+            ProductMethod::ArtifactLibrary => false,
+            ProductMethod::ArtifactOpened => false,
             ProductMethod::ArtifactRevise => false,
             ProductMethod::ArtifactComments => true,
             ProductMethod::ArtifactReplies => true,
@@ -12107,6 +12454,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => false,
             ProductMethod::AgentsRecheckRuntimes => false,
             ProductMethod::AgentsSetExecutablePath => false,
+            ProductMethod::AgentsSetEnabled => false,
             ProductMethod::ConversationSetApprovalMode => false,
             ProductMethod::ConversationSetUsageLimitAutoContinue => false,
             ProductMethod::ConversationCatalogueHead => false,
@@ -12200,6 +12548,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => true,
             ProductMethod::ConversationSetModel => false,
             ProductMethod::ConversationSwitchAgent => false,
+            ProductMethod::ConversationStartFresh => false,
             ProductMethod::ConversationFork => false,
             ProductMethod::VaultStatus => false,
             ProductMethod::VaultSetup => false,
@@ -12241,6 +12590,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => false,
             ProductMethod::VoiceForgetKey => false,
             ProductMethod::VoiceStartCall => false,
+            ProductMethod::VoiceRead => false,
             ProductMethod::TerminalOpen => false,
             ProductMethod::TerminalList => false,
             ProductMethod::TerminalAttach => false,
@@ -12392,6 +12742,8 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => ProductLane::Controls,
             ProductMethod::ArtifactGet => ProductLane::ArtifactReads,
             ProductMethod::ArtifactVersions => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactLibrary => ProductLane::ArtifactReads,
+            ProductMethod::ArtifactOpened => ProductLane::Controls,
             ProductMethod::ArtifactRevise => ProductLane::Controls,
             ProductMethod::ArtifactComments => ProductLane::ArtifactReads,
             ProductMethod::ArtifactReplies => ProductLane::ArtifactReads,
@@ -12417,6 +12769,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => ProductLane::Requests,
             ProductMethod::AgentsRecheckRuntimes => ProductLane::Requests,
             ProductMethod::AgentsSetExecutablePath => ProductLane::Requests,
+            ProductMethod::AgentsSetEnabled => ProductLane::Requests,
             ProductMethod::ConversationSetApprovalMode => ProductLane::Requests,
             ProductMethod::ConversationSetUsageLimitAutoContinue => ProductLane::Requests,
             ProductMethod::ConversationCatalogueHead => ProductLane::RecordReads,
@@ -12510,6 +12863,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => ProductLane::Requests,
             ProductMethod::ConversationSetModel => ProductLane::Requests,
             ProductMethod::ConversationSwitchAgent => ProductLane::Requests,
+            ProductMethod::ConversationStartFresh => ProductLane::Requests,
             ProductMethod::ConversationFork => ProductLane::Requests,
             ProductMethod::VaultStatus => ProductLane::Requests,
             ProductMethod::VaultSetup => ProductLane::Requests,
@@ -12551,6 +12905,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => ProductLane::Requests,
             ProductMethod::VoiceForgetKey => ProductLane::Requests,
             ProductMethod::VoiceStartCall => ProductLane::Requests,
+            ProductMethod::VoiceRead => ProductLane::Requests,
             ProductMethod::TerminalOpen => ProductLane::Requests,
             ProductMethod::TerminalList => ProductLane::Requests,
             ProductMethod::TerminalAttach => ProductLane::Requests,
@@ -12709,6 +13064,8 @@ impl ProductMethod {
             ProductMethod::ArtifactUnpublish => Some(&["ConversationMutationResult"]),
             ProductMethod::ArtifactGet => Some(&["ArtifactGetResult"]),
             ProductMethod::ArtifactVersions => Some(&["ArtifactVersionsResult"]),
+            ProductMethod::ArtifactLibrary => Some(&["ArtifactLibraryResult"]),
+            ProductMethod::ArtifactOpened => Some(&["ArtifactOpenedResult"]),
             ProductMethod::ArtifactRevise => Some(&["ArtifactWriteResult"]),
             ProductMethod::ArtifactComments => Some(&["ArtifactCommentsResult"]),
             ProductMethod::ArtifactReplies => Some(&["ArtifactRepliesResult"]),
@@ -12734,6 +13091,7 @@ impl ProductMethod {
             ProductMethod::AgentsRuntimeStatus => Some(&["AgentsRuntimeStatusResult"]),
             ProductMethod::AgentsRecheckRuntimes => Some(&["AgentsRecheckRuntimesResult"]),
             ProductMethod::AgentsSetExecutablePath => Some(&["AgentsSetExecutablePathResult"]),
+            ProductMethod::AgentsSetEnabled => Some(&["AgentsSetEnabledResult"]),
             ProductMethod::ConversationSetApprovalMode => {
                 Some(&["ConversationSetApprovalModeResult"])
             }
@@ -12839,6 +13197,7 @@ impl ProductMethod {
             ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
             ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
             ProductMethod::ConversationSwitchAgent => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationStartFresh => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
             ProductMethod::VaultStatus => Some(&["VaultStatus"]),
             ProductMethod::VaultSetup => Some(&["VaultStatus"]),
@@ -12880,6 +13239,7 @@ impl ProductMethod {
             ProductMethod::VoiceSaveKey => Some(&["VoiceStatus"]),
             ProductMethod::VoiceForgetKey => Some(&["VoiceStatus"]),
             ProductMethod::VoiceStartCall => Some(&["VoiceCall"]),
+            ProductMethod::VoiceRead => Some(&["VoiceReadResult"]),
             ProductMethod::TerminalOpen => Some(&["TerminalOpenResult"]),
             ProductMethod::TerminalList => Some(&["TerminalListResult"]),
             ProductMethod::TerminalAttach => Some(&["EmptyResult"]),
@@ -13169,6 +13529,12 @@ impl ProductMethod {
             ProductMethod::ArtifactVersions => ProductParams::ArtifactVersions(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ArtifactLibrary => ProductParams::ArtifactLibrary(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ArtifactOpened => ProductParams::ArtifactOpened(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -13247,6 +13613,9 @@ impl ProductMethod {
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::AgentsSetExecutablePath => ProductParams::AgentsSetExecutablePath(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::AgentsSetEnabled => ProductParams::AgentsSetEnabled(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::ConversationSetApprovalMode => {
@@ -13556,6 +13925,9 @@ impl ProductMethod {
             ProductMethod::ConversationSwitchAgent => ProductParams::ConversationSwitchAgent(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ConversationStartFresh => ProductParams::ConversationStartFresh(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationFork => ProductParams::ConversationFork(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -13693,6 +14065,9 @@ impl ProductMethod {
             ProductMethod::VoiceStartCall => ProductParams::VoiceStartCall(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::VoiceRead => {
+                ProductParams::VoiceRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            }
             ProductMethod::TerminalOpen => ProductParams::TerminalOpen(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -14035,6 +14410,8 @@ pub enum ProductParams {
     ArtifactUnpublish(ArtifactUnpublishParams),
     ArtifactGet(ArtifactGetParams),
     ArtifactVersions(ArtifactVersionsParams),
+    ArtifactLibrary(ArtifactLibraryParams),
+    ArtifactOpened(ArtifactOpenedParams),
     ArtifactRevise(ArtifactReviseParams),
     ArtifactComments(ArtifactCommentsParams),
     ArtifactReplies(ArtifactRepliesParams),
@@ -14060,6 +14437,7 @@ pub enum ProductParams {
     AgentsRuntimeStatus,
     AgentsRecheckRuntimes(AgentsRecheckRuntimesParams),
     AgentsSetExecutablePath(AgentsSetExecutablePathParams),
+    AgentsSetEnabled(AgentsSetEnabledParams),
     ConversationSetApprovalMode(ConversationSetApprovalModeParams),
     ConversationSetUsageLimitAutoContinue(ConversationSetUsageLimitAutoContinueParams),
     ConversationCatalogueHead(ConversationCatalogueHeadParams),
@@ -14153,6 +14531,7 @@ pub enum ProductParams {
     ConversationPeek(ConversationReadParams),
     ConversationSetModel(ConversationSetModelParams),
     ConversationSwitchAgent(ConversationSwitchAgentParams),
+    ConversationStartFresh(ConversationStartFreshParams),
     ConversationFork(ConversationForkParams),
     VaultStatus,
     VaultSetup(VaultPassphraseParams),
@@ -14194,6 +14573,7 @@ pub enum ProductParams {
     VoiceSaveKey(VoiceSaveKeyParams),
     VoiceForgetKey,
     VoiceStartCall(VoiceStartCallParams),
+    VoiceRead(VoiceReadParams),
     TerminalOpen(TerminalOpenParams),
     TerminalList,
     TerminalAttach(TerminalViewParams),
@@ -14355,6 +14735,8 @@ impl ProductParams {
             ProductParams::ArtifactUnpublish(_) => ProductMethod::ArtifactUnpublish,
             ProductParams::ArtifactGet(_) => ProductMethod::ArtifactGet,
             ProductParams::ArtifactVersions(_) => ProductMethod::ArtifactVersions,
+            ProductParams::ArtifactLibrary(_) => ProductMethod::ArtifactLibrary,
+            ProductParams::ArtifactOpened(_) => ProductMethod::ArtifactOpened,
             ProductParams::ArtifactRevise(_) => ProductMethod::ArtifactRevise,
             ProductParams::ArtifactComments(_) => ProductMethod::ArtifactComments,
             ProductParams::ArtifactReplies(_) => ProductMethod::ArtifactReplies,
@@ -14380,6 +14762,7 @@ impl ProductParams {
             ProductParams::AgentsRuntimeStatus => ProductMethod::AgentsRuntimeStatus,
             ProductParams::AgentsRecheckRuntimes(_) => ProductMethod::AgentsRecheckRuntimes,
             ProductParams::AgentsSetExecutablePath(_) => ProductMethod::AgentsSetExecutablePath,
+            ProductParams::AgentsSetEnabled(_) => ProductMethod::AgentsSetEnabled,
             ProductParams::ConversationSetApprovalMode(_) => {
                 ProductMethod::ConversationSetApprovalMode
             }
@@ -14487,6 +14870,7 @@ impl ProductParams {
             ProductParams::ConversationPeek(_) => ProductMethod::ConversationPeek,
             ProductParams::ConversationSetModel(_) => ProductMethod::ConversationSetModel,
             ProductParams::ConversationSwitchAgent(_) => ProductMethod::ConversationSwitchAgent,
+            ProductParams::ConversationStartFresh(_) => ProductMethod::ConversationStartFresh,
             ProductParams::ConversationFork(_) => ProductMethod::ConversationFork,
             ProductParams::VaultStatus => ProductMethod::VaultStatus,
             ProductParams::VaultSetup(_) => ProductMethod::VaultSetup,
@@ -14528,6 +14912,7 @@ impl ProductParams {
             ProductParams::VoiceSaveKey(_) => ProductMethod::VoiceSaveKey,
             ProductParams::VoiceForgetKey => ProductMethod::VoiceForgetKey,
             ProductParams::VoiceStartCall(_) => ProductMethod::VoiceStartCall,
+            ProductParams::VoiceRead(_) => ProductMethod::VoiceRead,
             ProductParams::TerminalOpen(_) => ProductMethod::TerminalOpen,
             ProductParams::TerminalList => ProductMethod::TerminalList,
             ProductParams::TerminalAttach(_) => ProductMethod::TerminalAttach,

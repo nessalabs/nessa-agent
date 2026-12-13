@@ -454,7 +454,7 @@ configured model. The trace store belongs to the Agent
 lifetime, so replacing a model factory cannot orphan a span started earlier.
 `Agent::set_approval_mode(mode, actor)` also permits an active owner turn. Neither
 control answers, replaces or cancels existing permission requests. A checked grant
-must continue to use Ask with native hooks disabled: relaxing it is refused before
+must continue to use Ask (the harness's own hooks, when on, still run): leaving Ask is refused before
 dispatch, and a model acknowledgement that unexpectedly relaxes it fences the
 uncertain generation. `agents::models` tests these active-turn relationships.
 

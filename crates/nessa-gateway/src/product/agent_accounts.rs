@@ -59,6 +59,7 @@ fn refusal(error: AccountCommandError) -> &'static str {
         AccountCommandError::NotFound => "account_not_found",
         AccountCommandError::Forbidden => "forbidden",
         AccountCommandError::NotInstalled => "agent_not_installed",
+        AccountCommandError::AgentUnavailable => "agent_unavailable",
         AccountCommandError::LabelTaken => "label_taken",
         AccountCommandError::RevisionMoved => "revision_conflict",
         AccountCommandError::NotActive => "account_not_active",

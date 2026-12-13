@@ -104,6 +104,10 @@ fn origin_value(conversation: &str, origin: &TurnOrigin) -> Value {
         TurnOrigin::Resumed { execution } | TurnOrigin::Continued { execution } => {
             value["from"] = json!({"conversationId": conversation, "executionId": execution});
         }
+        TurnOrigin::Nudge { execution } => {
+            value["from"] = json!({"conversationId": conversation, "executionId": execution});
+            value["cause"] = json!("named_file");
+        }
         TurnOrigin::Event { source } => value["source"] = json!(source),
         TurnOrigin::App { server, tool } => {
             value["app"] = json!({"server": server, "tool": tool});

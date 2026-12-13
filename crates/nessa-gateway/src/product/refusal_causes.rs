@@ -130,6 +130,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::DeletionIncomplete(failures) => return deletion(out, failures),
         E::AgentNotConfigured => "agent-not-configured",
         E::AgentUnsupported => "agent-unsupported",
+        E::AgentUnavailable => "agent-unavailable",
         E::LeaseRefused(refusal) => return typed(out, "lease-refused", refusal),
         E::LeaseUnreadable => "lease-unreadable",
         E::EnvironmentNotConfigured => "environment-not-configured",
@@ -335,10 +336,12 @@ fn agent(out: &mut String, error: &AgentError) {
         A::Busy => "busy",
         A::ApprovalModeChanged => "approval-mode-changed",
         A::Closed => "closed",
+        A::AgentUnavailable => "agent-unavailable",
         A::SteeringUnconfirmed => "steering-unconfirmed",
         A::StalePermission => "stale-permission",
         A::Protocol(_) => "protocol",
         A::AuthenticationRequired { .. } => "authentication-required",
+        A::ContextNotRestored { .. } => "context-not-restored",
         A::UsageLimitReached(limit) => {
             let mut group = Group::new(out, "usage-limit");
             let _ = write!(group.cause("provider"), "{:?}", limit.provider());

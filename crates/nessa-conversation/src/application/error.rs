@@ -115,13 +115,8 @@ pub enum ConversationError {
     ProfileNotUsable,
     ModelAccountMissing,
     OwnerRequired,
-    /// The conversation on disk names an agent this build has no adapter for.
-    ///
-    /// Apart from [`Self::Metadata`] because the record was read perfectly well
-    /// and storage is working: what cannot be done is open it, and never on
-    /// this build. Telling the caller storage was unavailable would invite a
-    /// retry that can only fail the same way.
     AgentUnsupported,
+    AgentUnavailable,
     /// No lease could be granted to run this conversation's agent: here, the
     /// sandbox profile it asks for is not one both its binding and the
     /// environment can hold (row L2). Nothing ran, and the refusal is in the

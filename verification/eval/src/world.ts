@@ -453,6 +453,11 @@ export async function startWorld(
       if (change.whileStopped) await change.whileStopped()
       await supervisor.restart(command.process, change)
     },
+    output() {
+      const command = prepared?.command
+      if (!command) throw new NotReachedError(["world.local"])
+      return supervisor.child(command.process)?.output() ?? ""
+    },
     async run(args, runOptions = {}) {
       const command = prepared?.command
       if (!command) throw new NotReachedError(["world.local"])

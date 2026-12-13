@@ -26,6 +26,12 @@ pub use accounts::{
     ACCOUNT_STORE_UNAVAILABLE, ACCOUNT_UNAVAILABLE, DEFAULT_LABEL, MAX_KEY_BYTES, MAX_OWN_ACCOUNTS,
     REMOVAL_RECHECK,
 };
+mod enablement;
+pub use enablement::{
+    AgentEnabler, CommandInitiator, EnablementAttempt, EnablementAudit, EnablementAuditFailed,
+    EnablementCommand, EnablementCommands, EnablementOutcome, EnablementRefusal, EnablementState,
+    EnablerRefusal, MAX_ATTEMPTS,
+};
 mod gateway_catalog;
 pub use gateway_catalog::{CatalogWire, GatewayCatalog};
 mod host_environment;
@@ -37,15 +43,16 @@ mod login_shell;
 pub use login_shell::{CaptureCancel, CaptureRequest, LoginShell, ShellError, ShellReport};
 mod host_runtimes;
 pub use host_runtimes::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, FileIdentity, HostRuntimes,
-    RuntimeCommandRefusal, SharedHostRuntimes, UnresolvedHostRuntimes,
+    AdmittedRuntime, CandidateRefusal, FileIdentity, HostRuntimes, RuntimeCommandRefusal,
+    SharedHostRuntimes, UnresolvedHostRuntimes,
 };
 mod reported_version;
 pub use reported_version::{BandVersion, VerifiedVersion};
 mod local_host_runtimes;
 pub use local_host_runtimes::{
     search_path, settled_status, HostRuntimeParts, HostRuntimeSettings, Inspection,
-    LocalHostRuntimes, NoRuntimePins, RuntimePins, RuntimeProbe, VersionAnswer,
+    LocalHostRuntimes, NoRuntimeNotes, NoRuntimePins, RuntimeNotes, RuntimePins, RuntimeProbe,
+    VersionAnswer,
 };
 mod launch_sources;
 pub use launch_sources::{
@@ -72,5 +79,10 @@ mod readiness;
 pub use readiness::ReadAgentReadiness;
 mod readiness_cache;
 mod sign_in_evidence;
+mod standard_sign_ins;
 pub use readiness_cache::{AgentReadinessCache, ReadingFailure, READINESS_DEADLINE};
 pub use sign_in_evidence::{RefusedSignIns, SignInEvidenceStore, SignInObserver};
+pub use standard_sign_ins::{
+    RecheckFollower, StandardAgentSessions, StandardLaunch, StandardLaunchFuture,
+    StandardReadiness, StandardSessionFuture, StandardSignIn, StandardSignIns,
+};

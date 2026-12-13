@@ -412,8 +412,8 @@ async fn ownership_is_create_once_and_survives_reopening() {
 }
 
 #[tokio::test]
-async fn a_record_naming_an_agent_this_build_cannot_start_is_read_with_no_agent_and_can_be_deleted()
-{
+async fn spec_agent_034_a_record_naming_an_agent_this_build_cannot_start_keeps_its_name_and_can_be_deleted(
+) {
     let Opened {
         _directory,
         path,
@@ -433,7 +433,7 @@ async fn a_record_naming_an_agent_this_build_cannot_start_is_read_with_no_agent_
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(loaded.agent(), None);
+    assert_eq!(loaded.agent(), AgentId::parse("gemini"));
     // Listed, and deletable: neither needs the agent.
     ConversationSummaries::record(&store, &id, said("hello", 5))
         .await

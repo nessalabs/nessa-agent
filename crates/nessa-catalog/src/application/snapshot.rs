@@ -1,6 +1,7 @@
 use crate::domain::{CatalogSource, OverrideState, PriceBook, RuntimeRules};
 use nessa_sdk::application::model_catalog::ModelCatalog;
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
+use nessa_types::agents::AgentRegistry;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -25,6 +26,10 @@ impl CatalogMembers {
             prices,
             runtimes: Arc::new(runtimes),
         }
+    }
+
+    pub fn agents(&self) -> &Arc<AgentRegistry> {
+        self.models.agents()
     }
 
     pub fn with_runtimes(&self, runtimes: RuntimeRules) -> Self {
@@ -55,6 +60,7 @@ impl CatalogMembers {
         self.prices.digest() == other.prices.digest()
             && self.models.models() == other.models.models()
             && self.runtimes.as_ref() == other.runtimes.as_ref()
+            && self.agents() == other.agents()
     }
 }
 
@@ -114,6 +120,10 @@ impl CatalogSnapshot {
 
     pub fn runtimes(&self) -> &RuntimeRules {
         self.members.runtimes()
+    }
+
+    pub fn agents(&self) -> &AgentRegistry {
+        self.members.agents()
     }
 
     pub fn override_state(&self) -> &OverrideState {

@@ -137,6 +137,7 @@ export {
   type SetupHandoff,
   type SetupWindowClose,
 } from "./window"
+export { recordWindowFailure } from "./window"
 export {
   openOutputWindow,
   receiveOutputFile,

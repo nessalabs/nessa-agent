@@ -144,6 +144,17 @@ pub(in crate::infrastructure::acp) fn admission_refused(
     AgentError::Configuration(format!("executable use admission failed: {code}"))
 }
 
+pub(in crate::infrastructure::acp) fn executable_refused(
+    check: &str,
+    error: &crate::application::agent_execution::providers::ExecutableUseError,
+) -> AgentError {
+    if error.is_agent_unavailable() {
+        AgentError::AgentUnavailable
+    } else {
+        AgentError::Configuration(format!("executable {check} failed: {error}"))
+    }
+}
+
 /// Turn a provider's error response into this adapter's error, reporting what
 /// the provider said on the way past.
 ///
@@ -836,6 +847,8 @@ fn startup_deadline(
         other => other,
     }
 }
+const FAILED_START_STDERR_WAIT: Duration = Duration::from_millis(500);
+
 struct WorkerResult {
     cleanup: CleanupReport,
     settlement: ExecutionReport,
@@ -1165,6 +1178,28 @@ impl<P: AcpProfile> Worker<P> {
         self.send_encoded(frame, deadline).await
     }
 
+    async fn log_failed_start(&mut self, error: &AgentError) {
+        let now = self.config.clock.now();
+        let deadline = match error {
+            AgentError::StartupDeadline(_) => now,
+            AgentError::Transport(_) => now + FAILED_START_STDERR_WAIT,
+            _ => return,
+        };
+        let Some((stderr, status)) = self
+            .scope
+            .failed_start_output(self.config.clock.as_ref(), deadline)
+            .await
+        else {
+            return;
+        };
+        tracing::warn!(
+            error = %error,
+            exit_status = status.map(|status| status.to_string()),
+            stderr = stderr.trim_end(),
+            "agent failed before it answered initialize"
+        );
+    }
+
     async fn rpc(
         &mut self,
         method: &str,
@@ -1306,7 +1341,7 @@ impl<P: AcpProfile> Worker<P> {
             AgentStartupContext::New
         };
         let questions_enabled = self.config.tools_enabled && self.profile.supports_questions();
-        let init = self
+        let init = match self
             .rpc(
                 "initialize",
                 initialize_params(questions_enabled),
@@ -1314,7 +1349,17 @@ impl<P: AcpProfile> Worker<P> {
                 None,
             )
             .await
-            .map_err(|error| startup_deadline(error, AgentStartupPhase::Initialize, context))?;
+        {
+            Ok(init) => {
+                self.scope.stop_keeping_stderr();
+                init
+            }
+            Err(error) => {
+                let error = startup_deadline(error, AgentStartupPhase::Initialize, context);
+                self.log_failed_start(&error).await;
+                return Err(error.into());
+            }
+        };
         // The child has answered, so it is running and scanned. Start the
         // protocol budget here rather than carrying the remainder of a budget
         // that was sized for the operating system's work.
@@ -1350,10 +1395,7 @@ impl<P: AcpProfile> Worker<P> {
                 .pointer("/agentCapabilities/sessionCapabilities/resume")
                 .is_some_and(Value::is_object)
             {
-                return Err(AgentError::Unsupported(
-                    "provider does not support restoring a closed session".into(),
-                )
-                .into());
+                return Err(AgentError::ContextNotRestored { diagnostic: None }.into());
             }
             params
                 .as_object_mut()
@@ -1363,13 +1405,29 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             "session/new"
         };
-        self.config.executable.check_session().map_err(|error| {
-            AgentError::Configuration(format!("executable session check failed: {error}"))
-        })?;
-        let result = self
-            .rpc(method, params, deadline, None)
-            .await
-            .map_err(|error| startup_deadline(error, AgentStartupPhase::Session, context))?;
+        self.config
+            .executable
+            .check_session()
+            .map_err(|error| executable_refused("session check", &error))?;
+        if let Some(admitted) = &self.admitted_version {
+            admitted.check_session().map_err(|refusal| {
+                executable_refused(
+                    "session check",
+                    &crate::application::agent_execution::providers::ExecutableUseError::new(
+                        refusal.code(),
+                    ),
+                )
+            })?;
+        }
+        let result =
+            self.rpc(method, params, deadline, None)
+                .await
+                .map_err(|error| match error {
+                    AgentError::Provider { diagnostic, .. } if restore.is_some() => {
+                        AgentError::ContextNotRestored { diagnostic }
+                    }
+                    other => startup_deadline(other, AgentStartupPhase::Session, context),
+                })?;
         let id = if let Some(id) = &restore {
             id.clone()
         } else {
@@ -2204,6 +2262,14 @@ impl<P: AcpProfile> Worker<P> {
             self.traces.release_usage_before_turn();
             return Ok(());
         }
+        if let Err(error) = self.config.executable.check_turn() {
+            let _ = reply.send(ProviderExecutionReply::Rejected(executable_refused(
+                "turn check",
+                &error,
+            )));
+            self.traces.release_usage_before_turn();
+            return Ok(());
+        }
         let blocks = match self.prompt_blocks(&input.user_message, images) {
             Ok(blocks) => blocks,
             Err(error) => {
@@ -2533,6 +2599,7 @@ impl<P: AcpProfile> Worker<P> {
                 workspace,
                 source,
                 tool: &tool,
+                site: None,
                 effect,
                 granted_by: answer.attribution.actor(),
                 caller,
@@ -3377,6 +3444,7 @@ impl<P: AcpProfile> Worker<P> {
                     workspace,
                     source,
                     &tool_name,
+                    None,
                 )
             })
         } else {
@@ -3502,10 +3570,10 @@ impl<P: AcpProfile> Worker<P> {
         } else {
             PermissionCaller::Grant
         };
-        let rule = self
-            .config
-            .permission_rules
-            .settle(caller, workspace, source, &context.tool)?;
+        let rule =
+            self.config
+                .permission_rules
+                .settle(caller, workspace, source, &context.tool, None)?;
         let once = match rule.effect() {
             PermissionEffect::Allow => context.once_allow.clone(),
             PermissionEffect::Deny => context.once_deny.clone(),

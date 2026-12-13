@@ -20,6 +20,7 @@ import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
 import { entry } from "../../application/workspace-state"
 import { AutoPickLine } from "../chrome/auto-pick"
+import { DecisionCardTalk } from "../../../voice/ui/decision-call"
 
 /**
  * The decision an agent in this session asked the person, while the session's
@@ -144,6 +145,7 @@ function DecisionPointer({
       </QuestionnaireHeader>
       <AutoPickLine sessionId={sessionId} askId={ask.askId} />
       <QuestionnaireActions>
+        <DecisionCardTalk sessionId={sessionId} askId={ask.askId} />
         <Button
           data-owner-ask-decide=""
           onClick={() => openDecisions({ sessionId, askId: ask.askId })}

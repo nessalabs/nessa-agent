@@ -151,8 +151,11 @@ fn spec_hostrt_013_a_key_named_like_a_launch_or_another_agents_variable_is_not_t
             "{key}"
         );
     }
-    for agent in nessa_protocol::agents::AgentId::ALL {
-        for key in agent.descriptor().credential_variables() {
+    for agent in nessa_types::agents::vendors::ids() {
+        for key in nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .credential_variables()
+        {
             assert!(reserved(key), "{key}");
         }
     }
@@ -187,7 +190,7 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
     let root = tempfile::tempdir().unwrap();
     let process = environment(&[("CODEX_HOME", root.path().to_str().unwrap())]);
     assert_eq!(
-        sign_in_provider(AgentId::CODEX, None, &process),
+        sign_in_provider(nessa_protocol::agents::AgentId::CODEX, None, &process),
         SignInProvider::Own
     );
     std::fs::write(
@@ -196,7 +199,7 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
     )
     .unwrap();
     assert_eq!(
-        sign_in_provider(AgentId::CODEX, None, &process),
+        sign_in_provider(nessa_protocol::agents::AgentId::CODEX, None, &process),
         SignInProvider::ThirdParty
     );
     std::fs::write(
@@ -205,7 +208,7 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
     )
     .unwrap();
     assert_eq!(
-        sign_in_provider(AgentId::CODEX, None, &process),
+        sign_in_provider(nessa_protocol::agents::AgentId::CODEX, None, &process),
         SignInProvider::Unknown,
         "an unreadable choice is not taken for the agent's own login"
     );

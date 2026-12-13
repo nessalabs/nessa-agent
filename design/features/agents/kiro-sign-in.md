@@ -13,6 +13,9 @@ person can close it
   `kiro-cli whoami --format json` exits 0 with an account when signed in, and
   exits 1 with `{"account":null}` when signed out. It also exits 1 for its own
   failures, so the exit code alone is not the answer.
+- `kiro-cli` 3.10 (reported by a downstream install, 2026-12-12) prints
+  `{"accountType": ..., "email": ...}` on its first line when signed in,
+  followed by a human-readable `Profile:` block, and names no `account`.
 - Kiro runs in a private home of its own, so its launch sees no login unless
   the host hands it one.
 
@@ -66,8 +69,8 @@ person can close it
 
 ## Requirements
 
-- **KIROSI-001**: With no key kept, Kiro's sign-in is what `kiro-cli whoami --format json` answers, asked of the Kiro Nessa would launch, under its launch environment as Kiro is asked about its login (`login_environment`: the person's `HOME` and data folder, none of the Kiro settings a launch replaces, and no self-update). Exit 0 with a non-null account is signed in. Exit 1 with `{"account":null}` is signed out. A program that is not there is a question not asked. Any other exit, output, timeout or spawn failure is unanswered, never a no. Output still held open after Kiro exits means a process of the probe still runs: its cleanup is unconfirmed, and no further probe of Kiro is admitted until Nessa restarts, so Kiro's own login reads as unanswered (a kept key still signs it in), as a managed probe whose cleanup is unconfirmed already does.
-  Required scenarios: signed-in, signed-out, failed, malformed, missing-program, login-environment, held-output
+- **KIROSI-001**: With no key kept, Kiro's sign-in is what `kiro-cli whoami --format json` answers, asked of the Kiro Nessa would launch, under its launch environment as Kiro is asked about its login (`login_environment`: the person's `HOME` and data folder, none of the Kiro settings a launch replaces, and no self-update). The reply is the whole output as one JSON object, or else its first non-blank line (kiro-cli 3.10 prints the object on the first line and a human-readable `Profile:` block after it). Exit 0 with a non-null `account`, or with no `account` and an `accountType` that is not blank (3.x names no `account`), is signed in. Exit 1 with `{"account":null}` is signed out. A program that is not there is a question not asked. Any other exit, output, timeout or spawn failure is unanswered, never a no. Output still held open after Kiro exits means a process of the probe still runs: its cleanup is unconfirmed, and no further probe of Kiro is admitted until Nessa restarts, so Kiro's own login reads as unanswered (a kept key still signs it in), as a managed probe whose cleanup is unconfirmed already does.
+  Required scenarios: signed-in, signed-in-on-3-x, signed-out, failed, malformed, missing-program, login-environment, held-output
 - **KIROSI-002**: A keyed observation uses a kept key first, and only then the agent's own login. A login launch is built without the key variable and is handed the login folder. With neither, the agent needs signing in. A login that cannot be asked (an earlier probe's process may still run, or the install's state is unknown) is unanswered, never signed out.
   Required scenarios: key-wins, login, neither, login-unanswered, cleanup-pending, cleanup-unconfirmed, install-unknown
 - **KIROSI-003**: A Kiro process handed a login folder sees it at the place in its private home where `kiro-cli` reads its data. A process handed none gets no link.
@@ -92,7 +95,7 @@ person can close it
 
 ## Verification
 
-- KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs`, and `spec_kirosi_001_login_environment` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
+- KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs` (no eval story: the eval world runs Kiro as a configured agent, which is never asked `whoami`), and `spec_kirosi_001_login_environment` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-002: `spec_kirosi_002_*` in `crates/nessa-server/tests/composition/current_agent.rs`.
 - KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-004, KIROSI-006: `[KIROSI-004|test|...]`, `[KIROSI-006|test|...]` in `src/onboarding/ui/selected-agent-setup.test.tsx`; the panel's `[KIROSI-006|test|panel]` in `src/conversation/ui/conversation-notification.test.ts`.

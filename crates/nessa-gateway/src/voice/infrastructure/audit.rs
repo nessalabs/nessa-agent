@@ -9,7 +9,7 @@ use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use serde_json::{json, Value};
 
 use crate::voice::application::{
-    AuditUnavailable, MintFailure, VoiceAudit, VoiceEvent, VoiceRecord,
+    AuditUnavailable, MintFailure, ReadOutcome, VoiceAudit, VoiceEvent, VoiceRecord,
 };
 
 pub struct DurableVoiceAudit {
@@ -58,6 +58,43 @@ fn stored(record: &VoiceRecord) -> (&'static str, Value) {
                 "reason": match reason {
                     MintFailure::Rejected => "key_rejected",
                     MintFailure::Unreachable => "unreachable",
+                },
+            }),
+        ),
+        VoiceEvent::DecisionGranted {
+            conversation_id,
+            ask_id,
+            grant_id,
+        } => (
+            "granted",
+            "voice_decision_call",
+            json!({ "conversationId": conversation_id, "askId": ask_id, "grantId": grant_id }),
+        ),
+        VoiceEvent::DecisionRead {
+            grant_id,
+            scope,
+            tool,
+            target,
+            offset,
+            outcome,
+        } => (
+            match outcome {
+                ReadOutcome::Answered => "answered",
+                ReadOutcome::NoGrant => "no_grant",
+                ReadOutcome::Refused(_) => "refused",
+                ReadOutcome::Unavailable => "unavailable",
+            },
+            "voice_decision_read",
+            json!({
+                "grantId": grant_id,
+                "conversationId": scope.as_ref().map(|scope| &scope.conversation_id),
+                "askId": scope.as_ref().map(|scope| &scope.ask_id),
+                "tool": tool,
+                "target": target,
+                "offset": offset,
+                "refusal": match outcome {
+                    ReadOutcome::Refused(code) => Some(*code),
+                    _ => None,
                 },
             }),
         ),

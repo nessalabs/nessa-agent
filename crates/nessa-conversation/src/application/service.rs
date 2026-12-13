@@ -1,4 +1,5 @@
 mod agent_tools;
+mod artifact_listing;
 mod artifacts;
 pub use artifacts::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
@@ -25,6 +26,7 @@ mod mutation;
 mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
+mod named_file_nudge;
 mod parent_stop;
 mod plans;
 mod principals;
@@ -33,11 +35,19 @@ pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod artifact_comments;
 mod artifact_reads;
 pub use artifact_reads::{ArtifactText, ReadArtifactError};
+mod artifact_library;
+mod artifact_opened;
+pub use artifact_library::{
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    LIBRARY_SCAN_BUDGET, OWNER_ARTIFACT_READ, SHARE_READ,
+};
+pub use artifact_opened::OPENED_MARK_FORWARD_MS;
 mod records;
 mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+mod settled_turns;
 pub use artifact_comments::{
     ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
     ShownThread,
@@ -60,6 +70,8 @@ mod thread_reports;
 mod turn_origins;
 mod turn_outcomes;
 pub use turn_outcomes::TurnOutcomeWrite;
+mod voice_reads;
+pub use voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;
@@ -123,6 +135,7 @@ use nessa_protocol::conversation::domain::{
     ConversationTitle,
 };
 use nessa_protocol::conversation::fence_capture::FenceCapture;
+use nessa_protocol::conversation::nudge;
 use nessa_protocol::conversation::view::{
     ConversationApprovalModeChangeStatus, ConversationApprovalModeChangeView,
     ConversationAttachmentEvidenceFailure, ConversationAttachmentEvidenceFailureCode,
@@ -400,9 +413,7 @@ impl ConversationCaller {
 /// refusal. It is simply given at the point the name would have been used.
 #[derive(Clone, Copy)]
 pub enum RequestedAgent {
-    /// A name this build has an adapter for.
     Known(AgentId),
-    /// A name it has none for.
     Unknown,
 }
 
@@ -537,6 +548,12 @@ pub trait ConversationAgentSource: Send + Sync {
             Some(place) => self.resolve_in(agent, model, mode, place),
         }
     }
+    fn offers(&self, _agent: AgentId) -> bool {
+        false
+    }
+    fn unresolved(&self, _agent: AgentId) -> ConversationError {
+        ConversationError::AgentNotConfigured
+    }
 }
 
 #[derive(Clone)]
@@ -624,10 +641,13 @@ impl ConversationAgents {
 
     fn select(&self, requested: Option<AgentId>) -> Result<AgentId, ConversationError> {
         let agent = requested.unwrap_or(self.default_agent);
-        self.configured
-            .contains(&agent)
+        self.offers(agent)
             .then_some(agent)
-            .ok_or(ConversationError::AgentNotConfigured)
+            .ok_or_else(|| self.source.unresolved(agent))
+    }
+
+    pub(crate) fn offers(&self, agent: AgentId) -> bool {
+        self.configured.contains(&agent) || self.source.offers(agent)
     }
 
     async fn resolve(&self, agent: AgentId) -> Result<ConversationAgent, ConversationError> {
@@ -635,7 +655,7 @@ impl ConversationAgents {
             .source
             .resolve(agent)
             .await?
-            .ok_or(ConversationError::AgentNotConfigured)?;
+            .ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -663,14 +683,14 @@ impl ConversationAgents {
         mode: ConversationApprovalMode,
         brief: &AgentBrief,
     ) -> Result<ConversationAgent, ConversationError> {
-        if !self.configured.contains(&agent) {
-            return Err(ConversationError::AgentNotConfigured);
+        if !self.offers(agent) {
+            return Err(self.source.unresolved(agent));
         }
         let resolved = self
             .source
             .resolve_briefed(agent, model, mode, brief)
             .await?;
-        let configured = resolved.ok_or(ConversationError::AgentNotConfigured)?;
+        let configured = resolved.ok_or_else(|| self.source.unresolved(agent))?;
         if configured.reserved_output_tokens == 0 {
             return Err(ConversationError::InvalidInput);
         }
@@ -925,6 +945,7 @@ pub(super) enum Writer {
     },
     /// Durable tool outcome, delivered as ordinary model input and hidden from user-message presentation.
     Internal,
+    Nudge(Initiation),
     App {
         sender: McpAppSource,
         apps: Arc<AppReviews>,
@@ -936,8 +957,14 @@ impl Writer {
     fn is_app(&self) -> bool {
         matches!(self, Self::App { .. })
     }
+    fn opens_nothing(&self) -> bool {
+        matches!(self, Self::App { .. } | Self::Nudge(_))
+    }
     fn is_person(&self) -> bool {
         matches!(self, Self::Person(_, _))
+    }
+    fn is_internal(&self) -> bool {
+        matches!(self, Self::Internal | Self::Nudge(_))
     }
     /// Who the turn is saved as started by. An app's call asks for
     /// `conversation.write`, which no paired session is admitted for
@@ -950,6 +977,7 @@ impl Writer {
                 Initiation::agent(source.clone())
             }
             Self::App { .. } | Self::Internal => Initiation::owner(),
+            Self::Nudge(initiation) => initiation.clone(),
         }
     }
     /// Whether this message may be offered a remember choice. An app writes
@@ -959,7 +987,7 @@ impl Writer {
         match self {
             Self::Person(_, offered) => *offered,
             Self::Agent(_) => false,
-            Self::Internal => false,
+            Self::Internal | Self::Nudge(_) => false,
             Self::App { .. } => true,
             Self::ThreadReport { .. } => false,
         }
@@ -970,7 +998,7 @@ impl Writer {
             Self::Agent(source) | Self::ThreadReport { source, .. } => {
                 MessageSender::Agent(source.clone())
             }
-            Self::Internal => MessageSender::Internal,
+            Self::Internal | Self::Nudge(_) => MessageSender::Internal,
             Self::App { sender, .. } => MessageSender::App(sender.clone()),
         }
     }
@@ -992,7 +1020,9 @@ impl Writer {
     fn opening_ended(&self) -> bool {
         match self {
             Self::Agent(_) => false,
-            Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal => false,
+            Self::Person(_, _) | Self::ThreadReport { .. } | Self::Internal | Self::Nudge(_) => {
+                false
+            }
             Self::App {
                 apps, epoch, mount, ..
             } => apps.admit(*epoch, mount).is_err(),
@@ -1226,6 +1256,7 @@ struct Inner {
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,
+    artifact_listing: OnceLock<Arc<super::ArtifactListingIndex>>,
     ownership: OnceLock<owned_threads::Ownership>,
     thread_admission: Arc<Mutex<()>>,
     ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
@@ -1380,6 +1411,7 @@ struct Inner {
     directory: Arc<OnceLock<Arc<super::DirectoryAccess>>>,
     directory_files: OnceLock<Arc<dyn super::DirectoryFiles>>,
     folder_files: OnceLock<Arc<dyn super::FolderFiles>>,
+    named_file_nudges: OnceLock<Arc<dyn super::NamedFileNudgeAudit>>,
     /// What getting each conversation's cloud machine ready is doing
     /// (`bind_setup_steps`); unbound, no view lists any.
     setup: OnceLock<Arc<super::SetupSteps>>,
@@ -1396,6 +1428,10 @@ struct Inner {
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
     fn prepare(&self, conversation_id: &str) -> Result<(), ConversationError>;
+
+    fn writes(&self, _conversation_id: &str) -> bool {
+        true
+    }
 }
 
 /// Owns Agents independently of authenticated socket lifetimes. Clones share all owners.
@@ -1532,6 +1568,12 @@ pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> &'stati
         AttachmentFailureCode::Provider => "The agent provider could not attach.",
         AttachmentFailureCode::Storage => "Attachment state could not be saved.",
         AttachmentFailureCode::Cleanup => "Attachment cleanup could not be confirmed.",
+        AttachmentFailureCode::AgentUnavailable => {
+            "This gateway does not offer the conversation's agent right now."
+        }
+        AttachmentFailureCode::ContextNotRestored => {
+            "The agent could not reopen this chat's saved session."
+        }
     }
 }
 /// Whether `live`'s agent runs at its conversation's approval mode. Attached,
@@ -1578,6 +1620,12 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
                 AttachmentFailureCode::Provider => ConversationStartupFailureCode::Provider,
                 AttachmentFailureCode::Storage => ConversationStartupFailureCode::Storage,
                 AttachmentFailureCode::Cleanup => ConversationStartupFailureCode::Cleanup,
+                AttachmentFailureCode::AgentUnavailable => {
+                    ConversationStartupFailureCode::AgentUnavailable
+                }
+                AttachmentFailureCode::ContextNotRestored => {
+                    ConversationStartupFailureCode::ContextNotRestored
+                }
             },
             message: attachment_failure_message(code).into(),
         }
@@ -1912,6 +1960,7 @@ impl ConversationService {
                 changes_audit: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
                 thread_reports: Default::default(),
+                artifact_listing: OnceLock::new(),
                 ownership: OnceLock::new(),
                 thread_admission: Arc::new(Mutex::new(())),
                 ownership_preparations: Mutex::new(HashMap::new()),
@@ -1971,6 +2020,7 @@ impl ConversationService {
                 directory: Arc::new(OnceLock::new()),
                 directory_files: OnceLock::new(),
                 folder_files: OnceLock::new(),
+                named_file_nudges: OnceLock::new(),
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
@@ -2604,20 +2654,13 @@ impl ConversationService {
                             let session_id = conversation_session(&id);
                             let storage = service.inner.storage.clone();
                             let clock = service.inner.message_commit_clock.clone();
-                            if let Some(prepare) = service.inner.before_open.get() {
-                                let conversation_id = id.to_string();
-                                let prepare = Arc::clone(prepare);
-                                tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
-                                    .await
-                                    .map_err(|_| OpeningFailure {
-                                        cause: ConversationError::Unavailable,
-                                        holds: false,
-                                    })?
-                                    .map_err(|cause| OpeningFailure {
-                                        cause,
-                                        holds: false,
-                                    })?;
-                            }
+                            service
+                                .run_open_preparation(&id)
+                                .await
+                                .map_err(|cause| OpeningFailure {
+                                    cause,
+                                    holds: false,
+                                })?;
                             // The stopped agent's last handles may still hold
                             // this history. Wait them out, within the lease
                             // bound, instead of answering Busy once. A stop
@@ -2755,12 +2798,11 @@ impl ConversationService {
                                     hold: Arc::downgrade(hold),
                                 }));
                             }
-                            // Every agent: whether a send to this thread
-                            // waits on a report is decided as each turn ends.
                             agent.add_invocation_hook(Arc::new(
-                                thread_reports::ThreadReportHook {
+                                settled_turns::SettledTurnHook {
                                     service: Arc::downgrade(&service.inner),
-                                    child: id.clone(),
+                                    conversation: id.clone(),
+                                    lease: opening.lease.clone(),
                                 },
                             ));
                             let issued = issue(
@@ -3965,20 +4007,51 @@ impl ConversationService {
     /// A missing catalogue row and a tombstone are left alone. Importing after
     /// a finished delete would keep history nothing erases again.
     async fn prepare_restored_history(&self, id: &ConversationId) -> Result<(), ConversationError> {
-        let Some(prepare) = self.inner.before_open.get() else {
+        if self.inner.before_open.get().is_none() {
             return Ok(());
-        };
+        }
         let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(());
         };
         if record.deletion().is_some() {
             return Ok(());
         }
+        self.run_open_preparation(id).await
+    }
+    pub(crate) async fn run_open_preparation(
+        &self,
+        id: &ConversationId,
+    ) -> Result<(), ConversationError> {
+        let Some(prepare) = self.inner.before_open.get() else {
+            return Ok(());
+        };
         let conversation_id = id.to_string();
         let prepare = Arc::clone(prepare);
-        tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
+        let prepare_writes = match self.inner.artifact_listing.get() {
+            Some(_) => {
+                let prepare = Arc::clone(&prepare);
+                let conversation_id = conversation_id.clone();
+                tokio::task::spawn_blocking(move || prepare.writes(&conversation_id))
+                    .await
+                    .unwrap_or(true)
+            }
+            None => false,
+        };
+        let fetch = {
+            let conversation_id = conversation_id.clone();
+            async move {
+                tokio::task::spawn_blocking(move || prepare.prepare(&conversation_id))
+                    .await
+                    .map_err(|_| ConversationError::Unavailable)?
+            }
+        };
+        match self.inner.artifact_listing.get() {
+            Some(index) if prepare_writes => index
+                .owed_write(conversation_id, fetch)
+                .await
+                .map_err(|_| ConversationError::Unavailable)?,
+            _ => fetch.await,
+        }
     }
     pub async fn read_granted_view(
         &self,
@@ -4493,12 +4566,9 @@ impl ConversationService {
         }) {
             return refused;
         }
-        // What the agent asks about is decided as it attaches: its approval
-        // mode and whether its own hooks may answer first.
         let _ = live.join_attachment_owner().await;
         if live.agent.attachment_status().phase() != AttachmentPhase::Attached
             || live.agent.approval_mode() != Some(ProviderApprovalMode::Ask)
-            || live.agent.operation_capabilities().native_hooks_allowed()
         {
             return refused;
         }
@@ -4742,6 +4812,11 @@ impl ConversationService {
             service.recover_mode_change(&id, &caller).await?;
             service.recover_model_change(&id, &caller).await?;
             service.refuse_pending_model_change(&id, &caller).await?;
+            if nudge::settled_execution(&execution_id).is_some()
+                && !matches!(writer, Writer::Nudge(_))
+            {
+                Err(ConversationError::InvalidInput)?;
+            }
             let actor = caller.actor()?;
             let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
@@ -4778,7 +4853,7 @@ impl ConversationService {
                 .get()
                 .map(|steps| steps.sending(&id, &execution_id));
             let (mut owner, mut live) = service
-                .resolve_opening(&id, &caller, !writer.is_app())
+                .resolve_opening(&id, &caller, !writer.opens_nothing())
                 .await?;
             // A message is use: an agent is not parked from under it.
             owner.touch(service.inner.clock.unix_milliseconds());
@@ -4801,7 +4876,12 @@ impl ConversationService {
                 // (`messages_sent_while_a_failed_turn_settles_are_not_refused_for_the_mode`).
                 // An app's message opens nothing, and is refused below as
                 // before.
-                let reopen = if reopened || writer.is_app() || owner.stopping.load(Ordering::SeqCst)
+                let refused = live.agent.attachment_status().phase()
+                    == AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored);
+                let reopen = if reopened
+                    || refused
+                    || writer.opens_nothing()
+                    || owner.stopping.load(Ordering::SeqCst)
                 {
                     None
                 } else if live.agent.awaits_close()
@@ -4850,6 +4930,12 @@ impl ConversationService {
                                 )
                             })
                     });
+                if refused && original.is_none() {
+                    return Err(ConversationError::Agent(AgentError::AttachmentUnavailable(
+                        AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored),
+                    ))
+                    .into());
+                }
                 let (original, saved) = original.unzip();
                 let (saved_initiation, saved_facts) = saved.unzip();
                 let known = original.is_some();
@@ -4899,7 +4985,10 @@ impl ConversationService {
                     // above, or it has not settled yet: offered again (see
                     // `submit_as`), it is found settled and stuck, and the
                     // conversation opened again.
-                    if !reopened && !writer.is_app() && !owner.stopping.load(Ordering::SeqCst) {
+                    if !reopened
+                        && !writer.opens_nothing()
+                        && !owner.stopping.load(Ordering::SeqCst)
+                    {
                         return Err(Halt::Again(ConversationError::ApprovalModeNotApplied));
                     }
                     return Err(ConversationError::ApprovalModeNotApplied.into());
@@ -5283,7 +5372,7 @@ impl ConversationService {
                 .map(|(_, took)| took);
             let contexts = match known {
                 true => request.user_message.app_model_context().to_vec(),
-                false if idle && !matches!(writer, Writer::Internal) => {
+                false if idle && !writer.is_internal() => {
                     let took = offered_before.unwrap_or_else(|| live.app_reviews.take_held());
                     let contexts = took.contexts();
                     taken = Some(took);
@@ -5485,7 +5574,7 @@ impl ConversationService {
                 delivery,
                 Err(ConversationError::ApprovalModeNotApplied
                     | ConversationError::Agent(AgentError::Closed))
-            ) && !writer.is_app()
+            ) && !writer.opens_nothing()
                 && !owner.stopping.load(Ordering::SeqCst);
             if let Some(unadmitted) = unadmitted.take() {
                 unadmitted.answered(delivery.as_ref().map(|_| ()), again);
@@ -5508,7 +5597,7 @@ impl ConversationService {
             // retry of a message the agent already had says nothing new.
             // The same write takes down the question the message answered:
             // the list never shows the message and the question still up.
-            if !known && !matches!(writer, Writer::Internal) {
+            if !known && !writer.is_internal() {
                 service
                     .summarize_message(&id, &message, answered.as_ref())
                     .await;
@@ -9440,6 +9529,10 @@ mod creation_metadata_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/approval_mode.rs"]
 mod approval_mode_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/nudge_ids.rs"]
+mod nudge_id_tests;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/model_changes.rs"]

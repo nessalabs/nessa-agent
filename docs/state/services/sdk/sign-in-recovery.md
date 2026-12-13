@@ -17,6 +17,7 @@ sources:
   - crates/nessa-projection/src/projection.rs
   - src/provider-authentication/model/recovery.ts
   - src/provider-authentication/ui/provider-sign-in.tsx
+  - src/provider-authentication/ui/agent-mark-card.tsx
   - src/desktop/workspace/ui/transcript/provider-sign-in.tsx
 diagramLinks: {}
 model:

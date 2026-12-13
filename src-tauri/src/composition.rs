@@ -225,12 +225,12 @@ impl HostDependencies {
                 .folder_agent
                 .configuration_directory
                 .into_iter()
-                .zip(nessa_types::agents::AgentId::parse(
-                    crate::settings::FOLDER_AGENT,
-                ))
+                .zip(
+                    nessa_types::agents::AgentId::parse(crate::settings::FOLDER_AGENT)
+                        .and_then(nessa_types::agents::vendors::compiled),
+                )
                 .flat_map(|(directory, agent)| {
                     agent
-                        .descriptor()
                         .launch
                         .inherited_environment
                         .iter()

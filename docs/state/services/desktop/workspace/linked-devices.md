@@ -6,7 +6,7 @@ status: implemented
 summary: Settings shows the gateway's pairing state, approves the exact
   displayed device key, and rereads after uncertain changes.
 parent: desktop-workspace
-sourceRevision: "a2c1a915e58ca5c2514e4ba2fefc72b097731cd6"
+sourceRevision: "07151ddeed988db8bf70f9a674ef13a68d76a0f7"
 sources:
   - src/desktop/settings/model/linked-devices.ts
   - src/desktop/settings/model/linked-devices.test.ts
@@ -92,9 +92,10 @@ stateDiagram-v2
     }
     Ready --> Unreachable: Transport unavailable / withhold controls
     Unreachable --> Checking: Reconnected
-    Off --> Switching: Enable linking / request gateway change
+    Off --> Switching: Pair / request linking on, remember to pair after
     Ready --> Switching: Disable linking / request gateway change
     Switching --> Checking: Gateway drops and returns / read after reconnect
+    Checking --> Ready: Read answers on [pair was pressed and nothing is open] / create a code
     Switching --> Unavailable: Wait expires / show saved or unconfirmed outcome
 ```
 
@@ -104,7 +105,13 @@ The reducer owns one current result and gives its request a sequence number. Onl
 
 Cancel carries the invitation identity displayed by the control. The reducer accepts it only while that invitation is still held. If a poll removes invitation A or replaces it with B before cancellation is admitted, the old A command is ignored. Cancel controls also change DOM identity with the invitation, so a gesture begun on A cannot be rebound to B. The adapter sends the captured identity to the gateway, which remains the cancellation authority.
 
-Turning native linking on or off can restart the gateway. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
+Linking is turned on by pressing Pair while it is off; there is no switch
+for it then. The reducer sends one linking change and keeps
+`pairAfterLinking`; the first read that answers for the gateway that came
+back settles it: on with nothing open creates a code, and off, an open code,
+a refusal or a stalled restart drop the wait without a create (row L34 in
+[device pairing](../../../../design/auth/device-pairing.md)). Turning phone
+linking off is the switch under More options. Either change can restart the gateway. The switch holds the requested value through that restart and waits for a read after the connection has dropped. A lost acknowledgement does not prove the setting was unsaved. The restart deadline supplies a stalled/unconfirmed notice, not proof of process termination. UI unmount removes connection observers and timers; it does not undo an admitted gateway command.
 
 ```mermaid
 stateDiagram-v2
@@ -156,7 +163,7 @@ The orb is drawn only for an open code whose deadline the window's injected cloc
 
 The active list is built from current credential metadata, excluding the session credential and revoked credentials. `linkedDeviceOf` recognizes an exact grant-action shape: read alone, or read/write/server-read in the issued order; the row labels the latter as full access. The current metadata has no device marker or consent class, so it does not establish whether a row is a PeerRead gateway, a legacy DeviceRead credential, or a manually issued credential with the same actions. DeviceRead names the owner; PeerRead names the gateway principal. The gateway decides admission and share eligibility from its authoritative records. Creating a code here requests owner-phone enrollment; approval still names the displayed device key.
 
-Web-tunnel controls share the adapter and Settings surface (folded behind `More options…` while off, shown while on, changing or reporting a notice, and kept open once shown) but have a separate [connectivity owner](../../gateway/tunnel-connectivity.md). Their lifecycle is outside these charts.
+Web-tunnel controls share the adapter and Settings surface (drawn under `More options…` only while phone linking is on, since the tunnel carries the linking listener; kept open once shown or while a notice stands; the token field is never filled from the gateway) but have a separate [connectivity owner](../../gateway/tunnel-connectivity.md). Their lifecycle is outside these charts.
 
 ```mermaid
 stateDiagram-v2

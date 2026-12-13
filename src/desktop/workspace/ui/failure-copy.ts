@@ -16,6 +16,7 @@ const copy: Record<WorkspaceFailureReason, string> = {
   "unknown-session": "This session is no longer there.",
   "not-waiting": "This was already answered.",
   "agent-not-configured": "This agent needs setup.",
+  "agent-unavailable": "This agent isn’t offered here right now.",
   "not-supported": "This isn’t available for this session.",
   "signed-out": "This window isn’t signed in to the local server.",
   "not-started": startupRefusalSentence("not-provisioned"),
@@ -111,6 +112,8 @@ export function unsentLabel(
   switch (reason) {
     case "agent-not-configured":
       return "Agent needs setup"
+    case "agent-unavailable":
+      return "Agent not offered"
     case "signed-out":
       return "Not signed in"
     default:

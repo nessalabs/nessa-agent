@@ -35,6 +35,7 @@ import { useComposerAccess } from "./composer-access"
 import { useComposerImages } from "./composer-images"
 import { useComposerProfile } from "./composer-profile"
 import { ChatTray } from "../tray/chat-tray"
+import { PlanSightingProvider } from "../transcript/plan-in-chat"
 import "./conversation.css"
 
 /** The docked composer is always a card; only a home opens into a page. */
@@ -180,24 +181,26 @@ export const Conversation = memo(function Conversation({
       data-split-through
       data-viewer={viewer}
     >
-      <Transcript
-        sessionId={sessionId}
-        scrollRef={scrollRef}
-        onHeadingVisible={onHeadingVisible}
-        jumpSlot={jumpSlot}
-        own={given.own}
-      />
-      <div className="workspace-dock" data-split-keeps="foot">
-        {given.own ? (
-          <>
-            <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
-            <ConversationVoice sessionId={sessionId} />
-            <DockComposer sessionId={sessionId} />
-          </>
-        ) : (
-          <GuestFoot sessionId={sessionId} viewer={viewer} />
-        )}
-      </div>
+      <PlanSightingProvider>
+        <Transcript
+          sessionId={sessionId}
+          scrollRef={scrollRef}
+          onHeadingVisible={onHeadingVisible}
+          jumpSlot={jumpSlot}
+          own={given.own}
+        />
+        <div className="workspace-dock" data-split-keeps="foot">
+          {given.own ? (
+            <>
+              <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
+              <ConversationVoice sessionId={sessionId} />
+              <DockComposer sessionId={sessionId} />
+            </>
+          ) : (
+            <GuestFoot sessionId={sessionId} viewer={viewer} />
+          )}
+        </div>
+      </PlanSightingProvider>
     </div>
   )
 })

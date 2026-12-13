@@ -38,7 +38,9 @@ import {
   type WaitingDecision,
 } from "../../model/waiting-decisions"
 import type { OwnerAskChoice } from "../../model/workspace-index"
+import "./decisions-accent.css"
 import "./decisions-view.css"
+import { DecisionTalkButton, useChosenOnCall } from "../../../voice/ui/decision-call"
 
 import type { DecisionTarget, IssueLink } from "./decisions-opening"
 
@@ -203,6 +205,12 @@ export default function DecisionsSurface({
               </span>
             </p>
             <div className="decisions-view-step">
+              {decision && !decision.page && !accepting ? (
+                <DecisionTalkButton
+                  sessionId={decision.sessionId}
+                  askId={decision.ask.askId}
+                />
+              ) : null}
               {suggestible > 1 || accepting ? (
                 <Button
                   variant="plain"
@@ -485,6 +493,7 @@ function DecisionPage({
   }
   keys.current = onKeyDown
   const recommended = suggested(ask)
+  const fromCall = useChosenOnCall(askId)
 
   return (
     <Questionnaire
@@ -564,7 +573,17 @@ function DecisionPage({
                       className="decisions-view-choice"
                       data-decisions-choice={choice.label}
                     >
-                      <span className="decisions-view-choice-label">{choice.label}</span>
+                      <span className="decisions-view-choice-label">
+                        {choice.label}
+                        {at === fromCall ? (
+                          <span
+                            className="decisions-view-from-call"
+                            data-decisions-from-call=""
+                          >
+                            Picked on the call
+                          </span>
+                        ) : null}
+                      </span>
                       {at === ask.recommended ? (
                         <span
                           className="decisions-view-suggested"

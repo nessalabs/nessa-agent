@@ -44,8 +44,8 @@ use nessa_catalog::{
     infrastructure::baseline,
 };
 use nessa_gateway::agents::application::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
-    HostRuntimes, RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
+    RuntimeCommandRefusal,
 };
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
@@ -119,9 +119,8 @@ impl HostRuntimes for Runtimes {
     }
 
     fn statuses(&self) -> Vec<AgentRuntimeStatus> {
-        AgentId::ALL
-            .iter()
-            .map(|agent| self.status_of(*agent))
+        nessa_types::agents::vendors::ids()
+            .map(|agent| self.status_of(agent))
             .collect()
     }
 
@@ -133,7 +132,7 @@ impl HostRuntimes for Runtimes {
         Err(RuntimeCommandRefusal::Unavailable)
     }
 
-    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<CandidateFacts, CandidateRefusal> {
+    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
         Err(CandidateRefusal::Unavailable)
     }
 
@@ -162,7 +161,12 @@ impl HostRuntimes for Runtimes {
         let status = self.status_of(agent);
         match (status.state, status.path) {
             (RuntimeState::Ready, Some(path)) => Ok(AdmittedRuntime {
-                executable: PathBuf::from(path),
+                executable: Path::new("/resolved").join(
+                    Path::new(&path)
+                        .strip_prefix("/")
+                        .unwrap_or(Path::new(&path)),
+                ),
+                program: PathBuf::from(path),
                 identity: FileIdentity {
                     device: 1,
                     inode: 1,
@@ -2265,6 +2269,7 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
         &crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
         ),
+        None,
     );
     let mut pending = HashMap::new();
     let answer = admitted(
@@ -2315,4 +2320,134 @@ fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersio
             .detection
             .clone(),
     }
+}
+
+#[tokio::test]
+async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_other_is_unavailable()
+{
+    let root = tempfile::tempdir().unwrap();
+    let mut resolver = resolver(
+        root.path(),
+        Arc::new(Runtimes::new(RuntimeAnswer::Missing)),
+        Arc::new(Credentials::new(CredentialAnswer::Missing)),
+        HashMap::new(),
+    );
+    let quokka = AgentId::parse("quokka").unwrap();
+    assert!(matches!(
+        resolver.unresolved(AgentId::CLAUDE),
+        ConversationError::AgentNotConfigured
+    ));
+    assert!(matches!(
+        resolver.unresolved(quokka),
+        ConversationError::AgentUnavailable
+    ));
+    resolver.provider.catalog = Arc::new(
+        nessa_catalog::infrastructure::baseline_listing(
+            nessa_types::agents::AgentRegistry::of_compiled(&[AgentId::CODEX]).unwrap(),
+        )
+        .unwrap(),
+    );
+    assert!(matches!(
+        resolver.unresolved(AgentId::CLAUDE),
+        ConversationError::AgentUnavailable
+    ));
+    assert!(matches!(
+        resolver.unresolved(AgentId::CODEX),
+        ConversationError::AgentNotConfigured
+    ));
+    assert!(matches!(
+        resolver.resolve(AgentId::CLAUDE).await,
+        Err(ConversationError::AgentUnavailable)
+    ));
+    assert!(matches!(
+        resolver
+            .resolve_for(
+                AgentId::CLAUDE,
+                "claude-sonnet-5",
+                ConversationApprovalMode::Ask
+            )
+            .await,
+        Err(ConversationError::AgentUnavailable)
+    ));
+}
+
+#[test]
+fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out()
+{
+    use nessa_gateway::agents::application::StandardSignIn;
+    use nessa_sdk::application::agent_execution::agents::AgentError;
+    assert_eq!(standard_sign_in(None), StandardSignIn::SignedIn);
+    assert_eq!(
+        standard_sign_in(Some(&AgentError::AuthenticationRequired {
+            diagnostic: None
+        })),
+        StandardSignIn::SignedOut
+    );
+    for other in [
+        AgentError::Provider {
+            code: -32000 + 1,
+            diagnostic: None,
+        },
+        AgentError::AgentUnavailable,
+        AgentError::Deadline,
+        AgentError::CleanupUncertain,
+    ] {
+        assert_eq!(
+            standard_sign_in(Some(&other)),
+            StandardSignIn::Undetermined,
+            "{other:?}"
+        );
+    }
+}
+
+#[test]
+fn spec_agentmiss_003_a_found_program_that_cannot_be_used_is_unusable_not_missing() {
+    let root = tempfile::tempdir().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
+    let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
+    let resolver = resolver(root.path(), runtimes.clone(), credentials, HashMap::new());
+
+    for refusal in [
+        RuntimeRefusal::Outdated,
+        RuntimeRefusal::Blocked,
+        RuntimeRefusal::Invalid,
+    ] {
+        runtimes.answer(RuntimeAnswer::Refused(refusal));
+        let refused = resolver.evidence(AgentId::OPENCODE).unwrap();
+        assert_eq!(
+            refused.installed,
+            Err(ProbeFailure::Unusable),
+            "{refusal:?}"
+        );
+    }
+
+    runtimes.answer(RuntimeAnswer::Unknown);
+    let resolving = resolver.evidence(AgentId::OPENCODE).unwrap();
+    assert_eq!(resolving.installed, Err(ProbeFailure::Unanswered));
+
+    runtimes.answer(RuntimeAnswer::Missing);
+    let missing = resolver.evidence(AgentId::OPENCODE).unwrap();
+    assert_eq!(missing.installed, Ok(false));
+}
+
+#[test]
+fn spec_agentmiss_003_each_refusal_maps_to_its_readiness_answer() {
+    for refusal in RuntimeRefusal::ALL {
+        let expected = match refusal {
+            RuntimeRefusal::Missing | RuntimeRefusal::Unresolved => Ok(None),
+            RuntimeRefusal::Resolving => Err(ProbeFailure::Unanswered),
+            _ => Err(ProbeFailure::Unusable),
+        };
+        assert_eq!(
+            super::found_program(HostProgram::NotRunnable(refusal)),
+            expected,
+            "{refusal:?}"
+        );
+    }
+    assert_eq!(super::found_program(HostProgram::Absent), Ok(None));
+    let path = PathBuf::from("/found/opencode");
+    assert_eq!(
+        super::found_program(HostProgram::Ready(path.clone())),
+        Ok(Some(path))
+    );
 }

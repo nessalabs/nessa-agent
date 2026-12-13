@@ -46,11 +46,11 @@ use nessa_protocol::product::generated::{
     ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
     ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
     ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
-    ConversationSetUsageLimitAutoContinueResult, ConversationStopParams, ConversationSummary,
-    ConversationSwitchAgentParams, ConversationView as WireConversationView, DecisionSettings,
-    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
-    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
-    MAX_REVIEW_RANGE_BYTES,
+    ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
+    ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
+    ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
+    OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
+    PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
@@ -447,6 +447,22 @@ async fn answer(
                         agent,
                         ConversationModelId::new(params.model)
                             .map_err(|_| ConversationError::InvalidInput)?,
+                    )
+                    .await?;
+                Ok(success(
+                    &frame.id,
+                    &ConversationMutationResult {
+                        request_id: params.request_id,
+                        applied,
+                    },
+                ))
+            }
+            "conversation.startFresh" => {
+                let params = target_params!(ConversationStartFreshParams);
+                let applied = service
+                    .start_fresh(
+                        conversation_id(&params.conversation_id)?,
+                        caller(params.request_id.clone()),
                     )
                     .await?;
                 Ok(success(
@@ -1359,11 +1375,7 @@ fn trace_refusal_causes(method: &str, error: &ConversationError) {
 /// Refuse a review's or a question's key that is not 32 lowercase hex
 /// digits, as the view lists it.
 fn interaction_key(key: &str) -> Result<(), ConversationError> {
-    if key.len() == 32
-        && key
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
+    if nessa_protocol::conversation::view::is_interaction_key(key) {
         Ok(())
     } else {
         Err(ConversationError::InvalidInput)
@@ -1509,6 +1521,7 @@ fn listed_rule(rule: ListedPermissionRule) -> Option<PermissionRule> {
         workspace: rule.workspace,
         source: rule.source,
         tool: rule.tool,
+        site: rule.site,
         effect,
     })
 }

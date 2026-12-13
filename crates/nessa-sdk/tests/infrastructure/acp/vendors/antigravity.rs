@@ -18,12 +18,16 @@ fn catalog_model(model_id: &str) -> ModelMetadata {
         .find(|entry| entry["modelId"] == model_id)
         .unwrap()
         .clone();
-    ModelMetadata::try_from(serde_json::from_value::<ModelMetadataDto>(entry).unwrap()).unwrap()
+    ModelMetadata::from_dto(
+        serde_json::from_value::<ModelMetadataDto>(entry).unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap()
 }
 
 fn capabilities(model_id: &str) -> EffectiveCapabilities {
     let model = catalog_model(model_id);
-    Antigravity::capabilities(&model, model.limits(), true, true).unwrap()
+    Antigravity::capabilities(&(), &model, model.limits(), true, true).unwrap()
 }
 
 fn profile(mode: ApprovalMode, effort: Option<&str>) -> AntigravityProfile {
@@ -105,9 +109,9 @@ fn spec_agent_020_antigravity_signed_out_is_a_sign_in_error() {
 #[test]
 fn only_gemini_catalog_models_bind() {
     let other = catalog_model("gpt-6-astra");
-    assert!(Antigravity::capabilities(&other, other.limits(), true, true).is_err());
+    assert!(Antigravity::capabilities(&(), &other, other.limits(), true, true).is_err());
     let gemini = catalog_model("gemini-4-carbon");
-    assert!(Antigravity::capabilities(&gemini, gemini.limits(), false, true).is_err());
+    assert!(Antigravity::capabilities(&(), &gemini, gemini.limits(), false, true).is_err());
 }
 
 #[test]

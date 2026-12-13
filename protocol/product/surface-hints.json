@@ -271,6 +271,8 @@
   },
   "artifact.get": { "readOnly": true, "destructive": false },
   "artifact.versions": { "readOnly": true, "destructive": false },
+  "artifact.library": { "readOnly": true, "destructive": false },
+  "artifact.opened": { "readOnly": false, "destructive": false },
   "artifact.revise": { "readOnly": false, "destructive": false },
   "artifact.comments": { "readOnly": true, "destructive": false },
   "artifact.replies": { "readOnly": true, "destructive": false },
@@ -342,6 +344,10 @@
     "destructive": false
   },
   "agents.setExecutablePath": {
+    "readOnly": false,
+    "destructive": false
+  },
+  "agents.setEnabled": {
     "readOnly": false,
     "destructive": false
   },
@@ -633,6 +639,10 @@
     "readOnly": false,
     "destructive": false
   },
+  "conversation.startFresh": {
+    "readOnly": false,
+    "destructive": false
+  },
   "conversation.fork": {
     "readOnly": false,
     "destructive": false
@@ -791,6 +801,10 @@
   },
   "voice.startCall": {
     "readOnly": false,
+    "destructive": false
+  },
+  "voice.read": {
+    "readOnly": true,
     "destructive": false
   },
   "replyStyle.read": {

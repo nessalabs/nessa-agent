@@ -35,6 +35,7 @@ use crate::application::{
     WindowControlOutcome, WindowControlVia, WorkspaceWindows,
 };
 use crate::domain::{ConversationRefusal, PaneContent, WindowAction};
+use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
@@ -106,7 +107,7 @@ pub enum PaneConversation {
     Shown {
         title: Option<String>,
         /// `None` when the record names an agent this build cannot open.
-        agent: Option<&'static str>,
+        agent: Option<AgentId>,
         model: String,
     },
     /// Not found, deleted, or not the person's to read now.
@@ -386,7 +387,7 @@ impl ConversationService {
         }
         Ok(PaneConversation::Shown {
             title: self.title(id).await,
-            agent: record.agent().map(|agent| agent.name()),
+            agent: record.agent(),
             model: record.model().as_str().to_owned(),
         })
     }

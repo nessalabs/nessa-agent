@@ -89,3 +89,27 @@
   content: "";
   pointer-events: none;
 }
+
+/*
+ * A page is a screen of its own: the right panel is not on it, docked or
+ * maximized (a maximized panel stands above the page's layer). It stays
+ * mounted and keeps its state for when Tasks comes back. Its resize edge
+ * goes with it: hidden, the keyboard cannot reach it under the page either.
+ */
+.workspace[data-page] .workspace-panel,
+.workspace[data-page] .workspace-panel-edge {
+  visibility: hidden;
+  transition: none;
+}
+
+/*
+ * Nor is what the page stands over: the page sits inset by the window's
+ * gutter, and a chat's drawing that reaches into that gutter (the night
+ * scene, a column's edge) would show past the page's edge. Hidden, never
+ * removed, so their boxes keep the room a pane command measures; the night
+ * scene sets itself visible once measured, so it is named.
+ */
+.workspace[data-page] .workspace-content,
+.workspace[data-page] .workspace-content .desktop-night-scene[data-measured] {
+  visibility: hidden;
+}

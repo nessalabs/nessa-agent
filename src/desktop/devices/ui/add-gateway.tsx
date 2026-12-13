@@ -18,6 +18,7 @@ import {
 } from "./gateway-invitation"
 import { gatewayEnrollmentCommand } from "../model/gateway-pairing"
 import { bytesToHex, deviceKeyFingerprint } from "../../settings/model/device-key"
+import { sentences } from "../../settings/model/linked-devices"
 
 type PairingOwnerStatus = GatewayInvitationStatus
 
@@ -259,10 +260,7 @@ export function AddGateway({
           Connect another Nessa gateway to read conversations you share with it.
         </p>
       </div>
-      <p className="devices-muted">
-        First enable Native linking in Settings → Connections → Linked devices so the
-        other gateway can reach this one.
-      </p>
+      <p className="devices-muted">{sentences.linkingForGateway}</p>
       {!signedIn && !status && (
         <form
           className="devices-card"

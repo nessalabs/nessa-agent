@@ -363,11 +363,10 @@ fn hook_attribution(
 /// checked at admission; one saved before that, and restored, is not sent. A
 /// shared person's turn is always saved as checked.
 /// A checked turn needs a process that asks about every call, so in
-/// [`ApprovalMode::Ask`] with its own hooks not allowed to answer first.
+/// [`ApprovalMode::Ask`]. The harness's own hooks, when allowed, run too.
 pub(super) fn checked_tools_unsupported(
     initiation: &Initiation,
     approval_mode: Option<ApprovalMode>,
-    capabilities: OperationCapabilities,
 ) -> Result<(), AgentError> {
     let checked = initiation.tools() == ToolChecking::Checked;
     if !checked
@@ -384,7 +383,7 @@ pub(super) fn checked_tools_unsupported(
                 .into(),
         ));
     }
-    if approval_mode != Some(ApprovalMode::Ask) || capabilities.native_hooks_allowed() {
+    if approval_mode != Some(ApprovalMode::Ask) {
         return Err(AgentError::Unsupported(
             "a checked turn needs a process that asks about every tool call".into(),
         ));
@@ -760,7 +759,7 @@ impl Agent {
     ) -> ProviderOperationResult<()> {
         if let Some(id) = self.inner.lifecycle.active() {
             if let Some(initiation) = self.inner.manager.initiation_of(&id).await {
-                checked_tools_unsupported(&initiation, Some(mode), self.operation_capabilities())
+                checked_tools_unsupported(&initiation, Some(mode))
                     .map_err(ProviderOperationFailure::before_effect)?;
             }
         }
@@ -1273,6 +1272,11 @@ impl Agent {
             .expect("current model binding")
             .clone()
     }
+    /// Whether the launch this agent's current provider starts is still
+    /// offered where it runs ([`AgentProvider::offered`]).
+    pub fn launch_offered(&self) -> bool {
+        self.current_provider().offered()
+    }
     /// The exact acknowledged provider/model/context identity used for subsequent work.
     pub fn provider_identity(&self) -> ProviderIdentity {
         self.current_provider().identity()
@@ -1433,6 +1437,10 @@ impl Agent {
                         AgentError::CleanupUncertain
                         | AgentError::OperationAndCleanupFailure { .. } => {
                             AttachmentFailureCode::Cleanup
+                        }
+                        AgentError::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
+                        AgentError::ContextNotRestored { .. } => {
+                            AttachmentFailureCode::ContextNotRestored
                         }
                         _ => AttachmentFailureCode::Provider,
                     }
@@ -1975,16 +1983,8 @@ impl Agent {
             },
             Err(error) => Err(error),
         };
-        // A turn saved as checked is sent only to a process that asks about
-        // every call it is to check: in Ask mode, its own hooks not allowed.
-        // Read here, after preparation, because a restart re-reads both.
-        let preparation = preparation.and_then(|()| {
-            checked_tools_unsupported(
-                &initiation,
-                self.approval_mode(),
-                attached.session.operation_capabilities(),
-            )
-        });
+        let preparation =
+            preparation.and_then(|()| checked_tools_unsupported(&initiation, self.approval_mode()));
         // The notes the saved turn took reach the provider with its message,
         // read from the conversation's records: the saved request never holds
         // them, so history and retries see the person's words alone.

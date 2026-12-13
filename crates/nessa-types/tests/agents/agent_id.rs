@@ -1,84 +1,107 @@
-//! The name an agent is known by outside the server.
-
 use super::*;
+use crate::agents::{vendors, AgentRegistry};
 
 #[test]
-fn the_agents_are_the_descriptor_list_in_its_order() {
-    let named: Vec<&str> = AgentId::ALL.iter().map(|agent| agent.name()).collect();
-    let listed: Vec<&str> = crate::agents::all()
-        .iter()
-        .map(|agent| agent.name)
-        .collect();
-    assert_eq!(named, listed);
-}
-
-#[test]
-fn every_agent_has_a_name_that_resolves_back_to_it() {
-    for agent in AgentId::ALL {
-        assert_eq!(AgentId::parse(agent.name()), Some(*agent), "{agent:?}");
+fn every_compiled_agent_has_a_name_that_resolves_back_to_it() {
+    for agent in vendors::ids() {
+        assert_eq!(AgentId::parse(agent.name()), Some(agent), "{agent:?}");
     }
 }
 
 #[test]
-fn no_two_agents_answer_to_the_same_name() {
-    // A conversation record, a configuration and the wire all name agents with
-    // these strings, so a collision would silently run one agent's stored work
-    // on another.
-    let mut names: Vec<&str> = AgentId::ALL.iter().map(|agent| agent.name()).collect();
+fn no_two_compiled_agents_answer_to_the_same_name() {
+    let mut names: Vec<String> = vendors::ids()
+        .map(|agent| agent.name().to_owned())
+        .collect();
     names.sort_unstable();
     let total = names.len();
     names.dedup();
     assert_eq!(names.len(), total, "two agents share a name");
 }
 
-/// The agents this build can drive, named rather than derived from the listing
-/// itself.
-///
-/// An agent missing from here is one setup stops offering and one a stored
-/// conversation can no longer be resumed on, and both of those are too quiet a
-/// change to make by editing a single constant — the server would simply go on
-/// working, about fewer agents.
 #[test]
 fn nessa_drives_claude_codex_opencode_kiro_and_antigravity() {
+    let names: Vec<String> = vendors::ids()
+        .map(|agent| agent.name().to_owned())
+        .collect();
     assert_eq!(
-        AgentId::ALL
-            .iter()
-            .map(|agent| agent.name())
-            .collect::<Vec<_>>(),
+        names,
         ["claude", "codex", "opencode", "kiro", "antigravity"]
     );
 }
 
-/// Whether an agent needs an account is a fact about the agent, so it is the
-/// same on every host and every agent has to say which it is.
 #[test]
-fn every_configured_agent_requires_its_supported_account_evidence() {
-    for agent in AgentId::ALL {
-        assert!(agent.needs_sign_in(), "{agent:?}");
+fn every_compiled_agent_requires_its_supported_account_evidence() {
+    for agent in vendors::ids() {
+        assert!(
+            vendors::compiled(agent).expect("compiled").needs_sign_in,
+            "{agent:?}"
+        );
     }
 }
 
 #[test]
-fn an_unknown_name_is_never_resolved_to_some_other_agent() {
-    for name in ["", "Claude", "codex-acp", "gpt", " codex"] {
+fn spec_agent_034_a_name_is_a_lowercase_slug_of_at_most_32_bytes() {
+    for name in [
+        "",
+        "a",
+        "Claude",
+        "codex-acp ",
+        " codex",
+        "9agent",
+        "-agent",
+        "agent_x",
+        "agent.x",
+        "agent/x",
+        "agent\u{e9}",
+        "abcdefghijklmnopqrstuvwxyz0123456",
+    ] {
         assert_eq!(AgentId::parse(name), None, "{name:?}");
     }
+    for name in [
+        "ab",
+        "codex-acp",
+        "retired-agent",
+        "a1",
+        "abcdefghijklmnopqrstuvwxyz012345",
+    ] {
+        let agent = AgentId::parse(name).expect(name);
+        assert_eq!(agent.name(), name);
+        assert_eq!(agent.to_string(), name);
+    }
+    assert_eq!(AgentId::MAX_BYTES, 32);
+}
+
+#[test]
+fn spec_agent_034_a_slug_names_no_compiled_agent_until_one_is_built() {
+    let retired = AgentId::parse("retired-agent").expect("slug");
+    assert_eq!(vendors::compiled(retired), None);
+    assert!(vendors::ids().all(|agent| agent != retired));
+}
+
+#[test]
+fn agents_order_by_their_names() {
+    let mut agents: Vec<AgentId> = ["kiro", "ab", "claude", "abc"]
+        .into_iter()
+        .map(|name| AgentId::parse(name).expect(name))
+        .collect();
+    agents.sort();
+    let names: Vec<&str> = agents.iter().map(AgentId::name).collect();
+    assert_eq!(names, ["ab", "abc", "claude", "kiro"]);
 }
 
 #[path = "../../../../verification/agents/golden.rs"]
 mod golden;
 
-/// AGENT-003 (e): every agent keeps the name and provider name stored records
-/// and the wire already carry, in listing order.
 #[test]
 fn spec_agent_003_golden_unchanged_agent_names() {
-    let agents: Vec<serde_json::Value> = AgentId::ALL
-        .iter()
-        .map(|agent| {
+    let agents: Vec<serde_json::Value> = AgentRegistry::compiled()
+        .listed()
+        .map(|entry| {
             serde_json::json!({
-                "name": agent.name(),
-                "providerName": agent.provider_name(),
-                "needsSignIn": agent.needs_sign_in(),
+                "name": entry.id().name(),
+                "providerName": entry.descriptor().provider_name,
+                "needsSignIn": entry.descriptor().needs_sign_in,
             })
         })
         .collect();

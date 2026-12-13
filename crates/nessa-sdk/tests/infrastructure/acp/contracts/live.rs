@@ -62,7 +62,8 @@ async fn selected_claude_preset_survives_a_real_agent_close_and_restore() {
     );
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "claude-sonnet-5".into();
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let provider = Arc::new(
         AcpBinding::<Claude>::new(
             config,
@@ -164,7 +165,8 @@ async fn selected_codex_preset_survives_a_real_agent_close_and_restore() {
     );
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "gpt-6-sol".into();
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let provider = Arc::new(
         AcpBinding::<Codex>::new(
             config,
@@ -350,7 +352,8 @@ async fn claude_project_and_user_hooks_stay_quiet_across_prompt_and_restore() {
 
     let mut metadata = ModelMetadataDto::from(&fixture_model);
     metadata.model_id = "claude-sonnet-5".into();
-    let model = ModelMetadata::try_from(metadata).unwrap();
+    let model =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let provider = Arc::new(
         AcpBinding::<Claude>::new(
             config,

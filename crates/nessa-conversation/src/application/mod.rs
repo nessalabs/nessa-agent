@@ -163,9 +163,15 @@ pub mod catalogue_watch;
 pub use catalogue_watch::{CatalogueChangeWatch, CatalogueWatchState, WatchCatalogue};
 mod access_policy;
 mod artifact_comments;
+mod artifact_listing;
 pub use artifact_comments::{
     ArtifactCommentStore, CommentStoreError, CommentWrite, CommentWritten, CommentsRead,
     RepliesRead,
+};
+pub use artifact_listing::{
+    fold_name, ArtifactListingIndex, ArtifactListingStore, ListedActor, ListedArtifact,
+    ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
+    WalkedRow,
 };
 mod agent_tools;
 pub use agent_tools::{
@@ -173,6 +179,7 @@ pub use agent_tools::{
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
+mod browser_policy;
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
@@ -206,8 +213,8 @@ pub use org_sandbox::{
 mod ports;
 mod publish_file;
 pub use publish_file::{
-    media_type_for, FileChunks, FolderFile, FolderFileRefusal, FolderFiles, PublishAsk,
-    PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+    artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
+    FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
 };
 mod provider_sessions;
 mod record_read;
@@ -285,6 +292,11 @@ pub use app_call_policy::{
     admit_app_question, message_skips_review, AppCallPolicyEvaluator, AppQuestion,
     UnreviewedMessage,
 };
+pub use browser_policy::{
+    open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserDecision, BrowserFacts,
+    BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview, BrowserSend, BrowserUse,
+    OpenBrowserBridge,
+};
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
@@ -297,7 +309,7 @@ pub use model_changes::{
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
     PermissionRuleUnavailable, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    StoredPermissionRule,
+    RuleSubject, StoredPermissionRule,
 };
 pub use ports::{
     AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
@@ -315,6 +327,10 @@ pub use ports::{
     WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
+pub use ports::{
+    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
+    NAMED_FILE_NUDGE_SURFACE,
+};
 pub use provider_sessions::{
     ProviderSessionEraser, ProviderSessionErasers, ProviderSessionHandler,
 };
@@ -360,7 +376,9 @@ pub use service::{
 };
 pub use service::{
     ArtifactCommentsView, ArtifactRepliesView, ArtifactText, CommentAnswer, CommentAsk,
-    CommentReader, ReadArtifactError, ShownThread,
+    CommentReader, LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort,
+    ReadArtifactError, ShownThread, LIBRARY_SCAN_BUDGET, OPENED_MARK_FORWARD_MS,
+    OWNER_ARTIFACT_READ, SHARE_READ,
 };
 pub use service::{
     ArtifactIndexEntry, ArtifactListing, ArtifactRevise, ArtifactWritten, EditArtifactError,
@@ -374,6 +392,7 @@ pub use service::{
     ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
     RegistryCaller, TeamRegistryError,
 };
+pub use service::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 pub use service::{
     DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
@@ -385,7 +404,7 @@ pub use service::{
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
-pub use session_key::conversation_session;
+pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,
     GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind, RevisionHold, ShareConversation,

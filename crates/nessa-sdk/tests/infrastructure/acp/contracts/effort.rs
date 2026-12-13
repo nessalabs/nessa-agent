@@ -30,7 +30,7 @@ fn with_levels(model: &ModelMetadata, levels: &[&str]) -> ModelMetadata {
     entry.reasoning = Some(ReasoningDto {
         effort_levels: levels.iter().map(|name| (*name).to_owned()).collect(),
     });
-    ModelMetadata::try_from(entry).unwrap()
+    ModelMetadata::from_dto(entry, &nessa_types::agents::AgentRegistry::compiled()).unwrap()
 }
 
 fn claude(mode: &str, levels: &[&str]) -> (TempDir, AcpBinding<Claude>) {

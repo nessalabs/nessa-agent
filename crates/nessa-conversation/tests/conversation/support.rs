@@ -1730,6 +1730,7 @@ pub struct ProviderFactory {
     pub native_steering: AtomicBool,
     /// Whether the agent can resume a recorded provider session.
     pub session_resume: AtomicBool,
+    pub offered_from_open: AtomicUsize,
     /// Whether a steer is taken into the running turn; otherwise steering
     /// is refused as unsupported.
     pub inject_steers: AtomicBool,
@@ -2395,6 +2396,10 @@ impl Provider {
     }
 }
 impl AgentProvider for Provider {
+    fn offered(&self) -> bool {
+        self.factory.open_calls.load(Ordering::SeqCst)
+            >= self.factory.offered_from_open.load(Ordering::SeqCst)
+    }
     fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
         HarnessHostIdentity::local()
     }
@@ -3069,32 +3074,34 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
         image: false,
         audio: false,
     };
-    let model = ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: model_id.into(),
-        display_name: "Test".into(),
-        input: ModalitiesDto {
-            text: true,
-            image: image_input,
-            audio: false,
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: model_id.into(),
+            display_name: "Test".into(),
+            input: ModalitiesDto {
+                text: true,
+                image: image_input,
+                audio: false,
+            },
+            image_input: image_input.then(|| ImageInputLimitsDto {
+                media_types: vec!["image/png".into(), "image/jpeg".into()],
+                max_encoded_bytes: 5_000_000,
+                max_edge_px: 8000,
+                many_images_max_edge_px: 2000,
+                native_long_edge_px: 2576,
+            }),
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 100_000,
+            max_output_tokens: 4096,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
         },
-        // Image input is offered only with recorded limits, as the catalog records them.
-        image_input: image_input.then(|| ImageInputLimitsDto {
-            media_types: vec!["image/png".into(), "image/jpeg".into()],
-            max_encoded_bytes: 5_000_000,
-            max_edge_px: 8000,
-            many_images_max_edge_px: 2000,
-            native_long_edge_px: 2576,
-        }),
-        output: text,
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 100_000,
-        max_output_tokens: 4096,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+        &nessa_protocol::agents::AgentRegistry::compiled(),
+    )
     .unwrap();
     let input = Modalities::new(true, image_input, false).unwrap();
     let output = Modalities::new(true, false, false).unwrap();

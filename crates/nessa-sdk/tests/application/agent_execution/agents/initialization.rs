@@ -1769,6 +1769,34 @@ async fn check_attachment_audit_origin(stage: AttachmentAuditStage) {
 }
 
 #[tokio::test]
+async fn spec_agent_031_an_opening_refused_as_not_offered_fails_its_attachment_as_such() {
+    let storage = MemoryStorage::default();
+    let agent = prepared(
+        Arc::new(RejectingOpenProvider(AgentError::AgentUnavailable)),
+        &storage,
+        Arc::new(AttachmentAuditProbe::default()),
+    )
+    .await;
+    let authorization = agent
+        .authorize_attachment(AttachmentRequest::CallerRequested(actor()))
+        .unwrap();
+    assert_eq!(
+        agent.start_attachment(authorization).unwrap().wait().await,
+        Err(AgentError::AgentUnavailable)
+    );
+    let status = agent.attachment_status();
+    assert_eq!(
+        status.phase(),
+        AttachmentPhase::Failed(AttachmentFailureCode::AgentUnavailable)
+    );
+    assert_eq!(
+        status.failure().unwrap().error(),
+        &AgentError::AgentUnavailable
+    );
+    assert!(!AgentError::AttachmentUnavailable(status.phase()).leaves_work_owed());
+}
+
+#[tokio::test]
 async fn provider_protocol_failure_keeps_its_distinct_transition_origin() {
     let diagnostic = AgentError::Protocol("audit transport rejected".into());
     let storage = MemoryStorage::default();

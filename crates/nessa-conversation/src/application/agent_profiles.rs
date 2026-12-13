@@ -96,7 +96,8 @@ impl ProfileRefusal {
 /// Whether a team chat can run `agent`: one a sandbox runs behind the model
 /// egress.
 pub fn team_agent(agent: AgentId) -> bool {
-    agent.descriptor().launch.sandbox_egress.is_some()
+    nessa_types::agents::vendors::compiled(agent)
+        .is_some_and(|descriptor| descriptor.launch.sandbox_egress.is_some())
 }
 
 pub struct ProfileFacts<'a> {

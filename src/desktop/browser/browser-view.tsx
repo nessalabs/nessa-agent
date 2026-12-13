@@ -25,9 +25,6 @@ export type BrowserLocation = {
 }
 export type { BrowserControls, BrowserPicture }
 
-/** Mount in a sized flex container. Set active to false when the host is
- * covered or hidden. Unmounting releases the view immediately. A parked view
- * reloads its last address when revealed, starting a fresh browsing session. */
 type BrowserProps = HTMLAttributes<HTMLElement> & {
   active?: boolean
   forwardSource?: BrowserForwardSource

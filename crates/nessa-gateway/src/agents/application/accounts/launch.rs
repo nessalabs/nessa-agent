@@ -121,7 +121,10 @@ pub fn account_environment(
     let Some(home) = &launch.home else {
         return;
     };
-    let facts = &launch.agent.descriptor().launch;
+    let Some(descriptor) = nessa_types::agents::vendors::compiled(launch.agent) else {
+        return;
+    };
+    let facts = &descriptor.launch;
     let selectors = facts
         .shell_environment
         .iter()
@@ -143,7 +146,11 @@ mod tests {
     use super::*;
 
     fn every_kind_of(agent: AgentId) -> impl Iterator<Item = AccountKind> {
-        agent.descriptor().account_kinds.iter().copied()
+        nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .account_kinds
+            .iter()
+            .copied()
     }
 
     fn launch_of(agent: AgentId, kind: AccountKind) -> AccountLaunch {
@@ -162,7 +169,9 @@ mod tests {
     }
 
     fn everything(agent: AgentId) -> BTreeMap<OsString, OsString> {
-        let facts = &agent.descriptor().launch;
+        let facts = &nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .launch;
         facts
             .login_variables
             .iter()
@@ -180,7 +189,7 @@ mod tests {
 
     #[test]
     fn spec_launch_on_default_is_the_launch_as_it_was() {
-        for agent in AgentId::ALL.iter().copied() {
+        for agent in nessa_types::agents::vendors::ids() {
             let mut process = everything(agent);
             let mut credentials = everything(agent);
             account_environment(
@@ -196,12 +205,14 @@ mod tests {
     #[test]
     fn spec_launch_on_an_account_hands_no_login_or_provider_variable_and_points_home_at_its_folder()
     {
-        for agent in AgentId::ALL.iter().copied() {
+        for agent in nessa_types::agents::vendors::ids() {
             for kind in every_kind_of(agent).filter(|kind| *kind != AccountKind::Default) {
                 let mut process = everything(agent);
                 let mut credentials = everything(agent);
                 account_environment(&launch_of(agent, kind), &mut process, &mut credentials);
-                let facts = &agent.descriptor().launch;
+                let facts = &nessa_types::agents::vendors::compiled(agent)
+                    .expect("compiled")
+                    .launch;
                 for variable in facts.login_variables {
                     assert!(!process.contains_key(std::ffi::OsStr::new(variable)));
                     assert!(!credentials.contains_key(std::ffi::OsStr::new(variable)));

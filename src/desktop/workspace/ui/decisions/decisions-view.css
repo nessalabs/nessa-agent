@@ -10,8 +10,6 @@
   --decisions-line-2: color-mix(in oklab, var(--decisions-ink) 18%, transparent);
   --decisions-hover: rgba(28, 27, 25, 0.045);
   --decisions-select: rgba(28, 27, 25, 0.075);
-  --decisions-ask: oklch(0.52 0.09 228);
-  --decisions-on-ask: #ffffff;
   --decisions-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -25,8 +23,6 @@
   --decisions-faint: #5c5e64;
   --decisions-hover: rgba(235, 232, 227, 0.045);
   --decisions-select: rgba(235, 232, 227, 0.08);
-  --decisions-ask: oklch(0.84 0.08 215);
-  --decisions-on-ask: oklch(0.2 0.02 230);
 }
 
 .decisions-view-overlay {

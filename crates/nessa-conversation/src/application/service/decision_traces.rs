@@ -162,7 +162,7 @@ impl DecisionTraces {
             conversation,
             ask,
         )
-        .attr_some("agent.provider", agent.map(|agent| agent.name()));
+        .attr_some("agent.provider", agent.map(|agent| agent.name().to_owned()));
         if let Some(settings) = settings {
             event = event
                 .attr("decision.auto_pick.on", settings.auto_pick)

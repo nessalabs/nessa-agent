@@ -39,6 +39,8 @@ const annotations = new Set([
   "x-maxEncodedBytes",
   "x-maxTotalBytes",
   "x-maxGrants",
+  "x-pageBytes",
+  "x-default",
   "x-rust-type",
   "x-whole",
   "x-continues",

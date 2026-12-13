@@ -7,6 +7,7 @@ import { openOutputWindow, toBase64 } from "../../../../host"
 import { refusalWords } from "../../../installed-apps/adapters/installed-apps-gateway"
 import { useInstallPage } from "../../../installed-apps/ui/installed-apps-tab"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
+import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import "./outputs-menu.css"
 import {
   pinOutput,
@@ -20,16 +21,18 @@ import { appIdFor, outputActions, type OutputAction } from "../../model/output-a
 import { isPinned } from "../../model/output-pins"
 import type { FilePart } from "../../model/transcript"
 
-type Asked =
-  | { readonly kind: "delete"; readonly file: FilePart; readonly failed: boolean }
-  | { readonly kind: "notice"; readonly title: string; readonly words: string }
+type Asked = { readonly kind: "delete"; readonly file: FilePart }
 
 export function useOutputsMenu({
   sessionId,
   file,
+  refresh = true,
+  onDeleted,
 }: {
   sessionId: string
   file: FilePart | undefined
+  refresh?: boolean
+  onDeleted?: () => void
 }): { menu: ReactNode; dialogs: ReactNode } {
   const dispatch = useWorkspaceDispatch()
   const pins = useWorkspaceSelector(selectOutputPins)
@@ -44,6 +47,7 @@ export function useOutputsMenu({
     installApp: read !== undefined && install !== undefined,
     pin: true,
     delete: deletable,
+    refresh,
   })
 
   const bytesOf = async (target: FilePart) => {
@@ -52,8 +56,10 @@ export function useOutputsMenu({
       await (await read(target, new AbortController().signal)).arrayBuffer(),
     )
   }
-  const notice = (title: string, words: string) =>
-    setAsked({ kind: "notice", title, words })
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  const keyOf = (action: OutputAction, target: FilePart) =>
+    `output:${action}:${sessionId}:${target.artifactId}`
 
   const choose = (action: OutputAction) => {
     if (action === "refresh") {
@@ -67,7 +73,15 @@ export function useOutputsMenu({
           .then((bytes) =>
             openOutputWindow({ name: file.name, mimeType: file.mimeType, bytes }),
           )
-          .catch(() => notice("Couldn’t open a window", "Try again in a moment."))
+          .then(
+            () => resolve(keyOf(action, file)),
+            () =>
+              raise({
+                key: keyOf(action, file),
+                title: "Couldn’t open a window",
+                body: "Try again in a moment.",
+              }),
+          )
         return
       case "pin":
         dispatch(
@@ -78,12 +92,18 @@ export function useOutputsMenu({
         if (!install) return
         void bytesOf(file)
           .then((bytes) => install(appIdFor(file.name), toBase64(bytes)))
-          .catch((cause: unknown) =>
-            notice("Couldn’t install this page", refusalWords(cause)),
+          .then(
+            () => resolve(keyOf(action, file)),
+            (cause: unknown) =>
+              raise({
+                key: keyOf(action, file),
+                title: "Couldn’t install this page",
+                body: refusalWords(cause),
+              }),
           )
         return
       case "delete":
-        setAsked({ kind: "delete", file, failed: false })
+        setAsked({ kind: "delete", file })
         return
     }
   }
@@ -116,7 +136,7 @@ export function useOutputsMenu({
     if (!deleting) setAsked(null)
   }
   const dialogs =
-    asked === null ? null : asked.kind === "delete" ? (
+    asked === null ? null : (
       <Dialog
         open
         onOpenChange={(next) => {
@@ -124,11 +144,7 @@ export function useOutputsMenu({
         }}
         size="sm"
         title={`Delete ${asked.file.name}?`}
-        description={
-          asked.failed
-            ? "It wasn’t deleted. Try again."
-            : "It leaves this chat’s Outputs, with its earlier versions. It can’t be brought back."
-        }
+        description="It leaves this chat’s Outputs, with its earlier versions. It can’t be brought back."
         showCloseButton={false}
         data-delete-output=""
         footer={
@@ -144,15 +160,23 @@ export function useOutputsMenu({
               disabled={deleting}
               onClick={() => {
                 const target = asked.file
+                const key = keyOf("delete", target)
                 setDeleting(true)
                 void dispatch(unpublishOutput({ sessionId, file: target })).then(
                   () => {
                     setDeleting(false)
                     setAsked(null)
+                    resolve(key)
+                    onDeleted?.()
                   },
                   () => {
                     setDeleting(false)
-                    setAsked({ kind: "delete", file: target, failed: true })
+                    setAsked(null)
+                    raise({
+                      key,
+                      title: `Couldn’t delete ${target.name}`,
+                      body: "Try again.",
+                    })
                   },
                 )
               }}
@@ -160,23 +184,6 @@ export function useOutputsMenu({
               Delete
             </Button>
           </>
-        }
-      />
-    ) : (
-      <Dialog
-        open
-        onOpenChange={(next) => {
-          if (!next) setAsked(null)
-        }}
-        size="sm"
-        title={asked.title}
-        description={asked.words}
-        showCloseButton={false}
-        data-output-notice=""
-        footer={
-          <DialogClose asChild>
-            <Button variant="outline">OK</Button>
-          </DialogClose>
         }
       />
     )

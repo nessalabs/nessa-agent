@@ -3,8 +3,7 @@ use nessa_catalog::application::{Catalog, CatalogReader};
 use nessa_catalog::domain::CatalogSource;
 use nessa_catalog::infrastructure::baseline;
 use nessa_gateway::agents::application::{
-    AdmittedRuntime, CandidateFacts, CandidateRefusal, CapturedEnvironment, FileIdentity,
-    RuntimeCommandRefusal,
+    AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, RuntimeCommandRefusal,
 };
 use nessa_sdk::application::agent_execution::providers::VersionFit;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, CatalogRevision, SnapshotId};
@@ -13,6 +12,7 @@ use tokio::sync::watch;
 
 struct FakeRuntimes {
     program: Mutex<PathBuf>,
+    inode: Mutex<u64>,
     status: Mutex<AgentRuntimeStatus>,
     changes: watch::Sender<()>,
     pin_changes: Mutex<Vec<AgentId>>,
@@ -22,6 +22,7 @@ impl FakeRuntimes {
     fn ready(agent: AgentId, program: &str) -> Arc<Self> {
         Arc::new(Self {
             program: Mutex::new(PathBuf::from(program)),
+            inode: Mutex::new(1),
             status: Mutex::new(AgentRuntimeStatus {
                 state: RuntimeState::Ready,
                 path: Some(program.to_owned()),
@@ -50,7 +51,7 @@ impl HostRuntimes for FakeRuntimes {
         Err(RuntimeCommandRefusal::Unavailable)
     }
 
-    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<CandidateFacts, CandidateRefusal> {
+    fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
         Err(CandidateRefusal::Unavailable)
     }
 
@@ -67,11 +68,14 @@ impl HostRuntimes for FakeRuntimes {
         if admission.snapshot().id() > SnapshotId::FIRST {
             return Err(RuntimeRefusal::Blocked);
         }
+        let program = self.program.lock().unwrap().clone();
         Ok(AdmittedRuntime {
-            executable: self.program.lock().unwrap().clone(),
+            executable: Path::new("/resolved")
+                .join(program.strip_prefix("/").expect("an absolute program")),
+            program,
             identity: FileIdentity {
                 device: 1,
-                inode: 1,
+                inode: *self.inode.lock().unwrap(),
                 length: 1,
                 modified_nanoseconds: 1,
             },
@@ -165,6 +169,7 @@ fn spec_hostrt_022_publish_during_admit() {
         &crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
         ),
+        None,
     );
     let mut guard = command.admit().unwrap();
     let publisher = catalog.clone();
@@ -200,15 +205,15 @@ fn spec_hostrt_019_adapter_cli_rechecked() {
         &crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
         ),
+        None,
     );
     let mut guard = command.admit().unwrap();
     guard.spawned();
+    let process = guard.reported_version().unwrap();
     assert!(command.check_session().is_ok());
+    assert_eq!(process.check_session(), Ok(()));
     publish(&catalog);
-    assert_eq!(
-        command.check_session().unwrap_err().to_string(),
-        "agent_runtime_blocked"
-    );
+    assert_eq!(process.check_session(), Err(RuntimeRefusal::Blocked));
     assert_eq!(
         command.admit().err().unwrap().error().to_string(),
         "agent_runtime_blocked"
@@ -231,16 +236,41 @@ fn spec_hostrt_003_moved_program_changed() {
         &crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
         ),
+        None,
     );
+    let process = command.admit().unwrap().reported_version().unwrap();
     *runtimes.program.lock().unwrap() = PathBuf::from("/other/cli");
     assert_eq!(
         command.admit().err().unwrap().error().to_string(),
         "agent_runtime_changed"
     );
-    assert_eq!(
-        command.check_session().unwrap_err().to_string(),
-        "agent_runtime_changed"
+    assert_eq!(process.check_session(), Err(RuntimeRefusal::Changed));
+}
+
+#[test]
+fn spec_hostrt_042_file_changed_behind_its_path_after_spawn() {
+    let catalog = baseline().unwrap();
+    let runtimes = FakeRuntimes::ready(AgentId::OPENCODE, "/bin/opencode");
+    let environment = crate::agents::application::UncapturedEnvironment::default();
+    let launch = HostLaunch::new(
+        runtimes.clone(),
+        Arc::new(catalog),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
     );
+    let command = launch.use_of(
+        AgentId::OPENCODE,
+        PathBuf::from("/bin/opencode"),
+        PathBuf::from("/bin/opencode"),
+        &crate::agents::application::HostEnvironment::current(&environment),
+        None,
+    );
+    let first = command.admit().unwrap().reported_version().unwrap();
+    assert_eq!(first.check_session(), Ok(()));
+    *runtimes.inode.lock().unwrap() = 2;
+    let second = command.admit().unwrap().reported_version().unwrap();
+    assert!(command.check_session().is_ok());
+    assert_eq!(first.check_session(), Err(RuntimeRefusal::Changed));
+    assert_eq!(second.check_session(), Ok(()));
 }
 
 #[test]
@@ -362,6 +392,7 @@ fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
         PathBuf::from("/bundle/node"),
         PathBuf::from("/cli"),
         &built_with,
+        None,
     );
     command.admit().unwrap().release().unwrap();
     crate::agents::application::HostEnvironment::recapture(&*environment);
@@ -410,8 +441,10 @@ fn spec_hostrt_020_direct_version_is_the_verified_one() {
             &crate::agents::application::HostEnvironment::current(
                 &crate::agents::application::UncapturedEnvironment::default(),
             ),
+            None,
         ),
         Arc::new(catalog),
+        None,
     );
     let mut guard = command.admit().unwrap();
     let reported = guard
@@ -441,6 +474,7 @@ fn spec_hostrt_021_wrapped_cli_answers_for_the_verified_file() {
         &crate::agents::application::HostEnvironment::current(
             &crate::agents::application::UncapturedEnvironment::default(),
         ),
+        None,
     );
     let mut guard = command.admit().unwrap();
     let verified = guard
@@ -466,6 +500,7 @@ fn spec_hostrt_020_direct_version_in_band() {
         AgentId::OPENCODE,
         ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
         Arc::new(catalog),
+        None,
     );
     assert_eq!(command.executable(), Path::new("/mock/mock-opencode"));
     let mut guard = command.admit().unwrap();
@@ -505,6 +540,7 @@ fn spec_runupd_004_stored_pins_reach_the_runtimes_once_and_start_a_generation_fo
         PathBuf::from("/bundle/node"),
         PathBuf::from("/usr/bin/claude"),
         &crate::agents::application::HostEnvironment::current(&*environment),
+        None,
     );
     assert!(command.admit().is_err());
     launch.read_pins_from(Arc::new(Pinned(AgentId::CLAUDE)));
@@ -531,6 +567,7 @@ fn spec_hostrt_022_publish_during_direct_admit() {
         AgentId::OPENCODE,
         ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
         Arc::new(catalog.clone()),
+        None,
     );
     let mut guard = command.admit().unwrap();
     let publisher = catalog.clone();
@@ -556,6 +593,7 @@ fn a_direct_program_with_no_band_is_refused_and_its_generation_handed_back() {
         AgentId::CLAUDE,
         ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-claude")),
         Arc::new(baseline().unwrap()),
+        None,
     );
     let failure = command.admit().err().expect("no direct band, no admission");
     let (error, owner) = failure.into_parts();
@@ -574,6 +612,7 @@ fn a_direct_admission_released_before_spawn_lets_a_publish_land() {
         AgentId::OPENCODE,
         ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
         Arc::new(catalog.clone()),
+        None,
     );
     let mut guard = command.admit().unwrap();
     guard.release().unwrap();
@@ -627,4 +666,324 @@ fn spec_hostrt_010_an_account_is_asked_about_in_its_own_launch_environment() {
         std::env::var_os("CODEX_HOME").map(PathBuf::from),
         "the default account signs in where its launch keeps the login"
     );
+}
+
+fn listing(agents: &[AgentId]) -> Catalog {
+    nessa_catalog::infrastructure::baseline_listing(
+        nessa_types::agents::AgentRegistry::of_compiled(agents).unwrap(),
+    )
+    .unwrap()
+}
+
+fn retire_all_but(catalog: &Catalog, kept: &[AgentId]) -> SnapshotId {
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            listing(kept).current().members().clone(),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap()
+}
+
+#[test]
+fn spec_agent_031_an_unlisted_agent_gets_no_wrapped_open() {
+    let catalog = listing(&[AgentId::CLAUDE]);
+    let runtimes = FakeRuntimes::ready(AgentId::CLAUDE, "/home/person/.local/bin/cli");
+    let launch = HostLaunch::new(
+        runtimes,
+        Arc::new(catalog.clone()),
+        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
+    );
+    let HostProgram::Ready(program) = launch.program(AgentId::CLAUDE) else {
+        panic!("not ready");
+    };
+    let hosted = HostAdapter::new(
+        AgentId::CLAUDE,
+        &adapter(),
+        program,
+        &launch,
+        &crate::agents::application::HostEnvironment::current(
+            &crate::agents::application::UncapturedEnvironment::default(),
+        ),
+    )
+    .unwrap();
+    hosted.runtime.command.check_session().unwrap();
+    hosted.runtime.command.check_turn().unwrap();
+    assert!(hosted.runtime.command.offered());
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert!(!hosted.runtime.command.offered());
+    let failure = hosted
+        .runtime
+        .command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted");
+    let (error, owner) = failure.into_parts();
+    assert!(error.is_agent_unavailable());
+    assert_eq!(error.to_string(), "agent_unavailable");
+    assert!(owner.is_none());
+    assert_eq!(
+        hosted
+            .runtime
+            .command
+            .check_session()
+            .unwrap_err()
+            .to_string(),
+        "agent_unavailable"
+    );
+    assert_eq!(
+        hosted.runtime.command.check_turn().unwrap_err(),
+        ExecutableUseError::agent_unavailable()
+    );
+}
+
+#[test]
+fn spec_agent_031_an_unlisted_agent_gets_no_direct_open() {
+    let catalog = listing(&[AgentId::OPENCODE]);
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+        None,
+    );
+    command.admit().unwrap().release().unwrap();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    let failure = command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted");
+    let (error, owner) = failure.into_parts();
+    assert!(error.is_agent_unavailable());
+    owner
+        .expect("the unspawned generation is handed back")
+        .into_guard()
+        .release()
+        .unwrap();
+    assert_eq!(
+        command.check_session().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+}
+
+#[test]
+fn spec_agent_033_change_reaches_next_open() {
+    let catalog = listing(&[AgentId::OPENCODE]);
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+        None,
+    );
+    let mut running = command.admit().unwrap();
+    running.spawned();
+    command.check_turn().unwrap();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert_eq!(
+        command.check_turn().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+    running.release().unwrap();
+    let (error, _) = command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted")
+        .into_parts();
+    assert_eq!(error.to_string(), "agent_unavailable");
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(3).unwrap(),
+            CatalogSource::Baseline,
+            listing(&[AgentId::OPENCODE]).current().members().clone(),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
+    command.admit().unwrap().release().unwrap();
+    command.check_turn().unwrap();
+}
+
+#[test]
+fn spec_agent_031_a_configured_bundled_program_gets_no_open_or_turn_once_unlisted() {
+    let catalog = listing(&[AgentId::CLAUDE]);
+    let command = super::listed_program_use(
+        AgentId::CLAUDE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/configured/claude-acp")),
+        Arc::new(catalog.clone()),
+    );
+    let mut running = command.admit().unwrap();
+    running.spawned();
+    command.check_turn().unwrap();
+    retire_all_but(&catalog, &[AgentId::CODEX]);
+    assert_eq!(
+        command.check_turn().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+    assert_eq!(
+        command.check_session().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+    running.release().unwrap();
+    let (error, owner) = command
+        .admit()
+        .err()
+        .expect("a retired agent is not admitted")
+        .into_parts();
+    assert_eq!(error.to_string(), "agent_unavailable");
+    owner.unwrap().into_guard().release().unwrap();
+}
+
+fn quokka() -> AgentId {
+    AgentId::parse("quokka").unwrap()
+}
+
+fn quokka_members(
+    program: &str,
+    enabled_for: Option<&str>,
+) -> nessa_catalog::application::CatalogMembers {
+    use nessa_catalog::application::{CatalogInputs, CatalogSources};
+    let layer = serde_json::json!({
+        "agents": [{
+            "name": "quokka",
+            "kind": "standard-acp",
+            "displayName": "Quokka",
+            "program": program,
+            "arguments": ["acp"],
+            "harness": "Quokka ACP",
+            "catalogProvider": "quokka",
+            "defaultModel": "quokka-one",
+            "signIn": { "terminal": "quokka sign-in" },
+            "offeredAtSetup": false,
+            "mark": null
+        }],
+        "models": [{
+            "provider": "quokka",
+            "modelId": "quokka-one",
+            "displayName": "Quokka One",
+            "input": { "text": true, "image": false, "audio": false },
+            "output": { "text": true, "image": false, "audio": false },
+            "toolUse": true,
+            "reasoning": null,
+            "fastMode": false,
+            "maxContextWindowTokens": 400000,
+            "maxOutputTokens": 32000,
+            "knowledgeCutoff": "2026-01",
+            "documentationUrl": "https://example.invalid/quokka-one"
+        }],
+        "runtimes": { "quokka": {
+            "detection": {
+                "names": [program],
+                "fallbackPaths": { "macos": [], "linux": [] },
+                "versionArguments": ["--version"],
+                "versionPattern": "([0-9]+\\.[0-9]+\\.[0-9]+)"
+            },
+            "bands": [{
+                "adapter": "direct",
+                "minCliVersion": "1.0.0",
+                "maxTestedCliVersion": "1.0.0",
+                "enforceMaxTested": false,
+                "blockedCliVersions": []
+            }],
+            "display": {
+                "installCommand": { "macos": "quokka install", "linux": "quokka install" },
+                "updateCommand": { "macos": "quokka update", "linux": "quokka update" }
+            }
+        }}
+    });
+    let enablements = enabled_for
+        .map(|digest| {
+            (
+                quokka(),
+                nessa_types::agents::EnabledLaunch {
+                    launch_digest: digest.to_owned(),
+                    model: "quokka-one".into(),
+                    context_tokens: 200_000,
+                    output_tokens: 32_000,
+                },
+            )
+        })
+        .into_iter()
+        .collect();
+    nessa_catalog::infrastructure::CompiledBaseline::listing(
+        nessa_types::agents::AgentRegistry::of_compiled(&[AgentId::CODEX]).unwrap(),
+    )
+    .unwrap()
+    .members_with(
+        None,
+        &CatalogSources {
+            layer: Some(serde_json::to_vec(&layer).unwrap()),
+            enablements,
+        },
+    )
+    .unwrap()
+}
+
+fn digest_of(program: &str) -> String {
+    quokka_members(program, None)
+        .agents()
+        .described(quokka())
+        .and_then(|entry| entry.standard())
+        .map(|facts| facts.entry().launch_digest.clone())
+        .unwrap()
+}
+
+fn publish_members(catalog: &Catalog, members: nessa_catalog::application::CatalogMembers) {
+    catalog
+        .publish(
+            catalog.current().id().next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            members,
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
+}
+
+#[test]
+fn spec_agent_037_a_launch_runs_only_while_its_digest_is_enabled() {
+    let first = digest_of("quokka");
+    let next = digest_of("quokka-next");
+    let catalog = Catalog::start(
+        CatalogRevision::new(1).unwrap(),
+        CatalogSource::Baseline,
+        quokka_members("quokka", Some(&first)),
+        nessa_catalog::domain::OverrideState::None,
+    );
+    let program = || ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/quokka"));
+    let enabled = direct_program_use(
+        quokka(),
+        program(),
+        Arc::new(catalog.clone()),
+        Some(first.clone()),
+    );
+    let mut running = enabled.admit().unwrap();
+    running.spawned();
+    enabled.check_turn().unwrap();
+    for built in [None, Some(next.clone())] {
+        let other = direct_program_use(quokka(), program(), Arc::new(catalog.clone()), built);
+        let (error, _) = other
+            .admit()
+            .err()
+            .expect("a launch nobody enabled is not admitted")
+            .into_parts();
+        assert_eq!(error.to_string(), "agent_unavailable");
+    }
+
+    publish_members(&catalog, quokka_members("quokka-next", Some(&first)));
+    assert!(catalog.current().agents().get(quokka()).is_none());
+    assert_eq!(
+        enabled.check_turn().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+
+    publish_members(&catalog, quokka_members("quokka-next", Some(&next)));
+    assert_eq!(
+        enabled.check_turn().unwrap_err().to_string(),
+        "agent_unavailable"
+    );
+    let renewed = direct_program_use(quokka(), program(), Arc::new(catalog.clone()), Some(next));
+    renewed.admit().unwrap().release().unwrap();
+    renewed.check_turn().unwrap();
+    running.release().unwrap();
 }

@@ -475,3 +475,433 @@ async fn a_feed_of_every_project_never_resumes() {
     assert_eq!(one["payload"]["resumed"], true, "{one}");
     client.close().await;
 }
+
+struct SignedIn;
+
+impl nessa_issues::application::LinkedWorkSource for SignedIn {
+    fn generation(&self) -> Option<nessa_issues::application::SignInMark> {
+        Some((1, 1))
+    }
+
+    fn read<'a>(
+        &'a self,
+        _: &'a [nessa_issues::domain::GithubIssueRef],
+    ) -> nessa_issues::application::SourceFuture<'a, nessa_issues::domain::LinkedWork> {
+        Box::pin(async { Ok(nessa_issues::domain::LinkedWork::default()) })
+    }
+}
+
+struct Unheard;
+
+impl nessa_issues::application::LinkedWorkNotifier for Unheard {
+    fn changed(&self, _: &Owner, _: &ProjectId) {}
+}
+
+fn issues_with_source(
+    path: &std::path::Path,
+    policy: CedarIssuePolicyEvaluator,
+) -> (
+    Arc<IssuesService>,
+    Arc<nessa_issues::application::LinkedWorkReads>,
+) {
+    let store = Arc::new(LocalIssueStore::open(path).unwrap());
+    let sources = nessa_issues::application::IssueSources::new(
+        store.clone(),
+        store.clone(),
+        None,
+        Arc::new(SystemWallClock),
+        Arc::new(nessa_issues::application::Quiet),
+    );
+    let linked = Arc::new(nessa_issues::application::LinkedWorkReads::new(
+        Arc::new(SignedIn),
+        Arc::new(SystemWallClock),
+        Arc::new(Unheard),
+    ));
+    let service = IssuesService::new(store, Arc::new(policy), Arc::new(SystemWallClock))
+        .with_sources(sources)
+        .with_linked(linked.clone());
+    (Arc::new(service), linked)
+}
+
+fn task(title: &str) -> CreateIssue {
+    CreateIssue {
+        project: ProjectId::new("default").unwrap(),
+        title: Title::new(title).unwrap(),
+        description: Description::default(),
+        priority: Priority::None,
+        labels: Labels::default(),
+        parent: None,
+        external: Vec::new(),
+        lead: None,
+    }
+}
+
+async fn github_moves(
+    issues: &IssuesService,
+    linked: &nessa_issues::application::LinkedWorkReads,
+    board: &Owner,
+    author: &Actor,
+    title: &str,
+) -> nessa_issues::domain::Issue {
+    let linked_issue = issues
+        .create(
+            board.clone(),
+            author.clone(),
+            task(title),
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    linked
+        .read(
+            board,
+            &linked_issue.project,
+            &linked_issue.id,
+            &[nessa_issues::domain::GithubIssueRef::parse("nessalabs/nessa-agent#7").unwrap()],
+            nessa_issues::application::Refresh::Now,
+        )
+        .await
+        .unwrap();
+    linked.github_event("nessalabs", "nessa-agent");
+    linked_issue
+}
+
+async fn frames_until(client: &mut Client, id: &str, event: &str, title: &str) -> Vec<Value> {
+    client
+        .until(id, |frame| {
+            frame["event"] == event
+                && (event != "issue.changed"
+                    || frame["payload"]["issues"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|issue| issue["title"] == title))
+        })
+        .await
+}
+
+#[tokio::test]
+async fn the_owners_feed_tells_it_the_projects_source_and_its_github_changes() {
+    let mut fixture = IssueFixture::new().await;
+    let (service, linked) =
+        issues_with_source(&fixture.path, CedarIssuePolicyEvaluator::new().unwrap());
+    fixture.service = service;
+    fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
+    let mut client = fixture.connect();
+    let (id, _) = subscribe(&mut client, None).await;
+    let frames = frames_until(&mut client, &id, "issue.sourceChanged", "").await;
+    assert_eq!(frames.last().unwrap()["payload"]["source"]["kind"], "nessa");
+    let linked_issue = github_moves(
+        &fixture.service,
+        &linked,
+        &fixture.owner(),
+        &fixture.author(),
+        "Linked",
+    )
+    .await;
+    fixture.open("Wake").await;
+    let frames = frames_until(&mut client, &id, "issue.githubChanged", "").await;
+    assert_eq!(
+        frames.last().unwrap()["payload"]["issueId"],
+        linked_issue.id.as_str()
+    );
+    client.close().await;
+}
+
+struct PhoneFeed {
+    state: ProductRouteState,
+    phone: nessa_conversation::owner_phone_test_support::Fixture,
+    issues: Arc<IssuesService>,
+    linked: Arc<nessa_issues::application::LinkedWorkReads>,
+    _directory: TempDir,
+}
+
+struct UnsureOfSources(crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator);
+
+impl crate::conversation::application::OwnerPhonePolicyEvaluator for UnsureOfSources {
+    fn evaluate(
+        &self,
+        facts: crate::conversation::application::OwnerPhonePolicyFacts<'_>,
+    ) -> Result<
+        crate::conversation::application::OwnerPhoneDecision,
+        nessa_auth::application::ports::AccessError,
+    > {
+        if let crate::conversation::application::OwnerPhoneOperation::ProductMethod {
+            method: "issue.readSource",
+            ..
+        } = facts.operation
+        {
+            return Err(nessa_auth::application::ports::AccessError::Unavailable);
+        }
+        self.0.evaluate(facts)
+    }
+}
+
+async fn phone_feed(
+    policy: Arc<dyn crate::conversation::application::OwnerPhonePolicyEvaluator>,
+) -> PhoneFeed {
+    use crate::agents_test_support::StubAgentProbe;
+    use crate::conversation::application::ConversationLimits;
+    use crate::conversation_test_support::{self, EveryConversationGranted};
+    use nessa_conversation::owner_phone_test_support::{fixture as paired_phone, ActualHolding};
+
+    let phone = paired_phone().await;
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let (issues, linked) = issues_with_source(
+        &private.join("issues.sqlite3"),
+        CedarIssuePolicyEvaluator::new().unwrap(),
+    );
+    let (_, _, repository, _) = conversation_test_support::fixture(ConversationLimits::default());
+    let clock = Arc::new(crate::product::owner_phone::routes_tests::channel::FixedClock);
+    let state = crate::product::ProductRouteState::new(
+        nessa_auth::domain::ResourceId::new("gateway").unwrap(),
+        nessa_auth::domain::OrganizationId::new("org").unwrap(),
+        nessa_auth::domain::AudienceId::new("gateway").unwrap(),
+        crate::product::ProductDependencies {
+            verifier: phone.registry.clone(),
+            access: phone.registry.clone(),
+            clock: clock.clone(),
+            policy: Arc::new(nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap()),
+            owner_phone_purpose: phone.registry.clone(),
+            owner_phone_policy: policy,
+            owner_phone_receivers: Some(Arc::new(ActualHolding(phone.receivers.clone()))),
+            uptime_clock: clock,
+            agent_probe: Arc::new(StubAgentProbe::answering(false, false)),
+        },
+    )
+    .with_passive_read(
+        phone.receivers.clone(),
+        repository,
+        Arc::new(EveryConversationGranted),
+        conversation_test_support::access_policy(),
+    )
+    .with_issues(issues.clone());
+    PhoneFeed {
+        state,
+        phone,
+        issues,
+        linked,
+        _directory: directory,
+    }
+}
+
+#[tokio::test]
+async fn an_owner_phones_feed_follows_the_owners_tasks_without_the_projects_source_or_github() {
+    let PhoneFeed {
+        state,
+        phone,
+        issues,
+        linked,
+        _directory,
+    } = phone_feed(Arc::new(
+        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+    ))
+    .await;
+    let board = Owner::person(
+        phone.purpose.organization().clone(),
+        phone.purpose.owner().clone(),
+    );
+    let author = Actor::Person(phone.purpose.owner().clone());
+    let mut client = connect(state, &phone.session);
+    let (id, _) = subscribe(&mut client, None).await;
+    github_moves(&issues, &linked, &board, &author, "Linked").await;
+    issues
+        .create(
+            board,
+            author,
+            task("Wake"),
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    let frames = frames_until(&mut client, &id, "issue.changed", "Wake").await;
+    assert!(
+        frames.iter().all(|frame| frame["event"] == "issue.changed"),
+        "{frames:?}"
+    );
+    client.quiet(&id).await;
+    for method in ["issue.readSource", "issue.readGithub"] {
+        client.send(method, method, json!({"projectId": "default"}));
+        let (refused, _) = client.reply(method).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    }
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_feed_that_cannot_learn_whether_it_may_send_the_source_ends_rather_than_skip_it() {
+    let PhoneFeed {
+        state,
+        phone,
+        _directory,
+        ..
+    } = phone_feed(Arc::new(UnsureOfSources(
+        crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+    )))
+    .await;
+    let mut client = connect(state, &phone.session);
+    let (id, _) = subscribe(&mut client, None).await;
+    let frames = frames_until(&mut client, &id, "issue.subscriptionEnded", "").await;
+    let ended = frames.last().unwrap();
+    assert_eq!(
+        ended["payload"]["code"], "temporarily_unavailable",
+        "{ended}"
+    );
+    assert!(
+        frames
+            .iter()
+            .all(|frame| frame["event"] != "issue.sourceChanged"),
+        "{frames:?}"
+    );
+    client.close().await;
+}
+
+struct Unsubscribed {
+    policy: crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator,
+    unsubscribed: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl crate::conversation::application::OwnerPhonePolicyEvaluator for Unsubscribed {
+    fn evaluate(
+        &self,
+        facts: crate::conversation::application::OwnerPhonePolicyFacts<'_>,
+    ) -> Result<
+        crate::conversation::application::OwnerPhoneDecision,
+        nessa_auth::application::ports::AccessError,
+    > {
+        let subscribe = matches!(
+            facts.operation,
+            crate::conversation::application::OwnerPhoneOperation::ProductMethod {
+                method: "issue.subscribe",
+                ..
+            }
+        );
+        if subscribe && self.unsubscribed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(crate::conversation::application::OwnerPhoneDecision::Deny {
+                rules: Vec::new(),
+            });
+        }
+        self.policy.evaluate(facts)
+    }
+}
+
+#[tokio::test]
+async fn an_owner_phones_feed_ends_once_its_tasks_are_no_longer_permitted() {
+    let unsubscribed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let PhoneFeed {
+        state,
+        phone,
+        issues,
+        _directory,
+        ..
+    } = phone_feed(Arc::new(Unsubscribed {
+        policy: crate::conversation::infrastructure::CedarOwnerPhonePolicyEvaluator::new().unwrap(),
+        unsubscribed: unsubscribed.clone(),
+    }))
+    .await;
+    let board = Owner::person(
+        phone.purpose.organization().clone(),
+        phone.purpose.owner().clone(),
+    );
+    let author = Actor::Person(phone.purpose.owner().clone());
+    let mut client = connect(state, &phone.session);
+    let (id, _) = subscribe(&mut client, None).await;
+    let moves = OwnerMoves::default().steady().await;
+    issues
+        .create(board.clone(), author.clone(), task("Before"), &moves)
+        .await
+        .unwrap();
+    frames_until(&mut client, &id, "issue.changed", "Before").await;
+    client.quiet(&id).await;
+    unsubscribed.store(true, std::sync::atomic::Ordering::SeqCst);
+    issues
+        .create(board, author, task("After"), &moves)
+        .await
+        .unwrap();
+    let frames = frames_until(&mut client, &id, "issue.subscriptionEnded", "").await;
+    let ended = frames.last().unwrap();
+    assert_eq!(ended["payload"]["code"], "forbidden", "{ended}");
+    assert!(
+        frames.iter().all(|frame| frame["event"] != "issue.changed"),
+        "{frames:?}"
+    );
+    client.quiet(&id).await;
+    client.close().await;
+}
+
+struct DefaultSharedWith(nessa_auth::domain::PrincipalId);
+
+impl nessa_auth::application::resource_shares::ShareRows for DefaultSharedWith {
+    fn reaching(
+        &self,
+        _: &nessa_auth::domain::OrganizationId,
+        resource: nessa_auth::application::resource_shares::SharedResource<'_>,
+    ) -> Result<
+        Vec<nessa_auth::application::resource_shares::ShareRow>,
+        nessa_auth::application::ports::AccessError,
+    > {
+        let project = resource.kind
+            == nessa_auth::application::resource_shares::SharedKind::Channel
+            && resource.id == "default";
+        Ok(project
+            .then(|| nessa_auth::application::resource_shares::ShareRow {
+                subject: nessa_auth::domain::OwnerRef::Person(self.0.clone()),
+                role: nessa_auth::application::resource_shares::ShareRole::Read,
+                ends_at_ms: None,
+            })
+            .into_iter()
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn a_feed_of_a_project_shared_by_someone_else_tells_its_tasks_but_not_its_source_or_github() {
+    let mut fixture = IssueFixture::new().await;
+    let viewer = fixture.session.context().principal_id().clone();
+    let (service, linked) = issues_with_source(
+        &fixture.path,
+        CedarIssuePolicyEvaluator::new()
+            .unwrap()
+            .with_shares(Arc::new(DefaultSharedWith(viewer))),
+    );
+    fixture.service = service;
+    fixture.state = fixture.state.clone().with_issues(fixture.service.clone());
+    let sharer = nessa_auth::domain::PrincipalId::new("someone-else").unwrap();
+    let board = Owner::person(
+        fixture.session.context().organization_id().clone(),
+        sharer.clone(),
+    );
+    let author = Actor::Person(sharer);
+    let mut client = fixture.connect();
+    client.send(
+        "feed",
+        "issue.subscribe",
+        json!({"owner": {"kind": "person", "id": "someone-else"}, "projectId": "default"}),
+    );
+    let (reply, _) = client.reply("feed").await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    let id = reply["payload"]["subscriptionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    github_moves(&fixture.service, &linked, &board, &author, "Linked").await;
+    fixture
+        .service
+        .create(
+            board,
+            author,
+            task("Wake"),
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    let frames = frames_until(&mut client, &id, "issue.changed", "Wake").await;
+    assert!(
+        frames.iter().all(|frame| frame["event"] == "issue.changed"),
+        "{frames:?}"
+    );
+    client.quiet(&id).await;
+    client.close().await;
+}

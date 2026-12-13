@@ -7,6 +7,7 @@ import { InstalledAppsProvider } from "./installed-apps/ui/installed-apps-contex
 import { TeamsProvider } from "./settings/ui/teams-context"
 import { SharesProvider } from "./shares"
 import { DevicesProvider } from "./devices"
+import { ToastsProvider } from "./toasts"
 import { OrgLinkProvider } from "./org-link"
 import { IssuesProvider } from "./issues"
 import { VaultProvider, nativeVault } from "../vault"
@@ -52,8 +53,10 @@ import {
   onSshForwardChanged,
   runSshHost,
   openSshHost,
+  recordWindowFailure,
 } from "../host"
 import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
+import { WindowFailureLog } from "./lazy/lazy-surface"
 import { ClockProvider, monotonicElapsed } from "../clock"
 import { environmentFromVite } from "../env/vite"
 import {
@@ -483,187 +486,197 @@ function startWindow(
                                   newId={dependencies.newId}
                                 >
                                   <ClipboardProvider write={writeClipboardText}>
-                                    <SiteIconProvider render={faviconSiteIcon}>
-                                      <HeldFilesProvider
-                                        read={dependencies.heldFiles}
-                                        save={saveFile}
+                                    <ToastsProvider toasts={dependencies.toasts}>
+                                      <WindowFailureLog.Provider
+                                        value={recordWindowFailure}
                                       >
-                                        <TerminalSourceProvider
-                                          source={dependencies.terminals}
-                                        >
-                                          <DecisionsProvider
-                                            source={dependencies.decisions}
+                                        <SiteIconProvider render={faviconSiteIcon}>
+                                          <HeldFilesProvider
+                                            read={dependencies.heldFiles}
+                                            save={saveFile}
                                           >
-                                            <ChangesProvider
-                                              source={dependencies.changes}
+                                            <TerminalSourceProvider
+                                              source={dependencies.terminals}
                                             >
-                                              <NativeHooksProvider
-                                                gateway={dependencies.nativeHooks}
+                                              <DecisionsProvider
+                                                source={dependencies.decisions}
                                               >
-                                                <LaunchSourcesProvider
-                                                  gateway={dependencies.launchSources}
+                                                <ChangesProvider
+                                                  source={dependencies.changes}
                                                 >
-                                                  <AgentRuntimesProvider
-                                                    gateway={dependencies.agentRuntimes}
-                                                    host={runtimeHost}
-                                                    pickFile={agentProgramPicker}
-                                                    newId={dependencies.newId}
+                                                  <NativeHooksProvider
+                                                    gateway={dependencies.nativeHooks}
                                                   >
-                                                    <DecisionSettingsProvider
-                                                      gateway={
-                                                        dependencies.decisionSettings
-                                                      }
+                                                    <LaunchSourcesProvider
+                                                      gateway={dependencies.launchSources}
                                                     >
-                                                      <TerminalResumeProvider
+                                                      <AgentRuntimesProvider
                                                         gateway={
-                                                          dependencies.terminalResume
+                                                          dependencies.agentRuntimes
                                                         }
+                                                        host={runtimeHost}
+                                                        pickFile={agentProgramPicker}
+                                                        newId={dependencies.newId}
                                                       >
-                                                        <PermissionRulesProvider
+                                                        <DecisionSettingsProvider
                                                           gateway={
-                                                            dependencies.permissionRules
+                                                            dependencies.decisionSettings
                                                           }
                                                         >
-                                                          <BoatProvider
-                                                            gateway={dependencies.boat}
+                                                          <TerminalResumeProvider
+                                                            gateway={
+                                                              dependencies.terminalResume
+                                                            }
                                                           >
-                                                            <NessaCloudProvider
+                                                            <PermissionRulesProvider
                                                               gateway={
-                                                                dependencies.nessaCloud
+                                                                dependencies.permissionRules
                                                               }
                                                             >
-                                                              <NessaCloudWebhooksProvider
+                                                              <BoatProvider
                                                                 gateway={
-                                                                  dependencies.nessaCloudWebhooks
+                                                                  dependencies.boat
                                                                 }
                                                               >
-                                                                <ReplyStyleProvider
+                                                                <NessaCloudProvider
                                                                   gateway={
-                                                                    dependencies.replyStyle
+                                                                    dependencies.nessaCloud
                                                                   }
                                                                 >
-                                                                  <TeamsProvider
+                                                                  <NessaCloudWebhooksProvider
                                                                     gateway={
-                                                                      dependencies.teams
-                                                                    }
-                                                                    usage={
-                                                                      dependencies.usage
+                                                                      dependencies.nessaCloudWebhooks
                                                                     }
                                                                   >
-                                                                    <SharesProvider
+                                                                    <ReplyStyleProvider
                                                                       gateway={
-                                                                        dependencies.shares
-                                                                      }
-                                                                      reached={
-                                                                        dependencies.reached
+                                                                        dependencies.replyStyle
                                                                       }
                                                                     >
-                                                                      <InstalledAppsProvider
+                                                                      <TeamsProvider
                                                                         gateway={
-                                                                          dependencies.installedApps
+                                                                          dependencies.teams
                                                                         }
-                                                                        outsideKeys={
-                                                                          dependencies.outsideKeys
+                                                                        usage={
+                                                                          dependencies.usage
                                                                         }
                                                                       >
-                                                                        <Agent37Provider
+                                                                        <SharesProvider
                                                                           gateway={
-                                                                            dependencies.agent37
+                                                                            dependencies.shares
+                                                                          }
+                                                                          reached={
+                                                                            dependencies.reached
                                                                           }
                                                                         >
-                                                                          <GithubProvider
+                                                                          <InstalledAppsProvider
                                                                             gateway={
-                                                                              dependencies.github
+                                                                              dependencies.installedApps
                                                                             }
-                                                                            avatar={
-                                                                              githubAvatar
+                                                                            outsideKeys={
+                                                                              dependencies.outsideKeys
                                                                             }
                                                                           >
-                                                                            <VoiceKeyProvider
+                                                                            <Agent37Provider
                                                                               gateway={
-                                                                                dependencies.voiceKey
+                                                                                dependencies.agent37
                                                                               }
                                                                             >
-                                                                              <VoiceProvider
-                                                                                controller={
-                                                                                  voice
+                                                                              <GithubProvider
+                                                                                gateway={
+                                                                                  dependencies.github
                                                                                 }
-                                                                                keys={
-                                                                                  dependencies.voiceKey
-                                                                                }
-                                                                                title={(
-                                                                                  sessionId,
-                                                                                ) => {
-                                                                                  const sessions =
-                                                                                    store.getState()
-                                                                                      .workspace
-                                                                                      .sessions
-                                                                                  return Object.hasOwn(
-                                                                                    sessions,
-                                                                                    sessionId,
-                                                                                  )
-                                                                                    ? sessions[
-                                                                                        sessionId
-                                                                                      ]
-                                                                                        .title
-                                                                                    : null
-                                                                                }}
-                                                                                showChat={(
-                                                                                  sessionId,
-                                                                                ) =>
-                                                                                  void store.dispatch(
-                                                                                    openSession(
-                                                                                      {
-                                                                                        sessionId,
-                                                                                      },
-                                                                                    ),
-                                                                                  )
+                                                                                avatar={
+                                                                                  githubAvatar
                                                                                 }
                                                                               >
-                                                                                <CodeBlockProvider mode="dark">
-                                                                                  <WindowZoomProvider
-                                                                                    value={
-                                                                                      windowZoom
+                                                                                <VoiceKeyProvider
+                                                                                  gateway={
+                                                                                    dependencies.voiceKey
+                                                                                  }
+                                                                                >
+                                                                                  <VoiceProvider
+                                                                                    controller={
+                                                                                      voice
+                                                                                    }
+                                                                                    keys={
+                                                                                      dependencies.voiceKey
+                                                                                    }
+                                                                                    title={(
+                                                                                      sessionId,
+                                                                                    ) => {
+                                                                                      const sessions =
+                                                                                        store.getState()
+                                                                                          .workspace
+                                                                                          .sessions
+                                                                                      return Object.hasOwn(
+                                                                                        sessions,
+                                                                                        sessionId,
+                                                                                      )
+                                                                                        ? sessions[
+                                                                                            sessionId
+                                                                                          ]
+                                                                                            .title
+                                                                                        : null
+                                                                                    }}
+                                                                                    showChat={(
+                                                                                      sessionId,
+                                                                                    ) =>
+                                                                                      void store.dispatch(
+                                                                                        openSession(
+                                                                                          {
+                                                                                            sessionId,
+                                                                                          },
+                                                                                        ),
+                                                                                      )
                                                                                     }
                                                                                   >
-                                                                                    <DesktopWindow
-                                                                                      hostKind={
-                                                                                        host.kind
-                                                                                      }
-                                                                                      browserSurface={
-                                                                                        host.kind ===
-                                                                                        "browser"
-                                                                                      }
-                                                                                      inspectable={
-                                                                                        import.meta
-                                                                                          .env
-                                                                                          .DEV
-                                                                                      }
-                                                                                    />
-                                                                                  </WindowZoomProvider>
-                                                                                </CodeBlockProvider>
-                                                                              </VoiceProvider>
-                                                                            </VoiceKeyProvider>
-                                                                          </GithubProvider>
-                                                                        </Agent37Provider>
-                                                                      </InstalledAppsProvider>
-                                                                    </SharesProvider>
-                                                                  </TeamsProvider>
-                                                                </ReplyStyleProvider>
-                                                              </NessaCloudWebhooksProvider>
-                                                            </NessaCloudProvider>
-                                                          </BoatProvider>
-                                                        </PermissionRulesProvider>
-                                                      </TerminalResumeProvider>
-                                                    </DecisionSettingsProvider>
-                                                  </AgentRuntimesProvider>
-                                                </LaunchSourcesProvider>
-                                              </NativeHooksProvider>
-                                            </ChangesProvider>
-                                          </DecisionsProvider>
-                                        </TerminalSourceProvider>
-                                      </HeldFilesProvider>
-                                    </SiteIconProvider>
+                                                                                    <CodeBlockProvider mode="dark">
+                                                                                      <WindowZoomProvider
+                                                                                        value={
+                                                                                          windowZoom
+                                                                                        }
+                                                                                      >
+                                                                                        <DesktopWindow
+                                                                                          hostKind={
+                                                                                            host.kind
+                                                                                          }
+                                                                                          browserSurface={
+                                                                                            host.kind ===
+                                                                                            "browser"
+                                                                                          }
+                                                                                          inspectable={
+                                                                                            import.meta
+                                                                                              .env
+                                                                                              .DEV
+                                                                                          }
+                                                                                        />
+                                                                                      </WindowZoomProvider>
+                                                                                    </CodeBlockProvider>
+                                                                                  </VoiceProvider>
+                                                                                </VoiceKeyProvider>
+                                                                              </GithubProvider>
+                                                                            </Agent37Provider>
+                                                                          </InstalledAppsProvider>
+                                                                        </SharesProvider>
+                                                                      </TeamsProvider>
+                                                                    </ReplyStyleProvider>
+                                                                  </NessaCloudWebhooksProvider>
+                                                                </NessaCloudProvider>
+                                                              </BoatProvider>
+                                                            </PermissionRulesProvider>
+                                                          </TerminalResumeProvider>
+                                                        </DecisionSettingsProvider>
+                                                      </AgentRuntimesProvider>
+                                                    </LaunchSourcesProvider>
+                                                  </NativeHooksProvider>
+                                                </ChangesProvider>
+                                              </DecisionsProvider>
+                                            </TerminalSourceProvider>
+                                          </HeldFilesProvider>
+                                        </SiteIconProvider>
+                                      </WindowFailureLog.Provider>
+                                    </ToastsProvider>
                                   </ClipboardProvider>
                                 </IssuesProvider>
                               </OrgLinkProvider>

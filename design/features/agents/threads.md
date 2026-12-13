@@ -33,8 +33,9 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - An agent reads a change in its channel's repository and writes a guide for
   it; Nessa writes nothing into the repository, and a guide for an older
   version is refused ([change review](../../../docs/design/change-review.md)).
-- An agent's plan shows above the composer as a Plan pill whose panel lists
-  each step (nessa-agent#1662).
+- An agent's plan shows in the chat as a list of its steps where the agent
+  set it, and as a Plan pill above the composer once that list scrolls out of
+  view (nessa-agent#1662).
 - The threads an agent started are listed in the chat's Subagents panel, and
   opening one shows its transcript (#330, #331; ADR 329, proposed).
 
@@ -77,8 +78,8 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-009**: An agent reads a change in its channel's repository and writes a guide the person sees on Changes; an edit makes the guide stale and clears the file's Reviewed mark, and the repository is unchanged by Nessa.
   Required scenarios: guide-written-and-read, edit-makes-the-guide-stale
   Tier: merge
-- **THREAD-010**: An agent's plan shows as the Plan pill with each step's status and note, keeps the last good plan when an update is refused, and a pill dismissed comes back on the next visit.
-  Required scenarios: plan-pill-shows-steps
+- **THREAD-010**: An agent's plan shows in the chat with each step's status and note, folded to five steps around the one that matters now, keeps the last good plan when an update is refused, shows as a Plan pill centred over the composer only while that list is out of view, brings the list back when the pill is pressed, and a pill dismissed comes back on the next visit.
+  Required scenarios: plan-shows-in-chat
   Tier: merge
 - **THREAD-011**: The chat's Subagents panel lists the threads its agent started in activity order, calls a closed one closed, and opens one's transcript, which follows new lines unless the person scrolled up.
   Required scenarios: subagents-listed-and-opened

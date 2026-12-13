@@ -188,7 +188,8 @@ async fn model_aware_native(timing: ModelChangeTiming, output: u32) {
     ];
     let mut selected = ModelMetadataDto::from(&model);
     selected.model_id = "selected-model".into();
-    let selected = ModelMetadata::try_from(selected).unwrap();
+    let selected =
+        ModelMetadata::from_dto(selected, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let audit = Arc::new(RecordingAudit::default());
     let make = |model: &ModelMetadata, output| {
         Arc::new(NativeBindingProvider {
@@ -325,9 +326,12 @@ async fn image_handoff(queued: bool, timing: ModelChangeTiming, output: u32, sto
         many_images_max_edge_px: 2000,
         native_long_edge_px: 1568,
     });
-    let model = ModelMetadata::try_from(dto.clone()).unwrap();
+    let model =
+        ModelMetadata::from_dto(dto.clone(), &nessa_types::agents::AgentRegistry::compiled())
+            .unwrap();
     dto.model_id = "selected-model".into();
-    let selected = ModelMetadata::try_from(dto).unwrap();
+    let selected =
+        ModelMetadata::from_dto(dto, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
     let audit = Arc::new(RecordingAudit::default());
     let make = |model: &ModelMetadata, output| {
         Arc::new(NativeBindingProvider {

@@ -5,6 +5,7 @@ use super::{
     NoteRecord, PublishedFile, QueueHistoryRecord, SessionChange, SessionSnapshot, StorageError,
     SubmissionAcknowledgement,
 };
+use crate::application::agent_execution::providers::ProviderIdentity;
 use crate::{
     application::agent_execution::{
         agents::AgentError, executions::ExecutionEvent, permissions::ActionContext,
@@ -113,14 +114,9 @@ pub(super) fn handoff(record: &HandoffRecord) -> usize {
     let kind = match &record.kind {
         HandoffKind::Switch { before, after } => [before, after]
             .into_iter()
-            .map(|identity| {
-                identity
-                    .name()
-                    .len()
-                    .saturating_add(identity.model_id().len())
-                    .saturating_add(identity.context().len())
-            })
+            .map(identity_bytes)
             .fold(0usize, usize::saturating_add),
+        HandoffKind::Restart { identity } => identity_bytes(identity),
         HandoffKind::Fork { source, history } => source
             .as_str()
             .len()
@@ -681,4 +677,12 @@ pub(super) fn result_payload(result: Option<&Result<ExecutionOutcome, AgentError
     result
         .and_then(|result| result.as_ref().err())
         .map_or(0, |error| error.retained_size().unwrap_or(usize::MAX))
+}
+
+fn identity_bytes(identity: &ProviderIdentity) -> usize {
+    identity
+        .name()
+        .len()
+        .saturating_add(identity.model_id().len())
+        .saturating_add(identity.context().len())
 }

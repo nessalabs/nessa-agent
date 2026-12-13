@@ -256,8 +256,6 @@ it("Add an SSH host signs in to a host that needs it, then adds it", async () =>
       ...pi,
       command: "ssh pi",
       afterSignIn: "add",
-      failed: "Could not add: needs interactive sign-in",
-      failedWord: "Needs sign-in",
     },
   ])
   const terminals: TerminalSource = {
@@ -298,27 +296,6 @@ it("Add an SSH host signs in to a host that needs it, then adds it", async () =>
       ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
   })
   expect(pressed).toEqual([["add", "pi"]])
-  await act(async () => root.unmount())
-})
-
-it("a failed try says it in a word and copies the whole detail", async () => {
-  advanced()
-  const failed = "Could not add: the host has glibc 2.26; the bundle needs 2.28 or newer"
-  const { hosts } = controller([{ ...pi, failed, failedWord: "Not supported" }])
-  const copied: string[] = []
-  const { host, root } = await mount(hosts, {
-    copy: async (text) => {
-      copied.push(text)
-    },
-  })
-  await click(host, '[data-devices-action="add"]')
-  await click(host, '[data-devices-add="ssh"]')
-  const said = host.querySelector('[data-ssh-host-failed="pi"]')
-  expect(said?.querySelector(".desktop-error-note-said")?.textContent).toBe(
-    "Not supported",
-  )
-  await click(host, '[data-ssh-host-failed="pi"] [data-error-copy]')
-  expect(copied).toEqual([failed])
   await act(async () => root.unmount())
 })
 

@@ -20,7 +20,10 @@ fn fixture() -> Value {
 }
 
 fn parse(value: &Value) -> Result<ModelCatalog, LoadCatalogError> {
-    load_catalog(value.to_string().as_bytes())
+    load_catalog(
+        value.to_string().as_bytes(),
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    )
 }
 
 #[test]
@@ -30,7 +33,11 @@ fn shipped_catalog_loads_from_a_file_and_contains_only_the_current_lineup() {
         "/../../catalog/models.json"
     ))
     .unwrap();
-    let catalog = load_catalog(file).unwrap();
+    let catalog = load_catalog(
+        file,
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    )
+    .unwrap();
     let models = catalog.models();
     let keys: Vec<_> = models
         .iter()
@@ -290,7 +297,8 @@ fn accepts_injected_application_data_without_the_json_adapter() {
     let source = parse(&fixture()).unwrap();
     let mut entries = source.models().to_vec();
     entries[0].input.image = false;
-    let injected = ModelCatalog::from_metadata("2026-09-11".into(), entries).unwrap();
+    let injected =
+        ModelCatalog::from_metadata("2026-09-11".into(), entries, source.agents().clone()).unwrap();
     assert!(!injected.models()[0].input.image);
     assert!(source.models()[0].input.image);
 }
@@ -303,7 +311,10 @@ fn read_failures_bad_json_and_duplicate_fields_never_produce_a_partial_catalog()
             Err(io::Error::other("unreadable source"))
         }
     }
-    let Err(LoadCatalogError::Json(error)) = load_catalog(BrokenReader) else {
+    let Err(LoadCatalogError::Json(error)) = load_catalog(
+        BrokenReader,
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    ) else {
         panic!("expected read error")
     };
     assert!(error.is_io());
@@ -313,13 +324,19 @@ fn read_failures_bad_json_and_duplicate_fields_never_produce_a_partial_catalog()
         r#"{"verifiedOn":"2026-09-11","verifiedOn":"2026-09-12","models":[]}"#,
     ] {
         assert!(matches!(
-            load_catalog(source.as_bytes()),
+            load_catalog(
+                source.as_bytes(),
+                std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled())
+            ),
             Err(LoadCatalogError::Json(_))
         ));
     }
     let trailing = format!("{} {{}}", fixture());
     assert!(matches!(
-        load_catalog(trailing.as_bytes()),
+        load_catalog(
+            trailing.as_bytes(),
+            std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled())
+        ),
         Err(LoadCatalogError::Json(_))
     ));
 }
@@ -400,7 +417,11 @@ fn shipped_catalog_records_each_models_published_levels_and_fast_mode() {
         "/../../catalog/models.json"
     ))
     .unwrap();
-    let catalog = load_catalog(file).unwrap();
+    let catalog = load_catalog(
+        file,
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
+    )
+    .unwrap();
     assert_eq!(catalog.verified_on(), "2026-09-29");
     let openai_5_6 = &["none", "low", "medium", "high", "xhigh", "max"][..];
     let five = &["low", "medium", "high", "xhigh", "max"][..];

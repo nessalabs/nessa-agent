@@ -294,7 +294,10 @@ impl AgentAccounts {
         &self,
         row: &AgentAccount,
     ) -> Result<Option<SignOutCommand>, AccountCommandError> {
-        let launch = &row.agent().descriptor().launch;
+        let Some(descriptor) = nessa_types::agents::vendors::compiled(row.agent()) else {
+            return Ok(None);
+        };
+        let launch = &descriptor.launch;
         let (AccountKind::Folder, Some(variable), Some(sign_out)) =
             (row.kind(), launch.account_home, launch.terminal_sign_out)
         else {

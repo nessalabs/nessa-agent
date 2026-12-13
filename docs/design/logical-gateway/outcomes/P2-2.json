@@ -939,6 +939,30 @@
     "note": "Each process probes the programs installed on its own host; nothing to share. Hosted team turns launch from the sandbox image (P2-6), never from this."
   },
   {
+    "id": "A42",
+    "item": "Catalog agent sign-in checks and their answers",
+    "sites": ["crates/nessa-gateway/src/agents/application/standard_sign_ins.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each process opens a session with the program installed on its own host and keeps the answer for that launch only; another replica's launch is a different one."
+  },
+  {
+    "id": "A43",
+    "item": "Session erasers made on first ask for catalog agents",
+    "sites": ["crates/nessa-conversation/src/application/provider_sessions.rs"],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Each eraser launches the agent installed on this host and keeps only its own outstanding deletion processes; the owed erasure itself is on the conversation's stored deletion, which every replica reads."
+  },
+  {
     "id": "B21",
     "item": "Native linking tasks",
     "sites": ["crates/nessa-server/src/composition/native_linking.rs"],
@@ -1020,5 +1044,35 @@
     ],
     "text": "Per replica",
     "note": "Each process watches its own term: when the lease is lost or cannot be renewed in time it stops every leader job and exits, and the supervisor starts it again as a new incarnation that waits its turn."
+  },
+  {
+    "id": "S21",
+    "item": "`conversations/artifact-listing.sqlite3` `LocalArtifactListing` (the Library listing)",
+    "sites": [
+      "crates/nessa-conversation/src/infrastructure/artifact_listing.rs",
+      "crates/nessa-server/src/composition/local_auth.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "Not bound on a shared store: replicas would each keep their own listing and `seq` would not be unique across them. A cache of the session snapshots, remade and seeded with every chat owed when absent or of another version (docs/state/services/gateway/artifact-index.md). A Postgres adapter behind the same `ArtifactListingStore` port, with the same seed rule, would lift this."
+  },
+  {
+    "id": "N18",
+    "item": "Library listing per-chat write locks and drain wake (in memory)",
+    "sites": [
+      "crates/nessa-conversation/src/application/artifact_listing/mod.rs",
+      "crates/nessa-conversation/src/application/service/artifact_listing.rs"
+    ],
+    "parts": [
+      {
+        "outcome": "replica"
+      }
+    ],
+    "text": "Per replica",
+    "note": "Serializes this process's writes of a chat with its own drain; bound only with S21, which is disabled hosted. The durable owed marks are in S21."
   }
 ]

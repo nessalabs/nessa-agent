@@ -1,0 +1,120 @@
+.desktop-toasts {
+  --toast-gap: var(--desktop-gutter);
+  --toast-peek: 10px;
+  position: fixed;
+  right: calc(2 * var(--desktop-gutter));
+  bottom: calc(2 * var(--desktop-gutter));
+  z-index: 1060;
+  width: min(var(--desktop-notice-width), calc(100vw - 4 * var(--desktop-gutter)));
+  pointer-events: none;
+}
+
+.desktop-toasts-list {
+  display: grid;
+  margin: 0;
+  padding: calc(var(--desktop-gutter) * 1.25) 0 0 calc(var(--desktop-gutter) * 1.25);
+  list-style: none;
+}
+
+.desktop-toast {
+  grid-area: 1 / 1;
+  position: relative;
+  align-self: end;
+  transform: translateY(calc(var(--toast-depth) * -1 * var(--toast-peek)))
+    scale(calc(1 - var(--toast-depth) * 0.05));
+  transform-origin: 50% 0;
+  transition:
+    transform 240ms var(--toast-ease, cubic-bezier(0.23, 1, 0.32, 1)),
+    opacity 240ms var(--toast-ease, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.desktop-toast.desktop-popover[data-state],
+.desktop-toast.desktop-popover {
+  animation: none;
+  transform-origin: 50% 0;
+}
+
+@starting-style {
+  .desktop-toast {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+.desktop-toasts .desktop-toasts-list .desktop-toast[data-buried] {
+  display: none;
+}
+
+.desktop-toasts:not([data-expanded]) .desktop-toast:not([data-depth="0"]) {
+  height: var(--toast-front-height, auto);
+  overflow: hidden;
+}
+
+.desktop-toasts:not([data-expanded]) .desktop-toast:not([data-depth="0"]) > * {
+  opacity: 0;
+}
+
+.desktop-toast > * {
+  transition: opacity var(--desktop-medium) ease;
+}
+
+.desktop-toasts[data-expanded] .desktop-toasts-list {
+  gap: var(--toast-gap);
+  pointer-events: auto;
+}
+
+.desktop-toasts[data-expanded] .desktop-toast {
+  grid-area: auto;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.desktop-toast-mark {
+  color: var(--destructive);
+}
+
+.desktop-toast-repeats {
+  color: var(--desktop-muted);
+  font-weight: 400;
+}
+
+.desktop-toast-body {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-toast {
+    transition: opacity var(--desktop-medium) ease;
+  }
+  @starting-style {
+    .desktop-toast {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}
+
+.desktop-toast .desktop-toast-close {
+  position: absolute;
+  top: calc(var(--desktop-gutter) * -1.25);
+  left: calc(var(--desktop-gutter) * -1.25);
+  background: var(--popover);
+  box-shadow: var(--desktop-material-rim);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .desktop-toast .desktop-toast-copy,
+  .desktop-toast .desktop-toast-close {
+    opacity: 0;
+    transition: opacity var(--desktop-fast) ease;
+  }
+
+  .desktop-toast:is(:hover, :focus-within) .desktop-toast-copy,
+  .desktop-toast:is(:hover, :focus-within) .desktop-toast-close {
+    opacity: 1;
+  }
+}

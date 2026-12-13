@@ -53,40 +53,93 @@ fn verified_on() -> Date {
 #[test]
 fn every_provider_round_trips_through_the_one_name_it_is_written_as() {
     for (provider, name) in [
-        (ModelProvider::try_from("openai").unwrap(), "openai"),
-        (ModelProvider::try_from("anthropic").unwrap(), "anthropic"),
-        (ModelProvider::try_from("opencode").unwrap(), "opencode"),
-        (ModelProvider::try_from("kiro").unwrap(), "kiro"),
+        (
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            "openai",
+        ),
+        (
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+                .unwrap(),
+            "anthropic",
+        ),
+        (
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "opencode")
+                .unwrap(),
+            "opencode",
+        ),
+        (
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "kiro").unwrap(),
+            "kiro",
+        ),
     ] {
         assert_eq!(provider.as_str(), name, "{provider:?}");
     }
-    for agent in nessa_types::agents::all() {
+    for agent in nessa_types::agents::AgentRegistry::compiled()
+        .listed()
+        .map(|entry| entry.descriptor())
+    {
         let provider = ModelProvider::of(agent);
         assert_eq!(provider.as_str(), agent.catalog_provider, "{}", agent.name);
         assert_eq!(
-            ModelProvider::try_from(agent.catalog_provider),
+            ModelProvider::listed(
+                &nessa_types::agents::AgentRegistry::compiled(),
+                agent.catalog_provider
+            ),
             Ok(provider)
         );
     }
     // Opencode is the gateway, not the harness: a catalogue that named the
     // harness instead would be asking for a provider this domain has never
     // heard of, and must be told so rather than resolved to something near it.
-    assert!(ModelProvider::try_from("opencode-zen").is_err());
+    assert!(ModelProvider::listed(
+        &nessa_types::agents::AgentRegistry::compiled(),
+        "opencode-zen"
+    )
+    .is_err());
 }
 
 #[test]
 fn model_identity_is_provider_scoped_and_preserves_exact_ids() {
     assert_ne!(
-        model(ModelProvider::try_from("openai").unwrap(), true).key(),
-        model(ModelProvider::try_from("anthropic").unwrap(), true).key()
+        model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            true
+        )
+        .key(),
+        model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+                .unwrap(),
+            true
+        )
+        .key()
     );
     for invalid in ["", " leading", "has space", "line\n", "control\0"] {
-        assert!(ModelProvider::try_from(invalid).is_err());
-        assert!(ModelKey::new(ModelProvider::try_from("openai").unwrap(), invalid.into()).is_err());
+        assert!(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), invalid)
+                .is_err()
+        );
+        assert!(ModelKey::new(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            invalid.into()
+        )
+        .is_err());
     }
     assert_ne!(
-        ModelKey::new(ModelProvider::try_from("openai").unwrap(), "Model".into()).unwrap(),
-        ModelKey::new(ModelProvider::try_from("openai").unwrap(), "model".into()).unwrap()
+        ModelKey::new(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            "Model".into()
+        )
+        .unwrap(),
+        ModelKey::new(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            "model".into()
+        )
+        .unwrap()
     );
 }
 
@@ -116,39 +169,86 @@ fn catalog_owns_the_uniqueness_boundary_and_requires_complete_verification_date(
         Catalog::new(
             verified_on(),
             vec![
-                model(ModelProvider::try_from("openai").unwrap(), true),
-                model(ModelProvider::try_from("openai").unwrap(), false)
+                model(
+                    ModelProvider::listed(
+                        &nessa_types::agents::AgentRegistry::compiled(),
+                        "openai"
+                    )
+                    .unwrap(),
+                    true
+                ),
+                model(
+                    ModelProvider::listed(
+                        &nessa_types::agents::AgentRegistry::compiled(),
+                        "openai"
+                    )
+                    .unwrap(),
+                    false
+                )
             ]
         ),
         Err(MetadataError::Duplicate(_))
     ));
     assert!(Catalog::new(
         Date::new("2026-09".into()).unwrap(),
-        vec![model(ModelProvider::try_from("openai").unwrap(), true)]
+        vec![model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            true
+        )]
     )
     .is_err());
     let catalog = Catalog::new(
         verified_on(),
         vec![
-            model(ModelProvider::try_from("openai").unwrap(), true),
-            model(ModelProvider::try_from("anthropic").unwrap(), false),
+            model(
+                ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                    .unwrap(),
+                true,
+            ),
+            model(
+                ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+                    .unwrap(),
+                false,
+            ),
         ],
     )
     .unwrap();
     assert!(catalog
-        .find(model(ModelProvider::try_from("openai").unwrap(), false).key())
+        .find(
+            model(
+                ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                    .unwrap(),
+                false
+            )
+            .key()
+        )
         .unwrap()
         .features()
         .input()
         .image());
     assert!(!catalog
-        .find(model(ModelProvider::try_from("anthropic").unwrap(), true).key())
+        .find(
+            model(
+                ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+                    .unwrap(),
+                true
+            )
+            .key()
+        )
         .unwrap()
         .features()
         .input()
         .image());
     assert!(catalog
-        .find(&ModelKey::new(ModelProvider::try_from("openai").unwrap(), "missing".into()).unwrap())
+        .find(
+            &ModelKey::new(
+                ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                    .unwrap(),
+                "missing".into()
+            )
+            .unwrap()
+        )
         .is_none());
 }
 
@@ -184,12 +284,20 @@ fn descriptions_require_a_name_source_and_valid_date_without_inventing_precision
 fn separate_catalogs_keep_independent_model_facts() {
     let first = Catalog::new(
         verified_on(),
-        vec![model(ModelProvider::try_from("openai").unwrap(), true)],
+        vec![model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            true,
+        )],
     )
     .unwrap();
     let second = Catalog::new(
         verified_on(),
-        vec![model(ModelProvider::try_from("openai").unwrap(), false)],
+        vec![model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            false,
+        )],
     )
     .unwrap();
     assert!(first.models()[0].features().input().image());
@@ -200,7 +308,11 @@ fn separate_catalogs_keep_independent_model_facts() {
 fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
     let catalog = Catalog::new(
         verified_on(),
-        vec![model(ModelProvider::try_from("openai").unwrap(), false)],
+        vec![model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+                .unwrap(),
+            false,
+        )],
     )
     .unwrap();
     assert_eq!(catalog.verified_on(), &verified_on());
@@ -224,7 +336,8 @@ fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
             "invalid absolute URL: relative URL without a base",
         ),
         (
-            ModelProvider::try_from("unknown").unwrap_err(),
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "unknown")
+                .unwrap_err(),
             "unsupported model provider: unknown",
         ),
         (
@@ -235,8 +348,22 @@ fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
             Catalog::new(
                 verified_on(),
                 vec![
-                    model(ModelProvider::try_from("openai").unwrap(), true),
-                    model(ModelProvider::try_from("openai").unwrap(), false),
+                    model(
+                        ModelProvider::listed(
+                            &nessa_types::agents::AgentRegistry::compiled(),
+                            "openai",
+                        )
+                        .unwrap(),
+                        true,
+                    ),
+                    model(
+                        ModelProvider::listed(
+                            &nessa_types::agents::AgentRegistry::compiled(),
+                            "openai",
+                        )
+                        .unwrap(),
+                        false,
+                    ),
                 ],
             )
             .unwrap_err(),
@@ -250,7 +377,11 @@ fn catalog_keeps_its_verification_date_and_reports_domain_failures() {
 
 #[test]
 fn model_description_preserves_human_and_provider_metadata() {
-    let model = model(ModelProvider::try_from("anthropic").unwrap(), true);
+    let model = model(
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+            .unwrap(),
+        true,
+    );
     assert_eq!(model.description().display_name(), "Test model");
     assert_eq!(model.description().knowledge_cutoff().as_str(), "2026-01");
     assert_eq!(
@@ -263,18 +394,26 @@ fn model_description_preserves_human_and_provider_metadata() {
 #[test]
 fn provider_names_parse_into_the_closed_provider_set() {
     assert_eq!(
-        ModelProvider::try_from("openai").unwrap().as_str(),
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai")
+            .unwrap()
+            .as_str(),
         "openai"
     );
     assert_eq!(
-        ModelProvider::try_from("anthropic").unwrap().as_str(),
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+            .unwrap()
+            .as_str(),
         "anthropic"
     );
     assert_eq!(
-        ModelProvider::try_from("gemini").unwrap().as_str(),
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "gemini")
+            .unwrap()
+            .as_str(),
         "gemini"
     );
-    assert!(ModelProvider::try_from("mistral").is_err());
+    assert!(
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "mistral").is_err()
+    );
 }
 
 #[test]
@@ -355,12 +494,21 @@ fn an_image_is_checked_against_the_models_encodings_and_byte_limit() {
 #[test]
 fn image_limits_require_the_image_input_modality() {
     let limits = ImageInputLimits::new(vec![ImageMediaType::Png], 4, 1, 1, 1).unwrap();
-    let sees_images = model(ModelProvider::try_from("anthropic").unwrap(), true);
+    let sees_images = model(
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+            .unwrap(),
+        true,
+    );
     assert_eq!(sees_images.image_input(), None);
     let recorded = sees_images.with_image_input(limits.clone()).unwrap();
     assert_eq!(recorded.image_input(), Some(&limits));
     assert!(matches!(
-        model(ModelProvider::try_from("anthropic").unwrap(), false).with_image_input(limits),
+        model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+                .unwrap(),
+            false
+        )
+        .with_image_input(limits),
         Err(MetadataError::Invalid {
             field: "image input",
             ..
@@ -434,12 +582,22 @@ fn effort_levels_keep_the_providers_order_and_refuse_none_or_a_repeat() {
 #[test]
 fn effort_levels_require_reasoning() {
     let levels = EffortLevels::new(vec![level("low"), level("high")]).unwrap();
-    let reasons = model_that_reasons(ModelProvider::try_from("anthropic").unwrap(), false, true);
+    let reasons = model_that_reasons(
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+            .unwrap(),
+        false,
+        true,
+    );
     assert_eq!(reasons.effort_levels(), None);
     let recorded = reasons.with_effort_levels(levels.clone()).unwrap();
     assert_eq!(recorded.effort_levels(), Some(&levels));
     assert!(matches!(
-        model(ModelProvider::try_from("anthropic").unwrap(), false).with_effort_levels(levels),
+        model(
+            ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "anthropic")
+                .unwrap(),
+            false
+        )
+        .with_effort_levels(levels),
         Err(MetadataError::Invalid {
             field: "reasoning effort",
             ..

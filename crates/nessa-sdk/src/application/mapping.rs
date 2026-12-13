@@ -73,9 +73,11 @@ impl From<&EffectiveCapabilities> for EffectiveCapabilitiesDto {
         }
     }
 }
-impl TryFrom<ModelMetadataDto> for ModelMetadata {
-    type Error = MetadataError;
-    fn try_from(dto: ModelMetadataDto) -> Result<Self, Self::Error> {
+impl ModelMetadata {
+    pub fn from_dto(
+        dto: ModelMetadataDto,
+        agents: &nessa_types::agents::AgentRegistry,
+    ) -> Result<Self, MetadataError> {
         let image_input = dto
             .image_input
             .map(|limits| {
@@ -101,7 +103,7 @@ impl TryFrom<ModelMetadataDto> for ModelMetadata {
         let effort_levels = dto.reasoning.map(effort_levels).transpose()?.flatten();
         let model = Self::new(
             ModelKey::new(
-                ModelProvider::try_from(dto.provider.as_str())?,
+                ModelProvider::listed(agents, dto.provider.as_str())?,
                 dto.model_id,
             )?,
             ModelDescription::new(

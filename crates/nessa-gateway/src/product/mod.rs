@@ -39,6 +39,8 @@ pub mod agents_listing;
 mod app_conversations;
 mod app_session;
 mod artifact_comments;
+mod artifact_library;
+mod artifact_opened;
 mod attachment;
 pub mod catalogue_read;
 mod event_sequence;

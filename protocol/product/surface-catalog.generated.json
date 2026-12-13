@@ -561,6 +561,20 @@
       "destructive": false
     },
     {
+      "name": "artifact.library",
+      "params": "ArtifactLibraryParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "artifact.opened",
+      "params": "ArtifactOpenedParams",
+      "grant": "conversation.read",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "artifact.revise",
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",
@@ -717,6 +731,13 @@
     {
       "name": "agents.setExecutablePath",
       "params": "AgentsSetExecutablePathParams",
+      "grant": "runtime.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "agents.setEnabled",
+      "params": "AgentsSetEnabledParams",
       "grant": "runtime.manage",
       "readOnly": false,
       "destructive": false
@@ -1254,6 +1275,13 @@
       "destructive": false
     },
     {
+      "name": "conversation.startFresh",
+      "params": "ConversationStartFreshParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "conversation.fork",
       "params": "ConversationForkParams",
       "grant": "conversation.write",
@@ -1531,6 +1559,13 @@
       "params": "VoiceStartCallParams",
       "grant": "conversation.write",
       "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "voice.read",
+      "params": "VoiceReadParams",
+      "grant": "conversation.read",
+      "readOnly": true,
       "destructive": false
     },
     {

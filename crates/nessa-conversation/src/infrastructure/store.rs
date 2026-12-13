@@ -329,6 +329,42 @@ impl LocalConversationStore {
             .unwrap_or_else(PoisonError::into_inner) = Some((entered, resume));
     }
 
+    pub fn deleted_conversation_ids(&self) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.run(|connection| {
+            let mut statement = connection
+                .prepare("SELECT conversation_id FROM deletions ORDER BY conversation_id")
+                .map_err(|_| ConversationError::Metadata)?;
+            let ids = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|_| ConversationError::Metadata)?
+                .map(|id| {
+                    id.map_err(|_| ConversationError::Metadata).and_then(|id| {
+                        ConversationId::new(&id).map_err(|_| ConversationError::Metadata)
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(ids)
+        })
+    }
+
+    pub fn conversation_ids(&self) -> ConversationFuture<'_, Vec<ConversationId>> {
+        self.run(|connection| {
+            let mut statement = connection
+                .prepare("SELECT id FROM conversations ORDER BY id")
+                .map_err(|_| ConversationError::Metadata)?;
+            let ids = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|_| ConversationError::Metadata)?
+                .map(|id| {
+                    id.map_err(|_| ConversationError::Metadata).and_then(|id| {
+                        ConversationId::new(&id).map_err(|_| ConversationError::Metadata)
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(ids)
+        })
+    }
+
     fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&mut Connection) -> Result<T, ConversationError> + Send + 'static,
@@ -703,10 +739,6 @@ impl StoredConversation {
             creation_owner: row.get(13)?,
         })
     }
-    /// A record naming an agent this server has no adapter for is read with
-    /// no agent rather than reopened on some other one: its transcript belongs
-    /// to the agent named, and opening it is refused as `AgentUnsupported`. It
-    /// is still its owner's to see in a list and to delete.
     fn read(self) -> Option<Conversation> {
         let app_namespace = AppNamespace::parse(&self.app_namespace).ok()?;
         let creation = Creation::new(

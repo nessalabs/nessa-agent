@@ -649,12 +649,14 @@ export const ConversationLifecyclePhase = {
 } as const
 export type ConversationLifecyclePhase =
   (typeof ConversationLifecyclePhase)[keyof typeof ConversationLifecyclePhase]
-/** Stable category for a provider attachment failure. */
+/** Stable category for a provider attachment failure. agent_unavailable: the gateway does not offer the conversation's agent right now (see ConversationErrorCode agent_unavailable), so it was never started. context_not_restored: the agent refused to reopen the conversation's saved session (it answered session/resume with an error, or offers no resume); nothing was opened in its place, a new message is refused with context_not_restored, and conversation.startFresh goes on in a new session. */
 export const ConversationStartupFailureCode = {
   Audit: "audit",
   Provider: "provider",
   Storage: "storage",
   Cleanup: "cleanup",
+  AgentUnavailable: "agent_unavailable",
+  ContextNotRestored: "context_not_restored",
 } as const
 export type ConversationStartupFailureCode =
   (typeof ConversationStartupFailureCode)[keyof typeof ConversationStartupFailureCode]
@@ -902,6 +904,111 @@ export interface ArtifactGetResult {
   artifact: ConversationArtifact
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
+}
+/** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other. */
+export const ArtifactKind = {
+  Document: "document",
+  Page: "page",
+  Text: "text",
+  Word: "word",
+  Spreadsheet: "spreadsheet",
+  Slides: "slides",
+  Pdf: "pdf",
+  Image: "image",
+  Video: "video",
+  Audio: "audio",
+  Code: "code",
+  Data: "data",
+  Archive: "archive",
+  Other: "other",
+} as const
+export type ArtifactKind = (typeof ArtifactKind)[keyof typeof ArtifactKind]
+/** How the caller reaches the chat an artifact is in: own, a chat the caller owns; group, a chat a team the caller is in owns; share, a chat someone shared with the caller or a team of theirs, or that is in a project shared so. */
+export const ArtifactReach = { Own: "own", Group: "group", Share: "share" } as const
+export type ArtifactReach = (typeof ArtifactReach)[keyof typeof ArtifactReach]
+/** newest: the most recently published or changed artifacts first, by the listing's sequence. recent: the artifacts the caller opened or that were published most recently first, by the later of the caller's opened mark and the row's own time, the listing's sequence breaking ties. */
+export const ArtifactLibrarySort = { Newest: "newest", Recent: "recent" } as const
+export type ArtifactLibrarySort =
+  (typeof ArtifactLibrarySort)[keyof typeof ArtifactLibrarySort]
+/** Where the next page starts: the listing file the walk began in, the sequence of the last row given and, for sort recent, its place in that order. The listing file is a cache the gateway can make again; a cursor from another one is refused with invalid_request, and the reader starts again from the first page. A cursor with at for sort newest, or without it for sort recent, is refused with invalid_request. */
+export interface ArtifactLibraryCursor {
+  /** The listing file's identity. */
+  incarnation: string
+  /** The last row's sequence; the next page gives rows below it. */
+  seq: number
+  /** Sort recent only: the last row's place in the order, in milliseconds since the Unix epoch; the next page gives rows below it and seq. */
+  at?: number
+}
+/** One page of the artifacts in every chat the caller may read, across chats and projects, in the order sort names. Each chat is admitted as the walk meets it, by the access policy's artifact.read; nothing about a chat the caller may not read is counted or paged. A page can hold fewer than limit rows while next is present: page on next, never on the row count. */
+export interface ArtifactLibraryParams {
+  /** The order of the rows. */
+  sort: ArtifactLibrarySort
+  /** The previous page's next; absent for the first page. */
+  cursor?: ArtifactLibraryCursor
+  /** The most rows this page holds; 50 when absent. A page also stops before its rows pass 48 KiB. */
+  limit?: number
+  /** Only artifacts of chats in this project's channel; default is the default channel. */
+  channelId?: string
+  /** Only artifacts of chats the caller reaches this way. */
+  reach?: ArtifactReach
+  /** Only artifacts of this kind. */
+  kind?: ArtifactKind
+  /** Only artifacts whose name holds this text, case folded; at most 128 characters. */
+  query?: string
+}
+/** One artifact as the Library lists it: its newest version. */
+export interface ArtifactLibraryRow {
+  /** The chat the artifact is in. */
+  conversationId: string
+  /** The artifact. */
+  artifactId: ArtifactId
+  /** The file name its newest version was published under. */
+  name: string
+  /** Its newest version's media type. */
+  mimeType: string
+  /** Its kind, from mimeType. */
+  kind: ArtifactKind
+  /** Its newest version's length in bytes. */
+  size: number
+  /** Its newest version. */
+  version: ArtifactVersion
+  /** SHA-256 of its newest version's bytes. */
+  digest: string
+  /** When its newest version was recorded, in milliseconds since the Unix epoch. */
+  recordedAt: number
+  /** Who recorded its newest version. */
+  publisher: ArtifactActorKind
+  /** How the caller reaches its chat. */
+  reach: ArtifactReach
+  /** The project channel its chat is in. Absent for a chat in the default channel. */
+  channelId?: string
+  /** Its chat's title. Absent when none is on record. */
+  chatTitle?: string
+  /** When the caller last opened it, as artifact.opened recorded it on the gateway's clock, in milliseconds since the Unix epoch. Absent when the caller has not opened it since the listing was last made. */
+  openedAt?: number
+  /** Sort recent only: the row's place in the order, in milliseconds since the Unix epoch, the key the page is ordered by. A client that merges recent pages from several gateways merges by it. Absent for sort newest. */
+  recentAt?: number
+}
+/** One page of the Library, in the order the params asked for. */
+export interface ArtifactLibraryResult {
+  /** This page's artifacts, in order, at most limit of them. */
+  rows: ArtifactLibraryRow[]
+  /** Present when later rows may remain: pass it as cursor for the next page. */
+  next?: ArtifactLibraryCursor
+  /** False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way. */
+  whole: boolean
+}
+/** Say that the caller opened one artifact, so the Library's recent order puts it first. Admitted by the access policy's artifact.read for the caller. The gateway records the time on its own clock, only when the caller has no mark of it yet or the mark moves forward by at least the limit artifact.opened_mark_forward, and only while the artifact is listed. */
+export interface ArtifactOpenedParams {
+  /** The chat the artifact is in. */
+  conversationId: string
+  /** The artifact opened. */
+  artifactId: ArtifactId
+}
+/** Whether a mark was written. */
+export interface ArtifactOpenedResult {
+  /** True when the mark was written; false when it would not move the caller's mark forward by artifact.opened_mark_forward, or the artifact is not listed (yet, or any more). */
+  marked: boolean
 }
 /** List every version of one artifact. */
 export interface ArtifactVersionsParams {
@@ -2462,7 +2569,7 @@ export interface ConversationLease {
   host?: string
   /** The sandbox granted, or for a refused lease the one asked for. harness_default: whatever the agent's harness encloses by default, configured by nothing Nessa sets, and nothing more. none: nothing encloses what runs beyond the account the environment runs as. */
   sandbox?: "harness_default" | "none"
-  /** Why the lease is ending or ended: the first cause recorded. lost: the environment no longer held it, for example because the gateway started again or the connection to it was lost. idle: the agent sat idle with nobody following the conversation, past limits.agentIdleSeconds, and the gateway stopped it; the conversation stays open and the next message starts the agent again, resuming its provider session. */
+  /** Why the lease is ending or ended: the first cause recorded. revoked: the grant it ran under was withdrawn, including this gateway's enablement of the launch its agent was started for (the agent was retired, disabled, or enabled for a changed launch), which ends the agent once idle. lost: the environment no longer held it, for example because the gateway started again or the connection to it was lost. idle: the agent sat idle with nobody following the conversation, past limits.agentIdleSeconds, and the gateway stopped it; the conversation stays open and the next message starts the agent again, resuming its provider session. */
   cause?: "stopped" | "closed" | "revoked" | "expired" | "lost" | "idle"
   /** What the environment reported releasing, once it has: confirmed, released cooperatively; forced, released by forced termination; not_held, the environment holds nothing for the lease, though whether something started under it before the environment last started outlived it is not known. On an interrupted lease this is the evidence that arrived after its deadline. */
   cleanup?: "confirmed" | "forced" | "not_held"
@@ -3237,7 +3344,7 @@ export const McpServersErrorCode = {
 } as const
 export type McpServersErrorCode =
   (typeof McpServersErrorCode)[keyof typeof McpServersErrorCode]
-/** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, native hooks allowed, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. method_unavailable: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); stale_version, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_cap, the artifact holds its 200 versions; quota, a comment or reply past its artifact's or thread's room, or bytes past the conversation's held room; outputs_full, the conversation records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. */
+/** Typed rejection code carried by a conversation command the gateway dispatched and refused. Branch on these instead of message text. agent_sign_in_required means the agent could not start because it is not signed in where the conversation runs (the provider answered that it needs authentication): nothing was sent to it, and signing it in there is what changes the answer; a switchAgent refused so leaves the conversation on its agent. These are not every code a conversation request can receive: access and routing failures are answered by the session before a conversation command is dispatched, and carry their own codes. context_not_restored means the agent refused to reopen this conversation's saved session after a restart, so nothing was sent; every later message is refused the same way until conversation.startFresh carries the conversation on in a new session that is given the earlier turns. agent_unavailable means this gateway does not offer the conversation's agent right now: its catalog does not list it, it is a catalog agent not enabled here or whose launch changed since it was enabled, or its program is not installed; nothing was sent to it, and the same command fails the same way until the agent is listed, enabled and installed here; an agent already running for a launch that is no longer offered is ended at the next parking sweep (every few seconds) once it is idle with no app review waiting and no background command running (its lease ends revoked), and the next message opens the launch enabled then. A team conversation runs only agents a team sandbox can run, and asks for another with environment_unavailable, whose LeaseRefusal is agent_unavailable. agent_startup_deadline means the agent was still starting when its budget expired, so nothing reached the provider and the same command is safe to repeat; it normally succeeds once the runtime is warm, but a launch whose process could not be confirmed stopped keeps that conversation blocked. steering_unconfirmed answers conversation.steer when the agent did not confirm the message inside the running turn (it started a turn of its own for it, took it after the turn ended, or did not answer in time, or the turn was stopped while it waited): the agent may hold it, so it is never sent again, and the agent is restarted before the next message; the person is told it may not have reached the agent. invalid_request and agent_not_configured reject the command until their cause is addressed. agent_not_configured, agent_unsupported and conversations_not_configured are three different situations and only one of them is fixed by configuring an agent: the gateway runs no conversations at all, it names no runtime under the agent this conversation asked for, or no build here can open that conversation's agent. sandbox_unavailable means no lease could be granted to run the agent because the sandbox it asks for is not one both its agent binding and the place it would run can enforce; nothing ran, the refusal is in the conversation's records, and repeating the command fails the same way until that configuration changes. environment_not_configured is a create naming any environment other than here, or a command on a conversation an older build placed on another computer: every gateway runs only its own agents (ADR 1417), so nothing ran, and the conversation's history stays readable. environment_unavailable is a workspace that could not be opened: no lease was granted, the refusal is in the conversation's records, and the same command may succeed once it is available. A lease refusal an older build recorded for a conversation placed on another computer is read in its lease history (ConversationLeaseRefusal), not answered as a code here. The image codes answer `attachment.begin`, a message naming uploads, and `artifact.read`: image_input_unsupported is a model that takes no images, so no ticket and no message with one will ever be taken; attachment_not_found is an image or artifact this conversation does not hold — never uploaded or published into it, expired, or released when it closed — which also ends an artifact.read; attachment_unavailable is one it holds but could not read; attachment_capacity is no room for another upload right now; attachment_storage_unavailable is the gateway unable to keep the bytes. attachment.write answers four codes of its own, and each refusal of a piece ends that upload: upload_ticket_invalid is a ticket that cannot be used (never issued, expired, or already spent); upload_failed is an upload that stopped short of being kept (a piece out of order, bytes that did not match the declared size or digest, pieces that stopped past the upload deadline, or a conversation that let go of its files meanwhile), and beginning again is the whole remedy; unsupported_image is bytes that are not an image the gateway can read; image_too_large is an image past what the model takes even once reduced. attachment_cleanup_unavailable is a close that did happen, whose release of this conversation's uploads did not, and is the one image code that is not a refusal of the command. conversation_deleted refuses every command its owner sends on a conversation somebody deleted, except deleting it again; anyone else is told conversation_not_found. Its identity is never reused, so a surface still holding it should let it go. conversation_erasure_incomplete is a delete that did happen — the conversation is gone and every command on it is refused — whose erasure of stored data did not finish; repeating the delete, and each gateway start, tries again, but an agent that keeps refusing to delete its own session, or a damaged history, needs the operator. The mcp_ codes refuse an MCP App's request (mcp.callTool, mcp.readResource, mcp.sendMessage, mcp.updateModelContext): mcp_app_unknown, the app is not an MCP tool call with a UI in this conversation, or the resource is not an app's; mcp_server_mismatch, it names another server than the app's; mcp_tool_not_for_app, the tool is not listed with visibility including app; mcp_session_unavailable, the conversation has no open session of that server, or it ended; mcp_approval_denied and mcp_approval_expired, the person refused, or did not answer within x-mcpAppCallTiming.reviewDeadlineMs; mcp_cancelled, the review was withdrawn because the request was cancelled, the app was torn down, or the conversation ended, or, with no review withdrawn, the app's mount was released or the opening it was drawn in ended (closed, deleted, stopped, another begun, or the gateway stopping) before the request took effect, which for mcp.sendMessage sends nothing and opens nothing; mcp_request_too_large and mcp_result_too_large, past a request's bound (the arguments' 32 KiB, a message's input bound or its review's room, a context's 8 KiB) and a result's 56 KiB; turn_running also refuses an app's message while a turn runs or input waits; mcp_timed_out, the server did not answer in time; mcp_remote_error, the server answered with a JSON-RPC error (McpRemoteErrorDetails), or with something that is no MCP answer (no details). mcp_unauthorized, the remote endpoint refused the caller and the tool was not run; the answer carries no token. mcp_unreachable, the remote endpoint could not be reached and nothing was retained. mcp_insufficient_scope, the caller's scope was not enough and the call was not retried. These three are not mcp_session_unavailable: the session was not reported as ended. capabilities_refused: conversation.share asked Cedar's grant.comment or grant.drive before writing those capabilities and was denied. details.policies names the Cedar policy ids; it is empty when no permit matched. Nothing was written. The share does not match a gateway principal on its own. share_target_not_paired: conversation.share named a credential that is not an active paired device or peer gateway of the conversation's owner holding conversation.read. share_grant_changed: conversation.share or conversation.unshare named an expectedPolicyRevision the device's grant no longer holds: it was changed or revoked since that revision was read; nothing was changed, and conversation.shares says what it holds now. idempotency_conflict: conversation.message reused a requestId that already left another note (another text, delivery, surface or authority; the same grant at a later policy revision is the same authority); nothing was saved, and the first note stands. message_quota_exceeded: conversation.message found the conversation holding its most notes, or its author past its rate; nothing was saved. drive_policy_unenforceable: a Drive grant's conversation.send or conversation.steer where its tools cannot all be checked against the grant's tool policy (an OpenCode conversation, an approval mode other than ask, or the policy unreadable); nothing was saved or sent, and the same command fails the same way until the owner changes that. revoked: a Drive grant's conversation.send, or a steer that is queued rather than injected, whose grant was revoked or changed after the admitted revision was read and before the turn was saved; nothing was saved, the command receipt is settled as no_effect, and retrying that same request is answered revoked again. A new request is admitted only under the grant as it stands now. revoked_after_save: a native steer that was saved and then refused because the grant moved before injection; the saved attempt is settled as refused and nothing reached the agent. The command receipt is settled as refused_after_save, and retrying that same request is answered revoked_after_save again and is not admitted again. Retrying it as a different initiation is a submission conflict. unavailable_after_save: a native steer that was saved and then could not be checked because the grant record could not be read before injection; nothing reached the agent. The command receipt is settled as unavailable_after_save, and retrying that same request is answered unavailable_after_save again and is not admitted again. A new request is admitted only under the grant as it stands now. channel_not_found: conversation.create named a channelId the caller has no channel under; nothing was created. app_limit_reached: an installed app's conversation.create or a send or steer that would start work, refused because the app already keeps 10000 conversations or has 32 at work (Cedar app_use.limits); nothing was created or sent. A replay of a request that already took effect is answered from its receipt, never this. An app whose credential was revoked is answered revoked. deferred_source_unavailable: conversation.read of a restored conversation whose recorded version is no longer at its source. Nothing was fetched and no agent was started; other conversations are unchanged. deferred_source_changed: that recorded version no longer matches the source. Nothing was fetched and no agent was started; other conversations are unchanged. profile_required: a team-owned conversation has no profile; bind one with conversation.setProfile. profile_not_usable: the profile is owned by a group other than the conversation's owner, and not by the organization; also conversation.setModel and conversation.switchAgent in a team conversation, whose agent and model come from its profile. owner_required: on a hosted organization gateway a conversation cannot be owned by a person; conversation.create or owner.transfer must name a team or the organization. sandbox_reset_denied: the caller may not reset this conversation's sandbox (Cedar sandbox.reset); nothing changed. A failed wake is answered environment_unavailable, as today. model_account_missing: neither the owning group nor the organization has a key for the profile's provider. method_unavailable: this gateway knows the request but does not serve it yet (an artifact method, or a message naming an artifact, before the build that serves it); nothing changed, and the same request fails the same way until the gateway is updated. The artifact codes: artifact_not_found, no version of that artifact is recorded (never published, or removed); stale_version, the write's base is not the newest version; replace_required, a whole write over a markdown or HTML artifact that did not say replace; edit_not_found and edit_ambiguous, an edit whose old text occurs nowhere or more than once in the text as it stands; not_a_document, an edit of an artifact whose newest version is no longer markdown or HTML; version_cap, the artifact holds its 200 versions; quota, a comment or reply past its artifact's or thread's room, or bytes past the conversation's held room; outputs_full, the conversation records its 1,024 artifact versions; comment_target_gone, a comment write on an artifact or thread that was removed; rate_limited, an author past 20 comment writes in 60 seconds. Nothing changed for any of them. */
 export const ConversationErrorCode = {
   AgentNotConfigured: "agent_not_configured",
   AgentUnsupported: "agent_unsupported",
@@ -3251,6 +3358,7 @@ export const ConversationErrorCode = {
   ModelChangeNotApplied: "model_change_not_applied",
   ModelChangeUncertain: "model_change_uncertain",
   AgentSignInRequired: "agent_sign_in_required",
+  AgentUnavailable: "agent_unavailable",
   ApprovalRequestConflict: "approval_request_conflict",
   TurnRunning: "turn_running",
   ConversationsNotConfigured: "conversations_not_configured",
@@ -3326,6 +3434,7 @@ export const ConversationErrorCode = {
   OutputsFull: "outputs_full",
   CommentTargetGone: "comment_target_gone",
   RateLimited: "rate_limited",
+  ContextNotRestored: "context_not_restored",
 } as const
 export type ConversationErrorCode =
   (typeof ConversationErrorCode)[keyof typeof ConversationErrorCode]
@@ -3555,7 +3664,7 @@ export const AgentRuntimeState = {
   Managed: "managed",
 } as const
 export type AgentRuntimeState = (typeof AgentRuntimeState)[keyof typeof AgentRuntimeState]
-/** Why a candidate program cannot be run. path_unstorable: the program's real path is not UTF-8, is longer than a pin may be, or holds control characters, so it cannot be pinned. */
+/** Why a candidate program cannot be run. */
 export const AgentRuntimeInvalidReason = {
   PinnedMissing: "pinned_missing",
   NotRegularFile: "not_regular_file",
@@ -3564,10 +3673,23 @@ export const AgentRuntimeInvalidReason = {
   TemporaryFolder: "temporary_folder",
   UnsupportedShim: "unsupported_shim",
   VersionUnreadable: "version_unreadable",
-  PathUnstorable: "path_unstorable",
 } as const
 export type AgentRuntimeInvalidReason =
   (typeof AgentRuntimeInvalidReason)[keyof typeof AgentRuntimeInvalidReason]
+/** One note on an agent's runtime status. */
+export interface AgentRuntimeNote {
+  /** What the note is about. */
+  kind: AgentRuntimeNoteKind
+  /** The variable names the note is about, never their values. */
+  names: string[]
+}
+/** anthropic_model_in_settings: the account's settings env names ANTHROPIC_MODEL, which Nessa does not use because each chat picks its model; the remedy is modelOverrides (HOSTRT-027). provider_credentials_in_shell: credential variables this agent reads are set only in the login shell, its launch does not carry them, and their values are never passed to the agent; the note names them (HOSTRT-030). */
+export const AgentRuntimeNoteKind = {
+  AnthropicModelInSettings: "anthropic_model_in_settings",
+  ProviderCredentialsInShell: "provider_credentials_in_shell",
+} as const
+export type AgentRuntimeNoteKind =
+  (typeof AgentRuntimeNoteKind)[keyof typeof AgentRuntimeNoteKind]
 /** One agent's program on this gateway's computer, as HostRuntimes published it. */
 export interface AgentRuntimeStatus {
   /** The agent's wire name. */
@@ -3592,6 +3714,8 @@ export interface AgentRuntimeStatus {
   installCommand?: string
   /** The catalog's update command for this platform, to show and copy. Nessa never runs it. */
   updateCommand?: string
+  /** Things in the person's own setup that the agent's launch does not use, each shown as one line. A note never stops a launch. */
+  notes?: AgentRuntimeNote[]
   /** Grows with every input that can change this agent's status (capture, snapshot, pin, Re-check, re-probe) within one gatewayEpoch. A status with an older generation never replaces a newer one. */
   generation: number
 }
@@ -3625,7 +3749,7 @@ export interface AgentsRecheckRuntimesResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. Refusals carry an AgentRuntimeCommandErrorCode. */
+/** Pin the program an agent starts from, or clear the pin. The path is validated on the gateway's own computer before anything is stored; a pin applies to the next start. A standard-acp agent runs only the program its catalog entry names, so pinning one is invalid_request (clearing is allowed). Refusals carry an AgentRuntimeCommandErrorCode. */
 export interface AgentsSetExecutablePathParams {
   /** The agent's wire name. */
   agent: string
@@ -3643,7 +3767,29 @@ export interface AgentsSetExecutablePathResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused agents.recheckRuntimes or agents.setExecutablePath. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
+/** Enable or disable a standard-acp agent on this gateway. Enabling names the launch the admin approved (the launchDigest agents.describe showed) and records it with the catalog's default model and limits; the agent runs only while that launch is unchanged. Disabling also withdraws the enablement of an agent the catalog no longer lists. Refusals carry an AgentRuntimeCommandErrorCode. */
+export interface AgentsSetEnabledParams {
+  /** The agent's wire name. */
+  agent: string
+  /** true to enable the launch named by launchDigest; false to stop running the agent. */
+  enabled: boolean
+  /** Required when enabled is true (without it the request is invalid_request): the launch digest the admin approved, as agents.describe gave it. The gateway refuses with launch_changed when the catalog's launch is no longer this one. Ignored when enabled is false. */
+  launchDigest?: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+}
+/** The agent's enablement after the command. */
+export interface AgentsSetEnabledResult {
+  /** The agent's wire name. */
+  agent: string
+  /** Whether the agent runs on this gateway now. */
+  enabled: boolean
+  /** The catalog snapshot this enablement was applied in (on a retry, the one the first attempt applied it in). agents.listed reaches every window with it. */
+  snapshotId: CatalogSnapshotId
+  /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.describe for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
+  gatewayEpoch: GatewayEpoch
+}
+/** Why the gateway refused agents.recheckRuntimes, agents.setExecutablePath or agents.setEnabled. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.describe, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one launchDigest names, and nothing was stored (enabled true without a launchDigest is invalid_request), so read agents.describe and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",
@@ -3653,6 +3799,8 @@ export const AgentRuntimeCommandErrorCode = {
   AgentRuntimeAuditFailed: "agent_runtime_audit_failed",
   ConversationsNotConfigured: "conversations_not_configured",
   TemporarilyUnavailable: "temporarily_unavailable",
+  NotACatalogAgent: "not_a_catalog_agent",
+  LaunchChanged: "launch_changed",
 } as const
 export type AgentRuntimeCommandErrorCode =
   (typeof AgentRuntimeCommandErrorCode)[keyof typeof AgentRuntimeCommandErrorCode]
@@ -3682,10 +3830,21 @@ export interface AgentsDescribeResult {
   /** The gateway process this answer came from. A client orders answers by (gatewayEpoch, snapshotId) and by (gatewayEpoch, generation), and drops everything it held when the epoch changes. */
   gatewayEpoch: GatewayEpoch
 }
+/** How this gateway starts a standard-acp agent, as the catalog lists it now. */
+export interface AgentLaunch {
+  /** The program's name, looked for on this host the way the catalog's runtime rules say. */
+  program: string
+  /** The arguments the program is started with. */
+  arguments: string[]
+  /** The digest of the program, its arguments and the runtime rules that find it. agents.setEnabled names it to enable this launch. */
+  launchDigest: string
+}
 /** One agent's facts, as its descriptor states them. */
 export interface AgentDescription {
   /** The name the agent is known by on the wire and in stored records. */
   name: string
+  /** compiled when the agent's driver is part of this build; standard-acp when the catalog lists it as a plain ACP agent. */
+  kind: "compiled" | "standard-acp"
   /** The name a person reads. */
   displayName: string
   /** Whether being signed in somewhere is a precondition for running it. */
@@ -3730,6 +3889,10 @@ export interface AgentDescription {
   folderVariable?: string
   /** The catalog model a new chat's composer starts on when this agent is the first one offered. Absent when the composer starts on the catalog's first model. */
   composerDefaultModel?: string
+  /** Whether this gateway runs it. Always true for a compiled agent. For a standard-acp agent, true only while an admin's agents.setEnabled covers the launch the catalog lists now; a change to the program, its arguments or how it is found makes it false until it is enabled again. */
+  enabled: boolean
+  /** For a standard-acp agent, the launch an admin approves by enabling it. Absent for a compiled agent. */
+  launch?: AgentLaunch
 }
 /** Default is the sign-in the agent finds on its own; folder is a sign-in kept in a folder of its own; apiKey is a key Nessa keeps. */
 export const AgentAccountKind = {
@@ -4911,19 +5074,19 @@ export interface ConversationNoteAuthor {
   /** The verified source turn when kind is agent. */
   agent?: ConversationAgentSource
 }
-/** A point after which the conversation's agent ran in a new session that had not seen the turns before it: a switch to another agent or model (conversation.switchAgent), or the fork the conversation began as (conversation.fork). The first turn after it was given those turns as text. Show it as a line in the transcript, after the turn it follows. */
+/** A point after which the conversation's agent ran in a new session that had not seen the turns before it: a switch to another agent or model (conversation.switchAgent), a restart on the same agent and model after it refused to reopen its saved session (conversation.startFresh), or the fork the conversation began as (conversation.fork). The first turn after it was given those turns as text. Show it as a line in the transcript, after the turn it follows. */
 export interface ConversationHandoff {
   /** The conversation's own name for the handoff. */
   handoffId: string
-  /** A switch to another agent or model, or the fork the conversation began as. */
-  kind: "switch" | "fork"
+  /** A switch to another agent or model, a restart in a new session of the same agent and model, or the fork the conversation began as. */
+  kind: "switch" | "restart" | "fork"
   /** When it was recorded, in milliseconds since the Unix epoch, on the gateway's clock. */
   atMs: number
   /** The last turn the conversation held when it was recorded, which it is shown after; absent before any turn, as a fork always is. */
   afterExecutionId?: string
   /** A switch's agent and model before it; present exactly for a switch. */
   from?: ConversationHandoffAgent
-  /** A switch's agent and model after it; present exactly for a switch. */
+  /** A switch's agent and model after it, or the agent and model a restart went on under; present exactly for a switch and a restart. */
   to?: ConversationHandoffAgent
   /** A fork's copied turns, oldest first, shown before everything the conversation said itself. Absent for a switch, and when the view left them all out. */
   turns?: ConversationCarriedTurn[]
@@ -5011,6 +5174,8 @@ export interface PermissionRule {
   source: "claude" | "codex"
   /** Tool name the rule answers. */
   tool: string
+  /** Host this rule is scoped to. Present for a browser read of one site, and absent for every other rule. */
+  site?: string
   /** Allow or deny. */
   effect: PermissionRuleEffect
 }
@@ -5118,6 +5283,13 @@ export interface ConversationSetModelParams {
   requestId: string
   /** Exact model identifier within the conversation provider. */
   model: string
+}
+/** Go on in a new session of the conversation's own agent and model, after the agent refused to reopen its saved session (lifecycle failure context_not_restored). The new session is given the conversation's earlier turns as text with its next message, and the transcript shows a handoff line of kind restart. Refused invalid_request unless the conversation's attachment failed with context_not_restored. applied is false when no new session was opened, and the conversation is as it was. */
+export interface ConversationStartFreshParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
 }
 /** Carry the conversation on under another agent, in a new session of it that is given the conversation's earlier turns as text with its next message; the transcript shows a handoff line where it happened. Refused busy while a turn runs or waits; refused invalid_request for the agent the conversation already runs on (use conversation.setModel). applied is false when the switch was not made, and the conversation stays on its agent. */
 export interface ConversationSwitchAgentParams {
@@ -6144,16 +6316,60 @@ export interface VoiceSaveKeyParams {
 export interface VoiceStartCallParams {
   /** The conversation the call talks to. */
   conversationId: string
+  /** A decision call: the waiting ask in that conversation the call is about. The gateway writes the call's brief from its own record of the ask, and the call may read the conversation (voice.read) while the ask waits. Absent: a chat call that hands the person's requests to the conversation's agent. */
+  askId?: string
 }
 /** How the window connects a call. webrtc: OpenAI's realtime calls over WebRTC, with the microphone and spoken audio. scripted: a WebSocket carrying the same realtime events and no audio, served by a scripted provider the gateway was started with (the stress check's fake). */
 export const VoiceTransport = { Webrtc: "webrtc", Scripted: "scripted" } as const
 export type VoiceTransport = (typeof VoiceTransport)[keyof typeof VoiceTransport]
-/** The functions a voice call may call. send_to_agent: send what the person asked, in their own transcribed words, to the conversation as a message. stop_agent: stop the agent's running turn, as the Stop button does. */
+/** The functions a voice call may call. A chat call: send_to_agent sends what the person asked, in their own transcribed words, to the conversation as a message; stop_agent stops the agent's running turn, as the Stop button does. A decision call: the six reads (read_chat, list_changes, read_change, list_files, read_file, search_files) are answered by voice.read; pick_choice fills the person's draft answer in the window and never sends it. */
 export const VoiceToolName = {
   SendToAgent: "send_to_agent",
   StopAgent: "stop_agent",
+  ReadChat: "read_chat",
+  ListChanges: "list_changes",
+  ReadChange: "read_change",
+  ListFiles: "list_files",
+  ReadFile: "read_file",
+  SearchFiles: "search_files",
+  PickChoice: "pick_choice",
 } as const
 export type VoiceToolName = (typeof VoiceToolName)[keyof typeof VoiceToolName]
+/** What a decision call reads. read_chat: earlier turns of the conversation, newest first, a page at a time. list_changes: the files the conversation changed. read_change: one changed file's diff. list_files: a folder inside the conversation's folder. read_file: a text file inside the conversation's folder. search_files: lines that contain a word, inside the conversation's folder. */
+export const VoiceReadTool = {
+  ReadChat: "read_chat",
+  ListChanges: "list_changes",
+  ReadChange: "read_change",
+  ListFiles: "list_files",
+  ReadFile: "read_file",
+  SearchFiles: "search_files",
+} as const
+export type VoiceReadTool = (typeof VoiceReadTool)[keyof typeof VoiceReadTool]
+/** What to read, as the voice asked. Each tool reads only the fields it names. */
+export interface VoiceReadArguments {
+  /** list_files, read_file, read_change: a path relative to the conversation's folder. Empty or absent is the folder itself. */
+  path?: string
+  /** read_file and read_change: the byte to start from. read_chat: how many turns to skip from the newest. */
+  offset?: number
+  /** search_files: the words to look for, matched without regard to case. */
+  query?: string
+}
+/** One read a decision call asked for (voice.read). Answered only for the call's grant: the person it was minted for, the conversation it names, while its ask waits. */
+export interface VoiceReadParams {
+  /** The grant voice.startCall returned for the call. */
+  grantId: string
+  /** Which read. */
+  tool: VoiceReadTool
+  /** What to read. */
+  arguments: VoiceReadArguments
+}
+/** Result of voice.read: plain text for the voice to read, at most 16 KiB, and where the next page starts when more follows. */
+export interface VoiceReadResult {
+  /** What was read, as plain text. A refused path or a file that cannot be read says so here in one line. */
+  text: string
+  /** read_chat, read_file and read_change: present when more follows, the offset to read on from. Absent when this is the end. */
+  next?: number
+}
 /** Result of voice.startCall: how to connect one call. The secret is good for one connection before expiresAt; what the call is told and may call was fixed when it was minted. */
 export interface VoiceCall {
   /** How to connect. */
@@ -6166,8 +6382,10 @@ export interface VoiceCall {
   expiresAt: number
   /** The realtime model the call runs. */
   model: string
+  /** A decision call's grant, named by each voice.read it asks for. Absent for a chat call. */
+  grantId?: string
 }
-/** Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. */
+/** Why the gateway refused a voice method. voice_not_configured: this gateway has no voice provider. voice_key_missing: no key is saved. voice_key_rejected: the provider refused the saved key. voice_unreachable: the provider could not be reached or answered something unreadable. voice_storage_unavailable: the vault could not save or delete the key; what was saved still is. voice_audit_unavailable: the change could not be recorded, so nothing changed and no call started. vault_locked: unlock Nessa first. decision_not_waiting: the ask a decision call is about is not waiting in that conversation, or is not this caller's. voice_grant_unknown: no live grant by that id for this caller: the grant expired or was let go, or it was never this caller's. A grant whose ask stopped waiting answers decision_not_waiting. */
 export const VoiceErrorCode = {
   VoiceNotConfigured: "voice_not_configured",
   VoiceKeyMissing: "voice_key_missing",
@@ -6176,6 +6394,8 @@ export const VoiceErrorCode = {
   VoiceStorageUnavailable: "voice_storage_unavailable",
   VoiceAuditUnavailable: "voice_audit_unavailable",
   VaultLocked: "vault_locked",
+  DecisionNotWaiting: "decision_not_waiting",
+  VoiceGrantUnknown: "voice_grant_unknown",
 } as const
 export type VoiceErrorCode = (typeof VoiceErrorCode)[keyof typeof VoiceErrorCode]
 /** Which agents a style is for: a channel's coordinator, or every other conversation (a thread). */
@@ -8413,6 +8633,8 @@ export const subscriptionLimits = {
 } as const
 export const conversationSubscriptionIdPattern = "^[1-9][0-9]{0,19}$" as const
 export const maxViewCursorIncarnationLength = 128 as const
+export const maxLibraryPage = 200 as const
+export const maxLibraryQueryCharacters = 128 as const
 export const transcriptStates = [
   "not_loaded",
   "partial",
@@ -8475,7 +8697,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 303,
+  maxReadyMethods: 308,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -8492,7 +8714,10 @@ export const bounds = {
   maxSavedTerminalPrograms: 64,
   maxListedCredentials: 1000,
   maxListedDirectoryGrants: 1000,
-  maxConfiguredAgents: 5,
+  maxConfiguredAgents: 64,
+  maxRuntimeNotes: 4,
+  maxRuntimeNoteNames: 8,
+  maxRuntimeNoteNameBytes: 64,
   maxToolPolicyPatterns: 16,
   maxToolPatternBytes: 48,
   maxShareGrants: 64,
@@ -8557,6 +8782,9 @@ export const bounds = {
   maxExecutionIdBytes: 256,
   maxMcpContextBytes: 8192,
   maxMcpResourceUriBytes: 2048,
+  maxVoiceReadPathCharacters: 1024,
+  maxVoiceReadQueryCharacters: 200,
+  maxVoiceReadOffset: 9007199254740991,
   mcpAppMimeType: "text/html;profile=mcp-app",
   maxMcpResourceBytes: 4194304,
   mcpResourceDigestPattern: "^[0-9a-f]{64}$",
@@ -8768,6 +8996,8 @@ export const ProductMethod = {
   ArtifactUnpublish: "artifact.unpublish",
   ArtifactGet: "artifact.get",
   ArtifactVersions: "artifact.versions",
+  ArtifactLibrary: "artifact.library",
+  ArtifactOpened: "artifact.opened",
   ArtifactRevise: "artifact.revise",
   ArtifactComments: "artifact.comments",
   ArtifactReplies: "artifact.replies",
@@ -8793,6 +9023,7 @@ export const ProductMethod = {
   AgentsRuntimeStatus: "agents.runtimeStatus",
   AgentsRecheckRuntimes: "agents.recheckRuntimes",
   AgentsSetExecutablePath: "agents.setExecutablePath",
+  AgentsSetEnabled: "agents.setEnabled",
   ConversationSetApprovalMode: "conversation.setApprovalMode",
   ConversationSetUsageLimitAutoContinue: "conversation.setUsageLimitAutoContinue",
   ConversationCatalogueHead: "conversation.catalogueHead",
@@ -8886,6 +9117,7 @@ export const ProductMethod = {
   ConversationPeek: "conversation.peek",
   ConversationSetModel: "conversation.setModel",
   ConversationSwitchAgent: "conversation.switchAgent",
+  ConversationStartFresh: "conversation.startFresh",
   ConversationFork: "conversation.fork",
   VaultStatus: "vault.status",
   VaultSetup: "vault.setup",
@@ -8927,6 +9159,7 @@ export const ProductMethod = {
   VoiceSaveKey: "voice.saveKey",
   VoiceForgetKey: "voice.forgetKey",
   VoiceStartCall: "voice.startCall",
+  VoiceRead: "voice.read",
   TerminalOpen: "terminal.open",
   TerminalList: "terminal.list",
   TerminalAttach: "terminal.attach",
@@ -9096,6 +9329,8 @@ export const productReadyMethods = [
   "artifact.unpublish",
   "artifact.get",
   "artifact.versions",
+  "artifact.library",
+  "artifact.opened",
   "artifact.revise",
   "artifact.comments",
   "artifact.replies",
@@ -9121,6 +9356,7 @@ export const productReadyMethods = [
   "agents.runtimeStatus",
   "agents.recheckRuntimes",
   "agents.setExecutablePath",
+  "agents.setEnabled",
   "conversation.setApprovalMode",
   "conversation.setUsageLimitAutoContinue",
   "conversation.catalogueHead",
@@ -9214,6 +9450,7 @@ export const productReadyMethods = [
   "conversation.peek",
   "conversation.setModel",
   "conversation.switchAgent",
+  "conversation.startFresh",
   "conversation.fork",
   "vault.status",
   "vault.setup",
@@ -9255,6 +9492,7 @@ export const productReadyMethods = [
   "voice.saveKey",
   "voice.forgetKey",
   "voice.startCall",
+  "voice.read",
   "terminal.open",
   "terminal.list",
   "terminal.attach",
@@ -9403,6 +9641,8 @@ export const productMethodGrants = {
   "artifact.unpublish": "conversation.write",
   "artifact.get": "conversation.read",
   "artifact.versions": "conversation.read",
+  "artifact.library": "conversation.read",
+  "artifact.opened": "conversation.read",
   "artifact.revise": "conversation.write",
   "artifact.comments": "conversation.read",
   "artifact.replies": "conversation.read",
@@ -9428,6 +9668,7 @@ export const productMethodGrants = {
   "agents.runtimeStatus": "server.read",
   "agents.recheckRuntimes": "runtime.manage",
   "agents.setExecutablePath": "runtime.manage",
+  "agents.setEnabled": "runtime.manage",
   "conversation.setApprovalMode": "conversation.write",
   "conversation.setUsageLimitAutoContinue": "credential.manage",
   "conversation.catalogueHead": "conversation.read",
@@ -9521,6 +9762,7 @@ export const productMethodGrants = {
   "conversation.peek": "conversation.write",
   "conversation.setModel": "conversation.write",
   "conversation.switchAgent": "conversation.write",
+  "conversation.startFresh": "conversation.write",
   "conversation.fork": "conversation.write",
   "vault.status": "credential.manage",
   "vault.setup": "credential.manage",
@@ -9562,6 +9804,7 @@ export const productMethodGrants = {
   "voice.saveKey": "credential.manage",
   "voice.forgetKey": "credential.manage",
   "voice.startCall": "conversation.write",
+  "voice.read": "conversation.read",
   "terminal.open": "credential.manage",
   "terminal.list": "credential.manage",
   "terminal.attach": "credential.manage",

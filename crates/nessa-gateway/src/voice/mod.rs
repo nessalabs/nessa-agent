@@ -11,6 +11,7 @@
 //! and fixes what every call is told and may call when it mints it. The
 //! states are in `docs/design/voice-chat.md`.
 pub mod application;
+pub mod decision;
 pub mod domain;
 pub mod infrastructure;
 

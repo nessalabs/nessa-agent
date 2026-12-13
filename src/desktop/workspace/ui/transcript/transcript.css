@@ -499,13 +499,17 @@
   color: var(--desktop-fainter);
 }
 
+.workspace-code,
+.workspace-plan {
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  box-shadow: var(--desktop-card-rim);
+}
+
 .workspace-code {
   margin: 0;
   padding: 12px 16px;
   overflow-x: auto;
-  border-radius: var(--desktop-radius-md);
-  background: color-mix(in oklab, var(--foreground) 4.5%, transparent);
-  box-shadow: var(--desktop-card-rim);
   color: color-mix(in oklab, var(--foreground) 86%, transparent);
   font-size: var(--desktop-text-footnote);
   line-height: 1.6;

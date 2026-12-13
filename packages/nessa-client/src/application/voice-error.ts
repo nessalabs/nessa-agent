@@ -14,7 +14,6 @@ export const VoiceRefusalCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
   /** `voice.startCall`: the gateway keeps no conversations. */
   ConversationsNotConfigured: "conversations_not_configured",
-  /** `voice.startCall`: no such conversation, or not one the caller may use. */
   ConversationNotFound: "conversation_not_found",
 } as const
 
@@ -30,7 +29,7 @@ export function voiceRefusalCode(code: unknown): VoiceRefusalCode | undefined {
 
 /** The method a {@link NessaVoiceError} answers. */
 export type VoiceMethod =
-  "voice.status" | "voice.saveKey" | "voice.forgetKey" | "voice.startCall"
+  "voice.status" | "voice.saveKey" | "voice.forgetKey" | "voice.startCall" | "voice.read"
 
 /**
  * A `voice.*` method that did not answer with a result.

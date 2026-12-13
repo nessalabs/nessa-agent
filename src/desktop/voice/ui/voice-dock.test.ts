@@ -5,6 +5,7 @@ import { voiceLines, voiceStatus } from "./voice-dock"
 const call: VoiceSnapshot = {
   phase: "listening",
   sessionId: "s1",
+  askId: null,
   hearing: "",
   saying: "",
   transcript: [],

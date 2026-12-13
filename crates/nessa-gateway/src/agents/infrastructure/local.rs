@@ -111,7 +111,9 @@ impl AgentProbe for LocalAgentProbe {
         self.configured(agent).then_some(())?;
         Some(AgentProbeEvidence {
             installed: self.installed(agent),
-            authenticated: agent.needs_sign_in().then(|| self.authenticated(agent)),
+            authenticated: nessa_types::agents::vendors::compiled(agent)
+                .is_none_or(|descriptor| descriptor.needs_sign_in)
+                .then(|| self.authenticated(agent)),
         })
     }
 
@@ -212,10 +214,12 @@ impl LocalAgentProbe {
 /// Whether Nessa keeps a credential for `agent`, which is then the first
 /// place its sign-in is looked for.
 fn kept(agent: AgentId) -> bool {
-    matches!(
-        agent.descriptor().credential,
-        nessa_types::agents::Credential::Kept { .. }
-    )
+    nessa_types::agents::vendors::compiled(agent).is_some_and(|descriptor| {
+        matches!(
+            descriptor.credential,
+            nessa_types::agents::Credential::Kept { .. }
+        )
+    })
 }
 
 /// Whether there is really a file at `path`, right now.

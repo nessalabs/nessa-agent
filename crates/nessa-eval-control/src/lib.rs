@@ -21,16 +21,20 @@ use std::ffi::OsString;
 pub enum Flag {
     /// A `nessa_sql` write at a deposed epoch goes through.
     StoreFenceOff,
+    /// The Library listing's drain does not run, so a chat marked owed stays
+    /// owed: a fault between a commit and its drain.
+    ArtifactDrainHeld,
 }
 
 impl Flag {
     /// Every flag.
-    pub const ALL: [Flag; 1] = [Flag::StoreFenceOff];
+    pub const ALL: [Flag; 2] = [Flag::StoreFenceOff, Flag::ArtifactDrainHeld];
 
     /// The flag's name in `faults.json`.
     pub fn name(self) -> &'static str {
         match self {
             Flag::StoreFenceOff => "store-fence-off",
+            Flag::ArtifactDrainHeld => "artifact-drain-held",
         }
     }
 
@@ -85,6 +89,31 @@ pub fn login_shell() -> Option<std::path::PathBuf> {
     None
 }
 
+/// Where the world keeps the catalog agent layer its gateway reads, standing
+/// in for a published catalog. Always `None` outside an eval build.
+pub fn catalog_agents() -> Option<std::path::PathBuf> {
+    #[cfg(feature = "active")]
+    {
+        control::catalog_agents()
+    }
+    #[cfg(not(feature = "active"))]
+    None
+}
+
+/// The world's stand-in for the program a catalog agent names by `basename`,
+/// when it placed one. Always `None` outside an eval build.
+pub fn program(basename: &str) -> Option<std::path::PathBuf> {
+    #[cfg(feature = "active")]
+    {
+        control::program(basename)
+    }
+    #[cfg(not(feature = "active"))]
+    {
+        let _ = basename;
+        None
+    }
+}
+
 /// Whether this build carries the eval hooks.
 pub const ACTIVE: bool = cfg!(feature = "active");
 
@@ -97,6 +126,8 @@ mod tests {
         const { assert!(!ACTIVE) };
         assert!(Flag::ALL.into_iter().all(|guard| !flag(guard)));
         assert!(agent_environment().is_empty());
+        assert!(catalog_agents().is_none());
+        assert!(program("stand-in").is_none());
         before_statement();
     }
 }

@@ -121,6 +121,13 @@ describe("an agent that cannot be picked", () => {
     expect(markup).toMatch(/text-muted-foreground"[^>]*>Not installed</)
     expect(markup).not.toContain("title=")
   })
+
+  it("[AGENTMISS-003|test|unverified-note] says a found agent couldn’t be verified, not that it is missing", () => {
+    const markup = picker(recordReadiness(asking, { claude: "unverified" }))
+    expect(markup).toMatch(/text-muted-foreground"[^>]*>Couldn’t verify</)
+    expect(markup).toContain("lucide-circle-alert")
+    expect(markup).not.toContain("Not installed")
+  })
 })
 
 describe("the agent picker's rows", () => {

@@ -638,7 +638,6 @@ export const names = {
   modelWithoutLevels: "Claude Haiku 4.5",
   modelWithLeastLevel: "GPT-5.6 Sol",
   alwaysAllow: "Always allow",
-  moreWaysToAllow: "More Ways to Allow",
   widgetSession: "Widget hosts, every state",
   subagentsSession: "Retry budget for ACP reconnects",
   widgetChannel: "design-system",

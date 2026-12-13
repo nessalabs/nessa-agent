@@ -116,3 +116,5 @@ Safety only; convergence is a-resolve's `Converges`.
 | `invalid` | Why (unsafe folder, version-manager shim, not this agent) | Choose another path, Re-check |
 | `managed` | Provided by this workspace | none |
 | `pinned` (any status) | "Using the copy you chose" with the path | Use automatic (`setExecutablePath null`) |
+
+A status may also carry readiness notes (HOSTRT-027, 030): `ANTHROPIC_MODEL` in the account settings `env`, and credential variable names that only the login shell sets. They are read in the same resolution as the status, from that generation's capture, so a note from an older capture is dropped with its status. A note never changes the status or refuses a launch, and names a variable, never its value. The dialog lists each note as one line and the row shows a small icon.

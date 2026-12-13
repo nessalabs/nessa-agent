@@ -210,6 +210,68 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
+  it("marks once at the end of each attempt that called the plan tool, whatever the call or the plan, so the parts around it never move", () => {
+    const planCall = (
+      toolId: string,
+      executionId: string,
+      status: ConversationTool["status"],
+    ) =>
+      tool({
+        toolId,
+        executionId,
+        status,
+        mcp: { server: "nessa-agents", tool: "update_plan" },
+      })
+    const plan = {
+      version: "e2/2",
+      executionId: "e2",
+      steps: [{ text: "Write it", status: "in_progress" as const }],
+      running: true,
+    }
+    const partsFor = (shown: typeof plan | undefined) =>
+      transcriptFrom(
+        view("c", {
+          transcriptState: "complete",
+          messages: [
+            turn({ executionId: "e1", turn: 0, parts: [toolPart("a", 0)] }),
+            turn({
+              executionId: "e2",
+              turn: 1,
+              parts: [
+                textPart("Starting", 0, "m"),
+                toolPart("b", 1),
+                toolPart("c", 2),
+                toolPart("t1", 3),
+                toolPart("d", 4),
+              ],
+            }),
+          ],
+          tools: [
+            planCall("a", "e1", "completed"),
+            planCall("b", "e2", "failed"),
+            planCall("c", "e2", "completed"),
+            tool({ executionId: "e2" }),
+            planCall("d", "e2", "completed"),
+          ],
+          ...(shown ? { plan: shown } : {}),
+        }),
+        1,
+        at,
+        GATEWAY_NOW_MS,
+      ).messages.map((message) =>
+        message.parts.map((part) =>
+          part.kind === "plan" ? `plan:${part.executionId}` : part.kind,
+        ),
+      )
+    const withPlan = partsFor(plan)
+    expect(withPlan.flat().filter((kind) => kind.startsWith("plan"))).toEqual([
+      "plan:e1",
+      "plan:e2",
+    ])
+    expect(withPlan.at(-1)).toEqual(["text", "step", "plan:e2"])
+    expect(partsFor(undefined)).toEqual(withPlan)
+  })
+
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
     const S = GATEWAY_NOW_MS
     const running = transcriptFrom(
@@ -700,6 +762,56 @@ describe("a conversation view as a transcript", () => {
     expect(
       transcript.messages.map((message) => "waiting" in message && message.waiting),
     ).toEqual([false, true])
+  })
+
+  it("offers no Send again for a failed Nessa nudge: its words are Nessa's, not the person's", () => {
+    const failed = (executionId: string, resumedFrom?: string, resumeAttempt?: number) =>
+      turn({
+        executionId,
+        userText:
+          "[Named files] Your reply names `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
+        status: "failed",
+        error: "Provider overloaded (529).",
+        ...(resumedFrom ? { retried: true, resumedFrom, resumeAttempt } : {}),
+      })
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          failed("nudge-e1"),
+          failed("r1", "nudge-e1", 1),
+          failed("r2", "r1", 2),
+          failed("r3", "r2", 3),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.nudge).toEqual(["report.md"])
+    expect(user?.retry?.phase).toBe("failed")
+    expect(user?.retry && "resend" in user.retry).toBe(false)
+  })
+
+  it("draws a Nessa nudge waiting behind a turn as its quiet line, as it will be once listed", () => {
+    const nudge = {
+      executionId: "nudge-e1",
+      text: "[Named files] Your reply names `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
+      attachments: [],
+      files: [],
+      mode: "queued" as const,
+    }
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [turn({ executionId: "e1", status: "running" })],
+        pending: [nudge],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const waiting = transcript.messages.find((message) => message.id === "nudge-e1")
+    expect(waiting && "nudge" in waiting && waiting.nudge).toEqual(["report.md"])
   })
 
   it("ends a turn's reply with the files it published, and puts the rest after the last turn", () => {

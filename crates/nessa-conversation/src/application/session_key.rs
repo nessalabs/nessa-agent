@@ -9,3 +9,8 @@ use nessa_sdk::domain::agent_execution::sessions::SessionId;
 pub fn conversation_session(id: &ConversationId) -> SessionId {
     SessionId::new(id.to_string()).expect("a conversation id (a UUID) names an SDK session")
 }
+
+pub fn session_conversation(session: &SessionId) -> Option<ConversationId> {
+    let id = ConversationId::new(session.as_str()).ok()?;
+    (conversation_session(&id) == *session).then_some(id)
+}

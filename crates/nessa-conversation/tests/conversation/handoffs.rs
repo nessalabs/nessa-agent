@@ -2047,3 +2047,145 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
     );
     fixture.retire().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_resume_waits_for_start_fresh_which_carries_the_turns_on() {
+    use nessa_protocol::conversation::view::ConversationStartupFailureCode;
+    use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    use std::sync::atomic::Ordering;
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    fixture.turn(&id, "first").await;
+    let slot = fixture
+        .service
+        .inner
+        .conversations
+        .lock()
+        .await
+        .get(&id)
+        .cloned()
+        .unwrap();
+    fixture
+        .service
+        .stop_and_release(
+            &id,
+            slot,
+            &caller("stop").actor().unwrap(),
+            &McpAppInitiator::System,
+            LeaseEndCause::Stopped,
+            AgentEnd::Suspend,
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        fixture
+            .service
+            .start_fresh(id.clone(), caller("early"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+
+    *fixture.claude.open_failure.lock().unwrap() =
+        Some(AgentError::ContextNotRestored { diagnostic: None });
+    let refused = AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+        AttachmentFailureCode::ContextNotRestored,
+    ));
+    let submit = |action: &'static str| {
+        fixture.service.submit(
+            id.clone(),
+            caller(action),
+            action.to_owned(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: format!("said {action}"),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+    };
+    let _ = tokio::time::timeout(BOUND, submit("second")).await.unwrap();
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let view = fixture
+                .service
+                .read(id.clone(), caller("read"))
+                .await
+                .unwrap();
+            if view.lifecycle.failure.as_ref().map(|failure| failure.code)
+                == Some(ConversationStartupFailureCode::ContextNotRestored)
+            {
+                break;
+            }
+            tokio::time::sleep(POLL).await;
+        }
+    })
+    .await
+    .expect("the refused resume is shown");
+    let opens = fixture.claude.open_calls.load(Ordering::SeqCst);
+    match tokio::time::timeout(BOUND, submit("third")).await.unwrap() {
+        Err(ConversationError::Agent(error)) => assert_eq!(error, refused),
+        other => panic!("a message after a refused resume is refused: {other:?}"),
+    }
+    assert_eq!(
+        fixture.claude.open_calls.load(Ordering::SeqCst),
+        opens,
+        "a refused message opens nothing"
+    );
+    let replay = tokio::time::timeout(BOUND, submit("first")).await.unwrap();
+    assert!(
+        replay.is_ok(),
+        "a retry of a message the agent already took is answered from its record: {replay:?}"
+    );
+    assert!(fixture.snapshot(&id).await.handoffs.is_empty());
+
+    assert!(fixture
+        .service
+        .start_fresh(id.clone(), caller("fresh"))
+        .await
+        .unwrap());
+    let (_, restored) = fixture
+        .claude
+        .provider_opens
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(restored, None, "start fresh never asks to resume");
+    let view = fixture
+        .service
+        .read(id.clone(), caller("read"))
+        .await
+        .unwrap();
+    assert_eq!(view.handoffs.len(), 1);
+    assert_eq!(view.handoffs[0].kind, ConversationHandoffKind::Restart);
+    assert!(fixture
+        .service
+        .start_fresh(id.clone(), caller("fresh"))
+        .await
+        .unwrap());
+    assert!(matches!(
+        fixture
+            .service
+            .start_fresh(id.clone(), caller("stale"))
+            .await,
+        Err(ConversationError::InvalidInput)
+    ));
+    assert_eq!(fixture.snapshot(&id).await.handoffs.len(), 1);
+    assert!(matches!(
+        fixture.snapshot(&id).await.handoffs[0].kind,
+        HandoffKind::Restart { .. }
+    ));
+
+    fixture.turn(&id, "fourth").await;
+    let given = fixture
+        .claude
+        .messages
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(given.history().unwrap().turns().len(), 1);
+    fixture.retire().await;
+}

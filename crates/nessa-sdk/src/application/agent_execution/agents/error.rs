@@ -304,6 +304,10 @@ pub enum AgentError {
     StalePermission,
     /// The adapter received a representation inconsistent with its protocol contract.
     Protocol(String),
+    /// The agent is not offered where the conversation runs right now: the
+    /// catalog does not list it, or does not list the launch it was built
+    /// with. Nothing was sent to it.
+    AgentUnavailable,
     /// The adapter confirmed authentication is required under its provider protocol.
     AuthenticationRequired {
         /// Bounded provider context, without lifecycle or cleanup authority.
@@ -312,6 +316,15 @@ pub enum AgentError {
     /// The provider's usage limit stopped the turn. Ordinary resumption does
     /// not run it again. A reset instant is present only for a timed reset.
     UsageLimitReached(UsageLimit),
+    /// The provider refused to restore the saved native session of a used
+    /// conversation: it answered `session/resume` with an error, or offers no
+    /// resume. Nothing was opened in its place. Trying the same restore again
+    /// is not expected to differ; only the person's Start fresh opens a new
+    /// native session (design/features/agents/start-fresh.md, FRESH-001).
+    ContextNotRestored {
+        /// Bounded provider context, when the agent answered with one.
+        diagnostic: Option<ProviderDiagnostic>,
+    },
     /// The provider returned a generic protocol error response.
     Provider {
         /// Provider-supplied numeric error code, retained without string classification.
@@ -382,6 +395,9 @@ impl AgentError {
     /// [`Resumption::MAX_RESUMES`]: crate::domain::agent_execution::executions::Resumption::MAX_RESUMES
     pub fn leaves_work_owed(&self) -> bool {
         match self {
+            Self::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::AgentUnavailable | AttachmentFailureCode::ContextNotRestored,
+            )) => false,
             // An attachment whose audit or cleanup failed lost its
             // evidence, which a retry cannot bring back.
             Self::AttachmentUnavailable(phase) => !matches!(
@@ -451,6 +467,8 @@ impl AgentError {
             | Self::ApprovalModeChanged
             | Self::StalePermission
             | Self::AuthenticationRequired { .. }
+            | Self::ContextNotRestored { .. }
+            | Self::AgentUnavailable
             | Self::UsageLimitReached(_)
             | Self::CleanupUncertain
             | Self::AuditFailure

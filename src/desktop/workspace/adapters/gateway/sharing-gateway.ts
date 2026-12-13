@@ -88,6 +88,8 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   // dialog has no words of its own for, never as one it does.
   [ConversationErrorCode.AgentNotConfigured]: "other",
   [ConversationErrorCode.AgentUnsupported]: "other",
+  [ConversationErrorCode.AgentUnavailable]: "other",
+  [ConversationErrorCode.ContextNotRestored]: "other",
   [ConversationErrorCode.SandboxUnavailable]: "other",
   [ConversationErrorCode.EnvironmentNotConfigured]: "other",
   [ConversationErrorCode.EnvironmentUnavailable]: "other",

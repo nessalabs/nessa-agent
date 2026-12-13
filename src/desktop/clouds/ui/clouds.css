@@ -14,3 +14,7 @@
 .cloud-mark-agent37 {
   mask-image: url("./agent37-mark.png");
 }
+/* AWS's wordmark and smile (devicon, MIT), one colour like Agent37's. */
+.cloud-mark-aws {
+  mask-image: url("./aws-mark.svg");
+}

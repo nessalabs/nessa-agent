@@ -13,6 +13,7 @@ import {
   fitToWindow,
   navigated,
   openChannel,
+  projectChosen,
   resizeSessionList,
   resizeSidebar,
   revealSession,
@@ -69,6 +70,26 @@ describe("choosing what the list shows", () => {
     const state = loaded()
     expect(selectChannel(state, { channelId: "toString" })).toBe(state)
     expect(openChannel(state, { channelId: "missing", draftId: "x" })).toBe(state)
+  })
+})
+
+describe("telling a chosen project from a fallen-back one", () => {
+  it("is a choice when the project before is still listed", () => {
+    const before = loaded()
+    expect(projectChosen(selectChannel(before, { channelId: "gateway" }), before)).toBe(
+      true,
+    )
+    expect(projectChosen(before, before)).toBe(false)
+  })
+
+  it("is not a choice when the index dropped the project before", () => {
+    const before = selectChannel(loaded(), { channelId: "gateway" })
+    const dropped = {
+      ...before,
+      channels: before.channels.filter((channel) => channel.id !== "gateway"),
+      view: { channelId: "desktop" },
+    }
+    expect(projectChosen(dropped, before)).toBe(false)
   })
 })
 
@@ -276,6 +297,27 @@ describe("the side columns", () => {
     expect(
       fitToWindow(wide, { windowWidth: 1440, sidebarWidth: 240, sessionListWidth: 312 }),
     ).toBe(wide)
+  })
+
+  it("fits a page as the sidebar beside one page, with no list or panes", () => {
+    const split = loaded()
+    const twoColumns = {
+      ...split,
+      panes: split.panes && {
+        ...split.panes,
+        columns: [...split.panes.columns, ...split.panes.columns],
+      },
+    }
+    const sizes = { windowWidth: 820, sidebarWidth: 300, sessionListWidth: 312 }
+    expect(drawnColumns(fitToWindow(twoColumns, sizes).chrome).sidebar).toBe(false)
+    const page = fitToWindow(twoColumns, { ...sizes, page: true })
+    expect(drawnColumns(page.chrome).sidebar).toBe(true)
+    expect(page.chrome.sessionList).toEqual(twoColumns.chrome.sessionList)
+    expect(
+      drawnColumns(
+        fitToWindow(twoColumns, { ...sizes, windowWidth: 300, page: true }).chrome,
+      ).sidebar,
+    ).toBe(false)
   })
 
   it("brings a column it folded back once the window has room again", () => {

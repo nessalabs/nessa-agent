@@ -358,7 +358,7 @@ export default story(
     )
     assert.ok(
       hooksNote.includes(
-        "Hooks can approve or change tool calls without asking. Turn on only for projects you trust.",
+        "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust.",
       ),
       "Native hooks tab explains trust warning",
     )

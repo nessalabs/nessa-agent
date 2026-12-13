@@ -31,18 +31,23 @@ impl CheckedSignIn {
 
 const SHELL_SPECIFIC: [char; 2] = ['\\', '!'];
 
+fn posix_absolute(path: &str) -> bool {
+    path.starts_with('/')
+}
+
 pub fn checked(provider: Provider, command: &SignInCommand) -> Result<CheckedSignIn, LoginFailure> {
-    let descriptor = provider.0.descriptor();
+    let descriptor =
+        nessa_types::agents::vendors::compiled(provider.0).ok_or(LoginFailure::InvalidCommand)?;
     let expected: Vec<&str> = descriptor
         .terminal_sign_in
         .split_whitespace()
         .skip(1)
         .collect();
-    let fits = std::path::Path::new(&command.program).is_absolute()
+    let fits = posix_absolute(&command.program)
         && command.args.iter().map(String::as_str).eq(expected)
         && command.environment.iter().all(|variable| {
             descriptor.launch.account_home == Some(variable.name.as_str())
-                && std::path::Path::new(&variable.value).is_absolute()
+                && posix_absolute(&variable.value)
         })
         && command.environment.len() <= 1;
     let printable = std::iter::once(&command.program)

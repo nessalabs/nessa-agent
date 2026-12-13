@@ -86,7 +86,9 @@ impl AgentAccount {
         if id.is_default() || kind == AccountKind::Default {
             return Err(AccountError::DefaultIsBuiltIn);
         }
-        if !agent.descriptor().account_kinds.contains(&kind) {
+        if !nessa_types::agents::vendors::compiled(agent)
+            .is_some_and(|descriptor| descriptor.account_kinds.contains(&kind))
+        {
             return Err(AccountError::KindNotOffered);
         }
         Ok(Self {
@@ -114,7 +116,9 @@ impl AgentAccount {
         if id.is_default() != owner.is_none() || id.is_default() != (kind == AccountKind::Default) {
             return Err(AccountError::DefaultIsBuiltIn);
         }
-        if !agent.descriptor().account_kinds.contains(&kind) {
+        if nessa_types::agents::vendors::compiled(agent)
+            .is_some_and(|descriptor| !descriptor.account_kinds.contains(&kind))
+        {
             return Err(AccountError::KindNotOffered);
         }
         Ok(Self {
@@ -227,12 +231,15 @@ mod tests {
 
     #[test]
     fn an_agent_offers_only_its_descriptors_kinds() {
-        for &agent in AgentId::ALL {
+        for agent in nessa_types::agents::vendors::ids() {
             for kind in [AccountKind::Folder, AccountKind::ApiKey] {
                 let made = AgentAccount::added(id(), agent, person("p1"), label("Work"), kind);
                 assert_eq!(
                     made.is_ok(),
-                    agent.descriptor().account_kinds.contains(&kind),
+                    nessa_types::agents::vendors::compiled(agent)
+                        .expect("compiled")
+                        .account_kinds
+                        .contains(&kind),
                     "{} {kind:?}",
                     agent.name()
                 );
@@ -263,11 +270,10 @@ mod tests {
 
     #[test]
     fn an_added_account_records_its_owner() {
-        let agent = *AgentId::ALL
-            .iter()
+        let agent = nessa_types::agents::vendors::ids()
             .find(|agent| {
-                agent
-                    .descriptor()
+                nessa_types::agents::vendors::compiled(*agent)
+                    .expect("compiled")
                     .account_kinds
                     .contains(&AccountKind::Folder)
             })

@@ -2282,3 +2282,62 @@ async fn ready_creation_publishes_a_real_empty_transcript_for_passive_reads() {
     drop(source);
     retire(service, storage, metadata).await;
 }
+
+struct RefusingSource;
+impl ConversationAgentSource for RefusingSource {
+    fn resolve(&self, _agent: AgentId) -> ConversationAgentFuture<'_> {
+        Box::pin(async { Ok(None) })
+    }
+    fn resolve_for<'a>(
+        &'a self,
+        _agent: AgentId,
+        _model: &'a str,
+        _mode: ConversationApprovalMode,
+    ) -> ConversationAgentFuture<'a> {
+        Box::pin(async { Ok(None) })
+    }
+    fn unresolved(&self, agent: AgentId) -> crate::application::ConversationError {
+        match agent {
+            AgentId::CODEX => crate::application::ConversationError::AgentNotConfigured,
+            _ => crate::application::ConversationError::AgentUnavailable,
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_agent_031_creation_refuses_an_agent_with_the_reason_its_source_gives() {
+    let directory = tempfile::tempdir().unwrap();
+    let quokka = AgentId::parse("quokka").unwrap();
+    let agents = ConversationAgents::from_source(
+        HashSet::from([AgentId::CODEX, quokka]),
+        AgentId::CODEX,
+        Arc::new(RefusingSource),
+    )
+    .unwrap();
+    let (service, storage, metadata) = fixture_with_agents(&directory.path().join("data"), agents);
+    for agent in [quokka, AgentId::CODEX] {
+        let created = service
+            .create(
+                id(),
+                caller("request"),
+                RequestedConversation {
+                    agent: Some(crate::application::RequestedAgent::Known(agent)),
+                    ..Default::default()
+                },
+            )
+            .await;
+        let expected = if agent == quokka {
+            matches!(
+                created,
+                Err(crate::application::ConversationError::AgentUnavailable)
+            )
+        } else {
+            matches!(
+                created,
+                Err(crate::application::ConversationError::AgentNotConfigured)
+            )
+        };
+        assert!(expected, "{}", agent.name());
+    }
+    retire(service, storage, metadata).await;
+}

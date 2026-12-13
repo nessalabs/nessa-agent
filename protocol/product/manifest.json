@@ -378,6 +378,18 @@
       "lane": "artifactReads",
       "result": "ArtifactVersionsResult"
     },
+    "artifact.library": {
+      "params": "ArtifactLibraryParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "ArtifactLibraryResult"
+    },
+    "artifact.opened": {
+      "params": "ArtifactOpenedParams",
+      "grant": "conversation.read",
+      "lane": "controls",
+      "result": "ArtifactOpenedResult"
+    },
     "artifact.revise": {
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",
@@ -532,6 +544,12 @@
       "grant": "runtime.manage",
       "lane": "requests",
       "result": "AgentsSetExecutablePathResult"
+    },
+    "agents.setEnabled": {
+      "params": "AgentsSetEnabledParams",
+      "grant": "runtime.manage",
+      "lane": "requests",
+      "result": "AgentsSetEnabledResult"
     },
     "conversation.setApprovalMode": {
       "params": "ConversationSetApprovalModeParams",
@@ -1096,6 +1114,12 @@
       "lane": "requests",
       "result": "ConversationMutationResult"
     },
+    "conversation.startFresh": {
+      "params": "ConversationStartFreshParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ConversationMutationResult"
+    },
     "conversation.fork": {
       "params": "ConversationForkParams",
       "grant": "conversation.write",
@@ -1341,6 +1365,12 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "VoiceCall"
+    },
+    "voice.read": {
+      "params": "VoiceReadParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "VoiceReadResult"
     },
     "terminal.open": {
       "params": "TerminalOpenParams",

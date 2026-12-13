@@ -133,6 +133,16 @@ pub(super) async fn catalogue_reader(
     })
 }
 
+pub(super) async fn library_reader(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+) -> Result<(), &'static str> {
+    match catalogue_reader(state, session).await?.reader {
+        Reader::Owner => Ok(()),
+        _ => Err("forbidden"),
+    }
+}
+
 /// The access policy a paired party is asked of. It is bound with the
 /// receiver bindings; a route holding one without the other cannot decide.
 fn access_policy(

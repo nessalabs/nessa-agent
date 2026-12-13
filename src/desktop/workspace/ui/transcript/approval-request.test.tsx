@@ -94,6 +94,30 @@ it("keeps each word of the command whole, breaking only at its spaces", async ()
   await act(async () => root.unmount())
 })
 
+it("keeps an operator that ends a step with the word before it, never alone on a line", async () => {
+  const root = createRoot(host)
+  const command =
+    "curl -s https://example.com/a/very/long/path |\n  head -c 200 && echo done"
+  await act(async () => root.render(<ApprovalCommand command={command} />))
+  const words = [...host.querySelectorAll(".workspace-approval-word")].map(
+    (word) => word.textContent,
+  )
+  expect(words).toEqual([
+    "curl",
+    "-s",
+    "https://example.com/a/very/long/path |\n",
+    "head",
+    "-c",
+    "200 &&",
+    "echo",
+    "done",
+  ])
+  expect(host.querySelector(".workspace-approval-command")?.textContent).toBe(
+    `$ ${command}`,
+  )
+  await act(async () => root.unmount())
+})
+
 const byName = (name: string) =>
   [...host.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => (button.getAttribute("aria-label") ?? button.textContent) === name,
@@ -113,7 +137,7 @@ it("offers every answer the review carries, each giving its own", async () => {
   )
   for (const name of ["Deny", "Always allow", "Allow once"]) byName(name)?.click()
   expect(given).toEqual(["deny", "always", "once"])
-  expect(byName("More Ways to Allow")).toBeDefined()
+  expect(byName("More Ways to Allow")).toBeUndefined()
   await act(async () => root.unmount())
 })
 
@@ -172,12 +196,10 @@ it("arranges the answers by the card's width, and wraps a long label inside its 
     "utf8",
   )
   expect(sheet).toMatch(/container:\s*approval-answers\s*\/\s*inline-size/)
-  // Medium: one row at the right, "Always". Narrow: a column, Allow Once first.
   expect(sheet).toContain("@container approval-answers (width < 380px)")
-  expect(sheet).toContain("@container approval-answers (width < 280px)")
-  const narrow = sheet.slice(sheet.indexOf("@container approval-answers (width < 280px)"))
-  expect(narrow).toMatch(/flex-direction:\s*column/)
-  expect(narrow).toMatch(/\.workspace-approval-always\s*\{\s*display:\s*none/)
+  expect(sheet).toContain("@container approval-top (width < 320px)")
+  expect(sheet).not.toMatch(/@container approval-answers \(width < 280px\)/)
+  expect(sheet).not.toMatch(/\.workspace-approval-always\s*\{\s*display:\s*none/)
   // Extra options continue on the next line; a long label wraps inside its button.
   expect(sheet).toMatch(/\.workspace-approval-actions\s*\{[^}]*flex-wrap:\s*wrap/)
   expect(sheet).toMatch(/\.workspace-approval-allow\s*\{[^}]*flex-wrap:\s*wrap/)

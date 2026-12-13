@@ -398,21 +398,24 @@ fn anthropic_model() -> ModelMetadata {
         image: false,
         audio: false,
     };
-    ModelMetadata::try_from(ModelMetadataDto {
-        provider: "anthropic".into(),
-        model_id: "exact-fixture-model".into(),
-        display_name: "Fixture".into(),
-        input: text,
-        image_input: None,
-        output: text,
-        tool_use: true,
-        reasoning: None,
-        fast_mode: false,
-        max_context_window_tokens: 1000,
-        max_output_tokens: 200,
-        knowledge_cutoff: "2026-01".into(),
-        documentation_url: "https://example.com".into(),
-    })
+    ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "anthropic".into(),
+            model_id: "exact-fixture-model".into(),
+            display_name: "Fixture".into(),
+            input: text,
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
     .unwrap()
 }
 
@@ -517,7 +520,7 @@ impl crate::agents::application::AgentCredentialSource for NoCredentials {
 /// the stored choice on has to show up on that provider, and OpenCode, which
 /// is given no switch, stays off.
 #[tokio::test]
-async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
+async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provider() {
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).unwrap();
@@ -546,37 +549,29 @@ async fn turning_the_switch_on_reaches_the_next_claude_and_codex_provider() {
         &workspace,
         &executable,
     );
-    assert!(!claude.native_hooks_allowed());
-    assert!(!codex.native_hooks_allowed());
-    assert!(!opencode.native_hooks_allowed());
-
-    for (agent, request_id) in [
-        (
-            crate::agents::application::NativeHooksAgent::named("claude").unwrap(),
-            "claude-on",
-        ),
-        (
-            crate::agents::application::NativeHooksAgent::named("codex").unwrap(),
-            "codex-on",
-        ),
-    ] {
-        preferences
-            .set(crate::agents::application::NativeHooksChange {
-                agent,
-                enabled: true,
-                request_id: request_id.into(),
-                organization_id: "organization".into(),
-                principal_id: "principal".into(),
-                surface_id: "credential".into(),
-                caller_kind: "person".into(),
-            })
-            .await
-            .unwrap();
-    }
-
     assert!(claude.native_hooks_allowed());
     assert!(codex.native_hooks_allowed());
     assert!(!opencode.native_hooks_allowed());
+
+    for enabled in [false, true] {
+        for name in ["claude", "codex"] {
+            preferences
+                .set(crate::agents::application::NativeHooksChange {
+                    agent: crate::agents::application::NativeHooksAgent::named(name).unwrap(),
+                    enabled,
+                    request_id: format!("{name}-{enabled}"),
+                    organization_id: "organization".into(),
+                    principal_id: "principal".into(),
+                    surface_id: "credential".into(),
+                    caller_kind: "person".into(),
+                })
+                .await
+                .unwrap();
+        }
+        assert_eq!(claude.native_hooks_allowed(), enabled);
+        assert_eq!(codex.native_hooks_allowed(), enabled);
+        assert!(!opencode.native_hooks_allowed());
+    }
 }
 
 /// The desktop app writes the launch of its bundled adapters (`configure`), and
@@ -596,10 +591,7 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     let mut settings = RuntimeConfig::default();
     let mut identity = |release: &str| {
         let bundle = root.path().join(release).join("runtime");
-        for adapter in AgentId::ALL
-            .iter()
-            .filter_map(|agent| bundled_launch(*agent))
-        {
+        for adapter in nessa_types::agents::vendors::ids().filter_map(bundled_launch) {
             for name in [adapter.command, adapter.entry] {
                 let path = bundle.join(name);
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -609,23 +601,22 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
         std::fs::write(bundle.join("nessa-mcp"), "").unwrap();
         configure(&mut settings, &bundle, &data).unwrap();
         let agents = settings.agents.clone().unwrap();
-        AgentId::ALL
-            .iter()
-            .filter(|agent| bundled_launch(**agent).is_some())
+        nessa_types::agents::vendors::ids()
+            .filter(|agent| bundled_launch(*agent).is_some())
             .map(|agent| {
-                let runtime = agents.runtime(*agent).unwrap();
+                let runtime = agents.runtime(agent).unwrap();
                 let provider = super::build::provider(
-                    *agent,
+                    agent,
                     &agents,
                     runtime,
                     ApprovalMode::Ask,
                     &dependencies,
-                    super::build::environment(*agent, &uncaptured(), BTreeMap::new()),
+                    super::build::environment(agent, &uncaptured(), BTreeMap::new()),
                     None,
                 )
                 .unwrap_or_else(|error| panic!("{agent:?} provider: {error}"))
                 .provider;
-                (*agent, provider.identity().clone())
+                (agent, provider.identity().clone())
             })
             .collect::<Vec<_>>()
     };
@@ -634,8 +625,6 @@ fn a_bundle_staged_under_a_new_directory_keeps_the_desktop_launch_identity() {
     assert_eq!(identity("Nessa-1.1.app"), before);
 }
 
-/// What `build::provider` needs, with nothing configured: no images, no
-/// credentials, native hooks off, and idle permission rules and notices.
 fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
     let providers = root.join("providers");
     std::fs::create_dir(&providers).unwrap();
@@ -737,6 +726,18 @@ fn a_reply_style_is_told_after_the_channel_and_only_when_one_was_started_with() 
 }
 
 #[test]
+fn spec_publish_002_agent_told_to_publish() {
+    let prompt = super::build::system_prompt(&agents_config()).unwrap();
+    let gateway = prompt.contributions().next().unwrap();
+    assert_eq!(gateway.source().name(), "nessa/gateway");
+    assert!(gateway.text().contains(&format!(
+        "show it with the Nessa {} tool",
+        crate::conversation::application::PUBLISH_FILE_TOOL
+    )));
+    assert!(gateway.text().contains("by its name, never by its path"));
+}
+
+#[test]
 fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
     let thread = super::build::system_prompt(&AgentsConfig {
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),
@@ -779,33 +780,32 @@ fn a_team_launch_removes_every_credential_a_personal_launch_passes_on() {
         (AgentId::CODEX, LaunchAgent::named("codex").unwrap()),
     ] {
         let removed = launch_spec(launched).removed_credentials;
-        for name in agent.descriptor().credential_variables() {
+        for name in nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .credential_variables()
+        {
             assert!(removed.iter().any(|kept| kept == name), "{agent:?} {name}");
         }
     }
 }
 
-/// The fixture agent, launched from its descriptor's bundled facts as the
-/// desktop stages them, runs a turn against the scripted ACP agent.
-#[cfg(feature = "fixture-agent")]
-#[tokio::test]
-async fn spec_agent_002_fixture_agent_runs() {
-    let scripts =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/scripted-agent");
-    fixture_turn(&scripts.join("text-reply.json"), |_| None).await;
-}
-
 /// The environment a launch of `agent` starts from with a sign-in of the
 /// gateway's own in it: an ambient login variable in the process, and a
 /// kept credential in the sign-in it is handed.
-#[cfg(feature = "fixture-agent")]
 fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
-    let facts = &agent.descriptor().launch;
+    let facts = &nessa_types::agents::vendors::compiled(agent)
+        .expect("compiled")
+        .launch;
     let mut environment = super::build::environment(
         agent,
         &uncaptured(),
         BTreeMap::from([(
-            OsString::from(agent.descriptor().kept_environment()[0].0),
+            OsString::from(
+                nessa_types::agents::vendors::compiled(agent)
+                    .expect("compiled")
+                    .kept_environment()[0]
+                    .0,
+            ),
             OsString::from("gateway-token"),
         )]),
     );
@@ -820,7 +820,6 @@ fn handed(agent: AgentId) -> super::build::LaunchEnvironment {
 /// that account's folder, and hands it none of the gateway's own sign-ins,
 /// which a launch on `default` is handed. The stress step `accountLaunch`
 /// runs this test and reads the evidence line it prints.
-#[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
     let root = tempfile::tempdir().unwrap();
@@ -847,7 +846,9 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
         let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
         events[start..start + events[start..].find(';').unwrap()].to_owned()
     };
-    let logins = AgentId::FIXTURE.descriptor().launch.login_variables;
+    let logins = nessa_types::agents::vendors::claude::DESCRIPTOR
+        .launch
+        .login_variables;
     let leaked = |events: &str| {
         said(events, "signIns")
             .split(',')
@@ -873,10 +874,8 @@ async fn a_launch_on_a_folder_account_runs_in_that_accounts_folder() {
 
 /// The one key an API key account keeps, which the test changes between
 /// starts.
-#[cfg(feature = "fixture-agent")]
 struct OneKey(std::sync::Mutex<Option<Vec<u8>>>);
 
-#[cfg(feature = "fixture-agent")]
 impl crate::agents::application::AccountKeys for OneKey {
     fn read(
         &self,
@@ -908,7 +907,6 @@ impl crate::agents::application::AccountKeys for OneKey {
 /// that account's key as its one sign-in, read at each start: a key set
 /// between two starts is the second start's key. The stress step
 /// `accountLaunch` runs this test and reads the evidence line it prints.
-#[cfg(feature = "fixture-agent")]
 #[tokio::test]
 async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     use crate::agents::application::{AccountKey, AccountKeys, AccountLaunch};
@@ -922,7 +920,7 @@ async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     .unwrap();
     let home = root.path().join("accounts").join("acct_abcdefghij");
     let keys = std::sync::Arc::new(OneKey(std::sync::Mutex::new(Some(
-        b"sk-first-1111".to_vec(),
+        b"sk-ant-api-first-1111".to_vec(),
     ))));
     let on = |keys: std::sync::Arc<OneKey>, home: std::path::PathBuf| {
         move |agent| {
@@ -938,16 +936,16 @@ async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     };
     let first = fixture_turn(&scenario, on(keys.clone(), home.clone())).await;
     let id = AgentAccountId::parse("acct_abcdefghij").unwrap();
-    keys.write(AgentId::FIXTURE, &id, b"sk-second-2222")
+    keys.write(AgentId::CLAUDE, &id, b"sk-ant-api-second-2222")
         .unwrap();
     let second = fixture_turn(&scenario, on(keys.clone(), home.clone())).await;
-    keys.delete(AgentId::FIXTURE, &id).unwrap();
+    keys.delete(AgentId::CLAUDE, &id).unwrap();
     let none = fixture_turn(&scenario, on(keys, home.clone())).await;
     let said = |events: &str, field: &str| {
         let start = events.find(&format!("{field}=")).expect(field) + field.len() + 1;
         events[start..start + events[start..].find(';').unwrap()].to_owned()
     };
-    let variable = nessa_types::agents::vendors::named_back("QUOKKA_API_KEY");
+    let variable = nessa_types::agents::vendors::named_back("ANTHROPIC_API_KEY");
     let tails = |events: &str| {
         said(events, "tails")
             .split(',')
@@ -971,9 +969,6 @@ async fn a_launch_on_a_key_account_is_handed_its_own_key_read_at_each_start() {
     assert_eq!(tails(&none), Vec::<String>::new(), "{none}");
 }
 
-/// Run one turn of the fixture agent on `scenario`, launched on the account
-/// `account` names for it, and answer its events as text.
-#[cfg(feature = "fixture-agent")]
 async fn fixture_turn(
     scenario: &Path,
     account: impl FnOnce(AgentId) -> Option<crate::agents::application::AccountLaunch>,
@@ -992,8 +987,8 @@ async fn fixture_turn(
     use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 
     use nessa_types::agents::vendors::named_back;
-    let agent = AgentId::FIXTURE;
-    let adapter = bundled_launch(agent).expect("the fixture agent is bundled");
+    let agent = AgentId::CLAUDE;
+    let adapter = bundled_launch(agent).expect("the agent is bundled");
     let scripts =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/fixtures/scripted-agent");
     let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
@@ -1004,10 +999,7 @@ async fn fixture_turn(
     let data = root.path().join("data");
     nessa_local_storage::create_directory(&data).unwrap();
     let bundle = root.path().join("runtime");
-    for other in AgentId::ALL
-        .iter()
-        .filter_map(|agent| bundled_launch(*agent))
-    {
+    for other in nessa_types::agents::vendors::ids().filter_map(bundled_launch) {
         for name in [other.command, other.entry] {
             let path = bundle.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1044,7 +1036,7 @@ async fn fixture_turn(
         handed(agent),
         None,
     )
-    .unwrap_or_else(|error| panic!("fixture provider: {error}"))
+    .unwrap_or_else(|error| panic!("provider: {error}"))
     .provider;
 
     let actor =

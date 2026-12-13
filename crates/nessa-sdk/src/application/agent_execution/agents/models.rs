@@ -270,12 +270,8 @@ impl Agent {
             None
         };
         if let Some(initiation) = &active_initiation {
-            super::agent::checked_tools_unsupported(
-                initiation,
-                target.approval_mode(),
-                self.operation_capabilities(),
-            )
-            .map_err(refused)?;
+            super::agent::checked_tools_unsupported(initiation, target.approval_mode())
+                .map_err(refused)?;
         }
         let attached = self
             .inner
@@ -313,11 +309,7 @@ impl Agent {
                 ));
             }
             if let Some(initiation) = &active_initiation {
-                super::agent::checked_tools_unsupported(
-                    initiation,
-                    effect.approval_mode(),
-                    self.operation_capabilities(),
-                )?;
+                super::agent::checked_tools_unsupported(initiation, effect.approval_mode())?;
             }
             if effect.effort_level().is_some_and(|level| {
                 !target

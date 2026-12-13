@@ -147,6 +147,8 @@ mod store_reset;
 #[cfg(any(test, feature = "test-support"))]
 pub use store::GrantWritePause;
 pub use store_reset::{reset_older_stores, CHANNELS_FILE, METADATA_FILE};
+mod artifact_listing;
+pub use artifact_listing::LocalArtifactListing;
 mod thread_reports;
 pub use background_tasks::LocalBackgroundTasks;
 #[cfg(unix)]
@@ -209,11 +211,15 @@ pub use context_drops::audit_context_drops;
 mod evidence_record;
 mod file_link_audit;
 pub use file_link_audit::DurableConversationFileLinkAudit;
+mod named_file_nudge_audit;
+pub use named_file_nudge_audit::DurableNamedFileNudgeAudit;
 mod turn_origin_audit;
 pub use turn_origin_audit::DurableConversationTurnOriginAudit;
 
 mod access_policy;
 pub use access_policy::CedarConversationAccessPolicy;
+#[cfg(test)]
+pub(crate) use access_policy::CONVERSATION_POLICIES;
 
 mod tool_policy;
 mod validated;
@@ -221,6 +227,9 @@ pub use tool_policy::{CedarAppCallPolicyEvaluator, CedarToolPolicyEvaluator};
 
 mod permission_rules;
 pub use permission_rules::{PermissionMemory, PublishedReview, RulesOpenError};
+
+mod browser_policy;
+pub use browser_policy::CedarBrowserPolicyEvaluator;
 
 mod deletion_audit;
 pub use deletion_audit::DurableConversationDeletionAudit;

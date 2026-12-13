@@ -16,5 +16,6 @@
 
 .desktop-surface-failure-actions {
   display: flex;
+  align-items: center;
   gap: var(--spacing);
 }

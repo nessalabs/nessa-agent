@@ -21,7 +21,10 @@ fn members() -> CatalogMembers {
 }
 
 fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
-    parse_runtime_rules(&serde_json::to_vec(value).unwrap())
+    parse_runtime_rules(
+        &serde_json::to_vec(value).unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
 }
 
 #[test]
@@ -30,9 +33,13 @@ fn the_baseline_names_every_agent_this_build_ships_with_a_band_for_its_adapter()
     let snapshot = catalog.current();
     assert_eq!(snapshot.id(), SnapshotId::FIRST);
     assert_eq!(snapshot.source(), CatalogSource::Baseline);
-    for agent in AgentId::ALL {
-        let rules = snapshot.runtimes().agent(*agent).unwrap();
-        let adapter = match &agent.descriptor().launch.bundled {
+    for agent in nessa_types::agents::vendors::ids() {
+        let rules = snapshot.runtimes().agent(agent).unwrap();
+        let adapter = match &nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .launch
+            .bundled
+        {
             Some(_) => rules
                 .bands
                 .iter()
@@ -72,19 +79,36 @@ fn each_band_names_the_adapter_this_build_ships() {
 fn the_version_pattern_reads_the_version_a_cli_prints() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
-    let claude = snapshot
-        .runtimes()
-        .agent(AgentId::parse("claude").unwrap())
-        .unwrap();
-    let captured = claude
-        .detection
-        .version_pattern
-        .captures("2.1.341 (Claude Code)")
-        .unwrap();
-    assert_eq!(
-        CliVersion::parse(&captured[1]),
-        CliVersion::parse("2.1.341")
-    );
+    let printed: &[(&str, &str, &str)] = &[
+        ("claude", "2.1.346 (Claude Code)\n", "2.1.346"),
+        ("claude", "Claude Code v2.1.346\n", "2.1.346"),
+        (
+            "claude",
+            "\u{1b}[1m2.1.346\u{1b}[0m (Claude Code)\n",
+            "2.1.346",
+        ),
+        (
+            "claude",
+            "Update available!\n2.1.346 (Claude Code)\n",
+            "2.1.346",
+        ),
+        ("codex", "codex-cli 0.177.3\n", "0.177.3"),
+        ("opencode", "1.19.6\n", "1.19.6"),
+        ("opencode", "1.19.0-nightly\n", "1.19.0"),
+        ("kiro", "kiro-cli 3.8.0\n", "3.8.0"),
+        ("antigravity", "agy 1.5.25\n", "1.5.25"),
+    ];
+    for (agent, output, version) in printed {
+        let rules = snapshot
+            .runtimes()
+            .agent(AgentId::parse(agent).unwrap())
+            .unwrap();
+        assert_eq!(
+            rules.detection.version(output),
+            CliVersion::parse(version),
+            "{agent} printed {output:?}"
+        );
+    }
 }
 
 #[test]
@@ -347,11 +371,14 @@ fn recorded_versions(agent: &str) -> Vec<String> {
 fn spec_agent_008_every_direct_agents_newest_tested_version_was_recorded() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
-    for agent in AgentId::ALL
-        .iter()
-        .filter(|agent| agent.descriptor().launch.bundled.is_none())
-    {
-        let rules = snapshot.runtimes().agent(*agent).unwrap();
+    for agent in nessa_types::agents::vendors::ids().filter(|agent| {
+        nessa_types::agents::vendors::compiled(*agent)
+            .expect("compiled")
+            .launch
+            .bundled
+            .is_none()
+    }) {
+        let rules = snapshot.runtimes().agent(agent).unwrap();
         let band = rules.band(&BandAdapter::Direct).unwrap();
         let tested = band.max_tested_cli_version.to_string();
         let recorded = recorded_versions(agent.name());

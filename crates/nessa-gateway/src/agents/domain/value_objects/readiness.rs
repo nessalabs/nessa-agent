@@ -27,6 +27,7 @@ pub enum Readiness {
     /// to it. Kept apart from a plain no so that a locked keychain is not
     /// reported as a fact about the person's account.
     AuthenticationUnknown,
+    Unverified,
 }
 
 impl Readiness {
@@ -51,12 +52,15 @@ impl Readiness {
             return Readiness::NotConfigured;
         };
         match (installed, authenticated) {
+            (HostAnswer::Unusable, _) => Readiness::Unverified,
             (HostAnswer::No | HostAnswer::Undetermined, _) => Readiness::NotInstalled,
             // Installed, and nothing stands between it and running.
             (HostAnswer::Yes, None) => Readiness::Ready,
             (HostAnswer::Yes, Some(HostAnswer::Yes)) => Readiness::Ready,
             (HostAnswer::Yes, Some(HostAnswer::No)) => Readiness::NeedsAuthentication,
-            (HostAnswer::Yes, Some(HostAnswer::Undetermined)) => Readiness::AuthenticationUnknown,
+            (HostAnswer::Yes, Some(HostAnswer::Undetermined | HostAnswer::Unusable)) => {
+                Readiness::AuthenticationUnknown
+            }
         }
     }
 }

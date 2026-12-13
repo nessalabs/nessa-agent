@@ -445,7 +445,13 @@ function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
   const tile = awsTile(open)
   return (
     <Tile
-      art="server"
+      figure={
+        <CloudFigure
+          cloud="aws"
+          dimmed={tile.status === "offline"}
+          className="devices-tile-figure"
+        />
+      }
       name="Nessa on AWS"
       kind={tile.kind}
       status={tile.status}
@@ -509,7 +515,7 @@ const addKinds: readonly {
   },
   {
     kind: "organization",
-    art: "laptop",
+    art: "office",
     name: "Organization",
     detail: "Sign in to your team's gateway",
   },
@@ -620,7 +626,7 @@ function AddCloud({
             data-devices-add-cloud="aws"
           >
             <div className="devices-stage">
-              <DeviceFigure kind="server" className="devices-tile-figure" />
+              <CloudFigure cloud="aws" className="devices-tile-figure" />
             </div>
             <div className="devices-tile-body">
               <span className="devices-tile-name">AWS</span>

@@ -143,6 +143,7 @@ function readinessNote(
     return { text: "Needs sign-in", Icon: KeyRound }
   }
   if (readiness === "not-installed") return { text: "Not installed", Icon: CircleDashed }
+  if (readiness === "unverified") return { text: "Couldn’t verify", Icon: CircleAlert }
   // Not "not installed": this Nessa was not set up to run it, and the agent may
   // be sitting on the machine already. Telling someone to install what they
   // have is advice that cannot work however many times they take it.

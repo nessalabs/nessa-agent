@@ -58,6 +58,8 @@ project's **lead**: the chat with its coordinator. It cannot be closed. The
 - **A chat**, a new chat in the project, or a thread the workspace brings
   forward.
 - **A browser**, drawn by the window's native browser view.
+- **Artifacts**, the project's published files, the
+  [Library](library-feed.md)'s list for this project alone.
 - **A New tab**, which becomes whichever of these is chosen in it.
 
 One click on a project in the sidebar brings back the tab that was last in
@@ -134,9 +136,9 @@ front, with the caret in its field. The field draws no focus ring as it
 opens (`--nessa-search-focus-outline-width: 0`): the caret and its focus
 fill already say where typing goes. The field reads what is typed: an address
 offers "Open" that site, anything else lists the project's matching chats
-and a web search. Below it, tiles open Tasks, Chats, a new chat or an empty
-browser. What is chosen takes the New tab's place in the row
-(`fromNewTab`); a kind that is already open (Tasks, Chats, a chat that has
+and a web search. Below it, tiles open Tasks, Chats, Artifacts, a new chat or
+an empty browser. What is chosen takes the New tab's place in the row
+(`fromNewTab`); a kind that is already open (Tasks, Chats, Artifacts, a chat that has
 its tab, the lead) is selected instead and the New tab closes. A new chat
 closes the New tab and opens the way a new chat always does. What is typed
 belongs to that New tab in the model (`typeInNewTab`), so switching away and
@@ -148,6 +150,7 @@ stateDiagram-v2
     NewTab --> Browser: Enter on an address or a search (in place)
     NewTab --> Tasks: Tasks tile (in place, or select the open one)
     NewTab --> Chats: Chats tile (in place, or select the open one)
+    NewTab --> Artifacts: Artifacts tile (in place, or select the open one)
     NewTab --> Chat: a chat row (in place, or select its tab)
     NewTab --> Lead: the lead's chat row
     NewTab --> [*]: close, or New chat

@@ -46,16 +46,15 @@ impl ModelProvider {
         self.0
     }
 }
-impl TryFrom<&str> for ModelProvider {
-    type Error = MetadataError;
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        nessa_types::agents::all()
-            .iter()
-            .find(|agent| {
-                agent.catalog_provider == value
-                    || nessa_types::agents::vendors::named_back(agent.catalog_provider) == value
-            })
-            .map(|agent| Self::of(agent))
+impl ModelProvider {
+    /// The provider `value` names, when an agent `agents` lists serves it.
+    pub fn listed(
+        agents: &nessa_types::agents::AgentRegistry,
+        value: &str,
+    ) -> Result<Self, MetadataError> {
+        agents
+            .of_catalog_provider(value)
+            .map(|entry| Self::of(entry.descriptor()))
             .ok_or_else(|| MetadataError::UnsupportedProvider(value.into()))
     }
 }

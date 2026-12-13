@@ -69,6 +69,7 @@ const desktopRoles = [
   "channel",
   "privateChannel",
   "needsYou",
+  "failed",
   "archive",
   "delete",
   // Composer
@@ -81,6 +82,7 @@ const desktopRoles = [
   "attach",
   "folder",
   "folderAdd",
+  "library",
   "thinking",
   "fast",
   "access",

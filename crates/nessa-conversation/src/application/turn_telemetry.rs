@@ -66,9 +66,9 @@ pub fn turn_submitted(
                 .attr("nessa.origin.grant", grant.clone())
                 .attr("nessa.origin.device", device.name()),
             TurnOrigin::Agent { thread, execution } => event.link(turn_span(thread, execution)),
-            TurnOrigin::Resumed { execution } | TurnOrigin::Continued { execution } => {
-                event.link(turn_span(conversation, execution))
-            }
+            TurnOrigin::Resumed { execution }
+            | TurnOrigin::Continued { execution }
+            | TurnOrigin::Nudge { execution } => event.link(turn_span(conversation, execution)),
             TurnOrigin::Event { source } => event.attr("nessa.origin.event_source", source.clone()),
             TurnOrigin::App { server, tool } => event
                 .attr("nessa.origin.app.server", server.clone())

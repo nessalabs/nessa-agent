@@ -3,11 +3,14 @@
 //! before it is made, and a record that cannot be kept refuses the change;
 //! what then happened (saved, forgotten, minted, or why not) is recorded
 //! after, so a request is never mistaken for its effect.
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use uuid::Uuid;
 
+use super::decision::CallSetup;
 use super::domain::{CallGrant, VoiceKey, MODEL};
 use crate::secrets::{SecretStore, SecretUnavailable};
 
@@ -32,7 +35,7 @@ pub enum MintFailure {
 /// started with. Adapters live in `infrastructure`.
 #[async_trait]
 pub trait RealtimeProvider: Send + Sync {
-    async fn mint(&self, key: &VoiceKey) -> Result<CallGrant, MintFailure>;
+    async fn mint(&self, key: &VoiceKey, setup: &CallSetup) -> Result<CallGrant, MintFailure>;
 }
 
 /// The record could not be kept.
@@ -63,6 +66,57 @@ pub enum VoiceEvent {
         conversation_id: String,
         reason: MintFailure,
     },
+    DecisionGranted {
+        conversation_id: String,
+        ask_id: String,
+        grant_id: String,
+    },
+    DecisionRead {
+        grant_id: String,
+        scope: Option<DecisionScope>,
+        tool: &'static str,
+        target: Option<String>,
+        offset: Option<u64>,
+        outcome: ReadOutcome,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ReadNamed<'a> {
+    pub tool: &'static str,
+    pub target: Option<&'a str>,
+    pub offset: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadOutcome {
+    Answered,
+    NoGrant,
+    Refused(&'static str),
+    Unavailable,
+}
+
+pub const GRANT_LIFETIME: Duration = Duration::from_secs(60 * 60);
+pub const MAX_GRANTS: usize = 64;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionScope {
+    pub conversation_id: String,
+    pub ask_id: String,
+}
+
+struct Grant {
+    organization_id: String,
+    principal_id: String,
+    scope: DecisionScope,
+    expires: nessa_timer::clock::Instant,
+    minted: u64,
+}
+
+#[derive(Default)]
+struct Grants {
+    minted: u64,
+    live: HashMap<String, Grant>,
 }
 
 /// One record. `operation_id` joins a request to its failure.
@@ -82,6 +136,8 @@ pub trait VoiceAudit: Send + Sync {
 pub enum VoiceError {
     VaultLocked,
     KeyMissing,
+    DecisionNotWaiting,
+    GrantUnknown,
     KeyRejected,
     Unreachable,
     StorageUnavailable,
@@ -102,6 +158,7 @@ pub struct VoiceCalls {
     audit: Arc<dyn VoiceAudit>,
     /// Key changes one at a time, so each sees what the last one left.
     changes: tokio::sync::Mutex<()>,
+    grants: Mutex<Grants>,
 }
 
 impl VoiceCalls {
@@ -115,6 +172,7 @@ impl VoiceCalls {
             provider,
             audit,
             changes: tokio::sync::Mutex::new(()),
+            grants: Mutex::new(Grants::default()),
         }
     }
 
@@ -215,6 +273,108 @@ impl VoiceCalls {
         caller: VoiceCaller,
         conversation_id: String,
     ) -> Result<CallGrant, VoiceError> {
+        self.mint(caller, conversation_id, CallSetup::chat()).await
+    }
+
+    pub async fn start_decision_call(
+        &self,
+        caller: VoiceCaller,
+        scope: DecisionScope,
+        setup: CallSetup,
+    ) -> Result<(CallGrant, String), VoiceError> {
+        let grant = self
+            .mint(caller.clone(), scope.conversation_id.clone(), setup)
+            .await?;
+        let grant_id = Uuid::new_v4().to_string();
+        self.record(
+            &grant_id,
+            &caller,
+            VoiceEvent::DecisionGranted {
+                conversation_id: scope.conversation_id.clone(),
+                ask_id: scope.ask_id.clone(),
+                grant_id: grant_id.clone(),
+            },
+        )?;
+        let now = nessa_timer::clock::now();
+        let mut grants = self
+            .grants
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        grants.live.retain(|_, kept| kept.expires > now);
+        let own = |kept: &Grant| {
+            kept.organization_id == caller.organization_id
+                && kept.principal_id == caller.principal_id
+        };
+        if grants.live.values().filter(|kept| own(kept)).count() >= MAX_GRANTS {
+            if let Some(oldest) = grants
+                .live
+                .iter()
+                .filter(|(_, kept)| own(kept))
+                .min_by_key(|(_, kept)| kept.minted)
+                .map(|(id, _)| id.clone())
+            {
+                grants.live.remove(&oldest);
+            }
+        }
+        grants.minted += 1;
+        let minted = grants.minted;
+        grants.live.insert(
+            grant_id.clone(),
+            Grant {
+                organization_id: caller.organization_id,
+                principal_id: caller.principal_id,
+                scope,
+                expires: now + GRANT_LIFETIME,
+                minted,
+            },
+        );
+        Ok((grant, grant_id))
+    }
+
+    pub fn grant(&self, caller: &VoiceCaller, grant_id: &str) -> Option<DecisionScope> {
+        let grants = self
+            .grants
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        grants
+            .live
+            .get(grant_id)
+            .filter(|kept| {
+                kept.organization_id == caller.organization_id
+                    && kept.principal_id == caller.principal_id
+                    && kept.expires > nessa_timer::clock::now()
+            })
+            .map(|kept| kept.scope.clone())
+    }
+
+    pub fn record_read(
+        &self,
+        caller: &VoiceCaller,
+        grant_id: &str,
+        scope: Option<&DecisionScope>,
+        read: ReadNamed<'_>,
+        outcome: ReadOutcome,
+    ) -> Result<(), VoiceError> {
+        self.record(
+            &Uuid::new_v4().to_string(),
+            caller,
+            VoiceEvent::DecisionRead {
+                grant_id: grant_id.to_owned(),
+                scope: scope.cloned(),
+                tool: read.tool,
+                target: read.target.map(ToOwned::to_owned),
+                offset: read.offset,
+                outcome,
+            },
+        )
+    }
+
+    async fn mint(
+        &self,
+        caller: VoiceCaller,
+        conversation_id: String,
+        setup: CallSetup,
+    ) -> Result<CallGrant, VoiceError> {
         let Some(key) = self.saved()? else {
             return Err(VoiceError::KeyMissing);
         };
@@ -232,7 +392,7 @@ impl VoiceCalls {
         let provider = self.provider.clone();
         let audit = self.audit.clone();
         let mint = tokio::spawn(async move {
-            let outcome = provider.mint(&key).await;
+            let outcome = provider.mint(&key, &setup).await;
             let event = match &outcome {
                 Ok(_) => VoiceEvent::CallMinted { conversation_id },
                 Err(reason) => VoiceEvent::CallRefused {

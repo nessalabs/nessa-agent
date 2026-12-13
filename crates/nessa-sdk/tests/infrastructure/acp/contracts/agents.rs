@@ -1219,8 +1219,7 @@ async fn repeated_failed_restoration_recovers_on_the_same_agent() {
     for index in 0..24 {
         assert_eq!(
             attach_agent(&agent, AttachmentRequest::CallerRequested(close_action()),).await,
-            Err(AgentError::Provider {
-                code: -32001,
+            Err(AgentError::ContextNotRestored {
                 diagnostic: Some(ProviderDiagnostic::new("restore failed")),
             }),
             "restoration {index} must reach the provider rather than exhaust the reader queue"
@@ -1451,7 +1450,7 @@ async fn claude_replaces_only_uninvoked_context_and_requires_resume_after_work()
         .await
         .err()
         .expect("used context must resume successfully");
-    assert!(matches!(error, AgentError::Provider { code: -32002, .. }));
+    assert!(matches!(error, AgentError::ContextNotRestored { .. }));
     let committed = storage.read_committed(id).await.unwrap().unwrap();
     let saved = committed.snapshot().unwrap();
     assert_eq!(saved.provider_context, used_context);

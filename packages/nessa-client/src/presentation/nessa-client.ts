@@ -130,7 +130,7 @@ export class NessaClient {
   readonly replyStyle: ReplyStyleApi
   /** What changed in the repository that holds a conversation's folder, and its guide. */
   readonly changes: ChangesApi
-  /** A chat's artifacts: their newest version, versions, a person's new version, and comments. */
+  /** A chat's artifacts: their newest version, versions, a person's new version, and comments; and the Library of every chat's artifacts the caller may read. */
   readonly artifacts: ArtifactsApi
   /** Authorized gateway health. */
   readonly server: ServerApi

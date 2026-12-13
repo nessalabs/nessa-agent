@@ -21,6 +21,7 @@ import { SessionList } from "../session-list/session-list"
 import { ShareDialogHost } from "../share/share-dialog-host"
 import { ChatViews } from "../chat-views/chat-views"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
+import { onPageView } from "../../model/sidebar-view"
 import { PlaceView, SidebarViewProvider } from "../chrome/sidebar-view"
 import { DeleteSessionHost } from "../session-row-actions"
 import { OverviewQuietProvider } from "../source-list/overview-quiet"
@@ -85,6 +86,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
     sidebarWidth,
     listWidth,
     windowWidth,
+    fullWidth,
     switcher,
     onToggleSidebar,
     onToggleSessionList,
@@ -104,6 +106,11 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
     onPanelDragStart,
     onPanelDragMove,
   } = model
+  // Places (or Shared with you) is a screen of its own: the sidebar and the
+  // page beside it. The right panel and the session list are not on it, nor
+  // their buttons; a maximized panel waits under it, still maximized.
+  const onPage = onPageView(sidebarView.state)
+  const covered = panelMaximized && !onPage
   return (
     <OverviewQuietProvider store={store} root={root}>
       <WorkspaceFrameProvider value={frame}>
@@ -129,7 +136,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                     <WorkspaceTitlebar>
                       <div className="workspace-titlebar-navigation">
                         {/* The expanded panel has no columns beside it to show or hide. */}
-                        {panelMaximized ? null : (
+                        {covered ? null : (
                           <IconButton
                             icon="sidebar"
                             label={`${sidebarOpen ? "Hide" : "Show"} Sidebar`}
@@ -143,7 +150,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             where there is a list — whose head holds New Session —
                             else New Session itself. The expanded panel stands for
                             its chat: no column to show, no new chat under it. */}
-                        {panelMaximized ? null : region.sessionList ? (
+                        {covered || onPage ? null : region.sessionList ? (
                           <IconButton
                             icon="sessionList"
                             label={`${listOpen ? "Hide" : "Show"} Session List`}
@@ -161,7 +168,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         )}
                       </div>
                       <div className="workspace-titlebar-space" data-tauri-drag-region />
-                      {region.rightPanel === false ? null : (
+                      {region.rightPanel === false || onPage ? null : (
                         <div className="workspace-titlebar-trailing">
                           {panelOpen ? (
                             <PanelMaximize
@@ -187,6 +194,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       }
                       data-panes-alone={(!sidebarOpen && !listOpen) || undefined}
                       data-panel={panelOpen ? "open" : "closed"}
+                      data-page={onPage || undefined}
                       style={
                         {
                           "--workspace-sidebar-width": `${sidebarWidth}px`,
@@ -196,7 +204,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         } as CSSProperties
                       }
                     >
-                      <Covered by={panelMaximized}>
+                      <Covered by={covered}>
                         {sidebarOpen ? null : (
                           <EdgePeekStrip peek={peek} onDragOut={onRevealSidebar} />
                         )}
@@ -204,12 +212,14 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       <ContentMark root={root} />
                       <ColumnFit
                         windowWidth={windowWidth}
+                        fullWidth={fullWidth}
+                        page={onPage}
                         sidebarWidth={sidebarWidth}
                         listWidth={listWidth}
                       />
                       <ListMeasureHold root={root} />
                       <FoldMark root={root} />
-                      <Covered by={panelMaximized}>
+                      <Covered by={covered}>
                         <Columns
                           region={region}
                           sidebarOpen={sidebarOpen}
@@ -226,11 +236,12 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       <WorkspacePanel
                         open={panelOpen}
                         maximized={panelMaximized}
+                        hidden={onPage}
                         width={panelWidth}
                         onDragStart={onPanelDragStart}
                         onDragMove={onPanelDragMove}
                       />
-                      <Covered by={panelMaximized}>
+                      <Covered by={covered}>
                         {region.showAgents ? null : <OverviewLayer root={root} />}
                         <NewChannelHost />
                         <PlaceView />

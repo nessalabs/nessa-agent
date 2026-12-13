@@ -204,8 +204,10 @@ impl super::super::Opencode {
 /// does not exist.
 impl VendorWire for super::super::Opencode {
     type Profile = OpencodeProfile;
-    const DESCRIPTOR: &'static AgentDescriptor =
-        &nessa_types::agents::vendors::opencode::DESCRIPTOR;
+    type Facts = ();
+    fn descriptor(_: &()) -> &'static AgentDescriptor {
+        &nessa_types::agents::vendors::opencode::DESCRIPTOR
+    }
     /// None: OpenCode model selection travels through ACP; launch credentials
     /// and policy are owned by the host.
     const LAUNCH_VARIABLES: &'static [&'static str] = &[];
@@ -262,6 +264,7 @@ impl VendorWire for super::super::Opencode {
     }
 
     fn capabilities(
+        _: &(),
         model: &ModelMetadata,
         limits: TokenLimits,
         tools_enabled: bool,

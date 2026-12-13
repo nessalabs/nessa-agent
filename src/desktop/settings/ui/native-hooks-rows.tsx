@@ -18,7 +18,7 @@ import { NativeHooksContext } from "./settings-wiring"
 
 /** Said once, under the group: the rows say only their state. */
 const warning =
-  "Hooks can approve or change tool calls without asking. Turn on only for projects you trust."
+  "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust."
 
 type Phase =
   | { readonly kind: "absent" }

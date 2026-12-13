@@ -1101,6 +1101,10 @@ fn attachment_failure_messages_follow_only_their_typed_category() {
             AttachmentFailureCode::Cleanup,
             "Attachment cleanup could not be confirmed.",
         ),
+        (
+            AttachmentFailureCode::AgentUnavailable,
+            "This gateway does not offer the conversation's agent right now.",
+        ),
     ] {
         let message = attachment_failure_message(code);
         assert_eq!(message, expected);

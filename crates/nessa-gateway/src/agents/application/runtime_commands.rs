@@ -5,7 +5,6 @@ use nessa_timer::clock::Instant;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeState};
 use nessa_types::agents::AgentId;
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -39,7 +38,7 @@ pub fn pin_executable(
     runtimes: &dyn HostRuntimes,
     pins: &dyn PinStore,
     agent: AgentId,
-    asked: Option<&str>,
+    asked: Option<&ExecutablePin>,
     change: impl Fn(Option<ExecutablePin>) -> LaunchSourceChange,
 ) -> Result<AgentRuntimeStatus, PinRefusal> {
     if runtimes.status(agent).state == RuntimeState::Managed {
@@ -56,17 +55,14 @@ pub fn pin_executable(
                 return Err(PinRefusal::Stored(PinStoreFailure::RequestReused))
             }
             None => {
-                let facts = runtimes
-                    .validate_candidate(agent, Path::new(asked))
-                    .map_err(|refusal| match refusal {
+                runtimes.validate_candidate(agent, asked.path()).map_err(
+                    |refusal| match refusal {
                         CandidateRefusal::Invalid(reason) => PinRefusal::Invalid(reason),
                         CandidateRefusal::Managed => PinRefusal::Managed,
                         CandidateRefusal::Unavailable => PinRefusal::Unavailable,
-                    })?;
-                Some(
-                    ExecutablePin::new(&facts.executable)
-                        .ok_or(PinRefusal::Invalid(InvalidReason::PathUnstorable))?,
-                )
+                    },
+                )?;
+                Some(asked.clone())
             }
         },
     };
@@ -104,9 +100,17 @@ struct Ledger {
 #[derive(Default)]
 pub struct RecheckCommands {
     ledger: Mutex<Ledger>,
+    followers: Mutex<Vec<std::sync::Arc<dyn super::RecheckFollower>>>,
 }
 
 impl RecheckCommands {
+    pub fn follow(&self, follower: std::sync::Arc<dyn super::RecheckFollower>) {
+        self.followers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(follower);
+    }
+
     pub fn recheck(
         &self,
         runtimes: &dyn HostRuntimes,
@@ -115,10 +119,20 @@ impl RecheckCommands {
         agent: Option<AgentId>,
         now: Instant,
     ) -> Result<Vec<(AgentId, u64)>, RecheckRefusal> {
-        let covered = agent.map_or_else(|| AgentId::ALL.to_vec(), |agent| vec![agent]);
-        if covered
-            .iter()
-            .all(|agent| runtimes.status(*agent).state == RuntimeState::Managed)
+        let covered = agent.map_or_else(
+            || {
+                runtimes
+                    .statuses()
+                    .into_iter()
+                    .map(|status| status.agent)
+                    .collect()
+            },
+            |agent| vec![agent],
+        );
+        if !covered.is_empty()
+            && covered
+                .iter()
+                .all(|agent| runtimes.status(*agent).state == RuntimeState::Managed)
         {
             return Err(RecheckRefusal::Managed);
         }
@@ -152,6 +166,14 @@ impl RecheckCommands {
         match runtimes.recheck(agent) {
             Ok(generations) => {
                 in_flight.generations = Some(generations.clone());
+                let followers = self
+                    .followers
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .clone();
+                for follower in followers {
+                    follower.applied(agent);
+                }
                 Ok(generations)
             }
             Err(RuntimeCommandRefusal::Managed) => Err(RecheckRefusal::Managed),
@@ -253,9 +275,10 @@ mod tests {
         }
     }
 
-    use super::super::host_runtimes::{AdmittedRuntime, CandidateFacts};
+    use super::super::host_runtimes::AdmittedRuntime;
     use nessa_catalog::application::CatalogAdmission;
     use nessa_types::agents::runtimes::RuntimeRefusal;
+    use std::path::Path;
     use std::sync::mpsc;
     use tokio::sync::watch;
 
@@ -296,11 +319,7 @@ mod tests {
             answer.unwrap_or_else(|| panic!("the resolver failed"))
         }
 
-        fn validate_candidate(
-            &self,
-            _: AgentId,
-            _: &Path,
-        ) -> Result<CandidateFacts, CandidateRefusal> {
+        fn validate_candidate(&self, _: AgentId, _: &Path) -> Result<(), CandidateRefusal> {
             Err(CandidateRefusal::Unavailable)
         }
 
@@ -346,6 +365,40 @@ mod tests {
             Ok(vec![(AgentId::CODEX, 4)])
         );
         assert_eq!(*runtimes.looks.lock().unwrap(), 2);
+    }
+
+    #[derive(Default)]
+    struct Told(Mutex<Vec<Option<AgentId>>>);
+
+    impl super::super::RecheckFollower for Told {
+        fn applied(&self, agent: Option<AgentId>) {
+            self.0.lock().unwrap().push(agent);
+        }
+    }
+
+    #[test]
+    fn spec_agent_038_only_an_applied_recheck_is_told_to_followers() {
+        let commands = RecheckCommands::default();
+        let told = std::sync::Arc::new(Told::default());
+        commands.follow(told.clone());
+        let runtimes = looking([
+            Err(RuntimeCommandRefusal::Unavailable),
+            Ok(vec![(AgentId::CODEX, 4)]),
+        ]);
+        let now = nessa_timer::clock::now();
+        let codex = Some(AgentId::CODEX);
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        assert!(
+            told.0.lock().unwrap().is_empty(),
+            "a refused look is not applied"
+        );
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        let _ = commands.recheck(&runtimes, "owner", "r-1", codex, now);
+        assert_eq!(
+            *told.0.lock().unwrap(),
+            vec![codex],
+            "told once for the applied look, not for its replay"
+        );
     }
 
     #[test]

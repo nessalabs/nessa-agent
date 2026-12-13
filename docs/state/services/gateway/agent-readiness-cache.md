@@ -18,6 +18,7 @@ sources:
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - src/onboarding/adapters/agents.ts
+sourceRevision: "8646bb6611017bbb71d4323d4580996893c8ff90"
 model:
   spec: tla/services/gateway/AgentReadinessCache.tla
   config: tla/services/gateway/AgentReadinessCache.cfg
@@ -91,6 +92,10 @@ route serves a kept answer and never starts a process.
     after signing in is current. However often it is called, at most one probe
     runs and one waits behind it, and a person who can read the gateway can
     already start agent processes by running turns.
+- **Which agents**: every agent the current catalog snapshot lists, read when
+  each probe starts, so a catalog agent appears once listed. A catalog agent's
+  sign-in comes from [its own check](standard-agent-sign-in.md), which only
+  authenticated callers start; this cache's probes only read what it kept.
 - **The route**: reads what is kept. It has no way to call `refresh`.
 
 ## States

@@ -48,6 +48,7 @@ import {
   usageLimitOnClientClock,
 } from "../../../../conversation"
 import { isPlanCall } from "../../model/agent-plan"
+import { nudgeNames } from "../../model/named-file-nudge"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
@@ -539,6 +540,11 @@ function writtenBy(
   }
 }
 
+function nudgeOf(executionId: string, text: string): { nudge?: readonly string[] } {
+  const names = nudgeNames(executionId, text)
+  return names ? { nudge: names } : {}
+}
+
 /** Input references use the conversation owner's mapping, without reconstructed metadata. */
 function inputParts(
   text: string,
@@ -739,7 +745,9 @@ export function transcriptFrom(
     const ownCard =
       chain.length === 1 &&
       (turn.authenticationRequired !== undefined || turn.usageLimit !== undefined)
+    const nudge = nudgeOf(first.executionId, first.userText)
     const wordsAlone =
+      nudge.nudge === undefined &&
       first.app === undefined &&
       first.agent === undefined &&
       first.userText.trim() !== "" &&
@@ -761,12 +769,14 @@ export function transcriptFrom(
       turn: first.turn,
       parts: inputParts(first.userText, first.attachments, first.files, first.uploads),
       ...writtenBy(first.app, first.agent),
+      ...nudge,
       ...(retry ? { retry } : {}),
     }
     const parts: Part[] = []
     let lastTool: ConversationTool | undefined
     for (const attempt of chain) {
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
+      let planMarked = false
       // The provider message the last text part came from, while text is last.
       let textOf: string | undefined
       for (const part of attempt.parts) {
@@ -787,7 +797,10 @@ export function transcriptFrom(
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
           // A tool the bounded view left out is not guessed at.
           if (!tool) continue
-          if (isPlanCall(tool)) continue
+          if (isPlanCall(tool)) {
+            planMarked = true
+            continue
+          }
           lastTool = tool
           parts.push(
             toolStep(tool, {
@@ -800,6 +813,7 @@ export function transcriptFrom(
           if (widget) parts.push(widget)
         }
       }
+      if (planMarked) parts.push({ kind: "plan", executionId: attempt.executionId })
       parts.push(
         ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
       )
@@ -895,6 +909,7 @@ export function transcriptFrom(
         parts,
         // Waiting, it is labelled as it will be once it is a turn (D-H).
         ...writtenBy(waiting.app, waiting.agent),
+        ...nudgeOf(waiting.executionId, waiting.text),
         waiting: true,
       })
     pushUnreadable(unreadable.byWaiting.get(waiting.executionId) ?? [])

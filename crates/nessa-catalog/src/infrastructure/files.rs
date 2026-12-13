@@ -1,11 +1,15 @@
 use super::MAX_OVERRIDE_BYTES;
 use crate::application::{
-    AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord, OverrideFile,
-    OverrideRead,
+    AcceptedOverrideStore, CatalogAudit, CatalogAuditFailed, CatalogAuditRecord,
+    CatalogChangeCause, EnablementStore, OverrideFile, OverrideRead,
 };
 use nessa_local_storage::{create_private_directory_tree_beneath, sync_directory, PrivateTempFile};
+use nessa_types::agents::standard::{ENABLED_CONTEXT_TOKENS, ENABLED_OUTPUT_TOKENS};
+use nessa_types::agents::{AgentId, EnabledLaunch};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -23,6 +27,10 @@ impl FileOverride {
         Self {
             path: namespace.join(CATALOG).join(OVERRIDE),
         }
+    }
+
+    pub fn at(path: PathBuf) -> Self {
+        Self { path }
     }
 }
 
@@ -64,7 +72,7 @@ impl OverrideFile for FileOverride {
         };
         let mut bytes = Vec::new();
         if let Err(error) = (&file)
-            .take(MAX_OVERRIDE_BYTES as u64 + 1)
+            .take(MAX_OVERRIDE_BYTES.max(super::MAX_LAYER_BYTES) as u64 + 1)
             .read_to_end(&mut bytes)
         {
             return OverrideRead::Unreadable(error.to_string());
@@ -151,9 +159,16 @@ impl CatalogAudit for DurableCatalogAudit {
         let observed_at_ms = nessa_timer::clock::wall_now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
+        let (target, initiator) = match record.cause {
+            CatalogChangeCause::GatewayStart | CatalogChangeCause::OverrideFileChanged => {
+                ("override.json", "operator_file")
+            }
+            CatalogChangeCause::AgentLayerChanged => ("agent layer", "catalog_source"),
+            CatalogChangeCause::AgentEnablement => ("agent enablement", "enablement_command"),
+        };
         let body = json!({
-            "kind": "catalog_override",
-            "target": { "catalog": "override.json" },
+            "kind": "catalog_change",
+            "target": { "catalog": target, "agent": record.agent.as_ref().map(AgentId::name) },
             "transition": {
                 "before": record.before_sha256,
                 "requested": record.override_sha256,
@@ -162,8 +177,9 @@ impl CatalogAudit for DurableCatalogAudit {
                 "snapshotAfter": record.snapshot_after.map(|id| id.get()),
             },
             "cause": record.cause.name(),
-            "initiator": { "kind": "operator_file" },
+            "initiator": { "kind": initiator },
             "problem": record.problem,
+            "correlationId": record.correlation,
             "observedAtMs": observed_at_ms,
         });
         let bytes = serde_json::to_vec(&body).map_err(|_| CatalogAuditFailed)?;
@@ -180,5 +196,110 @@ impl CatalogAudit for DurableCatalogAudit {
         file.publish_new_beneath(&directory.join(name))
             .map_err(|_| CatalogAuditFailed)?;
         sync_directory(&self.namespace.join(directory)).map_err(|_| CatalogAuditFailed)
+    }
+}
+
+const ENABLEMENT: &str = "enablement.json";
+const AGENTS: &str = "agents";
+const MAX_ENABLEMENT_BYTES: u64 = 64 * 1024;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct EnabledRow {
+    agent: String,
+    launch_digest: String,
+    model: String,
+    context_tokens: u32,
+    output_tokens: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnablementFile {
+    agents: Vec<EnabledRow>,
+}
+
+pub struct FileEnablements {
+    namespace: PathBuf,
+}
+
+impl FileEnablements {
+    pub fn in_namespace(namespace: &Path) -> Self {
+        Self {
+            namespace: namespace.to_path_buf(),
+        }
+    }
+}
+
+impl EnablementStore for FileEnablements {
+    fn load(&self) -> Result<BTreeMap<AgentId, EnabledLaunch>, String> {
+        let path = self.namespace.join(AGENTS).join(ENABLEMENT);
+        let file = match std::fs::File::open(&path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut bytes = Vec::new();
+        file.take(MAX_ENABLEMENT_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        if bytes.len() as u64 > MAX_ENABLEMENT_BYTES {
+            return Err("enablement.json is too large".into());
+        }
+        let file: EnablementFile =
+            serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        let mut enablements = BTreeMap::new();
+        for row in file.agents {
+            let agent = AgentId::parse(&row.agent)
+                .ok_or_else(|| format!("enablement.json names {}, not an agent", row.agent))?;
+            if row.context_tokens > ENABLED_CONTEXT_TOKENS
+                || row.output_tokens > ENABLED_OUTPUT_TOKENS
+            {
+                return Err(format!("enablement.json gives {agent} limits over the cap"));
+            }
+            let earlier = enablements.insert(
+                agent,
+                EnabledLaunch {
+                    launch_digest: row.launch_digest,
+                    model: row.model,
+                    context_tokens: row.context_tokens,
+                    output_tokens: row.output_tokens,
+                },
+            );
+            if earlier.is_some() {
+                return Err(format!("enablement.json names {agent} twice"));
+            }
+        }
+        Ok(enablements)
+    }
+
+    fn save(&self, enablements: &BTreeMap<AgentId, EnabledLaunch>) -> Result<(), String> {
+        let file = EnablementFile {
+            agents: enablements
+                .iter()
+                .map(|(agent, enabled)| EnabledRow {
+                    agent: agent.name().to_owned(),
+                    launch_digest: enabled.launch_digest.clone(),
+                    model: enabled.model.clone(),
+                    context_tokens: enabled.context_tokens,
+                    output_tokens: enabled.output_tokens,
+                })
+                .collect(),
+        };
+        let bytes = serde_json::to_vec(&file).map_err(|error| error.to_string())?;
+        let directory = Path::new(AGENTS);
+        create_private_directory_tree_beneath(&self.namespace, directory)
+            .map_err(|error| error.to_string())?;
+        let mut temporary = PrivateTempFile::new_beneath(&self.namespace, directory)
+            .map_err(|error| error.to_string())?;
+        temporary
+            .as_file_mut()
+            .write_all(&bytes)
+            .and_then(|()| temporary.as_file().sync_all())
+            .map_err(|error| error.to_string())?;
+        temporary
+            .persist_beneath(&directory.join(ENABLEMENT))
+            .map_err(|error| error.to_string())?;
+        sync_directory(&self.namespace.join(AGENTS)).map_err(|error| error.to_string())
     }
 }

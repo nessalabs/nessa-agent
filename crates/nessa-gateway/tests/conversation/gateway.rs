@@ -186,7 +186,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     ) -> ResponseFrame {
         let mut frame = request("command", method);
         frame.params = params;
-        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
+        let OutgoingMessage::Response(response) = Box::pin(dispatch(state, session, frame)).await else {
             panic!("response expected")
         };
         response

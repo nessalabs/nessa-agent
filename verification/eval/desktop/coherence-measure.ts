@@ -304,7 +304,11 @@ export function collectRows({
     ]
     const main = (control: Element) =>
       control.getBoundingClientRect().width >= width * 0.5
-    const actions = controls.filter((control) => !main(control) && !disclosure(control))
+    const dismiss = (control: Element) =>
+      control.matches(".desktop-notice [data-notice-dismiss]")
+    const actions = controls.filter(
+      (control) => !main(control) && !disclosure(control) && !dismiss(control),
+    )
     const skipped = (node: Node) =>
       actions.some((control) => control.contains(node)) ||
       controls.some((control) => disclosure(control) && control.contains(node))
@@ -374,7 +378,12 @@ export function collectRows({
           blockBottom: Math.max(...column.map((rect) => rect.bottom)),
         },
         mark: mark && mark.right <= label.left + 1 ? box(mark) : null,
-        markIsTile: tile !== undefined && tile !== markish,
+        markIsTile:
+          tile !== undefined &&
+          (tile !== markish ||
+            (!markish.matches("svg, img, canvas, [role=img], [data-slot=avatar]") &&
+              mark !== undefined &&
+              mark.width >= 24)),
         inDialog: row.closest("[role=dialog]") !== null,
         actions: actions.map((control) => ({
           icon: (control.textContent ?? "").trim() === "",

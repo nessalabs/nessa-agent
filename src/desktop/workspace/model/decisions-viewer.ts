@@ -3,9 +3,9 @@ import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
 export type ViewerDraft =
-  | { readonly choice: number }
+  | { readonly choice: number; readonly fromCall?: true }
   | { readonly picks: readonly number[] }
-  | { readonly own: string }
+  | { readonly own: string; readonly fromCall?: true }
   | { readonly none: true }
 
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown"

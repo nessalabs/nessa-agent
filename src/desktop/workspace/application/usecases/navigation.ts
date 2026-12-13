@@ -86,6 +86,18 @@ export function selectChannel(
 }
 
 /**
+ * Whether the person chose another project between two states: the chosen
+ * one changed while the one before is still listed. When the index drops
+ * the chosen project (a cloud disconnected, a project deleted elsewhere),
+ * the window falls back to another by itself (`indexLoaded`); nobody asked
+ * for that one.
+ */
+export function projectChosen(now: WorkspaceState, before: WorkspaceState): boolean {
+  const was = before.view.channelId
+  return now.view.channelId !== was && channelOf(now, was) !== undefined
+}
+
+/**
  * Opens a channel from the sidebar that lists sessions inline, in place or
  * beside: its coordinator's chat while that is on, begun or not; otherwise
  * its newest session, or a new session's home when it has none.
@@ -284,18 +296,29 @@ export function resizeSessionList(
  * wide cannot afford beside the panes — and lifts a fold once the room is
  * back, so a column the window folded returns on its own. What the person
  * chose is left as it is. Run when the window's width or the number of pane
- * columns changes. The widths are the ones drawn, which the layout
+ * columns changes, and when a page (Places, Shared with you) opens or
+ * closes (`ColumnFit`). The widths are the ones drawn, which the layout
  * measured; a layout without a session list passes zero for it.
+ *
+ * A page (Places, Shared with you) is fitted as what it draws: the sidebar
+ * beside one page, with no session list and no panes.
  */
 export function fitToWindow(
   state: WorkspaceState,
   {
     windowWidth,
     sidebarWidth,
-    sessionListWidth,
-  }: { windowWidth: number; sidebarWidth: number; sessionListWidth: number },
+    sessionListWidth: drawnListWidth,
+    page = false,
+  }: {
+    windowWidth: number
+    sidebarWidth: number
+    sessionListWidth: number
+    page?: boolean
+  },
 ): WorkspaceState {
-  const columns = state.panes?.columns.length ?? 1
+  const columns = page ? 1 : (state.panes?.columns.length ?? 1)
+  const sessionListWidth = page ? 0 : drawnListWidth
   const hasList = sessionListWidth > 0
   // What fits is asked of the columns the person has open.
   const room = foldToFit(

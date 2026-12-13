@@ -71,6 +71,7 @@ impl SupervisedHarness {
             Ok((scope, _)) => scope,
             Err(failure) => ProcessScope::failed_private_start(failure)?,
         };
+        scope.stop_keeping_stderr();
         let input = scope.stdin.take().expect("a private start owns its input");
         let output = scope
             .stdout
@@ -86,6 +87,7 @@ impl SupervisedHarness {
         Ok(Self::from_scope(ProcessScope::spawn(command)?))
     }
     fn from_scope(mut scope: ProcessScope) -> (Self, ChildStdin, ChildStdout) {
+        scope.stop_keeping_stderr();
         let input = match scope.stdin.take() {
             Some(ProcessInput::Local(input)) => input,
             _ => unreachable!("a spawned scope has its child's piped stdin"),

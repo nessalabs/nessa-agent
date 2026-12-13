@@ -95,6 +95,21 @@ sequenceDiagram
     A-->>M: the turn runs
 ```
 
+## An agent whose launch is no longer offered
+
+The sweep also asks each live agent whether the launch it was started for is
+still offered here (`AgentProvider::offered`, read from the catalog snapshot
+without waiting; the turn check stays the fence). One that is not (its agent
+retired, disabled, or enabled for a new launch digest) can take no turn, so it
+is ended at the next sweep once it is attached, idle, with no app review
+waiting and no background command running, watched or not, and whether or not
+it can resume its provider session. Its lease ends `revoked` (actor operation
+`agent_withdrawn`), not `idle`: the grant it ran under, this host's enablement
+of that launch, was withdrawn. An agent that cannot resume loses its provider
+context; the conversation's history stays, and the next message opens the
+launch enabled then. Model: [agent registry](../state/services/gateway/agent-runtimes/agent-registry.md)
+(`SweptHarnessIsOffered`).
+
 ## Orderings
 
 The parking sweep takes the conversation's submission lock, the one a

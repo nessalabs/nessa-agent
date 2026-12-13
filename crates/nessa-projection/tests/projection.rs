@@ -2409,9 +2409,16 @@ fn a_retained_transcript_keeps_the_time_its_events_were_saved_at() {
 fn a_retained_snapshot_keeps_the_provider_it_was_opened_under() {
     let id = ConversationId::new("00000000-0000-4000-8000-000000000890").unwrap();
     let mut snapshot = completed_snapshot("opened", vec![]);
-    snapshot.provider =
-        ProviderIdentity::new(AgentId::CLAUDE.provider_name(), "claude-model", "workspace")
-            .unwrap();
+    snapshot.provider = ProviderIdentity::new(
+        nessa_protocol::agents::AgentRegistry::compiled()
+            .get(AgentId::CLAUDE)
+            .unwrap()
+            .descriptor()
+            .provider_name,
+        "claude-model",
+        "workspace",
+    )
+    .unwrap();
     let view = retained_view(
         &id,
         Some(&snapshot),

@@ -115,5 +115,5 @@ export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
       gl.getExtension("WEBGL_lose_context")?.loseContext()
     }
   }, [tint, tint2])
-  return <canvas ref={ref} aria-hidden="true" className="provider-sign-in-light" />
+  return <canvas ref={ref} aria-hidden="true" className="agent-mark-card-light" />
 }

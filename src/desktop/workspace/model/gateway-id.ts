@@ -209,3 +209,10 @@ const statusLabels: Readonly<Record<GatewayConnectionState, string>> = {
 export function gatewayStatusLabel(status: GatewayConnectionState): string {
   return statusLabels[status]
 }
+
+export function readsFrom(gateway: {
+  readonly gatewayId: string
+  readonly status: string
+}): boolean {
+  return gateway.gatewayId === LOCAL_GATEWAY_ID || gateway.status === "connected"
+}

@@ -34,6 +34,7 @@ export type WorkspaceFailureReason =
   | "not-waiting"
   | "not-supported"
   | "agent-not-configured"
+  | "agent-unavailable"
   | "signed-out"
   | "not-started"
   | "not-ready"

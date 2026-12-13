@@ -82,6 +82,8 @@ pub struct RememberRequest<'a> {
     pub source: &'a str,
     /// Tool name the review named.
     pub tool: &'a str,
+    /// Site host the rule is scoped to. Absent when the rule is not for one site.
+    pub site: Option<&'a str>,
     /// Allow or deny.
     pub effect: PermissionEffect,
     /// The person who clicked. The rule records this grantor.
@@ -113,14 +115,16 @@ pub enum RememberError {
 /// A host does not rewrite a grant as the owner.
 pub trait PermissionRules: Send + Sync {
     /// A live rule for this tool in this workspace, asked as `caller`, if one
-    /// should answer it. `caller` is the turn's principal. A host does not
-    /// rewrite a grant as the owner.
+    /// should answer it. `site` is the host when the review names one.
+    /// `caller` is the turn's principal. A host does not rewrite a grant as
+    /// the owner.
     fn settle(
         &self,
         caller: PermissionCaller,
         workspace: &str,
         source: &str,
         tool: &str,
+        site: Option<&str>,
     ) -> Option<SettledRule>;
 
     /// Whether this execution in `conversation_id` may be offered Nessa's
@@ -179,7 +183,14 @@ pub trait PermissionRules: Send + Sync {
 pub struct IdlePermissionRules;
 
 impl PermissionRules for IdlePermissionRules {
-    fn settle(&self, _: PermissionCaller, _: &str, _: &str, _: &str) -> Option<SettledRule> {
+    fn settle(
+        &self,
+        _: PermissionCaller,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Option<SettledRule> {
         None
     }
     fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {

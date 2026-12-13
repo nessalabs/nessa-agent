@@ -186,8 +186,6 @@ describe("SSH hosts in Settings › Gateways", () => {
           detail: "",
           command: "ssh fresh",
           afterSignIn: "add",
-          failed: "Could not add: needs interactive sign-in",
-          failedWord: "Needs sign-in",
           buttons: ["add"],
         },
       ],
@@ -199,30 +197,6 @@ describe("SSH hosts in Settings › Gateways", () => {
       ["retry", "gpu"],
       ["add", "fresh"],
     ])
-  })
-
-  it("keeps a host's state beside the word for its last failed try", () => {
-    localStorage.setItem(
-      "nessa.desktop.app-mode",
-      JSON.stringify({ mode: "advanced", picks: {} }),
-    )
-    draw(
-      controller({
-        listed: true,
-        rows: [
-          {
-            ...buildBox,
-            failed: "Could not update: busy",
-            failedWord: "Could not update",
-          },
-        ],
-      }),
-    )
-    const row = host.querySelector('[data-ssh-host="build-box"]')
-    expect(row?.textContent).toContain("Connected")
-    expect(row?.querySelector(".desktop-error-note-said")?.textContent).toBe(
-      "Could not update",
-    )
   })
 
   it("says how to get a host listed when the config names none", () => {

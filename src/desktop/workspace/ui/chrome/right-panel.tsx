@@ -67,12 +67,15 @@ export function PanelMaximize({
 export const WorkspacePanel = memo(function WorkspacePanel({
   open,
   maximized,
+  hidden,
   width,
   onDragStart,
   onDragMove,
 }: {
   open: boolean
   maximized: boolean
+  /** A page shows over the window: the panel is kept but not drawn (`sidebar-view.css`). */
+  hidden: boolean
   width: number
   onDragStart: () => void
   onDragMove: (delta: number) => void
@@ -80,11 +83,13 @@ export const WorkspacePanel = memo(function WorkspacePanel({
   const panel = useRef<HTMLElement>(null)
   // Whether the caret is in the panel, as its last focus event said.
   const holds = useRef(false)
-  // Maximized, the caret under the cover comes into the panel.
+  // Maximized and drawn, the caret under the cover comes into the panel:
+  // when it is maximized, and when a page that hid it goes.
+  const covering = maximized && !hidden
   useLayoutEffect(() => {
-    if (maximized && !panel.current?.contains(document.activeElement))
+    if (covering && !panel.current?.contains(document.activeElement))
       panel.current?.focus()
-  }, [maximized])
+  }, [covering])
   // Closed with the caret in it, the caret goes back to the pane in front,
   // rather than falling to the page.
   useLayoutEffect(() => {

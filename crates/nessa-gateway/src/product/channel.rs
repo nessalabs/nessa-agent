@@ -72,6 +72,16 @@ pub(super) async fn dispatch(
             let Some(request) = channel_request(&params) else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
+            if state
+                .agents
+                .gateway_catalog
+                .current()
+                .agents()
+                .get(request.defaults.agent)
+                .is_none()
+            {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            }
             let caller = super::conversation::caller(session, params.request_id.clone());
             let Some(owner) = requested_owner(&caller, params.owner.as_ref()) else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());

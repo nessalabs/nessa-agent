@@ -12,8 +12,10 @@ pub struct CaptureRequest {
 impl CaptureRequest {
     pub fn for_agents(agents: impl IntoIterator<Item = AgentId>) -> Self {
         let mut roles = BTreeMap::new();
-        for agent in agents {
-            let descriptor = agent.descriptor();
+        for descriptor in agents
+            .into_iter()
+            .filter_map(nessa_types::agents::vendors::compiled)
+        {
             let declared = descriptor
                 .launch
                 .shell_environment

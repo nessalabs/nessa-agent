@@ -10,7 +10,7 @@ const fixturePath = join(root, "protocol/defaults/agents-listed-fixture.json")
 function listedFixture(
   catalog = JSON.parse(readFileSync(join(root, "catalog/models.json"), "utf8")),
   described = JSON.parse(
-    readFileSync(join(root, "protocol/defaults/agents-described-fixture.json"), "utf8"),
+    readFileSync(join(root, "protocol/defaults/agents-described.json"), "utf8"),
   ),
 ) {
   const agents = described.agents.flatMap((agent) => {
@@ -38,7 +38,7 @@ function listedFixture(
   return {
     agents,
     defaultAgent: agents.some((entry) => entry.agent === first) ? first : agents[0].agent,
-    nativeHooks: { claude: "off", codex: "off" },
+    nativeHooks: { claude: "on", codex: "on" },
     launchSources: [],
     runtimes: [],
     catalog: { revision: 1, source: "baseline", overrideState: "none" },

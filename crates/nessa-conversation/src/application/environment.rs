@@ -483,6 +483,9 @@ impl LeaseFence {
     }
 }
 impl AgentProvider for LeaseFence {
+    fn offered(&self) -> bool {
+        self.inner.offered()
+    }
     fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
         self.inner.harness_host_identity()
     }

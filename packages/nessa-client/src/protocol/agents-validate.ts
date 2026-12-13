@@ -1,6 +1,7 @@
 import {
   AgentAccountKind,
   AgentLaunchSource,
+  AgentRuntimeNoteKind,
   AgentRuntimeState,
   AgentStartedSource,
   NativeHooksAgent,
@@ -14,6 +15,7 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
+  AgentsSetEnabledResult,
   AgentsSetExecutablePathResult,
   AgentsSetNativeHooksResult,
   ApprovalModeChoice,
@@ -223,11 +225,28 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
         "usageLimits",
         "offeredAtSetup",
         "asksBeforeEveryTool",
+        "enabled",
       ].some((fact) => typeof agent[fact] !== "boolean")
     )
       throw new Error("Invalid agent description")
+    if ((agent.launch !== undefined) !== (agent.kind === "standard-acp"))
+      throw new Error("Invalid agent launch")
+    if (agent.launch !== undefined) launch(agent.launch)
   }
   return value as AgentsDescribeResult
+}
+
+function launch(value: unknown): void {
+  const described = object(value)
+  if (
+    typeof described.program !== "string" ||
+    !described.program ||
+    !Array.isArray(described.arguments) ||
+    described.arguments.some((argument) => typeof argument !== "string") ||
+    typeof described.launchDigest !== "string" ||
+    !/^[0-9a-f]{64}$/.test(described.launchDigest)
+  )
+    throw new Error("Invalid agent launch")
 }
 
 function runtimeStatus(value: unknown): AgentRuntimeStatus {
@@ -239,7 +258,32 @@ function runtimeStatus(value: unknown): AgentRuntimeStatus {
     throw new Error("Invalid runtime status")
   if ((status.newerPath !== undefined) !== (status.state === AgentRuntimeState.Shadowed))
     throw new Error("Invalid runtime status")
+  if (status.notes !== undefined) runtimeNotes(status.notes)
   return status
+}
+
+const noteKinds = new Set<unknown>(Object.values(AgentRuntimeNoteKind))
+
+function runtimeNotes(value: unknown): void {
+  if (!Array.isArray(value) || value.length > bounds.maxRuntimeNotes)
+    throw new Error("Invalid runtime notes")
+  for (const entry of value) {
+    const note = object(entry)
+    if (!noteKinds.has(note.kind)) throw new Error("Invalid runtime note")
+    const names = note.names
+    if (
+      !Array.isArray(names) ||
+      names.length === 0 ||
+      names.length > bounds.maxRuntimeNoteNames ||
+      !names.every(
+        (name) =>
+          typeof name === "string" &&
+          name !== "" &&
+          utf8.encode(name).byteLength <= bounds.maxRuntimeNoteNameBytes,
+      )
+    )
+      throw new Error("Invalid runtime note")
+  }
 }
 
 function runtimeStatuses(value: unknown): void {
@@ -274,6 +318,22 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
+}
+
+export function agentsSetEnabled(
+  value: unknown,
+  sent: { readonly agent: string },
+): AgentsSetEnabledResult {
+  const result = object(value)
+  if (result.agent !== sent.agent)
+    throw new Error("Enablement result answers a different agent")
+  if (
+    typeof result.enabled !== "boolean" ||
+    !Number.isSafeInteger(result.snapshotId) ||
+    typeof result.gatewayEpoch !== "string"
+  )
+    throw new Error("Invalid enablement result")
+  return result as unknown as AgentsSetEnabledResult
 }
 
 export function runtimeRequestId(value: string): string {

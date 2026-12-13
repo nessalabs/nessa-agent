@@ -46,7 +46,13 @@ impl AgentProbe for CountingProbe {
 }
 
 async fn readiness_of(probe: StubAgentProbe) -> String {
-    let response = handle_http_agents(host(probe), State(ServedOrigin::Loopback), from(None)).await;
+    let response = handle_http_agents(
+        host(probe),
+        State(crate::agents::application::GatewayCatalog::default()),
+        State(ServedOrigin::Loopback),
+        from(None),
+    )
+    .await;
     assert_eq!(response.status(), 200);
     let body = to_bytes(response.into_body(), 4096).await.unwrap();
     let text = String::from_utf8(body.to_vec()).unwrap();
@@ -69,6 +75,14 @@ async fn names_are_what_the_wire_and_the_interface_use() {
         readiness_of(StubAgentProbe::answering(false, false)).await,
         "not-installed"
     );
+    assert_eq!(
+        readiness_of(StubAgentProbe {
+            installed: Err(ProbeFailure::Unusable),
+            authenticated: Err(ProbeFailure::Unusable),
+        })
+        .await,
+        "unverified"
+    );
 }
 
 #[tokio::test]
@@ -89,6 +103,7 @@ async fn lets_the_app_read_the_answer() {
     // is cross-origin and needs the header to be released to the page.
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
+        State(crate::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
@@ -108,6 +123,7 @@ async fn refuses_a_page_on_any_other_origin() {
     // Unauthenticated is not the same as open to every site you visit.
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
+        State(crate::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(Some("https://evil.example")),
     )
@@ -124,15 +140,26 @@ async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
         Some("tauri://localhost"),
         Some("https://evil.example"),
     ] {
-        let response =
-            handle_http_agents(machine.clone(), State(ServedOrigin::Loopback), from(origin)).await;
+        let response = handle_http_agents(
+            machine.clone(),
+            State(crate::agents::application::GatewayCatalog::default()),
+            State(ServedOrigin::Loopback),
+            from(origin),
+        )
+        .await;
         assert_ne!(response.status(), 200);
     }
     let callers: Vec<_> = (0..8)
         .map(|_| {
             let machine = machine.clone();
             tokio::spawn(async move {
-                handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await
+                handle_http_agents(
+                    machine,
+                    State(crate::agents::application::GatewayCatalog::default()),
+                    State(ServedOrigin::Loopback),
+                    from(None),
+                )
+                .await
             })
         })
         .collect();
@@ -143,14 +170,24 @@ async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
 
     machine.0.refresh();
     let asked_once = {
-        let response =
-            handle_http_agents(machine.clone(), State(ServedOrigin::Loopback), from(None)).await;
+        let response = handle_http_agents(
+            machine.clone(),
+            State(crate::agents::application::GatewayCatalog::default()),
+            State(ServedOrigin::Loopback),
+            from(None),
+        )
+        .await;
         assert_eq!(response.status(), 200);
         counted.asked.load(Ordering::SeqCst)
     };
     for _ in 0..4 {
-        let response =
-            handle_http_agents(machine.clone(), State(ServedOrigin::Loopback), from(None)).await;
+        let response = handle_http_agents(
+            machine.clone(),
+            State(crate::agents::application::GatewayCatalog::default()),
+            State(ServedOrigin::Loopback),
+            from(None),
+        )
+        .await;
         assert_eq!(response.status(), 200);
     }
     assert_eq!(counted.asked.load(Ordering::SeqCst), asked_once);
@@ -167,7 +204,13 @@ async fn spec_hostrt_009_a_route_caller_waits_for_a_probe_already_running_withou
         .map(|_| {
             let machine = machine.clone();
             tokio::spawn(async move {
-                handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await
+                handle_http_agents(
+                    machine,
+                    State(crate::agents::application::GatewayCatalog::default()),
+                    State(ServedOrigin::Loopback),
+                    from(None),
+                )
+                .await
             })
         })
         .collect();
@@ -178,7 +221,7 @@ async fn spec_hostrt_009_a_route_caller_waits_for_a_probe_already_running_withou
         assert_eq!(caller.await.unwrap().status(), 200);
     }
     assert_eq!(probe.most_at_once(), 1);
-    assert_eq!(probe.runs(), AgentId::ALL.len());
+    assert_eq!(probe.runs(), nessa_types::agents::vendors::ids().count());
 }
 
 struct PanickingProbe;
@@ -193,7 +236,13 @@ impl AgentProbe for PanickingProbe {
 async fn a_probe_that_came_apart_is_reported_as_this_server_failing() {
     let machine = reading(Arc::new(PanickingProbe), TEST_DEADLINE);
     machine.0.refresh();
-    let response = handle_http_agents(machine, State(ServedOrigin::Loopback), from(None)).await;
+    let response = handle_http_agents(
+        machine,
+        State(crate::agents::application::GatewayCatalog::default()),
+        State(ServedOrigin::Loopback),
+        from(None),
+    )
+    .await;
     assert_eq!(response.status(), 500);
 }
 
@@ -204,6 +253,7 @@ async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_
     machine.0.refresh();
     let response = handle_http_agents(
         machine,
+        State(crate::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
@@ -223,6 +273,7 @@ async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_
 async fn answers_a_caller_that_is_not_a_page_at_all() {
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
+        State(crate::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(None),
     )
@@ -238,12 +289,13 @@ async fn answers_a_caller_that_is_not_a_page_at_all() {
 /// The match is the point of it: a new [`Readiness`] state fails to compile here
 /// rather than quietly escaping the seam guard below, which is exactly what
 /// happened when the list of names was written out by hand.
-const EVERY_READINESS: [Readiness; 5] = [
+const EVERY_READINESS: [Readiness; 6] = [
     Readiness::Ready,
     Readiness::NeedsAuthentication,
     Readiness::AuthenticationUnknown,
     Readiness::NotInstalled,
     Readiness::NotConfigured,
+    Readiness::Unverified,
 ];
 fn _every_readiness_is_listed(readiness: Readiness) -> usize {
     match readiness {
@@ -252,6 +304,7 @@ fn _every_readiness_is_listed(readiness: Readiness) -> usize {
         Readiness::AuthenticationUnknown => 2,
         Readiness::NotInstalled => 3,
         Readiness::NotConfigured => 4,
+        Readiness::Unverified => 5,
     }
 }
 

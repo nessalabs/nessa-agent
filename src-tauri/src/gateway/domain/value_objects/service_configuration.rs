@@ -22,8 +22,7 @@ pub type AgentDirectories = BTreeMap<&'static str, PathBuf>;
 
 /// The descriptor variable spelled `name`, when an agent inherits one.
 pub fn agent_directory_variable(name: &str) -> Option<&'static str> {
-    nessa_types::agents::all()
-        .iter()
+    nessa_types::agents::vendors::descriptors()
         .flat_map(|agent| agent.launch.inherited_environment)
         .copied()
         .find(|variable| *variable == name)
@@ -187,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_inherited_variable_of_every_agent_is_an_agent_directory() {
-        for agent in nessa_types::agents::all() {
+        for agent in nessa_types::agents::vendors::descriptors() {
             for variable in agent.launch.inherited_environment {
                 assert_eq!(agent_directory_variable(variable), Some(*variable));
                 assert!(ServiceConfiguration::new(

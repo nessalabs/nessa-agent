@@ -78,6 +78,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: html-page-sandboxed
 - **ARTIFACT-015**: The agent reads a document or page in pages of one version, lists its comment threads in pages that fit one answer, and replies to a thread as the agent for the person who started its turn, in owner and report-started turns alike; an asked artifact reaches the agent as the chat lists it when each turn starts, or as removed.
   Required scenarios: agent-reads-and-replies
+- **ARTIFACT-016**: A document's tables fill its page at any page width: choosing Wide widens them, choosing Standard narrows them again, and a resized column keeps its share of the table rather than its pixels.
+  Required scenarios: tables-fill-the-page-width
 
 ## Plan
 

@@ -67,6 +67,8 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | Reference guide | 16 | Accounted for; this is not a TLC pass. |
 | Shared owner; partial scope | 33 | Open the owner link for the modeled part; inspect the feature for exclusions. |
 
+A coverage run of this tree reports 303 direct models and 388 documents. The 108 and 189 figures above are the November snapshot. The four browser rows below are part of the 303. Three older pages are still unmodeled: the composer tray plan, gateway pairing, and the introduced phone.
+
 ## Auth features
 
 | Feature or index | Disposition | Model owner and saved result |
@@ -109,6 +111,10 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | [send and manage follow-ups](services/desktop/chat/send-and-manage-follow-ups.md) | Shared owner; partial scope | [recover a refused or unconfirmed send](services/desktop/chat/recover-a-refused-or-unconfirmed-send.md); [Submission scheduling and recovery](services/sdk/scheduling.md) |
 | [stop active and queued work](services/desktop/chat/stop-active-and-queued-work.md) | Shared owner; partial scope | [Stop the captured parent turn and descendants](services/gateway/parent-stop.md); [Work admission and provider cleanup](services/sdk/cleanup.md); [Submission scheduling and recovery](services/sdk/scheduling.md) |
 | [Desktop workspace](services/desktop/workspace/README.md) | Component/feature index | Not a checked lifecycle |
+| [Keep one browser profile across views](services/desktop/workspace/browser-profile.md) | Direct model | 7 rules held; 440 states |
+| [Restore tabs, list a download, and remember a site's answer](services/desktop/workspace/browser-everyday.md) | Direct model | 5 rules held; 235 states |
+| [Grant an agent the use of a page](services/desktop/workspace/browser-bridge-grant.md) | Direct model | 5 rules held; 1,444 states |
+| [Run a browser effect on the approved document](services/desktop/workspace/browser-bridge-effect.md) | Direct model | 5 rules held; 813 states |
 | [Configure native harness hooks](services/desktop/workspace/configure-native-hooks.md) | Shared owner; partial scope | [Finish or retire a settings action](services/desktop/workspace/settings-action-owners.md) |
 | [Share a conversation and revoke its grant](services/desktop/workspace/conversation-sharing.md) | Direct model | 3 rules held; 26 states |
 | [Create a channel](services/desktop/workspace/create-a-channel.md) | Direct model | 2 rules held; 41 states |

@@ -488,7 +488,6 @@ impl ConversationService {
         let _ = live.join_attachment_owner().await;
         if live.agent.attachment_status().phase() != AttachmentPhase::Attached
             || live.agent.approval_mode() != Some(ProviderApprovalMode::Ask)
-            || live.agent.operation_capabilities().native_hooks_allowed()
         {
             return Err(ConversationError::DrivePolicyUnenforceable);
         }

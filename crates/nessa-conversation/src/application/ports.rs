@@ -963,6 +963,48 @@ pub trait ConversationTurnOriginAudit: Send + Sync {
     fn record(&self, record: ConversationTurnOriginAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NamedFileNudgeDecision {
+    Queued,
+    NotQueued,
+    AlreadyShown,
+    PersonSpoke,
+    LeaseChanged,
+}
+
+impl NamedFileNudgeDecision {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::NotQueued => "not_queued",
+            Self::AlreadyShown => "already_shown",
+            Self::PersonSpoke => "person_spoke",
+            Self::LeaseChanged => "lease_changed",
+        }
+    }
+}
+
+pub const NAMED_FILE_NUDGE_SURFACE: &str = "nessa.named-file-nudge";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedFileNudgeAuditRecord {
+    pub conversation_id: ConversationId,
+    pub organization_id: OrganizationId,
+    pub settled_execution: String,
+    pub decision: NamedFileNudgeDecision,
+    pub names: Vec<String>,
+    pub because: Option<String>,
+    pub on_behalf_of_principal_id: PrincipalId,
+    pub on_behalf_of_surface_id: String,
+    pub observed_at_ms: u64,
+}
+
+pub trait NamedFileNudgeAudit: Send + Sync {
+    fn record(&self, record: NamedFileNudgeAuditRecord) -> ConversationFuture<'_, ()>;
+    fn decided(&self, conversation: &ConversationId, settled: &str)
+        -> ConversationFuture<'_, bool>;
+}
+
 /// Why a conversation let go of the files uploaded into it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachmentReleaseCause {

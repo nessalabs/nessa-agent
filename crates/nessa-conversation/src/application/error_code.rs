@@ -5,7 +5,7 @@
 use super::{ConversationError, DeletionFailures};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
-    agents::{AgentError, AttachmentPhase},
+    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     providers::ImageInputRefusal,
     sessions::StorageError,
 };
@@ -72,6 +72,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::ModelAccountMissing => ConversationErrorCode::ModelAccountMissing,
         ConversationError::OwnerRequired => ConversationErrorCode::OwnerRequired,
         ConversationError::AgentUnsupported => ConversationErrorCode::AgentUnsupported,
+        ConversationError::AgentUnavailable => ConversationErrorCode::AgentUnavailable,
         ConversationError::LeaseRefused(LeaseRefusal::SandboxUnavailable) => {
             ConversationErrorCode::SandboxUnavailable
         }
@@ -152,6 +153,12 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             AgentError::AttachmentUnavailable(
                 AttachmentPhase::Waiting | AttachmentPhase::Starting | AttachmentPhase::Attached,
             ) => ConversationErrorCode::TemporarilyUnavailable,
+            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::AgentUnavailable,
+            )) => ConversationErrorCode::AgentUnavailable,
+            AgentError::AttachmentUnavailable(AttachmentPhase::Failed(
+                AttachmentFailureCode::ContextNotRestored,
+            )) => ConversationErrorCode::ContextNotRestored,
             AgentError::AttachmentUnavailable(
                 AttachmentPhase::Absent | AttachmentPhase::Failed(_),
             )
@@ -192,6 +199,8 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             // The provider answered that it needs signing in where the
             // conversation runs: no retry differs until someone signs it in.
             AgentError::AuthenticationRequired { .. } => ConversationErrorCode::AgentSignInRequired,
+            AgentError::AgentUnavailable => ConversationErrorCode::AgentUnavailable,
+            AgentError::ContextNotRestored { .. } => ConversationErrorCode::ContextNotRestored,
             // Saved state this gateway cannot read, which it will not be able
             // to read later either: the failure is cached and every later
             // command is answered from it without touching the provider again.

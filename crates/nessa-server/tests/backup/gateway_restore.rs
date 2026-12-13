@@ -325,7 +325,15 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert!(opened.iter().any(|line| line["status"] == "progress"));
     let session = live.join("sessions/conv-bulk.sqlite3");
     assert!(session.is_file());
+    assert!(
+        writes_served(&gateway, &binding, "conv-bulk"),
+        "a deferred chat not fetched yet is a write the listing must be told of"
+    );
     open_served(&gateway, &binding, "conv-bulk").unwrap();
+    assert!(
+        !writes_served(&gateway, &binding, "conv-bulk"),
+        "a fetched chat's open writes nothing"
+    );
     let serving = nessa_local_database::rusqlite::Connection::open(
         gateway.join("conversations/sessions/records.sqlite3"),
     )
@@ -417,6 +425,7 @@ fn a_read_of_a_conversation_that_was_not_deferred_does_not_walk_the_restore() {
         },
         CedarInventoryPolicy::new().unwrap(),
     );
+    assert!(!opener.may_write("00000000-0000-4000-8000-0000000000aa"));
     opener.open("00000000-0000-4000-8000-0000000000aa").unwrap();
 }
 
@@ -726,6 +735,10 @@ fn a_deleted_deferred_conversation_is_not_fetched() {
         audit: root.path().join("missing-audit"),
         source: None,
     };
+    assert!(
+        writes_served(&namespace, &binding, id),
+        "a fenced deferred chat's open removes its imported stream: a write"
+    );
     open_served(&namespace, &binding, id).unwrap();
     assert!(serving_lacks(&namespace, id));
 }
@@ -868,6 +881,19 @@ fn open_served(
 ) -> Result<(), DeferredOpenFailure> {
     let policy = CedarInventoryPolicy::new().map_err(|_| DeferredOpenFailure::Unavailable)?;
     GatewayDeferredOpen::new(namespace.to_path_buf(), binding.clone(), policy).open(conversation_id)
+}
+
+fn writes_served(
+    namespace: &std::path::Path,
+    binding: &AcceptedBinding,
+    conversation_id: &str,
+) -> bool {
+    GatewayDeferredOpen::new(
+        namespace.to_path_buf(),
+        binding.clone(),
+        CedarInventoryPolicy::new().unwrap(),
+    )
+    .may_write(conversation_id)
 }
 
 fn serving_lacks(namespace: &std::path::Path, conversation_id: &str) -> bool {

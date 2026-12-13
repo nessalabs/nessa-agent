@@ -723,10 +723,6 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   }
 }
 
-.settings-row-leading {
-  display: flex;
-}
-
 .settings-row-glyph {
   display: flex;
   width: 20px;

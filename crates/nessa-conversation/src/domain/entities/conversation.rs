@@ -69,7 +69,6 @@ pub struct Conversation {
     id: ConversationId,
     owner: Owner,
     creation: Creation,
-    /// `None` for a record naming an agent this build has no adapter for.
     agent: Option<AgentId>,
     model: ConversationModelId,
     approval_mode: ConversationApprovalMode,
@@ -133,11 +132,6 @@ impl Conversation {
             deletion: None,
         }
     }
-    /// A conversation read back from its ownership record. `agent` is `None`
-    /// for a record naming an agent this build has no adapter for — one a
-    /// newer build added, say. Such a conversation is still its owner's: it is
-    /// listed, and it can be deleted; it cannot be opened
-    /// (`a_conversation_naming_an_unknown_agent_is_listed_and_deleted_but_not_opened`).
     pub fn restore(
         id: ConversationId,
         owner: Owner,
@@ -244,8 +238,6 @@ impl Conversation {
     /// provider session and the permissions already answered all belong to one
     /// agent, and handing them to another is not a switch, it is a different
     /// conversation wearing this one's identity.
-    ///
-    /// `None` when the record names an agent this build has no adapter for.
     pub fn agent(&self) -> Option<AgentId> {
         self.agent
     }

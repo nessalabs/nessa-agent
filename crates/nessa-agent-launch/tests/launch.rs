@@ -448,10 +448,28 @@ fn the_process_keeps_what_it_inherits_except_the_removed_credentials() {
 
 #[test]
 fn each_sandbox_launch_is_served_by_the_egress_its_descriptor_names() {
-    for agent in nessa_types::agents::AgentId::ALL {
-        let named = agent.descriptor().launch.sandbox_egress;
+    for agent in nessa_types::agents::vendors::ids() {
+        let named = nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
+            .launch
+            .sandbox_egress;
         let launched = LaunchAgent::named(agent.name())
             .map(|launch| serde_json::to_value(launch.provider()).unwrap());
         assert_eq!(launched, named.map(Value::from), "{}", agent.name());
+    }
+}
+
+#[test]
+fn spec_agent_039_only_compiled_agents_have_a_sandbox_launch() {
+    let compiled: Vec<_> = nessa_types::agents::vendors::ids().collect();
+    for agent in agents() {
+        assert!(
+            compiled.contains(&agent.agent()),
+            "{}",
+            agent.agent().name()
+        );
+    }
+    for name in ["quokka", "stand-in", "acme-agent"] {
+        assert!(LaunchAgent::named(name).is_none(), "{name}");
     }
 }

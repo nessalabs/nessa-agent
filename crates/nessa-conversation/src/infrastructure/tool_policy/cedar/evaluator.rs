@@ -51,7 +51,7 @@ impl CedarToolPolicyEvaluator {
                 ),
                 (
                     "source",
-                    RestrictedExpression::new_string(source(call.source()).to_owned()),
+                    RestrictedExpression::new_string(source(call.source())),
                 ),
             ],
         )?;
@@ -90,8 +90,8 @@ impl ToolPolicyEvaluator for CedarToolPolicyEvaluator {
 }
 
 /// Who named a tool, as `tools.cedar` compares it.
-fn source(source: ToolSource) -> &'static str {
-    source.name()
+fn source(source: ToolSource) -> String {
+    source.name().to_owned()
 }
 
 #[cfg(test)]

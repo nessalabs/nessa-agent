@@ -32,6 +32,7 @@ export const inventory: Inventory = {
     "Browser tab",
     "Voice call",
   ],
+  "Window/A part stopped working": ["Crashed", "Crashed over window", "Did not load"],
   "Window/Layouts": workspaceLayouts.map((layout) => layout.label),
   "Window/On a failing gateway": [
     ...failureReasons,

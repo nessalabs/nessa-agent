@@ -244,10 +244,14 @@ async fn compiled_binding_opens_and_restores_with_the_pinned_binary() {
     let catalog = load_catalog(
         File::open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../catalog/models.json"))
             .unwrap(),
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
     )
     .unwrap();
-    let model = ModelMetadata::try_from(catalog.select("opencode", "opencode/big-pickle").unwrap())
-        .unwrap();
+    let model = ModelMetadata::from_dto(
+        catalog.select("opencode", "opencode/big-pickle").unwrap(),
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap();
     let binding = AcpBinding::<Opencode>::new(
         config,
         &model,
@@ -480,6 +484,43 @@ async fn spec_hostrt_021_above_unenforced_max_audited() {
     assert_eq!(untested[0].version(), "1.18.31");
     assert_eq!(untested[0].max_tested(), "1.18.0");
     assert_eq!(untested[0].cause(), NativeHooksLaunchCause::DirectOpen);
+}
+
+struct ReplacedAfterSpawn;
+
+impl ReportedVersion for ReplacedAfterSpawn {
+    fn check(
+        &self,
+        _: Option<&str>,
+    ) -> Result<VersionFit, nessa_types::agents::runtimes::RuntimeRefusal> {
+        Ok(VersionFit::Tested)
+    }
+
+    fn check_session(&self) -> Result<(), nessa_types::agents::runtimes::RuntimeRefusal> {
+        Err(nessa_types::agents::runtimes::RuntimeRefusal::Changed)
+    }
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_a_process_whose_file_was_replaced_opens_no_session() {
+    let _process_slot = process_test_slot().await;
+    let (root, binding) = opened_with(
+        checked_program(
+            PathBuf::from("/usr/bin/python3"),
+            Arc::new(ReplacedAfterSpawn),
+        ),
+        Arc::new(RecordingAudit::default()),
+    );
+    let refused = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .err()
+        .expect("a process started from a replaced file opens no session");
+    assert!(
+        format!("{refused:?}").contains("agent_runtime_changed"),
+        "{refused:?}"
+    );
+    never_opened(&root);
 }
 
 #[tokio::test]
@@ -1238,4 +1279,192 @@ async fn spec_hostrt_021_unaudited_above_tested_never_opens() {
         "{refused:?}"
     );
     never_opened(&root);
+}
+
+struct TurnGate {
+    program: ExecutableUseSnapshot,
+    listed: Arc<std::sync::atomic::AtomicBool>,
+    refused_at: Option<GateCheck>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum GateCheck {
+    Admission,
+    Session,
+}
+
+impl ExecutableUse for TurnGate {
+    fn executable(&self) -> &std::path::Path {
+        self.program.executable()
+    }
+
+    fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+        if matches!(self.refused_at, Some(GateCheck::Admission)) {
+            return Err(ExecutableUseAdmissionFailure::without_owner(
+                ExecutableUseError::agent_unavailable(),
+            ));
+        }
+        self.program.admit()
+    }
+
+    fn check_session(&self) -> Result<(), ExecutableUseError> {
+        if matches!(self.refused_at, Some(GateCheck::Session)) {
+            return Err(ExecutableUseError::agent_unavailable());
+        }
+        self.program.check_session()
+    }
+
+    fn offered(&self) -> bool {
+        self.listed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn check_turn(&self) -> Result<(), ExecutableUseError> {
+        if self.listed.load(std::sync::atomic::Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err(ExecutableUseError::agent_unavailable())
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_agent_031_a_warm_session_sends_no_prompt_once_its_agent_is_unlisted() {
+    let _process_slot = process_test_slot().await;
+    let (root, mut config, model) = opencode_configuration("echo", 16);
+    let listed = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    config.executable = ExecutableUseSnapshot::new(
+        config.executable.executable().to_owned(),
+        Arc::new(TurnGate {
+            program: config.executable.clone(),
+            listed: listed.clone(),
+            refused_at: None,
+        }),
+    )
+    .unwrap();
+    let binding = AcpBinding::<Opencode>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap()
+    .with_state_directory(root.path().join("opencode-state"));
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("first"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    assert_eq!(
+        next(&mut opened).await,
+        ExecutionUpdate::Message(MessageChunk::text("first"))
+    );
+    assert_eq!(
+        next(&mut opened).await,
+        ExecutionUpdate::Finished(ExecutionOutcome::Completed)
+    );
+    assert!(AgentProvider::offered(&binding));
+    listed.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(!AgentProvider::offered(&binding));
+    let refused = opened
+        .session
+        .execute(prompt("second"), Arc::new(|| Ok(())))
+        .await
+        .into_result();
+    assert_eq!(refused, Err(AgentError::AgentUnavailable));
+    assert!(
+        timeout(Duration::from_millis(300), opened.events.next())
+            .await
+            .is_err(),
+        "the agent answered a prompt it was never sent"
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
+async fn spec_agent_031_an_unlisted_agent_opens_no_session_whichever_check_notices() {
+    for check in [GateCheck::Admission, GateCheck::Session] {
+        let _process_slot = process_test_slot().await;
+        let (root, mut config, model) = opencode_configuration("echo", 16);
+        config.executable = ExecutableUseSnapshot::new(
+            config.executable.executable().to_owned(),
+            Arc::new(TurnGate {
+                program: config.executable.clone(),
+                listed: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                refused_at: Some(check),
+            }),
+        )
+        .unwrap();
+        let binding = AcpBinding::<Opencode>::new(
+            config,
+            &model,
+            TokenLimits::new(900, 100).unwrap(),
+            Arc::new(RecordingAudit::default()),
+        )
+        .unwrap()
+        .with_state_directory(root.path().join("opencode-state"));
+        let refused = binding
+            .open(ProviderOpenRequest::without_startup_control(None))
+            .await
+            .err()
+            .expect("an unlisted agent opens no session");
+        assert!(
+            matches!(refused.cause(), AgentError::AgentUnavailable),
+            "{check:?}: {refused:?}"
+        );
+    }
+}
+
+async fn open_logged(mode: &str) -> (Result<(), String>, String) {
+    let captured = CapturedLog::default();
+    let _logging = captured.install();
+    let (_root, binding) = test_opencode_binding(mode, 16);
+    let opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .map(|_| ())
+        .map_err(|error| format!("{error:?}"));
+    (opened, captured.text())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_043_an_agent_that_dies_at_start_leaves_its_stderr_in_the_log() {
+    let _process_slot = process_test_slot().await;
+    let (opened, log) = open_logged("dies-at-start").await;
+    assert!(opened.is_err());
+    let line = log
+        .lines()
+        .find(|line| line.contains("agent failed before it answered initialize"))
+        .unwrap_or_else(|| panic!("no failed start logged: {log}"));
+    assert!(
+        line.contains("sandbox: nested sandbox refused under $HOME"),
+        "{line}"
+    );
+    assert!(!line.contains("caller-home"), "{line}");
+    assert!(line.contains("exit status: 3"), "{line}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn spec_hostrt_043_an_agent_that_starts_logs_nothing_of_its_stderr() {
+    let _process_slot = process_test_slot().await;
+    let (opened, log) = open_logged("talks-on-stderr").await;
+    opened.expect("an agent that writes to stderr and answers still opens");
+    assert!(!log.contains("starting under"), "{log}");
+    assert!(
+        !log.contains("agent failed before it answered initialize"),
+        "{log}"
+    );
 }

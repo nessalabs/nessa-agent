@@ -1,3 +1,4 @@
+import type { LibraryAsk, LibraryPage } from "../model/artifact-library"
 import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { SignInAgent } from "../../../provider-authentication/model/recovery"
@@ -866,6 +867,8 @@ export interface ArtifactSource {
     resolved: boolean,
   ): Promise<ArtifactCommentAnswer>
   revise(key: ArtifactKey, commit: SentCommit): Promise<ArtifactRevision>
+  library(gatewayId: string, ask: LibraryAsk): Promise<LibraryPage>
+  opened(key: ArtifactKey): Promise<void>
 }
 
 export interface ArtifactChanges {

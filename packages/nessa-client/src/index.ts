@@ -35,6 +35,7 @@ export {
   type ChannelApi,
   type AppsApi,
   channelRefusal,
+  type AgentEnablementChoice,
   type AgentsApi,
   type AgentAccountsApi,
   type RecordReadApi,
@@ -324,9 +325,12 @@ export {
 } from "./application/voice-error.js"
 export {
   VoiceErrorCode,
+  VoiceReadTool,
   VoiceToolName,
   VoiceTransport,
   type VoiceCall,
+  type VoiceReadArguments,
+  type VoiceReadResult,
   type VoiceStatus,
 } from "./generated/product.js"
 export { type PairingApi } from "./presentation/pairing-api.js"
@@ -433,6 +437,8 @@ export type {
   AgentsApplyLaunchSourcesResult,
   AgentCatalogStatus,
   AgentRuntimeState,
+  AgentRuntimeNote,
+  AgentRuntimeNoteKind,
   AgentRuntimeStatus,
   AgentRuntimeGeneration,
   AgentsRuntimeStatusResult,
@@ -712,6 +718,14 @@ export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js
 export type { ChangesApi } from "./presentation/changes-api.js"
 export { artifactBounds } from "./presentation/artifacts-api.js"
 export type { ArtifactsApi } from "./presentation/artifacts-api.js"
+export {
+  ArtifactKind,
+  type ArtifactLibraryCursor,
+  type ArtifactLibraryParams,
+  type ArtifactLibraryResult,
+  type ArtifactLibraryRow,
+  type ArtifactReach,
+} from "./generated/product.js"
 export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,

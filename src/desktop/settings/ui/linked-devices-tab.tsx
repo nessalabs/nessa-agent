@@ -36,7 +36,7 @@ import {
   busy,
   canAct,
   canCancel,
-  canPair,
+  canStartPairing,
   canPoll,
   canReplace,
   canToggle,
@@ -196,6 +196,7 @@ function ManagedDevices({
   // open on the gateway; the row offers it again. A new code opens the modal.
   const [closed, setClosed] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState<IntroducedPhone | null>(null)
+  const [tunnelOpen, setTunnelOpen] = useState(false)
   const shown =
     state.code !== null && state.code.invitationId !== closed ? state.code : null
   const page = useRef<HTMLDivElement>(null)
@@ -259,7 +260,11 @@ function ManagedDevices({
       data-connection={state.connection}
       aria-busy={busy(state) || undefined}
     >
-      <LinkingGroup state={state} dispatch={dispatch} />
+      {state.linking === "off" ? (
+        <PairingGroup state={state} dispatch={dispatch} onShow={() => setClosed(null)} />
+      ) : state.linking !== "on" ? (
+        <LinkingGroup state={state} dispatch={dispatch} />
+      ) : null}
       {state.linking === "on" ? (
         <>
           <PairingGroup
@@ -293,7 +298,16 @@ function ManagedDevices({
           <DevicesGroup state={state} dispatch={dispatch} />
           {/* Said under the devices it is about, not after the tunnel's group. */}
           {shown === null ? notice : null}
-          {state.switching === null ? <TunnelGroup gateway={gateway} /> : null}
+          {state.switching === null ? (
+            <TunnelGroup
+              gateway={gateway}
+              keepOpen={state.linkingNotice !== null}
+              onOpen={setTunnelOpen}
+            />
+          ) : null}
+          {tunnelOpen || state.switching !== null || state.linkingNotice !== null ? (
+            <LinkingGroup state={state} dispatch={dispatch} />
+          ) : null}
         </>
       ) : (
         notice
@@ -302,12 +316,6 @@ function ManagedDevices({
   )
 }
 
-/**
- * The Native linking switch. Flipping it saves the choice on the gateway,
- * which restarts itself to apply it; the switch holds the new value until
- * the gateway that comes back says where it stands. No group title: the
- * row's own label names it.
- */
 function LinkingGroup({
   state,
   dispatch,
@@ -327,19 +335,17 @@ function LinkingGroup({
           : sentences.on
   const footnote = state.linkingNotice
     ? linkingNoticeText[state.linkingNotice]
-    : state.linking === "on" || state.linking === "off"
-      ? sentences.restartNote
-      : undefined
+    : undefined
   return (
     <SettingsGroup surface="flat" footnote={footnote} data-linking-switch>
       <SettingsRow
-        label="Native linking"
+        label="Phone linking"
         detail={detail}
         control={
           <Switch
             checked={linkingShown(state)}
             disabled={!canToggle(state)}
-            aria-label="Native linking"
+            aria-label="Phone linking"
             onCheckedChange={(enabled) => dispatch({ type: "setLinking", enabled })}
           />
         }
@@ -358,20 +364,28 @@ function PairingGroup({
   onShow: () => void
 }) {
   const open = state.code?.invitationId ?? state.hiddenInvitation
+  const footnote =
+    state.linking === "off" &&
+    state.linkingNotice &&
+    !(state.pairAfterLinking && state.linkingNotice === "restarting")
+      ? linkingNoticeText[state.linkingNotice]
+      : undefined
   return (
-    <SettingsGroup surface="flat">
+    <SettingsGroup surface="flat" footnote={footnote}>
       <SettingsRow
         label={sentences.pair}
         detail={
-          state.code?.state === "used"
-            ? sentences.codeUsed
-            : state.code?.state === "cancelled"
-              ? sentences.codeCancelled
-              : state.code
-                ? sentences.codeOpen
-                : state.hiddenInvitation
-                  ? sentences.codeHidden
-                  : sentences.pairDetail
+          state.pairAfterLinking
+            ? sentences.turningOn
+            : state.code?.state === "used"
+              ? sentences.codeUsed
+              : state.code?.state === "cancelled"
+                ? sentences.codeCancelled
+                : state.code
+                  ? sentences.codeOpen
+                  : state.hiddenInvitation
+                    ? sentences.codeHidden
+                    : sentences.pairDetail
         }
         data-pairing-row
         tabIndex={-1}
@@ -381,10 +395,10 @@ function PairingGroup({
               type="button"
               className="settings-button settings-button-primary"
               data-linked-action="pair"
-              disabled={!canPair(state)}
+              disabled={!canStartPairing(state)}
               onClick={() => dispatch({ type: "pair" })}
             >
-              {sentences.pair}
+              {sentences.pairButton}
             </button>
           ) : (
             <span className="linked-actions">

@@ -7,6 +7,7 @@ const every = {
   "not-waiting": true,
   "not-supported": true,
   "agent-not-configured": true,
+  "agent-unavailable": true,
   "signed-out": true,
   "not-started": true,
   "not-ready": true,

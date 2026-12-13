@@ -37,7 +37,7 @@ it("rests both rows when this window has no gateway", async () => {
     expect(toggle(id)).toBeNull()
   }
   expect(host.textContent).toContain(
-    "Hooks can approve or change tool calls without asking. Turn on only for projects you trust.",
+    "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust.",
   )
 })
 
@@ -130,7 +130,7 @@ it("keeps the stored choice when the agent is not in the catalog", async () => {
   await act(async () => {})
   expect(toggle("claude-native-hooks")?.getAttribute("aria-checked")).toBe("true")
   expect(row("claude-native-hooks")?.textContent).toContain("Not set up")
-  expect(host.textContent).toContain("only for projects you trust")
+  expect(host.textContent).toContain("off for projects you don’t trust")
 })
 
 it("reads the choice again when the window regains focus or becomes visible", async () => {

@@ -24,7 +24,9 @@ use std::path::{Path, PathBuf};
 /// The agent the desktop starts with when nothing else has been chosen: the
 /// first agent listed.
 fn default_agent() -> AgentId {
-    AgentId::ALL[0]
+    nessa_types::agents::vendors::ids()
+        .next()
+        .expect("a build compiles at least one agent")
 }
 
 /// How the desktop launches a bundled adapter, relative to the resource
@@ -34,7 +36,10 @@ fn default_agent() -> AgentId {
 pub(super) fn bundled_launch(
     agent: AgentId,
 ) -> Option<&'static nessa_types::agents::launch::BundledAdapter> {
-    agent.descriptor().launch.bundled.as_ref()
+    nessa_types::agents::vendors::compiled(agent)?
+        .launch
+        .bundled
+        .as_ref()
 }
 
 pub(super) fn configure(
@@ -51,12 +56,11 @@ pub(super) fn configure(
     // launch is skipped here rather than looked for. Current-agent composition
     // independently decides whether that agent has a verified launch on this
     // host.
-    let launches: Vec<(AgentId, PathBuf, PathBuf, &str)> = AgentId::ALL
-        .iter()
+    let launches: Vec<(AgentId, PathBuf, PathBuf, &str)> = nessa_types::agents::vendors::ids()
         .filter_map(|agent| {
-            let adapter = bundled_launch(*agent)?;
+            let adapter = bundled_launch(agent)?;
             Some((
-                *agent,
+                agent,
                 bundle.join(adapter.command),
                 bundle.join(adapter.entry),
                 adapter.default_model,

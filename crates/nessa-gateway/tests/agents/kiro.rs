@@ -12,6 +12,16 @@ fn spec_kirosi_001_signed_in() {
 }
 
 #[test]
+fn spec_kirosi_001_signed_in_on_3_x() {
+    let reply = b"{\"accountType\":\"IamIdentityCenter\",\"email\":\"a@b\"}\nProfile:\n  Name: work\n  Region: us-east-1\n";
+    assert_eq!(answer(Some(0), reply), Ok(true));
+    assert_eq!(
+        answer(Some(0), br#"{"accountType":"BuilderId","email":"a@b"}"#),
+        Ok(true)
+    );
+}
+
+#[test]
 fn spec_kirosi_001_signed_out() {
     assert_eq!(answer(Some(1), br#"{"account":null}"#), Ok(false));
 }
@@ -24,6 +34,12 @@ fn spec_kirosi_001_failed() {
         (Some(0), br#"{"account":null}"#),
         (Some(2), br#"{"account":null}"#),
         (None, br#"{"account":null}"#),
+        (Some(1), br#"{"accountType":"BuilderId"}"#),
+        (Some(0), br#"{"accountType":""}"#),
+        (Some(0), br#"{"accountType":null}"#),
+        (Some(0), br#"{"accountType":"  "}"#),
+        (Some(0), br#"{"account":null,"accountType":"BuilderId"}"#),
+        (Some(1), br#"{"account":null,"accountType":"BuilderId"}"#),
     ] {
         assert_eq!(
             answer(code, output),
@@ -41,6 +57,8 @@ fn spec_kirosi_001_malformed() {
         b"[]",
         br#"{"user":null}"#,
         br#"{"account":null"#,
+        b"Profile:\n  Name: work\n",
+        b"\n[1,2]\n{\"account\":{}}\n",
     ] {
         assert_eq!(answer(Some(1), output), Err(ProbeFailure::Unanswered));
         assert_eq!(answer(Some(0), output), Err(ProbeFailure::Unanswered));
@@ -119,16 +137,16 @@ fn spec_kirosi_001_failed_through_the_launch() {
 
 #[test]
 fn an_own_login_is_registered_for_exactly_the_agents_whose_descriptor_runs_on_one() {
-    for agent in nessa_protocol::agents::AgentId::ALL {
-        let runs_on_one = agent
-            .descriptor()
+    for agent in nessa_types::agents::vendors::ids() {
+        let runs_on_one = nessa_types::agents::vendors::compiled(agent)
+            .expect("compiled")
             .launch
             .api_key
             .as_ref()
             .is_some_and(|launch| launch.own_sign_in)
             && cfg!(unix);
         assert_eq!(
-            super::super::own_sign_in(*agent).is_some(),
+            super::super::own_sign_in(agent).is_some(),
             runs_on_one,
             "{}",
             agent.name()

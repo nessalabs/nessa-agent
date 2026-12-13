@@ -4,6 +4,7 @@ use serde_json::Value;
 pub(super) fn verify_config(
     result: &Value,
     model: &str,
+    alias: Option<&str>,
     expected_mode: Option<&str>,
 ) -> Result<(), AgentError> {
     let options = result
@@ -24,7 +25,8 @@ pub(super) fn verify_config(
     }
     // Establish an unambiguous selection before interpreting either value. Mode
     // duplicates are invalid even before the host applies its initial default.
-    if current(model_option) != Some(model) {
+    let reported = current(model_option);
+    if !(reported == Some(model) || alias.is_some_and(|alias| reported == Some(alias))) {
         return Err(protocol(
             "provider did not select the exact configured model",
         ));

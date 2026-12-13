@@ -31,7 +31,10 @@ fn a_regular_executable_in_a_safe_folder_is_a_file_with_its_identity() {
         panic!("not a file");
     };
     assert_eq!(executable, std::fs::canonicalize(&path).unwrap());
-    assert_eq!(probe(root.path()).identity(&executable), Some(identity));
+    assert_eq!(
+        identity,
+        identity_of(&std::fs::metadata(&executable).unwrap())
+    );
 }
 
 #[test]
@@ -162,5 +165,88 @@ async fn a_failing_or_silent_version_answer_is_no_answer() {
             .version(&path, &[], &[PathBuf::from("/bin")])
             .await,
         None
+    );
+}
+
+#[tokio::test]
+async fn spec_hostrt_042_multiplexer_answers_by_name() {
+    let root = root();
+    let launcher = program(
+        &root.path().join("tools"),
+        "launcher",
+        "case \"$(basename \"$0\")\" in claude) echo 2.1.345 ;; *) echo unknown tool >&2; exit 2 ;; esac",
+        0o755,
+    );
+    let bin = root.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let found = bin.join("claude");
+    std::os::unix::fs::symlink(&launcher, &found).unwrap();
+    let probe = probe(root.path());
+    let Inspection::File { executable, .. } = probe.inspect(&found) else {
+        panic!("not a file");
+    };
+    assert_eq!(executable, std::fs::canonicalize(&launcher).unwrap());
+    let search = [PathBuf::from("/bin"), PathBuf::from("/usr/bin")];
+    assert_eq!(
+        probe.version(&found, &[], &search).await.as_deref(),
+        Some("2.1.345\n")
+    );
+    assert_eq!(probe.version(&executable, &[], &search).await, None);
+}
+
+#[test]
+fn spec_hostrt_042_a_link_through_a_folder_others_can_change_is_unsafe() {
+    let root = root();
+    let real = program(&root.path().join("tools"), "claude", "echo 2.1.345", 0o755);
+    let open = root.path().join("open");
+    std::fs::create_dir_all(&open).unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let middle = open.join("claude");
+    std::os::unix::fs::symlink(&real, &middle).unwrap();
+    let bin = root.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let found = bin.join("claude");
+    std::os::unix::fs::symlink(&middle, &found).unwrap();
+    assert_eq!(
+        probe(root.path()).inspect(&found),
+        Inspection::Invalid(InvalidReason::UnsafeFolder)
+    );
+}
+
+#[test]
+fn spec_hostrt_042_a_link_through_a_temporary_folder_is_refused() {
+    let root = root();
+    let real = program(&root.path().join("tools"), "claude", "echo 2.1.345", 0o755);
+    let scratch = root.path().join("scratch");
+    std::fs::create_dir_all(&scratch).unwrap();
+    let middle = scratch.join("claude");
+    std::os::unix::fs::symlink(&real, &middle).unwrap();
+    let bin = root.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let found = bin.join("claude");
+    std::os::unix::fs::symlink(Path::new("../scratch/claude"), &found).unwrap();
+    let probe = LocalRuntimeProbe::new(
+        Some(root.path().to_path_buf()),
+        vec![scratch.clone()],
+        current_user(),
+    );
+    assert_eq!(
+        probe.inspect(&found),
+        Inspection::Invalid(InvalidReason::TemporaryFolder)
+    );
+}
+
+#[test]
+fn spec_hostrt_042_a_folder_link_inside_an_open_folder_is_unsafe() {
+    let root = root();
+    let tools = root.path().join("tools");
+    program(&tools, "claude", "echo 2.1.345", 0o755);
+    let open = root.path().join("open");
+    std::fs::create_dir_all(&open).unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o777)).unwrap();
+    std::os::unix::fs::symlink(&tools, open.join("linked")).unwrap();
+    assert_eq!(
+        probe(root.path()).inspect(&open.join("linked/claude")),
+        Inspection::Invalid(InvalidReason::UnsafeFolder)
     );
 }

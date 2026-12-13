@@ -88,6 +88,7 @@ export {
   PlaceContentProvider,
   useSidebarView,
 } from "./ui/chrome/sidebar-view"
+export { pageNames } from "./model/sidebar-view"
 export { SidebarRow } from "./ui/source-list/sidebar-row"
 export { SidebarFrame } from "./ui/source-list/sidebar-frame"
 export { IdentityFooter } from "./ui/chrome/identity-footer"
@@ -186,9 +187,11 @@ export {
   type SshHostsPorts,
   type SshHostsView,
 } from "./application/ssh-hosts"
+export { failureKey, failureNote } from "./model/ssh-hosts"
 export type {
   SshForwardView,
   SshHostButton,
+  SshHostFailure,
   SshHostRow,
   SshHostState,
   SshRegistration,

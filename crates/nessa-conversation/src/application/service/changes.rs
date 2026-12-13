@@ -204,7 +204,7 @@ impl ConversationService {
             .ok_or(ChangesFailure::Unavailable)
     }
 
-    async fn admit_changes(
+    pub(super) async fn admit_changes(
         &self,
         caller: &ConversationCaller,
         id: &ConversationId,
