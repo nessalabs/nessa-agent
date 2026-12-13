@@ -201,6 +201,7 @@ describe("GithubIssuesView", () => {
     await act(async () => {
       jumpBtn?.click()
     })
-    expect(modal?.textContent).toContain("feature/health-plugin")
+    const jumpedModal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
+    expect(jumpedModal?.textContent).toContain("feature/health-plugin")
   })
 })

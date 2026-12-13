@@ -5110,6 +5110,7 @@ pub struct GithubReactCommentParams {
 pub struct GithubReactCommentResult {
     pub id: u64,
     pub content: String,
+    pub created: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

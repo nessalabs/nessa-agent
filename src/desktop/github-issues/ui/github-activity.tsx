@@ -40,7 +40,13 @@ function extractPlainText(node: ReactNode): string {
 }
 
 function deploymentStatusClass(href: string, children: ReactNode): string | undefined {
-  if (!href.includes("vercel.com")) return undefined
+  let host: string
+  try {
+    host = new URL(href).hostname.toLowerCase()
+  } catch {
+    return undefined
+  }
+  if (host !== "vercel.com" && !host.endsWith(".vercel.com")) return undefined
   const label = extractPlainText(children).trim().toLowerCase()
   if (label === "ready") return "gh-md-status-ready"
   if (label === "error" || label === "failed") return "gh-md-status-bad"
@@ -137,8 +143,27 @@ export function GithubActivity({
   const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
   const composerRef = useRef<HTMLInputElement>(null)
 
+  const itemIdentity = `${item.fullRepo}#${item.number}`
+  const mountedRef = useRef(true)
+  const activeKeyRef = useRef(itemIdentity)
+  const mutationSeqRef = useRef(0)
+  activeKeyRef.current = itemIdentity
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
+    mutationSeqRef.current += 1
+    const startMutationSeq = mutationSeqRef.current
+    setDraft("")
+    setSendingDraft(false)
+    setLikedReactions(new Map())
+    setLikingIds(new Set())
     if (!gateway?.readComments) {
       setComments([])
       setLoading(false)
@@ -156,10 +181,13 @@ export function GithubActivity({
     setError(null)
     setActionError(null)
     void gateway.readComments(item.fullRepo, item.number).then((outcome) => {
-      if (cancelled) return
+      if (cancelled || !mountedRef.current || activeKeyRef.current !== itemIdentity)
+        return
       setLoading(false)
       if (outcome.ok) {
-        setComments(outcome.comments)
+        if (mutationSeqRef.current === startMutationSeq) {
+          setComments(outcome.comments)
+        }
       } else if (!cached) {
         setError(outcome.sentence)
       }
@@ -167,7 +195,10 @@ export function GithubActivity({
     return () => {
       cancelled = true
     }
-  }, [gateway, item.fullRepo, item.number])
+  }, [gateway, item.fullRepo, item.number, itemIdentity])
+
+  const isStillActive = (key: string) =>
+    mountedRef.current && activeKeyRef.current === key
 
   const postComment = async (body: string): Promise<boolean> => {
     const trimmed = body.trim()
@@ -176,9 +207,12 @@ export function GithubActivity({
       openOnGithub(`${item.url}#new_comment_field`)
       return false
     }
+    const reqKey = itemIdentity
     setActionError(null)
     const outcome = await gateway.addComment(item.fullRepo, item.number, trimmed)
+    if (!isStillActive(reqKey)) return false
     if (outcome.ok) {
+      mutationSeqRef.current += 1
       setComments((prev) =>
         prev.some((c) => c.id === outcome.comment.id) ? prev : [...prev, outcome.comment],
       )
@@ -194,9 +228,11 @@ export function GithubActivity({
       return
     }
     if (likingIds.has(comment.id)) return
+    const reqKey = itemIdentity
     const existingReactionId = likedReactions.get(comment.id)
     if (existingReactionId !== undefined) {
       if (!gateway.unreactComment || existingReactionId <= 0) return
+      mutationSeqRef.current += 1
       setActionError(null)
       setLikingIds((prev) => new Set(prev).add(comment.id))
       setLikedReactions((prev) => {
@@ -217,6 +253,7 @@ export function GithubActivity({
         comment.id,
         existingReactionId,
       )
+      if (!isStillActive(reqKey)) return
       setLikingIds((prev) => {
         const next = new Set(prev)
         next.delete(comment.id)
@@ -233,6 +270,7 @@ export function GithubActivity({
       }
       return
     }
+    mutationSeqRef.current += 1
     setActionError(null)
     setLikingIds((prev) => new Set(prev).add(comment.id))
     setLikedReactions((prev) => new Map(prev).set(comment.id, 0))
@@ -247,6 +285,7 @@ export function GithubActivity({
       comment.id,
       "+1",
     )
+    if (!isStillActive(reqKey)) return
     setLikingIds((prev) => {
       const next = new Set(prev)
       next.delete(comment.id)
@@ -254,6 +293,15 @@ export function GithubActivity({
     })
     if (outcome.ok) {
       setLikedReactions((prev) => new Map(prev).set(comment.id, outcome.id))
+      if (!outcome.created) {
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === comment.id
+              ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+              : c,
+          ),
+        )
+      }
     } else {
       setLikedReactions((prev) => {
         const next = new Map(prev)
@@ -375,8 +423,10 @@ export function GithubActivity({
           e.preventDefault()
           const trimmed = draft.trim()
           if (!trimmed || sendingDraft) return
+          const reqKey = itemIdentity
           setSendingDraft(true)
           const ok = await postComment(trimmed)
+          if (!isStillActive(reqKey)) return
           setSendingDraft(false)
           if (ok) setDraft("")
         }}

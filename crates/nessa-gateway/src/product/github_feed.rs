@@ -19,7 +19,7 @@ use serde_json::Value;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap};
 
-const MAX_REPOSITORIES: usize = 12;
+const MAX_REPOSITORIES: usize = 64;
 const PER_REPO_ITEMS: u32 = 30;
 const MAX_ENRICHED_PULLS: usize = 15;
 const FETCH_CONCURRENCY: usize = 6;
@@ -388,7 +388,8 @@ pub(super) async fn add_comment(github: &GithubRoutes, frame: &RequestFrame) -> 
         return failure(&frame.id, "invalid_request");
     };
     let trimmed = params.body.trim();
-    if params.number == 0 || trimmed.is_empty() {
+    if params.number == 0 || trimmed.is_empty() || trimmed.chars().count() > MAX_COMMENT_BODY_CHARS
+    {
         return failure(&frame.id, "invalid_request");
     }
     let Some((owner, name)) = params.repository.split_once('/') else {
@@ -397,7 +398,7 @@ pub(super) async fn add_comment(github: &GithubRoutes, frame: &RequestFrame) -> 
     let Ok(repo) = GithubRepository::new(owner, name) else {
         return failure(&frame.id, "invalid_request");
     };
-    let answer = match github
+    let outcome = match github
         .connections
         .write_repository(
             &repo,
@@ -408,13 +409,13 @@ pub(super) async fn add_comment(github: &GithubRoutes, frame: &RequestFrame) -> 
         )
         .await
     {
-        Ok(value) => value,
-        Err(GithubReadError::NotConnected) => {
+        Ok(outcome) => outcome,
+        Err(error) if is_auth_error(&error) => {
             return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
         }
         Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
     };
-    let Some(comment) = parse_comment(&params.repository, params.number, &answer) else {
+    let Some(comment) = parse_comment(&params.repository, params.number, &outcome.value) else {
         return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
     };
     success(&frame.id, &GithubAddCommentResult { comment })
@@ -440,7 +441,7 @@ pub(super) async fn react_comment(github: &GithubRoutes, frame: &RequestFrame) -
         }
         _ => return failure(&frame.id, "invalid_request"),
     };
-    let answer = match github
+    let outcome = match github
         .connections
         .write_repository(
             &repo,
@@ -451,18 +452,21 @@ pub(super) async fn react_comment(github: &GithubRoutes, frame: &RequestFrame) -
         )
         .await
     {
-        Ok(value) => value,
-        Err(GithubReadError::NotConnected) => {
+        Ok(outcome) => outcome,
+        Err(error) if is_auth_error(&error) => {
             return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
         }
         Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
     };
-    let id = answer["id"].as_u64().unwrap_or(1).max(1);
+    let Some(id) = outcome.value["id"].as_u64().filter(|id| *id > 0) else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
     success(
         &frame.id,
         &GithubReactCommentResult {
             id,
             content: content.to_owned(),
+            created: outcome.created,
         },
     )
 }
@@ -499,7 +503,7 @@ pub(super) async fn unreact_comment(
         Ok(_) | Err(GithubReadError::Api(GithubReadFailure::NotFound)) => {
             success(&frame.id, &GithubUnreactCommentResult { removed: true })
         }
-        Err(GithubReadError::NotConnected) => {
+        Err(error) if is_auth_error(&error) => {
             failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str())
         }
         Err(_) => failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),

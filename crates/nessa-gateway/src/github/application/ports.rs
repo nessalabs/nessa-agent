@@ -77,6 +77,7 @@ pub enum GithubReadFailure {
     NotFound,
     /// GitHub refused this sign-in for the operation.
     Unauthorized,
+    Forbidden,
     /// GitHub could not be reached, timed out, or failed on its side.
     Unreachable,
     /// GitHub's rate limit, primary or secondary: no answer yet, and the
@@ -98,6 +99,7 @@ pub struct GithubAnswerMeta {
     pub remaining: Option<u64>,
     pub reset: Option<i64>,
     pub retry_after: Option<u64>,
+    pub created: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

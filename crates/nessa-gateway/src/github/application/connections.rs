@@ -52,9 +52,21 @@ pub enum GithubReadError {
     Api(GithubReadFailure),
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct GithubWriteOutcome {
+    pub value: Value,
+    pub created: bool,
+}
+
 /// The sign-in, and what changes it.
 pub struct GithubConnections {
     inner: Arc<Inner>,
+}
+
+#[derive(Clone)]
+struct GenerationGate {
+    changes: Arc<tokio::sync::RwLock<()>>,
+    refresh: Arc<tokio::sync::Mutex<()>>,
 }
 
 struct Inner {
@@ -63,8 +75,7 @@ struct Inner {
     store: Arc<dyn GithubTokenStore>,
     audit: Arc<dyn GithubAudit>,
     timer: Arc<dyn Timer>,
-    changes: Mutex<Option<(u64, Arc<tokio::sync::RwLock<()>>)>>,
-    refresh_lock: tokio::sync::Mutex<()>,
+    changes: Mutex<Option<(u64, GenerationGate)>>,
     sign_ins: AtomicU64,
     state: Mutex<State>,
     budget: GithubBudget,
@@ -171,7 +182,6 @@ impl GithubConnections {
                 audit,
                 timer,
                 changes: Mutex::new(None),
-                refresh_lock: tokio::sync::Mutex::new(()),
                 sign_ins: AtomicU64::new(1),
                 state: Mutex::new(state),
                 budget: GithubBudget::default(),
@@ -300,11 +310,15 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
-                if let Some(fresh) = self
-                    .inner
-                    .refresh_after_unauthorized(generation, &token)
-                    .await
-                {
+                let refreshed = tokio::select! {
+                    biased;
+                    _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
+                    fresh = self.inner.refresh_after_unauthorized(generation, &token) => fresh,
+                };
+                if *stop.borrow() || stop.has_changed().is_err() {
+                    return Err(GithubReadError::Cancelled);
+                }
+                if let Some(fresh) = refreshed {
                     token = fresh;
                     continue;
                 }
@@ -377,7 +391,7 @@ impl GithubConnections {
         repository: &GithubRepository,
         kind: GithubWriteKind,
         payload: Value,
-    ) -> Result<Value, GithubReadError> {
+    ) -> Result<GithubWriteOutcome, GithubReadError> {
         let generation = self
             .inner
             .access
@@ -411,11 +425,15 @@ impl GithubConnections {
             if self.inner.access.generation() != Some(generation) {
                 return Err(GithubReadError::NotConnected);
             }
+            let created = response.meta.created;
             let landed = self
                 .inner
                 .budget
                 .land(&token, None, None, response, self.inner.timer.now())
-                .map(|read| read.value)
+                .map(|read| GithubWriteOutcome {
+                    value: read.value,
+                    created,
+                })
                 .map_err(GithubReadError::Api);
             if attempt == 0
                 && matches!(
@@ -699,13 +717,19 @@ impl Inner {
         self.sign_ins.fetch_add(1, Ordering::Relaxed) + 1
     }
 
-    fn gate_for(&self, generation: u64) -> Result<Arc<tokio::sync::RwLock<()>>, GithubError> {
+    fn gate_for(&self, generation: u64) -> Result<GenerationGate, GithubError> {
         let mut changes = self.changes.lock().unwrap();
         if self.access.generation() != Some(generation) {
             return Err(GithubError::StoreUnavailable);
         }
         if changes.as_ref().is_none_or(|(held, _)| *held != generation) {
-            *changes = Some((generation, Arc::new(tokio::sync::RwLock::new(()))));
+            *changes = Some((
+                generation,
+                GenerationGate {
+                    changes: Arc::new(tokio::sync::RwLock::new(())),
+                    refresh: Arc::new(tokio::sync::Mutex::new(())),
+                },
+            ));
         }
         Ok(changes.as_ref().expect("assigned above").1.clone())
     }
@@ -715,7 +739,8 @@ impl Inner {
         generation: u64,
         failed_token: &AccessToken,
     ) -> Option<AccessToken> {
-        let _guard = self.refresh_lock.lock().await;
+        let gate = self.gate_for(generation).ok()?;
+        let _guard = gate.refresh.lock().await;
         let (serial, account, refresh_token) = {
             let state = self.state.lock().unwrap();
             match &*state {
@@ -777,7 +802,7 @@ impl Inner {
         generation: u64,
     ) -> Result<tokio::sync::OwnedRwLockReadGuard<()>, GithubError> {
         let gate = self.gate_for(generation)?;
-        let guard = gate.read_owned().await;
+        let guard = gate.changes.read_owned().await;
         if self.access.generation() != Some(generation) {
             return Err(GithubError::StoreUnavailable);
         }
@@ -791,7 +816,7 @@ impl Inner {
         generation: u64,
     ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, GithubError> {
         let gate = self.gate_for(generation)?;
-        let guard = gate.write_owned().await;
+        let guard = gate.changes.write_owned().await;
         if self.access.generation() != Some(generation) {
             return Err(GithubError::StoreUnavailable);
         }

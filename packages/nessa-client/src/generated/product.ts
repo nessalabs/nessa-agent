@@ -4861,6 +4861,7 @@ export interface GithubReactCommentParams {
 export interface GithubReactCommentResult {
   id: number
   content: string
+  created: boolean
 }
 /** Parameters for github.unreactComment. */
 export interface GithubUnreactCommentParams {

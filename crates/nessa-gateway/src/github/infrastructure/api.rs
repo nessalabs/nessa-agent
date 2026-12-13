@@ -137,6 +137,7 @@ fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
         remaining: number("x-ratelimit-remaining"),
         reset: number("x-ratelimit-reset").and_then(|reset| i64::try_from(reset).ok()),
         retry_after: number("retry-after"),
+        created: false,
     }
 }
 
@@ -277,7 +278,32 @@ impl GithubApi for GithubHttps {
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .bearer_auth(token.expose());
-        read_response(self.send_within(request, 256 * 1024).await, false)
+        write_response(self.send_within(request, 256 * 1024).await)
+    }
+}
+
+fn write_response(sent: Result<Answer, Failed>) -> GithubResponse {
+    match sent {
+        Ok(answer) => {
+            let mut meta = answer.meta.clone();
+            meta.created = answer.status == 201;
+            GithubResponse {
+                body: write_answer(&answer).map(|value| GithubBody::Fresh {
+                    value,
+                    bytes: answer.body.len(),
+                }),
+                meta,
+            }
+        }
+        Err(Failed { failure, meta }) => GithubResponse {
+            meta,
+            body: Err(match failure {
+                ApiFailure::Unreachable => GithubReadFailure::Unreachable,
+                ApiFailure::TooLarge => GithubReadFailure::TooLarge,
+                ApiFailure::Malformed => GithubReadFailure::InvalidAnswer,
+                ApiFailure::Rejected | ApiFailure::Unauthorized => GithubReadFailure::Unauthorized,
+            }),
+        },
     }
 }
 
@@ -314,19 +340,27 @@ fn conditional_answer(answer: &Answer, sent_etag: bool) -> Result<GithubBody, Gi
 /// (the secondary limit), and a refused sign-in otherwise.
 fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
     match answer.status {
-        200 | 201 => {
-            serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
-        }
-        204 => Ok(Value::Null),
+        200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
         403 if answer.rate_limited || names_rate_limit(&answer.body) => {
             Err(GithubReadFailure::RateLimited)
         }
         429 => Err(GithubReadFailure::RateLimited),
-        401 | 403 => Err(GithubReadFailure::Unauthorized),
+        401 => Err(GithubReadFailure::Unauthorized),
+        403 => Err(GithubReadFailure::Forbidden),
         404 | 410 => Err(GithubReadFailure::NotFound),
         301 | 302 | 307 | 308 => Err(GithubReadFailure::Moved),
         500..=599 => Err(GithubReadFailure::Unreachable),
         _ => Err(GithubReadFailure::InvalidAnswer),
+    }
+}
+
+fn write_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
+    match answer.status {
+        200 | 201 => {
+            serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
+        }
+        204 => Ok(Value::Null),
+        _ => repository_answer(answer),
     }
 }
 
@@ -397,11 +431,9 @@ pub(super) fn poll_answer(answer: &Answer) -> Result<PollAnswer, ApiFailure> {
     let body = json(answer)?;
     if let Some(token) = body.get("access_token").and_then(Value::as_str) {
         let access = AccessToken::new(token.to_owned()).ok_or(ApiFailure::Malformed)?;
-        if let Some(refresh) = body
-            .get("refresh_token")
-            .and_then(Value::as_str)
-            .and_then(|raw| AccessToken::new(raw.to_owned()))
-        {
+        if let Some(raw_refresh) = body.get("refresh_token").filter(|value| !value.is_null()) {
+            let raw = raw_refresh.as_str().ok_or(ApiFailure::Malformed)?;
+            let refresh = AccessToken::new(raw.to_owned()).ok_or(ApiFailure::Malformed)?;
             return Ok(PollAnswer::GrantedWithRefresh {
                 token: access,
                 refresh_token: refresh,
@@ -431,19 +463,28 @@ pub(super) fn refresh_answer(answer: &Answer) -> Result<RefreshedTokens, ApiFail
     let body = json(answer)?;
     if let Some(token) = body.get("access_token").and_then(Value::as_str) {
         let access = AccessToken::new(token.to_owned()).ok_or(ApiFailure::Malformed)?;
-        let refresh_token = body
-            .get("refresh_token")
-            .and_then(Value::as_str)
-            .and_then(|raw| AccessToken::new(raw.to_owned()));
+        let refresh_token = match body.get("refresh_token").filter(|value| !value.is_null()) {
+            Some(raw_refresh) => {
+                let raw = raw_refresh.as_str().ok_or(ApiFailure::Malformed)?;
+                Some(AccessToken::new(raw.to_owned()).ok_or(ApiFailure::Malformed)?)
+            }
+            None => None,
+        };
         return Ok(RefreshedTokens {
             token: access,
             refresh_token,
         });
     }
-    if body.get("error").and_then(Value::as_str).is_some() {
-        return Err(ApiFailure::Unauthorized);
+    match body.get("error").and_then(Value::as_str) {
+        Some("server_error" | "temporarily_unavailable" | "slow_down") => {
+            Err(ApiFailure::Unreachable)
+        }
+        Some("bad_refresh_token" | "invalid_grant" | "unauthorized_client") => {
+            Err(ApiFailure::Unauthorized)
+        }
+        Some(_) => Err(ApiFailure::Rejected),
+        None => Err(ApiFailure::Malformed),
     }
-    Err(ApiFailure::Malformed)
 }
 
 pub(super) fn account(answer: &Answer) -> Result<GithubAccount, ApiFailure> {
@@ -624,7 +665,7 @@ mod tests {
             (302, GithubReadFailure::Moved),
             (304, GithubReadFailure::InvalidAnswer),
             (401, GithubReadFailure::Unauthorized),
-            (403, GithubReadFailure::Unauthorized),
+            (403, GithubReadFailure::Forbidden),
             (404, GithubReadFailure::NotFound),
             (410, GithubReadFailure::NotFound),
             (429, GithubReadFailure::RateLimited),

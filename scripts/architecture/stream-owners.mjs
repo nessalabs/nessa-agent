@@ -163,6 +163,18 @@ export const streamOwners = [
       /["'`]agents\.describe["'`]/,
     ],
   },
+  {
+    stream: "the GitHub issues and pull requests feed",
+    owners: {
+      "src/desktop/": "src/desktop/github-issues/adapters/github-feed-gateway.ts",
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [
+      /\bgithub\s*\.\s*(?:feed|comments|addComment|reactComment|unreactComment)\s*\(/,
+      /["'`]github\.(?:feed|comments|addComment|reactComment|unreactComment)["'`]/,
+    ],
+  },
 ]
 
 function ownersFor(owners, path) {

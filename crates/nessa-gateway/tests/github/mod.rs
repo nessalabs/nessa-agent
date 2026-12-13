@@ -13,7 +13,7 @@ use crate::github::application::{
     ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAnswerMeta,
     GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody, GithubCaller,
     GithubConnections, GithubError, GithubReadError, GithubReadFailure, GithubResponse,
-    GithubTokenStore, PollAnswer, StoreUnavailable,
+    GithubTokenStore, PollAnswer, RefreshedTokens, StoreUnavailable,
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
@@ -56,10 +56,15 @@ struct ScriptedGithub {
     accounts: Mutex<VecDeque<Result<GithubAccount, ApiFailure>>>,
     reads: Mutex<Vec<(AccessToken, GithubRepository, GithubReadKind)>>,
     read_answer: Mutex<Result<Value, GithubReadFailure>>,
+    read_answers: Mutex<VecDeque<Result<Value, GithubReadFailure>>>,
     read_meta: Mutex<GithubAnswerMeta>,
     sent_etags: Mutex<Vec<Option<String>>>,
     read_started: Notify,
     hold_reads: Mutex<Option<Arc<Notify>>>,
+    refreshes: Mutex<VecDeque<Result<RefreshedTokens, ApiFailure>>>,
+    refresh_calls: Mutex<usize>,
+    refresh_started: Notify,
+    hold_refresh: Mutex<Option<Arc<Notify>>>,
 }
 
 impl Default for ScriptedGithub {
@@ -81,10 +86,15 @@ impl Default for ScriptedGithub {
             accounts: Mutex::default(),
             reads: Mutex::default(),
             read_answer: Mutex::new(Err(GithubReadFailure::NotFound)),
+            read_answers: Mutex::default(),
             read_meta: Mutex::default(),
             sent_etags: Mutex::default(),
             read_started: Notify::new(),
             hold_reads: Mutex::new(None),
+            refreshes: Mutex::default(),
+            refresh_calls: Mutex::new(0),
+            refresh_started: Notify::new(),
+            hold_refresh: Mutex::new(None),
         }
     }
 }
@@ -147,7 +157,13 @@ impl GithubApi for ScriptedGithub {
             hold.notified().await;
         }
         let meta = self.read_meta.lock().unwrap().clone();
-        let body = match self.read_answer.lock().unwrap().clone() {
+        let next = self
+            .read_answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| self.read_answer.lock().unwrap().clone());
+        let body = match next {
             Ok(_) if etag.is_some() && etag == meta.etag.as_deref() => Ok(GithubBody::NotModified),
             Ok(value) => Ok(GithubBody::Fresh {
                 bytes: value.to_string().len(),
@@ -156,6 +172,22 @@ impl GithubApi for ScriptedGithub {
             Err(failure) => Err(failure),
         };
         GithubResponse { meta, body }
+    }
+    async fn refresh_token(
+        &self,
+        _refresh_token: &AccessToken,
+    ) -> Result<RefreshedTokens, ApiFailure> {
+        *self.refresh_calls.lock().unwrap() += 1;
+        self.refresh_started.notify_waiters();
+        let hold = self.hold_refresh.lock().unwrap().clone();
+        if let Some(hold) = hold {
+            hold.notified().await;
+        }
+        self.refreshes
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Err(ApiFailure::Unauthorized))
     }
 }
 

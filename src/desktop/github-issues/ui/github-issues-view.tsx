@@ -1123,6 +1123,7 @@ export default function GithubIssuesView({
 
       {modalItem ? (
         <GithubDetailModal
+          key={modalItem.key}
           item={modalItem}
           viewerLogin={viewerLogin}
           positionText={

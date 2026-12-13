@@ -3,7 +3,6 @@ import {
   NessaGithubError,
   type GithubApi,
   type GithubFeedComment,
-  type GithubFeedResult,
   type GithubReactCommentParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client"
@@ -11,9 +10,7 @@ import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-mod
 
 export interface GithubFeedClient {
   readonly github: Pick<GithubApi, "feed" | "comments"> &
-    Partial<
-      Pick<GithubApi, "repositories" | "addComment" | "reactComment" | "unreactComment">
-    >
+    Partial<Pick<GithubApi, "addComment" | "reactComment" | "unreactComment">>
 }
 
 export type GithubCommentsOutcome =
@@ -29,7 +26,12 @@ export type GithubAddCommentOutcome =
   | { readonly ok: false; readonly sentence: string }
 
 export type GithubReactOutcome =
-  | { readonly ok: true; readonly id: number; readonly content: string }
+  | {
+      readonly ok: true
+      readonly id: number
+      readonly content: string
+      readonly created: boolean
+    }
   | { readonly ok: false; readonly sentence: string }
 
 export type GithubUnreactOutcome =
@@ -88,8 +90,6 @@ const refusals: Readonly<Partial<Record<GithubRefusal, string>>> = {
 
 const MAX_FEED_CACHE = 10
 const MAX_COMMENTS_CACHE = 50
-const REPO_BATCH_SIZE = 5
-const REPO_BATCH_CONCURRENCY = 2
 
 function feedCacheKey(repositories?: readonly string[]): string {
   if (!repositories || repositories.length === 0) return ""
@@ -112,99 +112,18 @@ function remember<V>(cache: Map<string, V>, key: string, value: V, limit: number
   }
 }
 
-function chunkList<T>(items: readonly T[], size: number): T[][] {
-  const chunks: T[][] = []
-  for (let i = 0; i < items.length; i += size) {
-    chunks.push(items.slice(i, i + size))
-  }
-  return chunks
-}
-
-function mergeFeedResults(results: readonly GithubFeedResult[]): GithubFeedResult {
-  let viewerLogin = ""
-  const repoSet = new Set<string>()
-  const issueMap = new Map<string, GithubFeedResult["issues"][number]>()
-  const pullMap = new Map<string, GithubFeedResult["pullRequests"][number]>()
-  let truncated = false
-  let fetchedAtMs = 0
-
-  for (const res of results) {
-    if (!viewerLogin && res.viewerLogin) viewerLogin = res.viewerLogin
-    if (res.fetchedAtMs > fetchedAtMs) fetchedAtMs = res.fetchedAtMs
-    for (const repo of res.repositories) repoSet.add(repo)
-    for (const issue of res.issues) {
-      issueMap.set(`${issue.repository.toLowerCase()}#${issue.number}`, issue)
-    }
-    for (const pull of res.pullRequests) {
-      pullMap.set(`${pull.repository.toLowerCase()}#${pull.number}`, pull)
-    }
-    if (res.truncated) truncated = true
-  }
-
-  return {
-    viewerLogin,
-    repositories: [...repoSet],
-    issues: [...issueMap.values()],
-    pullRequests: [...pullMap.values()],
-    truncated,
-    fetchedAtMs,
-  }
-}
-
-async function readBatchedFeed(
-  client: GithubFeedClient,
-  repositories?: readonly string[],
-): Promise<GithubFeedResult> {
-  if (repositories && repositories.length > 0) {
-    if (repositories.length <= REPO_BATCH_SIZE) {
-      return client.github.feed({ repositories: [...repositories] })
-    }
-    const batches = chunkList(repositories, REPO_BATCH_SIZE)
-    const results: GithubFeedResult[] = []
-    for (let i = 0; i < batches.length; i += REPO_BATCH_CONCURRENCY) {
-      const slice = batches.slice(i, i + REPO_BATCH_CONCURRENCY)
-      const batchResults = await Promise.all(
-        slice.map((batch) => client.github.feed({ repositories: batch })),
-      )
-      results.push(...batchResults)
-    }
-    return mergeFeedResults(results)
-  }
-
-  if (!client.github.repositories) {
-    return client.github.feed({})
-  }
-
-  const repoList = await client.github.repositories()
-  const activeRepos = repoList.repositories
-    .filter((repo) => !repo.archived)
-    .map((repo) => repo.fullName)
-
-  if (activeRepos.length === 0) {
-    return client.github.feed({})
-  }
-
-  const batches = chunkList(activeRepos, REPO_BATCH_SIZE)
-  const results: GithubFeedResult[] = []
-  for (let i = 0; i < batches.length; i += REPO_BATCH_CONCURRENCY) {
-    const slice = batches.slice(i, i + REPO_BATCH_CONCURRENCY)
-    const batchResults = await Promise.all(
-      slice.map((batch) => client.github.feed({ repositories: batch })),
-    )
-    results.push(...batchResults)
-  }
-  const merged = mergeFeedResults(results)
-  return repoList.complete ? merged : { ...merged, truncated: true }
-}
-
 export function githubFeedGateway(options: {
   connected: () => Promise<GithubFeedClient>
 }): GithubFeedGateway {
   const feedCache = new Map<string, GithubFeedData>()
   const commentsCache = new Map<string, GithubCommentsSnapshot>()
+  const feedReadSeq = new Map<string, number>()
+  let cacheEpoch = 0
   const clearCaches = () => {
+    cacheEpoch += 1
     feedCache.clear()
     commentsCache.clear()
+    feedReadSeq.clear()
   }
 
   const errorSentence = (cause: unknown, fallback: string): string => {
@@ -227,11 +146,20 @@ export function githubFeedGateway(options: {
     },
     async read(repositories) {
       const key = feedCacheKey(repositories)
+      const epoch = cacheEpoch
+      const seq = (feedReadSeq.get(key) ?? 0) + 1
+      feedReadSeq.set(key, seq)
       try {
         const client = await options.connected()
-        const result = await readBatchedFeed(client, repositories)
+        const result = await client.github.feed(
+          repositories && repositories.length > 0
+            ? { repositories: [...repositories] }
+            : {},
+        )
         const data = fromGatewayFeed(result)
-        remember(feedCache, key, data, MAX_FEED_CACHE)
+        if (epoch === cacheEpoch && feedReadSeq.get(key) === seq) {
+          remember(feedCache, key, data, MAX_FEED_CACHE)
+        }
         return { ok: true, data }
       } catch (cause) {
         const refusal = cause instanceof NessaGithubError ? cause.refusal : undefined
@@ -259,6 +187,7 @@ export function githubFeedGateway(options: {
     },
     async readComments(repository, number) {
       const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
       try {
         const client = await options.connected()
         const result = await client.github.comments({ repository, number })
@@ -266,7 +195,9 @@ export function githubFeedGateway(options: {
           comments: result.comments,
           truncated: result.truncated,
         }
-        remember(commentsCache, key, snapshot, MAX_COMMENTS_CACHE)
+        if (epoch === cacheEpoch) {
+          remember(commentsCache, key, snapshot, MAX_COMMENTS_CACHE)
+        }
         return { ok: true, comments: snapshot.comments, truncated: snapshot.truncated }
       } catch (cause) {
         return {
@@ -277,23 +208,28 @@ export function githubFeedGateway(options: {
     },
     async addComment(repository, number, body) {
       const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
       try {
         const client = await options.connected()
         if (!client.github.addComment) {
           return { ok: false, sentence: "Commenting isn’t available on this gateway." }
         }
         const result = await client.github.addComment({ repository, number, body })
-        const cached = commentsCache.get(key)
-        if (cached) {
-          remember(
-            commentsCache,
-            key,
-            {
-              comments: [...cached.comments, result.comment],
-              truncated: cached.truncated,
-            },
-            MAX_COMMENTS_CACHE,
-          )
+        if (epoch === cacheEpoch) {
+          const cached = commentsCache.get(key)
+          if (cached) {
+            remember(
+              commentsCache,
+              key,
+              {
+                comments: cached.comments.some((c) => c.id === result.comment.id)
+                  ? cached.comments
+                  : [...cached.comments, result.comment],
+                truncated: cached.truncated,
+              },
+              MAX_COMMENTS_CACHE,
+            )
+          }
         }
         return { ok: true, comment: result.comment }
       } catch (cause) {
@@ -305,6 +241,7 @@ export function githubFeedGateway(options: {
     },
     async reactComment(repository, number, commentId, content) {
       const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
       try {
         const client = await options.connected()
         if (!client.github.reactComment) {
@@ -315,7 +252,7 @@ export function githubFeedGateway(options: {
           commentId,
           content,
         })
-        if (content === "+1") {
+        if (epoch === cacheEpoch && content === "+1" && result.created) {
           const cached = commentsCache.get(key)
           if (cached) {
             remember(
@@ -331,7 +268,12 @@ export function githubFeedGateway(options: {
             )
           }
         }
-        return { ok: true, id: result.id, content: result.content }
+        return {
+          ok: true,
+          id: result.id,
+          content: result.content,
+          created: result.created,
+        }
       } catch (cause) {
         return {
           ok: false,
@@ -341,6 +283,7 @@ export function githubFeedGateway(options: {
     },
     async unreactComment(repository, number, commentId, reactionId) {
       const key = commentsCacheKey(repository, number)
+      const epoch = cacheEpoch
       try {
         const client = await options.connected()
         if (!client.github.unreactComment) {
@@ -351,21 +294,23 @@ export function githubFeedGateway(options: {
           commentId,
           reactionId,
         })
-        const cached = commentsCache.get(key)
-        if (cached) {
-          remember(
-            commentsCache,
-            key,
-            {
-              comments: cached.comments.map((c) =>
-                c.id === commentId
-                  ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
-                  : c,
-              ),
-              truncated: cached.truncated,
-            },
-            MAX_COMMENTS_CACHE,
-          )
+        if (epoch === cacheEpoch) {
+          const cached = commentsCache.get(key)
+          if (cached) {
+            remember(
+              commentsCache,
+              key,
+              {
+                comments: cached.comments.map((c) =>
+                  c.id === commentId
+                    ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+                    : c,
+                ),
+                truncated: cached.truncated,
+              },
+              MAX_COMMENTS_CACHE,
+            )
+          }
         }
         return { ok: true, removed: result.removed }
       } catch (cause) {
