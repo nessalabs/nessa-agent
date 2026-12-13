@@ -267,16 +267,7 @@ impl GithubConnections {
         if *stop.borrow() || stop.has_changed().is_err() {
             return Err(GithubReadError::Cancelled);
         }
-        let mut token = match &*self.inner.state.lock().unwrap() {
-            State::Connected {
-                generation: held,
-                sign_in,
-                ..
-            } if *held == generation && self.inner.access.generation() == Some(generation) => {
-                sign_in.token.clone()
-            }
-            _ => return Err(GithubReadError::NotConnected),
-        };
+        let (serial, mut token) = self.inner.current_token(generation, None)?;
         let key = repository.path(kind).ok();
         for attempt in 0..2 {
             if read_guard.is_none() {
@@ -290,6 +281,8 @@ impl GithubConnections {
                 if *stop.borrow() || stop.has_changed().is_err() {
                     return Err(GithubReadError::Cancelled);
                 }
+                let (_, current) = self.inner.current_token(generation, Some(serial))?;
+                token = current;
             }
             let sent = self
                 .inner
@@ -323,9 +316,9 @@ impl GithubConnections {
                 )
             {
                 drop(read_guard.take());
-                let refresh_rx = self
-                    .inner
-                    .spawn_refresh_after_unauthorized(generation, token.clone());
+                let refresh_rx =
+                    self.inner
+                        .spawn_refresh_after_unauthorized(generation, serial, token.clone());
                 let refreshed = tokio::select! {
                     biased;
                     _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
@@ -334,9 +327,7 @@ impl GithubConnections {
                 if *stop.borrow() || stop.has_changed().is_err() {
                     return Err(GithubReadError::Cancelled);
                 }
-                if self.inner.access.generation() != Some(generation) {
-                    return Err(GithubReadError::NotConnected);
-                }
+                self.inner.current_token(generation, Some(serial))?;
                 if let Some(fresh) = refreshed {
                     token = fresh;
                     continue;
@@ -361,16 +352,7 @@ impl GithubConnections {
                 .await
                 .map_err(|_| GithubReadError::NotConnected)?,
         );
-        let mut token = match &*self.inner.state.lock().unwrap() {
-            State::Connected {
-                generation: held,
-                sign_in,
-                ..
-            } if *held == generation && self.inner.access.generation() == Some(generation) => {
-                sign_in.token.clone()
-            }
-            _ => return Err(GithubReadError::NotConnected),
-        };
+        let (serial, mut token) = self.inner.current_token(generation, None)?;
         for attempt in 0..2 {
             if read_guard.is_none() {
                 read_guard = Some(
@@ -379,6 +361,8 @@ impl GithubConnections {
                         .await
                         .map_err(|_| GithubReadError::NotConnected)?,
                 );
+                let (_, current) = self.inner.current_token(generation, Some(serial))?;
+                token = current;
             }
             self.inner
                 .budget
@@ -403,13 +387,11 @@ impl GithubConnections {
                 drop(read_guard.take());
                 let refreshed = self
                     .inner
-                    .spawn_refresh_after_unauthorized(generation, token.clone())
+                    .spawn_refresh_after_unauthorized(generation, serial, token.clone())
                     .await
                     .ok()
                     .flatten();
-                if self.inner.access.generation() != Some(generation) {
-                    return Err(GithubReadError::NotConnected);
-                }
+                self.inner.current_token(generation, Some(serial))?;
                 if let Some(fresh) = refreshed {
                     token = fresh;
                     continue;
@@ -437,16 +419,7 @@ impl GithubConnections {
                 .await
                 .map_err(|_| GithubReadError::NotConnected)?,
         );
-        let mut token = match &*self.inner.state.lock().unwrap() {
-            State::Connected {
-                generation: held,
-                sign_in,
-                ..
-            } if *held == generation && self.inner.access.generation() == Some(generation) => {
-                sign_in.token.clone()
-            }
-            _ => return Err(GithubReadError::NotConnected),
-        };
+        let (serial, mut token) = self.inner.current_token(generation, None)?;
         for attempt in 0..2 {
             if read_guard.is_none() {
                 read_guard = Some(
@@ -455,6 +428,8 @@ impl GithubConnections {
                         .await
                         .map_err(|_| GithubReadError::NotConnected)?,
                 );
+                let (_, current) = self.inner.current_token(generation, Some(serial))?;
+                token = current;
             }
             self.inner
                 .budget
@@ -487,13 +462,11 @@ impl GithubConnections {
                 drop(read_guard.take());
                 let refreshed = self
                     .inner
-                    .spawn_refresh_after_unauthorized(generation, token.clone())
+                    .spawn_refresh_after_unauthorized(generation, serial, token.clone())
                     .await
                     .ok()
                     .flatten();
-                if self.inner.access.generation() != Some(generation) {
-                    return Err(GithubReadError::NotConnected);
-                }
+                self.inner.current_token(generation, Some(serial))?;
                 if let Some(fresh) = refreshed {
                     token = fresh;
                     continue;
@@ -783,16 +756,38 @@ impl Inner {
         Ok(changes.as_ref().expect("assigned above").1.clone())
     }
 
+    fn current_token(
+        &self,
+        generation: u64,
+        expected_serial: Option<u64>,
+    ) -> Result<(u64, AccessToken), GithubReadError> {
+        match &*self.state.lock().unwrap() {
+            State::Connected {
+                generation: held,
+                serial,
+                sign_in,
+                ..
+            } if *held == generation
+                && expected_serial.is_none_or(|expected| *serial == expected)
+                && self.access.generation() == Some(generation) =>
+            {
+                Ok((*serial, sign_in.token.clone()))
+            }
+            _ => Err(GithubReadError::NotConnected),
+        }
+    }
+
     fn spawn_refresh_after_unauthorized(
         self: &Arc<Self>,
         generation: u64,
+        serial: u64,
         failed_token: AccessToken,
     ) -> tokio::sync::oneshot::Receiver<Option<AccessToken>> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let inner = self.clone();
         tokio::spawn(async move {
             let outcome = inner
-                .refresh_after_unauthorized(generation, &failed_token)
+                .refresh_after_unauthorized(generation, serial, &failed_token)
                 .await;
             let _ = tx.send(outcome);
         });
@@ -802,24 +797,28 @@ impl Inner {
     async fn refresh_after_unauthorized(
         &self,
         generation: u64,
+        serial: u64,
         failed_token: &AccessToken,
     ) -> Option<AccessToken> {
         let gate = self.gate_for(generation).ok()?;
         let _guard = gate.refresh.lock().await;
-        let (serial, account, refresh_token) = {
+        let (account, refresh_token) = {
             let state = self.state.lock().unwrap();
             match &*state {
                 State::Connected {
                     generation: held,
-                    serial,
+                    serial: current_serial,
                     sign_in,
                     ..
-                } if *held == generation && self.access.generation() == Some(generation) => {
+                } if *held == generation
+                    && *current_serial == serial
+                    && self.access.generation() == Some(generation) =>
+                {
                     if sign_in.token != *failed_token {
                         return Some(sign_in.token.clone());
                     }
                     let refresh = sign_in.refresh_token.clone()?;
-                    (*serial, sign_in.account.clone(), refresh)
+                    (sign_in.account.clone(), refresh)
                 }
                 _ => return None,
             }
@@ -839,20 +838,7 @@ impl Inner {
         let Ok(_read) = self.read_in(generation).await else {
             return None;
         };
-        let still_same_sign_in = {
-            let state = self.state.lock().unwrap();
-            matches!(
-                &*state,
-                State::Connected {
-                    generation: held,
-                    serial: current_serial,
-                    ..
-                } if *held == generation
-                    && *current_serial == serial
-                    && self.access.generation() == Some(generation)
-            )
-        };
-        if !still_same_sign_in {
+        if self.current_token(generation, Some(serial)).is_err() {
             return None;
         }
         if self.store.save(generation, &updated).await.is_err() {
