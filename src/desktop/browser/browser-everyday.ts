@@ -97,8 +97,8 @@ function historyAnswer(value: unknown): HistoryAnswer | null {
 
 async function ask(query: EverydayQuery): Promise<unknown> {
   if (!inApp()) return null
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke("browser_everyday", { query })
+  const { browserEveryday } = await import("../../host/window")
+  return browserEveryday(query)
 }
 
 export async function loadDownloads(key: string): Promise<DownloadRow[]> {
@@ -171,8 +171,8 @@ async function listen(
   handler: (payload: unknown) => void,
 ): Promise<() => void> {
   if (!inApp()) return () => undefined
-  const { listen: on } = await import("@tauri-apps/api/event")
-  return on<unknown>(name, ({ payload }) => handler(payload))
+  const { listenHostEvent } = await import("../../host/window")
+  return listenHostEvent(name, handler)
 }
 
 export function listenDownloads(

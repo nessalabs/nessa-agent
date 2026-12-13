@@ -77,6 +77,9 @@ const HOST_EVENTS = {
   callPillPress: "nessa://call-pill-press",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
+  browserDownloads: "nessa://browser-downloads",
+  browserPermission: "nessa://browser-permission",
+  browserOpenTab: "nessa://browser-open-tab",
 } as const
 
 /** How many staged runtime files have finished `sync_all`.
@@ -1996,6 +1999,19 @@ export async function listenBrowserPopup(
     const open = (payload as { open?: unknown }).open
     if (typeof key === "string" && typeof open === "boolean") handler({ key, open })
   })
+}
+
+export async function browserEveryday(query: unknown): Promise<unknown> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("browser_everyday", { query })
+}
+
+export async function listenHostEvent(
+  name: string,
+  handler: (payload: unknown) => void,
+): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>(name, ({ payload }) => handler(payload))
 }
 
 export async function previewPane(
