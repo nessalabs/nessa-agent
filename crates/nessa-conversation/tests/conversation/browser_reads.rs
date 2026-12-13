@@ -1,0 +1,1085 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_browser_contracts::{
+    accept_call, describe_line, fit_screenshot, read_line, read_world_source, refusal_name,
+    screenshot_line, AgentAccessMode, BridgeCall, DescribeTab, DocumentToken, PageCapture,
+    PublishedSite, ReadFinish, ReadMemory, ReadShape, Refusal, RequestId, ShotFinish, ShotMemory,
+    ShotWire, TabId, WireRead, MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_LONG_EDGE_PX,
+};
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_sdk::application::agent_execution::permissions::{
+    IdlePermissionRules, PermissionCaller, PermissionRules, RememberRequest,
+};
+use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+use serde_json::json;
+
+use super::{
+    perform_browser_tool, BrowserAnswer, BrowserPorts, BrowserReadAudit, BrowserReadAuditOutcome,
+    BrowserReadAuditRecord, BrowserReadBridge, BrowserTurn,
+};
+use crate::application::{ConversationCaller, ConversationFuture, RulePrincipal};
+use crate::domain::{ChatAccess, GrantInitiator};
+use crate::infrastructure::{CedarBrowserPolicyEvaluator, PermissionMemory};
+
+struct FixedClock;
+
+impl Clock for FixedClock {
+    fn unix_milliseconds(&self) -> u64 {
+        1_700_000_000_000
+    }
+}
+
+fn clock() -> Arc<dyn Clock> {
+    Arc::new(FixedClock)
+}
+
+struct Notes {
+    rows: Mutex<Vec<BrowserReadAuditRecord>>,
+    fail_outcome: bool,
+}
+
+impl BrowserReadAudit for Notes {
+    fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()> {
+        let fail =
+            self.fail_outcome && !matches!(record.outcome, BrowserReadAuditOutcome::Requested);
+        if !fail {
+            self.rows.lock().expect("notes").push(record);
+        }
+        Box::pin(async move {
+            if fail {
+                Err(crate::application::ConversationError::Audit)
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+struct Slot {
+    id: TabId,
+    title: String,
+    site: Option<PublishedSite>,
+    raw_site: Option<String>,
+    incognito: bool,
+    profile: String,
+    live: bool,
+    document: DocumentToken,
+    text: String,
+    elements: Vec<nessa_browser_contracts::AccessibilityElement>,
+}
+
+struct Host {
+    access: AgentAccessMode,
+    revision: u64,
+    allowed: Vec<String>,
+    tabs: Mutex<Vec<Slot>>,
+    unsent: usize,
+    active: Option<TabId>,
+    reads: Mutex<ReadMemory>,
+    shots: Mutex<ShotMemory>,
+    calls: Mutex<Vec<String>>,
+    lose: Mutex<bool>,
+    shot: Vec<u8>,
+    raw_shot: bool,
+    hostile_read: Mutex<Option<String>>,
+}
+
+impl Host {
+    fn new(access: AgentAccessMode) -> Self {
+        Self {
+            access,
+            revision: 1,
+            allowed: vec!["wiki.corp.example".into(), "grafana.acme.example".into()],
+            tabs: Mutex::new(vec![slot(
+                1,
+                "Docs",
+                Some("https://wiki.corp.example/docs"),
+                "hello",
+            )]),
+            unsent: 0,
+            active: Some(TabId::from_number(1)),
+            reads: Mutex::new(ReadMemory::new()),
+            shots: Mutex::new(ShotMemory::new()),
+            calls: Mutex::new(Vec::new()),
+            lose: Mutex::new(false),
+            shot: Vec::new(),
+            raw_shot: false,
+            hostile_read: Mutex::new(None),
+        }
+    }
+}
+
+fn slot(number: u64, title: &str, site: Option<&str>, text: &str) -> Slot {
+    Slot {
+        id: TabId::from_number(number),
+        title: title.to_owned(),
+        site: site.map(|text| PublishedSite::parse(text).expect("site")),
+        raw_site: None,
+        incognito: false,
+        profile: "browser".into(),
+        live: true,
+        document: DocumentToken::from_number(1),
+        text: text.to_owned(),
+        elements: vec![nessa_browser_contracts::clipped_element("link", "Next")],
+    }
+}
+
+fn describe_of(host: &Host, id: &str) -> String {
+    let tabs = host.tabs.lock().expect("tabs");
+    if tabs.iter().any(|tab| tab.raw_site.is_some()) {
+        let encoded: Vec<_> = tabs
+            .iter()
+            .map(|tab| {
+                json!({
+                    "id": tab.id.to_string(),
+                    "title": tab.title,
+                    "site": tab.raw_site.clone().or_else(|| tab.site.as_ref().map(|site| site.as_str().to_owned())),
+                    "incognito": tab.incognito,
+                    "profile": tab.profile,
+                    "live": tab.live,
+                })
+            })
+            .collect();
+        return json!({
+            "id": id,
+            "op": "describe",
+            "access": host.access.as_str(),
+            "revision": host.revision,
+            "allowedHosts": host.allowed,
+            "tabs": encoded,
+            "unsent": host.unsent,
+            "active": host.active.map(|id| id.to_string()),
+        })
+        .to_string();
+    }
+    let described: Vec<_> = tabs
+        .iter()
+        .map(|tab| DescribeTab {
+            id: tab.id,
+            title: tab.title.clone(),
+            site: tab.site.clone(),
+            incognito: tab.incognito,
+            profile: tab.profile.clone(),
+            live: tab.live,
+        })
+        .collect();
+    describe_line(
+        id,
+        host.access,
+        host.revision,
+        &host.allowed,
+        &described,
+        host.unsent,
+        host.active,
+    )
+}
+
+#[async_trait]
+impl BrowserReadBridge for Host {
+    async fn exchange(&self, request: String) -> Result<String, ()> {
+        let call = accept_call(&request).map_err(|_| ())?;
+        let op = match &call {
+            BridgeCall::Describe { .. } => "describe",
+            BridgeCall::Read(_) => "read",
+            BridgeCall::Screenshot(_) => "screenshot",
+        };
+        self.calls.lock().expect("calls").push(op.to_owned());
+        match call {
+            BridgeCall::Describe { id } => Ok(describe_of(self, &id)),
+            BridgeCall::Read(ask) => {
+                if let Some(line) = self.hostile_read.lock().expect("hostile").clone() {
+                    return Ok(line);
+                }
+                let mut tabs = self.tabs.lock().expect("tabs");
+                let Some(slot) = tabs.iter_mut().find(|tab| tab.id == ask.tab) else {
+                    return Ok(read_line(
+                        &ask.id,
+                        &WireRead::Refused {
+                            request: ask.request,
+                            code: refusal_name(Refusal::UnknownTab).to_owned(),
+                        },
+                    ));
+                };
+                if !slot.live {
+                    return Ok(read_line(
+                        &ask.id,
+                        &WireRead::Refused {
+                            request: ask.request,
+                            code: refusal_name(Refusal::TabNotLive).to_owned(),
+                        },
+                    ));
+                }
+                let site = slot.site.clone();
+                let document = slot.document;
+                let capture = PageCapture {
+                    text: slot.text.clone(),
+                    elements: slot.elements.clone(),
+                    text_omitted: 0,
+                    elements_omitted: 0,
+                };
+                drop(tabs);
+                if *self.lose.lock().expect("lose") {
+                    *self.lose.lock().expect("lose") = false;
+                    let outcome = self.reads.lock().expect("reads").finish(
+                        &ask.request,
+                        ask.tab,
+                        document,
+                        ask.shape,
+                        ReadFinish::Unconfirmed,
+                    );
+                    return Ok(read_line(
+                        &ask.id,
+                        &match outcome {
+                            nessa_browser_contracts::EffectOutcome::Unconfirmed { request } => {
+                                WireRead::Unconfirmed { request }
+                            }
+                            _ => WireRead::Unconfirmed {
+                                request: ask.request,
+                            },
+                        },
+                    ));
+                }
+                if ask.document.is_some_and(|token| token != document) {
+                    let outcome = self.reads.lock().expect("reads").finish(
+                        &ask.request,
+                        ask.tab,
+                        document,
+                        ask.shape,
+                        ReadFinish::Refused(Refusal::DocumentMismatch),
+                    );
+                    let code = match outcome {
+                        nessa_browser_contracts::EffectOutcome::Refused { .. } => {
+                            refusal_name(Refusal::DocumentMismatch)
+                        }
+                        _ => "document_mismatch",
+                    };
+                    return Ok(read_line(
+                        &ask.id,
+                        &WireRead::Refused {
+                            request: ask.request,
+                            code: code.to_owned(),
+                        },
+                    ));
+                }
+                let outcome = self.reads.lock().expect("reads").finish(
+                    &ask.request,
+                    ask.tab,
+                    document,
+                    ask.shape,
+                    ReadFinish::Page(&capture),
+                );
+                let nessa_browser_contracts::EffectOutcome::Ok { request, body } = outcome else {
+                    return Ok(read_line(
+                        &ask.id,
+                        &WireRead::Refused {
+                            request: ask.request,
+                            code: "browser_refused".into(),
+                        },
+                    ));
+                };
+                Ok(read_line(
+                    &ask.id,
+                    &WireRead::Delivered {
+                        request,
+                        site,
+                        body,
+                    },
+                ))
+            }
+            BridgeCall::Screenshot(ask) => {
+                if self.raw_shot {
+                    return Ok(json!({
+                        "id": ask.id,
+                        "op": "screenshot",
+                        "request": ask.request.as_str(),
+                        "outcome": "ok",
+                        "mime": "image/png",
+                        "bytes": base64::Engine::encode(
+                            &base64::engine::general_purpose::STANDARD,
+                            &self.shot,
+                        ),
+                    })
+                    .to_string());
+                }
+                let fitted = fit_screenshot(&self.shot).map_err(|_| ())?;
+                let outcome = self
+                    .shots
+                    .lock()
+                    .expect("shots")
+                    .finish(&ask.request, ShotFinish::Image(fitted.image().clone()));
+                let nessa_browser_contracts::EffectOutcome::Ok { request, body } = outcome else {
+                    return Err(());
+                };
+                let image = fit_screenshot(body.bytes()).map_err(|_| ())?;
+                Ok(screenshot_line(
+                    &ask.id,
+                    &ShotWire::Delivered { request, image },
+                ))
+            }
+        }
+    }
+}
+
+fn turn(mode: ChatAccess, principal: RulePrincipal, local: bool) -> BrowserTurn {
+    BrowserTurn {
+        principal,
+        mode,
+        workspace: "/work".into(),
+        source: "claude".into(),
+        gateway_local: local,
+        initiator: GrantInitiator::new("owner", "surface", "call-1").unwrap(),
+        caller: ConversationCaller {
+            organization_id: OrganizationId::new("org").unwrap(),
+            principal_id: PrincipalId::new("owner").unwrap(),
+            surface_id: "surface".into(),
+            action_id: "call-1".into(),
+            person: None,
+        },
+        conversation: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
+        execution: "turn-1".into(),
+        call: "call-1".into(),
+    }
+}
+
+fn policy() -> CedarBrowserPolicyEvaluator {
+    CedarBrowserPolicyEvaluator::validated().unwrap()
+}
+
+async fn run(
+    host: &Host,
+    rules: &dyn PermissionRules,
+    notes: &Notes,
+    who: &BrowserTurn,
+    tool: &str,
+    arguments: serde_json::Value,
+) -> Result<BrowserAnswer, &'static str> {
+    let cedar = policy();
+    perform_browser_tool(
+        &BrowserPorts {
+            bridge: host,
+            audit: notes,
+            policy: &cedar,
+            rules,
+        },
+        who,
+        tool,
+        arguments,
+    )
+    .await
+}
+
+fn text_of(answer: &BrowserAnswer) -> String {
+    match answer {
+        BrowserAnswer::Json(value) => value.to_string(),
+        BrowserAnswer::Image { bytes, .. } => format!("image:{}", bytes.len()),
+    }
+}
+
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(width, height, image::Rgba([9, 8, 7, 255]));
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn spec_bread_001_published_tabs_strip_query() {
+    let host = Host::new(AgentAccessMode::On);
+    let mut tabs = Vec::new();
+    for number in 1..=33 {
+        tabs.push(slot(
+            number,
+            &format!("Tab {number}"),
+            Some("https://wiki.corp.example/docs"),
+            "x",
+        ));
+    }
+    let mut queried = slot(
+        50,
+        "query-secret-title",
+        Some("https://wiki.corp.example/docs"),
+        "x",
+    );
+    queried.raw_site = Some("https://wiki.corp.example/docs?token=supersecretvalue#frag".into());
+    tabs.push(queried);
+    tabs.push(slot(
+        51,
+        "secret-title-denied",
+        Some("https://other.example/hidden"),
+        "nope",
+    ));
+    *host.tabs.lock().unwrap() = tabs;
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+    )
+    .await
+    .expect("tabs");
+    let shown = text_of(&answer);
+    assert!(!shown.contains("supersecretvalue"), "{shown}");
+    assert!(!shown.contains("secret-title-denied"), "{shown}");
+    assert!(!shown.contains('?'), "{shown}");
+    assert!(!shown.contains('#'), "{shown}");
+    let BrowserAnswer::Json(value) = answer else {
+        panic!("json");
+    };
+    assert_eq!(value["omitted"], 1);
+    assert_eq!(value["tabs"].as_array().unwrap().len(), 32);
+    assert_eq!(value["active"], "web:1");
+    assert!(value["tabs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|tab| tab["site"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://wiki.corp.example/")));
+}
+
+#[tokio::test]
+async fn spec_bread_002_nul_safe_read() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].text = "a\0b".into();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await
+    .expect("read");
+    let shown = text_of(&answer);
+    assert!(!shown.contains('\0'), "{shown}");
+    let BrowserAnswer::Json(value) = answer else {
+        panic!("json");
+    };
+    assert_eq!(value["text"], "ab");
+    assert_eq!(value["elements"][0]["number"], 1);
+    assert_eq!(value["document"], "doc:1");
+    assert!(!shown.contains('?'));
+}
+
+#[tokio::test]
+async fn spec_bread_002_diff_baseline_on_ok_only() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
+    let rules = IdlePermissionRules;
+    let first = run(
+        &host,
+        &rules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "read-1"}),
+    )
+    .await
+    .expect("first");
+    assert!(text_of(&first).contains("hello"));
+    host.tabs.lock().unwrap()[0].text = "changed".into();
+    *host.lose.lock().unwrap() = true;
+    let lost = run(
+        &host,
+        &rules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "shape": "diff", "requestId": "read-2"}),
+    )
+    .await;
+    assert_eq!(lost, Err("unconfirmed"));
+    assert_eq!(
+        host.reads
+            .lock()
+            .unwrap()
+            .baseline(TabId::from_number(1))
+            .unwrap()
+            .text,
+        "hello"
+    );
+    host.tabs.lock().unwrap()[0].document = DocumentToken::from_number(2);
+    let stale = run(
+        &host,
+        &rules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "document": "doc:1", "requestId": "read-3"}),
+    )
+    .await;
+    assert_eq!(stale, Err("document_mismatch"));
+    assert!(!format!("{stale:?}").contains("changed"));
+    assert_eq!(
+        host.reads
+            .lock()
+            .unwrap()
+            .baseline(TabId::from_number(1))
+            .unwrap()
+            .text,
+        "hello"
+    );
+    host.tabs.lock().unwrap()[0].document = DocumentToken::from_number(1);
+    let diff = run(
+        &host,
+        &rules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "shape": "diff", "document": "doc:1", "requestId": "read-4"}),
+    )
+    .await
+    .expect("diff");
+    let BrowserAnswer::Json(value) = diff else {
+        panic!("json");
+    };
+    assert_eq!(value["text"], "changed");
+    assert_eq!(value["shape"], "diff");
+    let again = run(
+        &host,
+        &rules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "shape": "diff", "document": "doc:1", "requestId": "read-5"}),
+    )
+    .await
+    .expect("same");
+    let BrowserAnswer::Json(value) = again else {
+        panic!("json");
+    };
+    assert_eq!(value["text"], "");
+    assert!(value["elements"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_bread_003_screenshot_cap_not_sliced() {
+    let wide = png(2100, 10);
+    let fitted = fit_screenshot(&wide).expect("fitted");
+    assert!(fitted.changed());
+    assert!(fitted.image().width_px() <= MAX_SCREENSHOT_LONG_EDGE_PX);
+    assert!(fitted.image().height_px() <= MAX_SCREENSHOT_LONG_EDGE_PX);
+    assert!(fitted.image().bytes().len() <= MAX_SCREENSHOT_BYTES);
+    assert_ne!(fitted.image().bytes(), wide.as_slice());
+    assert!(accept_refuses_prefix(&wide));
+    let host = Host::new(AgentAccessMode::On);
+    let mut host = host;
+    host.shot = fitted.image().bytes().to_vec();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_screenshot",
+        json!({"tab": "web:1", "requestId": "shot-1"}),
+    )
+    .await
+    .expect("shot");
+    let BrowserAnswer::Image { bytes, mime } = answer else {
+        panic!("image");
+    };
+    assert_eq!(mime, "image/png");
+    assert!(bytes.len() <= MAX_SCREENSHOT_BYTES);
+    assert!(nessa_browser_contracts::accept_screenshot(&bytes).is_ok());
+    let mut raw = Host::new(AgentAccessMode::On);
+    raw.raw_shot = true;
+    raw.shot = wide;
+    let rejected = run(
+        &raw,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_screenshot",
+        json!({"tab": "web:1", "requestId": "shot-2"}),
+    )
+    .await;
+    assert_eq!(rejected, Err("image_rejected"));
+    assert!(!format!("{rejected:?}").contains("SECRET"));
+}
+
+fn accept_refuses_prefix(bytes: &[u8]) -> bool {
+    nessa_browser_contracts::accept_screenshot(bytes).is_err()
+        && !bytes.is_empty()
+        && nessa_browser_contracts::fit_screenshot(bytes)
+            .map(|fitted| {
+                fitted.image().bytes() != &bytes[..fitted.image().bytes().len().min(bytes.len())]
+                    || fitted.changed()
+            })
+            .unwrap_or(true)
+}
+
+#[tokio::test]
+async fn spec_bread_004_off_refuses_without_text() {
+    let host = Host::new(AgentAccessMode::Off);
+    host.tabs.lock().unwrap()[0].title = "secret-title-off".into();
+    host.tabs.lock().unwrap()[0].text = "secret-body-off".into();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
+    let tabs = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_tabs",
+        json!({}),
+    )
+    .await;
+    assert_eq!(tabs, Err("browser_off"));
+    assert!(!format!("{tabs:?}").contains("secret-title-off"));
+    let read = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await;
+    assert_eq!(read, Err("browser_off"));
+    assert!(!format!("{read:?}").contains("secret-body-off"));
+    assert_eq!(
+        host.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| call.as_str() == "read")
+            .count(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_005_grant_principal_refused() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Grant, true),
+        "browser_tabs",
+        json!({}),
+    )
+    .await;
+    assert_eq!(answer, Err("browser_forbidden"));
+    assert!(host.calls.lock().unwrap().is_empty());
+    assert!(!format!("{answer:?}").contains("Docs"));
+}
+
+#[tokio::test]
+async fn spec_bread_005_review_does_not_extract() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].text = "secret-body-review".into();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await;
+    assert_eq!(answer, Err("awaiting_review"));
+    assert_eq!(
+        host.calls.lock().unwrap().as_slice(),
+        ["describe".to_owned()]
+    );
+    assert!(!format!("{answer:?}").contains("secret-body-review"));
+}
+
+#[tokio::test]
+async fn spec_bread_005_full_access_reads() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await
+    .expect("read");
+    assert!(text_of(&answer).contains("hello"));
+    assert!(host.calls.lock().unwrap().iter().any(|call| call == "read"));
+}
+
+#[tokio::test]
+async fn spec_bread_005_remembered_site_only() {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("rules");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let memory =
+        PermissionMemory::open(&private.join("permission-rules.sqlite3"), clock()).unwrap();
+    let execution = ExecutionId::new("turn-1").unwrap();
+    memory.arm("conversation", &execution, true);
+    memory
+        .remember(RememberRequest {
+            workspace: "/work",
+            source: "claude",
+            tool: "browser_read",
+            site: Some("wiki.corp.example"),
+            effect: PermissionEffect::Allow,
+            granted_by: &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                "owner", "surface", "request",
+            )
+            .unwrap(),
+            caller: PermissionCaller::Owner,
+            execution_id: &execution,
+            conversation_id: "conversation",
+        })
+        .unwrap();
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    let allowed = run(
+        &host,
+        &memory,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "remembered-1"}),
+    )
+    .await
+    .expect("remembered");
+    assert!(text_of(&allowed).contains("hello"));
+    host.tabs.lock().unwrap()[0] = slot(
+        1,
+        "Graphs",
+        Some("https://grafana.acme.example/d"),
+        "secret-grafana",
+    );
+    let other = run(
+        &host,
+        &memory,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "remembered-2"}),
+    )
+    .await;
+    assert_eq!(other, Err("awaiting_review"));
+    assert!(!format!("{other:?}").contains("secret-grafana"));
+}
+
+#[tokio::test]
+async fn spec_bread_005_local_gateway_required() {
+    let host = Host::new(AgentAccessMode::LocalGatewayOnly);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, false),
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await;
+    assert_eq!(answer, Err("host_denied"));
+    assert_eq!(
+        host.calls.lock().unwrap().as_slice(),
+        ["describe".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_006_incognito_omitted() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].incognito = true;
+    host.tabs.lock().unwrap()[0].title = "secret-incognito-title".into();
+    host.tabs.lock().unwrap()[0].raw_site =
+        Some("https://wiki.corp.example/docs?token=secretincognito".into());
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+    )
+    .await
+    .expect("tabs");
+    let shown = text_of(&answer);
+    assert!(!shown.contains("secret-incognito-title"), "{shown}");
+    assert!(!shown.contains("secretincognito"), "{shown}");
+    let BrowserAnswer::Json(value) = answer else {
+        panic!("json");
+    };
+    assert_eq!(value["omitted"], 0);
+    assert!(value["tabs"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn spec_bread_006_read_omits_credentials() {
+    let source = read_world_source();
+    for word in [
+        "cookie",
+        "localStorage",
+        "sessionStorage",
+        "indexedDB",
+        "contentDocument",
+        "contentWindow",
+        "location",
+    ] {
+        assert!(!source.contains(word), "{word}");
+    }
+}
+
+#[tokio::test]
+async fn spec_bread_007_stale_document_refuses() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
+    run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "seed"}),
+    )
+    .await
+    .expect("seed");
+    let stale = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "document": "doc:9", "requestId": "stale"}),
+    )
+    .await;
+    assert_eq!(stale, Err("document_mismatch"));
+    assert_eq!(
+        host.reads
+            .lock()
+            .unwrap()
+            .baseline(TabId::from_number(1))
+            .unwrap()
+            .text,
+        "hello"
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_007_site_changed_refuses() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].text = "secret-after-navigation".into();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
+    *host.hostile_read.lock().unwrap() = Some({
+        let request = RequestId::parse("call-1").unwrap();
+        let site = PublishedSite::parse("https://evil.example/stolen").unwrap();
+        let body = nessa_browser_contracts::present_read(
+            DocumentToken::from_number(1),
+            ReadShape::Page,
+            "secret-after-navigation",
+            &[],
+        );
+        read_line(
+            "call-1",
+            &WireRead::Delivered {
+                request,
+                site: Some(site),
+                body,
+            },
+        )
+    });
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await;
+    assert_eq!(answer, Err("site_changed"));
+    assert!(!format!("{answer:?}").contains("secret-after-navigation"));
+}
+
+#[tokio::test]
+async fn spec_bread_008_audit_failure_hides_body() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].text = "secret-audited-body".into();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: true,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await;
+    assert_eq!(answer, Err("audit_failed"));
+    assert!(!format!("{answer:?}").contains("secret-audited-body"));
+    assert!(notes
+        .rows
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|row| matches!(row.outcome, BrowserReadAuditOutcome::Requested)));
+    assert!(notes.rows.lock().unwrap().iter().all(|row| {
+        row.site
+            .as_deref()
+            .map(|site| !site.contains('?'))
+            .unwrap_or(true)
+    }));
+}
+
+#[tokio::test]
+async fn spec_bread_008_wire_query_dropped() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].raw_site =
+        Some("https://wiki.corp.example/docs?token=queriedsecret".into());
+    host.tabs.lock().unwrap()[0].title = "Kept".into();
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+    )
+    .await
+    .expect("tabs");
+    let shown = text_of(&answer);
+    assert!(!shown.contains("queriedsecret"), "{shown}");
+    assert!(!shown.contains("Kept"), "{shown}");
+}
+
+#[tokio::test]
+async fn spec_bread_008_read_rejects_url() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1", "url": "https://wiki.corp.example/docs?token=argsecret"}),
+    )
+    .await;
+    assert_eq!(answer, Err("invalid_request"));
+    assert!(host.calls.lock().unwrap().is_empty());
+    assert!(notes.rows.lock().unwrap().is_empty());
+    assert!(!format!("{answer:?}").contains("argsecret"));
+}
+
+#[tokio::test]
+async fn spec_bread_009_navigate_act_not_exposed() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
+    for tool in ["browser_navigate", "browser_act"] {
+        let answer = run(&host, &IdlePermissionRules, &notes, &who, tool, json!({})).await;
+        assert_eq!(answer, Err("unknown_tool"));
+    }
+    assert!(host.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_bread_010_local_read_under_300ms() {
+    let host = Host::new(AgentAccessMode::On);
+    host.tabs.lock().unwrap()[0].text = "z".repeat(48 * 1024 + 80);
+    let notes = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let started = nessa_timer::clock::now();
+    let answer = run(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Full, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+    )
+    .await
+    .expect("read");
+    assert!(started.elapsed() < Duration::from_millis(300));
+    assert_eq!(
+        host.calls.lock().unwrap().as_slice(),
+        ["describe".to_owned(), "read".to_owned()]
+    );
+    let BrowserAnswer::Json(value) = answer else {
+        panic!("json");
+    };
+    assert!(value["text"].as_str().unwrap().len() <= 48 * 1024);
+    assert!(value["textOmittedBytes"].as_u64().unwrap() > 0);
+}

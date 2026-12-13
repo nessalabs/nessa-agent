@@ -68,6 +68,7 @@ export function BrowserSurface({
   onDetach,
   resolveAddress,
   cloud,
+  publicationId,
   initialError,
   controlRef,
   className,
@@ -79,6 +80,7 @@ export function BrowserSurface({
   onPicture?: (picture: BrowserPicture) => void
   onPageGone?: () => void
   cloud: boolean
+  publicationId?: string
   initialError: string
   controlRef?: Ref<BrowserControls>
   resolveAddress: (url: string, stillMounted: () => boolean) => Promise<string>
@@ -227,7 +229,12 @@ export function BrowserSurface({
         if (!creating) await previewPane(key, { kind: "navigate", url })
         else {
           const bounds = visible.current ? browserViewport(slot.current) : null
-          await previewPane(key, { kind: "show", url, bounds })
+          await previewPane(key, {
+            kind: "show",
+            url,
+            bounds,
+            ...(publicationId ? { tab: publicationId } : {}),
+          })
         }
         if (owner.current !== key) {
           await closeSurface(key)
@@ -250,7 +257,7 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [engine, fail, onAttach, report, resolveAddress],
+    [engine, fail, onAttach, publicationId, report, resolveAddress],
   )
   visitRef.current = visit
   const observe = useCallback(

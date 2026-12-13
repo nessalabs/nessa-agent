@@ -95,6 +95,40 @@ impl PublishedSite {
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+
+    /// The host, without a port.
+    pub fn host(&self) -> &str {
+        self.0.host_str().expect("a published site has a host")
+    }
+
+    /// `http` or `https`.
+    pub fn scheme(&self) -> &str {
+        self.0.scheme()
+    }
+
+    /// Whether the address names a port other than the scheme's default.
+    pub fn has_explicit_port(&self) -> bool {
+        self.0.port().is_some()
+    }
+
+    /// The host a site grant can name. Absent when the address has an explicit port.
+    pub fn grant_host(&self) -> Option<&str> {
+        if self.has_explicit_port() {
+            None
+        } else {
+            Some(self.host())
+        }
+    }
+
+    /// Same scheme and host, and neither address has an explicit port.
+    ///
+    /// The path may differ. A query or a fragment cannot: a published site has neither.
+    pub fn same_origin(&self, other: &Self) -> bool {
+        self.scheme() == other.scheme()
+            && self.host() == other.host()
+            && !self.has_explicit_port()
+            && !other.has_explicit_port()
+    }
 }
 
 /// Why a concrete host was rejected.

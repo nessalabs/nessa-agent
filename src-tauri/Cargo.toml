@@ -18,6 +18,8 @@ json-patch = "3"
 serde_json = "1"
 
 [dependencies]
+nessa-browser-contracts = { path = "../crates/nessa-browser-contracts" }
+nessa-browser-policy = { path = "../crates/nessa-browser-policy" }
 nessa-timer = { path = "../crates/nessa-timer" }
 nessa-ssh-forward = { path = "../crates/nessa-ssh-forward" }
 zeroize = { version = "=1.9.0", features = ["serde"] }

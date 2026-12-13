@@ -87,6 +87,7 @@ fn main() {
     platform::current().prepare();
 
     let (browser_commands, mut browser_loop) = preview_pane::compose(platform::current());
+    let bridge_commands = browser_commands.clone();
     let loads = page_load::Loads::new();
     let observed = loads.clone();
 
@@ -481,6 +482,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Nessa")
         .run(move |app, event| {
+            static BRIDGE_STARTED: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if BRIDGE_STARTED
+                .compare_exchange(
+                    false,
+                    true,
+                    std::sync::atomic::Ordering::SeqCst,
+                    std::sync::atomic::Ordering::SeqCst,
+                )
+                .is_ok()
+            {
+                preview_pane::listen(app.clone(), bridge_commands.clone());
+            }
             if matches!(event, tauri::RunEvent::MainEventsCleared) {
                 browser_loop.drain();
             }

@@ -8,7 +8,7 @@
 
 use std::fmt;
 
-use nessa_timer::Moment;
+pub use nessa_timer::Moment;
 
 use crate::caps::MAX_REQUEST_ID_BYTES;
 

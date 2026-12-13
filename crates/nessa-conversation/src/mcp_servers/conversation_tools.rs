@@ -395,6 +395,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain([super::plan_tool::definition()])
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
+        .chain(super::browser_tools::definitions())
         .collect()
     }
     fn call(
@@ -437,6 +438,8 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
                 }
+            } else if super::browser_tools::is_browser_tool(&tool) {
+                super::browser_tools::run(service, source, call, tool, arguments, stop).await
             } else {
                 if tool == "create_thread" && unlisted_agent(&agents.listed(), &arguments) {
                     return failed("invalid_request").into();
@@ -2137,6 +2140,34 @@ fn turn_value(execution: &str, (outcome, reply): (&'static str, Option<String>))
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_read_tools_are_listed_and_navigation_is_not() {
+        let server = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ));
+        let tools = server.tools();
+        let names: Vec<&str> = tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        for name in ["browser_tabs", "browser_read", "browser_screenshot"] {
+            assert!(names.contains(&name), "{name}");
+        }
+        for name in ["browser_navigate", "browser_act"] {
+            assert!(!names.contains(&name), "{name}");
+        }
+        for tool in server.tools() {
+            if tool["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("browser_"))
+            {
+                assert_eq!(tool["annotations"]["readOnlyHint"], true);
+                assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+            }
+        }
+    }
+
     use crate::application::Device;
     use nessa_protocol::conversation::view::{
         AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_DETAIL_BYTES,

@@ -8,6 +8,7 @@ pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
 use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
+mod browser_reads;
 mod changes;
 mod channels;
 mod creation;
@@ -1254,6 +1255,8 @@ struct Inner {
     changes_audit: OnceLock<Arc<dyn super::ChangesAudit>>,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
+    /// Local browser reads. Unbound, every browser tool is refused.
+    browser_reads: OnceLock<browser_reads::BrowserReadBinding>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,
     artifact_listing: OnceLock<Arc<super::ArtifactListingIndex>>,
@@ -1959,6 +1962,7 @@ impl ConversationService {
                 changes: OnceLock::new(),
                 changes_audit: OnceLock::new(),
                 window_control_audit: OnceLock::new(),
+                browser_reads: OnceLock::new(),
                 thread_reports: Default::default(),
                 artifact_listing: OnceLock::new(),
                 ownership: OnceLock::new(),

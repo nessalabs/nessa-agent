@@ -180,6 +180,11 @@ pub use agent_tools::{
 };
 mod app_call_policy;
 mod browser_policy;
+mod browser_reads;
+pub use browser_reads::{
+    perform_browser_tool, BrowserAnswer, BrowserPorts, BrowserReadAudit, BrowserReadAuditOutcome,
+    BrowserReadAuditRecord, BrowserReadBridge, BrowserTurn,
+};
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;

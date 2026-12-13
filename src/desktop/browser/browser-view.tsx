@@ -33,6 +33,7 @@ type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPicture?: (picture: BrowserPicture) => void
   onPageGone?: () => void
   controlRef?: Ref<BrowserControls>
+  publicationId?: string
 }
 
 export function BrowserView({
@@ -42,6 +43,7 @@ export function BrowserView({
   onPicture,
   onPageGone,
   controlRef,
+  publicationId,
   active = true,
   ...region
 }: BrowserProps) {
@@ -60,6 +62,7 @@ export function BrowserView({
           onPicture={onPicture}
           onPageGone={onPageGone}
           controlRef={controlRef}
+          publicationId={publicationId}
           active={active}
         />
       )}
@@ -75,6 +78,7 @@ function OwnedBrowser({
   onPageGone,
   forwardSource,
   controlRef,
+  publicationId,
   ...region
 }: BrowserProps) {
   const [disconnect, setDisconnect] = useState(0)
@@ -157,6 +161,7 @@ function OwnedBrowser({
         <BrowserSurface
           {...region}
           cloud={!!forwardSource}
+          publicationId={publicationId}
           initialError={
             disconnect && !address.current
               ? "Cloud connection closed. Enter the cloud localhost address to reconnect."

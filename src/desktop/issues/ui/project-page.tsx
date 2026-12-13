@@ -20,6 +20,7 @@ import {
   type BrowserPicture,
 } from "../../browser/browser-view"
 import { browserFavicons } from "../../browser/favicon-cache"
+import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
@@ -92,6 +93,24 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
   const dispatch = useDispatch()
   const front = state.tabs.find((tab) => tab.id === state.front) ?? null
+  useEffect(() => {
+    const tabs = state.tabs.flatMap((tab) =>
+      tab.kind === "browser"
+        ? [
+            {
+              id: tab.id,
+              title: tab.title ?? "",
+              url: tab.url,
+              front: tab.id === state.front,
+            },
+          ]
+        : [],
+    )
+    void publishBrowserTabs(project, tabs)
+    return () => {
+      void publishBrowserTabs(project, [])
+    }
+  }, [project, state.front, state.tabs])
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(
@@ -305,6 +324,7 @@ function BrowserTab({
       onPicture={pictured}
       onPageGone={gone}
       controlRef={controlRef}
+      publicationId={tab.id}
       aria-label={tab.title ?? "Browser"}
     />
   )

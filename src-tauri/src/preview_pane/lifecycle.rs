@@ -42,7 +42,11 @@ impl<B: NativeBrowser> Children<B> {
         action: Action,
     ) -> Result<Reply, String> {
         match action {
-            Action::Show { url, bounds } => {
+            Action::Show {
+                url,
+                bounds,
+                tab: _,
+            } => {
                 if self.live.contains_key(&key) {
                     return Err("Browser view already exists".into());
                 }
@@ -51,6 +55,7 @@ impl<B: NativeBrowser> Children<B> {
                 self.live.insert(key, child);
             }
             Action::Close => self.close(&key)?,
+            Action::Publish { .. } => {}
             action => {
                 let child = self.live.get(&key).ok_or("Browser pane closed")?;
                 let result = match action {
@@ -82,6 +87,14 @@ impl<B: NativeBrowser> Children<B> {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn contains(&self, key: &str) -> bool {
+        self.live.contains_key(key)
+    }
+
+    pub(super) fn with_view<R>(&self, key: &str, visit: impl FnOnce(&B::View) -> R) -> Option<R> {
+        self.live.get(key).map(visit)
     }
 
     pub(super) fn is_clear(&self) -> bool {
@@ -155,6 +168,7 @@ mod tests {
         Action::Show {
             url: format!("http://localhost/{path}"),
             bounds: None,
+            tab: None,
         }
     }
 
