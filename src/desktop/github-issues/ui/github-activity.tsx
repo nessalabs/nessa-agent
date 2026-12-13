@@ -18,10 +18,10 @@ import {
 } from "../model/github-issues-model"
 import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
 
-function renderInline(text: string): ReactNode[] {
+function renderInline(text: string, openUrl: (url: string) => void): ReactNode[] {
   const tokens: ReactNode[] = []
   const pattern =
-    /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|@[A-Za-z0-9-]+(?:\[bot\])?)/g
+    /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|\*[^*\s][^*]*\*|@[A-Za-z0-9-]+(?:\[bot\])?)/g
   let last = 0
   let match: RegExpExecArray | null
   let key = 0
@@ -32,13 +32,23 @@ function renderInline(text: string): ReactNode[] {
     const raw = match[0]
     if (raw.startsWith("**") && raw.endsWith("**")) {
       tokens.push(<strong key={key++}>{raw.slice(2, -2)}</strong>)
+    } else if (raw.startsWith("*") && raw.endsWith("*") && raw.length > 2) {
+      tokens.push(<em key={key++}>{raw.slice(1, -1)}</em>)
     } else if (raw.startsWith("`") && raw.endsWith("`")) {
       tokens.push(<code key={key++}>{raw.slice(1, -1)}</code>)
     } else if (raw.startsWith("[")) {
       const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(raw)
-      if (linkMatch) {
+      const safe = linkMatch ? safeHttpsUrl(linkMatch[2]) : undefined
+      if (linkMatch && safe) {
         tokens.push(
-          <a key={key++} href={linkMatch[2]} target="_blank" rel="noreferrer">
+          <a
+            key={key++}
+            href={safe}
+            onClick={(event) => {
+              event.preventDefault()
+              openUrl(safe)
+            }}
+          >
             {linkMatch[1]}
           </a>,
         )
@@ -58,7 +68,27 @@ function renderInline(text: string): ReactNode[] {
   return tokens
 }
 
-function CommentMarkdown({ body }: { body: string }) {
+function isBlockStart(line: string): boolean {
+  const trimmed = line.trim()
+  return (
+    !trimmed ||
+    trimmed.startsWith("```") ||
+    /^#{1,6}\s+/.test(trimmed) ||
+    /^[-*_]{3,}$/.test(trimmed) ||
+    /^>\s?/.test(trimmed) ||
+    /^\s*[-*]\s+/.test(line) ||
+    /^\s*\d+\.\s+/.test(line)
+  )
+}
+
+export function GithubMarkdown({
+  body,
+  className = "gh-act-body",
+}: {
+  body: string
+  className?: string
+}) {
+  const openUrl = useGithubOpenUrl()
   const lines = body.replace(/\r\n/g, "\n").split("\n")
   const blocks: ReactNode[] = []
   let i = 0
@@ -66,11 +96,12 @@ function CommentMarkdown({ body }: { body: string }) {
 
   while (i < lines.length) {
     const line = lines[i] ?? ""
-    if (!line.trim()) {
+    const trimmed = line.trim()
+    if (!trimmed) {
       i++
       continue
     }
-    if (line.trim().startsWith("```")) {
+    if (trimmed.startsWith("```")) {
       const codeLines: string[] = []
       i++
       while (i < lines.length && !(lines[i] ?? "").trim().startsWith("```")) {
@@ -85,44 +116,119 @@ function CommentMarkdown({ body }: { body: string }) {
       )
       continue
     }
+    const headingMatch = /^(#{1,6})\s+(.*)$/.exec(trimmed)
+    if (headingMatch) {
+      const level = Math.min((headingMatch[1] ?? "#").length, 4)
+      blocks.push(
+        <div
+          key={key++}
+          role="heading"
+          aria-level={level + 2}
+          className={`gh-md-h gh-md-h${level}`}
+        >
+          {renderInline(headingMatch[2] ?? "", openUrl)}
+        </div>,
+      )
+      i++
+      continue
+    }
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      blocks.push(<hr key={key++} className="gh-md-hr" />)
+      i++
+      continue
+    }
+    if (/^>\s?/.test(trimmed)) {
+      const quoteLines: string[] = []
+      while (i < lines.length && /^>\s?/.test((lines[i] ?? "").trim())) {
+        quoteLines.push((lines[i] ?? "").trim().replace(/^>\s?/, ""))
+        i++
+      }
+      blocks.push(
+        <blockquote key={key++} className="gh-md-quote">
+          {renderInline(quoteLines.join(" "), openUrl)}
+        </blockquote>,
+      )
+      continue
+    }
     if (/^\s*[-*]\s+/.test(line)) {
-      const items: { indent: number; text: string }[] = []
+      const items: { indent: number; text: string; checked?: boolean }[] = []
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i] ?? "")) {
         const m = /^(\s*)[-*]\s+(.*)$/.exec(lines[i] ?? "")
-        if (m) items.push({ indent: (m[1] ?? "").length, text: m[2] ?? "" })
+        if (m) {
+          const rawText = m[2] ?? ""
+          const task = /^\[([ xX])\]\s+(.*)$/.exec(rawText)
+          items.push(
+            task
+              ? {
+                  indent: (m[1] ?? "").length,
+                  text: task[2] ?? "",
+                  checked: task[1]?.toLowerCase() === "x",
+                }
+              : { indent: (m[1] ?? "").length, text: rawText },
+          )
+        }
         i++
       }
       blocks.push(
         <ul key={key++} className="gh-md-list">
           {items.map((item, idx) => (
-            <li key={idx} className={item.indent >= 2 ? "nested" : undefined}>
-              {renderInline(item.text)}
+            <li
+              key={idx}
+              className={
+                [
+                  item.indent >= 2 ? "nested" : "",
+                  item.checked !== undefined ? "task" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+            >
+              {item.checked !== undefined ? (
+                <span
+                  className={`gh-md-task ${item.checked ? "done" : ""}`}
+                  aria-hidden="true"
+                >
+                  {item.checked ? "✓" : ""}
+                </span>
+              ) : null}
+              <span>{renderInline(item.text, openUrl)}</span>
             </li>
           ))}
         </ul>,
       )
       continue
     }
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: string[] = []
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? "")) {
+        const m = /^\s*\d+\.\s+(.*)$/.exec(lines[i] ?? "")
+        if (m) items.push(m[1] ?? "")
+        i++
+      }
+      blocks.push(
+        <ol key={key++} className="gh-md-ol">
+          {items.map((text, idx) => (
+            <li key={idx}>{renderInline(text, openUrl)}</li>
+          ))}
+        </ol>,
+      )
+      continue
+    }
     const para: string[] = []
     while (i < lines.length) {
       const current = lines[i] ?? ""
-      if (
-        !current.trim() ||
-        /^\s*[-*]\s+/.test(current) ||
-        current.trim().startsWith("```")
-      )
-        break
+      if (isBlockStart(current)) break
       para.push(current)
       i++
     }
     blocks.push(
       <p key={key++} className="gh-md-p">
-        {renderInline(para.join(" "))}
+        {renderInline(para.join(" "), openUrl)}
       </p>,
     )
   }
 
-  return <div className="gh-act-body">{blocks}</div>
+  return <div className={`gh-md ${className}`}>{blocks}</div>
 }
 
 function CommentAvatar({ login, avatarUrl }: { login: string; avatarUrl?: string }) {
@@ -238,7 +344,7 @@ export function GithubActivity({
                 </span>
               </header>
 
-              <CommentMarkdown body={comment.body} />
+              <GithubMarkdown body={comment.body} />
 
               <form
                 className="gh-act-reply"

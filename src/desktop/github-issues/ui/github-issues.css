@@ -1217,8 +1217,7 @@ a.gh-run:hover {
   height: 14px;
 }
 
-.gh-act-body {
-  padding: 0 16px 14px;
+.gh-md {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1227,17 +1226,58 @@ a.gh-run:hover {
   line-height: 1.6;
 }
 
-.gh-act-body .gh-md-p {
+.gh-act-body {
+  padding: 0 16px 14px;
+}
+
+.gh-md-desc {
+  padding: 0;
+}
+
+.gh-md .gh-md-p {
   margin: 0;
   color: var(--gh-body);
 }
 
-.gh-act-body strong {
+.gh-md .gh-md-h {
+  margin: 6px 0 0;
+  color: var(--gh-text);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.gh-md .gh-md-h1 {
+  font-size: 17px;
+}
+
+.gh-md .gh-md-h2 {
+  font-size: 15.5px;
+}
+
+.gh-md .gh-md-h3,
+.gh-md .gh-md-h4 {
+  font-size: 14px;
+}
+
+.gh-md .gh-md-hr {
+  border: 0;
+  border-top: 1px solid var(--gh-line);
+  margin: 4px 0;
+}
+
+.gh-md .gh-md-quote {
+  margin: 0;
+  padding: 2px 12px;
+  border-left: 2px solid var(--gh-line);
+  color: var(--gh-muted);
+}
+
+.gh-md strong {
   color: var(--gh-text);
   font-weight: 600;
 }
 
-.gh-act-body code {
+.gh-md code {
   font-family: ui-monospace, "Geist Mono", "SF Mono", monospace;
   font-size: 12px;
   background: var(--gh-card-hi);
@@ -1263,12 +1303,12 @@ a.gh-run:hover {
   white-space: pre;
 }
 
-.gh-act-body a {
+.gh-md a {
   color: #818cf8;
   text-decoration: none;
 }
 
-.gh-act-body a:hover {
+.gh-md a:hover {
   text-decoration: underline;
 }
 
@@ -1286,9 +1326,43 @@ a.gh-run:hover {
   gap: 6px;
 }
 
+.gh-md-ol {
+  margin: 0;
+  padding-left: 22px;
+  list-style-type: decimal;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .gh-md-list li.nested {
   margin-left: 18px;
   list-style-type: circle;
+}
+
+.gh-md-list li.task {
+  list-style-type: none;
+  margin-left: -20px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.gh-md-task {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--gh-line);
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  flex: none;
+}
+
+.gh-md-task.done {
+  background: var(--gh-green);
+  border-color: var(--gh-green);
+  color: var(--gh-inverse-fg);
 }
 
 .gh-act-reply {

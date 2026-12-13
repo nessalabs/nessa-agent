@@ -25,7 +25,7 @@ import {
   type GithubIssueItem,
   type GithubPullItem,
 } from "../model/github-issues-model"
-import { GithubActivity } from "./github-activity"
+import { GithubActivity, GithubMarkdown } from "./github-activity"
 import { useGithubOpenUrl } from "./github-issues-context"
 
 export function StateGlyph({ item }: { item: FeedItem }) {
@@ -212,7 +212,9 @@ export function GithubDetailModal({
                 <span className="gh-del">−{item.deletions.toLocaleString()}</span>
               </div>
             ) : null}
-            {item.body ? <p>{item.body}</p> : null}
+            {item.body ? (
+              <GithubMarkdown body={item.body} className="gh-md-desc" />
+            ) : null}
             <LinkCard target={linkedItem} onJump={onJump} />
             {item.kind === "issue" ? (
               renderIssueThread ? (
