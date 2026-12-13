@@ -1,7 +1,7 @@
 //! The policy the webview is enforcing.
 //!
 //! ```text
-//! file text ──install_document──▶ EnforcementGate
+//! BrowserPolicy ──install──▶ EnforcementGate
 //! url ──decide──▶ allow, or a fixed blocked sentence
 //!                  │
 //!                  └── history appends the record

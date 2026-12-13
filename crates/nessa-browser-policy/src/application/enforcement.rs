@@ -1,4 +1,3 @@
-use std::io;
 use std::sync::OnceLock;
 
 use nessa_browser_contracts::identity::PolicyRevision as SnapshotRevision;
@@ -9,7 +8,6 @@ use nessa_browser_contracts::policy::{
 use url::Url;
 
 use crate::domain::{AgentAccess, BrowserAccess, BrowserPolicy, PolicySource};
-use crate::infrastructure::decode_policy;
 
 /// How many enforcement records the gate keeps.
 pub const AUDIT_CAP: usize = 4096;
@@ -211,27 +209,9 @@ impl EnforcementGate {
         &self.history
     }
 
-    /// Publish `text` when it decodes and its revision may follow.
-    pub fn install_document(&mut self, text: &str) -> Result<PolicySnapshot, InstallFault> {
-        let decoded = match decode_policy(text) {
-            Ok(decoded) => decoded,
-            Err(_) => return self.refuse_unpublished(Cause::InvalidDocument),
-        };
-        self.install_policy(decoded.policy().clone())
-    }
-
-    /// Apply a file the host already read.
-    ///
-    /// `NotFound` leaves the gate as it is. Any other read error is unreadable.
-    pub fn apply_file(
-        &mut self,
-        read: io::Result<String>,
-    ) -> Result<Option<PolicySnapshot>, InstallFault> {
-        match read {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(_) => self.note_unreadable().map(|()| None),
-            Ok(text) => self.install_document(&text).map(Some),
-        }
+    /// The text did not decode. A published policy stays. Otherwise the gate closes.
+    pub fn note_invalid(&mut self) -> Result<PolicySnapshot, InstallFault> {
+        self.refuse_unpublished(Cause::InvalidDocument)
     }
 
     /// The file could not be read. A published policy stays. Otherwise the gate closes.
@@ -282,7 +262,8 @@ impl EnforcementGate {
         }
     }
 
-    fn install_policy(&mut self, next: BrowserPolicy) -> Result<PolicySnapshot, InstallFault> {
+    /// Publish `next` when its revision may follow the policy already in effect.
+    pub fn install(&mut self, next: BrowserPolicy) -> Result<PolicySnapshot, InstallFault> {
         if let Posture::Published(current) = &self.posture {
             if current.source() == next.source() && !next.revision_follows(current) {
                 let revision = current.revision().get();

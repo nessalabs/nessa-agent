@@ -3,8 +3,8 @@ use std::io;
 use nessa_browser_contracts::page::ConcreteHost;
 use nessa_browser_contracts::policy::{AgentAccessMode, BrowserPolicyProvider, ManagedBy};
 use nessa_browser_policy::{
-    blocked_document, blocked_page_url, Cause, EnforcementGate, InstallFault, Surface,
-    BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+    apply_file, blocked_document, blocked_page_url, install_document, Cause, EnforcementGate,
+    InstallFault, Surface, BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
 };
 use nessa_host_pattern::HostPattern;
 
@@ -19,7 +19,7 @@ fn local(revision: u64, access: &str, allow: &str) -> String {
 }
 
 fn publish(gate: &mut EnforcementGate, text: &str) {
-    gate.install_document(text).expect(text);
+    install_document(gate, text).expect(text);
 }
 
 fn host(name: &str, port: u16) -> ConcreteHost {
@@ -291,12 +291,12 @@ fn spec_benf_004_revisions_and_bad_files() {
         .navigation_allowed(Surface::Navigate, "https://anywhere.example/")
         .allowed());
 
-    let stale = gate.install_document(&local(2, "full", "\"evil.example\""));
+    let stale = install_document(&mut gate, &local(2, "full", "\"evil.example\""));
     assert!(matches!(
         stale,
         Err(InstallFault::StaleRevision { recorded: true })
     ));
-    let older = gate.install_document(&local(1, "full", "\"evil.example\""));
+    let older = install_document(&mut gate, &local(1, "full", "\"evil.example\""));
     assert!(matches!(older, Err(InstallFault::StaleRevision { .. })));
     assert!(gate
         .navigation_allowed(Surface::Navigate, "https://ok.example/")
@@ -326,13 +326,16 @@ fn spec_benf_004_revisions_and_bad_files() {
         .allowed());
     assert_eq!(gate.generation(), 2);
 
-    let missing = gate.apply_file(Err(io::Error::new(io::ErrorKind::NotFound, "gone")));
+    let missing = apply_file(
+        &mut gate,
+        Err(io::Error::new(io::ErrorKind::NotFound, "gone")),
+    );
     assert!(missing.is_ok());
     assert!(gate
         .navigation_allowed(Surface::Navigate, "https://org.example/")
         .allowed());
 
-    let unreadable = gate.apply_file(Err(io::Error::other("denied")));
+    let unreadable = apply_file(&mut gate, Err(io::Error::other("denied")));
     assert!(matches!(
         unreadable,
         Err(InstallFault::Unreadable { recorded: true })
@@ -343,7 +346,7 @@ fn spec_benf_004_revisions_and_bad_files() {
     assert_eq!(gate.snapshot().revision().get(), 1);
 
     let mut fresh = EnforcementGate::open();
-    let broken = fresh.install_document("{");
+    let broken = install_document(&mut fresh, "{");
     assert!(matches!(
         broken,
         Err(InstallFault::InvalidDocument { recorded: true })
@@ -361,13 +364,17 @@ fn spec_benf_004_revisions_and_bad_files() {
     assert!(matches!(unread, Err(InstallFault::Unreadable { .. })));
     assert!(!fresh.allows(&host("ok.example", 443)));
 
-    let absent =
-        EnforcementGate::open().apply_file(Err(io::Error::new(io::ErrorKind::NotFound, "none")));
+    let absent = apply_file(
+        &mut EnforcementGate::open(),
+        Err(io::Error::new(io::ErrorKind::NotFound, "none")),
+    );
     assert!(absent.is_ok());
     let mut still_open = EnforcementGate::open();
-    still_open
-        .apply_file(Err(io::Error::new(io::ErrorKind::NotFound, "none")))
-        .unwrap();
+    apply_file(
+        &mut still_open,
+        Err(io::Error::new(io::ErrorKind::NotFound, "none")),
+    )
+    .unwrap();
     assert!(still_open
         .navigation_allowed(Surface::Navigate, "https://ok.example/")
         .allowed());
@@ -380,9 +387,7 @@ fn spec_benf_004_revisions_and_bad_files() {
         .navigation_allowed(Surface::Navigate, "https://kept.example/")
         .allowed());
     assert_eq!(
-        fresh
-            .install_document(r#"{"browserAccess":"yes"}"#)
-            .unwrap_err(),
+        install_document(&mut fresh, r#"{"browserAccess":"yes"}"#).unwrap_err(),
         InstallFault::InvalidDocument { recorded: true }
     );
     assert!(fresh
@@ -422,7 +427,7 @@ fn spec_benf_005_audit_history() {
     assert_eq!(download.cause(), Cause::Host);
     assert!(!format!("{first:?}").contains("s3cret-token"));
 
-    let stale = gate.install_document(&local(5, "full", "\"evil.example\""));
+    let stale = install_document(&mut gate, &local(5, "full", "\"evil.example\""));
     assert!(matches!(
         stale,
         Err(InstallFault::StaleRevision { recorded: true })

@@ -48,7 +48,7 @@ pub(super) fn show_blocked(view: &super::Browser) -> Result<(), String> {
 
 pub(super) fn reload(gate: &RefCell<EnforcementGate>, root: &std::path::Path) {
     let read = std::fs::read_to_string(root.join("browser-policy.json"));
-    if let Err(fault) = gate.borrow_mut().apply_file(read) {
+    if let Err(fault) = nessa_browser_policy::apply_file(&mut gate.borrow_mut(), read) {
         tracing::warn!(?fault, "browser policy was not published");
     }
 }

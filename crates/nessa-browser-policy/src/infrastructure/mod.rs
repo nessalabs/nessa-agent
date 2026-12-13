@@ -8,6 +8,7 @@
 mod document;
 mod error;
 mod json;
+mod publish;
 
 pub use document::{
     decode_policy, encode_policy, CertificateFault, DecodedPolicy, DroppedCertificate,
@@ -15,3 +16,4 @@ pub use document::{
 };
 pub use error::DocumentError;
 pub use json::MAX_DOCUMENT_BYTES;
+pub use publish::{apply_file, install_document};
