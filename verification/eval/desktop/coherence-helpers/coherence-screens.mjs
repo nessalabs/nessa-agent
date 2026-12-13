@@ -1147,7 +1147,6 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
       await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
@@ -1164,7 +1163,6 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.locator(css.settingsTab, { hasText: "Layout" }).click()
       await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
@@ -1422,7 +1420,6 @@ async function openLibrary(page) {
 async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-  await page.locator(css.settingsTab, { hasText: "Layout" }).click()
   await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
@@ -1513,6 +1510,9 @@ async function usageTableFindings(page) {
 
 async function openTeamsTab(page, tab) {
   await page.keyboard.press(keys.settings)
-  await page.locator(css.settingsCategory, { hasText: names.teams }).click()
-  await page.locator(css.settingsTab, { hasText: tab }).click()
+  await page.locator(".settings-scope", { hasText: names.teams }).click()
+  const pageName = tab === "All teams" ? names.teams : tab
+  await page
+    .locator(".settings-nav-item:not(.settings-result)", { hasText: pageName })
+    .click()
 }

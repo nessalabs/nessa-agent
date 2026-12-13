@@ -3,6 +3,7 @@ import {
   useContext,
   useId,
   useRef,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type KeyboardEventHandler,
   type ReactNode,
@@ -42,6 +43,8 @@ import "./item-row.css"
 
 /** The setting a search just jumped to, which its row briefly shows. */
 export const FoundSetting = createContext<SettingId | null>(null)
+
+export const SettingsGroupSurface = createContext<"card" | "flat">("flat")
 
 /**
  * What describes the controls of the enclosing row, as ids for their
@@ -103,9 +106,10 @@ export function Group({
   leading?: boolean
   children: ReactNode
 }) {
+  const surface = useContext(SettingsGroupSurface)
   return (
     <SettingsGroup
-      surface="flat"
+      surface={surface}
       className={leading ? "settings-group settings-group-leading" : "settings-group"}
       title={title}
       footnote={note}
@@ -237,6 +241,7 @@ export function SettingGroup({
   pending?: boolean
   children: ReactNode
 }) {
+  const surface = useContext(SettingsGroupSurface)
   const found = useContext(FoundSetting) === id
   const nameId = useId()
   const noteId = useId()
@@ -244,7 +249,7 @@ export function SettingGroup({
   const available = pending !== true
   return (
     <SettingsGroup
-      surface="flat"
+      surface={surface}
       className="settings-group"
       data-setting={id}
       data-found={found || undefined}
@@ -345,6 +350,7 @@ export function Choices<T extends string>({
       role="radiogroup"
       aria-labelledby={name}
       aria-describedby={description}
+      style={{ "--settings-choices-n": options.length } as CSSProperties}
       {...keys}
     >
       {options.map((option) => (

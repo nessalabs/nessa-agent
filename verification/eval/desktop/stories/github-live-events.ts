@@ -1,10 +1,8 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const GITHUB_ROW = '[data-setting="github"]'
 const GITHUB_LIVE = "[data-github-live]"
 
@@ -113,15 +111,7 @@ export default story(
         abort,
         "workspace to mount before opening Accounts",
       )
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings dialog to open",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).first().click()
-      await page.locator(SETTINGS_TAB, { hasText: "Accounts" }).first().click()
+      await openSettings(page, abort, "Accounts")
     }
 
     try {

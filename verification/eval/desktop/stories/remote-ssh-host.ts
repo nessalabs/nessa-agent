@@ -1,10 +1,7 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const BOX_ROW = '[data-ssh-host="box"]'
 const OPEN_ACTION = '[data-ssh-host="box"] [data-ssh-host-action="open"]'
 const REMOVE_ACTION = '[data-ssh-host="box"] [data-ssh-host-action="remove"]'
@@ -147,15 +144,7 @@ export default story(
         abort,
         "workspace to mount before opening Gateways settings",
       )
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings dialog to open",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-      await page.locator(SETTINGS_TAB, { hasText: "Gateways" }).click()
+      await openSettings(page, abort, "Gateways")
 
       const box = page.locator(BOX_ROW)
       const openBtn = page.locator(OPEN_ACTION)

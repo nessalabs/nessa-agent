@@ -145,7 +145,7 @@ export function LaunchSourceRows() {
           ? "Loading"
           : "Couldn’t read this"
     return (
-      <Group note={note}>
+      <Group title="Mock agents" note={note}>
         <ItemRow
           data-setting="mock-agents"
           label="Mock agents"
@@ -158,7 +158,7 @@ export function LaunchSourceRows() {
   const pending = live.rows.some(waitsForRestart)
   return (
     <>
-      <Group note={note}>
+      <Group title="Mock agents" note={note}>
         {live.rows.map((row) => (
           <ItemRow
             key={row.agent}

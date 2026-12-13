@@ -114,7 +114,7 @@ export function DecisionSettingsRows() {
   const toggle = setting("auto-pick")
   const after = setting("auto-pick-after")
   return (
-    <Group>
+    <Group title="Decisions">
       <ItemRow
         label={toggle.label}
         detail={status ?? toggle.detail}

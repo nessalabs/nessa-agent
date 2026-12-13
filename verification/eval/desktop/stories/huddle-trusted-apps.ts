@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
@@ -8,9 +8,6 @@ const SERVER_NAME = "mcptest"
 const APP_TOOL = "talk_board"
 const APP_APPROVAL_CARD = '.workspace-approval[data-origin="app"]'
 const MESSAGE_APP_CAPTION = ".workspace-message-caption-entry[data-message-app]"
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const TRUSTED_APPS = '[data-setting="trusted-apps"]'
 
 export default story(
@@ -283,15 +280,7 @@ export default story(
       )
       assert.equal(trustedServers.has(SERVER_NAME), true)
 
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings to open for Apps you always allow",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Workspace" }).click()
-      await page.locator(SETTINGS_TAB, { hasText: "Access" }).click()
+      await openSettings(page, abort, "Privacy & Permissions")
 
       const trustedRow = page.locator(TRUSTED_APPS)
       await waitFor(

@@ -1,10 +1,7 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
-const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const LINKED = "[data-linked]"
 const PAIRING_DIALOG = '[data-slot="dialog"]:has([data-linked-pairing])'
 const SIGNAL_ORB = '[data-slot="signal-orb"]'
@@ -153,15 +150,7 @@ export default story(
         abort,
         "workspace to mount before opening Linked devices",
       )
-      await page.keyboard.press("ControlOrMeta+,")
-      await waitFor(
-        () => page.locator(SETTINGS).isVisible(),
-        (visible) => visible,
-        abort,
-        "Settings dialog to open",
-      )
-      await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-      await page.locator(SETTINGS_TAB, { hasText: "Linked devices" }).click()
+      await openSettings(page, abort, "Devices")
       await waitFor(
         async () => {
           const root = page.locator(LINKED)

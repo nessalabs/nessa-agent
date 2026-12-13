@@ -1,10 +1,23 @@
 import type { WorkspaceLayoutId } from "../../model/workspace-layout"
 import type { AppFeatureId } from "../../app-mode/model/app-mode"
 
+export const settingsScopes = [
+  { id: "general", label: "General" },
+  { id: "agents", label: "Agents" },
+  { id: "teams", label: "Teams", feature: "teams" as AppFeatureId },
+] as const satisfies readonly {
+  id: string
+  label: string
+  feature?: AppFeatureId
+}[]
+
+export type SettingsScopeId = (typeof settingsScopes)[number]["id"]
+
 export const settingsCategories = [
   {
     id: "appearance",
     label: "Appearance",
+    scope: "general",
     tabs: [
       { id: "theme", label: "Theme", keywords: "light colour color icons" },
       { id: "header", label: "Header", keywords: "picture image scene tint greeting" },
@@ -14,6 +27,7 @@ export const settingsCategories = [
   {
     id: "workspace",
     label: "Workspace",
+    scope: "general",
     tabs: [
       { id: "layout", label: "Layout", keywords: "columns sidebar panes split" },
       { id: "sessions", label: "Sessions", keywords: "history archive conversations" },
@@ -27,18 +41,25 @@ export const settingsCategories = [
   },
   {
     id: "chat",
-    label: "Chat settings",
+    label: "Chat",
+    scope: "general",
     tabs: [
       {
         id: "decisions",
         label: "Decisions",
         keywords: "auto-pick autopick ask questions choices recommended wait",
       },
+      {
+        id: "replies",
+        label: "Replies",
+        keywords: "reply style plain coordinator custom tone how agents talk",
+      },
     ],
   },
   {
     id: "terminal",
     label: "Terminal",
+    scope: "general",
     feature: "terminal-settings",
     tabs: [
       {
@@ -49,44 +70,9 @@ export const settingsCategories = [
     ],
   },
   {
-    id: "connections",
-    label: "Connections",
-    tabs: [
-      {
-        id: "agents",
-        label: "Agents",
-        keywords: "cli program path version update install check runtime",
-      },
-      {
-        id: "integrations",
-        label: "MCP servers",
-        keywords: "mcp servers tools integrations",
-      },
-      {
-        id: "accounts",
-        label: "Accounts",
-        keywords: "sign in github login voice openai",
-      },
-      {
-        id: "devices",
-        label: "Linked devices",
-        keywords: "pair phone fingerprint approve revoke native",
-      },
-      {
-        id: "gateways",
-        label: "Gateways",
-        keywords: "remote server cloud box devbox wss connect multi gateway",
-      },
-      {
-        id: "webhooks",
-        label: "Webhooks",
-        keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
-      },
-    ],
-  },
-  {
     id: "browser",
     label: "Browser",
+    scope: "general",
     tabs: [
       {
         id: "browser",
@@ -96,26 +82,49 @@ export const settingsCategories = [
     ],
   },
   {
-    id: "teams",
-    label: "Teams",
-    feature: "teams",
+    id: "accounts",
+    label: "Accounts",
+    scope: "general",
+    group: "Account",
     tabs: [
       {
-        id: "teams",
-        label: "All teams",
-        keywords: "team teams group groups people members owner owns organization",
+        id: "accounts",
+        label: "Accounts",
+        keywords: "sign in github login voice openai nessa cloud boat agent37",
       },
+    ],
+  },
+  {
+    id: "security",
+    label: "Security",
+    scope: "general",
+    group: "Account",
+    tabs: [
       {
-        id: "usage",
-        label: "Usage & limits",
-        keywords: "usage cost spend spent limit limits budget dollars tasks chats",
-        gate: "usage",
+        id: "security",
+        label: "Security",
+        keywords: "vault passphrase password touch id biometric lock unlock",
+      },
+    ],
+  },
+  {
+    id: "devices",
+    label: "Devices",
+    scope: "general",
+    group: "Account",
+    tabs: [
+      {
+        id: "devices",
+        label: "Linked devices",
+        keywords: "pair phone fingerprint approve revoke native",
       },
     ],
   },
   {
     id: "privacy",
     label: "Privacy & Permissions",
+    scope: "general",
+    group: "Account",
     tabs: [
       {
         id: "access",
@@ -132,6 +141,8 @@ export const settingsCategories = [
   {
     id: "advanced",
     label: "Advanced",
+    scope: "general",
+    group: "App",
     tabs: [
       {
         id: "mode",
@@ -158,12 +169,97 @@ export const settingsCategories = [
   {
     id: "about",
     label: "About",
+    scope: "general",
+    group: "App",
     tabs: [{ id: "about", label: "About", keywords: "version acknowledgements licence" }],
+  },
+  {
+    id: "agents",
+    label: "Installed agents",
+    scope: "agents",
+    tabs: [
+      {
+        id: "agents",
+        label: "Agents",
+        keywords: "cli program path version update install check runtime",
+      },
+    ],
+  },
+  {
+    id: "integrations",
+    label: "MCP servers",
+    scope: "agents",
+    group: "Tools",
+    tabs: [
+      {
+        id: "integrations",
+        label: "MCP servers",
+        keywords: "mcp servers tools integrations",
+      },
+    ],
+  },
+  {
+    id: "gateways",
+    label: "Gateways",
+    scope: "agents",
+    group: "Tools",
+    tabs: [
+      {
+        id: "gateways",
+        label: "Gateways",
+        keywords: "remote server cloud box devbox wss connect multi gateway ssh",
+      },
+    ],
+  },
+  {
+    id: "webhooks",
+    label: "Webhooks",
+    scope: "agents",
+    group: "Tools",
+    tabs: [
+      {
+        id: "webhooks",
+        label: "Webhooks",
+        keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
+      },
+    ],
+  },
+  {
+    id: "teams",
+    label: "Teams",
+    scope: "teams",
+    feature: "teams",
+    tabs: [
+      {
+        id: "teams",
+        label: "All teams",
+        keywords: "team teams group groups people members owner owns organization",
+      },
+    ],
+  },
+  {
+    id: "usage",
+    label: "Usage & limits",
+    scope: "teams",
+    group: "Spend",
+    feature: "teams",
+    gate: "usage",
+    tabs: [
+      {
+        id: "usage",
+        label: "Usage & limits",
+        keywords: "usage cost spend spent limit limits budget dollars tasks chats",
+        gate: "usage",
+      },
+    ],
   },
 ] as const satisfies readonly {
   id: string
   label: string
+  scope: SettingsScopeId
+  group?: string
   feature?: AppFeatureId
+  gate?: SettingsGate
   tabs: readonly [SettingsTabShape, ...SettingsTabShape[]]
 }[]
 
@@ -183,7 +279,8 @@ function shownTabs(category: Category, open: GateOpen): readonly SettingsTabShap
   return category.tabs.filter((tab) => !("gate" in tab) || open(tab.gate))
 }
 
-type Category = (typeof settingsCategories)[number]
+export type SettingsCategory = (typeof settingsCategories)[number]
+type Category = SettingsCategory
 export type SettingsCategoryId = Category["id"]
 export type SettingsTabId = Category["tabs"][number]["id"]
 
@@ -200,8 +297,8 @@ export const settingsEntries = [
   {
     id: "theme-colour",
     tab: "theme",
-    label: "Colour",
-    keywords: "theme color light graphite ocean ember dusk",
+    label: "Theme",
+    keywords: "theme colour color light graphite ocean ember dusk",
   },
   { id: "icon-family", tab: "theme", label: "Icons", keywords: "symbols glyphs lucide" },
   {
@@ -284,6 +381,13 @@ export const settingsEntries = [
     keywords: "wait minutes hours",
   },
   {
+    id: "reply-style",
+    tab: "replies",
+    label: "Reply style",
+    detail: "How agents talk in new chats.",
+    keywords: "replies plain coordinator custom tone style",
+  },
+  {
     id: "terminal-resume",
     tab: "terminal-resume",
     label: "Resume programs after a restart",
@@ -351,14 +455,14 @@ export const settingsEntries = [
   },
   {
     id: "vault-passphrase",
-    tab: "accounts",
+    tab: "security",
     label: "Vault passphrase",
     detail: "Protect saved credentials on this gateway.",
     keywords: "change password security encryption unlock",
   },
   {
     id: "vault-touch-id",
-    tab: "accounts",
+    tab: "security",
     label: "Unlock with Touch ID",
     detail: "Turn on when you next unlock.",
     keywords: "fingerprint biometric touch id unlock password passphrase keychain",
@@ -510,6 +614,32 @@ export function settingsCategory(id: SettingsCategoryId): Category {
   )
 }
 
+export function settingsScope(id: SettingsScopeId) {
+  return found(
+    settingsScopes.find((scope) => scope.id === id),
+    `scope ${id}`,
+  )
+}
+
+export function scopeOfCategory(id: SettingsCategoryId): SettingsScopeId {
+  return settingsCategory(id).scope
+}
+
+export function scopeFeature(id: SettingsScopeId): AppFeatureId | undefined {
+  const scope = settingsScope(id)
+  return "feature" in scope ? scope.feature : undefined
+}
+
+export function categoryGate(id: SettingsCategoryId): SettingsGate | undefined {
+  const category = settingsCategory(id)
+  return "gate" in category ? category.gate : undefined
+}
+
+export function categoryGroup(id: SettingsCategoryId): string | undefined {
+  const category = settingsCategory(id)
+  return "group" in category ? category.group : undefined
+}
+
 export function isSettingsTab(value: unknown): value is SettingsTabId {
   return typeof value === "string" && tabs.has(value as SettingsTabId)
 }
@@ -528,15 +658,15 @@ export function tabsOf(
 }
 
 export function showsTabs(
-  category: SettingsCategoryId,
-  open: GateOpen = everyGateOpen,
+  _category: SettingsCategoryId,
+  _open: GateOpen = everyGateOpen,
 ): boolean {
-  return shownTabs(settingsCategory(category), open).length > 1
+  return false
 }
 
 export function namesItsTab(id: SettingId): boolean {
   const entry = setting(id)
-  return entry.label === settingsTab(entry.tab).label
+  return entry.label === settingsCategory(settingsTab(entry.tab).category).label
 }
 
 export function categoryFeature(id: SettingsCategoryId): AppFeatureId | undefined {
@@ -553,6 +683,7 @@ export function setting(id: SettingId): SettingShape {
 }
 
 export interface SettingsMatch {
+  scope: SettingsScopeId
   category: SettingsCategoryId
   tab: SettingsTabId
   setting?: SettingId
@@ -600,15 +731,34 @@ export function searchSettings(
   }
   for (const category of settingsCategories) {
     if (!shows(category.id)) continue
+    if ("gate" in category && !open(category.gate)) continue
+    const visibleTabs = shownTabs(category, open)
     const first = category.tabs[0]
+    const mergedExtra: string[] = []
+    if (first.label === category.label) mergedExtra.push(first.keywords)
+    if (visibleTabs.length === 1) {
+      for (const entry of settings.values()) {
+        if (entry.tab === first.id && entry.label === category.label) {
+          if (entry.detail) mergedExtra.push(entry.detail)
+          if (entry.keywords) mergedExtra.push(entry.keywords)
+        }
+      }
+    }
     add(
-      { category: category.id, tab: first.id, label: category.label, trail: "" },
-      rank(terms, category.label, ""),
+      {
+        scope: category.scope,
+        category: category.id,
+        tab: first.id,
+        label: category.label,
+        trail: "",
+      },
+      rank(terms, category.label, mergedExtra.join(" ")),
     )
-    for (const tab of shownTabs(category, open)) {
+    for (const tab of visibleTabs) {
       if (tab === first && tab.label === category.label) continue
       add(
         {
+          scope: category.scope,
           category: category.id,
           tab: tab.id as SettingsTabId,
           label: tab.label,
@@ -622,16 +772,18 @@ export function searchSettings(
     const tab = settingsTab(entry.tab)
     const category = settingsCategory(tab.category)
     if (!shows(category.id)) continue
-    if (!shownTabs(category, open).some((shown) => shown.id === tab.id)) continue
+    if ("gate" in category && !open(category.gate)) continue
+    const visibleTabs = shownTabs(category, open)
+    if (!visibleTabs.some((shown) => shown.id === tab.id)) continue
+    if (entry.label === category.label && visibleTabs.length === 1) continue
     add(
       {
+        scope: category.scope,
         category: category.id,
         tab: tab.id,
         setting: id,
         label: entry.label,
-        trail: showsTabs(category.id, open)
-          ? `${category.label} › ${tab.label}`
-          : category.label,
+        trail: category.label,
       },
       rank(terms, entry.label, `${entry.detail ?? ""} ${entry.keywords ?? ""}`),
     )

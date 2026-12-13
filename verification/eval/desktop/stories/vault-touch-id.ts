@@ -1,10 +1,8 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const SETTINGS = ".settings"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const UNLOCK_DIALOG = '[data-vault-dialog="unlock"]'
 const TOUCH_ID_ROW = '[data-setting="vault-touch-id"]'
 
@@ -149,15 +147,7 @@ export default story(
           )
         }
         vaultState = "locked"
-        await page.keyboard.press("ControlOrMeta+,")
-        await waitFor(
-          () => page.locator(SETTINGS).isVisible(),
-          (visible) => visible,
-          abort,
-          "Settings dialog to reopen",
-        )
-        await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-        await page.locator(SETTINGS_TAB, { hasText: "Accounts" }).click()
+        await openSettings(page, abort, "Security")
       }
 
       await reopenLockedAccounts()

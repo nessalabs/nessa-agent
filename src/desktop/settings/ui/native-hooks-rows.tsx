@@ -118,7 +118,7 @@ export function NativeHooksRows() {
     })
   }
   return (
-    <Group note={warning}>
+    <Group title="Native hooks" note={warning}>
       {nativeHooksAgents().map((agent) => (
         <HookRow
           key={agent.id}

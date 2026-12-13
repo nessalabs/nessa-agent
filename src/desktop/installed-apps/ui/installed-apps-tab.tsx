@@ -300,7 +300,7 @@ export function InstalledAppsTab() {
 
   return (
     <>
-      <Group>
+      <Group title="Apps">
         {apps.length === 0 && (
           <ItemRow
             label={status ?? "No apps yet"}

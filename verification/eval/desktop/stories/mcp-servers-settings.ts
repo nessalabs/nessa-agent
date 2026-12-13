@@ -2,13 +2,10 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { basename, join } from "node:path"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
-const SETTINGS = ".settings-shell"
-const SETTINGS_CATEGORY = ".settings-nav-item"
-const SETTINGS_TAB = '.settings-tabs [role="tab"]'
 const MCP_FORM = "[data-mcp-form]"
 const MCP_VARIABLE_ADDED = "[data-mcp-variable-key]"
 const MCP_SECRET = "[data-mcp-secret]"
@@ -57,27 +54,17 @@ export default story(
       return (parsed.agents?.mcpServers ?? []).find((server) => server.name === name)
     }
 
-    if ((await page.locator(SETTINGS).count()) === 0) {
-      await page.keyboard.press("ControlOrMeta+Comma")
-    }
-    await waitFor(
-      () => page.locator(SETTINGS).count(),
-      (count) => count > 0,
-      abort,
-      "Settings to open",
-    )
-    await page.locator(SETTINGS_CATEGORY, { hasText: "Connections" }).click()
-    await page.locator(SETTINGS_TAB, { hasText: "MCP servers" }).click()
+    await openSettings(page, abort, "MCP servers")
     await waitFor(
       () => page.locator('[data-mcp-servers="listed"]').count(),
       (count) => count > 0,
       abort,
-      "Connections MCP servers list to load",
+      "MCP servers list to load",
     )
     assert.equal(
       await page.locator('[data-vault-dialog="unlock"]').isVisible(),
       false,
-      "opening Connections does not prompt for vault passphrase",
+      "opening MCP servers does not prompt for vault passphrase",
     )
 
     const historyButtons = await page
@@ -90,11 +77,6 @@ export default story(
         ),
       )
     assert.deepEqual(historyButtons, [], "Settings titlebar has no Back/Forward history")
-
-    const tab = page.locator(SETTINGS_TAB, { hasText: "MCP servers" })
-    if ((await tab.getAttribute("aria-selected")) !== "true") {
-      await tab.click()
-    }
 
     await page.getByRole("button", { name: "Add Server…", exact: true }).click()
     const form = page.locator(MCP_FORM)

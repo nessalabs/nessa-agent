@@ -81,10 +81,6 @@ export default story(
     assert.ok(Math.abs(at.control - at.inset) <= 0.5 && at.control >= LIGHTS_END)
 
     await openSettings(page, abort, "Advanced")
-    const experimental = page
-      .locator(".settings-tabs")
-      .getByRole("tab", { name: "Experimental", exact: true })
-    if ((await experimental.count()) > 0) await experimental.click()
     assert.equal(
       await page.locator(`${settingsPanel} [data-setting="side-rail"]`).count(),
       0,

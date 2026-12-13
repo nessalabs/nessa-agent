@@ -53,9 +53,7 @@ export const inventory: Inventory = {
     "Restored conversation",
     "Newer store refused",
   ],
-  "Settings/Sections": settingsCategories.flatMap((category) =>
-    category.tabs.map((tab) => `${category.label} › ${tab.label}`),
-  ),
+  "Settings/Sections": settingsCategories.map((category) => category.label),
   "Settings/With sample data": [
     "integrations",
     "agents",
