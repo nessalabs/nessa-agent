@@ -303,6 +303,19 @@ describe("searchSettings", () => {
       })
   })
 
+  it("preserves single-section page keywords and descriptions without duplicating results", () => {
+    for (const query of ["protocol", "model context", "mcp"]) {
+      const hits = searchSettings(query).filter((m) => m.category === "integrations")
+      expect(hits, query).toHaveLength(1)
+      expect(hits[0]).toMatchObject({ scope: "agents", label: "MCP servers" })
+    }
+    for (const query of ["incoming", "encrypted"]) {
+      const hits = searchSettings(query).filter((m) => m.category === "webhooks")
+      expect(hits, query).toHaveLength(1)
+      expect(hits[0]).toMatchObject({ scope: "agents", label: "Webhooks" })
+    }
+  })
+
   it("treats search syntax as plain text", () => {
     expect(() => searchSettings("(.*")).not.toThrow()
     expect(searchSettings("⌘-click")[0]?.setting).toBe("cmd-click-beside")

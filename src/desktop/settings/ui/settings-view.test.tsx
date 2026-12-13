@@ -369,4 +369,50 @@ describe("what Settings offers", () => {
         else Reflect.deleteProperty(window, "localStorage")
       }
     })
+
+  it("walks scope-grouped search results in displayed order with ArrowDown and ArrowUp", async () => {
+    await mount()
+    await act(async () => setOpen(true))
+    const search = document.querySelector<HTMLInputElement>(
+      'input[aria-label="Search settings"]',
+    )
+    expect(search).not.toBeNull()
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set
+    await act(async () => {
+      setter?.call(search, "agent")
+      search?.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const buttons = [
+      ...document.querySelectorAll<HTMLButtonElement>("#settings-results button"),
+    ]
+    expect(buttons.length).toBeGreaterThanOrEqual(2)
+    search?.focus()
+    await act(async () => {
+      search?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => {
+      buttons[0]?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(buttons[1])
+    await act(async () => {
+      buttons[1]?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(buttons[0])
+    await act(async () => {
+      buttons[0]?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
+      )
+    })
+    expect(document.activeElement).toBe(search)
+  })
 })

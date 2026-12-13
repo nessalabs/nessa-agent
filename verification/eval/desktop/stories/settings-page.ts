@@ -192,7 +192,7 @@ export default story(
 
     for (const size of [SIZES[1], SIZES[3]]) {
       await page.setViewportSize(size)
-      await showCategory(page, "Workspace", "Keyboard", abort)
+      await showCategory(page, "Workspace", undefined, abort)
       const { safe } = await readSafeCorner(page)
       await page.evaluate(
         (sel) => document.querySelector(sel)?.scrollTo({ top: 0 }),

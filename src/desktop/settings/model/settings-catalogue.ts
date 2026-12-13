@@ -732,7 +732,18 @@ export function searchSettings(
   for (const category of settingsCategories) {
     if (!shows(category.id)) continue
     if ("gate" in category && !open(category.gate)) continue
+    const visibleTabs = shownTabs(category, open)
     const first = category.tabs[0]
+    const mergedExtra: string[] = []
+    if (first.label === category.label) mergedExtra.push(first.keywords)
+    if (visibleTabs.length === 1) {
+      for (const entry of settings.values()) {
+        if (entry.tab === first.id && entry.label === category.label) {
+          if (entry.detail) mergedExtra.push(entry.detail)
+          if (entry.keywords) mergedExtra.push(entry.keywords)
+        }
+      }
+    }
     add(
       {
         scope: category.scope,
@@ -741,9 +752,9 @@ export function searchSettings(
         label: category.label,
         trail: "",
       },
-      rank(terms, category.label, ""),
+      rank(terms, category.label, mergedExtra.join(" ")),
     )
-    for (const tab of shownTabs(category, open)) {
+    for (const tab of visibleTabs) {
       if (tab === first && tab.label === category.label) continue
       add(
         {
@@ -762,8 +773,9 @@ export function searchSettings(
     const category = settingsCategory(tab.category)
     if (!shows(category.id)) continue
     if ("gate" in category && !open(category.gate)) continue
-    if (!shownTabs(category, open).some((shown) => shown.id === tab.id)) continue
-    if (entry.label === category.label && shownTabs(category, open).length === 1) continue
+    const visibleTabs = shownTabs(category, open)
+    if (!visibleTabs.some((shown) => shown.id === tab.id)) continue
+    if (entry.label === category.label && visibleTabs.length === 1) continue
     add(
       {
         scope: category.scope,

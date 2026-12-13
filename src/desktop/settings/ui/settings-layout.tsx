@@ -123,6 +123,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       ?.querySelector<HTMLElement>(`[data-scope="${target.id}"]`)
       ?.focus()
   }
+  let displayedIndex = 0
   const groupedResults: readonly {
     scope: SettingsScopeId
     label: string
@@ -132,8 +133,8 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
       scope: each.id,
       label: each.label,
       items: results
-        .map((match, index) => ({ match, index }))
-        .filter(({ match }) => match.scope === each.id),
+        .filter((match) => match.scope === each.id)
+        .map((match) => ({ match, index: displayedIndex++ })),
     }))
     .filter((group) => group.items.length > 0)
   return (
@@ -227,8 +228,9 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && results[0]) {
-                      go(results[0])
+                    const firstDisplayed = groupedResults[0]?.items[0]?.match
+                    if (event.key === "Enter" && firstDisplayed) {
+                      go(firstDisplayed)
                     } else if (event.key === "ArrowDown") {
                       event.preventDefault()
                       resultsRef.current?.querySelector("button")?.focus()
