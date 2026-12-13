@@ -261,7 +261,10 @@ pub(super) struct ReadArgs {
     tab: String,
     #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
     document: Option<String>,
-    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied_word")]
+    #[serde(
+        default,
+        deserialize_with = "crate::mcp_servers::owner_ask::supplied_word"
+    )]
     shape: Option<ReadShapeArg>,
     #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
     request_id: Option<String>,
