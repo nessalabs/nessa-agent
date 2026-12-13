@@ -99,6 +99,10 @@ pub enum GithubReadKind {
         number: u64,
         page: u32,
     },
+    CompareCommits {
+        base: CommitSha,
+        head: CommitSha,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +152,8 @@ impl GithubReadKind {
             | Self::RecentIssues { .. }
             | Self::RecentPulls { .. }
             | Self::IssueComments { .. }
-            | Self::PullFiles { .. } => 4 * 1024 * 1024,
+            | Self::PullFiles { .. }
+            | Self::CompareCommits { .. } => 4 * 1024 * 1024,
             Self::Issue(_)
             | Self::PullRequest(_)
             | Self::PullReviews { .. }
@@ -297,6 +302,13 @@ impl GithubRepository {
             {
                 format!("{root}/pulls/{number}/files?per_page=100&page={page}")
             }
+            GithubReadKind::CompareCommits { base, head } => {
+                format!(
+                    "{root}/compare/{}...{}?per_page=1",
+                    base.as_str(),
+                    head.as_str()
+                )
+            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -330,7 +342,7 @@ impl GithubRepository {
             if segment.is_empty() || segment == "." || segment == ".." {
                 return Err(GithubReadInputError::Repository);
             }
-            let part: String = url::form_urlencoded::byte_serialize(segment.as_bytes()).collect();
+            let part = percent_encode_segment(segment);
             encoded.push(part);
         }
         let root = match &self.address {
@@ -343,6 +355,21 @@ impl GithubRepository {
             sha.as_str()
         ))
     }
+}
+
+fn percent_encode_segment(segment: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(segment.len());
+    for &byte in segment.as_bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+    }
+    out
 }
 
 /// `seconds` since the Unix epoch as GitHub's ISO 8601 UTC form,
@@ -555,5 +582,15 @@ mod tests {
         ] {
             assert_eq!(parse_rfc3339(refused), None, "{refused}");
         }
+    }
+
+    #[test]
+    fn content_path_uses_rfc3986_path_segment_encoding() {
+        let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+        let sha = CommitSha::parse("0123456789abcdef0123456789abcdef01234567").unwrap();
+        assert_eq!(
+            repo.content_path("docs/my file+1.md", sha).unwrap(),
+            "repos/nessalabs/nessa-agent/contents/docs/my%20file%2B1.md?ref=0123456789abcdef0123456789abcdef01234567"
+        );
     }
 }

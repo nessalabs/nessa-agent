@@ -518,6 +518,25 @@ pub(super) async fn pull_files(github: &GithubRoutes, frame: &RequestFrame) -> O
     let Some(head_sha) = pr["head"]["sha"].as_str().and_then(CommitSha::parse) else {
         return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
     };
+    let (_compare_stop_tx, compare_stop) = tokio::sync::watch::channel(false);
+    let merge_base_sha = github
+        .connections
+        .read_repository(
+            &repo,
+            GithubReadKind::CompareCommits {
+                base: base_sha,
+                head: head_sha,
+            },
+            compare_stop,
+        )
+        .await
+        .ok()
+        .and_then(|cmp| {
+            cmp["merge_base_commit"]["sha"]
+                .as_str()
+                .and_then(CommitSha::parse)
+        })
+        .unwrap_or(base_sha);
     let Some(items) = files_val.as_array() else {
         return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
     };
@@ -556,7 +575,7 @@ pub(super) async fn pull_files(github: &GithubRoutes, frame: &RequestFrame) -> O
     success(
         &frame.id,
         &GithubPullFilesResult {
-            base_sha: base_sha.as_str().to_owned(),
+            base_sha: merge_base_sha.as_str().to_owned(),
             head_sha: head_sha.as_str().to_owned(),
             files,
             truncated,
@@ -695,7 +714,7 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
         Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
     };
 
-    success(
+    let reply = success(
         &frame.id,
         &GithubPullFileTextResult {
             state: "ready".to_owned(),
@@ -703,7 +722,22 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
             new_text,
             limit: None,
         },
-    )
+    );
+    let serialized_len = serde_json::to_vec(&reply)
+        .map(|bytes| bytes.len())
+        .unwrap_or(usize::MAX);
+    if serialized_len > MAX_PAYLOAD_BYTES as usize {
+        return success(
+            &frame.id,
+            &GithubPullFileTextResult {
+                state: "tooLarge".to_owned(),
+                old_text: None,
+                new_text: None,
+                limit: Some(MAX_PAYLOAD_BYTES as u64),
+            },
+        );
+    }
+    reply
 }
 
 enum ResolveError {

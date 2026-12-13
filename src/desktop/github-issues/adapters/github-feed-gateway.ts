@@ -205,7 +205,8 @@ async function readBatchedFeed(
     )
     results.push(...batchResults)
   }
-  return mergeFeedResults(results)
+  const merged = mergeFeedResults(results)
+  return repoList.complete ? merged : { ...merged, truncated: true }
 }
 
 export function githubFeedGateway(options: {
