@@ -55,6 +55,7 @@ export default story(
     )
     assert.equal(decision.decision, "queued")
     assert.deepEqual(decision.names, ["report.md"])
+    assert.deepEqual(decision.found, ["named"])
 
     const nudgeId = `nudge-${turn.executionId}`
     const view = await waitFor(
@@ -101,7 +102,11 @@ export default story(
       "the report.md card to show",
     )
     const pane = await window.page.locator(chat.focusedPane).innerText()
-    assert.equal(pane.includes("[Named files]"), false, "the ask's own text stays hidden")
+    assert.equal(
+      pane.includes("[Unshown files]"),
+      false,
+      "the ask's own text stays hidden",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

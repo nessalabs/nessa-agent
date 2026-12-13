@@ -14,6 +14,15 @@ export function writeFile(path: string, text: string) {
   return { do: "write" as const, path, text }
 }
 
+export function editFile(path: string, newText: string, oldText?: string | null) {
+  return {
+    do: "edit" as const,
+    path,
+    newText,
+    ...(oldText === undefined ? {} : { oldText }),
+  }
+}
+
 export function publish(
   path: string,
   over?: {

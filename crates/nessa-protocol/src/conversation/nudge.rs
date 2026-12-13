@@ -1,7 +1,7 @@
 pub const NUDGE_EXECUTION_PREFIX: &str = "nudge-";
 pub const MAX_NUDGE_NAMES: usize = 4;
 
-const HEADING_START: &str = "[Named files] Your reply names ";
+const HEADING_START: &str = "[Unshown files] Your turn wrote or named ";
 const HEADING_END: &str = " but did not show them.";
 const ASK: &str = "Show each with publish_file, then refer to it by its name. \
 Do not repeat the rest of your reply.";

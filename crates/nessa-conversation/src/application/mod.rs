@@ -218,8 +218,8 @@ pub use org_sandbox::{
 mod ports;
 mod publish_file;
 pub use publish_file::{
-    artifact_kind, media_type_for, published_media_type, ArtifactKind, FileChunks, FolderFile,
-    FolderFileRefusal, FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
+    artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
+    FolderFiles, FolderPath, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
     PublishRefusal,
 };
 mod provider_sessions;
@@ -336,7 +336,7 @@ pub use ports::{
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
-    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
+    NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
     NAMED_FILE_NUDGE_SURFACE,
 };
 pub use provider_sessions::{

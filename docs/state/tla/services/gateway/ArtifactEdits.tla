@@ -19,7 +19,7 @@
 \*     Over a name whose newest is markdown or HTML it is a whole
 \*     replacement: base must be the newest and `replace` set, and it is
 \*     always recorded as an audited replacement listing the blocks it
-\*     overrode, whatever media type it declares. Over a plain output it is
+\*     overrode, whatever type its extension gives. Over a plain output it is
 \*     the plain republish (PUBLISH-001).
 \*   - a2, the agent's edit_artifact: a list of {old, new} edits, applied in
 \*     order to the newest; each old must occur exactly once in the text as

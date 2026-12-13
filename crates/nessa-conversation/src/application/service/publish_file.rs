@@ -1,6 +1,6 @@
 use super::{ConversationError, ConversationFolder, ConversationService, LiveConversation};
 use crate::application::{
-    published_media_type, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
+    media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
     PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
 };
 use nessa_sdk::application::agent_execution::{
@@ -38,7 +38,6 @@ pub enum PublishFileError {
     NoFolder,
     Folder(FolderFileRefusal),
     InvalidName,
-    InvalidMediaType,
     Kept(PublishRefusal),
     LeaseEnded,
     Full,
@@ -61,7 +60,6 @@ impl PublishFileError {
             Self::NoFolder => "no_folder",
             Self::Folder(refusal) => refusal.code(),
             Self::InvalidName => "invalid_name",
-            Self::InvalidMediaType => "invalid_media_type",
             Self::Kept(PublishRefusal::Changed) => "changed",
             Self::Kept(PublishRefusal::Unreadable) => "unreadable",
             Self::Kept(PublishRefusal::Busy) => "busy",
@@ -267,7 +265,6 @@ impl ConversationService {
         source: AgentToolSource,
         path: &str,
         name: Option<String>,
-        media_type: Option<String>,
         over: Option<PublishOver>,
     ) -> Result<PublishedFileAnswer, PublishFileError> {
         let files = self
@@ -285,10 +282,6 @@ impl ConversationService {
             ConversationFolder::Elsewhere => return Err(PublishFileError::Elsewhere),
             ConversationFolder::Missing => return Err(PublishFileError::NoFolder),
         };
-        let requested_media = media_type
-            .map(|declared| MediaType::parse(&declared))
-            .transpose()
-            .map_err(|_| PublishFileError::InvalidMediaType)?;
         let requested_name = name
             .map(ArtifactName::new)
             .transpose()
@@ -318,8 +311,7 @@ impl ConversationService {
                 ArtifactName::new(file.name.clone()).map_err(|_| PublishFileError::InvalidName)?
             }
         };
-        let media =
-            requested_media.unwrap_or_else(|| published_media_type(&file.name, name.as_str()));
+        let media = media_type_for(&file.name);
         let published = PublishedFile::new(file.digest, media.clone(), file.size)
             .map_err(|_| PublishFileError::Folder(FolderFileRefusal::TooLarge))?;
         let mut chunks = file.chunks;

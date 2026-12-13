@@ -1,6 +1,9 @@
 ---- MODULE NamedFileNudge ----
-\* The gateway's nudge for one turn chain of one chat, and one path its
-\* final reply names. The nudge is a pure subscriber: the settled-turn
+\* The gateway's nudge for one turn chain of one chat, and one path that
+\* is a candidate: its final reply names it, or the chain's own file-writing
+\* tools created it and the publish media-type owner makes it a document or
+\* a page. A file the chain only edited is not a candidate unless named.
+\* The nudge is a pure subscriber: the settled-turn
 \* observer (extracted from thread reports) says when the chain settled,
 \* and the chain's saved records say who started it, how it ended, whether
 \* a question waits and what the chain published. When the chain is in
@@ -30,10 +33,10 @@ EXTENDS Naturals
 CONSTANTS MaxRestarts, MaxDeliveries
 
 VARIABLES mode, origin, outcome, question, kind, pub, inFlight, pubName,
-          otherSame, shown, phase, inv, conts, person, lease, hook, readInv,
+          otherSame, shown, found, doc, phase, inv, conts, person, lease, hook, readInv,
           queued, nudges, rec, restarts, deliveries
 vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
-          otherSame, shown, phase, inv, conts, person, lease, hook, readInv,
+          otherSame, shown, found, doc, phase, inv, conts, person, lease, hook, readInv,
           queued, nudges, rec, restarts, deliveries>>
 
 \* origin: how the chain's first input arrived, from its saved turn
@@ -54,6 +57,13 @@ vars == <<mode, origin, outcome, question, kind, pub, inFlight, pubName,
 \*   named file's name.
 \* shown: the file's bytes are the newest version of an artifact the
 \*   conversation publishes (published by any chain, under any name).
+\* found: how the path became a candidate. "named": the final reply names
+\*   it; "created": a completed write tool of the chain reported it with
+\*   no old text and no earlier tool call in the conversation's record
+\*   touched the same file; "edited": a write tool changed or overwrote a
+\*   file the record had seen.
+\* doc: the media type the publish owner reads from its extension is a
+\*   document or a page.
 \* phase: "ended" the last invocation's hook ran, its settlement not yet
 \*   saved; "settled" the settlement is saved and nothing follows.
 \* inv: the chain's invocations so far; the final reply is the last one's.
@@ -75,6 +85,7 @@ Origins == {"person", "grant", "agent", "internal", "event", "nudge"}
 Outcomes == {"Completed", "Stopped", "Failed"}
 Kinds == {"inside", "outside", "nofolder"}
 NoRec == [origin |-> "", outcome |-> "", question |-> FALSE, kind |-> "",
+          found |-> "", doc |-> FALSE,
           pubAtSettle |-> FALSE, shown |-> FALSE, person |-> FALSE,
           lease |-> FALSE, readInv |-> 0]
 
@@ -83,8 +94,9 @@ NoRec == [origin |-> "", outcome |-> "", question |-> FALSE, kind |-> "",
 \* chain, how it ended and a waiting question. "file": the path's kind and
 \* the chain's publishes. "timing": a successor invocation, the publish
 \* landing, a person input, a lease change, a restart and a repeated
-\* settle.
-Modes == {"scope", "file", "timing"}
+\* settle. "source": how the path became a candidate and its kind.
+Modes == {"scope", "file", "timing", "source"}
+Founds == {"named", "created", "edited"}
 
 Init ==
   /\ mode \in Modes
@@ -100,6 +112,9 @@ Init ==
      ELSE /\ kind = "inside" /\ pub = FALSE /\ pubName = "path"
           /\ otherSame = FALSE /\ shown = FALSE
           /\ inFlight \in IF mode = "timing" THEN BOOLEAN ELSE {FALSE}
+  /\ IF mode = "source"
+     THEN /\ found \in Founds /\ doc \in BOOLEAN
+     ELSE /\ found = "named" /\ doc = FALSE
   /\ phase = "ended" /\ inv = 1 /\ conts = FALSE
   /\ person = FALSE /\ lease = FALSE
   /\ hook = "idle" /\ readInv = 0
@@ -110,7 +125,8 @@ Init ==
 \* publish has not, yet: inFlight marks one that lands after the settle.
 PubAtSettle == pub /\ ~inFlight
 
-Fixed == <<mode, origin, outcome, question, kind, pubName, otherSame, shown>>
+Fixed == <<mode, origin, outcome, question, kind, pubName, otherSame, shown,
+           found, doc>>
 
 \* The chain's settlement is saved; nothing follows it.
 SettleSaved ==
@@ -176,6 +192,9 @@ EndedCompleted == outcome = "Completed"
 NoQuestion == ~question
 \* FolderFiles resolves the path to a regular file inside the chat's folder.
 InFolder == kind = "inside"
+\* The path is a candidate: named in the final reply, or a document or page
+\* the chain's own write tools created.
+Candidate == found = "named" \/ (found = "created" /\ doc)
 \* The resolved path is among the chain's own publish_file resolved paths,
 \* read now.
 PublishedByChain == pub
@@ -189,7 +208,7 @@ InScope == OwnerStarted /\ NotANudge /\ EndedCompleted /\ NoQuestion
 \* The nudge's check, on the chain the observer gave it.
 Check ==
   /\ hook = "given"
-  /\ hook' = IF InScope /\ InFolder /\ ~PublishedByChain /\ NoPerson /\ SameLease
+  /\ hook' = IF InScope /\ Candidate /\ InFolder /\ ~PublishedByChain /\ NoPerson /\ SameLease
              THEN "checked" ELSE "done"
   /\ UNCHANGED <<Fixed, pub, inFlight, phase, inv, conts, person, lease,
                  readInv, queued, nudges, rec, restarts, deliveries>>
@@ -215,6 +234,7 @@ Queue ==
        /\ rec' = IF rec = NoRec
                  THEN [origin |-> origin, outcome |-> outcome,
                        question |-> question, kind |-> kind,
+                       found |-> found, doc |-> doc,
                        pubAtSettle |-> PubAtSettle, shown |-> shown,
                        person |-> person,
                        lease |-> lease, readInv |-> readInv]
@@ -266,18 +286,25 @@ NotAfterLeaseChange == Made => ~rec.lease
 \* not published when it settled.
 NamesOnlyUnpublishedInFolder == Made => rec.kind = "inside" /\ ~rec.pubAtSettle
 
+\* A nudge names only a candidate: a file the final reply names, or a
+\* document or page the chain created. An edited file, or a created file
+\* that is not a document, is never asked about unless named.
+OnlyCandidates ==
+  Made => rec.found = "named" \/ (rec.found = "created" /\ rec.doc)
+
 \* A file already shown, unchanged, is never asked about.
 NotAlreadyShown == Made => ~rec.shown
 
 \* The nudge read the chain's final reply: no invocation followed it.
 ReadsTheFinalReply == Made => rec.readInv = inv
 
-\* A settled chain in scope whose reply names a file inside the folder that
-\* the chain never published, with no person input and the same lease, is
+\* A settled chain in scope with a candidate inside the folder that the
+\* chain never published, with no person input and the same lease, is
 \* nudged once the nudge
 \* is done with it, unless a restart dropped it.
 NudgesEveryNamedFile ==
   (/\ hook = "done" /\ phase = "settled"
    /\ origin = "person" /\ outcome = "Completed" /\ ~question
+   /\ (found = "named" \/ (found = "created" /\ doc))
    /\ kind = "inside" /\ ~pub /\ ~shown /\ ~person /\ ~lease) => queued
 ====

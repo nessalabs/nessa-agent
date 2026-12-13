@@ -158,3 +158,28 @@ fn a_folder_swapped_for_a_link_after_the_check_is_never_walked_through() {
     file.read_to_end(&mut bytes).unwrap();
     assert_eq!(bytes, b"inside");
 }
+
+#[tokio::test]
+async fn spec_nudge_005_a_resolved_file_says_where_it_is_inside_the_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    fs::create_dir_all(folder.path().join("out/sub dir")).unwrap();
+    fs::write(folder.path().join("out/sub dir/brief.md"), b"# Brief\n").unwrap();
+    let absolute = folder.path().join("out/sub dir/brief.md");
+    for asked in ["out/sub dir/brief.md", absolute.to_str().unwrap()] {
+        let found = LocalFolderFiles
+            .resolve(folder.path(), asked)
+            .await
+            .unwrap();
+        assert_eq!(found.inside, "out/sub dir/brief.md", "{asked}");
+        assert_eq!(found.real, absolute.canonicalize().unwrap());
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("out/sub dir/brief.md", folder.path().join("link.md")).unwrap();
+        let found = LocalFolderFiles
+            .resolve(folder.path(), "link.md")
+            .await
+            .unwrap();
+        assert_eq!(found.inside, "out/sub dir/brief.md");
+    }
+}

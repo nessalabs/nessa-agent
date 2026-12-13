@@ -769,7 +769,7 @@ describe("a conversation view as a transcript", () => {
       turn({
         executionId,
         userText:
-          "[Named files] Your reply names `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
+          "[Unshown files] Your turn wrote or named `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
         status: "failed",
         error: "Provider overloaded (529).",
         ...(resumedFrom ? { retried: true, resumedFrom, resumeAttempt } : {}),
@@ -796,7 +796,7 @@ describe("a conversation view as a transcript", () => {
   it("draws a Nessa nudge waiting behind a turn as its quiet line, as it will be once listed", () => {
     const nudge = {
       executionId: "nudge-e1",
-      text: "[Named files] Your reply names `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
+      text: "[Unshown files] Your turn wrote or named `report.md` but did not show them.\nShow each with publish_file, then refer to it by its name.",
       attachments: [],
       files: [],
       mode: "queued" as const,
