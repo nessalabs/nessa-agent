@@ -1990,7 +1990,8 @@ export function blockedNotice(value: unknown): { key: string; message: string } 
   if (!Object.hasOwn(value, "key") || !Object.hasOwn(value, "message")) return null
   const key = (value as { key: unknown }).key
   const message = (value as { message: unknown }).message
-  if (typeof key !== "string" || typeof message !== "string" || message.length === 0) return null
+  if (typeof key !== "string" || typeof message !== "string" || message.length === 0)
+    return null
   return { key, message }
 }
 

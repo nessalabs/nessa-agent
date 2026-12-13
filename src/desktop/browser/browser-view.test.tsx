@@ -555,7 +555,13 @@ it("shows a blocked page as a sentence", async () => {
       : null,
   )
   await act(async () => {
-    show(<BrowserView initialUrl="https://evil.example/" active onLocationChange={() => {}} />)
+    show(
+      <BrowserView
+        initialUrl="https://evil.example/"
+        active
+        onLocationChange={() => {}}
+      />,
+    )
   })
   expect(host.textContent).toContain("This site is blocked.")
   expect(host.querySelector("[role='alert']")?.textContent).toBe("This site is blocked.")
