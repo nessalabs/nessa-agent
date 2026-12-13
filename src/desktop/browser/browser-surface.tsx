@@ -8,6 +8,7 @@ import {
 } from "react"
 import {
   listenBrowserBlocked,
+  listenBrowserPasskey,
   listenBrowserPopup,
   previewPane,
   type BrowserPage,
@@ -20,6 +21,7 @@ import { browserAddress } from "./browser-address"
 import { registerBrowserSurface } from "./browser-session"
 import { templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
+import { PasskeyFallback } from "./passkey-fallback"
 import { browserViewport } from "./browser-viewport"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
@@ -110,6 +112,7 @@ export function BrowserSurface({
   const frame = useRef<(BrowserPicture & { at: number }) | null>(null)
   const [cover, setCover] = useState<string | null>(null)
   const [popupOpen, setPopupOpen] = useState(false)
+  const [passkeyNotice, setPasskeyNotice] = useState(false)
   const [engine] = useSearchEngine()
   const resume = useRef(initialUrl)
   const visible = useRef(active)
@@ -208,6 +211,20 @@ export function BrowserSurface({
       stop()
     }
   }, [])
+  useLayoutEffect(() => {
+    let live = true
+    let stop = () => {}
+    void listenBrowserPasskey((notice) => {
+      if (live && notice.key === owner.current) setPasskeyNotice(true)
+    }).then((unlisten) => {
+      if (!live) unlisten()
+      else stop = unlisten
+    })
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
   const fail = useCallback(
     (key: string, cause: unknown) => {
       if (owner.current !== key) return
@@ -236,6 +253,7 @@ export function BrowserSurface({
         if (owner.current !== key) return
         navigation.current++
         setError("")
+        setPasskeyNotice(false)
         const creating = !native.current
         const page = !creating
           ? await previewPane(key, { kind: "navigate", url })
@@ -337,8 +355,10 @@ export function BrowserSurface({
             !visible.current &&
             generation === navigation.current &&
             owner.current === key
-          )
-            observe(observed)
+          ) {
+            if (observe(observed)) setPasskeyNotice(false)
+            else if (observed.passkeyFallback) setPasskeyNotice(true)
+          }
         }
         if (!stopped && owner.current === key) timer = setTimeout(listen, hiddenReadMs)
       }
@@ -407,7 +427,10 @@ export function BrowserSurface({
                   ? previous
                   : observed,
               )
-              if (observe(observed)) ticksUntilPicture = settleTicks
+              if (observe(observed)) {
+                setPasskeyNotice(false)
+                ticksUntilPicture = settleTicks
+              } else if (observed.passkeyFallback) setPasskeyNotice(true)
             }
           }
         } catch (cause) {
@@ -508,6 +531,7 @@ export function BrowserSurface({
           />
         ) : null}
       </div>
+      {passkeyNotice ? <PasskeyFallback onOpen={() => command("openInBrowser")} /> : null}
       {error && <p role="alert">{error}</p>}
       <div ref={slot} className="workspace-browser-page">
         {cover ? (

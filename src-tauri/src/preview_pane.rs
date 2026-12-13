@@ -8,6 +8,7 @@ use std::sync::mpsc;
 mod content_process;
 mod download;
 mod enforce;
+mod enterprise;
 mod lifecycle;
 mod popup;
 mod profile;
@@ -184,12 +185,17 @@ pub struct Page {
     snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
+    passkey_fallback: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
 }
 
 impl Page {
-    fn at(url: String, (can_go_back, can_go_forward): (bool, bool)) -> Self {
+    fn at(
+        url: String,
+        (can_go_back, can_go_forward): (bool, bool),
+        passkey_fallback: bool,
+    ) -> Self {
         Page {
             url,
             favicon: None,
@@ -199,12 +205,13 @@ impl Page {
             snapshot: None,
             can_go_back,
             can_go_forward,
+            passkey_fallback,
             blocked: None,
         }
     }
 
     fn blocked(url: String, message: &'static str) -> Self {
-        let mut page = Self::at(url, (false, false));
+        let mut page = Self::at(url, (false, false), false);
         page.blocked = Some(message.to_owned());
         page
     }
@@ -416,6 +423,7 @@ fn with_rules<'a>(
     gate: &std::rc::Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 ) -> WebViewBuilder<'a> {
     let opened = std::rc::Rc::downgrade(popups);
+    let builder = popups.secure(builder);
     enforce::navigation_rules(builder, gate, popups.notifier(), || {}).with_new_window_req_handler(
         move |url, features| {
             let Some(popups) = opened.upgrade() else {
@@ -551,6 +559,7 @@ fn remove_store() -> Result<(), ProfileRefusal> {
 struct WryBrowser {
     host: &'static dyn Host,
     profile: std::cell::RefCell<InstallProfile>,
+    enterprise: enterprise::EnterpriseSession,
     gate: std::rc::Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 }
 
@@ -567,12 +576,16 @@ impl WryBrowser {
                 #[cfg(windows)]
                 environment: None,
             }),
+            enterprise: enterprise::EnterpriseSession::new(),
         }
     }
 
     fn use_root(&self, root: PathBuf) {
         enforce::reload(&self.gate, &root);
-        self.profile.borrow_mut().use_root(root);
+        self.profile.borrow_mut().use_root(root.clone());
+        if self.profile.borrow().root.as_ref() == Some(&root) {
+            self.enterprise.reload(&root);
+        }
     }
 
     fn sign_ins(&self) -> ProfileAnswer {
@@ -580,7 +593,12 @@ impl WryBrowser {
     }
 
     fn wipe(&self) -> ProfileAnswer {
-        self.profile.borrow_mut().wipe()
+        let answer = self.profile.borrow_mut().wipe();
+        if let Some(root) = self.profile.borrow().root.clone() {
+            enforce::reload(&self.gate, &root);
+            self.enterprise.reload(&root);
+        }
+        answer
     }
 }
 struct BrowserChild {
@@ -616,6 +634,7 @@ impl NativeBrowser for WryBrowser {
             window.clone(),
             key.to_owned(),
             bounds.as_ref(),
+            self.enterprise.clone(),
             std::rc::Rc::clone(&self.gate),
         );
         let rect = bounds
@@ -663,9 +682,11 @@ impl NativeBrowser for WryBrowser {
                 let view = {
                     let context = profile.context.as_mut().expect("browser profile");
                     with_rules(
-                        WebViewBuilder::new_with_web_context(context)
-                            .with_visible(visible)
-                            .with_bounds(rect),
+                        popups.negotiate(
+                            WebViewBuilder::new_with_web_context(context)
+                                .with_visible(visible)
+                                .with_bounds(rect),
+                        ),
                         &popups,
                         &self.gate,
                     )
@@ -731,6 +752,7 @@ impl NativeBrowser for WryBrowser {
 
     fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<Reply, String> {
         child.process.check()?;
+        child.popups.clear_passkey();
         let decision = self
             .gate
             .borrow_mut()
@@ -790,7 +812,11 @@ impl NativeBrowser for WryBrowser {
                 return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {
-                let mut page = Page::at(current_url(view)?, history(view, &action));
+                let mut page = Page::at(
+                    current_url(view)?,
+                    history(view, &action),
+                    child.popups.passkey_fallback(),
+                );
                 let pending = if matches!(action, Action::Read) {
                     page.audible = snapshot::playing_audio(view);
                     probe(view)
@@ -800,7 +826,11 @@ impl NativeBrowser for WryBrowser {
                 return Ok((Some(page), pending));
             }
             Action::Snapshot => {
-                let page = Page::at(current_url(view)?, history(view, &action));
+                let page = Page::at(
+                    current_url(view)?,
+                    history(view, &action),
+                    child.popups.passkey_fallback(),
+                );
                 return Ok((Some(page), snapshot::take(view).map(Pending::Picture)));
             }
             Action::Navigate { .. } | Action::Show { .. } | Action::Close => unreachable!(),

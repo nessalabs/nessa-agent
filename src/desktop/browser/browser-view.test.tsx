@@ -20,8 +20,9 @@ function show(node: ReactNode) {
 
 vi.mock("../../host/window", () => ({
   previewPane: vi.fn(),
-  listenBrowserPopup: vi.fn(async () => () => {}),
   listenBrowserBlocked: vi.fn(async () => () => {}),
+  listenBrowserPasskey: vi.fn(async () => () => {}),
+  listenBrowserPopup: vi.fn(async () => () => {}),
 }))
 
 const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
