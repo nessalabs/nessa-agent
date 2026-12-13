@@ -5,11 +5,8 @@
   --gh-card-sub: color-mix(in oklab, var(--foreground, #f2f2f2) 2.5%, var(--gh-panel));
   --gh-card-hi: color-mix(in oklab, var(--foreground, #f2f2f2) 8%, var(--gh-panel));
   --gh-card-active: color-mix(in oklab, var(--foreground, #f2f2f2) 12%, var(--gh-panel));
-  --gh-line: var(
-    --border,
-    color-mix(in oklab, var(--foreground, #f2f2f2) 12%, var(--gh-panel))
-  );
-  --gh-line-subtle: color-mix(in oklab, var(--foreground, #f2f2f2) 8%, var(--gh-panel));
+  --gh-line: color-mix(in oklab, var(--foreground, #f2f2f2) 6.5%, var(--gh-panel));
+  --gh-line-subtle: color-mix(in oklab, var(--foreground, #f2f2f2) 4%, var(--gh-panel));
   --gh-text: var(--foreground, #f2f2f2);
   --gh-body: color-mix(in oklab, var(--foreground, #f2f2f2) 82%, var(--gh-panel));
   --gh-muted: var(
@@ -1076,9 +1073,8 @@ a.gh-run:hover {
   font-family: ui-monospace, "Geist Mono", "SF Mono", monospace;
   font-size: 12.5px;
   background: var(--gh-card-hi);
-  border: 1px solid var(--gh-line);
   border-radius: 7px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   color: var(--gh-text);
 }
 
@@ -1114,8 +1110,7 @@ a.gh-run:hover {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-top: 8px;
-  border-top: 1px solid var(--gh-line);
+  padding-top: 12px;
 }
 
 .gh-act-heading {
@@ -1158,7 +1153,7 @@ a.gh-run:hover {
 
 .gh-act-card {
   background: var(--gh-card-sub);
-  border: 1px solid var(--gh-line);
+  border: 1px solid var(--gh-line-subtle);
   border-radius: 14px;
   overflow: hidden;
   display: flex;
@@ -1281,7 +1276,6 @@ a.gh-run:hover {
   font-family: ui-monospace, "Geist Mono", "SF Mono", monospace;
   font-size: 12px;
   background: var(--gh-card-hi);
-  border: 1px solid var(--gh-line);
   border-radius: 5px;
   padding: 1px 5px;
   color: var(--gh-text);
@@ -1291,7 +1285,7 @@ a.gh-run:hover {
   margin: 0;
   padding: 10px 12px;
   background: var(--gh-panel);
-  border: 1px solid var(--gh-line);
+  border: 1px solid var(--gh-line-subtle);
   border-radius: 8px;
   overflow-x: auto;
 }
@@ -1366,7 +1360,7 @@ a.gh-run:hover {
 }
 
 .gh-md-details {
-  border: 1px solid var(--gh-line);
+  border: 1px solid var(--gh-line-subtle);
   border-radius: 10px;
   background: var(--gh-panel);
   padding: 8px 12px;
@@ -1407,7 +1401,7 @@ a.gh-run:hover {
   gap: 10px;
   padding: 10px 12px;
   background: var(--gh-card-sub);
-  border: 1px solid var(--gh-line);
+  border: 1px solid var(--gh-line-subtle);
   border-radius: 12px;
 }
 
