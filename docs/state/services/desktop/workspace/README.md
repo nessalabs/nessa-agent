@@ -145,6 +145,7 @@ flowchart TB
 - [Trace verified pull-request contributions](trace-verified-pull-request-contributions.md)
 - [Open the chat details card and a focus view](chat-details-card-and-focus-view.md)
 - [Show an artifact in the focus view](artifact-view.md)
+- [Open a chat image in the focus view](chat-image-view.md)
 - [Edit a document as a draft](artifact-draft.md)
 - [Save a draft](artifact-draft-save.md)
 - [Follow a change and its files](change-versions.md)

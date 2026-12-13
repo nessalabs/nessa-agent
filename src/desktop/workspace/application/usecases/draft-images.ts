@@ -1,13 +1,14 @@
 import type { WorkspaceState } from "../workspace-state"
 
-/** Every image URL the workspace names: in a composer, or on a message in the outbox. */
-function namedImageUrls(state: WorkspaceState): Set<string> {
+export function namedImageUrls(state: WorkspaceState): Set<string> {
   const urls = new Set<string>()
   for (const images of Object.values(state.composerImages))
     for (const image of images) urls.add(image.url)
   for (const messages of Object.values(state.outbox))
     for (const message of messages)
       for (const image of message.localImages ?? []) urls.add(image.url)
+  const view = state.chatDetails.view
+  if (view?.kind === "image" && view.image.kind === "url") urls.add(view.image.url)
   return urls
 }
 
@@ -23,7 +24,8 @@ export function releasedImageUrls(
 ): string[] {
   if (
     previous.composerImages === current.composerImages &&
-    previous.outbox === current.outbox
+    previous.outbox === current.outbox &&
+    previous.chatDetails.view === current.chatDetails.view
   )
     return []
   const kept = namedImageUrls(current)

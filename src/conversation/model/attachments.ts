@@ -42,6 +42,16 @@ export type StoredImageType = (typeof STORED_IMAGE_TYPES)[number]
  */
 export type ImageReference = { digest: string; mimeType: StoredImageType; size: number }
 
+export type OpenedImage =
+  | { readonly kind: "held"; readonly name: string; readonly image: ImageReference }
+  | {
+      readonly kind: "url"
+      readonly name: string
+      readonly mimeType: string
+      readonly size: number
+      readonly url: string
+    }
+
 /**
  * Where a file's bytes are, from this window's point of view.
  *

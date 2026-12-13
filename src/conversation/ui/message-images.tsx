@@ -1,6 +1,7 @@
 import type * as React from "react"
 import { File as FileIcon, Image as ImageIcon, RotateCw } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
+import { ChatAttachmentTile } from "@nessa-ui/react/chat-bubbles"
 import {
   imageReferenceLabel,
   isImageFile,
@@ -8,6 +9,7 @@ import {
   previewableImage,
   type ImageReference,
   type MessageContent,
+  type OpenedImage,
 } from "../model"
 import { heldFileFailureText, useHeldFile, useRetryHeldFile } from "./held-files"
 
@@ -39,16 +41,19 @@ const tile = "flex h-16 items-center justify-center overflow-hidden rounded-xl b
 export function MessageImages({
   content,
   conversationId,
+  onOpen,
 }: {
   content: Readonly<MessageContent>
   /** The gateway's identity for the conversation, to read referenced images from. */
   conversationId?: string
+  onOpen?: (image: OpenedImage) => void
 }) {
   type Tile = {
     key: string
     label: string
     title: string
     src: string | undefined
+    open?: () => void
     file?: true
     /** Held by the conversation: painted from it once read back. */
     held?: ImageReference
@@ -64,6 +69,16 @@ export function MessageImages({
           // tile too, by its file name, rather than a broken picture.
           src: previewableImage(part.resource.mimeType)
             ? part.resource.previewUrl
+            : undefined,
+          open: onOpen
+            ? () =>
+                onOpen({
+                  kind: "url",
+                  name: part.resource.name,
+                  mimeType: part.resource.mimeType,
+                  size: part.resource.size,
+                  url: part.resource.previewUrl,
+                })
             : undefined,
         },
       ]
@@ -124,9 +139,14 @@ export function MessageImages({
               conversationId={conversationId}
               image={item.held}
               label={item.label}
+              onOpen={onOpen}
             />
           ) : item.src ? (
-            <Picture src={item.src} label={item.label} />
+            <ChatAttachmentTile
+              label={item.label}
+              imageSrc={item.src}
+              onOpen={item.open}
+            />
           ) : (
             <Placeholder label={item.label} file={item.file} />
           )}
@@ -145,14 +165,23 @@ function HeldImageTile({
   conversationId,
   image,
   label,
+  onOpen,
 }: {
   conversationId: string | undefined
   image: ImageReference
   label: string
+  onOpen: ((image: OpenedImage) => void) | undefined
 }) {
   const shown = useHeldFile(conversationId, image)
   const retry = useRetryHeldFile(conversationId, image)
-  if (shown?.state === "shown") return <Picture src={shown.url} label={label} />
+  if (shown?.state === "shown")
+    return (
+      <ChatAttachmentTile
+        label={label}
+        imageSrc={shown.url}
+        onOpen={onOpen ? () => onOpen({ kind: "held", name: label, image }) : undefined}
+      />
+    )
   if (shown?.state !== "failed") return <Placeholder label={label} />
   const reason = heldFileFailureText(shown.reason)
   return (
@@ -171,14 +200,6 @@ function HeldImageTile({
         </Button>
       ) : null}
     </Placeholder>
-  )
-}
-
-function Picture({ src, label }: { src: string; label: string }) {
-  return (
-    <span className={`${tile} w-16`}>
-      <img src={src} alt={label} className="size-full object-cover" />
-    </span>
   )
 }
 

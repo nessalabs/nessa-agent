@@ -13,8 +13,10 @@ import {
   TranscriptNote,
   UnreadableOverflowLine,
   UnreadablePartLine,
+  type MessageContent,
+  type OpenedImage,
 } from "../../../../conversation"
-import { sendMessage } from "../../adapters/store/commands"
+import { openView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
@@ -28,6 +30,7 @@ import {
   groupSteps,
   runSettled,
   terminalLabel,
+  type FilePart,
   type Message as MessageValue,
   type MessageApp,
   type TurnMessage,
@@ -199,15 +202,11 @@ export const Message = memo(function Message({
                 <RichText text={part.text} />
               </p>
             ) : part.kind === "attachments" ? (
-              <MessageImages
-                key={index}
-                content={part.content}
-                conversationId={sessionId}
-              />
+              <SentImages key={index} sessionId={sessionId} content={part.content} />
             ) : null,
           )}
           {message.localImages?.length ? (
-            <LocalImages images={message.localImages} />
+            <LocalImages sessionId={sessionId} images={message.localImages} />
           ) : null}
         </div>
         {message.delivery?.state === "failed" ? (
@@ -306,7 +305,7 @@ export const Message = memo(function Message({
                   <ArtifactChips sessionId={sessionId} files={shown} />
                 ) : null}
                 {rest.length > 0 ? (
-                  <PublishedFiles conversationId={sessionId} files={rest} />
+                  <Published sessionId={sessionId} files={rest} />
                 ) : null}
               </Fragment>
             )
@@ -463,7 +462,53 @@ function MessageWidget({ sessionId, widget }: { sessionId: string; widget: Widge
  * yet, drawn from the bytes the window holds, as the tiles the conversation's
  * own reference will draw once it does (`MessageImages`).
  */
-function LocalImages({ images }: { images: readonly DraftImage[] }) {
+function useOpenImage(sessionId: string): ((image: OpenedImage) => void) | undefined {
+  const dispatch = useWorkspaceDispatch()
+  if (!sessionId) return undefined
+  return (image) => dispatch(openView({ kind: "image", sessionId, image }))
+}
+
+function SentImages({
+  sessionId,
+  content,
+}: {
+  sessionId: string
+  content: Readonly<MessageContent>
+}) {
+  const onOpen = useOpenImage(sessionId)
+  return <MessageImages content={content} conversationId={sessionId} onOpen={onOpen} />
+}
+
+function Published({
+  sessionId,
+  files,
+}: {
+  sessionId: string
+  files: readonly FilePart[]
+}) {
+  const dispatch = useWorkspaceDispatch()
+  return (
+    <PublishedFiles
+      conversationId={sessionId}
+      files={files}
+      onOpen={
+        sessionId
+          ? (file) =>
+              dispatch(openView({ kind: "outputs", sessionId, file: file.artifactId }))
+          : undefined
+      }
+    />
+  )
+}
+
+function LocalImages({
+  sessionId,
+  images,
+}: {
+  sessionId: string
+  images: readonly DraftImage[]
+}) {
+  const onOpen = useOpenImage(sessionId)
   return (
     <ul
       aria-label={images.length === 1 ? "1 attachment" : `${images.length} attachments`}
@@ -479,7 +524,22 @@ function LocalImages({ images }: { images: readonly DraftImage[] }) {
           data-kind={image.kind}
         >
           {image.kind === "image" ? (
-            <ChatAttachmentTile label={image.name} imageSrc={image.url} />
+            <ChatAttachmentTile
+              label={image.name}
+              imageSrc={image.url}
+              onOpen={
+                onOpen
+                  ? () =>
+                      onOpen({
+                        kind: "url",
+                        name: image.name,
+                        mimeType: image.mimeType,
+                        size: image.size,
+                        url: image.url,
+                      })
+                  : undefined
+              }
+            />
           ) : (
             <ChatAttachmentTile label={image.name} icon={<DesktopIcon name="file" />} />
           )}

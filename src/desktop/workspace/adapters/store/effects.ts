@@ -299,7 +299,8 @@ export function workspaceEffects(
   listener.startListening({
     predicate: (_action, current, previous) =>
       current.workspace.composerImages !== previous.workspace.composerImages ||
-      current.workspace.outbox !== previous.workspace.outbox,
+      current.workspace.outbox !== previous.workspace.outbox ||
+      current.workspace.chatDetails.view !== previous.workspace.chatDetails.view,
     effect: (_action, api) => {
       for (const url of releasedImageUrls(
         api.getOriginalState().workspace,

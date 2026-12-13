@@ -46,6 +46,7 @@ export {
   AttachmentResource,
   type AttachmentResourceData,
   type ImageReference,
+  type OpenedImage,
   type ImageReferencePart,
   type ImageRefusal,
   type LinkedFile,
