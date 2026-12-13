@@ -17,7 +17,7 @@ import { Button } from "@nessa-ui/react/button"
 import { useReadHeldFile, useSaveHeldFile } from "../../../../conversation"
 import { setArtifactChoices, setViewFileTabs } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession, selectTranscript } from "../../adapters/store/selectors"
+import { selectTranscript } from "../../adapters/store/selectors"
 import type { ArtifactChoices, FileTabs } from "../../model/chat-details"
 import { artifactKindOf, artifactTitleOf } from "../../model/artifacts"
 import { extensionOf } from "../../model/output-actions"
@@ -41,7 +41,6 @@ export function ChatOutputs({
 }) {
   const dispatch = useWorkspaceDispatch()
   const transcript = useWorkspaceSelector((state) => selectTranscript(state, sessionId))
-  const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const read = useReadHeldFile(sessionId)
   const keyed = useMemo(
     () => publishedKeys(transcript?.published ?? []),
@@ -104,7 +103,6 @@ export function ChatOutputs({
                 if (!next) frame.onClose()
               }}
               title="Outputs"
-              description={title}
               className="chat-outputs-view"
               data-outputs-view=""
               data-file-kind={active ? extensionOf(active.name) : undefined}

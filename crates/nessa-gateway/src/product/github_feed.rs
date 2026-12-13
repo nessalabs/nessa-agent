@@ -216,15 +216,16 @@ pub(super) async fn feed(
     .collect()
     .await;
 
+    let is_disconnected = |error: &GithubReadError| matches!(error, GithubReadError::NotConnected);
     for (idx, detail_res, reviews_res, checks_res, status_res) in enriched_results {
-        if detail_res.as_ref().is_err_and(is_auth_error)
-            || reviews_res.as_ref().is_err_and(is_auth_error)
+        if detail_res.as_ref().is_err_and(is_disconnected)
+            || reviews_res.as_ref().is_err_and(is_disconnected)
             || checks_res
                 .as_ref()
-                .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
+                .is_some_and(|r| r.as_ref().is_err_and(is_disconnected))
             || status_res
                 .as_ref()
-                .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
+                .is_some_and(|r| r.as_ref().is_err_and(is_disconnected))
         {
             return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
         }
