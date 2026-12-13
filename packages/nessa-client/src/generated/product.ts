@@ -4862,43 +4862,15 @@ export interface GithubReactCommentResult {
   id: number
   content: string
 }
-/** Parameters for github.pullFiles. */
-export interface GithubPullFilesParams {
+/** Parameters for github.unreactComment. */
+export interface GithubUnreactCommentParams {
   repository: string
-  number: number
+  commentId: number
+  reactionId: number
 }
-/** A changed file in a GitHub pull request. */
-export interface GithubPullFile {
-  path: string
-  oldPath?: string
-  status: "added" | "modified" | "deleted" | "renamed" | "submodule"
-  additions: number
-  deletions: number
-  binary: boolean
-}
-/** Changed files for a GitHub pull request (github.pullFiles). */
-export interface GithubPullFilesResult {
-  baseSha: string
-  headSha: string
-  files: GithubPullFile[]
-  truncated: boolean
-}
-/** Parameters for github.pullFileText. */
-export interface GithubPullFileTextParams {
-  repository: string
-  path: string
-  oldPath?: string
-  baseSha?: string
-  headSha?: string
-}
-/** Before/after file text for a GitHub pull request diff (github.pullFileText). */
-export interface GithubPullFileTextResult {
-  state: "ready" | "binary" | "tooLarge"
-  oldText?: string
-  newText?: string
-  limit?: number
-  oldImageUrl?: string
-  newImageUrl?: string
+/** Result returned by github.unreactComment. */
+export interface GithubUnreactCommentResult {
+  removed: boolean
 }
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */
 export interface PeerEnrollParams {
@@ -8858,7 +8830,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 314,
+  maxReadyMethods: 313,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9238,8 +9210,7 @@ export const ProductMethod = {
   GithubComments: "github.comments",
   GithubAddComment: "github.addComment",
   GithubReactComment: "github.reactComment",
-  GithubPullFiles: "github.pullFiles",
-  GithubPullFileText: "github.pullFileText",
+  GithubUnreactComment: "github.unreactComment",
   PeerEnroll: "peer.enroll",
   PeerList: "peer.list",
   PeerForget: "peer.forget",
@@ -9577,8 +9548,7 @@ export const productReadyMethods = [
   "github.comments",
   "github.addComment",
   "github.reactComment",
-  "github.pullFiles",
-  "github.pullFileText",
+  "github.unreactComment",
   "peer.enroll",
   "peer.list",
   "peer.forget",
@@ -9895,8 +9865,7 @@ export const productMethodGrants = {
   "github.comments": "credential.manage",
   "github.addComment": "credential.manage",
   "github.reactComment": "credential.manage",
-  "github.pullFiles": "credential.manage",
-  "github.pullFileText": "credential.manage",
+  "github.unreactComment": "credential.manage",
   "peer.enroll": "credential.manage",
   "peer.list": "credential.manage",
   "peer.forget": "credential.manage",

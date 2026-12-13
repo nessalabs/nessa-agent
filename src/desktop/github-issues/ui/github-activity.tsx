@@ -131,7 +131,9 @@ export function GithubActivity({
   const [actionError, setActionError] = useState<string | null>(null)
   const [draft, setDraft] = useState("")
   const [sendingDraft, setSendingDraft] = useState(false)
-  const [likedIds, setLikedIds] = useState<ReadonlySet<number>>(() => new Set())
+  const [likedReactions, setLikedReactions] = useState<ReadonlyMap<number, number>>(
+    () => new Map(),
+  )
   const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
   const composerRef = useRef<HTMLInputElement>(null)
 
@@ -191,10 +193,49 @@ export function GithubActivity({
       openOnGithub(comment.url)
       return
     }
-    if (likingIds.has(comment.id) || likedIds.has(comment.id)) return
+    if (likingIds.has(comment.id)) return
+    const existingReactionId = likedReactions.get(comment.id)
+    if (existingReactionId !== undefined) {
+      if (!gateway.unreactComment || existingReactionId <= 0) return
+      setActionError(null)
+      setLikingIds((prev) => new Set(prev).add(comment.id))
+      setLikedReactions((prev) => {
+        const next = new Map(prev)
+        next.delete(comment.id)
+        return next
+      })
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === comment.id
+            ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+            : c,
+        ),
+      )
+      const outcome = await gateway.unreactComment(
+        item.fullRepo,
+        item.number,
+        comment.id,
+        existingReactionId,
+      )
+      setLikingIds((prev) => {
+        const next = new Set(prev)
+        next.delete(comment.id)
+        return next
+      })
+      if (!outcome.ok) {
+        setLikedReactions((prev) => new Map(prev).set(comment.id, existingReactionId))
+        setComments((prev) =>
+          prev.map((c) =>
+            c.id === comment.id ? { ...c, likesCount: (c.likesCount ?? 0) + 1 } : c,
+          ),
+        )
+        setActionError(outcome.sentence)
+      }
+      return
+    }
     setActionError(null)
     setLikingIds((prev) => new Set(prev).add(comment.id))
-    setLikedIds((prev) => new Set(prev).add(comment.id))
+    setLikedReactions((prev) => new Map(prev).set(comment.id, 0))
     setComments((prev) =>
       prev.map((c) =>
         c.id === comment.id ? { ...c, likesCount: (c.likesCount ?? 0) + 1 } : c,
@@ -211,9 +252,11 @@ export function GithubActivity({
       next.delete(comment.id)
       return next
     })
-    if (!outcome.ok) {
-      setLikedIds((prev) => {
-        const next = new Set(prev)
+    if (outcome.ok) {
+      setLikedReactions((prev) => new Map(prev).set(comment.id, outcome.id))
+    } else {
+      setLikedReactions((prev) => {
+        const next = new Map(prev)
         next.delete(comment.id)
         return next
       })
@@ -248,7 +291,7 @@ export function GithubActivity({
       ) : (
         comments.map((comment) => {
           const likes = comment.likesCount ?? 0
-          const liked = likedIds.has(comment.id)
+          const liked = likedReactions.has(comment.id)
           return (
             <article key={comment.id} className="gh-act-card">
               <header className="gh-act-card-head">
@@ -264,9 +307,9 @@ export function GithubActivity({
                   <button
                     type="button"
                     className={`gh-act-tool gh-act-like ${liked ? "liked" : ""}`}
-                    aria-label={liked ? "Liked" : "Like comment"}
+                    aria-label={liked ? "Unlike comment" : "Like comment"}
                     aria-pressed={liked}
-                    title={liked ? "Liked" : "Like comment (+1)"}
+                    title={liked ? "Unlike comment" : "Like comment (+1)"}
                     disabled={likingIds.has(comment.id)}
                     onClick={() => {
                       void handleLike(comment)

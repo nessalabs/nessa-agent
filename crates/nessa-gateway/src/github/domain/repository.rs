@@ -95,20 +95,13 @@ pub enum GithubReadKind {
         number: u64,
         page: u32,
     },
-    PullFiles {
-        number: u64,
-        page: u32,
-    },
-    CompareCommits {
-        base: CommitSha,
-        head: CommitSha,
-    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GithubWriteKind {
     IssueComment { number: u64 },
     CommentReaction { comment_id: u64 },
+    DeleteCommentReaction { comment_id: u64, reaction_id: u64 },
 }
 
 /// A full commit id: forty lowercase hexadecimal characters.
@@ -151,9 +144,7 @@ impl GithubReadKind {
             | Self::CheckRuns { .. }
             | Self::RecentIssues { .. }
             | Self::RecentPulls { .. }
-            | Self::IssueComments { .. }
-            | Self::PullFiles { .. }
-            | Self::CompareCommits { .. } => 4 * 1024 * 1024,
+            | Self::IssueComments { .. } => 4 * 1024 * 1024,
             Self::Issue(_)
             | Self::PullRequest(_)
             | Self::PullReviews { .. }
@@ -297,18 +288,6 @@ impl GithubRepository {
             {
                 format!("{root}/issues/{number}/comments?per_page=100&page={page}")
             }
-            GithubReadKind::PullFiles { number, page }
-                if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
-            {
-                format!("{root}/pulls/{number}/files?per_page=100&page={page}")
-            }
-            GithubReadKind::CompareCommits { base, head } => {
-                format!(
-                    "{root}/compare/{}...{}?per_page=1",
-                    base.as_str(),
-                    head.as_str()
-                )
-            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
@@ -325,51 +304,15 @@ impl GithubRepository {
             GithubWriteKind::CommentReaction { comment_id } if comment_id > 0 => {
                 format!("{root}/issues/comments/{comment_id}/reactions")
             }
+            GithubWriteKind::DeleteCommentReaction {
+                comment_id,
+                reaction_id,
+            } if comment_id > 0 && reaction_id > 0 => {
+                format!("{root}/issues/comments/{comment_id}/reactions/{reaction_id}")
+            }
             _ => return Err(GithubReadInputError::Number),
         })
     }
-
-    pub fn content_path(
-        &self,
-        file_path: &str,
-        sha: CommitSha,
-    ) -> Result<String, GithubReadInputError> {
-        if file_path.is_empty() || file_path.len() > 1024 || file_path.starts_with('/') {
-            return Err(GithubReadInputError::Repository);
-        }
-        let mut encoded = Vec::new();
-        for segment in file_path.split('/') {
-            if segment.is_empty() || segment == "." || segment == ".." {
-                return Err(GithubReadInputError::Repository);
-            }
-            let part = percent_encode_segment(segment);
-            encoded.push(part);
-        }
-        let root = match &self.address {
-            Address::Named { owner, name } => format!("repos/{owner}/{name}"),
-            Address::Id(id) => format!("repositories/{id}"),
-        };
-        Ok(format!(
-            "{root}/contents/{}?ref={}",
-            encoded.join("/"),
-            sha.as_str()
-        ))
-    }
-}
-
-fn percent_encode_segment(segment: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut out = String::with_capacity(segment.len());
-    for &byte in segment.as_bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push('%');
-            out.push(HEX[(byte >> 4) as usize] as char);
-            out.push(HEX[(byte & 0x0f) as usize] as char);
-        }
-    }
-    out
 }
 
 /// `seconds` since the Unix epoch as GitHub's ISO 8601 UTC form,
@@ -582,15 +525,5 @@ mod tests {
         ] {
             assert_eq!(parse_rfc3339(refused), None, "{refused}");
         }
-    }
-
-    #[test]
-    fn content_path_uses_rfc3986_path_segment_encoding() {
-        let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
-        let sha = CommitSha::parse("0123456789abcdef0123456789abcdef01234567").unwrap();
-        assert_eq!(
-            repo.content_path("docs/my file+1.md", sha).unwrap(),
-            "repos/nessalabs/nessa-agent/contents/docs/my%20file%2B1.md?ref=0123456789abcdef0123456789abcdef01234567"
-        );
     }
 }

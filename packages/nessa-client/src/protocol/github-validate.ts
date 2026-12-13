@@ -9,10 +9,9 @@ import {
   type GithubCommentsResult,
   type GithubConnection,
   type GithubFeedResult,
-  type GithubPullFilesResult,
-  type GithubPullFileTextResult,
   type GithubReactCommentResult,
   type GithubRepositoriesResult,
+  type GithubUnreactCommentResult,
 } from "../generated/product.js"
 
 function invalid(what: string): never {
@@ -56,10 +55,6 @@ export function githubReactComment(value: unknown): GithubReactCommentResult {
   return value as GithubReactCommentResult
 }
 
-export function githubPullFiles(value: unknown): GithubPullFilesResult {
-  return value as GithubPullFilesResult
-}
-
-export function githubPullFileText(value: unknown): GithubPullFileTextResult {
-  return value as GithubPullFileTextResult
+export function githubUnreactComment(value: unknown): GithubUnreactCommentResult {
+  return value as GithubUnreactCommentResult
 }

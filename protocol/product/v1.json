@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 314,
+          "maxItems": 313,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -12444,75 +12444,25 @@
       },
       "description": "Created reaction returned by github.reactComment."
     },
-    "GithubPullFilesParams": {
+    "GithubUnreactCommentParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repository", "number"],
+      "required": ["repository", "commentId", "reactionId"],
       "properties": {
         "repository": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        "commentId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "reactionId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
       },
-      "description": "Parameters for github.pullFiles."
+      "description": "Parameters for github.unreactComment."
     },
-    "GithubPullFile": {
+    "GithubUnreactCommentResult": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "status", "additions", "deletions", "binary"],
+      "required": ["removed"],
       "properties": {
-        "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "oldPath": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "status": {
-          "type": "string",
-          "enum": ["added", "modified", "deleted", "renamed", "submodule"]
-        },
-        "additions": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "deletions": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "binary": { "type": "boolean" }
+        "removed": { "type": "boolean" }
       },
-      "description": "A changed file in a GitHub pull request."
-    },
-    "GithubPullFilesResult": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["baseSha", "headSha", "files", "truncated"],
-      "properties": {
-        "baseSha": { "type": "string", "minLength": 40, "maxLength": 40 },
-        "headSha": { "type": "string", "minLength": 40, "maxLength": 40 },
-        "files": {
-          "type": "array",
-          "maxItems": 300,
-          "items": { "$ref": "#/$defs/GithubPullFile" }
-        },
-        "truncated": { "type": "boolean" }
-      },
-      "description": "Changed files for a GitHub pull request (github.pullFiles)."
-    },
-    "GithubPullFileTextParams": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["repository", "path"],
-      "properties": {
-        "repository": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "oldPath": { "type": "string", "minLength": 1, "maxLength": 1024 },
-        "baseSha": { "type": "string", "minLength": 40, "maxLength": 40 },
-        "headSha": { "type": "string", "minLength": 40, "maxLength": 40 }
-      },
-      "description": "Parameters for github.pullFileText."
-    },
-    "GithubPullFileTextResult": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["state"],
-      "properties": {
-        "state": { "type": "string", "enum": ["ready", "binary", "tooLarge"] },
-        "oldText": { "type": "string", "maxLength": 120000 },
-        "newText": { "type": "string", "maxLength": 120000 },
-        "limit": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "oldImageUrl": { "type": "string", "maxLength": 2048 },
-        "newImageUrl": { "type": "string", "maxLength": 2048 }
-      },
-      "description": "Before/after file text for a GitHub pull request diff (github.pullFileText)."
+      "description": "Result returned by github.unreactComment."
     },
     "PeerEnrollParams": {
       "type": "object",

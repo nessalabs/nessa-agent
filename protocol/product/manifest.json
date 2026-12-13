@@ -869,17 +869,11 @@
       "lane": "requests",
       "result": "GithubReactCommentResult"
     },
-    "github.pullFiles": {
-      "params": "GithubPullFilesParams",
+    "github.unreactComment": {
+      "params": "GithubUnreactCommentParams",
       "grant": "credential.manage",
       "lane": "requests",
-      "result": "GithubPullFilesResult"
-    },
-    "github.pullFileText": {
-      "params": "GithubPullFileTextParams",
-      "grant": "credential.manage",
-      "lane": "requests",
-      "result": "GithubPullFileTextResult"
+      "result": "GithubUnreactCommentResult"
     },
     "peer.enroll": {
       "params": "PeerEnrollParams",

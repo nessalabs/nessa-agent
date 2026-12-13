@@ -3355,8 +3355,9 @@ async fn dispatch_authorized(
         | ProductMethod::GithubComments
         | ProductMethod::GithubAddComment
         | ProductMethod::GithubReactComment
-        | ProductMethod::GithubPullFiles
-        | ProductMethod::GithubPullFileText => super::github::dispatch(state, session, frame).await,
+        | ProductMethod::GithubUnreactComment => {
+            super::github::dispatch(state, session, frame).await
+        }
         ProductMethod::VoiceStatus
         | ProductMethod::VoiceSaveKey
         | ProductMethod::VoiceForgetKey

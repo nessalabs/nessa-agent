@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import {
   ArrowRight,
@@ -6,7 +6,6 @@ import {
   CircleCheck,
   CircleDot,
   CircleX,
-  Code2,
   ExternalLink,
   GitMerge,
   GitPullRequest,
@@ -29,7 +28,6 @@ import {
 } from "../model/github-issues-model"
 import { GithubActivity, GithubMarkdown } from "./github-activity"
 import { useGithubOpenUrl } from "./github-issues-context"
-import { GithubPrCodeModal } from "./github-pr-code-modal"
 
 export function StateGlyph({ item }: { item: FeedItem }) {
   if (item.kind === "issue") {
@@ -150,11 +148,6 @@ export function GithubDetailModal({
   const closeRef = useRef<HTMLButtonElement>(null)
   const openUrl = useGithubOpenUrl()
   const safeItemUrl = safeHttpsUrl(item.url)
-  const [showCode, setShowCode] = useState(false)
-
-  useEffect(() => {
-    setShowCode(false)
-  }, [item.key])
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -182,16 +175,6 @@ export function GithubDetailModal({
             {item.repo} · {item.kind === "pr" ? "PR " : ""}#{item.number}
           </span>
           <span className="sp" />
-          {item.kind === "pr" ? (
-            <button
-              type="button"
-              className="gh-code-btn gh-code-btn-head"
-              onClick={() => setShowCode(true)}
-            >
-              <Code2 />
-              <span>Code</span>
-            </button>
-          ) : null}
           {safeItemUrl ? (
             <button
               type="button"
@@ -305,19 +288,6 @@ export function GithubDetailModal({
             ) : (
               <>
                 <div className="gh-prop">
-                  <div className="k">Code</div>
-                  <div className="v">
-                    <button
-                      type="button"
-                      className="gh-code-btn"
-                      onClick={() => setShowCode(true)}
-                    >
-                      <Code2 />
-                      <span>Browse code</span>
-                    </button>
-                  </div>
-                </div>
-                <div className="gh-prop">
                   <div className="k">Review</div>
                   <div className="v">
                     <span
@@ -413,12 +383,5 @@ export function GithubDetailModal({
     </div>
   )
 
-  return (
-    <>
-      {typeof document !== "undefined" ? createPortal(modal, document.body) : modal}
-      {showCode && item.kind === "pr" ? (
-        <GithubPrCodeModal pull={item} onClose={() => setShowCode(false)} />
-      ) : null}
-    </>
-  )
+  return typeof document !== "undefined" ? createPortal(modal, document.body) : modal
 }

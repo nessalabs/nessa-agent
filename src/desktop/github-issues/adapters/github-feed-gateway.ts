@@ -4,9 +4,6 @@ import {
   type GithubApi,
   type GithubFeedComment,
   type GithubFeedResult,
-  type GithubPullFile,
-  type GithubPullFileTextParams,
-  type GithubPullFileTextResult,
   type GithubReactCommentParams,
   type GithubRefusalCode as GithubRefusal,
 } from "@nessa/client"
@@ -15,10 +12,7 @@ import { fromGatewayFeed, type GithubFeedData } from "../model/github-issues-mod
 export interface GithubFeedClient {
   readonly github: Pick<GithubApi, "feed" | "comments"> &
     Partial<
-      Pick<
-        GithubApi,
-        "repositories" | "addComment" | "reactComment" | "pullFiles" | "pullFileText"
-      >
+      Pick<GithubApi, "repositories" | "addComment" | "reactComment" | "unreactComment">
     >
 }
 
@@ -38,18 +32,8 @@ export type GithubReactOutcome =
   | { readonly ok: true; readonly id: number; readonly content: string }
   | { readonly ok: false; readonly sentence: string }
 
-export type GithubPullFilesOutcome =
-  | {
-      readonly ok: true
-      readonly baseSha: string
-      readonly headSha: string
-      readonly files: readonly GithubPullFile[]
-      readonly truncated: boolean
-    }
-  | { readonly ok: false; readonly sentence: string }
-
-export type GithubPullFileTextOutcome =
-  | { readonly ok: true; readonly result: GithubPullFileTextResult }
+export type GithubUnreactOutcome =
+  | { readonly ok: true; readonly removed: boolean }
   | { readonly ok: false; readonly sentence: string }
 
 export type GithubFeedOutcome =
@@ -81,8 +65,12 @@ export interface GithubFeedGateway {
     commentId: number,
     content: GithubReactCommentParams["content"],
   ): Promise<GithubReactOutcome>
-  readPullFiles?(repository: string, number: number): Promise<GithubPullFilesOutcome>
-  readPullFileText?(params: GithubPullFileTextParams): Promise<GithubPullFileTextOutcome>
+  unreactComment?(
+    repository: string,
+    number: number,
+    commentId: number,
+    reactionId: number,
+  ): Promise<GithubUnreactOutcome>
 }
 
 const refusals: Readonly<Partial<Record<GithubRefusal, string>>> = {
@@ -351,39 +339,39 @@ export function githubFeedGateway(options: {
         }
       }
     },
-    async readPullFiles(repository, number) {
+    async unreactComment(repository, number, commentId, reactionId) {
+      const key = commentsCacheKey(repository, number)
       try {
         const client = await options.connected()
-        if (!client.github.pullFiles) {
-          return { ok: false, sentence: "Pull request files aren’t available." }
+        if (!client.github.unreactComment) {
+          return { ok: false, sentence: "Reactions aren’t available on this gateway." }
         }
-        const result = await client.github.pullFiles({ repository, number })
-        return {
-          ok: true,
-          baseSha: result.baseSha,
-          headSha: result.headSha,
-          files: result.files,
-          truncated: result.truncated,
+        const result = await client.github.unreactComment({
+          repository,
+          commentId,
+          reactionId,
+        })
+        const cached = commentsCache.get(key)
+        if (cached) {
+          remember(
+            commentsCache,
+            key,
+            {
+              comments: cached.comments.map((c) =>
+                c.id === commentId
+                  ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+                  : c,
+              ),
+              truncated: cached.truncated,
+            },
+            MAX_COMMENTS_CACHE,
+          )
         }
+        return { ok: true, removed: result.removed }
       } catch (cause) {
         return {
           ok: false,
-          sentence: errorSentence(cause, "Couldn’t load changed files from GitHub."),
-        }
-      }
-    },
-    async readPullFileText(params) {
-      try {
-        const client = await options.connected()
-        if (!client.github.pullFileText) {
-          return { ok: false, sentence: "File contents aren’t available." }
-        }
-        const result = await client.github.pullFileText(params)
-        return { ok: true, result }
-      } catch (cause) {
-        return {
-          ok: false,
-          sentence: errorSentence(cause, "Couldn’t load file contents from GitHub."),
+          sentence: errorSentence(cause, "Couldn’t remove reaction on GitHub."),
         }
       }
     },

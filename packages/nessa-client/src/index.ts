@@ -313,14 +313,11 @@ export {
   type GithubFeedParams,
   type GithubFeedPull,
   type GithubFeedResult,
-  type GithubPullFile,
-  type GithubPullFilesParams,
-  type GithubPullFilesResult,
-  type GithubPullFileTextParams,
-  type GithubPullFileTextResult,
   type GithubReactCommentParams,
   type GithubReactCommentResult,
   type GithubRepositoriesResult,
+  type GithubUnreactCommentParams,
+  type GithubUnreactCommentResult,
 } from "./generated/product.js"
 export { type CheckedAppPackage } from "./presentation/apps-api.js"
 export {

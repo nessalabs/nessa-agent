@@ -7,14 +7,12 @@ use crate::github::domain::{
     parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
     GithubWriteKind,
 };
-use base64::Engine as _;
 use futures_util::stream::{self, StreamExt};
 use nessa_protocol::product::generated::{
     GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
     GithubErrorCode, GithubFeedCheckRun, GithubFeedComment, GithubFeedIssue, GithubFeedParams,
-    GithubFeedPull, GithubFeedResult, GithubPullFile, GithubPullFileTextParams,
-    GithubPullFileTextResult, GithubPullFilesParams, GithubPullFilesResult,
-    GithubReactCommentParams, GithubReactCommentResult,
+    GithubFeedPull, GithubFeedResult, GithubReactCommentParams, GithubReactCommentResult,
+    GithubUnreactCommentParams, GithubUnreactCommentResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::Value;
@@ -469,392 +467,43 @@ pub(super) async fn react_comment(github: &GithubRoutes, frame: &RequestFrame) -
     )
 }
 
-pub(super) async fn pull_files(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<GithubPullFilesParams>(frame.params.clone()) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if params.number == 0 {
-        return failure(&frame.id, "invalid_request");
-    }
-    let Some((owner, name)) = params.repository.split_once('/') else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let Ok(repo) = GithubRepository::new(owner, name) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let (_stop_tx, stop) = tokio::sync::watch::channel(false);
-    let (pr_res, files_res) = tokio::join!(
-        github.connections.read_repository(
-            &repo,
-            GithubReadKind::PullRequest(params.number),
-            stop.clone(),
-        ),
-        github.connections.read_repository(
-            &repo,
-            GithubReadKind::PullFiles {
-                number: params.number,
-                page: 1,
-            },
-            stop,
-        ),
-    );
-    let pr = match pr_res {
-        Ok(v) => v,
-        Err(GithubReadError::NotConnected) => {
-            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
-        }
-        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
-    };
-    let files_val = match files_res {
-        Ok(v) => v,
-        Err(GithubReadError::NotConnected) => {
-            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
-        }
-        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
-    };
-    let Some(base_sha) = pr["base"]["sha"].as_str().and_then(CommitSha::parse) else {
-        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
-    };
-    let Some(head_sha) = pr["head"]["sha"].as_str().and_then(CommitSha::parse) else {
-        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
-    };
-    let (_compare_stop_tx, compare_stop) = tokio::sync::watch::channel(false);
-    let merge_base_sha = github
-        .connections
-        .read_repository(
-            &repo,
-            GithubReadKind::CompareCommits {
-                base: base_sha,
-                head: head_sha,
-            },
-            compare_stop,
-        )
-        .await
-        .ok()
-        .and_then(|cmp| {
-            cmp["merge_base_commit"]["sha"]
-                .as_str()
-                .and_then(CommitSha::parse)
-        })
-        .unwrap_or(base_sha);
-    let Some(items) = files_val.as_array() else {
-        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
-    };
-    let mut files: Vec<GithubPullFile> = Vec::with_capacity(items.len().min(300));
-    for item in items.iter().take(300) {
-        let Some(path) = item["filename"]
-            .as_str()
-            .filter(|s| !s.is_empty() && s.len() <= 1024)
-        else {
-            continue;
-        };
-        let old_path = item["previous_filename"]
-            .as_str()
-            .filter(|s| !s.is_empty() && s.len() <= 1024)
-            .map(str::to_owned);
-        let status = match item["status"].as_str() {
-            Some("added") => "added",
-            Some("removed") => "deleted",
-            Some("renamed") => "renamed",
-            _ => "modified",
-        }
-        .to_owned();
-        let additions = item["additions"].as_u64().unwrap_or(0);
-        let deletions = item["deletions"].as_u64().unwrap_or(0);
-        let binary = item["patch"].is_null() && additions == 0 && deletions == 0;
-        files.push(GithubPullFile {
-            path: path.to_owned(),
-            old_path,
-            status,
-            additions,
-            deletions,
-            binary,
-        });
-    }
-    let truncated = items.len() >= 100;
-    success(
-        &frame.id,
-        &GithubPullFilesResult {
-            base_sha: merge_base_sha.as_str().to_owned(),
-            head_sha: head_sha.as_str().to_owned(),
-            files,
-            truncated,
-        },
-    )
-}
-
-const MAX_DIFF_TEXT_BYTES: usize = 512_000;
-
-fn trim_common_edges(old: &str, new: &str, context: usize) -> (String, String) {
-    let old_lines: Vec<&str> = old.lines().collect();
-    let new_lines: Vec<&str> = new.lines().collect();
-    let mut prefix = 0;
-    while prefix < old_lines.len()
-        && prefix < new_lines.len()
-        && old_lines[prefix] == new_lines[prefix]
-    {
-        prefix += 1;
-    }
-    let mut old_end = old_lines.len();
-    let mut new_end = new_lines.len();
-    while old_end > prefix && new_end > prefix && old_lines[old_end - 1] == new_lines[new_end - 1] {
-        old_end -= 1;
-        new_end -= 1;
-    }
-    let start = prefix.saturating_sub(context);
-    let old_stop = (old_end + context).min(old_lines.len());
-    let new_stop = (new_end + context).min(new_lines.len());
-    (
-        old_lines[start..old_stop].join("\n"),
-        new_lines[start..new_stop].join("\n"),
-    )
-}
-
-fn decode_github_content(value: &Value) -> Result<String, &'static str> {
-    if value["encoding"].as_str() != Some("base64") {
-        return Err("binary");
-    }
-    let raw = value["content"].as_str().unwrap_or("");
-    let compact: String = raw.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(compact)
-        .map_err(|_| "binary")?;
-    if bytes.len() > MAX_DIFF_TEXT_BYTES {
-        return Err("tooLarge");
-    }
-    if bytes.contains(&0) {
-        return Err("binary");
-    }
-    String::from_utf8(bytes).map_err(|_| "binary")
-}
-
-const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"];
-const TRUSTED_DOWNLOAD_HOSTS: [&str; 2] = ["raw.githubusercontent.com", "github.com"];
-
-fn is_image_path(path: &str) -> bool {
-    path.rsplit_once('.').is_some_and(|(stem, extension)| {
-        !stem.is_empty()
-            && !stem.ends_with('/')
-            && IMAGE_EXTENSIONS
-                .iter()
-                .any(|known| extension.eq_ignore_ascii_case(known))
-    })
-}
-
-fn trusted_download_url(value: &Value) -> Option<String> {
-    let raw = value["download_url"].as_str()?;
-    if raw.len() > MAX_URL_BYTES {
-        return None;
-    }
-    let parsed = url::Url::parse(raw).ok()?;
-    let host = parsed.host_str()?;
-    (parsed.scheme() == "https"
-        && parsed.port().is_none()
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && TRUSTED_DOWNLOAD_HOSTS.contains(&host))
-    .then(|| raw.to_owned())
-}
-
-type FileRead = Option<Result<Value, GithubReadError>>;
-
-fn image_side_url(read: &FileRead) -> Result<Option<String>, ()> {
-    match read {
-        None | Some(Err(GithubReadError::Api(GithubReadFailure::NotFound))) => Ok(None),
-        Some(Ok(value)) => trusted_download_url(value).map(Some).ok_or(()),
-        Some(Err(_)) => Err(()),
-    }
-}
-
-fn image_urls(old: &FileRead, new: &FileRead) -> Option<(Option<String>, Option<String>)> {
-    let old_url = image_side_url(old).ok()?;
-    let new_url = image_side_url(new).ok()?;
-    (old_url.is_some() || new_url.is_some()).then_some((old_url, new_url))
-}
-
-pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<GithubPullFileTextParams>(frame.params.clone())
+pub(super) async fn unreact_comment(
+    github: &GithubRoutes,
+    frame: &RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubUnreactCommentParams>(frame.params.clone())
     else {
         return failure(&frame.id, "invalid_request");
     };
+    if params.comment_id == 0 || params.reaction_id == 0 {
+        return failure(&frame.id, "invalid_request");
+    }
     let Some((owner, name)) = params.repository.split_once('/') else {
         return failure(&frame.id, "invalid_request");
     };
     let Ok(repo) = GithubRepository::new(owner, name) else {
         return failure(&frame.id, "invalid_request");
     };
-    let base_sha = params.base_sha.as_deref().and_then(CommitSha::parse);
-    let head_sha = params.head_sha.as_deref().and_then(CommitSha::parse);
-    let old_path = params.old_path.as_deref().unwrap_or(&params.path);
-
-    let old_fut = async {
-        match base_sha {
-            Some(sha) => Some(
-                github
-                    .connections
-                    .read_file_content(&repo, old_path, sha)
-                    .await,
-            ),
-            None => None,
-        }
-    };
-    let new_fut = async {
-        match head_sha {
-            Some(sha) => Some(
-                github
-                    .connections
-                    .read_file_content(&repo, &params.path, sha)
-                    .await,
-            ),
-            None => None,
-        }
-    };
-    let (old_res, new_res) = tokio::join!(old_fut, new_fut);
-
-    if is_image_path(&params.path) || is_image_path(old_path) {
-        if let Some((old_image_url, new_image_url)) = image_urls(&old_res, &new_res) {
-            return success(
-                &frame.id,
-                &GithubPullFileTextResult {
-                    state: "binary".to_owned(),
-                    old_text: None,
-                    new_text: None,
-                    limit: None,
-                    old_image_url,
-                    new_image_url,
-                },
-            );
-        }
-    }
-
-    let parse_side =
-        |res: Option<Result<Value, GithubReadError>>| -> Result<Option<String>, &'static str> {
-            match res {
-                None => Ok(None),
-                Some(Err(GithubReadError::Api(GithubReadFailure::NotFound))) => Ok(None),
-                Some(Err(GithubReadError::Api(GithubReadFailure::TooLarge))) => Err("tooLarge"),
-                Some(Err(GithubReadError::NotConnected)) => Err("notConnected"),
-                Some(Err(_)) => Err("unreachable"),
-                Some(Ok(val)) => decode_github_content(&val).map(Some),
-            }
-        };
-
-    let old_text = match parse_side(old_res) {
-        Ok(t) => t,
-        Err("tooLarge") => {
-            return success(
-                &frame.id,
-                &GithubPullFileTextResult {
-                    state: "tooLarge".to_owned(),
-                    old_text: None,
-                    new_text: None,
-                    limit: Some(MAX_DIFF_TEXT_BYTES as u64),
-                    old_image_url: None,
-                    new_image_url: None,
-                },
-            );
-        }
-        Err("binary") => {
-            return success(
-                &frame.id,
-                &GithubPullFileTextResult {
-                    state: "binary".to_owned(),
-                    old_text: None,
-                    new_text: None,
-                    limit: None,
-                    old_image_url: None,
-                    new_image_url: None,
-                },
-            );
-        }
-        Err("notConnected") => {
-            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
-        }
-        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
-    };
-
-    let new_text = match parse_side(new_res) {
-        Ok(t) => t,
-        Err("tooLarge") => {
-            return success(
-                &frame.id,
-                &GithubPullFileTextResult {
-                    state: "tooLarge".to_owned(),
-                    old_text: None,
-                    new_text: None,
-                    limit: Some(MAX_DIFF_TEXT_BYTES as u64),
-                    old_image_url: None,
-                    new_image_url: None,
-                },
-            );
-        }
-        Err("binary") => {
-            return success(
-                &frame.id,
-                &GithubPullFileTextResult {
-                    state: "binary".to_owned(),
-                    old_text: None,
-                    new_text: None,
-                    limit: None,
-                    old_image_url: None,
-                    new_image_url: None,
-                },
-            );
-        }
-        Err("notConnected") => {
-            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
-        }
-        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
-    };
-
-    let reply = success(
-        &frame.id,
-        &GithubPullFileTextResult {
-            state: "ready".to_owned(),
-            old_text: old_text.clone(),
-            new_text: new_text.clone(),
-            limit: None,
-            old_image_url: None,
-            new_image_url: None,
-        },
-    );
-    let serialized_len = serde_json::to_vec(&reply)
-        .map(|bytes| bytes.len())
-        .unwrap_or(usize::MAX);
-    if serialized_len <= MAX_PAYLOAD_BYTES as usize {
-        return reply;
-    }
-    if let (Some(old_str), Some(new_str)) = (&old_text, &new_text) {
-        let (trimmed_old, trimmed_new) = trim_common_edges(old_str, new_str, 8);
-        let trimmed_reply = success(
-            &frame.id,
-            &GithubPullFileTextResult {
-                state: "ready".to_owned(),
-                old_text: Some(trimmed_old),
-                new_text: Some(trimmed_new),
-                limit: None,
-                old_image_url: None,
-                new_image_url: None,
+    match github
+        .connections
+        .write_repository(
+            &repo,
+            GithubWriteKind::DeleteCommentReaction {
+                comment_id: params.comment_id,
+                reaction_id: params.reaction_id,
             },
-        );
-        let trimmed_len = serde_json::to_vec(&trimmed_reply)
-            .map(|bytes| bytes.len())
-            .unwrap_or(usize::MAX);
-        if trimmed_len <= MAX_PAYLOAD_BYTES as usize {
-            return trimmed_reply;
+            Value::Null,
+        )
+        .await
+    {
+        Ok(_) | Err(GithubReadError::Api(GithubReadFailure::NotFound)) => {
+            success(&frame.id, &GithubUnreactCommentResult { removed: true })
         }
+        Err(GithubReadError::NotConnected) => {
+            failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str())
+        }
+        Err(_) => failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
     }
-    success(
-        &frame.id,
-        &GithubPullFileTextResult {
-            state: "tooLarge".to_owned(),
-            old_text: None,
-            new_text: None,
-            limit: Some(MAX_PAYLOAD_BYTES as u64),
-            old_image_url: None,
-            new_image_url: None,
-        },
-    )
 }
 
 enum ResolveError {
@@ -1498,67 +1147,6 @@ fn within_comments_budget(
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn recognises_image_paths_case_insensitively() {
-        for path in [
-            "a.png",
-            "docs/Shot.JPG",
-            "x.jpeg",
-            "y.Gif",
-            "z.webp",
-            "i.SVG",
-            "p.avif",
-        ] {
-            assert!(is_image_path(path), "{path}");
-        }
-        for path in ["a.pngx", "png", ".png", "dir/.png", "src/main.rs", "image"] {
-            assert!(!is_image_path(path), "{path}");
-        }
-    }
-
-    #[test]
-    fn keeps_only_https_download_urls_on_trusted_github_hosts() {
-        let signed = "https://raw.githubusercontent.com/o/r/abc/a.png?token=SIGNED";
-        assert_eq!(
-            trusted_download_url(&json!({ "download_url": signed })),
-            Some(signed.to_owned())
-        );
-        for refused in [
-            "http://raw.githubusercontent.com/o/r/abc/a.png",
-            "https://raw.githubusercontent.com.evil.example/a.png",
-            "https://evil.example/a.png",
-            "https://user@raw.githubusercontent.com/a.png",
-            "https://raw.githubusercontent.com:8443/a.png",
-            "javascript:alert(1)",
-        ] {
-            assert_eq!(
-                trusted_download_url(&json!({ "download_url": refused })),
-                None,
-                "{refused}"
-            );
-        }
-        assert_eq!(trusted_download_url(&json!({ "download_url": null })), None);
-        let long = format!("https://github.com/{}", "a".repeat(MAX_URL_BYTES));
-        assert_eq!(trusted_download_url(&json!({ "download_url": long })), None);
-    }
-
-    #[test]
-    fn image_urls_need_every_present_side_to_carry_a_trusted_url() {
-        let url = "https://raw.githubusercontent.com/o/r/abc/a.png?token=t";
-        let ok: FileRead = Some(Ok(json!({ "download_url": url })));
-        let missing: FileRead = Some(Err(GithubReadError::Api(GithubReadFailure::NotFound)));
-        let untrusted: FileRead = Some(Ok(json!({ "download_url": "https://evil.example/a.png" })));
-        let failed: FileRead = Some(Err(GithubReadError::NotConnected));
-        assert_eq!(
-            image_urls(&missing, &ok),
-            Some((None, Some(url.to_owned())))
-        );
-        assert_eq!(image_urls(&ok, &None), Some((Some(url.to_owned()), None)));
-        assert_eq!(image_urls(&missing, &None), None);
-        assert_eq!(image_urls(&ok, &untrusted), None);
-        assert_eq!(image_urls(&failed, &ok), None);
-    }
 
     #[test]
     fn extracts_closing_issue_reference_with_word_boundaries() {

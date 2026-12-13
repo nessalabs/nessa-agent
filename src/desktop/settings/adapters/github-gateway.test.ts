@@ -26,8 +26,7 @@ function over(answer: () => Promise<GithubConnection>) {
     comments: () => Promise.reject(new Error("not asked")),
     addComment: () => Promise.reject(new Error("not asked")),
     reactComment: () => Promise.reject(new Error("not asked")),
-    pullFiles: () => Promise.reject(new Error("not asked")),
-    pullFileText: () => Promise.reject(new Error("not asked")),
+    unreactComment: () => Promise.reject(new Error("not asked")),
   }
   return githubGateway({ connected: () => Promise.resolve({ github }) })
 }

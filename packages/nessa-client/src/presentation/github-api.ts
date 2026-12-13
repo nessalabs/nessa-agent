@@ -9,23 +9,20 @@ import {
   type GithubConnection,
   type GithubFeedParams,
   type GithubFeedResult,
-  type GithubPullFilesParams,
-  type GithubPullFilesResult,
-  type GithubPullFileTextParams,
-  type GithubPullFileTextResult,
   type GithubReactCommentParams,
   type GithubReactCommentResult,
   type GithubRepositoriesResult,
+  type GithubUnreactCommentParams,
+  type GithubUnreactCommentResult,
 } from "../generated/product.js"
 import {
   githubAddComment,
   githubComments,
   githubConnection,
   githubFeed,
-  githubPullFiles,
-  githubPullFileText,
   githubReactComment,
   githubRepositories,
+  githubUnreactComment,
 } from "../protocol/github-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
@@ -59,8 +56,7 @@ export type GithubApi = {
   comments(params: GithubCommentsParams): Promise<GithubCommentsResult>
   addComment(params: GithubAddCommentParams): Promise<GithubAddCommentResult>
   reactComment(params: GithubReactCommentParams): Promise<GithubReactCommentResult>
-  pullFiles(params: GithubPullFilesParams): Promise<GithubPullFilesResult>
-  pullFileText(params: GithubPullFileTextParams): Promise<GithubPullFileTextResult>
+  unreactComment(params: GithubUnreactCommentParams): Promise<GithubUnreactCommentResult>
 }
 
 export function createGithubApi(port: RpcRequester): GithubApi {
@@ -123,22 +119,13 @@ export function createGithubApi(port: RpcRequester): GithubApi {
         throw new NessaGithubError(ProductMethod.GithubReactComment, cause)
       }
     },
-    async pullFiles(params) {
+    async unreactComment(params) {
       try {
-        return githubPullFiles(
-          await session.request(ProductMethod.GithubPullFiles, params),
+        return githubUnreactComment(
+          await session.request(ProductMethod.GithubUnreactComment, params),
         )
       } catch (cause) {
-        throw new NessaGithubError(ProductMethod.GithubPullFiles, cause)
-      }
-    },
-    async pullFileText(params) {
-      try {
-        return githubPullFileText(
-          await session.request(ProductMethod.GithubPullFileText, params),
-        )
-      } catch (cause) {
-        throw new NessaGithubError(ProductMethod.GithubPullFileText, cause)
+        throw new NessaGithubError(ProductMethod.GithubUnreactComment, cause)
       }
     },
   }

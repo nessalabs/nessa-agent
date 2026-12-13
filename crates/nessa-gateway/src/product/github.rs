@@ -43,8 +43,7 @@ pub(super) async fn dispatch(
         && frame.method != "github.comments"
         && frame.method != "github.addComment"
         && frame.method != "github.reactComment"
-        && frame.method != "github.pullFiles"
-        && frame.method != "github.pullFileText"
+        && frame.method != "github.unreactComment"
         && frame.params != json!({})
     {
         return failure(&frame.id, "invalid_request");
@@ -68,15 +67,13 @@ pub(super) async fn dispatch(
     if frame.method == "github.comments"
         || frame.method == "github.addComment"
         || frame.method == "github.reactComment"
-        || frame.method == "github.pullFiles"
-        || frame.method == "github.pullFileText"
+        || frame.method == "github.unreactComment"
     {
         let reply = match frame.method.as_str() {
             "github.comments" => super::github_feed::comments(github, &frame).await,
             "github.addComment" => super::github_feed::add_comment(github, &frame).await,
             "github.reactComment" => super::github_feed::react_comment(github, &frame).await,
-            "github.pullFiles" => super::github_feed::pull_files(github, &frame).await,
-            "github.pullFileText" => super::github_feed::pull_file_text(github, &frame).await,
+            "github.unreactComment" => super::github_feed::unreact_comment(github, &frame).await,
             _ => failure(&frame.id, "unknown_method"),
         };
         if state

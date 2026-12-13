@@ -36,8 +36,7 @@ export type GithubMethod =
   | "github.comments"
   | "github.addComment"
   | "github.reactComment"
-  | "github.pullFiles"
-  | "github.pullFileText"
+  | "github.unreactComment"
 
 /**
  * A `github.*` method that did not answer with a result.

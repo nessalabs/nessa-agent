@@ -16,8 +16,7 @@ use crate::github::application::{
     GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
 };
 use crate::github::domain::{
-    AccessToken, CommitSha, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
-    GithubWriteKind,
+    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead, GithubWriteKind,
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
@@ -254,29 +253,6 @@ impl GithubApi for GithubHttps {
         )
     }
 
-    async fn read_file_content(
-        &self,
-        token: &AccessToken,
-        repository: &GithubRepository,
-        path: &str,
-        sha: CommitSha,
-    ) -> GithubResponse {
-        let Ok(rel) = repository.content_path(path, sha) else {
-            return GithubResponse {
-                meta: GithubAnswerMeta::default(),
-                body: Err(GithubReadFailure::InvalidAnswer),
-            };
-        };
-        let url = self.app.at(&self.app.api_url, &rel);
-        let request = self
-            .client
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .bearer_auth(token.expose());
-        read_response(self.send_within(request, 256 * 1024).await, false)
-    }
-
     async fn write_repository(
         &self,
         token: &AccessToken,
@@ -291,13 +267,16 @@ impl GithubApi for GithubHttps {
             };
         };
         let url = self.app.at(&self.app.api_url, &path);
-        let request = self
-            .client
-            .post(url)
+        let base = match kind {
+            GithubWriteKind::DeleteCommentReaction { .. } => self.client.delete(url),
+            GithubWriteKind::IssueComment { .. } | GithubWriteKind::CommentReaction { .. } => {
+                self.client.post(url).json(&payload)
+            }
+        };
+        let request = base
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
-            .bearer_auth(token.expose())
-            .json(&payload);
+            .bearer_auth(token.expose());
         read_response(self.send_within(request, 256 * 1024).await, false)
     }
 }
@@ -338,6 +317,7 @@ fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
         200 | 201 => {
             serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
         }
+        204 => Ok(Value::Null),
         403 if answer.rate_limited || names_rate_limit(&answer.body) => {
             Err(GithubReadFailure::RateLimited)
         }

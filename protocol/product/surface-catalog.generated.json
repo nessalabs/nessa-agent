@@ -1058,17 +1058,10 @@
       "destructive": false
     },
     {
-      "name": "github.pullFiles",
-      "params": "GithubPullFilesParams",
+      "name": "github.unreactComment",
+      "params": "GithubUnreactCommentParams",
       "grant": "credential.manage",
-      "readOnly": true,
-      "destructive": false
-    },
-    {
-      "name": "github.pullFileText",
-      "params": "GithubPullFileTextParams",
-      "grant": "credential.manage",
-      "readOnly": true,
+      "readOnly": false,
       "destructive": false
     },
     {

@@ -22,8 +22,8 @@ use super::ports::{
     PollAnswer,
 };
 use crate::github::domain::{
-    AccessToken, CommitSha, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn,
-    GithubStatus, GithubUserRead, GithubWriteKind,
+    AccessToken, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
+    GithubUserRead, GithubWriteKind,
 };
 use crate::timer::{within, Moment, Timer};
 
@@ -343,71 +343,6 @@ impl GithubConnections {
                 .begin(&token, None, self.inner.timer.now())
                 .map_err(GithubReadError::Api)?;
             let response = self.inner.api.read_user(&token, read).await;
-            if self.inner.access.generation() != Some(generation) {
-                return Err(GithubReadError::NotConnected);
-            }
-            let landed = self
-                .inner
-                .budget
-                .land(&token, None, None, response, self.inner.timer.now())
-                .map(|read| read.value)
-                .map_err(GithubReadError::Api);
-            if attempt == 0
-                && matches!(
-                    landed,
-                    Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
-                )
-            {
-                if let Some(fresh) = self
-                    .inner
-                    .refresh_after_unauthorized(generation, &token)
-                    .await
-                {
-                    token = fresh;
-                    continue;
-                }
-            }
-            return landed;
-        }
-        Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
-    }
-
-    pub async fn read_file_content(
-        &self,
-        repository: &GithubRepository,
-        path: &str,
-        sha: CommitSha,
-    ) -> Result<Value, GithubReadError> {
-        let generation = self
-            .inner
-            .access
-            .generation()
-            .ok_or(GithubReadError::NotConnected)?;
-        let _read = self
-            .inner
-            .read_in(generation)
-            .await
-            .map_err(|_| GithubReadError::NotConnected)?;
-        let mut token = match &*self.inner.state.lock().unwrap() {
-            State::Connected {
-                generation: held,
-                sign_in,
-                ..
-            } if *held == generation && self.inner.access.generation() == Some(generation) => {
-                sign_in.token.clone()
-            }
-            _ => return Err(GithubReadError::NotConnected),
-        };
-        for attempt in 0..2 {
-            self.inner
-                .budget
-                .begin(&token, None, self.inner.timer.now())
-                .map_err(GithubReadError::Api)?;
-            let response = self
-                .inner
-                .api
-                .read_file_content(&token, repository, path, sha)
-                .await;
             if self.inner.access.generation() != Some(generation) {
                 return Err(GithubReadError::NotConnected);
             }

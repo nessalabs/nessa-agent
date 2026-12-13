@@ -531,12 +531,8 @@
     "readOnly": false,
     "destructive": false
   },
-  "github.pullFiles": {
-    "readOnly": true,
-    "destructive": false
-  },
-  "github.pullFileText": {
-    "readOnly": true,
+  "github.unreactComment": {
+    "readOnly": false,
     "destructive": false
   },
   "peer.enroll": {
