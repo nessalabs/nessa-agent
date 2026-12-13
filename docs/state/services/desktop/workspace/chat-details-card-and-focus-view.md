@@ -11,6 +11,7 @@ sources:
   - docs/state/tla/services/desktop/workspace/ChatDetailsCard.tla
   - src/desktop/workspace/ui/layouts/use-workspace-window.ts
   - src/desktop/workspace/ui/layouts/shortcuts.ts
+sourceRevision: "06e7a97549eea6c0dec70b3eab20dee291a0effc"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ChatDetailsCard.tla
