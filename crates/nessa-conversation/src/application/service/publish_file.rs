@@ -1,6 +1,6 @@
 use super::{ConversationError, ConversationFolder, ConversationService, LiveConversation};
 use crate::application::{
-    media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
+    published_media_type, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
     PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
 };
 use nessa_sdk::application::agent_execution::{
@@ -318,7 +318,8 @@ impl ConversationService {
                 ArtifactName::new(file.name.clone()).map_err(|_| PublishFileError::InvalidName)?
             }
         };
-        let media = requested_media.unwrap_or_else(|| media_type_for(name.as_str()));
+        let media =
+            requested_media.unwrap_or_else(|| published_media_type(&file.name, name.as_str()));
         let published = PublishedFile::new(file.digest, media.clone(), file.size)
             .map_err(|_| PublishFileError::Folder(FolderFileRefusal::TooLarge))?;
         let mut chunks = file.chunks;

@@ -19,6 +19,9 @@ Sources, each quoted where a rule below rests on it:
 - Tracking issue `#2181`, Saurav: "the agent should always show things like an
   artifact instead of mentioning it by name or path it wrote things to".
   PUBLISH-002 rests on it.
+- Saurav, 2026-12-13, testing the dev build: an agent published `lupin.md`
+  as "Lupin Plant Overview" and the doc opened with nothing in it.
+  PUBLISH-003 rests on it.
 
 ## Observations and assumptions
 
@@ -31,6 +34,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: publish-replace-refuse-outside-and-delete-output
 - **PUBLISH-002**: Every agent is told, in Nessa's own instructions at launch, to show a file it makes for the person with `publish_file` and to name it in its reply, never by its path, so the file reaches the chat as a card. Which files to publish is said once, in `publish_file`'s description.
   Required scenarios: agent-told-to-publish
+- **PUBLISH-003**: A publish that declares no media type records the type the published file's own extension names, and the title's only when the file's name names none, so a markdown file published under a title such as "Lupin Plant Overview" opens as a document showing its text, in Chromium and WebKit.
+  Required scenarios: titled-markdown-opens-as-document
 
 ## Plan
 
@@ -42,9 +47,16 @@ Sources, each quoted where a rule below rests on it:
   local world with mock Claude, which echoes the system prompt it was given.
 - [x] `unit` `spec_publish_002_agent_told_to_publish` in
   `crates/nessa-server/tests/conversation/launch_configuration.rs`.
+- [x] `unit` `spec_publish_003_the_file_says_its_type_before_the_title_does` in
+  `crates/nessa-conversation/src/application/publish_file.rs`.
+- [x] `eval` Story
+  `verification/eval/desktop/stories/publish-file-titled-document.ts` on a
+  local world with Chromium and WebKit windows and mock Codex.
 
 ## Verification
 
 - `verification/eval/desktop/stories/publish-file.ts`
 - `verification/eval/desktop/stories/publish-file-agent-told-to-publish.ts`
 - `crates/nessa-server/tests/conversation/launch_configuration.rs`
+- `crates/nessa-conversation/src/application/publish_file.rs`
+- `verification/eval/desktop/stories/publish-file-titled-document.ts`

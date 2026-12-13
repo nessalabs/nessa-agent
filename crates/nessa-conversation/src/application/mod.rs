@@ -218,8 +218,9 @@ pub use org_sandbox::{
 mod ports;
 mod publish_file;
 pub use publish_file::{
-    artifact_kind, media_type_for, ArtifactKind, FileChunks, FolderFile, FolderFileRefusal,
-    FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
+    artifact_kind, media_type_for, published_media_type, ArtifactKind, FileChunks, FolderFile,
+    FolderFileRefusal, FolderFiles, PublishAsk, PublishFuture, PublishKept, PublishRecorded,
+    PublishRefusal,
 };
 mod provider_sessions;
 mod record_read;
