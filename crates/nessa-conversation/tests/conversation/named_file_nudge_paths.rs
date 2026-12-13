@@ -1,19 +1,12 @@
-use super::{created_documents, named_candidates, named_paths, FirstSeen};
+use super::{created_documents, named_candidates, named_paths, Call, FirstSeen};
 use crate::application::{FolderFile, FolderFileRefusal, FolderFiles, FolderPath, PublishFuture};
 use nessa_sdk::domain::agent_execution::tools::{
-    FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolObservation,
-    ToolStatus,
+    FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
 use std::path::{Path, PathBuf};
 
-fn write(
-    id: &str,
-    kind: ToolKind,
-    status: ToolStatus,
-    path: &str,
-    old: Option<&str>,
-) -> ToolObservation {
-    ToolObservation::default().with_update(ToolCallUpdate::new(
+fn write(id: &str, kind: ToolKind, status: ToolStatus, path: &str, old: Option<&str>) -> Call {
+    Call::of([ToolCallUpdate::new(
         ToolCallId::new(id).unwrap(),
         None,
         Some(kind),
@@ -24,7 +17,7 @@ fn write(
             old.map(str::to_owned),
             "# text\n",
         )]),
-    ))
+    )])
 }
 
 #[test]
@@ -72,15 +65,54 @@ fn spec_nudge_005_a_document_or_page_the_turn_created_is_a_candidate() {
     );
 }
 
-fn read(id: &str, path: &str) -> ToolObservation {
-    ToolObservation::default().with_update(ToolCallUpdate::new(
+fn located(id: &str, paths: &[&str]) -> ToolCallUpdate {
+    ToolCallUpdate::new(
         ToolCallId::new(id).unwrap(),
         None,
         Some(ToolKind::Read),
         Some(ToolStatus::Completed),
-        Some(vec![FileLocation::new(FilePath::new(path).unwrap(), None)]),
+        Some(
+            paths
+                .iter()
+                .map(|path| FileLocation::new(FilePath::new(*path).unwrap(), None))
+                .collect(),
+        ),
         None,
-    ))
+    )
+}
+
+fn read(id: &str, path: &str) -> Call {
+    Call::of([located(id, &[path])])
+}
+
+#[test]
+fn spec_nudge_005_a_path_any_update_of_a_call_reported_is_touched() {
+    let call = Call::of([located("r", &["/w/plan.md"]), located("r", &[])]);
+    assert_eq!(call.touched, vec!["/w/plan.md".to_owned()]);
+    let first = created_documents(
+        Vec::new(),
+        vec![
+            call,
+            write("w", ToolKind::Edit, ToolStatus::Completed, "plan.md", None),
+        ],
+    );
+    assert_eq!(first.seen, vec![(1, "/w/plan.md".to_owned())]);
+}
+
+#[test]
+fn spec_nudge_005_too_many_earlier_paths_to_check_means_nothing_is_created() {
+    let earlier: Vec<String> = (0..=1024).map(|n| format!("/w/{n}.txt")).collect();
+    let first = created_documents(
+        earlier.iter().map(String::as_str).collect(),
+        vec![write(
+            "w",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "brief.md",
+            None,
+        )],
+    );
+    assert_eq!(first, FirstSeen::default());
 }
 
 #[test]
@@ -126,7 +158,14 @@ fn spec_nudge_005_a_write_over_a_path_the_chat_saw_before_is_not_created() {
             (5, "/w/brief.md".to_owned())
         ]
     );
-    assert_eq!(first.seen, vec![(0, "docs/guide.md".to_owned())]);
+    assert_eq!(
+        first.seen,
+        vec![
+            (0, "/w/README.md".to_owned()),
+            (0, "docs/guide.md".to_owned()),
+            (2, "/w/out/plan.md".to_owned())
+        ]
+    );
 }
 
 #[test]

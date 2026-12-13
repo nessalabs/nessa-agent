@@ -6,7 +6,7 @@ use super::{
 };
 use crate::application::drive_tools::DIRECTORY_TOOL_SERVER;
 use crate::application::{
-    artifact_kind, media_type_for, ArtifactKind, FolderFiles, NamedFileNudgeAudit,
+    artifact_kind, media_type_for, ArtifactKind, FolderFiles, NamedFileFound, NamedFileNudgeAudit,
     NamedFileNudgeAuditRecord, NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
@@ -20,7 +20,7 @@ use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
 use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use nessa_sdk::domain::agent_execution::tools::{
-    ToolContentView, ToolKind, ToolObservation, ToolStatus,
+    ToolCallUpdate, ToolContentView, ToolKind, ToolObservation, ToolStatus,
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::{
@@ -31,6 +31,7 @@ use std::{
 
 const MAX_CANDIDATES: usize = 32;
 const MAX_PATH_BYTES: usize = 512;
+const MAX_EARLIER_PATHS: usize = 1024;
 
 struct SettledChain {
     records: Vec<InvocationRecord>,
@@ -60,6 +61,7 @@ struct Named {
     name: String,
     resolved: PathBuf,
     digest: Option<Sha256Digest>,
+    found: NamedFileFound,
 }
 
 impl ConversationService {
@@ -184,18 +186,22 @@ impl ConversationService {
             Ok(ConversationFolder::Folder(folder)) => folder,
             _ => return,
         };
-        let calls: Vec<ToolObservation> = chain.records.iter().flat_map(tool_calls).collect();
+        let calls: Vec<Call> = chain.records.iter().flat_map(calls_in).collect();
         let first_seen = if created_documents(Vec::new(), calls.iter().cloned())
             .created
             .is_empty()
         {
             FirstSeen::default()
         } else {
+            let earlier: Vec<Call> = chain.history[..chain.earlier]
+                .iter()
+                .flat_map(calls_in)
+                .collect();
             created_documents(
-                chain.history[..chain.earlier]
+                earlier
                     .iter()
-                    .flat_map(touched_in)
-                    .collect::<Vec<_>>(),
+                    .flat_map(|call| call.touched.iter().map(String::as_str))
+                    .collect(),
                 calls,
             )
         };
@@ -217,6 +223,7 @@ impl ConversationService {
                 name: each.name.clone(),
                 resolved: each.resolved.clone(),
                 digest: None,
+                found: each.found,
             })
             .collect();
         let settled = chain.last();
@@ -230,6 +237,11 @@ impl ConversationService {
                 .iter()
                 .take(nudge::MAX_NUDGE_NAMES)
                 .map(|each| each.name.clone())
+                .collect(),
+            found: named
+                .iter()
+                .take(nudge::MAX_NUDGE_NAMES)
+                .map(|each| each.found)
                 .collect(),
             on_behalf_of_principal_id: match nessa_auth::domain::PrincipalId::new(
                 settled.actor.principal_id(),
@@ -371,18 +383,19 @@ impl ConversationService {
             .into_iter()
             .map(|artifact| artifact.file.digest())
             .collect();
-        let names: Vec<String> = unshown
+        let asked: Vec<&Named> = unshown
             .iter()
             .filter(|each| !each.digest.as_ref().is_some_and(|d| shown.contains(d)))
-            .map(|each| each.name.clone())
             .take(nudge::MAX_NUDGE_NAMES)
             .collect();
+        let names: Vec<String> = asked.iter().map(|each| each.name.clone()).collect();
         let Some(text) = nudge::nudge_text(&names) else {
             record.decision = NamedFileNudgeDecision::AlreadyShown;
             self.commit_decision(audit, record.clone()).await;
             return;
         };
         record.names = names;
+        record.found = asked.iter().map(|each| each.found).collect();
         let actor = &settled.actor;
         let caller = ConversationCaller {
             organization_id: record.organization_id.clone(),
@@ -440,17 +453,58 @@ fn shows_as_artifact(path: &str) -> bool {
     )
 }
 
-fn tool_calls(record: &InvocationRecord) -> Vec<ToolObservation> {
-    let mut calls: HashMap<String, ToolObservation> = HashMap::new();
+#[derive(Clone, Debug)]
+pub(super) struct Call {
+    pub(super) seen: ToolObservation,
+    pub(super) touched: Vec<String>,
+}
+
+impl Call {
+    pub(super) fn of(updates: impl IntoIterator<Item = ToolCallUpdate>) -> Self {
+        let mut call = Call {
+            seen: ToolObservation::default(),
+            touched: Vec::new(),
+        };
+        for update in updates {
+            call.touch(&update);
+            call.seen = call.seen.with_update(update);
+        }
+        call
+    }
+
+    fn touch(&mut self, update: &ToolCallUpdate) {
+        let paths =
+            update
+                .locations()
+                .iter()
+                .flatten()
+                .map(|location| location.path().as_str())
+                .chain(update.content().iter().flatten().filter_map(
+                    |content| match content.view() {
+                        ToolContentView::Diff { path, .. } => Some(path.as_str()),
+                        _ => None,
+                    },
+                ));
+        for path in paths {
+            if !self.touched.iter().any(|each| each == path) {
+                self.touched.push(path.to_owned());
+            }
+        }
+    }
+}
+
+pub(super) fn calls_in(record: &InvocationRecord) -> Vec<Call> {
+    let mut calls: HashMap<String, Call> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     for event in &record.events {
         if let ExecutionUpdate::Tool(update) = event.update() {
             let id = update.id().as_str().to_owned();
-            let old = calls.remove(&id).unwrap_or_else(|| {
-                order.push(id.clone());
-                ToolObservation::default()
+            let call = calls.entry(id.clone()).or_insert_with(|| {
+                order.push(id);
+                Call::of([])
             });
-            calls.insert(id, old.with_update(update.clone()));
+            call.touch(update);
+            call.seen = std::mem::take(&mut call.seen).with_update(update.clone());
         }
     }
     order
@@ -495,6 +549,7 @@ async fn named_candidates(
             name: found.inside,
             resolved: found.real,
             digest: None,
+            found: NamedFileFound::Created,
         });
     }
     for candidate in reply
@@ -503,6 +558,9 @@ async fn named_candidates(
         .into_iter()
         .filter(|name| nudge::quotable(name))
     {
+        if named.len() >= MAX_CANDIDATES {
+            break;
+        }
         let Ok(found) = files.resolve(folder, &candidate).await else {
             continue;
         };
@@ -513,6 +571,7 @@ async fn named_candidates(
             name: candidate,
             resolved: found.real,
             digest: None,
+            found: NamedFileFound::Named,
         });
     }
     named
@@ -520,7 +579,7 @@ async fn named_candidates(
 
 pub(super) fn created_documents(
     before: Vec<&str>,
-    chain: impl IntoIterator<Item = ToolObservation>,
+    chain: impl IntoIterator<Item = Call>,
 ) -> FirstSeen {
     let mut first = FirstSeen::default();
     let mut order = 0;
@@ -533,9 +592,9 @@ pub(super) fn created_documents(
     }
     order += 1;
     for call in chain {
-        let creates =
-            call.kind() == &Some(ToolKind::Edit) && call.status() == &Some(ToolStatus::Completed);
-        for content in call.content().iter().flatten() {
+        let creates = call.seen.kind() == &Some(ToolKind::Edit)
+            && call.seen.status() == &Some(ToolStatus::Completed);
+        for content in call.seen.content().iter().flatten() {
             let ToolContentView::Diff {
                 path, old: None, ..
             } = content.view()
@@ -545,74 +604,36 @@ pub(super) fn created_documents(
             let path = path.as_str();
             if creates
                 && !mentioned.contains(path)
+                && path.len() <= MAX_PATH_BYTES
                 && shows_as_artifact(path)
                 && first.created.len() < MAX_CANDIDATES
             {
                 first.created.push((order, path.to_owned()));
             }
         }
-        for path in touched(&call) {
-            if mentioned.insert(path.to_owned()) {
-                seen.push((order, path.to_owned()));
+        for path in &call.touched {
+            if mentioned.insert(path.clone()) {
+                seen.push((order, path.clone()));
             }
         }
         order += 1;
     }
+    let Some(last) = first.created.iter().map(|(at, _)| *at).max() else {
+        return first;
+    };
     first.seen = seen
         .into_iter()
-        .filter(|(at, path)| {
-            first.created.iter().any(|(created_at, created)| {
-                at < created_at
-                    && created != path
-                    && file_name(created).eq_ignore_ascii_case(file_name(path))
-            })
-        })
+        .filter(|(at, path)| *at < last && !first.created.iter().any(|(_, each)| each == path))
         .collect();
-    first
-}
-
-fn touched_in(record: &InvocationRecord) -> impl Iterator<Item = &str> {
-    record.events.iter().flat_map(|event| match event.update() {
-        ExecutionUpdate::Tool(update) => {
-            update
-                .locations()
-                .iter()
-                .flatten()
-                .map(|location| location.path().as_str())
-                .chain(update.content().iter().flatten().filter_map(
-                    |content| match content.view() {
-                        ToolContentView::Diff { path, .. } => Some(path.as_str()),
-                        _ => None,
-                    },
-                ))
-                .collect::<Vec<_>>()
-        }
-        _ => Vec::new(),
-    })
-}
-
-fn touched(call: &ToolObservation) -> Vec<&str> {
-    let mut paths: Vec<&str> = call
-        .locations()
-        .iter()
-        .flatten()
-        .map(|location| location.path().as_str())
-        .collect();
-    for content in call.content().iter().flatten() {
-        if let ToolContentView::Diff { path, .. } = content.view() {
-            paths.push(path.as_str());
-        }
+    if first.seen.len() > MAX_EARLIER_PATHS {
+        return FirstSeen::default();
     }
-    paths
-}
-
-fn file_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
+    first
 }
 
 fn publish_paths(records: &[InvocationRecord]) -> Vec<String> {
     let mut paths = Vec::new();
-    for call in records.iter().flat_map(tool_calls) {
+    for call in records.iter().flat_map(calls_in).map(|call| call.seen) {
         let publish = call.mcp_tool().is_some_and(|tool| {
             tool.server() == DIRECTORY_TOOL_SERVER && tool.tool() == PUBLISH_FILE_TOOL
         });

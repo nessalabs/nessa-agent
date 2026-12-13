@@ -29,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: 448788c571af93c03c92c642d7fc813c350e98d6
+sourceRevision: "448788c571af93c03c92c642d7fc813c350e98d6"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -175,16 +175,20 @@ All of these hold, or the chain is Done with no nudge:
    completed edit-kind tool calls report it with no old text, no earlier
    tool call in the conversation's saved record touched a path that
    `FolderFiles` resolves to the same file, and `media_type_for`, the one
-   owner of a published file's type, makes it a document or a page. No clock
+   owner of a published file's type, makes both the written path and the
+   file it resolves to a document or a page. A call touched every path any
+   of its updates reported. Every earlier path is resolved; past 1024 of
+   them nothing counts as created. No clock
    or file time is read, so "created" means exactly this record condition.
    Claude must read a file before its `Write` overwrites it, and that read is
    the earlier touch that keeps an overwritten file out; an agent that
    overwrites a file it never read with a write reported as having no old
    text makes the file look created, which costs at most one extra ask. A
-   file the chain only edited, or created with
-   another extension, is a candidate only when the reply names it. A created
+   file the chain only edited, or created with another extension, is a
+   candidate only when the reply names it. A created
    file is written in the nudge by its path inside the chat's folder, and
-   created files come before named ones in the four names.
+   created files come before named ones in the four names. The decision
+   record says, beside each name, whether it was named or created.
 3. **A file inside the folder.** `FolderFiles` resolves the path to a regular
    file inside the chat's folder, with its own canonicalising; `~/` is not
    expanded. A chat with no folder on this gateway is skipped. A name the

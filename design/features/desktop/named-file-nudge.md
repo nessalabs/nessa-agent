@@ -46,7 +46,11 @@ Sources, each quoted where a rule below rests on it:
   file times: a completed edit-kind tool call of the chain reports a diff with
   no old text for the path, and no earlier tool call in the conversation (an
   earlier turn, or earlier in this chain) touched a path that `FolderFiles`
-  resolves to the same file. That is what the rule checks, not whether the
+  resolves to the same file. A call touched every path any of its updates
+  reported, as a location or a diff, not only those left after its updates
+  were merged. Sameness is decided by `FolderFiles` alone: every earlier path
+  is resolved, and when there are more than 1024 of them none of the chain's
+  writes counts as created. That is what the rule checks, not whether the
   file was new on disk.
 - Assumption, held for Claude only: Claude reports a `Write` that overwrites a
   file with no old text too, but it must read a file before it overwrites it,
@@ -57,12 +61,15 @@ Sources, each quoted where a rule below rests on it:
   gave by mention or attachment, or one read before the record kept, is not an
   earlier touch. Both lead at most to one extra ask, which the agent can
   answer by publishing or saying no. An agent that does not report its writes
-  as diffs,
-  or a file written by a shell command, is covered only by NUDGE-001. Created
+  as diffs, or a file written by a shell command, is covered only by NUDGE-001. Created
   files come before named ones in the nudge's four names. Whether the file is a
   document or a page is read from its extension by `media_type_for`, the one
   owner of a published file's type (PUBLISH-003), so the nudge asks about
   exactly the files that would open as a document or page once published.
+  Both the path as written and the file it resolves to must have such an
+  extension, so a link and its target never disagree about the kind.
+- The decision record keeps, beside each name it asked about, whether the
+  reply named it or the chain created it.
 
 ## Requirements
 

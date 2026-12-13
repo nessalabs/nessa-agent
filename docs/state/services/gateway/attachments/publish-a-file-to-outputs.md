@@ -14,6 +14,9 @@ sources:
   - crates/nessa-conversation/src/infrastructure/folder_files.rs
   - crates/nessa-conversation/src/attachments.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
+  - crates/nessa-conversation/src/application/publish_file.rs
+  - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
+sourceRevision: "PENDING"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/attachments/PublishFile.tla
@@ -110,7 +113,8 @@ The controls are in
 Path containment (inside the folder, symlinks resolved, no escaping link),
 the size bound, the media type and the per-name view are pure checks and are
 unit-tested. The media type has one owner: `media_type_for`, read from the
-published file's own extension. The agent cannot declare one and the
+extension of the path as the call gave it (a link keeps the link's own
+name). The agent cannot declare one and the
 artifact's name never decides it, so the chip, Outputs and the Library all
 show the kind the file is.
 

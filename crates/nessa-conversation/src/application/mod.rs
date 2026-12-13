@@ -336,7 +336,7 @@ pub use ports::{
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{
-    NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
+    NamedFileFound, NamedFileNudgeAudit, NamedFileNudgeAuditRecord, NamedFileNudgeDecision,
     NAMED_FILE_NUDGE_SURFACE,
 };
 pub use provider_sessions::{

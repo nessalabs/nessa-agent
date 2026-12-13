@@ -59,7 +59,7 @@ stateDiagram-v2
   before it.
 - **A whole write is a replacement.** Over an artifact whose newest version is
   markdown or HTML, `publish_file` needs `{artifactId, baseVersion}` equal to
-  the newest and `replace: true`, whatever media type the new bytes declare.
+  the newest and `replace: true`, whatever type the file's extension gives it.
   It is always audited as a replacement.
 - **A person's revise.** `artifact.revise` must name the newest as its base;
   `replace` is sent only when the person kept their blocks over someone

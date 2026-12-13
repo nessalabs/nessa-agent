@@ -89,8 +89,9 @@ fn folder_path(folder: &Path, path: &str) -> Result<FolderPath, FolderFileRefusa
         .strip_prefix(&folder)
         .map_err(|_| FolderFileRefusal::OutsideFolder)?
         .components()
-        .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
+        .map(|part| part.as_os_str().to_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(FolderFileRefusal::Unreadable)?
         .join("/");
     Ok(FolderPath { real, inside })
 }

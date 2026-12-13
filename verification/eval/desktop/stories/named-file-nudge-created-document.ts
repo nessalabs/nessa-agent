@@ -85,6 +85,7 @@ export default story(
     )
     assert.equal(decision.decision, "queued")
     assert.deepEqual(decision.names, ["brief.md"])
+    assert.deepEqual(decision.found, ["created"])
 
     const nudgeId = `nudge-${turn.executionId}`
     const view = await waitFor(

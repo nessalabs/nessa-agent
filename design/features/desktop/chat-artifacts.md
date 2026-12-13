@@ -56,7 +56,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: retry-makes-one-version
 - **ARTIFACT-003**: The agent changes a document with `edit_artifact` patches applied to the newest version in order; each old text must occur exactly once (`edit_not_found`, `edit_ambiguous`), and a person's edit made before the patch is still there after it.
   Required scenarios: agent-patch-keeps-person-edit
-- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever media type it declares, and it is audited as a replacement.
+- **ARTIFACT-004**: `publish_file` over an artifact whose newest version is markdown or HTML is a whole replacement: it needs the newest version as its base and `replace: true` (`stale_version`, `replace_required`), whatever type its file's extension gives it (PUBLISH-003), and it is audited as a replacement.
   Required scenarios: replacement-needs-replace
 - **ARTIFACT-005**: A person's edits autosave to a local draft and become a version on Done, close, switching file, or every five minutes while the draft differs from the version it is built on; a retry resends its request id and makes one version.
   Required scenarios: edit-done-new-version
