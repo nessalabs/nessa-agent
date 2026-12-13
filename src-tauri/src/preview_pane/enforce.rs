@@ -53,6 +53,18 @@ pub(super) fn reload(gate: &RefCell<EnforcementGate>, root: &std::path::Path) {
     }
 }
 
+pub(super) fn agent_policy(root: &std::path::Path) -> Option<nessa_browser_policy::BrowserPolicy> {
+    let text = std::fs::read_to_string(root.join("browser-policy.json")).ok()?;
+    nessa_browser_policy::decode_policy(&text)
+        .ok()
+        .map(|decoded| decoded.policy().clone())
+}
+
+pub(super) fn reload_after_wipe(gate: &RefCell<EnforcementGate>, root: &std::path::Path) {
+    *gate.borrow_mut() = EnforcementGate::open();
+    reload(gate, root);
+}
+
 pub(super) fn download_allowed(
     gate: &Rc<RefCell<EnforcementGate>>,
     url: &str,
@@ -88,5 +100,48 @@ mod tests {
         assert!(source.contains("with_frame_navigation_handler"));
         assert!(source.contains("with_on_window_close_handler"));
         assert!(source.contains("with_download_started_handler"));
+    }
+
+    #[test]
+    fn a_wipe_forgets_a_deleted_allowlist_and_a_bad_file_stays_off() {
+        let root =
+            std::env::temp_dir().join(format!("nessa-browser-policy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let document = r#"{"agentAccess":"on","allowlist":["wiki.example"],"revision":3,"source":{"kind":"local"}}"#;
+        std::fs::write(root.join("browser-policy.json"), document).unwrap();
+        let gate = super::gate();
+        super::reload(&gate, &root);
+        let wiki = gate
+            .borrow_mut()
+            .navigation_allowed(
+                nessa_browser_policy::Surface::Navigate,
+                "https://wiki.example/docs",
+            )
+            .allowed();
+        let other = gate
+            .borrow_mut()
+            .navigation_allowed(
+                nessa_browser_policy::Surface::Navigate,
+                "https://other.example/docs",
+            )
+            .allowed();
+        assert!(wiki);
+        assert!(!other);
+        assert!(super::agent_policy(&root).is_some());
+        std::fs::remove_file(root.join("browser-policy.json")).unwrap();
+        super::reload_after_wipe(&gate, &root);
+        let open = gate
+            .borrow_mut()
+            .navigation_allowed(
+                nessa_browser_policy::Surface::Navigate,
+                "https://other.example/docs",
+            )
+            .allowed();
+        assert!(open);
+        assert!(super::agent_policy(&root).is_none());
+        std::fs::write(root.join("browser-policy.json"), "not-json").unwrap();
+        assert!(super::agent_policy(&root).is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -304,7 +304,7 @@ pub use browser_policy::{
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
 pub(crate) use service::browser_act::{site_host, BrowserRequest};
-pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal};
+pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
 pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
