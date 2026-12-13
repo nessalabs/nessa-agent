@@ -62,7 +62,7 @@ describe("the settings catalogue", () => {
       settingsCategories
         .filter((category) => category.scope === "teams")
         .map((category) => category.id),
-    ).toEqual(["teams", "usage"])
+    ).toEqual(["people", "teams", "usage"])
     expect(categoryGroup("accounts")).toBe("Account")
     expect(categoryGroup("security")).toBe("Account")
     expect(categoryGroup("devices")).toBe("Account")

@@ -891,6 +891,49 @@ export const screens = [
     ],
   },
   {
+    name: "settings-people",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/settings/ui/people-tab.tsx",
+      "src/desktop/teams/ui/people-page.tsx",
+      "src/desktop/teams/ui/teams.css",
+      "src/desktop/settings/fixture/preview.tsx",
+    ],
+  },
+  {
+    name: "settings-people-invited",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.getByText("Invited", { exact: false }).first().click()
+      await page.locator("[data-invite-row]").first().waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/invites-section.tsx",
+      "src/desktop/teams/ui/people-page.tsx",
+    ],
+  },
+  {
+    name: "settings-teams-add-people",
+    page: "/settings-preview.html?view=people",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.getByRole("button", { name: "Engineering" }).click()
+      await page.locator('button[aria-label="Add people"]').click()
+      await page.locator(".teams-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/add-people-dialog.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,

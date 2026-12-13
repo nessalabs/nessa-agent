@@ -45,6 +45,7 @@ export function ProjectAccess({
         </div>
       </div>
       <PeopleSection
+        key={`${owner.owner.kind}:${owner.owner.id}`}
         title="Who can use it"
         people={people}
         total={owner.people}

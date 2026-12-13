@@ -45,6 +45,8 @@ type TeamPageProps = {
   costLimit?: ReactNode
   modelKeys?: ReactNode
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
+  onAddingPeople?: () => void
+  onInvite?: (email?: string) => void
 }
 
 function PersonActions({
@@ -168,6 +170,8 @@ function OneTeamPage({
   costLimit,
   modelKeys,
   onPersonLimit,
+  onAddingPeople,
+  onInvite,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
   const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
@@ -335,7 +339,10 @@ function OneTeamPage({
               size="sm"
               tone="muted"
               disabled={sending}
-              onClick={() => dispatch({ type: "addPeople" })}
+              onClick={() => {
+                onAddingPeople?.()
+                dispatch({ type: "addPeople" })
+              }}
             />
           )
         }
@@ -505,6 +512,14 @@ function OneTeamPage({
           onPick={(membershipIds) => dispatch({ type: "picks", membershipIds })}
           onAdd={commit}
           onCancel={() => dispatch({ type: "cancel" })}
+          {...(onInvite
+            ? {
+                onInvite: (email?: string) => {
+                  dispatch({ type: "cancel" })
+                  onInvite(email)
+                },
+              }
+            : {})}
         />
       ) : null}
       {state.kind === "deleting" ||

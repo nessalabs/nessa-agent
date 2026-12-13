@@ -368,7 +368,7 @@
 .settings-nav-item {
   display: flex;
   width: 100%;
-  min-height: 32px;
+  min-height: var(--desktop-row-height);
   align-items: center;
   gap: 10px;
   padding: 0 10px;
