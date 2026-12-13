@@ -263,6 +263,15 @@ function BrowserTab({
     (location: BrowserLocation | null) => {
       if (!location?.url) {
         onFavicon(tab.id, undefined)
+        if (location && location.url === "")
+          dispatch(
+            issuesActions.browserMoved({
+              project,
+              tab: tab.id,
+              url: "",
+              title: null,
+            }),
+          )
         return
       }
       onFavicon(tab.id, location.parked ? undefined : location.favicon)
@@ -305,6 +314,11 @@ function BrowserTab({
       onPicture={pictured}
       onPageGone={gone}
       controlRef={controlRef}
+      tabId={tab.id}
+      privateTab={tab.private === true}
+      onOpenTab={(url, priv) =>
+        dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
+      }
       aria-label={tab.title ?? "Browser"}
     />
   )

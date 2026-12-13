@@ -1928,6 +1928,8 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
+  storeBack?: boolean
+  storeForward?: boolean
 }
 
 export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" }
@@ -1999,7 +2001,13 @@ export async function listenBrowserPopup(
 export async function previewPane(
   key: string,
   action:
-    | { kind: "show"; url: string; bounds: PreviewBounds | null }
+    | {
+        kind: "show"
+        url: string
+        bounds: PreviewBounds | null
+        tab?: string
+        private?: boolean
+      }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
     | {
