@@ -3,10 +3,8 @@ import { teamRefusal } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
-import {
-  ComposerAccessMode,
-  type ComposerAccessModeValue,
-} from "@nessa-ui/react/composer-access-mode"
+import { ComposerAccessMode } from "@nessa-ui/react/composer-access-mode"
+import { accessFor, shieldFor } from "../../ui/access-shield"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import { CatalogueModelPicker } from "../../ui/catalogue-model-picker"
 import { shortModelName, type ComposerModel } from "../../model/composer-options"
@@ -23,12 +21,10 @@ import {
   draftReady,
   initialProfiles,
   modelsFor,
-  profileAccesses,
   profileAgents,
   profilesReducer,
   modelRefOf,
   withModel,
-  type ProfileAccess,
   type ProfileAgent,
   type ProfileChange,
   type ProfileDraft,
@@ -39,16 +35,6 @@ import type { Shown } from "../model/team-reads"
 import { ReadFailure } from "./read-failure"
 import { profileRefusalText } from "./refusal-text"
 import "./teams.css"
-
-const accessModes: Record<ProfileAccess, ComposerAccessModeValue> = {
-  ask: "ask-approval",
-  auto: "auto-approval",
-  full: "full-access",
-}
-
-function profileAccessOf(mode: ComposerAccessModeValue): ProfileAccess | undefined {
-  return profileAccesses.find((access) => accessModes[access] === mode)
-}
 
 function modelWord(
   agent: ProfileAgent,
@@ -270,12 +256,9 @@ function ProfileSheet({
           <span className="teams-profile-field">
             <ComposerAccessMode
               showLabel
-              value={accessModes[draft.access]}
+              value={shieldFor(draft.access)}
               disabled={sending}
-              onValueChange={(mode) => {
-                const access = profileAccessOf(mode)
-                if (access) onDraft({ ...draft, access })
-              }}
+              onValueChange={(mode) => onDraft({ ...draft, access: accessFor(mode) })}
               className="desktop-chip teams-profile-access"
               contentClassName="desktop-popover"
               title=""
