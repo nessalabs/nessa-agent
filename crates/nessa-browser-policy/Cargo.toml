@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
-description = "In-app browser policy: allowlist, proxy endpoint, extra CA certificates, and revision diff."
+description = "In-app browser policy: allowlist, proxy endpoint, extra CA certificates, revision diff, and enterprise TLS, Kerberos, and passkey decisions."
 
 [dependencies]
 base64 = "0.22"
