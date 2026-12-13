@@ -3,11 +3,13 @@ use std::time::Duration;
 
 use nessa_browser_contracts::lifecycle::TabResidency;
 use nessa_browser_contracts::{
-    accept_call, admission_tab, clipped_element, describe_line, fit_screenshot, read_line,
-    read_world_script, refusal_name, screenshot_line, BridgeCall, Deadline, DescribeTab,
-    DocumentToken, EffectOutcome, HostAsk, Moment, PageCapture, PageUrl, PolicyRevision,
-    PublishedSite, ReadFinish, ReadMemory, ReadShape, Refusal, RequestId, ShotFinish, ShotMemory,
-    ShotWire, TabId, TimedCall, WireRead, READ_WORLD,
+    accept_call, act_line, act_world_script, admission_tab, clipped_element, describe_line,
+    fit_screenshot, navigate_line, plant_world_script, policy_line, read_line, read_world_script,
+    refusal_name, screenshot_line, view_line, ActAsk, ActReport, BridgeCall, Deadline, DescribeTab,
+    DocumentToken, EffectOutcome, HostAsk, Moment, NavigateAsk, NavigateReport, PageCapture,
+    PageUrl, PolicyAsk, PolicyReport, PolicyRevision, PublishedSite, ReadFinish, ReadMemory,
+    ReadShape, Refusal, RequestId, ShotFinish, ShotMemory, ShotWire, TabId, TimedCall, ViewReport,
+    WireRead, READ_WORLD,
 };
 use nessa_browser_policy::{AgentAccess, BrowserPolicy};
 use serde_json::Value;
@@ -19,6 +21,7 @@ const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 pub(super) struct TabFacts {
     pub live: bool,
     pub site: Option<PublishedSite>,
+    pub private: bool,
 }
 
 pub(super) enum Decision {
@@ -32,6 +35,16 @@ pub(super) enum Decision {
         key: String,
         ticket: u64,
     },
+    Navigate {
+        key: String,
+        url: String,
+        ticket: u64,
+    },
+    Act {
+        key: String,
+        script: String,
+        ticket: u64,
+    },
 }
 
 struct Noted {
@@ -39,6 +52,7 @@ struct Noted {
     title: String,
     site: Option<PublishedSite>,
     front: bool,
+    private: bool,
 }
 
 struct PendingRead {
@@ -63,6 +77,21 @@ enum Commit {
         site: PublishedSite,
         image: Option<nessa_browser_contracts::ScreenshotResult>,
     },
+    Navigate {
+        id: String,
+        request: RequestId,
+        tab: TabId,
+        document: DocumentToken,
+        site: PublishedSite,
+        search: String,
+        fragment: String,
+    },
+    Act {
+        id: String,
+        request: RequestId,
+        tab: TabId,
+        site: PublishedSite,
+    },
 }
 
 enum Attempt {
@@ -85,6 +114,7 @@ pub(super) struct AgentDesk {
     next_ticket: u64,
     inflight: HashMap<String, u64>,
     commits: HashMap<u64, Commit>,
+    documents: HashMap<TabId, DocumentToken>,
 }
 
 impl AgentDesk {
@@ -99,10 +129,10 @@ impl AgentDesk {
             next_ticket: 1,
             inflight: HashMap::new(),
             commits: HashMap::new(),
+            documents: HashMap::new(),
         }
     }
 
-    #[cfg(test)]
     pub(super) fn set_policy(&mut self, policy: Option<BrowserPolicy>) {
         self.policy = policy;
     }
@@ -122,7 +152,9 @@ impl AgentDesk {
     pub(super) fn ticket_tab(&self, ticket: u64) -> Option<TabId> {
         match self.commits.get(&ticket) {
             Some(Commit::Read { pending, .. }) => Some(pending.tab),
-            Some(Commit::Shot { tab, .. }) => Some(*tab),
+            Some(Commit::Shot { tab, .. })
+            | Some(Commit::Navigate { tab, .. })
+            | Some(Commit::Act { tab, .. }) => Some(*tab),
             None => None,
         }
     }
@@ -173,11 +205,13 @@ impl AgentDesk {
                 Some(site)
             };
             let front = tab.get("front").and_then(Value::as_bool).unwrap_or(false);
+            let private = tab.get("private").and_then(Value::as_bool).unwrap_or(false);
             noted.push(Noted {
                 id,
                 title,
                 site,
                 front,
+                private,
             });
         }
         if noted.is_empty() {
@@ -196,6 +230,10 @@ impl AgentDesk {
             BridgeCall::Describe { id } => Decision::Line(self.describe(&id, &facts)),
             BridgeCall::Read(ask) => self.read(ask, &facts),
             BridgeCall::Screenshot(ask) => self.shot(ask, &facts),
+            BridgeCall::Policy(ask) => Decision::Line(self.policy_answer(&ask)),
+            BridgeCall::View { id, tab } => Decision::Line(self.view_answer(&id, tab, &facts)),
+            BridgeCall::Navigate(ask) => self.begin_navigate(ask, &facts),
+            BridgeCall::Act(ask) => self.begin_act(ask, &facts),
         }
     }
 
@@ -207,7 +245,7 @@ impl AgentDesk {
     ) -> String {
         let Some(expected) = self.commits.get(&ticket).and_then(|commit| match commit {
             Commit::Read { pending, .. } => Some(pending.site.clone()),
-            Commit::Shot { .. } => None,
+            Commit::Shot { .. } | Commit::Navigate { .. } | Commit::Act { .. } => None,
         }) else {
             return String::new();
         };
@@ -220,13 +258,23 @@ impl AgentDesk {
         let bound = pending.bound;
         let expected = pending.document;
         let parsed = parse_capture(raw, expected, bound);
-        if let Some(Commit::Read { attempt, .. }) = self.commits.get_mut(&ticket) {
-            *attempt = match parsed {
-                Ok((document, capture)) => Attempt::Page { document, capture },
-                Err("unconfirmed") => Attempt::Unconfirmed,
-                Err("document_mismatch") => Attempt::Refused(Refusal::DocumentMismatch),
-                Err(code) => Attempt::Code(code),
+        let remembered =
+            if let Some(Commit::Read { pending, attempt }) = self.commits.get_mut(&ticket) {
+                *attempt = match parsed {
+                    Ok((document, capture)) => Attempt::Page { document, capture },
+                    Err("unconfirmed") => Attempt::Unconfirmed,
+                    Err("document_mismatch") => Attempt::Refused(Refusal::DocumentMismatch),
+                    Err(code) => Attempt::Code(code),
+                };
+                match attempt {
+                    Attempt::Page { document, .. } => Some((pending.tab, *document)),
+                    _ => None,
+                }
+            } else {
+                None
             };
+        if let Some((tab, document)) = remembered {
+            self.documents.insert(tab, document);
         }
         match self.commits.get(&ticket) {
             Some(Commit::Read { pending, attempt }) => match attempt {
@@ -377,6 +425,9 @@ impl AgentDesk {
                 };
                 let _ = self.shots.finish(&request, finish);
             }
+            Commit::Navigate { id, .. } | Commit::Act { id, .. } => {
+                self.inflight.remove(&id);
+            }
         }
     }
 
@@ -391,6 +442,9 @@ impl AgentDesk {
                 continue;
             }
             let fact = facts(noted.id);
+            if noted.private || fact.private {
+                continue;
+            }
             let site = fact.site.clone().or_else(|| noted.site.clone());
             if let Some(site) = site.as_ref() {
                 if !self.permits(site) {
@@ -435,6 +489,9 @@ impl AgentDesk {
             ));
         }
         let fact = facts(ask.tab);
+        if fact.private || self.noted_private(ask.tab) {
+            return Decision::Line(refused_read(&ask.id, &ask.request, "incognito"));
+        }
         if let Some(line) = self.gate(&ask, fact.live) {
             return Decision::Line(line);
         }
@@ -482,6 +539,9 @@ impl AgentDesk {
             return Decision::Line(shot_from_outcome(&ask.id, outcome));
         }
         let fact = facts(ask.tab);
+        if fact.private || self.noted_private(ask.tab) {
+            return Decision::Line(shot_refused(&ask, "incognito"));
+        }
         if let Some(line) = self.gate(&ask, fact.live) {
             return Decision::Line(shot_refused(&ask, line_code(&line)));
         }
@@ -728,6 +788,7 @@ fn line_code(line: &str) -> &'static str {
         Some("revision_not_applied") => "revision_not_applied",
         Some("unknown_tab") => "unknown_tab",
         Some("site_changed") => "site_changed",
+        Some("incognito") => "incognito",
         _ => {
             if value.get("outcome").and_then(Value::as_str) == Some("unconfirmed") {
                 "unconfirmed"
@@ -793,6 +854,378 @@ pub(super) fn read_world() -> &'static str {
     READ_WORLD
 }
 
+impl AgentDesk {
+    fn noted_private(&self, tab: TabId) -> bool {
+        self.scopes
+            .values()
+            .flatten()
+            .any(|noted| noted.id == tab && noted.private)
+    }
+
+    fn policy_answer(&self, ask: &PolicyAsk) -> String {
+        let (access, revision) = self.access();
+        let allowed = self.policy.as_ref().is_some_and(|policy| {
+            policy.agent_access() != AgentAccess::Off && policy.allows(&ask.host, ask.port)
+        });
+        policy_line(
+            &ask.id,
+            &PolicyReport {
+                access,
+                revision,
+                allowed,
+            },
+        )
+    }
+
+    fn view_answer(&self, id: &str, tab: TabId, facts: &impl Fn(TabId) -> TabFacts) -> String {
+        let (_, revision) = self.access();
+        let fact = facts(tab);
+        let private = fact.private || self.noted_private(tab);
+        let known = self.listed(tab);
+        let document = self.documents.get(&tab).copied();
+        let view = if private || !known || document.is_none() {
+            None
+        } else {
+            Some(nessa_browser_contracts::TabView {
+                residency: if fact.live && self.keys.contains_key(&tab) {
+                    TabResidency::Live
+                } else {
+                    TabResidency::Parked
+                },
+                document: document.unwrap_or_else(|| DocumentToken::from_number(0)),
+            })
+        };
+        let site = if private {
+            None
+        } else {
+            fact.site.or_else(|| self.listed_site(tab))
+        };
+        view_line(
+            id,
+            &ViewReport {
+                revision,
+                view,
+                site,
+            },
+        )
+    }
+
+    fn listed_site(&self, tab: TabId) -> Option<PublishedSite> {
+        self.scopes
+            .values()
+            .flatten()
+            .find(|noted| noted.id == tab)
+            .and_then(|noted| noted.site.clone())
+    }
+
+    fn begin_navigate(&mut self, ask: NavigateAsk, facts: &impl Fn(TabId) -> TabFacts) -> Decision {
+        let fact = facts(ask.tab);
+        if fact.private || self.noted_private(ask.tab) {
+            return Decision::Line(self.navigate_refused(&ask, "incognito"));
+        }
+        let (access, revision) = self.access();
+        if access == nessa_browser_contracts::AgentAccessMode::Off {
+            return Decision::Line(self.navigate_refused(&ask, "browser_off"));
+        }
+        if ask.revision != revision {
+            return Decision::Line(self.navigate_refused(&ask, "revision_not_applied"));
+        }
+        let Some(stored) = self.documents.get(&ask.tab).copied() else {
+            return Decision::Line(self.navigate_refused(&ask, "unknown_tab"));
+        };
+        if stored != ask.document {
+            return Decision::Line(self.navigate_refused(&ask, "document_mismatch"));
+        }
+        if !fact.live || !self.keys.contains_key(&ask.tab) {
+            return Decision::Line(self.navigate_refused(&ask, "tab_not_live"));
+        }
+        let site = PublishedSite::from_page(&ask.url);
+        if !self.permits(&site) {
+            return Decision::Line(self.navigate_refused(&ask, "host_denied"));
+        }
+        let Some(key) = self.keys.get(&ask.tab).cloned() else {
+            return Decision::Line(self.navigate_refused(&ask, "tab_not_live"));
+        };
+        let document = self.mint();
+        let ticket = self.ticket();
+        let (search, fragment) = page_query(&ask.url);
+        self.inflight.insert(ask.id.clone(), ticket);
+        self.commits.insert(
+            ticket,
+            Commit::Navigate {
+                id: ask.id,
+                request: ask.request,
+                tab: ask.tab,
+                document,
+                site,
+                search,
+                fragment,
+            },
+        );
+        Decision::Navigate {
+            key,
+            url: ask.url.as_str().to_owned(),
+            ticket,
+        }
+    }
+
+    fn begin_act(&mut self, ask: ActAsk, facts: &impl Fn(TabId) -> TabFacts) -> Decision {
+        let fact = facts(ask.tab);
+        if fact.private || self.noted_private(ask.tab) {
+            return Decision::Line(self.act_refused(&ask, "incognito"));
+        }
+        let (access, revision) = self.access();
+        if access == nessa_browser_contracts::AgentAccessMode::Off {
+            return Decision::Line(self.act_refused(&ask, "browser_off"));
+        }
+        if ask.revision != revision {
+            return Decision::Line(self.act_refused(&ask, "revision_not_applied"));
+        }
+        let Some(stored) = self.documents.get(&ask.tab).copied() else {
+            return Decision::Line(self.act_refused(&ask, "unknown_tab"));
+        };
+        if stored != ask.document {
+            return Decision::Line(self.act_refused(&ask, "document_mismatch"));
+        }
+        if !fact.live || !self.keys.contains_key(&ask.tab) {
+            return Decision::Line(self.act_refused(&ask, "tab_not_live"));
+        }
+        let Some(site) = fact.site.clone().filter(|site| site.same_origin(&ask.site)) else {
+            return Decision::Line(self.act_refused(&ask, "site_changed"));
+        };
+        if !self.permits(&site) {
+            return Decision::Line(self.act_refused(&ask, "host_denied"));
+        }
+        let Some(key) = self.keys.get(&ask.tab).cloned() else {
+            return Decision::Line(self.act_refused(&ask, "tab_not_live"));
+        };
+        let script = act_world_script(ask.document, &ask.batch);
+        let ticket = self.ticket();
+        self.inflight.insert(ask.id.clone(), ticket);
+        self.commits.insert(
+            ticket,
+            Commit::Act {
+                id: ask.id,
+                request: ask.request,
+                tab: ask.tab,
+                site,
+            },
+        );
+        Decision::Act {
+            key,
+            script,
+            ticket,
+        }
+    }
+
+    pub(super) fn plant_script(&self, ticket: u64) -> String {
+        let Some(Commit::Navigate {
+            document,
+            site,
+            search,
+            fragment,
+            ..
+        }) = self.commits.get(&ticket)
+        else {
+            return plant_world_script(
+                DocumentToken::from_number(0),
+                "https://invalid.example",
+                "/",
+                "",
+                "",
+            );
+        };
+        plant_world_script(
+            *document,
+            &site_origin(site),
+            &site_path(site),
+            search,
+            fragment,
+        )
+    }
+
+    pub(super) fn complete_navigate(&mut self, ticket: u64, raw: &str) -> String {
+        let Some(Commit::Navigate {
+            id,
+            request,
+            tab,
+            document,
+            site,
+            ..
+        }) = self.commits.get(&ticket)
+        else {
+            return String::new();
+        };
+        let id = id.clone();
+        let request = request.clone();
+        let tab = *tab;
+        let document = *document;
+        let site = site.clone();
+        let report = navigate_result(raw, tab, document, &site);
+        if let NavigateReport::Loaded { document, .. } = &report {
+            self.documents.insert(tab, *document);
+        }
+        navigate_line(&id, &request, &report)
+    }
+
+    pub(super) fn refuse_navigate(&mut self, ticket: u64, code: &str) -> String {
+        let Some(Commit::Navigate { id, request, .. }) = self.commits.get(&ticket) else {
+            return String::new();
+        };
+        navigate_line(
+            id,
+            request,
+            &NavigateReport::Refused {
+                code: code.to_owned(),
+            },
+        )
+    }
+
+    pub(super) fn lose_navigate(&mut self, ticket: u64, ran: bool) -> String {
+        let Some(Commit::Navigate { id, request, .. }) = self.commits.get(&ticket) else {
+            return String::new();
+        };
+        navigate_line(id, request, &NavigateReport::Unconfirmed { ran })
+    }
+
+    pub(super) fn refuse_act(&mut self, ticket: u64, code: &str) -> String {
+        let Some(Commit::Act { id, request, .. }) = self.commits.get(&ticket) else {
+            return String::new();
+        };
+        act_line(
+            id,
+            request,
+            &ActReport::Refused {
+                code: code.to_owned(),
+            },
+        )
+    }
+
+    pub(super) fn complete_act(
+        &mut self,
+        ticket: u64,
+        raw: &str,
+        current: Option<&PublishedSite>,
+    ) -> String {
+        let Some(Commit::Act {
+            id, request, site, ..
+        }) = self.commits.get(&ticket)
+        else {
+            return String::new();
+        };
+        let id = id.clone();
+        let request = request.clone();
+        let site = site.clone();
+        if current.is_some_and(|live| !live.same_origin(&site)) {
+            return act_line(
+                &id,
+                &request,
+                &ActReport::Refused {
+                    code: "site_changed".to_owned(),
+                },
+            );
+        }
+        act_line(&id, &request, &act_result(raw))
+    }
+
+    fn navigate_refused(&self, ask: &NavigateAsk, code: &str) -> String {
+        navigate_line(
+            &ask.id,
+            &ask.request,
+            &NavigateReport::Refused {
+                code: code.to_owned(),
+            },
+        )
+    }
+
+    fn act_refused(&self, ask: &ActAsk, code: &str) -> String {
+        act_line(
+            &ask.id,
+            &ask.request,
+            &ActReport::Refused {
+                code: code.to_owned(),
+            },
+        )
+    }
+}
+
+fn site_origin(site: &PublishedSite) -> String {
+    let text = site.as_str();
+    let (scheme, rest) = text.split_once("://").unwrap_or(("https", text));
+    let host = rest.split('/').next().unwrap_or("");
+    format!("{scheme}://{host}")
+}
+
+fn site_path(site: &PublishedSite) -> String {
+    let text = site.as_str();
+    let rest = text.split("://").nth(1).unwrap_or("");
+    match rest.find('/') {
+        Some(index) => rest[index..].to_owned(),
+        None => "/".to_owned(),
+    }
+}
+
+fn page_query(url: &PageUrl) -> (String, String) {
+    let text = url.as_str();
+    let after = text.split("://").nth(1).unwrap_or("");
+    let rest = after.split_once('/').map(|(_, path)| path).unwrap_or("");
+    let (before_hash, fragment) = rest.split_once('#').unwrap_or((rest, ""));
+    let search = before_hash
+        .split_once('?')
+        .map(|(_, query)| format!("?{query}"))
+        .unwrap_or_default();
+    let fragment = if fragment.is_empty() {
+        String::new()
+    } else {
+        format!("#{fragment}")
+    };
+    (search, fragment)
+}
+
+fn navigate_result(
+    raw: &str,
+    tab: TabId,
+    document: DocumentToken,
+    site: &PublishedSite,
+) -> NavigateReport {
+    let value: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
+    if value.get("mismatch").and_then(Value::as_bool) == Some(true) {
+        return NavigateReport::Unconfirmed { ran: true };
+    }
+    let token = value.get("token").and_then(Value::as_str).unwrap_or("");
+    if DocumentToken::parse(token).ok() == Some(document) {
+        return NavigateReport::Loaded {
+            tab,
+            document,
+            site: site.clone(),
+        };
+    }
+    NavigateReport::Unconfirmed { ran: true }
+}
+
+fn act_result(raw: &str) -> ActReport {
+    if raw.is_empty() {
+        return ActReport::Unconfirmed { ran: false };
+    }
+    let Ok(value) = serde_json::from_str::<Value>(raw) else {
+        return ActReport::Unconfirmed { ran: false };
+    };
+    if value.get("mismatch").and_then(Value::as_bool) == Some(true) {
+        return ActReport::Refused {
+            code: "document_mismatch".to_owned(),
+        };
+    }
+    if let Some(fault) = value.get("fault").and_then(Value::as_str) {
+        return ActReport::Unconfirmed {
+            ran: fault != "before",
+        };
+    }
+    let steps = value.get("steps").and_then(Value::as_u64).unwrap_or(0);
+    ActReport::Done {
+        steps: u32::try_from(steps).unwrap_or(u32::MAX),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -802,6 +1235,7 @@ mod tests {
         TabFacts {
             live: false,
             site: None,
+            private: false,
         }
     }
 
@@ -863,6 +1297,7 @@ mod tests {
         let Decision::Line(line) = desk.handle(&ask, |tab| TabFacts {
             live: tab == TabId::from_number(1),
             site: PublishedSite::parse("https://wiki.example/docs").ok(),
+            private: false,
         }) else {
             panic!("off answers a line");
         };
@@ -893,6 +1328,7 @@ mod tests {
         TabFacts {
             live: tab == TabId::from_number(1),
             site: PublishedSite::parse("https://wiki.example/docs").ok(),
+            private: false,
         }
     }
 
@@ -1092,5 +1528,131 @@ mod tests {
         .to_string();
         let line = desk.complete_read(ticket, &raw, Some(&site));
         assert!(line.contains("\"elementsOmitted\":4"), "{line}");
+    }
+
+    #[test]
+    fn a_private_tab_is_omitted_and_navigation_does_not_publish_a_query() {
+        let mut desk = AgentDesk::new();
+        allow_wiki(&mut desk);
+        desk.note_show("native", "web:1");
+        desk.publish(
+            "project",
+            vec![serde_json::json!({
+                "id": "web:1",
+                "title": "Hidden title",
+                "url": "https://wiki.example/docs?token=secret",
+                "front": true,
+                "private": true,
+            })],
+        );
+        let Decision::Line(described) = desk.handle(&describe_request("call-1").unwrap(), quiet)
+        else {
+            panic!("describe answers a line");
+        };
+        assert!(!described.contains("Hidden title"), "{described}");
+        let policy =
+            nessa_browser_contracts::policy_request("policy", "wiki.example", 443).unwrap();
+        let Decision::Line(allowed) = desk.handle(&policy, quiet) else {
+            panic!("policy answers a line");
+        };
+        assert!(allowed.contains("\"allowed\":true"), "{allowed}");
+        assert!(!allowed.contains("wiki.example"), "{allowed}");
+        let denied =
+            nessa_browser_contracts::policy_request("policy", "other.example", 443).unwrap();
+        let Decision::Line(denied) = desk.handle(&denied, quiet) else {
+            panic!("policy answers a line");
+        };
+        assert!(denied.contains("\"allowed\":false"), "{denied}");
+        let mut ordinary = AgentDesk::new();
+        open_wiki(&mut ordinary);
+        let site = PublishedSite::parse("https://wiki.example/docs").unwrap();
+        let Decision::Extract { ticket, .. } =
+            ordinary.handle(&read_ask(None, "call-1"), live_wiki)
+        else {
+            panic!("the read extracts");
+        };
+        ordinary.complete_read(
+            ticket,
+            r#"{"mismatch":false,"token":"doc:1","text":"visible","elements":[]}"#,
+            Some(&site),
+        );
+        let shot = nessa_browser_contracts::screenshot_request(&HostAsk {
+            id: "shot-1".to_owned(),
+            tab: TabId::from_number(1),
+            document: Some(DocumentToken::from_number(1)),
+            shape: ReadShape::Page,
+            request: RequestId::parse("shot-1").unwrap(),
+            revision: 1,
+            now_ns: 0,
+            deadline_ns: 5_000_000_000,
+            site: site.clone(),
+        })
+        .unwrap();
+        assert!(matches!(
+            ordinary.handle(&shot, live_wiki),
+            Decision::Shoot { .. }
+        ));
+        let url = PageUrl::parse("https://wiki.example/docs?token=secret#frag").unwrap();
+        let ask =
+            nessa_browser_contracts::navigate_request(&nessa_browser_contracts::NavigateAsk {
+                id: "nav-1".to_owned(),
+                tab: TabId::from_number(1),
+                url,
+                request: RequestId::parse("nav-1").unwrap(),
+                document: DocumentToken::from_number(1),
+                revision: 1,
+            })
+            .unwrap();
+        let Decision::Navigate { ticket, .. } = ordinary.handle(&ask, live_wiki) else {
+            panic!("an allowed tab navigates");
+        };
+        let script = ordinary.plant_script(ticket);
+        let token = script
+            .split("var expected=")
+            .nth(1)
+            .and_then(|rest| rest.split(';').next())
+            .unwrap();
+        let batch = nessa_browser_contracts::ActBatch::try_new(
+            vec![nessa_browser_contracts::ActStep::click(1).unwrap()],
+            false,
+        )
+        .unwrap();
+        let act = nessa_browser_contracts::act_request(&nessa_browser_contracts::ActAsk {
+            id: "act-1".to_owned(),
+            tab: TabId::from_number(1),
+            request: RequestId::parse("act-1").unwrap(),
+            document: DocumentToken::from_number(1),
+            revision: 1,
+            site: site.clone(),
+            batch,
+        })
+        .unwrap();
+        let Decision::Act {
+            ticket: act_ticket, ..
+        } = ordinary.handle(&act, live_wiki)
+        else {
+            panic!("an allowed tab acts");
+        };
+        let acted = ordinary.complete_act(
+            act_ticket,
+            r#"{"mismatch":true,"steps":0,"text":"page-secret"}"#,
+            Some(&site),
+        );
+        assert!(acted.contains("document_mismatch"), "{acted}");
+        assert!(!acted.contains("page-secret"), "{acted}");
+        let line = ordinary.complete_navigate(ticket, &format!(r#"{{"token":{token}}}"#));
+        assert!(!line.contains('?'), "{line}");
+        assert!(!line.contains('#'), "{line}");
+        assert!(!line.contains("secret"), "{line}");
+        assert!(line.contains("https://wiki.example/docs"), "{line}");
+        let private_nav = ordinary.handle(&ask, |tab| TabFacts {
+            live: tab == TabId::from_number(1),
+            site: Some(site.clone()),
+            private: true,
+        });
+        let Decision::Line(refused) = private_nav else {
+            panic!("a private tab does not navigate");
+        };
+        assert!(refused.contains("incognito"), "{refused}");
     }
 }

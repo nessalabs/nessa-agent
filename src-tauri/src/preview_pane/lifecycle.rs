@@ -23,6 +23,10 @@ pub(super) trait NativeBrowser {
     fn refusal(&self, view: &Self::View) -> Option<&'static str>;
     fn perform(&self, view: &Self::View, action: Action) -> Result<Reply, String>;
     fn close(&self, view: Self::View) -> Result<(), (Self::View, String)>;
+    fn load_direct(&self, view: &Self::View, url: &str) -> Result<(), String> {
+        let _ = (view, url);
+        Err("The native browser operation failed".to_owned())
+    }
 }
 
 pub(super) struct Children<B: NativeBrowser> {
@@ -105,8 +109,20 @@ impl<B: NativeBrowser> Children<B> {
         self.live.is_empty()
     }
 
+    pub(super) fn backend(&self) -> &B {
+        &self.backend
+    }
+
     pub(super) fn backend_mut(&mut self) -> &mut B {
         &mut self.backend
+    }
+
+    pub(super) fn load_key(&self, key: &str, url: &str) -> Result<(), String> {
+        let child = self
+            .live
+            .get(key)
+            .ok_or_else(|| "Browser pane closed".to_owned())?;
+        self.backend.load_direct(child, url)
     }
 
     pub(super) fn child_mut(&mut self, key: &str) -> Option<&mut B::View> {

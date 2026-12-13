@@ -15,6 +15,7 @@
 //! effect into `Refused`.
 
 mod act;
+mod act_world;
 mod call;
 mod guard;
 mod host;
@@ -31,6 +32,7 @@ mod wire;
 mod fake;
 
 pub use act::{ActBatch, ActError, ActStep};
+pub use act_world::{act_world_script, act_world_source, plant_world_script};
 pub use call::{EffectCall, TimedCall};
 #[cfg(any(test, feature = "test-doubles"))]
 pub use fake::FakeBridgeHost;
@@ -51,10 +53,13 @@ pub use session::{
 };
 pub use session::{ReadFinish, ReadMemory, ShotFinish, ShotMemory};
 pub use wire::{
-    accept_call, accept_describe, accept_hello, accept_hello_ok, accept_read, accept_shot,
-    describe_line, describe_request, hello_line, hello_ok, read_line, read_request, refusal_name,
-    screenshot_line, screenshot_request, AcceptedDescribe, AcceptedRead, AcceptedShot, AcceptedTab,
-    BridgeCall, DescribeTab, HostAsk, ShotWire, WireError, WireRead,
+    accept_act, accept_call, accept_describe, accept_hello, accept_hello_ok, accept_navigate,
+    accept_policy, accept_read, accept_shot, accept_view, act_line, act_request, describe_line,
+    describe_request, hello_line, hello_ok, navigate_line, navigate_request, policy_line,
+    policy_request, read_line, read_request, refusal_name, screenshot_line, screenshot_request,
+    view_line, view_request, AcceptedDescribe, AcceptedRead, AcceptedShot, AcceptedTab, ActAsk,
+    ActReport, BridgeCall, DescribeTab, HostAsk, NavigateAsk, NavigateReport, PolicyAsk,
+    PolicyReport, ShotWire, ViewReport, WireError, WireRead,
 };
 
 #[cfg(test)]

@@ -83,6 +83,11 @@ enum Request {
     AgentCancel {
         line: String,
     },
+    AgentEffect {
+        ticket: u64,
+        raw: String,
+        navigate: bool,
+    },
 }
 
 /// The Send half carries requests only. The Tauri event loop exclusively owns
@@ -190,6 +195,7 @@ impl BrowserLoop {
                                     "title": tab.title,
                                     "url": tab.url,
                                     "front": tab.front,
+                                    "private": tab.private,
                                 })
                             })
                             .collect();
@@ -221,9 +227,20 @@ impl BrowserLoop {
                     let _ = reply.send(result);
                 }
                 Request::Clear => self.clear(),
-                Request::UseProfile(root) => self.children.backend_mut().use_root(root),
+                Request::UseProfile(root) => {
+                    self.agent.set_policy(enforce::agent_policy(&root));
+                    self.children.backend_mut().use_root(root);
+                }
                 Request::Profile(query, reply) => {
-                    let _ = reply.send(self.answer(query));
+                    let wiped = matches!(query, ProfileQuery::SignOut);
+                    let answer = self.answer(query);
+                    if wiped && matches!(answer, ProfileAnswer::Wiped) {
+                        match self.children.backend().profile_root() {
+                            Some(root) => self.agent.set_policy(enforce::agent_policy(&root)),
+                            None => self.agent.set_policy(None),
+                        }
+                    }
+                    let _ = reply.send(answer);
                 }
                 Request::Everyday(query, reply) => {
                     let _ = reply.send(self.everyday(query));
@@ -251,6 +268,22 @@ impl BrowserLoop {
                 }
                 Request::AgentAck { line } => self.agent.ack(&line),
                 Request::AgentCancel { line } => self.agent.abandon(&line),
+                Request::AgentEffect {
+                    ticket,
+                    raw,
+                    navigate,
+                } => {
+                    let current = self
+                        .agent
+                        .ticket_tab(ticket)
+                        .and_then(|tab| self.published_now(tab));
+                    let line = if navigate {
+                        self.agent.complete_navigate(ticket, &raw)
+                    } else {
+                        self.agent.complete_act(ticket, &raw, current.as_ref())
+                    };
+                    self.deliver(ticket, line);
+                }
             }
         }
     }
@@ -266,6 +299,7 @@ impl BrowserLoop {
             facts.get(&tab).cloned().unwrap_or(agent::TabFacts {
                 live: false,
                 site: None,
+                private: false,
             })
         });
         match decision {
@@ -284,6 +318,94 @@ impl BrowserLoop {
                 self.pending.insert(ticket, reply);
                 self.start_shot(&app, &key, ticket);
             }
+            agent::Decision::Navigate { key, url, ticket } => {
+                self.pending.insert(ticket, reply);
+                self.start_navigate(&app, &key, &url, ticket);
+            }
+            agent::Decision::Act {
+                key,
+                script,
+                ticket,
+            } => {
+                self.pending.insert(ticket, reply);
+                self.start_act(&app, &key, &script, ticket);
+            }
+        }
+    }
+
+    fn start_navigate(&mut self, app: &tauri::AppHandle, key: &str, url: &str, ticket: u64) {
+        let private = self
+            .children
+            .with_view(key, |view| view.private)
+            .unwrap_or(true);
+        let allowed = self.children.backend().navigation_allowed(url);
+        if private || !allowed {
+            let code = if private { "incognito" } else { "host_denied" };
+            let line = self.agent.refuse_navigate(ticket, code);
+            self.deliver(ticket, line);
+            self.agent.abandon_ticket(ticket);
+            return;
+        }
+        if self.children.load_key(key, url).is_err() {
+            let line = self.agent.lose_navigate(ticket, true);
+            self.deliver(ticket, line);
+            self.agent.abandon_ticket(ticket);
+            return;
+        }
+        let script = self.agent.plant_script(ticket);
+        self.start_effect(app, key, &script, ticket, true);
+    }
+
+    fn start_act(&mut self, app: &tauri::AppHandle, key: &str, script: &str, ticket: u64) {
+        let private = self
+            .children
+            .with_view(key, |view| view.private)
+            .unwrap_or(true);
+        if private {
+            let line = self.agent.refuse_act(ticket, "incognito");
+            self.deliver(ticket, line);
+            self.agent.abandon_ticket(ticket);
+            return;
+        }
+        self.start_effect(app, key, script, ticket, false);
+    }
+
+    fn start_effect(
+        &mut self,
+        app: &tauri::AppHandle,
+        key: &str,
+        script: &str,
+        ticket: u64,
+        navigate: bool,
+    ) {
+        let commands = self.commands.clone();
+        let app = app.clone();
+        let script = script.to_owned();
+        let started = self.children.with_view(key, move |view| {
+            let commands = commands.clone();
+            let app = app.clone();
+            view.view.evaluate_script_in_world_with_callback(
+                agent::read_world(),
+                &script,
+                move |raw| {
+                    let _ = app.run_on_main_thread(move || {
+                        commands.enqueue(Request::AgentEffect {
+                            ticket,
+                            raw,
+                            navigate,
+                        });
+                    });
+                },
+            )
+        });
+        if started.and_then(Result::ok).is_none() {
+            let line = if navigate {
+                self.agent.lose_navigate(ticket, true)
+            } else {
+                self.agent.complete_act(ticket, "", None)
+            };
+            self.deliver(ticket, line);
+            self.agent.abandon_ticket(ticket);
         }
     }
 
@@ -298,11 +420,16 @@ impl BrowserLoop {
                     .as_deref()
                     .and_then(agent::published_address)
             });
+            let private = self
+                .children
+                .with_view(&key, |view| view.private)
+                .unwrap_or(false);
             facts.insert(
                 tab,
                 agent::TabFacts {
                     live: self.children.contains(&key),
                     site: site.flatten(),
+                    private,
                 },
             );
         }
@@ -484,6 +611,8 @@ pub struct ListedTab {
     title: String,
     url: String,
     front: bool,
+    #[serde(default)]
+    private: bool,
 }
 
 #[derive(Deserialize)]
@@ -1027,12 +1156,35 @@ impl WryBrowser {
         let answer = self.profile.borrow_mut().wipe();
         if matches!(answer, ProfileAnswer::Wiped) {
             self.everyday.borrow_mut().wipe();
-        }
-        if let Some(root) = self.profile.borrow().root.clone() {
-            enforce::reload(&self.gate, &root);
-            self.enterprise.reload(&root);
+            if let Some(root) = self.profile.borrow().root.clone() {
+                enforce::reload_after_wipe(&self.gate, &root);
+                self.enterprise.reload(&root);
+            } else {
+                *self.gate.borrow_mut() = nessa_browser_policy::EnforcementGate::open();
+            }
         }
         answer
+    }
+
+    fn profile_root(&self) -> Option<PathBuf> {
+        self.profile.borrow().root.clone()
+    }
+
+    fn navigation_allowed(&self, url: &str) -> bool {
+        self.gate
+            .borrow_mut()
+            .navigation_allowed(nessa_browser_policy::Surface::Navigate, url)
+            .allowed()
+    }
+
+    fn load_child(&self, child: &BrowserChild, url: &str) -> Result<(), String> {
+        if child.private {
+            return Err("incognito".to_owned());
+        }
+        if !self.navigation_allowed(url) {
+            return Err("host_denied".to_owned());
+        }
+        child.view.load_url(url).map_err(|error| error.to_string())
     }
 
     fn take_armed(&self, id: &str) -> Option<everyday::Armed> {
@@ -1274,6 +1426,10 @@ impl NativeBrowser for WryBrowser {
     fn close(&self, view: BrowserChild) -> Result<(), (BrowserChild, String)> {
         drop(view);
         Ok(())
+    }
+
+    fn load_direct(&self, view: &BrowserChild, url: &str) -> Result<(), String> {
+        self.load_child(view, url)
     }
 
     fn perform(&self, child: &BrowserChild, action: Action) -> Result<Reply, String> {
