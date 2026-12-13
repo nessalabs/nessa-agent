@@ -162,9 +162,10 @@ export default function GithubIssuesView({
   const nowMs = useNow(60_000)
   const vaultSettled = useVaultSettled()
 
-  const [loadState, setLoadState] = useState<LoadState>(() =>
-    initialData ? { phase: "ready", data: initialData } : { phase: "loading" },
-  )
+  const [loadState, setLoadState] = useState<LoadState>(() => {
+    const cached = initialData ?? gateway?.peek?.(repositories)
+    return cached ? { phase: "ready", data: cached } : { phase: "loading" }
+  })
   const [refreshing, setRefreshing] = useState(false)
   const requestIdRef = useRef(0)
   const mountedRef = useRef(true)
@@ -232,6 +233,12 @@ export default function GithubIssuesView({
       setRefreshing(false)
       if (outcome.ok) {
         setLoadState({ phase: "ready", data: outcome.data })
+      } else if (isRefresh && outcome.kind === "unavailable") {
+        setLoadState((prev) =>
+          prev.phase === "ready"
+            ? prev
+            : { phase: "error", kind: outcome.kind, sentence: outcome.sentence },
+        )
       } else {
         setLoadState({
           phase: "error",
@@ -248,8 +255,14 @@ export default function GithubIssuesView({
       setLoadState({ phase: "ready", data: initialData })
       return
     }
-    void loadFeed(false)
-  }, [initialData, loadFeed, vaultSettled])
+    const cached = gateway?.peek?.(repositories)
+    if (cached) {
+      setLoadState({ phase: "ready", data: cached })
+      void loadFeed(true)
+    } else {
+      void loadFeed(false)
+    }
+  }, [gateway, initialData, loadFeed, repositories, vaultSettled])
 
   useEffect(() => {
     if (initialData) return

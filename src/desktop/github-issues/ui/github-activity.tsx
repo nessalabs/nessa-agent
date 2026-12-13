@@ -264,14 +264,21 @@ export function GithubActivity({
       setError(null)
       return
     }
-    setLoading(true)
+    const cached = gateway.peekComments?.(item.fullRepo, item.number)
+    if (cached) {
+      setComments(cached.comments)
+      setLoading(false)
+    } else {
+      setComments([])
+      setLoading(true)
+    }
     setError(null)
     void gateway.readComments(item.fullRepo, item.number).then((outcome) => {
       if (cancelled) return
       setLoading(false)
       if (outcome.ok) {
         setComments(outcome.comments)
-      } else {
+      } else if (!cached) {
         setError(outcome.sentence)
       }
     })
