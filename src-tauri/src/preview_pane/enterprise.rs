@@ -1,15 +1,3 @@
-//! Enterprise TLS, Kerberos, and passkey fallback for one browser profile.
-//!
-//! ```text
-//! profile files ──Loaded::read──▶ policy + offers + key files
-//! wry AuthenticationChallenge ──respond──▶ decide_tls ──commit_tls──▶ response
-//! AuthChallenge ──EnterpriseHooks──▶ decide_tls ──hook_answer──▶ AuthDecision
-//! passkey script ──ipc "passkey"──▶ toolbar notice
-//! ```
-//!
-//! The wry path keeps the proxy bit, issuer list, and platform certificate
-//! indexes. The contract path has none of those, so it is not the live handler.
-
 use std::cell::{Cell, RefCell};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -41,7 +29,7 @@ const MAX_PKCS12_BYTES: usize = 256 * 1024;
 const MIN_PKCS12_BYTES: usize = 64;
 const MAX_PASSWORD_BYTES: usize = 1024;
 const MAX_AUDIT_LINE_BYTES: usize = 4096;
-/// Whether a Security framework boolean grants the passkey entitlement.
+
 pub(super) fn entitlement_value_grants(value: Option<bool>) -> bool {
     value == Some(true)
 }
@@ -89,8 +77,7 @@ fn macos_webauthn_entitlement() -> Option<bool> {
     let mut owned = b"com.apple.developer.web-browser.public-key-credential".to_vec();
     owned.push(0);
     let name = CStr::from_bytes_with_nul(&owned).ok()?;
-    // SAFETY: the name is a static C string. Null CoreFoundation objects are
-    // released only after a non-null check, and each created object is released once.
+    // SAFETY: the name is a static C string; null objects are not released, and each created object is released once.
     unsafe {
         let string = CFStringCreateWithCString(std::ptr::null(), name.as_ptr(), UTF8);
         if string.is_null() {
@@ -531,7 +518,6 @@ fn answer(loaded: &Loaded, action: TlsAction) -> AuthenticationChallengeResponse
     }
 }
 
-/// Contract adapter. Proxy, issuers, and the platform certificate list are absent here.
 #[cfg(test)]
 pub(super) struct EnterpriseHooks {
     policy: Option<BrowserPolicy>,
@@ -581,7 +567,6 @@ impl WryHooks for EnterpriseHooks {
     }
 }
 
-/// Profile configuration shared by a tab and the pop-ups it opens.
 #[derive(Clone)]
 pub(super) struct EnterpriseSession {
     config: Rc<RefCell<Loaded>>,
