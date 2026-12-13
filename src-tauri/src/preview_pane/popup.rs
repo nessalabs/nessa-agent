@@ -1,6 +1,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use super::everyday::EverydayStores;
+
 use serde::Serialize;
 use tauri::{Emitter, WebviewWindow};
 use wry::{
@@ -23,6 +25,8 @@ pub(super) struct Popups {
     next: Cell<u64>,
     list: RefCell<Vec<Popup>>,
     suppressing: Cell<bool>,
+    stores: Rc<RefCell<EverydayStores>>,
+    private: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -32,7 +36,13 @@ struct PopupNotice<'a> {
 }
 
 impl Popups {
-    pub(super) fn new(window: WebviewWindow, key: String, bounds: Option<&Bounds>) -> Rc<Self> {
+    pub(super) fn new(
+        window: WebviewWindow,
+        key: String,
+        bounds: Option<&super::Bounds>,
+        stores: Rc<RefCell<EverydayStores>>,
+        private: bool,
+    ) -> Rc<Self> {
         let popups = Rc::new(Self {
             window,
             key,
@@ -40,6 +50,8 @@ impl Popups {
             next: Cell::new(1),
             list: RefCell::new(Vec::new()),
             suppressing: Cell::new(false),
+            stores,
+            private,
         });
         popups.place(bounds);
         popups
@@ -160,6 +172,7 @@ fn build(
 ) -> Result<Browser, String> {
     let nested = sheet_owner(popups);
     let builder = WebViewBuilder::new()
+        .with_incognito(popups.private)
         .with_bounds(as_rect(sheet))
         .with_visible(true);
     #[cfg(target_os = "linux")]
@@ -179,9 +192,25 @@ fn build(
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = features;
+    let stores_started = Rc::clone(&popups.stores);
+    let window_started = popups.window.clone();
+    let stores_finished = Rc::clone(&popups.stores);
+    let window_finished = popups.window.clone();
+    let private = popups.private;
     let builder = builder
         .with_navigation_handler(|target| website(&target).is_ok())
-        .with_download_started_handler(super::decide_started)
+        .with_download_started_handler(move |url, destination| {
+            super::everyday::begin_download(
+                &stores_started,
+                &window_started,
+                private,
+                url,
+                destination,
+            )
+        })
+        .with_download_completed_handler(move |url, _path, success| {
+            super::everyday::end_download(&stores_finished, &window_finished, &url, success);
+        })
         .with_new_window_req_handler(move |url, features| {
             let Some(popups) = nested.upgrade() else {
                 return NewWindowResponse::Deny;
@@ -298,6 +327,7 @@ mod tests {
         let source = include_str!("popup.rs");
         let strong = format!("{}{}", "Rc::clone", "(popups)");
         assert!(!source.contains(&strong));
+        assert!(source.contains(".with_incognito(popups.private)"));
         let linux = include_str!("linux.rs");
         let forgotten = format!("{}{}", "mem::", "forget");
         assert!(!linux.contains(&forgotten));

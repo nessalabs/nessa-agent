@@ -4,9 +4,11 @@ use lifecycle::{Children, NativeBrowser};
 use profile::{refusal_code, refusal_message, ProfileRefusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc;
 mod content_process;
 mod download;
+mod everyday;
 mod lifecycle;
 mod popup;
 mod profile;
@@ -42,6 +44,21 @@ enum Request {
     Clear,
     UseProfile(PathBuf),
     Profile(ProfileQuery, tokio::sync::oneshot::Sender<ProfileAnswer>),
+    Everyday(
+        everyday::EverydayQuery,
+        tokio::sync::oneshot::Sender<everyday::EverydayAnswer>,
+    ),
+    Page {
+        key: String,
+        page: String,
+        body: String,
+    },
+    Menu(String),
+    Note {
+        key: String,
+        url: String,
+        title: String,
+    },
 }
 
 /// The Send half carries requests only. The Tauri event loop exclusively owns
@@ -56,10 +73,10 @@ pub struct BrowserLoop {
 pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
     let (sender, requests) = mpsc::channel();
     (
-        BrowserCommands(sender),
+        BrowserCommands(sender.clone()),
         BrowserLoop {
             requests,
-            children: Children::new(WryBrowser::new(host)),
+            children: Children::new(WryBrowser::new(host, BrowserCommands(sender))),
         },
     )
 }
@@ -72,20 +89,83 @@ impl BrowserCommands {
     pub fn use_profile(&self, root: PathBuf) {
         let _ = self.0.send(Request::UseProfile(root));
     }
+
+    fn page(&self, key: String, page: String, body: String) {
+        let _ = self.0.send(Request::Page { key, page, body });
+    }
+
+    fn menu(&self, id: String) {
+        let _ = self.0.send(Request::Menu(id));
+    }
+
+    fn note(&self, key: String, url: String, title: String) {
+        let _ = self.0.send(Request::Note { key, url, title });
+    }
 }
 impl BrowserLoop {
     pub fn drain(&mut self) {
         while let Ok(request) = self.requests.try_recv() {
             match request {
                 Request::Apply(window, key, action, reply) => {
-                    let _ = reply.send(self.children.apply(&window, key, action));
+                    let visit = match &action {
+                        Action::Show { url, .. } | Action::Navigate { url } => Some(url.clone()),
+                        _ => None,
+                    };
+                    let result = self.children.apply(&window, key.clone(), action);
+                    if result.is_ok() {
+                        if let Some(url) = visit {
+                            self.note(&key, &url, "");
+                        }
+                        if let Ok((Some(page), _)) = &result {
+                            let title = page.title.clone().unwrap_or_default();
+                            let url = page.url.clone();
+                            self.note(&key, &url, &title);
+                        }
+                    }
+                    let _ = reply.send(result);
                 }
                 Request::Clear => self.clear(),
                 Request::UseProfile(root) => self.children.backend_mut().use_root(root),
                 Request::Profile(query, reply) => {
                     let _ = reply.send(self.answer(query));
                 }
+                Request::Everyday(query, reply) => {
+                    let _ = reply.send(self.everyday(query));
+                }
+                Request::Page { key, page, body } => self.page(&key, &page, &body),
+                Request::Menu(id) => self.menu(&id),
+                Request::Note { key, url, title } => self.note(&key, &url, &title),
             }
+        }
+    }
+
+    fn everyday(&mut self, query: everyday::EverydayQuery) -> everyday::EverydayAnswer {
+        let key = query.key().to_owned();
+        let Some(child) = self.children.child_mut(&key) else {
+            return everyday::EverydayAnswer::refused("Browser pane closed");
+        };
+        child.answer(query)
+    }
+
+    fn page(&mut self, key: &str, page: &str, body: &str) {
+        if let Some(child) = self.children.child_mut(key) {
+            child.on_page(page, body);
+        }
+    }
+
+    fn menu(&mut self, id: &str) {
+        let Some(armed) = self.children.backend_mut().take_armed(id) else {
+            return;
+        };
+        let key = armed.key.clone();
+        if let Some(child) = self.children.child_mut(&key) {
+            child.run(armed.command);
+        }
+    }
+
+    fn note(&mut self, key: &str, url: &str, title: &str) {
+        if let Some(child) = self.children.child_mut(key) {
+            child.note_visit(url, title);
         }
     }
 
@@ -133,9 +213,20 @@ impl Bounds {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Action {
-    Show { url: String, bounds: Option<Bounds> },
-    Navigate { url: String },
-    Place { bounds: Option<Bounds> },
+    Show {
+        url: String,
+        bounds: Option<Bounds>,
+        #[serde(default)]
+        tab: Option<String>,
+        #[serde(default)]
+        private: bool,
+    },
+    Navigate {
+        url: String,
+    },
+    Place {
+        bounds: Option<Bounds>,
+    },
     Read,
     Snapshot,
     Back,
@@ -183,6 +274,8 @@ pub struct Page {
     snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
+    store_back: bool,
+    store_forward: bool,
 }
 
 impl Page {
@@ -196,6 +289,8 @@ impl Page {
             snapshot: None,
             can_go_back,
             can_go_forward,
+            store_back: false,
+            store_forward: false,
         }
     }
 }
@@ -307,6 +402,38 @@ pub async fn browser_profile(
 }
 
 #[tauri::command]
+pub async fn browser_everyday(
+    window: WebviewWindow,
+    deps: tauri::State<'_, HostDependencies>,
+    query: everyday::EverydayQuery,
+) -> Result<everyday::EverydayAnswer, String> {
+    if window.label() != crate::desktop_window::DESKTOP_WINDOW {
+        return Ok(everyday::EverydayAnswer::refused(
+            "Browser pane requires the desktop window",
+        ));
+    }
+    let (reply, result) = tokio::sync::oneshot::channel();
+    let commands = deps.browser_commands.clone();
+    window
+        .run_on_main_thread(move || {
+            let _ = commands.0.send(Request::Everyday(query, reply));
+        })
+        .map_err(|err| err.to_string())?;
+    result.await.map_err(|_| "Desktop window closed".to_owned())
+}
+
+pub fn take_browser_menu(app: &tauri::AppHandle, id: &str) -> bool {
+    use tauri::Manager;
+    if !id.starts_with("browser-menu-") {
+        return false;
+    }
+    if let Some(deps) = app.try_state::<HostDependencies>() {
+        deps.browser_commands.menu(id.to_owned());
+    }
+    true
+}
+
+#[tauri::command]
 pub async fn preview_pane(
     window: WebviewWindow,
     deps: tauri::State<'_, HostDependencies>,
@@ -318,6 +445,7 @@ pub async fn preview_pane(
     }
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
+    let noted = key.clone();
     let parent = window.clone();
     // The scheduled event wakes an idle desktop. Processing at the end of
     // this event-loop turn keeps all Wry handles on their creating thread.
@@ -371,6 +499,11 @@ pub async fn preview_pane(
         }
         _ => {}
     }
+    if let Some(page) = page.as_ref() {
+        if let Some(title) = page.title.clone() {
+            deps.browser_commands.note(noted, page.url.clone(), title);
+        }
+    }
     Ok(page)
 }
 /// Wry reports a script result on the UI thread. The command waits off-thread
@@ -384,30 +517,39 @@ fn probe(view: &WebView) -> Option<Pending> {
     Some(Pending::Probe(receiver))
 }
 
-fn decide_started(url: String, destination: &mut PathBuf) -> bool {
-    if website(&url).is_err() {
-        return false;
-    }
-    let Some(path) = download::choose_save_path(&download::suggested_download_name(&url)) else {
-        return false;
-    };
-    match download::decide_download(&url, Some(path)) {
-        download::DownloadDecision::Save(path) => {
-            *destination = path;
-            true
-        }
-        download::DownloadDecision::Cancel => false,
-    }
+struct PageRules<'a> {
+    popups: &'a Rc<popup::Popups>,
+    stores: &'a Rc<std::cell::RefCell<everyday::EverydayStores>>,
+    window: &'a WebviewWindow,
+    commands: &'a BrowserCommands,
+    key: &'a str,
+    private: bool,
+    channel: &'a str,
 }
 
-fn with_rules<'a>(
-    builder: WebViewBuilder<'a>,
-    popups: &std::rc::Rc<popup::Popups>,
-) -> WebViewBuilder<'a> {
-    let opened = std::rc::Rc::clone(popups);
+fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebViewBuilder<'a> {
+    let opened = Rc::clone(rules.popups);
+    let stores_started = Rc::clone(rules.stores);
+    let window_started = rules.window.clone();
+    let stores_finished = Rc::clone(rules.stores);
+    let window_finished = rules.window.clone();
+    let commands = rules.commands.clone();
+    let key = rules.key.to_owned();
+    let private = rules.private;
+    let script = everyday::page_script(rules.channel);
     builder
+        .with_initialization_script(script)
+        .with_ipc_handler(move |request| {
+            let page = request.uri().to_string();
+            commands.page(key.clone(), page, request.into_body());
+        })
         .with_navigation_handler(|target| website(&target).is_ok())
-        .with_download_started_handler(decide_started)
+        .with_download_started_handler(move |url, destination| {
+            everyday::begin_download(&stores_started, &window_started, private, url, destination)
+        })
+        .with_download_completed_handler(move |url, _path, success| {
+            everyday::end_download(&stores_finished, &window_finished, &url, success);
+        })
         .with_new_window_req_handler(move |url, features| popup::accept(&opened, url, features))
 }
 
@@ -536,12 +678,16 @@ fn remove_store() -> Result<(), ProfileRefusal> {
 struct WryBrowser {
     host: &'static dyn Host,
     profile: std::cell::RefCell<InstallProfile>,
+    everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
+    commands: BrowserCommands,
 }
 
 impl WryBrowser {
-    fn new(host: &'static dyn Host) -> Self {
+    fn new(host: &'static dyn Host, commands: BrowserCommands) -> Self {
         Self {
             host,
+            everyday: Rc::new(std::cell::RefCell::new(everyday::EverydayStores::new())),
+            commands,
             profile: std::cell::RefCell::new(InstallProfile {
                 root: None,
                 known_empty: false,
@@ -554,7 +700,10 @@ impl WryBrowser {
     }
 
     fn use_root(&self, root: PathBuf) {
-        self.profile.borrow_mut().use_root(root);
+        self.profile.borrow_mut().use_root(root.clone());
+        self.everyday
+            .borrow_mut()
+            .use_path(root.join("everyday.json"));
     }
 
     fn sign_ins(&self) -> ProfileAnswer {
@@ -562,18 +711,38 @@ impl WryBrowser {
     }
 
     fn wipe(&self) -> ProfileAnswer {
-        self.profile.borrow_mut().wipe()
+        let answer = self.profile.borrow_mut().wipe();
+        if matches!(answer, ProfileAnswer::Wiped) {
+            self.everyday.borrow_mut().wipe();
+        }
+        answer
+    }
+
+    fn take_armed(&self, id: &str) -> Option<everyday::Armed> {
+        self.everyday.borrow_mut().take_armed(id)
     }
 }
 struct BrowserChild {
-    popups: std::rc::Rc<popup::Popups>,
+    key: String,
+    popups: Rc<popup::Popups>,
     view: Browser,
     process: ContentProcess,
+    tab: Option<nessa_browser_contracts::identity::TabId>,
+    private: bool,
+    window: WebviewWindow,
+    everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
+    host: &'static dyn Host,
+    channel: String,
 }
 
 impl Drop for BrowserChild {
     fn drop(&mut self) {
         self.popups.release();
+        if self.private {
+            if let Ok(mut stores) = self.everyday.try_borrow_mut() {
+                stores.private_closed();
+            }
+        }
     }
 }
 impl NativeBrowser for WryBrowser {
@@ -586,6 +755,8 @@ impl NativeBrowser for WryBrowser {
         key: &str,
         url: &Url,
         bounds: Option<Bounds>,
+        tab: Option<String>,
+        private: bool,
     ) -> Result<BrowserChild, String> {
         profile::open_browser(host_os()).map_err(|refusal| refusal_message(refusal).to_owned())?;
         let mut profile = self.profile.borrow_mut();
@@ -593,7 +764,14 @@ impl NativeBrowser for WryBrowser {
             return Err(refusal_message(ProfileRefusal::NotReady).to_owned());
         }
         let process = ContentProcess::default();
-        let popups = popup::Popups::new(window.clone(), key.to_owned(), bounds.as_ref());
+        let tab = tab.and_then(|text| nessa_browser_contracts::identity::TabId::parse(&text).ok());
+        let popups = popup::Popups::new(
+            window.clone(),
+            key.to_owned(),
+            bounds.as_ref(),
+            Rc::clone(&self.everyday),
+            private,
+        );
         let rect = bounds
             .as_ref()
             .map(Bounds::rect)
@@ -601,83 +779,125 @@ impl NativeBrowser for WryBrowser {
             .unwrap_or_default();
         #[cfg(not(target_os = "linux"))]
         let visible = bounds.is_some();
-        #[cfg(target_os = "linux")]
+        let channel = everyday::page_channel();
         let view = {
-            if profile.context.is_none() {
-                let root = profile.root.clone();
-                profile.context = Some(wry::WebContext::new(root));
-            }
-            let context = profile.context.as_mut().expect("browser profile");
-            let builder = with_rules(
-                WebViewBuilder::new_with_web_context(context)
-                    .with_visible(false)
-                    .with_bounds(rect),
-                &popups,
-            );
-            linux::attach(window, builder, bounds)?
-        };
-        #[cfg(windows)]
-        let view = {
-            use wry::WebViewBuilderExtWindows;
-            if let Some(environment) = profile.environment.clone() {
-                with_rules(
+            let rules = PageRules {
+                popups: &popups,
+                stores: &self.everyday,
+                window,
+                commands: &self.commands,
+                key,
+                private,
+                channel: &channel,
+            };
+            #[cfg(target_os = "linux")]
+            let view = if private {
+                let builder = with_rules(
                     WebViewBuilder::new()
-                        .with_environment(environment)
-                        .with_visible(visible)
+                        .with_incognito(true)
+                        .with_visible(false)
                         .with_bounds(rect),
-                    &popups,
-                )
-                .build_as_child(window)
-                .map_err(|err| err.to_string())?
+                    &rules,
+                );
+                linux::attach(window, builder, bounds)?
             } else {
                 if profile.context.is_none() {
                     let root = profile.root.clone();
                     profile.context = Some(wry::WebContext::new(root));
                 }
-                let view = {
-                    let context = profile.context.as_mut().expect("browser profile");
+                let context = profile.context.as_mut().expect("browser profile");
+                let builder = with_rules(
+                    WebViewBuilder::new_with_web_context(context)
+                        .with_visible(false)
+                        .with_bounds(rect),
+                    &rules,
+                );
+                linux::attach(window, builder, bounds)?
+            };
+            #[cfg(windows)]
+            let view = if private {
+                with_rules(
+                    WebViewBuilder::new()
+                        .with_incognito(true)
+                        .with_visible(visible)
+                        .with_bounds(rect),
+                    &rules,
+                )
+                .build_as_child(window)
+                .map_err(|err| err.to_string())?
+            } else {
+                use wry::WebViewBuilderExtWindows;
+                if let Some(environment) = profile.environment.clone() {
                     with_rules(
-                        WebViewBuilder::new_with_web_context(context)
+                        WebViewBuilder::new()
+                            .with_environment(environment)
                             .with_visible(visible)
                             .with_bounds(rect),
-                        &popups,
+                        &rules,
                     )
                     .build_as_child(window)
                     .map_err(|err| err.to_string())?
+                } else {
+                    if profile.context.is_none() {
+                        let root = profile.root.clone();
+                        profile.context = Some(wry::WebContext::new(root));
+                    }
+                    let view = {
+                        let context = profile.context.as_mut().expect("browser profile");
+                        with_rules(
+                            WebViewBuilder::new_with_web_context(context)
+                                .with_visible(visible)
+                                .with_bounds(rect),
+                            &rules,
+                        )
+                        .build_as_child(window)
+                        .map_err(|err| err.to_string())?
+                    };
+                    profile.environment = Some(view.environment());
+                    view
+                }
+            };
+            #[cfg(target_os = "macos")]
+            let view = {
+                use wry::WebViewBuilderExtDarwin;
+                let builder = if private {
+                    WebViewBuilder::new().with_incognito(true)
+                } else {
+                    WebViewBuilder::new().with_data_store_identifier(profile::BROWSER_STORE_ID)
                 };
-                profile.environment = Some(view.environment());
-                view
-            }
+                let builder = with_rules(builder.with_visible(visible).with_bounds(rect), &rules);
+                let builder = process.observe(builder);
+                builder
+                    .build_as_child(window)
+                    .map_err(|err| err.to_string())?
+            };
+            #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+            let view = {
+                let _ = (rect, visible, &popups);
+                return Err(refusal_message(ProfileRefusal::NotReady).to_owned());
+            };
+            #[cfg(any(target_os = "linux", windows))]
+            process.observe(&view)?;
+            view.load_url(url.as_str()).map_err(|err| err.to_string())?;
+            view
         };
-        #[cfg(target_os = "macos")]
-        let view = {
-            use wry::WebViewBuilderExtDarwin;
-            let builder = with_rules(
-                WebViewBuilder::new()
-                    .with_data_store_identifier(profile::BROWSER_STORE_ID)
-                    .with_visible(visible)
-                    .with_bounds(rect),
-                &popups,
-            );
-            let builder = process.observe(builder);
-            builder
-                .build_as_child(window)
-                .map_err(|err| err.to_string())?
-        };
-        #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-        let view = {
-            let _ = (rect, visible, &popups);
-            return Err(refusal_message(ProfileRefusal::NotReady).to_owned());
-        };
-        #[cfg(any(target_os = "linux", windows))]
-        process.observe(&view)?;
-        view.load_url(url.as_str()).map_err(|err| err.to_string())?;
-        profile.known_empty = false;
+        if private {
+            self.everyday.borrow_mut().private_opened();
+        } else {
+            profile.known_empty = false;
+        }
         drop(profile);
         Ok(BrowserChild {
+            key: key.to_owned(),
             popups,
             view,
             process,
+            tab,
+            private,
+            window: window.clone(),
+            everyday: Rc::clone(&self.everyday),
+            host: self.host,
+            channel,
         })
     }
 
@@ -724,7 +944,10 @@ impl NativeBrowser for WryBrowser {
                 return Ok((None, None));
             }
             Action::Read | Action::Back | Action::Forward => {
+                let (store_back, store_forward) = child.travel_flags();
                 let mut page = Page::at(current_url(view)?, history(view, &action));
+                page.store_back = store_back;
+                page.store_forward = store_forward;
                 let pending = if matches!(action, Action::Read) {
                     page.audible = snapshot::playing_audio(view);
                     probe(view)
@@ -734,7 +957,10 @@ impl NativeBrowser for WryBrowser {
                 return Ok((Some(page), pending));
             }
             Action::Snapshot => {
-                let page = Page::at(current_url(view)?, history(view, &action));
+                let (store_back, store_forward) = child.travel_flags();
+                let mut page = Page::at(current_url(view)?, history(view, &action));
+                page.store_back = store_back;
+                page.store_forward = store_forward;
                 return Ok((Some(page), snapshot::take(view).map(Pending::Picture)));
             }
             Action::Navigate { .. } | Action::Show { .. } | Action::Close => unreachable!(),

@@ -43,6 +43,26 @@ impl Host for Other {
         Ok(())
     }
 
+    #[cfg(windows)]
+    fn open_download(&self, path: &std::path::Path) -> Result<(), String> {
+        shell_open(path)
+    }
+
+    #[cfg(windows)]
+    #[allow(clippy::disallowed_types)] // the process adapter's own spawn
+    fn reveal_download(&self, path: &std::path::Path) -> Result<(), String> {
+        let mut argument = std::ffi::OsString::from("/select,");
+        argument.push(path);
+        let mut child = std::process::Command::new("explorer")
+            .arg(argument)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+
     fn panel_size(&self, window: &WebviewWindow) -> Result<PanelSize, String> {
         viewport::panel_size(window)
     }
@@ -57,3 +77,29 @@ impl Host for Other {
 }
 
 pub use provider_login::OtherProviderLogin;
+
+#[cfg(windows)]
+fn shell_open(path: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+    if !path.is_absolute() {
+        return Err("That download is not on disk".into());
+    }
+    let target: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            null_mut(),
+            null(),
+            target.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        )
+    } as isize;
+    if result <= 32 {
+        return Err(format!("Windows could not open the file (code {result})"));
+    }
+    Ok(())
+}

@@ -99,6 +99,11 @@ pub struct SavedDownload {
 }
 
 impl SavedDownload {
+    /// A saved row. The registry is what lists it; this only pairs the id and the handoff.
+    pub fn new(id: DownloadId, handoff: DownloadHandoff) -> Self {
+        Self { id, handoff }
+    }
+
     /// The download id.
     pub fn id(&self) -> &DownloadId {
         &self.id

@@ -1,0 +1,467 @@
+use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use nessa_browser_contracts::caps::MAX_HISTORY_ENTRIES;
+use nessa_browser_contracts::everyday::{
+    DownloadRecord, DownloadRegistry, HistoryStore, PermissionAnswer, Recorded, SiteOrigin,
+    SitePermissionStore, SitePrompt,
+};
+use nessa_browser_contracts::identity::TabId;
+use nessa_browser_contracts::page::PageUrl;
+
+use super::menu::{menu_lines, MenuTarget};
+use super::message::{page_script, parse_page_message, PageEvent, Settle};
+use super::store::{EverydayStores, SettleOrAsk, Travel};
+
+fn scratch() -> std::path::PathBuf {
+    static N: AtomicU64 = AtomicU64::new(1);
+    let path = std::env::temp_dir().join(format!(
+        "nessa-everyday-{}-{}.json",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_file(&path);
+    path
+}
+
+fn page(text: &str) -> PageUrl {
+    PageUrl::parse(text).expect("page")
+}
+
+#[test]
+fn corrupt_file_keeps_valid_rows() {
+    let path = scratch();
+    fs::write(
+        &path,
+        r#"{
+            "downloads": [
+                {"id": "d1", "state": "saved", "name": "ok.pdf", "destination": "/tmp/ok.pdf"},
+                {"id": "bad id", "state": "saved", "name": "bad", "destination": "/tmp/bad"},
+                {"state": "saved"},
+                {"id": "d2", "state": "failed", "name": "nope.bin"}
+            ],
+            "permissions": [
+                {"origin": "https://example.com/a", "prompt": "camera", "answer": "allow"},
+                {"origin": "notaurl", "prompt": "camera", "answer": "allow"},
+                {"origin": "https://example.com/b", "prompt": "nope", "answer": "allow"}
+            ],
+            "tabs": [
+                {"id": "web:1", "entries": ["https://example.com/a", "javascript:alert(1)", "https://example.com/b"], "index": 0, "omitted": 3},
+                {"id": "nope", "entries": ["https://example.com/"]}
+            ],
+            "visits": {
+                "entries": [
+                    {"url": "https://example.com/a", "title": "Alpha"},
+                    {"url": "javascript:alert(1)", "title": "no"},
+                    "nope"
+                ],
+                "omitted": 2
+            }
+        }"#,
+    )
+    .expect("write");
+    let mut stores = EverydayStores::new();
+    stores.use_path(path);
+    assert_eq!(stores.saved().len(), 1);
+    assert_eq!(stores.saved()[0].handoff().suggested_name(), "ok.pdf");
+    assert_eq!(stores.downloads(false).len(), 2);
+    assert_eq!(
+        stores.answer(
+            &SiteOrigin::parse("https://example.com/a").expect("origin"),
+            SitePrompt::Camera
+        ),
+        Some(PermissionAnswer::Allow)
+    );
+    assert_eq!(
+        stores.answer(
+            &SiteOrigin::parse("https://example.com/a").expect("origin"),
+            SitePrompt::Microphone
+        ),
+        None
+    );
+    let stack = stores.stack(TabId::from_number(1));
+    assert_eq!(stack.entries().len(), 2);
+    assert_eq!(stack.index(), Some(0));
+    assert_eq!(stack.omitted(), 3);
+    assert_eq!(stores.search("alpha", false).visits.len(), 1);
+    assert_eq!(stores.search("alpha", false).omitted, 2);
+}
+
+#[test]
+fn unreadable_file_does_not_fail_the_store() {
+    let path = scratch();
+    fs::write(&path, "{not json").expect("write");
+    let mut stores = EverydayStores::new();
+    stores.use_path(path.clone());
+    stores.note(
+        Some(TabId::from_number(1)),
+        "https://example.com/",
+        "Example",
+        false,
+    );
+    let again = EverydayStores::new();
+    let mut loaded = again;
+    loaded.use_path(path);
+    assert_eq!(loaded.stack(TabId::from_number(1)).entries().len(), 1);
+}
+
+#[test]
+fn private_history_and_permissions_are_not_written() {
+    let path = scratch();
+    let mut stores = EverydayStores::new();
+    stores.use_path(path.clone());
+    stores.private_opened();
+    stores.note(
+        Some(TabId::from_number(2)),
+        "https://secret.example/a",
+        "Secret",
+        true,
+    );
+    let origin = SiteOrigin::parse("https://secret.example/a").expect("origin");
+    stores.decide("tab", "1".into(), origin.clone(), SitePrompt::Camera, true);
+    assert!(stores
+        .resolve("tab", "1", "allow", Some("https://secret.example/a"))
+        .is_some());
+    stores.start_download(
+        "https://secret.example/a",
+        "secret.pdf",
+        Some("/tmp/secret.pdf"),
+        true,
+        false,
+    );
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    assert!(!text.contains("secret"));
+    assert!(stores
+        .search("secret", true)
+        .visits
+        .iter()
+        .any(|visit| visit.title == "Secret"));
+    assert_eq!(stores.search("secret", false).visits.len(), 0);
+    assert_eq!(
+        stores.answer(&origin, SitePrompt::Camera),
+        None,
+        "a private allow is not the persisted answer"
+    );
+    stores.private_closed();
+    assert_eq!(stores.search("secret", true).visits.len(), 0);
+    assert!(stores.downloads(true).is_empty());
+}
+
+#[test]
+fn download_is_listed_once_and_a_failure_is_not_saved() {
+    let mut stores = EverydayStores::new();
+    let row = stores.start_download(
+        "https://example.com/a.pdf",
+        "a.pdf",
+        Some("/tmp/a.pdf"),
+        false,
+        false,
+    );
+    assert_eq!(row.state, "saving");
+    assert!(stores.saved().is_empty());
+    stores.finish_download("https://example.com/a.pdf", true);
+    assert_eq!(
+        stores.record(stores.saved()[0].id().clone(), DownloadRecord::Failed,),
+        Recorded::AlreadyStored
+    );
+    assert_eq!(stores.saved().len(), 1);
+    stores.finish_download("https://example.com/missing", false);
+    let failed = stores.start_download(
+        "https://example.com/b.pdf",
+        "b.pdf",
+        Some("/tmp/b.pdf"),
+        false,
+        false,
+    );
+    stores.finish_download("https://example.com/b.pdf", false);
+    assert_eq!(failed.state, "saving");
+    assert_eq!(stores.saved().len(), 1);
+    assert!(stores
+        .downloads(false)
+        .iter()
+        .any(|row| row.state == "failed"));
+    let canceled = stores.start_download("https://example.com/c.pdf", "c.pdf", None, false, true);
+    assert_eq!(canceled.state, "canceled");
+    assert_eq!(stores.saved().len(), 1);
+    assert!(stores.clear_download(Some(canceled.id.as_str()), false));
+    assert!(!stores
+        .downloads(false)
+        .iter()
+        .any(|row| row.id == canceled.id));
+}
+
+#[test]
+fn closing_one_private_view_keeps_the_other() {
+    let mut stores = EverydayStores::new();
+    stores.private_opened();
+    stores.private_opened();
+    stores.note(
+        Some(TabId::from_number(1)),
+        "https://secret.example/a",
+        "Secret",
+        true,
+    );
+    stores.start_download(
+        "https://secret.example/a.pdf",
+        "a.pdf",
+        Some("/tmp/a.pdf"),
+        true,
+        false,
+    );
+    stores.private_closed();
+    assert_eq!(stores.search("secret", true).visits.len(), 1);
+    assert_eq!(stores.downloads(false).len(), 0);
+    assert_eq!(stores.downloads(true).len(), 1);
+    stores.private_closed();
+    assert!(stores.search("secret", true).visits.is_empty());
+    assert!(stores.downloads(true).is_empty());
+}
+
+#[test]
+fn permission_is_per_origin_and_reset_asks_again() {
+    let mut stores = EverydayStores::new();
+    let origin = SiteOrigin::parse("https://example.com/path").expect("origin");
+    assert!(matches!(
+        stores.decide("k", "1".into(), origin.clone(), SitePrompt::Camera, false),
+        SettleOrAsk::Ask
+    ));
+    assert_eq!(stores.pending_request("k").as_deref(), Some("1"));
+    assert!(matches!(
+        stores.decide(
+            "k",
+            "9".into(),
+            origin.clone(),
+            SitePrompt::Microphone,
+            false
+        ),
+        SettleOrAsk::Ask
+    ));
+    assert_eq!(stores.pending_request("k").as_deref(), Some("9"));
+    assert!(stores
+        .resolve("k", "1", "deny", Some("https://other.example/"))
+        .is_none());
+    assert!(matches!(
+        stores.decide("k", "2".into(), origin.clone(), SitePrompt::Camera, false),
+        SettleOrAsk::Ask
+    ));
+    assert_eq!(
+        stores.resolve("k", "2", "deny", Some("https://example.com/other")),
+        Some(("2".into(), Settle::Deny))
+    );
+    assert!(matches!(
+        stores.decide("k", "3".into(), origin.clone(), SitePrompt::Camera, false),
+        SettleOrAsk::Settle(Settle::Deny)
+    ));
+    assert!(matches!(
+        stores.decide(
+            "k",
+            "4".into(),
+            SiteOrigin::parse("https://other.example/").expect("origin"),
+            SitePrompt::Camera,
+            false
+        ),
+        SettleOrAsk::Ask
+    ));
+    assert!(stores.reset("https://example.com/anywhere", false));
+    assert!(matches!(
+        stores.decide("k", "5".into(), origin, SitePrompt::Camera, false),
+        SettleOrAsk::Ask
+    ));
+}
+
+#[test]
+fn a_reused_permission_request_does_not_settle_the_waiting_prompt() {
+    let mut stores = EverydayStores::new();
+    let origin = SiteOrigin::parse("https://example.com/").expect("origin");
+    assert!(matches!(
+        stores.decide(
+            "k",
+            "7".into(),
+            origin.clone(),
+            SitePrompt::Microphone,
+            false
+        ),
+        SettleOrAsk::Ask
+    ));
+    assert_eq!(
+        stores.resolve("k", "7", "allow", Some("https://example.com/")),
+        Some(("7".into(), Settle::Allow))
+    );
+    assert!(matches!(
+        stores.decide("k", "1".into(), origin.clone(), SitePrompt::Camera, false),
+        SettleOrAsk::Ask
+    ));
+    assert!(matches!(
+        stores.decide(
+            "k",
+            "1".into(),
+            origin.clone(),
+            SitePrompt::Microphone,
+            false
+        ),
+        SettleOrAsk::Held
+    ));
+    assert_eq!(stores.pending_request("k").as_deref(), Some("1"));
+    assert_eq!(
+        stores.answer(&origin, SitePrompt::Microphone),
+        Some(PermissionAnswer::Allow)
+    );
+    assert!(stores.answer(&origin, SitePrompt::Camera).is_none());
+}
+
+#[test]
+fn history_keeps_the_newest_cap_and_restores_the_cursor() {
+    let path = scratch();
+    let mut stores = EverydayStores::new();
+    stores.use_path(path.clone());
+    let tab = TabId::from_number(4);
+    for number in 0..=MAX_HISTORY_ENTRIES {
+        stores.note(
+            Some(tab),
+            &format!("https://example.com/{number}"),
+            &format!("Page {number}"),
+            false,
+        );
+    }
+    let stack = stores.stack(tab);
+    assert_eq!(stack.entries().len(), MAX_HISTORY_ENTRIES);
+    assert_eq!(stack.omitted(), 1);
+    assert!(stores.travel(Some(tab), false, Travel::Back).is_some());
+    let mut restored = EverydayStores::new();
+    restored.use_path(path);
+    let stack = restored.stack(tab);
+    assert_eq!(stack.entries().len(), MAX_HISTORY_ENTRIES);
+    assert_eq!(stack.omitted(), 1);
+    assert_eq!(
+        stack.index(),
+        Some(u32::try_from(MAX_HISTORY_ENTRIES - 2).expect("index"))
+    );
+    assert_eq!(restored.search("page 50", false).visits.len(), 1);
+    let again = restored.travel(Some(tab), false, Travel::Forward);
+    assert!(again.unwrap().ends_with(&format!("/{MAX_HISTORY_ENTRIES}")));
+}
+
+#[test]
+fn back_onto_the_current_entry_does_not_push() {
+    let mut stores = EverydayStores::new();
+    let tab = TabId::from_number(1);
+    stores.push(tab, page("https://example.com/a"));
+    stores.push(tab, page("https://example.com/b"));
+    assert!(stores.back(tab).is_some());
+    stores.note(Some(tab), "https://example.com/a", "A", false);
+    assert_eq!(stores.stack(tab).entries().len(), 2);
+    assert_eq!(stores.stack(tab).index(), Some(0));
+    assert_eq!(stores.search("example.com", false).visits.len(), 2);
+}
+
+#[test]
+fn menu_lines_follow_the_target() {
+    let link = page("https://example.com/a");
+    let image = page("https://example.com/a.png");
+    let lines = menu_lines(&MenuTarget {
+        can_back: false,
+        can_forward: true,
+        can_reload: true,
+        link: Some(link),
+        image: Some(image),
+        page: Some(page("https://example.com/")),
+    });
+    let labels: Vec<_> = lines.iter().map(|line| line.label).collect();
+    assert_eq!(
+        labels,
+        vec![
+            "Back",
+            "Forward",
+            "Reload",
+            "Copy link address",
+            "Open link in new tab",
+            "Open in default browser",
+            "Copy image address",
+            "Save image",
+        ]
+    );
+    assert!(!lines[0].enabled);
+    assert!(lines[1].enabled);
+    let page_only = menu_lines(&MenuTarget {
+        can_back: true,
+        can_forward: false,
+        can_reload: true,
+        link: None,
+        image: None,
+        page: Some(page("https://example.com/")),
+    });
+    assert!(page_only
+        .iter()
+        .any(|line| line.label == "Open in default browser"));
+    assert!(!page_only
+        .iter()
+        .any(|line| line.label == "Copy link address"));
+    assert!(!page_only.iter().any(|line| line.label == "Save image"));
+}
+
+#[test]
+fn page_message_uses_the_page_address_and_drops_the_rest() {
+    let channel = "abc";
+    let ask = |page: &str, body: &str| parse_page_message(page, body, channel);
+    assert!(ask(
+        "https://evil.test/",
+        r#"{"kind":"permission","request":"1","prompt":"camera","origin":"https://bank.test","channel":"abc"}"#
+    )
+    .is_some());
+    match ask(
+        "https://example.com/a",
+        r#"{"kind":"permission","request":"1","prompt":"camera","origin":"https://bank.test","channel":"abc"}"#,
+    ) {
+        Some(PageEvent::Permission { request, prompt }) => {
+            assert_eq!(request, "1");
+            assert_eq!(prompt, SitePrompt::Camera);
+        }
+        other => panic!("permission ask, got {other:?}"),
+    }
+    assert!(ask(
+        "javascript:alert(1)",
+        r#"{"kind":"permission","request":"1","prompt":"camera","channel":"abc"}"#
+    )
+    .is_none());
+    assert!(ask(
+        "https://example.com/",
+        r#"{"kind":"permission","request":"01","prompt":"camera","channel":"abc"}"#
+    )
+    .is_none());
+    assert!(ask(
+        "https://example.com/",
+        &format!(
+            "{{\"kind\":\"permission\",\"request\":\"1\",\"prompt\":\"camera\",\"channel\":\"abc\",\"pad\":\"{}\"}}",
+            "x".repeat(3000)
+        )
+    )
+    .is_none());
+    assert!(ask(
+        "https://example.com/",
+        r#"{"kind":"permission","request":"1","prompt":"camera","channel":"other"}"#
+    )
+    .is_none());
+    assert!(ask(
+        "https://example.com/",
+        r#"{"kind":"permission","request":"1","prompt":"camera"}"#
+    )
+    .is_none());
+    let script = page_script(channel);
+    assert!(script.contains("\"abc\""));
+    assert!(!script.contains("__NESSA_CHANNEL__"));
+    match ask(
+        "https://example.com/",
+        r#"{"kind":"context","href":"javascript:alert(1)","image":"https://example.com/a.png","channel":"abc"}"#,
+    ) {
+        Some(PageEvent::Context { link, image }) => {
+            assert!(link.is_none());
+            assert_eq!(image.expect("image").as_str(), "https://example.com/a.png");
+        }
+        other => panic!("context, got {other:?}"),
+    }
+    assert!(ask(
+        "https://example.com/",
+        r#"{"kind":"navigate","url":"https://evil.test","channel":"abc"}"#
+    )
+    .is_none());
+}
