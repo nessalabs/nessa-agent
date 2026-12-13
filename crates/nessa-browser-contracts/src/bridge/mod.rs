@@ -22,6 +22,7 @@ mod ledger;
 mod outcome;
 mod publication;
 mod read;
+mod session;
 
 #[cfg(any(test, feature = "test-doubles"))]
 mod fake;
@@ -38,6 +39,10 @@ pub use publication::{PublicationError, TabSummary, WindowPublicationBrowserTabs
 pub use read::{
     present_read, AccessibilityElement, ReadError, ReadResult, ReadShape, ScreenshotResult,
     ScreenshotScale,
+};
+pub use session::{
+    Begin, EffectKind, EffectPage, EffectRequest, EffectSession, PageFault, QuietTabs,
+    RecordingPage, TabActivity, TabActivitySink, TabHold,
 };
 
 #[cfg(test)]

@@ -226,6 +226,8 @@ export function artifactsGateway(
       try {
         const api = await client(gatewayId)
         const page = await api.artifacts.library(wireAskOf(ask))
+        if (ask.sort === "recent" && page.rows.some((row) => row.recentAt === undefined))
+          throw new LibraryRefused("failed")
         return {
           rows: page.rows.map((row) => ({
             ...row,
@@ -237,6 +239,14 @@ export function artifactsGateway(
         }
       } catch (error) {
         throw new LibraryRefused(libraryRefusalOf(error, ask))
+      }
+    },
+    async opened(key) {
+      try {
+        const { api, conversationId } = await on(key)
+        await api.artifacts.opened({ conversationId, artifactId: key.artifactId })
+      } catch {
+        return
       }
     },
     async revise(key, commit) {

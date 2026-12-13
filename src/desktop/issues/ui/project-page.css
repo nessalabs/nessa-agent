@@ -89,6 +89,21 @@
   color: var(--foreground);
 }
 
+.project-tab[data-agent="active"] {
+  background: color-mix(in srgb, var(--nessa-chat-accent-ink) 14%, transparent);
+  color: var(--foreground);
+}
+
+.project-tab[data-agent="active"][aria-selected="true"] {
+  background: color-mix(in srgb, var(--nessa-chat-accent-ink) 18%, var(--issues-select));
+}
+
+.project-tab[data-agent="active"] .project-tab-icon,
+.project-tab[data-agent="active"] .browser-tab-favicon {
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nessa-chat-accent-ink) 40%, transparent);
+}
+
 .project-tab-icon {
   display: grid;
   flex: none;

@@ -10,6 +10,7 @@
 //! ```
 
 mod access;
+mod browser_access;
 mod certificate;
 mod error;
 mod policy;
@@ -18,6 +19,7 @@ mod revision;
 mod source;
 
 pub use access::AgentAccess;
+pub use browser_access::BrowserAccess;
 pub use certificate::{
     CaBundle, CaCertificate, CertificateError, MAX_CA_CERTIFICATES, MAX_CERTIFICATE_PEM_BYTES,
 };

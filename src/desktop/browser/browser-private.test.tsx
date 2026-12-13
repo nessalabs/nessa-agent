@@ -17,6 +17,7 @@ const downloadHandlers: Array<
 vi.mock("../../host/window", () => ({
   previewPane: vi.fn(),
   listenBrowserPopup: vi.fn(async () => () => {}),
+  listenBrowserBlocked: vi.fn(async () => () => {}),
 }))
 
 vi.mock("./browser-everyday", async () => {

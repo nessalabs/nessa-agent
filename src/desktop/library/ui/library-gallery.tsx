@@ -16,7 +16,6 @@ import {
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectChannels, selectGateways } from "../../workspace/adapters/store/selectors"
 import { pageNames } from "../../workspace/model/sidebar-view"
-import { ago } from "../../workspace/model/decisions"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
 import {
@@ -38,7 +37,7 @@ import {
   stillAdding,
   type LibraryFeed,
 } from "../model/library-feed"
-import { fileOf, rowKey, sessionOf, type LibraryRow } from "../model/library-row"
+import { fileOf, rowKey, sessionOf, whenOf, type LibraryRow } from "../model/library-row"
 import type { LibraryKind } from "../../workspace/model/artifact-library"
 
 export type LibraryLayout = "grid" | "list"
@@ -167,7 +166,7 @@ export function LibraryResults({
       : (projectOf(row, channels)?.name ??
         (row.reach === "share" ? pageNames.shared : ""))
   const metaOf = (row: LibraryRow) => {
-    const when = ago(row.recordedAt, now)
+    const when = whenOf(row, question.sort, now)
     const where = whereOf(row)
     return where ? `${where} · ${when}` : when
   }
@@ -196,7 +195,7 @@ export function LibraryResults({
               <ArtifactListRow
                 row={row}
                 project={whereOf(row)}
-                when={ago(row.recordedAt, now)}
+                when={whenOf(row, question.sort, now)}
                 actions={actions}
               />
             </li>

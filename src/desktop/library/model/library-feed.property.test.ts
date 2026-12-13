@@ -19,7 +19,7 @@ function targets(ids: readonly string[]) {
   }))
 }
 
-function row(id: string, recordedAt: number): LibraryWireRow {
+function row(id: string, recordedAt: number, recentAt?: number): LibraryWireRow {
   return {
     conversationId: `c-${id}`,
     artifactId: id,
@@ -32,12 +32,14 @@ function row(id: string, recordedAt: number): LibraryWireRow {
     recordedAt,
     publisher: "agent",
     reach: "own",
+    ...(recentAt === undefined ? {} : { recentAt }),
   }
 }
 
 const questions: readonly LibraryQuestion[] = [
   everything,
   { ...everything, query: "plan" },
+  { ...everything, sort: "recent", query: "recent" },
 ]
 
 const lists: Readonly<
@@ -45,10 +47,18 @@ const lists: Readonly<
 > = {
   "": { a: [row("a1", 40), row("a2", 20)], b: [row("b1", 30), row("b2", 10)] },
   plan: { a: [row("p1", 10)], b: [row("q1", 50), row("q2", 20)] },
+  recent: {
+    a: [row("r1", 10, 60), row("r2", 35, 35)],
+    b: [row("s1", 50, 50), row("s2", 5, 20)],
+  },
 }
 
 function listOf(question: LibraryQuestion, gatewayId: string) {
   return lists[question.query]?.[gatewayId] ?? []
+}
+
+function keyOf(row: LibraryWireRow, question: LibraryQuestion): number {
+  return question.sort === "recent" ? (row.recentAt as number) : row.recordedAt
 }
 
 function merged(question: LibraryQuestion): readonly string[] {
@@ -59,7 +69,7 @@ function merged(question: LibraryQuestion): readonly string[] {
     queues.forEach((queue, at) => {
       const head = queue[0]
       const best = pick < 0 ? undefined : queues[pick]?.[0]
-      if (head && (!best || head.recordedAt > best.recordedAt)) pick = at
+      if (head && (!best || keyOf(head, question) > keyOf(best, question))) pick = at
     })
     if (pick < 0) return out
     out.push((queues[pick]?.shift() as LibraryWireRow).artifactId)

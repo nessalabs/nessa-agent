@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 mod content_process;
 mod download;
+mod enforce;
 mod everyday;
 mod lifecycle;
 mod popup;
@@ -276,6 +277,8 @@ pub struct Page {
     can_go_forward: bool,
     store_back: bool,
     store_forward: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocked: Option<String>,
 }
 
 impl Page {
@@ -291,7 +294,14 @@ impl Page {
             can_go_forward,
             store_back: false,
             store_forward: false,
+            blocked: None,
         }
+    }
+
+    fn blocked(url: String, message: &'static str) -> Self {
+        let mut page = Self::at(url, (false, false));
+        page.blocked = Some(message.to_owned());
+        page
     }
 }
 
@@ -517,6 +527,22 @@ fn probe(view: &WebView) -> Option<Pending> {
     Some(Pending::Probe(receiver))
 }
 
+fn decide_started(url: String, destination: &mut PathBuf) -> bool {
+    if website(&url).is_err() {
+        return false;
+    }
+    let Some(path) = download::choose_save_path(&download::suggested_download_name(&url)) else {
+        return false;
+    };
+    match download::decide_download(&url, Some(path)) {
+        download::DownloadDecision::Save(path) => {
+            *destination = path;
+            true
+        }
+        download::DownloadDecision::Cancel => false,
+    }
+}
+
 struct PageRules<'a> {
     popups: &'a Rc<popup::Popups>,
     stores: &'a Rc<std::cell::RefCell<everyday::EverydayStores>>,
@@ -525,10 +551,11 @@ struct PageRules<'a> {
     key: &'a str,
     private: bool,
     channel: &'a str,
+    gate: &'a Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 }
 
 fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebViewBuilder<'a> {
-    let opened = Rc::clone(rules.popups);
+    let opened = Rc::downgrade(rules.popups);
     let stores_started = Rc::clone(rules.stores);
     let window_started = rules.window.clone();
     let stores_finished = Rc::clone(rules.stores);
@@ -537,20 +564,29 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     let key = rules.key.to_owned();
     let private = rules.private;
     let script = everyday::page_script(rules.channel);
-    builder
+    let gate = Rc::clone(rules.gate);
+    let download_notice = rules.popups.notifier();
+    enforce::navigation_rules(builder, rules.gate, rules.popups.notifier(), || {})
         .with_initialization_script(script)
         .with_ipc_handler(move |request| {
             let page = request.uri().to_string();
             commands.page(key.clone(), page, request.into_body());
         })
-        .with_navigation_handler(|target| website(&target).is_ok())
         .with_download_started_handler(move |url, destination| {
+            if !enforce::download_allowed(&gate, &url, &download_notice) {
+                return false;
+            }
             everyday::begin_download(&stores_started, &window_started, private, url, destination)
         })
         .with_download_completed_handler(move |url, _path, success| {
             everyday::end_download(&stores_finished, &window_finished, &url, success);
         })
-        .with_new_window_req_handler(move |url, features| popup::accept(&opened, url, features))
+        .with_new_window_req_handler(move |url, features| {
+            let Some(popups) = opened.upgrade() else {
+                return wry::NewWindowResponse::Deny;
+            };
+            popup::accept(&popups, url, features)
+        })
 }
 
 fn host_os() -> profile::HostOs {
@@ -680,6 +716,7 @@ struct WryBrowser {
     profile: std::cell::RefCell<InstallProfile>,
     everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
     commands: BrowserCommands,
+    gate: Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 }
 
 impl WryBrowser {
@@ -688,6 +725,7 @@ impl WryBrowser {
             host,
             everyday: Rc::new(std::cell::RefCell::new(everyday::EverydayStores::new())),
             commands,
+            gate: enforce::gate(),
             profile: std::cell::RefCell::new(InstallProfile {
                 root: None,
                 known_empty: false,
@@ -700,6 +738,7 @@ impl WryBrowser {
     }
 
     fn use_root(&self, root: PathBuf) {
+        enforce::reload(&self.gate, &root);
         self.profile.borrow_mut().use_root(root.clone());
         self.everyday
             .borrow_mut()
@@ -722,6 +761,7 @@ impl WryBrowser {
         self.everyday.borrow_mut().take_armed(id)
     }
 }
+
 struct BrowserChild {
     key: String,
     popups: Rc<popup::Popups>,
@@ -733,6 +773,7 @@ struct BrowserChild {
     everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
     host: &'static dyn Host,
     channel: String,
+    blocked: std::cell::Cell<Option<&'static str>>,
 }
 
 impl Drop for BrowserChild {
@@ -745,6 +786,7 @@ impl Drop for BrowserChild {
         }
     }
 }
+
 impl NativeBrowser for WryBrowser {
     type View = BrowserChild;
     type Parent = WebviewWindow;
@@ -771,6 +813,7 @@ impl NativeBrowser for WryBrowser {
             bounds.as_ref(),
             Rc::clone(&self.everyday),
             private,
+            Rc::clone(&self.gate),
         );
         let rect = bounds
             .as_ref()
@@ -789,6 +832,7 @@ impl NativeBrowser for WryBrowser {
                 key,
                 private,
                 channel: &channel,
+                gate: &self.gate,
             };
             #[cfg(target_os = "linux")]
             let view = if private {
@@ -878,9 +922,24 @@ impl NativeBrowser for WryBrowser {
             };
             #[cfg(any(target_os = "linux", windows))]
             process.observe(&view)?;
-            view.load_url(url.as_str()).map_err(|err| err.to_string())?;
             view
         };
+        let blocked = {
+            let decision = self
+                .gate
+                .borrow_mut()
+                .navigation_allowed(nessa_browser_policy::Surface::Navigate, url.as_str());
+            if decision.allowed() {
+                None
+            } else {
+                Some(decision.message())
+            }
+        };
+        if blocked.is_some() {
+            enforce::show_blocked(&view)?;
+        } else {
+            view.load_url(url.as_str()).map_err(|err| err.to_string())?;
+        }
         if private {
             self.everyday.borrow_mut().private_opened();
         } else {
@@ -898,15 +957,34 @@ impl NativeBrowser for WryBrowser {
             everyday: Rc::clone(&self.everyday),
             host: self.host,
             channel,
+            blocked: std::cell::Cell::new(blocked),
         })
     }
 
-    fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<(), String> {
+    fn refusal(&self, view: &BrowserChild) -> Option<&'static str> {
+        view.blocked.get()
+    }
+
+    fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<Reply, String> {
         child.process.check()?;
+        let decision = self
+            .gate
+            .borrow_mut()
+            .navigation_allowed(nessa_browser_policy::Surface::Navigate, url.as_str());
+        if !decision.allowed() {
+            enforce::show_blocked(&child.view)?;
+            child.blocked.set(Some(decision.message()));
+            return Ok((
+                Some(Page::blocked(url.to_string(), decision.message())),
+                None,
+            ));
+        }
+        child.blocked.set(None);
         child
             .view
             .load_url(url.as_str())
-            .map_err(|err| err.to_string())
+            .map_err(|err| err.to_string())?;
+        Ok((None, None))
     }
 
     fn close(&self, view: BrowserChild) -> Result<(), (BrowserChild, String)> {
@@ -939,7 +1017,11 @@ impl NativeBrowser for WryBrowser {
             }
             Action::Reload => view.reload(),
             Action::OpenInBrowser => {
-                let url = website(&current_url(view)?)?;
+                let live = current_url(view)?;
+                if live == nessa_browser_policy::blocked_page_url() {
+                    return Err(nessa_browser_policy::BLOCKED_SITE.to_owned());
+                }
+                let url = website(&live)?;
                 self.host.open_externally(url.as_str())?;
                 return Ok((None, None));
             }

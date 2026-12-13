@@ -88,7 +88,7 @@ fn options(
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
     match ask {
-        ReviewAsk::RunTool | ReviewAsk::WriteFolder => &TOOL,
+        ReviewAsk::RunTool | ReviewAsk::WriteFolder | ReviewAsk::BrowserEffect => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
     }
 }
@@ -121,6 +121,7 @@ pub enum ReviewAsk {
     /// through Nessa's directory tool. Whose answer allows it is the
     /// folder policy's to decide.
     WriteFolder,
+    BrowserEffect,
 }
 
 impl ReviewAsk {
@@ -128,7 +129,9 @@ impl ReviewAsk {
     /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
-            Self::RunTool | Self::WriteFolder => ConversationPermissionAsk::Tool,
+            Self::RunTool | Self::WriteFolder | Self::BrowserEffect => {
+                ConversationPermissionAsk::Tool
+            }
             Self::SendMessage => ConversationPermissionAsk::Message,
         }
     }
@@ -874,6 +877,7 @@ fn review_of(
             ReviewAsk::WriteFolder => {
                 "A remote agent asks to write in the folder you shared".to_owned()
             }
+            ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),

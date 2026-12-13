@@ -3801,6 +3801,7 @@ dependencies = [
  "nessa-agent-credentials",
  "nessa-app-package",
  "nessa-browser-contracts",
+ "nessa-browser-policy",
  "nessa-desktop-notices",
  "nessa-gateway-endpoint",
  "nessa-local-storage",
@@ -3990,10 +3991,12 @@ name = "nessa-browser-policy"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "nessa-browser-contracts",
  "nessa-host-pattern",
  "rcgen",
  "serde_json",
  "sha2 0.10.9",
+ "url",
  "x509-parser",
 ]
 
@@ -4106,6 +4109,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-browser-contracts",
  "nessa-changes",
  "nessa-deployment",
  "nessa-device-pairing",
@@ -9822,8 +9826,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 [[package]]
 name = "wry"
 version = "0.55.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "186f9871daa55fd9c016578b810d149de58367113db7fb72b462d2323ce19514"
+source = "git+https://github.com/nessalabs/wry?rev=a97b5a9f0e30ff47db7cde302f2ef5add43b713d#a97b5a9f0e30ff47db7cde302f2ef5add43b713d"
 dependencies = [
  "base64 0.22.1",
  "block2",

@@ -6,7 +6,12 @@ import {
   useState,
   type Ref,
 } from "react"
-import { listenBrowserPopup, previewPane, type BrowserPage } from "../../host/window"
+import {
+  listenBrowserBlocked,
+  listenBrowserPopup,
+  previewPane,
+  type BrowserPage,
+} from "../../host/window"
 import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
@@ -229,11 +234,19 @@ export function BrowserSurface({
   useLayoutEffect(() => {
     let live = true
     let stop = () => {}
-    void listenBrowserPopup((popup) => {
-      if (live && popup.key === owner.current) setPopupOpen(popup.open)
-    }).then((unlisten) => {
-      if (!live) unlisten()
-      else stop = unlisten
+    void Promise.all([
+      listenBrowserPopup((popup) => {
+        if (live && popup.key === owner.current) setPopupOpen(popup.open)
+      }),
+      listenBrowserBlocked((notice) => {
+        if (live && notice.key === owner.current) setError(notice.message)
+      }),
+    ]).then((stops) => {
+      if (!live) stops.forEach((unlisten) => unlisten())
+      else
+        stop = () => {
+          stops.forEach((unlisten) => unlisten())
+        }
     })
     return () => {
       live = false
@@ -298,17 +311,16 @@ export function BrowserSurface({
         navigation.current++
         setError("")
         const creating = !native.current
-        if (!creating) await previewPane(key, { kind: "navigate", url })
-        else {
-          const bounds = visible.current ? browserViewport(slot.current) : null
-          await previewPane(key, {
-            kind: "show",
-            url,
-            bounds,
-            ...(tabId ? { tab: tabId } : {}),
-            ...(privateRef.current ? { private: true } : {}),
-          })
-        }
+        const page = !creating
+          ? await previewPane(key, { kind: "navigate", url })
+          : await previewPane(key, {
+              kind: "show",
+              url,
+              bounds: visible.current ? browserViewport(slot.current) : null,
+              ...(tabId ? { tab: tabId } : {}),
+              ...(privateRef.current ? { private: true } : {}),
+            })
+        if (owner.current === key && page?.blocked) setError(page.blocked)
         if (owner.current !== key) {
           await closeSurface(key)
           return
@@ -337,7 +349,12 @@ export function BrowserSurface({
   visitRef.current = visit
   const observe = useCallback(
     (observed: BrowserPage): boolean => {
-      if (!observed.url || observed.url === "about:blank") return false
+      if (
+        !observed.url ||
+        observed.url === "about:blank" ||
+        observed.url.startsWith("data:")
+      )
+        return false
       const moved = current.current !== observed.url
       const icon = observed.faviconSettled
         ? observed.favicon
@@ -363,6 +380,7 @@ export function BrowserSurface({
         if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
         const key = owner.current
         if (key) void loadPermissions(key).then(setRemembered)
+        setError("")
       }
       current.current = observed.url
       if (!editing.current) setDraft(observed.url)

@@ -69,6 +69,7 @@ fn spec_library_007_a_page_that_fits_keeps_the_walks_next() {
     assert_eq!(answer.rows[0].publisher, ArtifactActorKind::Person);
     assert_eq!(answer.rows[0].chat_title.as_deref(), Some("A chat"));
     assert_eq!(answer.next.and_then(|next| next.at), None);
+    assert_eq!(answer.rows[0].recent_at, None);
     let last = fitted(LibrarySort::Newest, page(vec![row(9, "a.md")], None)).unwrap();
     assert!(last.next.is_none());
 }
@@ -86,6 +87,14 @@ fn spec_library_010_a_recent_page_names_its_next_by_place_and_says_the_open() {
     assert_eq!((next.seq, next.at), (4, Some(1_004)));
     assert_eq!(answer.rows[0].opened_at, Some(5_000));
     assert_eq!(answer.rows[1].opened_at, None);
+    assert_eq!(
+        answer
+            .rows
+            .iter()
+            .map(|row| row.recent_at)
+            .collect::<Vec<_>>(),
+        vec![Some(1_009), Some(1_004)]
+    );
     let name = "n".repeat(250);
     let rows: Vec<LibraryRow> = (1..=200).rev().map(|seq| row(seq, &name)).collect();
     let cut = fitted(LibrarySort::Recent, page(rows, None)).unwrap();

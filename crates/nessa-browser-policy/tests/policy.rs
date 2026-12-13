@@ -1,7 +1,7 @@
 use nessa_browser_policy::{
-    decode_policy, encode_policy, AgentAccess, Allowlist, BrowserPolicy, CaBundle, CaCertificate,
-    CertificateFault, DocumentError, OrgName, PatternFault, PolicyRevision, PolicySource,
-    ProxyConfig, ProxyScheme, MAX_CA_CERTIFICATES, MAX_CERTIFICATE_PEM_BYTES,
+    decode_policy, encode_policy, AgentAccess, Allowlist, BrowserAccess, BrowserPolicy, CaBundle,
+    CaCertificate, CertificateFault, DocumentError, OrgName, PatternFault, PolicyRevision,
+    PolicySource, ProxyConfig, ProxyScheme, MAX_CA_CERTIFICATES, MAX_CERTIFICATE_PEM_BYTES,
 };
 use nessa_host_pattern::{HostPattern, MAX_PATTERNS};
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, KeyUsagePurpose};
@@ -55,6 +55,7 @@ fn policy(
         proxy,
         certificates,
         access,
+        BrowserAccess::Full,
     )
 }
 

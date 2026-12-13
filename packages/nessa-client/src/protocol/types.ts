@@ -45,4 +45,5 @@ export type ClientEventMap = {
   "terminal.output": import("../generated/product.js").TerminalOutput
   "terminal.listed": import("../generated/product.js").TerminalListed
   "artifact.changed": import("../generated/product.js").ArtifactChanged
+  "browser.agent": { tab: string; active: boolean; reset?: boolean; tabs?: string[] }
 }
