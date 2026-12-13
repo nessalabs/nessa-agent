@@ -148,8 +148,13 @@ pub(super) async fn feed(
         return failure(&frame.id, code.as_str());
     }
 
-    issues.sort_by_key(|a| Reverse(a.updated_at_ms));
-    pulls.sort_by_key(|a| Reverse(a.0.updated_at_ms));
+    issues.sort_by_key(|a| (a.state != "open", Reverse(a.updated_at_ms)));
+    pulls.sort_by_key(|a| {
+        (
+            a.0.state != "open" && a.0.state != "draft",
+            Reverse(a.0.updated_at_ms),
+        )
+    });
 
     let enrich_indices: Vec<(usize, GithubRepository, u64, Option<CommitSha>)> = pulls
         .iter()

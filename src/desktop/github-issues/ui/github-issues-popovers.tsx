@@ -216,7 +216,7 @@ export function FilterPopover<T extends FeedItem>({
         ) : (
           <div className="ptitle">No matching fields</div>
         )
-      ) : (
+      ) : filteredValues.length > 0 ? (
         filteredValues.map((val) => {
           const on = selectedSet.includes(val)
           const openCount = items.filter(
@@ -237,6 +237,8 @@ export function FilterPopover<T extends FeedItem>({
             </button>
           )
         })
+      ) : (
+        <div className="ptitle">No matching {activeField.label.toLowerCase()}s</div>
       )}
     </div>
   )
