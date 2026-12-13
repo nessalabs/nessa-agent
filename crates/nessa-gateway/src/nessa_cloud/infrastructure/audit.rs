@@ -188,10 +188,12 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         }),
         CloudAuditEvent::HookDeliveryAdmitted {
             hook_id,
+            conversation_id,
             seq,
             execution_id,
         } => json!({
             "hookId": hook_id,
+            "conversationId": conversation_id,
             "seq": seq,
             "executionId": execution_id,
         }),

@@ -13,6 +13,7 @@ use crate::nessa_cloud::webhooks::domain::{
 
 const MAX_TIMESTAMP_SKEW_SECONDS: u64 = 300;
 const MAX_EVENT_ID_LEN: usize = 96;
+const MAX_GITHUB_REFS: usize = 16;
 const CLOUD_GITHUB_APP_SIGNATURE_CONTEXT: &[u8] = b"nessa-github-app-v1\0";
 
 pub fn verify_and_extract_delivery(
@@ -94,15 +95,23 @@ fn verify_cloud_github_app(
             if timestamp.is_some() {
                 return Err(SignatureProblem::Duplicate);
             }
+            if ts_str.is_empty()
+                || !ts_str.bytes().all(|b| b.is_ascii_digit())
+                || (ts_str.len() > 1 && ts_str.starts_with('0'))
+            {
+                return Err(SignatureProblem::Invalid);
+            }
             let parsed = ts_str
                 .parse::<u64>()
                 .map_err(|_| SignatureProblem::Invalid)?;
             timestamp = Some(parsed);
         } else if let Some(sig) = trimmed.strip_prefix("v1=") {
-            if v1_candidates.len() >= MAX_V1_SIGNATURES {
+            if sig.is_empty() || v1_candidates.len() >= MAX_V1_SIGNATURES {
                 return Err(SignatureProblem::Invalid);
             }
             v1_candidates.push(sig);
+        } else {
+            return Err(SignatureProblem::Invalid);
         }
     }
 
@@ -176,15 +185,23 @@ fn verify_timestamped_v1(
             if timestamp.is_some() {
                 return Err(SignatureProblem::Duplicate);
             }
+            if ts_str.is_empty()
+                || !ts_str.bytes().all(|b| b.is_ascii_digit())
+                || (ts_str.len() > 1 && ts_str.starts_with('0'))
+            {
+                return Err(SignatureProblem::Invalid);
+            }
             let parsed = ts_str
                 .parse::<u64>()
                 .map_err(|_| SignatureProblem::Invalid)?;
             timestamp = Some(parsed);
         } else if let Some(sig) = trimmed.strip_prefix("v1=") {
-            if v1_candidates.len() >= MAX_V1_SIGNATURES {
+            if sig.is_empty() || v1_candidates.len() >= MAX_V1_SIGNATURES {
                 return Err(SignatureProblem::Invalid);
             }
             v1_candidates.push(sig);
+        } else {
+            return Err(SignatureProblem::Invalid);
         }
     }
 
@@ -365,19 +382,25 @@ fn extract_github_refs(json: Option<&Value>) -> Vec<GithubEventRef> {
     }
     let mut numbers = Vec::new();
     for pointer in ["/pull_request/number", "/issue/number"] {
+        if numbers.len() >= MAX_GITHUB_REFS {
+            break;
+        }
         if let Some(num) = doc.pointer(pointer).and_then(Value::as_u64) {
             if num > 0 && !numbers.contains(&num) {
                 numbers.push(num);
             }
         }
     }
-    for array_pointer in [
+    'arrays: for array_pointer in [
         "/workflow_run/pull_requests",
         "/check_run/pull_requests",
         "/check_suite/pull_requests",
     ] {
         if let Some(items) = doc.pointer(array_pointer).and_then(Value::as_array) {
             for item in items {
+                if numbers.len() >= MAX_GITHUB_REFS {
+                    break 'arrays;
+                }
                 if let Some(num) = item.get("number").and_then(Value::as_u64) {
                     if num > 0 && !numbers.contains(&num) {
                         numbers.push(num);

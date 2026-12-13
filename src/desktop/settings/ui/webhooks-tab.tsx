@@ -36,6 +36,7 @@ import {
 import {
   deadLetterReasonText,
   formatQuotaSummary,
+  githubAppConnectUrl,
   nessaCloudHooksErrorText,
   webhookProviderLabel,
   webhookStreamLabel,
@@ -50,13 +51,6 @@ import {
   type WebhookConversationChoice,
 } from "./webhook-create-dialog"
 import "./webhooks-tab.css"
-
-const NESSA_CLOUD_WEB_ORIGIN = "https://cloud.nessalabs.ai"
-
-function githubConnectUrl(hookUrl: string, alreadyConnected: boolean): string {
-  const path = alreadyConnected ? "/integrations/github" : "/api/github/install"
-  return `${NESSA_CLOUD_WEB_ORIGIN}${path}?hookUrl=${encodeURIComponent(hookUrl)}`
-}
 
 type WorkspaceSessions = ReturnType<DesktopStore["getState"]>["workspace"]["sessions"]
 const emptySessions: WorkspaceSessions = {}
@@ -109,11 +103,15 @@ export function WebhooksTab() {
   const [error, setError] = useState("")
   const [dialogError, setDialogError] = useState("")
   const [createOpen, setCreateOpen] = useState(false)
+  const [createInitialProvider, setCreateInitialProvider] =
+    useState<NessaCloudHookProvider>(NessaCloudHookProvider.Github)
   const [createdResult, setCreatedResult] = useState<NessaCloudHookCreateResult>()
   const [confirmRevoke, setConfirmRevoke] = useState<NessaCloudHookSummary>()
   const [copiedHookId, setCopiedHookId] = useState("")
 
   const cloud = useNessaCloudConnection()
+  const activeCloudGatewayRef = useRef(cloud.gateway)
+  activeCloudGatewayRef.current = cloud.gateway
 
   useEffect(() => {
     mounted.current = true
@@ -269,12 +267,15 @@ export function WebhooksTab() {
     }
   }
 
-  const openCreateDialog = async () => {
+  const openCreateDialog = async (
+    initialProvider: NessaCloudHookProvider = NessaCloudHookProvider.Github,
+  ) => {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
     const attempt = ++openAttempts.current
     setDialogError("")
     setCreatedResult(undefined)
+    setCreateInitialProvider(initialProvider)
     if (!(await ensure())) return
     if (
       mounted.current &&
@@ -337,13 +338,18 @@ export function WebhooksTab() {
   )
 
   const handleConnectGithub = async () => {
+    const startedCloudGateway = activeCloudGatewayRef.current
+    if (!startedCloudGateway) {
+      setError("Nessa Cloud browser connection is unavailable.")
+      return
+    }
     if (existingGithubAppHook) {
-      cloud.gateway?.open(githubConnectUrl(existingGithubAppHook.url, true))
+      startedCloudGateway.open(githubAppConnectUrl(existingGithubAppHook.url, true))
       return
     }
     const defaultConversation = conversations[0]
     if (!defaultConversation) {
-      await openCreateDialog()
+      await openCreateDialog(NessaCloudHookProvider.GithubApp)
       return
     }
     await act(async (active, isCurrent) => {
@@ -364,7 +370,9 @@ export function WebhooksTab() {
             }
           : undefined,
       )
-      cloud.gateway?.open(githubConnectUrl(created.hook.url, false))
+      if (activeCloudGatewayRef.current === startedCloudGateway) {
+        startedCloudGateway.open(githubAppConnectUrl(created.hook.url, false))
+      }
       const [listed, nextQuota] = await Promise.all([
         active.list().catch(() => undefined),
         active.quota().catch(() => undefined),
@@ -471,7 +479,9 @@ export function WebhooksTab() {
               }
               control={
                 <RowAction
-                  disabled={busy || listResult === undefined}
+                  disabled={
+                    busy || listResult === undefined || cloud.gateway === undefined
+                  }
                   data-webhooks="connect-github"
                   onClick={() => void handleConnectGithub()}
                 >
@@ -562,6 +572,7 @@ export function WebhooksTab() {
 
           <WebhookCreateDialog
             open={createOpen}
+            initialProvider={createInitialProvider}
             conversations={conversations}
             busy={busy}
             error={dialogError}

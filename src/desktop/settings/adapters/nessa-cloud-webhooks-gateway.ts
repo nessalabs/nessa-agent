@@ -10,7 +10,15 @@ import {
   type NessaCloudHooksListResult,
   type NessaCloudHooksQuotaResult,
 } from "@nessa/client"
+import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
 import { tierLabel } from "./nessa-cloud-gateway"
+
+export const NESSA_CLOUD_WEB_ORIGIN = nessaCloudDefaults.webUrl.replace(/\/+$/, "")
+
+export function githubAppConnectUrl(hookUrl: string, alreadyConnected: boolean): string {
+  const path = alreadyConnected ? "/integrations/github" : "/api/github/install"
+  return `${NESSA_CLOUD_WEB_ORIGIN}${path}?hookUrl=${encodeURIComponent(hookUrl)}`
+}
 
 export interface NessaCloudWebhooksClient {
   readonly nessaCloudHooks?: NessaCloudHooksApi
@@ -104,8 +112,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
     "Missing required provider signature header.",
   [NessaCloudDeadLetterReason.DuplicateSignature]:
     "Rejected ambiguous duplicate signature headers.",
-  [NessaCloudDeadLetterReason.InvalidSignature]:
-    "HMAC signature did not match this webhook's secret.",
+  [NessaCloudDeadLetterReason.InvalidSignature]: "Webhook signature verification failed.",
   [NessaCloudDeadLetterReason.StaleTimestamp]:
     "Signature timestamp was outside the 5-minute replay window.",
   [NessaCloudDeadLetterReason.BudgetExceeded]:

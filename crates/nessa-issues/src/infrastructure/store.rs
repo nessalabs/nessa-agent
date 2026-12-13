@@ -153,6 +153,7 @@ impl LocalIssueStore {
     pub fn lead_thread_for_github_ref(
         &self,
         organization_id: &str,
+        principal_id: &str,
         repository: &str,
         number: u64,
     ) -> Result<Option<String>, StoreError> {
@@ -167,13 +168,15 @@ impl LocalIssueStore {
                    FROM issues i \
                    JOIN assignments a ON a.issue = i.id \
                   WHERE i.organization_id = ?1 \
+                    AND i.owner_kind = 'person' \
+                    AND i.owner_id = ?2 \
                     AND a.role = 'lead' \
                     AND a.ended_at IS NULL \
                   ORDER BY a.started_at DESC, a.assignment_id DESC",
             )
             .map_err(failed)?;
         let rows = statement
-            .query_map(params![organization_id], |row| {
+            .query_map(params![organization_id, principal_id], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })
             .map_err(failed)?;

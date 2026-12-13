@@ -153,6 +153,7 @@ pub enum CloudAuditEvent {
     },
     HookDeliveryAdmitted {
         hook_id: String,
+        conversation_id: String,
         seq: u64,
         execution_id: String,
     },

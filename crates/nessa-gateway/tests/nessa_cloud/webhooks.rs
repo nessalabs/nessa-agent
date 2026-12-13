@@ -1640,4 +1640,154 @@ fn github_app_ed25519_verification_and_ci_failure_extraction() {
         ),
         Err(SignatureProblem::StaleTimestamp)
     );
+
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts - 301,
+            &req,
+        ),
+        Err(SignatureProblem::StaleTimestamp)
+    );
+
+    let missing_sig = DecryptedWebhookRequest {
+        headers: vec![("x-github-event".into(), b"workflow_run".to_vec())],
+        ..req.clone()
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &missing_sig,
+        ),
+        Err(SignatureProblem::Missing)
+    );
+
+    let valid_sig_again = sign_for(hook_id.as_str(), ts, &body);
+    let dup_header = DecryptedWebhookRequest {
+        headers: vec![
+            (
+                "x-nessa-cloud-signature".into(),
+                valid_sig_again.clone().into_bytes(),
+            ),
+            (
+                "X-Nessa-Cloud-Signature".into(),
+                valid_sig_again.clone().into_bytes(),
+            ),
+        ],
+        ..req.clone()
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &dup_header,
+        ),
+        Err(SignatureProblem::Duplicate)
+    );
+
+    let dup_ts = DecryptedWebhookRequest {
+        headers: vec![(
+            "x-nessa-cloud-signature".into(),
+            format!("t={ts},{valid_sig_again}").into_bytes(),
+        )],
+        ..req.clone()
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &dup_ts,
+        ),
+        Err(SignatureProblem::Duplicate)
+    );
+
+    let trailing_garbage = DecryptedWebhookRequest {
+        headers: vec![(
+            "x-nessa-cloud-signature".into(),
+            format!("{valid_sig_again},extra=1").into_bytes(),
+        )],
+        ..req.clone()
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &trailing_garbage,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    let non_canonical_ts = DecryptedWebhookRequest {
+        headers: vec![(
+            "x-nessa-cloud-signature".into(),
+            valid_sig_again.replacen("t=", "t=0", 1).into_bytes(),
+        )],
+        ..req.clone()
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &non_canonical_ts,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    let tampered_body = DecryptedWebhookRequest {
+        body: b"{}".to_vec(),
+        ..req.clone()
+    };
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &tampered_body,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    let other_keypair = Ed25519KeyPair::from_seed_unchecked(&[0x77u8; 32]).unwrap();
+    let other_pk =
+        IssuerPublicKey::from_bytes(other_keypair.public_key().as_ref().try_into().unwrap());
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(other_pk),
+            &hook_id,
+            1,
+            ts + 5,
+            &req,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
 }

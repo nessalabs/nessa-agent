@@ -438,18 +438,29 @@ impl nessa_gateway::nessa_cloud::webhooks::application::WebhookTargetResolver
 {
     async fn resolve_github_conversation(
         &self,
-        organization_id: &str,
+        creator: &nessa_gateway::nessa_cloud::webhooks::domain::HookCreator,
         refs: &[nessa_gateway::nessa_cloud::webhooks::application::GithubEventRef],
     ) -> Option<String> {
-        for item in refs {
-            if let Ok(Some(thread)) =
-                self.0
-                    .lead_thread_for_github_ref(organization_id, &item.repository, item.number)
-            {
-                return Some(thread);
+        let store = self.0.clone();
+        let org = creator.organization_id.clone();
+        let principal = creator.principal_id.clone();
+        let owned_refs = refs.to_vec();
+        tokio::task::spawn_blocking(move || {
+            for item in &owned_refs {
+                if let Ok(Some(thread)) = store.lead_thread_for_github_ref(
+                    &org,
+                    &principal,
+                    &item.repository,
+                    item.number,
+                ) {
+                    return Some(thread);
+                }
             }
-        }
-        None
+            None
+        })
+        .await
+        .ok()
+        .flatten()
     }
 }
 

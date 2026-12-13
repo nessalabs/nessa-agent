@@ -1109,11 +1109,8 @@ impl NessaCloudWebhooks {
             {
                 match resolver {
                     Some(ref r) => {
-                        r.resolve_github_conversation(
-                            &creator.organization_id,
-                            &extracted.github_refs,
-                        )
-                        .await
+                        r.resolve_github_conversation(&creator, &extracted.github_refs)
+                            .await
                     }
                     None => None,
                 }
@@ -1124,7 +1121,7 @@ impl NessaCloudWebhooks {
         let primary_target = routed_conversation_id
             .as_deref()
             .unwrap_or(conversation_id.as_str());
-        let admission_result = match self
+        let (admitted_conversation_id, admission_result) = match self
             .admitter
             .admit_turn(
                 &hook_id,
@@ -1139,7 +1136,8 @@ impl NessaCloudWebhooks {
                 if routed_conversation_id.is_some()
                     && primary_target != conversation_id.as_str() =>
             {
-                self.admitter
+                let fallback = self
+                    .admitter
                     .admit_turn(
                         &hook_id,
                         &creator,
@@ -1147,9 +1145,10 @@ impl NessaCloudWebhooks {
                         &extracted.event_id,
                         extracted.formatted_text,
                     )
-                    .await
+                    .await;
+                (conversation_id.clone(), fallback)
             }
-            other => other,
+            other => (primary_target.to_owned(), other),
         };
 
         let execution_id = match admission_result {
@@ -1202,6 +1201,7 @@ impl NessaCloudWebhooks {
                 },
                 event: CloudAuditEvent::HookDeliveryAdmitted {
                     hook_id: hook_id.as_str().to_owned(),
+                    conversation_id: admitted_conversation_id,
                     seq: delivery.seq,
                     execution_id,
                 },

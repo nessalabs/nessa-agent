@@ -58,7 +58,7 @@ pub struct ExtractedWebhookTurn {
 pub trait WebhookTargetResolver: Send + Sync {
     async fn resolve_github_conversation(
         &self,
-        organization_id: &str,
+        creator: &HookCreator,
         refs: &[GithubEventRef],
     ) -> Option<String>;
 }

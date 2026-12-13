@@ -130,7 +130,7 @@ impl HooksTurnAdmitter for EventBindingTurnAdmitter {
             return Err(TurnAdmissionError::UnauthorizedCreator);
         }
 
-        let binding_id = EventId::new(format!("cloud-hook:{}", hook_id.as_str()))
+        let binding_id = EventId::new(format!("cloud-hook:{}:{conversation_id}", hook_id.as_str()))
             .map_err(|_| TurnAdmissionError::ConversationUnavailable)?;
         let delivery_id = EventId::new(event_id.to_owned())
             .map_err(|_| TurnAdmissionError::ConversationUnavailable)?;
