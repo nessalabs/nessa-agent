@@ -2124,7 +2124,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   GithubPullFileTextParams:
     '{"type":["object"],"additionalProperties":false,"required":["repository","path"],"properties":{"repository":{"type":["string"],"minLength":3,"maxLength":140},"path":{"type":["string"],"minLength":1,"maxLength":1024},"oldPath":{"type":["string"],"minLength":1,"maxLength":1024},"baseSha":{"type":["string"],"minLength":40,"maxLength":40},"headSha":{"type":["string"],"minLength":40,"maxLength":40}}}',
   GithubPullFileTextResult:
-    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["ready","binary","tooLarge"]},"oldText":{"type":["string"],"maxLength":120000},"newText":{"type":["string"],"maxLength":120000},"limit":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["ready","binary","tooLarge"]},"oldText":{"type":["string"],"maxLength":120000},"newText":{"type":["string"],"maxLength":120000},"limit":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"oldImageUrl":{"type":["string"],"maxLength":2048},"newImageUrl":{"type":["string"],"maxLength":2048}}}',
   GithubPullFilesParams:
     '{"type":["object"],"additionalProperties":false,"required":["repository","number"],"properties":{"repository":{"type":["string"],"minLength":3,"maxLength":140},"number":{"type":["integer"],"minimum":1,"maximum":9007199254740991}}}',
   GithubPullFilesResult:

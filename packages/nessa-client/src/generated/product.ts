@@ -4897,6 +4897,8 @@ export interface GithubPullFileTextResult {
   oldText?: string
   newText?: string
   limit?: number
+  oldImageUrl?: string
+  newImageUrl?: string
 }
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */
 export interface PeerEnrollParams {

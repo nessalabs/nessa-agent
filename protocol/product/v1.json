@@ -12508,7 +12508,9 @@
         "state": { "type": "string", "enum": ["ready", "binary", "tooLarge"] },
         "oldText": { "type": "string", "maxLength": 120000 },
         "newText": { "type": "string", "maxLength": 120000 },
-        "limit": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "limit": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "oldImageUrl": { "type": "string", "maxLength": 2048 },
+        "newImageUrl": { "type": "string", "maxLength": 2048 }
       },
       "description": "Before/after file text for a GitHub pull request diff (github.pullFileText)."
     },

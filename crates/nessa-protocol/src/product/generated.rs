@@ -5158,6 +5158,10 @@ pub struct GithubPullFileTextResult {
     pub new_text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_image_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_image_url: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

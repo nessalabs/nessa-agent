@@ -9,7 +9,7 @@ import {
 import { createPortal } from "react-dom"
 import { ChangesView as ChangeReview } from "@nessa-ui/react/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
-import { ExternalLink, Github, LoaderCircle, X } from "lucide-react"
+import { ExternalLink, Github, Image as ImageIcon, LoaderCircle, X } from "lucide-react"
 import type { GithubPullFile } from "@nessa/client"
 import { safeHttpsUrl, type GithubPullItem } from "../model/github-issues-model"
 import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
@@ -21,9 +21,25 @@ interface LoadedPullFiles {
   readonly truncated: boolean
 }
 
+type ImagePreviewState =
+  | { readonly state: "loading" }
+  | {
+      readonly state: "ready"
+      readonly oldUrl: string | null
+      readonly newUrl: string | null
+    }
+  | { readonly state: "error"; readonly message: string }
+
 const MAX_CONCURRENT_FILE_FETCHES = 3
 const MAX_FETCH_RETRIES = 3
 const RETRY_BASE_DELAYS_MS = [300, 700, 1500] as const
+const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif"]
+
+function isImagePath(path: string): boolean {
+  const lower = path.toLowerCase()
+  const base = lower.slice(lower.lastIndexOf("/") + 1)
+  return IMAGE_EXTENSIONS.some((ext) => base.length > ext.length && base.endsWith(ext))
+}
 
 function retryDelayMs(attempt: number): number {
   const base = RETRY_BASE_DELAYS_MS[attempt] ?? 1500
@@ -68,11 +84,17 @@ export function GithubPrCodeModal({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<"overview" | "guide" | "diff">("diff")
+  const [showImages, setShowImages] = useState(false)
   const [layout, setLayout] = useState<"unified" | "split">("unified")
   const [sidebarWidth, setSidebarWidth] = useState(300)
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set())
   const [texts, setTexts] = useState<ReadonlyMap<string, DiffFileText>>(() => new Map())
+  const [imagePreviews, setImagePreviews] = useState<
+    ReadonlyMap<string, ImagePreviewState>
+  >(() => new Map())
   const requestedRef = useRef<Set<string>>(new Set())
+  const requestedImagesRef = useRef<Set<string>>(new Set())
+  const retriedImagesRef = useRef<Set<string>>(new Set())
   const queueRef = useRef<string[]>([])
   const inFlightRef = useRef(0)
   const mountedRef = useRef(true)
@@ -106,9 +128,13 @@ export function GithubPrCodeModal({
     setLoading(true)
     setError(null)
     requestedRef.current.clear()
+    requestedImagesRef.current.clear()
+    retriedImagesRef.current.clear()
     queueRef.current = []
     inFlightRef.current = 0
     setTexts(new Map())
+    setImagePreviews(new Map())
+    setShowImages(false)
     void gateway.readPullFiles(pull.fullRepo, pull.number).then((outcome) => {
       if (!mountedRef.current) return
       setLoading(false)
@@ -131,6 +157,14 @@ export function GithubPrCodeModal({
 
   const filesByPath = useMemo(
     () => new Map((loaded?.files ?? []).map((file) => [file.path, file])),
+    [loaded],
+  )
+
+  const imageFiles = useMemo(
+    () =>
+      (loaded?.files ?? []).filter(
+        (file) => isImagePath(file.path) || (file.oldPath && isImagePath(file.oldPath)),
+      ),
     [loaded],
   )
 
@@ -279,6 +313,65 @@ export function GithubPrCodeModal({
     [loaded, filesByPath, pumpQueue],
   )
 
+  useEffect(() => {
+    if (!loaded) return
+    const nonBinaryPaths = loaded.files
+      .filter((file) => !file.binary)
+      .map((file) => file.path)
+    if (nonBinaryPaths.length > 0) {
+      handleNeedTexts(nonBinaryPaths)
+    }
+  }, [loaded, handleNeedTexts])
+
+  const loadImagePreview = useCallback(
+    (file: GithubPullFile, force = false) => {
+      const readPullFileText = gateway?.readPullFileText
+      if (!loaded || !readPullFileText) return
+      if (!force && requestedImagesRef.current.has(file.path)) return
+      requestedImagesRef.current.add(file.path)
+      setImagePreviews((prev) => {
+        const next = new Map(prev)
+        next.set(file.path, { state: "loading" })
+        return next
+      })
+      void readPullFileText({
+        repository: pull.fullRepo,
+        path: file.path,
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        ...(file.status !== "added" ? { baseSha: loaded.baseSha } : {}),
+        ...(file.status !== "deleted" ? { headSha: loaded.headSha } : {}),
+      }).then((outcome) => {
+        if (!mountedRef.current) return
+        setImagePreviews((prev) => {
+          const next = new Map(prev)
+          if (!outcome.ok) {
+            next.set(file.path, { state: "error", message: outcome.sentence })
+            return next
+          }
+          const oldUrl = safeHttpsUrl(outcome.result.oldImageUrl) ?? null
+          const newUrl = safeHttpsUrl(outcome.result.newImageUrl) ?? null
+          if (!oldUrl && !newUrl) {
+            next.set(file.path, {
+              state: "error",
+              message: "Image preview isn’t available for this file.",
+            })
+            return next
+          }
+          next.set(file.path, { state: "ready", oldUrl, newUrl })
+          return next
+        })
+      })
+    },
+    [loaded, gateway, pull.fullRepo],
+  )
+
+  useEffect(() => {
+    if (!showImages || !loaded) return
+    for (const file of imageFiles) {
+      loadImagePreview(file, false)
+    }
+  }, [showImages, loaded, imageFiles, loadImagePreview])
+
   const handleReviewedChange = useCallback((path: string, on: boolean) => {
     setReviewed((prev) => {
       const next = new Set(prev)
@@ -344,7 +437,10 @@ export function GithubPrCodeModal({
             reviewed={reviewed}
             onReviewedChange={handleReviewedChange}
             mode={mode}
-            onModeChange={setMode}
+            onModeChange={(nextMode) => {
+              setShowImages(false)
+              setMode(nextMode)
+            }}
             layout={layout}
             onLayoutChange={setLayout}
           >
@@ -359,6 +455,17 @@ export function GithubPrCodeModal({
                   </div>
                   <div className="gh-code-toolbar">{toolbar}</div>
                   <div className="gh-code-actions">
+                    {imageFiles.length > 0 ? (
+                      <button
+                        type="button"
+                        className={`gh-code-img-btn ${showImages ? "active" : ""}`}
+                        aria-pressed={showImages}
+                        onClick={() => setShowImages((prev) => !prev)}
+                      >
+                        <ImageIcon className="size-3.5" />
+                        <span>Images ({imageFiles.length})</span>
+                      </button>
+                    ) : null}
                     {safeFilesUrl ? (
                       <button
                         type="button"
@@ -381,26 +488,96 @@ export function GithubPrCodeModal({
                     </button>
                   </div>
                 </div>
-                <div className="gh-code-body">
-                  {sidebar ? (
-                    <>
-                      <aside
-                        className="gh-code-side"
-                        style={{ width: `${sidebarWidth}px` }}
-                      >
-                        {sidebar}
-                      </aside>
-                      <div
-                        className="gh-code-resize"
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label="Resize files sidebar"
-                        onPointerDown={startResize}
-                      />
-                    </>
-                  ) : null}
-                  <div className="gh-code-main">{main}</div>
-                </div>
+                {showImages ? (
+                  <div className="gh-code-gallery">
+                    {imageFiles.map((file) => {
+                      const preview = imagePreviews.get(file.path)
+                      return (
+                        <section key={file.path} className="gh-code-img-card">
+                          <header className="gh-code-img-head">
+                            <span>{file.path}</span>
+                            <span className="gh-code-img-status">{file.status}</span>
+                          </header>
+                          {!preview || preview.state === "loading" ? (
+                            <div className="gh-code-img-note">
+                              <LoaderCircle className="size-4 animate-spin" />
+                              <span>Loading image…</span>
+                            </div>
+                          ) : preview.state === "error" ? (
+                            <div className="gh-code-img-note">
+                              <span>{preview.message}</span>
+                              <button
+                                type="button"
+                                className="gh-code-retry"
+                                onClick={() => loadImagePreview(file, true)}
+                              >
+                                Try again
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="gh-code-img-pair">
+                              {preview.oldUrl ? (
+                                <div className="gh-code-img-pane">
+                                  <span className="gh-code-img-label">Before</span>
+                                  <img
+                                    className="gh-code-img-el"
+                                    src={preview.oldUrl}
+                                    alt={`Before: ${file.path}`}
+                                    onError={() => {
+                                      const key = `old:${file.path}`
+                                      if (retriedImagesRef.current.has(key)) return
+                                      retriedImagesRef.current.add(key)
+                                      loadImagePreview(file, true)
+                                    }}
+                                  />
+                                </div>
+                              ) : null}
+                              {preview.newUrl ? (
+                                <div className="gh-code-img-pane">
+                                  <span className="gh-code-img-label">
+                                    {preview.oldUrl ? "After" : "Added"}
+                                  </span>
+                                  <img
+                                    className="gh-code-img-el"
+                                    src={preview.newUrl}
+                                    alt={`After: ${file.path}`}
+                                    onError={() => {
+                                      const key = `new:${file.path}`
+                                      if (retriedImagesRef.current.has(key)) return
+                                      retriedImagesRef.current.add(key)
+                                      loadImagePreview(file, true)
+                                    }}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          )}
+                        </section>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="gh-code-body">
+                    {sidebar ? (
+                      <>
+                        <aside
+                          className="gh-code-side"
+                          style={{ width: `${sidebarWidth}px` }}
+                        >
+                          {sidebar}
+                        </aside>
+                        <div
+                          className="gh-code-resize"
+                          role="separator"
+                          aria-orientation="vertical"
+                          aria-label="Resize files sidebar"
+                          onPointerDown={startResize}
+                        />
+                      </>
+                    ) : null}
+                    <div className="gh-code-main">{main}</div>
+                  </div>
+                )}
               </>
             )}
           </ChangeReview>

@@ -628,6 +628,50 @@ fn decode_github_content(value: &Value) -> Result<String, &'static str> {
     String::from_utf8(bytes).map_err(|_| "binary")
 }
 
+const IMAGE_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"];
+const TRUSTED_DOWNLOAD_HOSTS: [&str; 2] = ["raw.githubusercontent.com", "github.com"];
+
+fn is_image_path(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty()
+            && !stem.ends_with('/')
+            && IMAGE_EXTENSIONS
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+    })
+}
+
+fn trusted_download_url(value: &Value) -> Option<String> {
+    let raw = value["download_url"].as_str()?;
+    if raw.len() > MAX_URL_BYTES {
+        return None;
+    }
+    let parsed = url::Url::parse(raw).ok()?;
+    let host = parsed.host_str()?;
+    (parsed.scheme() == "https"
+        && parsed.port().is_none()
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && TRUSTED_DOWNLOAD_HOSTS.contains(&host))
+    .then(|| raw.to_owned())
+}
+
+type FileRead = Option<Result<Value, GithubReadError>>;
+
+fn image_side_url(read: &FileRead) -> Result<Option<String>, ()> {
+    match read {
+        None | Some(Err(GithubReadError::Api(GithubReadFailure::NotFound))) => Ok(None),
+        Some(Ok(value)) => trusted_download_url(value).map(Some).ok_or(()),
+        Some(Err(_)) => Err(()),
+    }
+}
+
+fn image_urls(old: &FileRead, new: &FileRead) -> Option<(Option<String>, Option<String>)> {
+    let old_url = image_side_url(old).ok()?;
+    let new_url = image_side_url(new).ok()?;
+    (old_url.is_some() || new_url.is_some()).then_some((old_url, new_url))
+}
+
 pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
     let Ok(params) = serde_json::from_value::<GithubPullFileTextParams>(frame.params.clone())
     else {
@@ -667,6 +711,22 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
     };
     let (old_res, new_res) = tokio::join!(old_fut, new_fut);
 
+    if is_image_path(&params.path) || is_image_path(old_path) {
+        if let Some((old_image_url, new_image_url)) = image_urls(&old_res, &new_res) {
+            return success(
+                &frame.id,
+                &GithubPullFileTextResult {
+                    state: "binary".to_owned(),
+                    old_text: None,
+                    new_text: None,
+                    limit: None,
+                    old_image_url,
+                    new_image_url,
+                },
+            );
+        }
+    }
+
     let parse_side =
         |res: Option<Result<Value, GithubReadError>>| -> Result<Option<String>, &'static str> {
             match res {
@@ -689,6 +749,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
                     old_text: None,
                     new_text: None,
                     limit: Some(MAX_DIFF_TEXT_BYTES as u64),
+                    old_image_url: None,
+                    new_image_url: None,
                 },
             );
         }
@@ -700,6 +762,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
                     old_text: None,
                     new_text: None,
                     limit: None,
+                    old_image_url: None,
+                    new_image_url: None,
                 },
             );
         }
@@ -719,6 +783,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
                     old_text: None,
                     new_text: None,
                     limit: Some(MAX_DIFF_TEXT_BYTES as u64),
+                    old_image_url: None,
+                    new_image_url: None,
                 },
             );
         }
@@ -730,6 +796,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
                     old_text: None,
                     new_text: None,
                     limit: None,
+                    old_image_url: None,
+                    new_image_url: None,
                 },
             );
         }
@@ -746,6 +814,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
             old_text: old_text.clone(),
             new_text: new_text.clone(),
             limit: None,
+            old_image_url: None,
+            new_image_url: None,
         },
     );
     let serialized_len = serde_json::to_vec(&reply)
@@ -763,6 +833,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
                 old_text: Some(trimmed_old),
                 new_text: Some(trimmed_new),
                 limit: None,
+                old_image_url: None,
+                new_image_url: None,
             },
         );
         let trimmed_len = serde_json::to_vec(&trimmed_reply)
@@ -779,6 +851,8 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
             old_text: None,
             new_text: None,
             limit: Some(MAX_PAYLOAD_BYTES as u64),
+            old_image_url: None,
+            new_image_url: None,
         },
     )
 }
@@ -1424,6 +1498,67 @@ fn within_comments_budget(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn recognises_image_paths_case_insensitively() {
+        for path in [
+            "a.png",
+            "docs/Shot.JPG",
+            "x.jpeg",
+            "y.Gif",
+            "z.webp",
+            "i.SVG",
+            "p.avif",
+        ] {
+            assert!(is_image_path(path), "{path}");
+        }
+        for path in ["a.pngx", "png", ".png", "dir/.png", "src/main.rs", "image"] {
+            assert!(!is_image_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn keeps_only_https_download_urls_on_trusted_github_hosts() {
+        let signed = "https://raw.githubusercontent.com/o/r/abc/a.png?token=SIGNED";
+        assert_eq!(
+            trusted_download_url(&json!({ "download_url": signed })),
+            Some(signed.to_owned())
+        );
+        for refused in [
+            "http://raw.githubusercontent.com/o/r/abc/a.png",
+            "https://raw.githubusercontent.com.evil.example/a.png",
+            "https://evil.example/a.png",
+            "https://user@raw.githubusercontent.com/a.png",
+            "https://raw.githubusercontent.com:8443/a.png",
+            "javascript:alert(1)",
+        ] {
+            assert_eq!(
+                trusted_download_url(&json!({ "download_url": refused })),
+                None,
+                "{refused}"
+            );
+        }
+        assert_eq!(trusted_download_url(&json!({ "download_url": null })), None);
+        let long = format!("https://github.com/{}", "a".repeat(MAX_URL_BYTES));
+        assert_eq!(trusted_download_url(&json!({ "download_url": long })), None);
+    }
+
+    #[test]
+    fn image_urls_need_every_present_side_to_carry_a_trusted_url() {
+        let url = "https://raw.githubusercontent.com/o/r/abc/a.png?token=t";
+        let ok: FileRead = Some(Ok(json!({ "download_url": url })));
+        let missing: FileRead = Some(Err(GithubReadError::Api(GithubReadFailure::NotFound)));
+        let untrusted: FileRead = Some(Ok(json!({ "download_url": "https://evil.example/a.png" })));
+        let failed: FileRead = Some(Err(GithubReadError::NotConnected));
+        assert_eq!(
+            image_urls(&missing, &ok),
+            Some((None, Some(url.to_owned())))
+        );
+        assert_eq!(image_urls(&ok, &None), Some((Some(url.to_owned()), None)));
+        assert_eq!(image_urls(&missing, &None), None);
+        assert_eq!(image_urls(&ok, &untrusted), None);
+        assert_eq!(image_urls(&failed, &ok), None);
+    }
 
     #[test]
     fn extracts_closing_issue_reference_with_word_boundaries() {
