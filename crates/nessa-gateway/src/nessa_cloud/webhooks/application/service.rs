@@ -21,7 +21,7 @@ use crate::nessa_cloud::webhooks::domain::{
 use super::ports::{
     ControlPlaneError, EnvelopeOpenError, HooksControlClient, HooksKeyMaterial,
     HooksStreamConnector, HooksTurnAdmitter, HooksVaultStore, SealedInboxDelivery,
-    TurnAdmissionError,
+    TurnAdmissionError, WebhookTargetResolver,
 };
 
 const INITIAL_BACKOFF: Duration = Duration::from_secs(1);
@@ -100,6 +100,7 @@ pub struct NessaCloudWebhooks {
     worker: Arc<StdMutex<WorkerState>>,
     wake: Arc<Notify>,
     backoff_initial: Duration,
+    target_resolver: StdMutex<Option<Arc<dyn WebhookTargetResolver>>>,
 }
 
 impl NessaCloudWebhooks {
@@ -164,11 +165,19 @@ impl NessaCloudWebhooks {
             })),
             wake: Arc::new(Notify::new()),
             backoff_initial,
+            target_resolver: StdMutex::new(None),
         });
         let watcher: Weak<dyn CloudConnectionWatcher> =
             Arc::downgrade(&service) as Weak<dyn CloudConnectionWatcher>;
         connections_for_watcher.add_watcher(watcher);
         service
+    }
+
+    pub fn set_target_resolver(&self, resolver: Arc<dyn WebhookTargetResolver>) {
+        *self
+            .target_resolver
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(resolver);
     }
 
     pub fn stream_state(&self) -> HooksStreamState {
@@ -1089,17 +1098,61 @@ impl NessaCloudWebhooks {
                 .await;
         }
 
-        let execution_id = match self
+        let resolver = self
+            .target_resolver
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let routed_conversation_id =
+            if matches!(provider, HookProvider::Github | HookProvider::GithubApp)
+                && !extracted.github_refs.is_empty()
+            {
+                match resolver {
+                    Some(ref r) => {
+                        r.resolve_github_conversation(
+                            &creator.organization_id,
+                            &extracted.github_refs,
+                        )
+                        .await
+                    }
+                    None => None,
+                }
+            } else {
+                None
+            };
+
+        let primary_target = routed_conversation_id
+            .as_deref()
+            .unwrap_or(conversation_id.as_str());
+        let admission_result = match self
             .admitter
             .admit_turn(
                 &hook_id,
                 &creator,
-                &conversation_id,
+                primary_target,
                 &extracted.event_id,
-                extracted.formatted_text,
+                extracted.formatted_text.clone(),
             )
             .await
         {
+            Err(TurnAdmissionError::ConversationUnavailable)
+                if routed_conversation_id.is_some()
+                    && primary_target != conversation_id.as_str() =>
+            {
+                self.admitter
+                    .admit_turn(
+                        &hook_id,
+                        &creator,
+                        &conversation_id,
+                        &extracted.event_id,
+                        extracted.formatted_text,
+                    )
+                    .await
+            }
+            other => other,
+        };
+
+        let execution_id = match admission_result {
             Ok(execution_id) => execution_id,
             Err(TurnAdmissionError::UnauthorizedCreator) => {
                 if self.verify_same_owner(expected_owner).await.is_err() {

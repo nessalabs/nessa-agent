@@ -5,7 +5,7 @@ use subtle::ConstantTimeEq;
 
 use crate::nessa_cloud::domain::IssuerPublicKey;
 use crate::nessa_cloud::webhooks::application::{
-    DecryptedWebhookRequest, ExtractedWebhookTurn, SignatureProblem,
+    DecryptedWebhookRequest, ExtractedWebhookTurn, GithubEventRef, SignatureProblem,
 };
 use crate::nessa_cloud::webhooks::domain::{
     HookId, HookProvider, HookSigningSecret, MAX_EXTRACTED_EVENT_BYTES,
@@ -339,11 +339,60 @@ fn extract_bounded_turn(
         message.push_str(&details);
     }
 
+    let github_refs = match provider {
+        HookProvider::Github | HookProvider::GithubApp => extract_github_refs(parsed_json.as_ref()),
+        _ => Vec::new(),
+    };
+
     let truncated = truncate_utf8(&message, MAX_EXTRACTED_EVENT_BYTES);
     ExtractedWebhookTurn {
         event_id,
         formatted_text: truncated,
+        github_refs,
     }
+}
+
+fn extract_github_refs(json: Option<&Value>) -> Vec<GithubEventRef> {
+    let Some(doc) = json else {
+        return Vec::new();
+    };
+    let Some(repo_raw) = json_str(doc, "/repository/full_name") else {
+        return Vec::new();
+    };
+    let repo = clean_single_line(repo_raw, 120).to_ascii_lowercase();
+    if repo.is_empty() || !repo.contains('/') {
+        return Vec::new();
+    }
+    let mut numbers = Vec::new();
+    for pointer in ["/pull_request/number", "/issue/number"] {
+        if let Some(num) = doc.pointer(pointer).and_then(Value::as_u64) {
+            if num > 0 && !numbers.contains(&num) {
+                numbers.push(num);
+            }
+        }
+    }
+    for array_pointer in [
+        "/workflow_run/pull_requests",
+        "/check_run/pull_requests",
+        "/check_suite/pull_requests",
+    ] {
+        if let Some(items) = doc.pointer(array_pointer).and_then(Value::as_array) {
+            for item in items {
+                if let Some(num) = item.get("number").and_then(Value::as_u64) {
+                    if num > 0 && !numbers.contains(&num) {
+                        numbers.push(num);
+                    }
+                }
+            }
+        }
+    }
+    numbers
+        .into_iter()
+        .map(|number| GithubEventRef {
+            repository: repo.clone(),
+            number,
+        })
+        .collect()
 }
 
 fn provider_display_name(provider: HookProvider) -> &'static str {

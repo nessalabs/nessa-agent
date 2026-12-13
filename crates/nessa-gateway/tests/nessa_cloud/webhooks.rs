@@ -1540,7 +1540,8 @@ fn github_app_ed25519_verification_and_ci_failure_extraction() {
             "name": "CI",
             "conclusion": "failure",
             "head_branch": "main",
-            "html_url": "https://github.com/nessalabs/nessa-agent/actions/runs/12345"
+            "html_url": "https://github.com/nessalabs/nessa-agent/actions/runs/12345",
+            "pull_requests": [{ "number": 2221 }]
         }
     })
     .to_string()
@@ -1596,6 +1597,9 @@ fn github_app_ed25519_verification_and_ci_failure_extraction() {
     assert!(extracted
         .formatted_text
         .contains("URL: https://github.com/nessalabs/nessa-agent/actions/runs/12345"));
+    assert_eq!(extracted.github_refs.len(), 1);
+    assert_eq!(extracted.github_refs[0].repository, "nessalabs/nessa-agent");
+    assert_eq!(extracted.github_refs[0].number, 2221);
 
     assert_eq!(
         verify_and_extract_delivery(

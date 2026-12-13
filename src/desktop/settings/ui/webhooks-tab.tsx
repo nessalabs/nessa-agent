@@ -11,6 +11,7 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { ReactReduxContext } from "react-redux"
 import {
+  NessaCloudHookProvider,
   NessaCloudHooksError,
   type NessaCloudDeadLetter,
   type NessaCloudHookCreateParams,
@@ -49,6 +50,13 @@ import {
   type WebhookConversationChoice,
 } from "./webhook-create-dialog"
 import "./webhooks-tab.css"
+
+const NESSA_CLOUD_WEB_ORIGIN = "https://cloud.nessalabs.ai"
+
+function githubConnectUrl(hookUrl: string, alreadyConnected: boolean): string {
+  const path = alreadyConnected ? "/integrations/github" : "/api/github/install"
+  return `${NESSA_CLOUD_WEB_ORIGIN}${path}?hookUrl=${encodeURIComponent(hookUrl)}`
+}
 
 type WorkspaceSessions = ReturnType<DesktopStore["getState"]>["workspace"]["sessions"]
 const emptySessions: WorkspaceSessions = {}
@@ -324,6 +332,49 @@ export function WebhooksTab() {
       setDeadLetters(next.items)
     }, "Could not dismiss rejected delivery.")
 
+  const existingGithubAppHook = listResult?.hooks.find(
+    (hook) => hook.provider === NessaCloudHookProvider.GithubApp,
+  )
+
+  const handleConnectGithub = async () => {
+    if (existingGithubAppHook) {
+      cloud.gateway?.open(githubConnectUrl(existingGithubAppHook.url, true))
+      return
+    }
+    const defaultConversation = conversations[0]
+    if (!defaultConversation) {
+      await openCreateDialog()
+      return
+    }
+    await act(async (active, isCurrent) => {
+      const created = await active.create({
+        label: "GitHub App",
+        provider: NessaCloudHookProvider.GithubApp,
+        conversationId: defaultConversation.id,
+      })
+      if (!isCurrent()) return
+      setListResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              hooks: [
+                created.hook,
+                ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+              ],
+            }
+          : undefined,
+      )
+      cloud.gateway?.open(githubConnectUrl(created.hook.url, false))
+      const [listed, nextQuota] = await Promise.all([
+        active.list().catch(() => undefined),
+        active.quota().catch(() => undefined),
+      ])
+      if (!isCurrent()) return
+      if (listed) setListResult(listed)
+      if (nextQuota) setQuota(nextQuota)
+    }, "Could not start GitHub App connection. Try again.")
+  }
+
   const state = listResult?.state
   const conversationName = (conversationId: string) => {
     const found = conversations.find((item) => item.id === conversationId)
@@ -411,6 +462,23 @@ export function WebhooksTab() {
                   : undefined)
             }
           >
+            <ItemRow
+              label="GitHub App"
+              detail={
+                existingGithubAppHook
+                  ? "Connected via Nessa Cloud · routes CI failures to linked PRs and issues automatically."
+                  : "Connect once to route CI failures, PR reviews, and issue updates without copying URLs."
+              }
+              control={
+                <RowAction
+                  disabled={busy || listResult === undefined}
+                  data-webhooks="connect-github"
+                  onClick={() => void handleConnectGithub()}
+                >
+                  {existingGithubAppHook ? "Configure on GitHub…" : "Connect GitHub…"}
+                </RowAction>
+              }
+            />
             <ItemRow
               label="Incoming webhook endpoints"
               detail="Sealed with RFC 9180 HPKE at the edge; HMAC signatures are verified locally on your gateway."

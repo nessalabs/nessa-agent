@@ -627,6 +627,13 @@ pub(super) async fn product_state(
         closures.clone(),
         share_rows.clone(),
     );
+    if let (Some(cloud), Some(composed_issues)) = (nessa_cloud.as_ref(), issues.as_ref()) {
+        cloud
+            .webhooks
+            .set_target_resolver(Arc::new(super::issues::IssueWebhookTargetResolver(
+                composed_issues.store.clone(),
+            )));
+    }
     // Every store that can hold work a group owns, asked before a group is
     // deleted. A store that did not come up may still hold a group's work on
     // disk, so it answers "cannot tell" and the deletion is refused.
