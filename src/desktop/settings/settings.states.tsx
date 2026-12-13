@@ -3,7 +3,7 @@ import { advancedMode, desktop, openSettings } from "../lightbox/window"
 import { appFeatures } from "../app-mode/model/app-mode"
 import { categoryFeature, settingsCategories } from "./model/settings-catalogue"
 
-const needsAdvanced = (category: Place["category"]) => {
+const needsAdvanced = (category: Category) => {
   const feature = categoryFeature(category.id)
   return (
     feature !== undefined &&
@@ -17,20 +17,16 @@ export default {
   widths: [1280],
 } satisfies Feature
 
-type Place = { category: (typeof settingsCategories)[number]; tab: { label: string } }
+type Category = (typeof settingsCategories)[number]
 
-const pages: Record<string, Place> = Object.fromEntries(
-  settingsCategories.flatMap((category) =>
-    category.tabs.map(
-      (tab) => [`${category.label} › ${tab.label}`, { category, tab }] as const,
-    ),
-  ),
+const pages: Record<string, Category> = Object.fromEntries(
+  settingsCategories.map((category) => [category.label, category] as const),
 )
 
 export const EveryPage = matrix({ page: Object.keys(pages) }, desktop(), {
   play: async (context, cell) => {
-    const { category, tab } = pages[cell.page]
+    const category = pages[cell.page]
     if (needsAdvanced(category)) await advancedMode(context)
-    await openSettings(context, category.label, tab.label)
+    await openSettings(context, category.label)
   },
 })
