@@ -1,9 +1,3 @@
-//! Durable evidence of each browser read, in
-//! `<namespace>/conversations/audit/browser-reads`.
-//!
-//! One file per record, named by the operation and the phase, written once.
-//! The site is a published site. A query or a fragment is not stored.
-
 use super::mode_audit::write_once;
 use crate::application::{
     BrowserReadAudit, BrowserReadAuditOutcome, BrowserReadAuditRecord, ConversationError,
@@ -20,7 +14,6 @@ pub struct DurableBrowserReadAudit {
 }
 
 impl DurableBrowserReadAudit {
-    /// Create `directory` and the audit that writes there.
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, ConversationError> {
         create_directory(&directory).map_err(|_| ConversationError::Audit)?;
         Ok(Self { directory, clock })

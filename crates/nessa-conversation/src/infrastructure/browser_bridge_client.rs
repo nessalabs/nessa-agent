@@ -1,12 +1,3 @@
-//! The local gateway's client for the desktop browser bridge.
-//!
-//! ```text
-//! exchange ──connect (same uid)──▶ hello ──▶ one request line ──▶ one response line
-//! ```
-//!
-//! A missing socket is `Err`, and the next call tries again. The connection
-//! is reused after hello.
-
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -21,7 +12,6 @@ use crate::application::BrowserReadBridge;
 const WAIT: Duration = Duration::from_secs(3);
 const MAX_LINE: usize = 4 * 1024 * 1024;
 
-/// A client of the desktop's browser socket.
 pub struct BrowserBridgeClient {
     socket: PathBuf,
     token: PathBuf,
@@ -29,7 +19,6 @@ pub struct BrowserBridgeClient {
 }
 
 impl BrowserBridgeClient {
-    /// The socket for this user's desktop.
     pub fn open() -> Self {
         let uid = current_uid();
         Self::at(
@@ -38,7 +27,6 @@ impl BrowserBridgeClient {
         )
     }
 
-    /// A client of `socket` that reads its hello token from `token`.
     pub fn at(socket: PathBuf, token: PathBuf) -> Self {
         Self {
             socket,

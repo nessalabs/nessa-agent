@@ -1,15 +1,3 @@
-//! The desktop side of a browser read.
-//!
-//! ```text
-//! line ──policy / live / origin──▶ refusal line
-//!                    │
-//!                    ▼
-//!              extract or shot ──ack──▶ baseline, only when the line was received
-//! ```
-//!
-//! A query or a fragment is removed before a site is kept. Page text is not
-//! put on a refusal.
-
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -27,33 +15,21 @@ use serde_json::Value;
 const PROFILE: &str = "browser";
 const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 
-/// What the loop knows about a tab's native view.
 #[derive(Clone)]
 pub(super) struct TabFacts {
-    /// The native child is on screen.
     pub live: bool,
-    /// The address the webview has now, already published.
     pub site: Option<PublishedSite>,
 }
 
-/// What handling one line asks the loop to do.
 pub(super) enum Decision {
-    /// Send this line. Nothing further is stored.
     Line(String),
-    /// Run `script` in [`READ_WORLD`] on `key`.
     Extract {
-        /// The native child.
         key: String,
-        /// The isolated-world script.
         script: String,
-        /// Correlates the callback.
         ticket: u64,
     },
-    /// Capture `key` and fit the image.
     Shoot {
-        /// The native child.
         key: String,
-        /// Correlates the picture.
         ticket: u64,
     },
 }

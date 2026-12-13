@@ -1,12 +1,3 @@
-//! The desktop's end of the browser socket.
-//!
-//! ```text
-//! accept ──same uid──▶ hello ──▶ one request ──▶ UI thread ──▶ one response
-//! ```
-//!
-//! A late response is dropped before it is stored as delivered. The next
-//! request tries again.
-
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};

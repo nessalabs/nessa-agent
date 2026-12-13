@@ -1,18 +1,3 @@
-//! Built-in browser reads: list tabs, read a page, take a screenshot.
-//!
-//! ```text
-//! tool ──admit──▶ audit requested ──▶ describe (no page text)
-//!                                      │
-//!                    off / grant ──────┼──▶ refuse, no title and no text
-//!                    cedar grant ──────┼──▶ recheck ──▶ extract or shot
-//!                                      ▼
-//!                               audit outcome ──▶ the capped result
-//! ```
-//!
-//! An arrow is one step. Extract runs only after Cedar allows it. The outcome
-//! audit is written before the result is returned; if that write fails, the
-//! result is dropped.
-
 use async_trait::async_trait;
 use nessa_browser_contracts::{
     accept_describe, accept_read, accept_shot, describe_request, read_request, screenshot_request,
@@ -32,110 +17,60 @@ use super::{
 use crate::domain::{AgentAccess, BrowserTool, ChatAccess, GrantInitiator, Site};
 use nessa_protocol::conversation::domain::ConversationId;
 
-/// Who is reading, and the conversation the read belongs to.
 pub struct BrowserTurn {
-    /// Owner or grant.
     pub principal: RulePrincipal,
-    /// The conversation's permission mode.
     pub mode: ChatAccess,
-    /// The workspace a remembered rule is scoped to.
     pub workspace: String,
-    /// The agent the rule is scoped to.
     pub source: String,
-    /// Whether this gateway is the local one.
     pub gateway_local: bool,
-    /// Who asked.
     pub initiator: GrantInitiator,
-    /// The caller the audit names.
     pub caller: ConversationCaller,
-    /// The conversation.
     pub conversation: ConversationId,
-    /// The execution.
     pub execution: String,
-    /// The tool call id.
     pub call: String,
 }
 
-/// What the tool returns to the conversation server.
 #[derive(Debug, PartialEq, Eq)]
 pub enum BrowserAnswer {
-    /// JSON the agent can read.
     Json(Value),
-    /// A screenshot that already fits.
-    Image {
-        /// `image/png` or `image/jpeg`.
-        mime: &'static str,
-        /// The fitted bytes.
-        bytes: Vec<u8>,
-    },
+    Image { mime: &'static str, bytes: Vec<u8> },
 }
 
-/// One step of a browser read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BrowserReadAuditOutcome {
-    /// Recorded before the host is asked.
     Requested,
-    /// The tool returned a result.
     Delivered,
-    /// The tool refused.
-    Refused {
-        /// The code the agent was told.
-        code: String,
-    },
-    /// The host did not answer.
-    Unconfirmed {
-        /// The code the agent was told.
-        code: String,
-    },
+    Refused { code: String },
+    Unconfirmed { code: String },
 }
 
-/// Evidence of one browser read. The site is a published site or a host, never a raw URL.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserReadAuditRecord {
-    /// Shared by the request and its outcome.
     pub operation_id: String,
-    /// The caller.
     pub caller: ConversationCaller,
-    /// The conversation.
     pub conversation: ConversationId,
-    /// The execution.
     pub execution: String,
-    /// The tool call.
     pub call: String,
-    /// `browser_tabs`, `browser_read`, or `browser_screenshot`.
     pub tool: String,
-    /// The tab, when the tool named one.
     pub tab: Option<String>,
-    /// The published site or its host.
     pub site: Option<String>,
-    /// Cedar rules that allowed it, when they did.
     pub policies: Vec<String>,
-    /// What this record is.
     pub outcome: BrowserReadAuditOutcome,
 }
 
-/// Commits each record before the step it records is reported.
 pub trait BrowserReadAudit: Send + Sync {
-    /// Write `record`.
     fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()>;
 }
 
-/// The desktop bridge. One exchange is one local round trip.
 #[async_trait]
 pub trait BrowserReadBridge: Send + Sync {
-    /// Send one request line and wait for one response line.
     async fn exchange(&self, request: String) -> Result<String, ()>;
 }
 
-/// The ports a read uses. Cedar stays on `policy`.
 pub struct BrowserPorts<'a> {
-    /// The desktop.
     pub bridge: &'a dyn BrowserReadBridge,
-    /// The audit.
     pub audit: &'a dyn BrowserReadAudit,
-    /// Cedar.
     pub policy: &'a dyn BrowserPolicyEvaluator,
-    /// Remembered rules.
     pub rules: &'a dyn PermissionRules,
 }
 
@@ -663,7 +598,6 @@ async fn shoot(
     Ok(body)
 }
 
-/// Run one browser read tool. `arguments` is the tool object. A URL argument is rejected.
 pub async fn perform_browser_tool(
     ports: &BrowserPorts<'_>,
     turn: &BrowserTurn,

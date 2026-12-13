@@ -1,15 +1,3 @@
-//! A conversation's browser reads, bound to the local desktop.
-//!
-//! ```text
-//! tool ──load conversation──▶ owner, mode, workspace, source
-//!                               │
-//!                               ▼
-//!                         perform_browser_tool
-//! ```
-//!
-//! The binding is the local gateway. A grant principal is refused inside
-//! `perform_browser_tool` before the desktop is asked to describe.
-
 use std::sync::Arc;
 
 use nessa_auth::domain::OwnerRef;
@@ -33,9 +21,6 @@ pub(super) struct BrowserReadBinding {
 }
 
 impl ConversationService {
-    /// Bind the desktop bridge, its audit, and the Cedar evaluator.
-    ///
-    /// `gateway_local` is true only for the gateway on this computer.
     pub fn bind_browser_reads(
         &self,
         bridge: Arc<dyn BrowserReadBridge>,
@@ -51,7 +36,6 @@ impl ConversationService {
         });
     }
 
-    /// Run one built-in browser read for an admitted turn.
     pub async fn browser_tool(
         &self,
         admitted: &AgentToolSource,

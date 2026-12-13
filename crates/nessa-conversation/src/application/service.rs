@@ -1255,7 +1255,6 @@ struct Inner {
     changes_audit: OnceLock<Arc<dyn super::ChangesAudit>>,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
-    /// Local browser reads. Unbound, every browser tool is refused.
     browser_reads: OnceLock<browser_reads::BrowserReadBinding>,
     /// Agent sends waiting to report their thread's finished turn.
     thread_reports: thread_reports::ThreadReports,

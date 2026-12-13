@@ -1,13 +1,3 @@
-//! `browser_tabs`, `browser_read`, and `browser_screenshot` on the built-in server.
-//!
-//! ```text
-//! call ──admit──▶ ConversationService::browser_tool ──▶ envelope
-//! ```
-//!
-//! The envelope is the tool result. A screenshot is image content. These
-//! results are not cut at the text-answer cap; the bridge already capped them,
-//! and the built-in line cap still applies.
-
 use base64::Engine;
 use nessa_protocol::conversation::domain::ConversationId;
 use serde_json::{json, Value};
