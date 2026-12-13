@@ -1,19 +1,33 @@
-.gh-issues-root {
-  --gh-bg: #070707;
-  --gh-panel: #0a0a0a;
-  --gh-card: #141414;
-  --gh-card-hi: #1b1b1b;
-  --gh-line: #222;
-  --gh-text: #f2f2f2;
-  --gh-muted: #8a8a8a;
-  --gh-faint: #5c5c5c;
-  --gh-green: #4ade80;
-  --gh-purple: #a78bfa;
-  --gh-red: #f87171;
-  --gh-amber: #fbbf24;
+.gh-issues-root,
+.gh-scrim {
+  --gh-panel: var(--background, #0a0a0a);
+  --gh-card: color-mix(in oklab, var(--foreground, #f2f2f2) 4.5%, var(--gh-panel));
+  --gh-card-sub: color-mix(in oklab, var(--foreground, #f2f2f2) 2.5%, var(--gh-panel));
+  --gh-card-hi: color-mix(in oklab, var(--foreground, #f2f2f2) 8%, var(--gh-panel));
+  --gh-card-active: color-mix(in oklab, var(--foreground, #f2f2f2) 12%, var(--gh-panel));
+  --gh-line: var(
+    --border,
+    color-mix(in oklab, var(--foreground, #f2f2f2) 12%, var(--gh-panel))
+  );
+  --gh-line-subtle: color-mix(in oklab, var(--foreground, #f2f2f2) 8%, var(--gh-panel));
+  --gh-text: var(--foreground, #f2f2f2);
+  --gh-body: color-mix(in oklab, var(--foreground, #f2f2f2) 82%, var(--gh-panel));
+  --gh-muted: var(
+    --desktop-muted,
+    color-mix(in oklab, var(--foreground, #f2f2f2) 58%, var(--gh-panel))
+  );
+  --gh-faint: color-mix(in oklab, var(--foreground, #f2f2f2) 40%, var(--gh-panel));
+  --gh-inverse-bg: var(--foreground, #f2f2f2);
+  --gh-inverse-fg: var(--background, #0a0a0a);
+  --gh-green: #22c55e;
+  --gh-purple: #8b5cf6;
+  --gh-red: #ef4444;
+  --gh-amber: #f59e0b;
   --gh-r-lg: 22px;
   --gh-r-md: 14px;
+}
 
+.gh-issues-root {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -86,13 +100,13 @@
   height: 38px;
   padding: 0 18px;
   border-radius: var(--desktop-radius-pill);
-  background: var(--gh-text);
-  color: #0a0a0a;
+  background: var(--gh-inverse-bg);
+  color: var(--gh-inverse-fg);
   font-weight: 500;
 }
 
 .gh-pill:hover {
-  background: #fff;
+  opacity: 0.92;
 }
 
 .gh-sticky {
@@ -156,7 +170,7 @@
 }
 
 .gh-seg button[aria-pressed="true"] {
-  background: #262626;
+  background: var(--gh-card-active);
   color: var(--gh-text);
 }
 
@@ -218,8 +232,8 @@
   transform: translate(-50%, -2px);
   padding: 4px 8px;
   border-radius: 6px;
-  background: #262626;
-  border: 1px solid #333;
+  background: var(--gh-card);
+  border: 1px solid var(--gh-line);
   color: var(--gh-text);
   font-size: 12px;
   white-space: nowrap;
@@ -317,13 +331,13 @@
 }
 
 .gh-bk[aria-pressed="true"] {
-  background: var(--gh-text);
-  color: #0a0a0a;
-  border-color: var(--gh-text);
+  background: var(--gh-inverse-bg);
+  color: var(--gh-inverse-fg);
+  border-color: var(--gh-inverse-bg);
 }
 
 .gh-bk[aria-pressed="true"] .c {
-  color: #555;
+  color: color-mix(in oklab, var(--gh-inverse-fg) 65%, transparent);
 }
 
 .gh-bk[draggable="true"] {
@@ -384,7 +398,7 @@
 }
 
 .gh-chip button:hover {
-  background: #2a2a2a;
+  background: var(--gh-card-active);
   color: var(--gh-text);
 }
 
@@ -464,7 +478,7 @@
   width: 100%;
   padding: 14px 20px;
   text-align: left;
-  border-top: 1px solid #1c1c1c;
+  border-top: 1px solid var(--gh-line-subtle);
   cursor: pointer;
 }
 
@@ -487,6 +501,11 @@
   flex: none;
   display: grid;
   place-items: center;
+}
+
+.gh-row > .gh-state {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 
 .gh-state.open {
@@ -614,8 +633,8 @@
   height: 22px;
   padding: 0 9px;
   border-radius: var(--desktop-radius-pill);
-  background: #1f1f1f;
-  border: 1px solid #2a2a2a;
+  background: var(--gh-card-hi);
+  border: 1px solid var(--gh-line);
   color: var(--gh-muted);
   font-size: 12px;
 }
@@ -634,11 +653,11 @@
   width: max-content;
   max-width: 240px;
   padding: 8px;
-  background: #1a1a1a;
-  border: 1px solid #2c2c2c;
+  background: var(--gh-card);
+  border: 1px solid var(--gh-line);
   border-radius: 12px;
   z-index: 5;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
 }
 
 .gh-more:hover .tip,
@@ -650,7 +669,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #262626;
+  background: var(--gh-card-active);
   color: var(--gh-muted);
   font-size: 10px;
   font-weight: 600;
@@ -661,7 +680,7 @@
 
 .gh-av.none {
   background: none;
-  border: 1px dashed #333;
+  border: 1px dashed var(--gh-line);
 }
 
 .gh-empty {
@@ -696,10 +715,10 @@
 .gh-pop {
   position: absolute;
   z-index: 20;
-  background: #141414;
-  border: 1px solid #2a2a2a;
+  background: var(--gh-card);
+  border: 1px solid var(--gh-line);
   border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   padding: 6px;
   width: 280px;
   max-width: calc(100% - 24px);
@@ -741,7 +760,7 @@
 
 .gh-pop .item:hover,
 .gh-pop .item.hl {
-  background: #1f1f1f;
+  background: var(--gh-card-hi);
 }
 
 .gh-pop .item .val {
@@ -759,7 +778,7 @@
 
 .gh-pop hr {
   border: 0;
-  border-top: 1px solid #222;
+  border-top: 1px solid var(--gh-line);
   margin: 6px 4px;
 }
 
@@ -768,7 +787,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px 8px;
-  border-bottom: 1px solid #222;
+  border-bottom: 1px solid var(--gh-line);
   margin-bottom: 4px;
   color: var(--gh-faint);
 }
@@ -787,16 +806,16 @@
   width: 16px;
   height: 16px;
   border-radius: 5px;
-  border: 1px solid #3a3a3a;
+  border: 1px solid var(--gh-line);
   display: grid;
   place-items: center;
   flex: none;
 }
 
 .gh-check.on {
-  background: var(--gh-text);
-  border-color: var(--gh-text);
-  color: #0a0a0a;
+  background: var(--gh-inverse-bg);
+  border-color: var(--gh-inverse-bg);
+  color: var(--gh-inverse-fg);
 }
 
 .gh-check svg {
@@ -816,10 +835,10 @@
   width: 30px;
   height: 18px;
   border-radius: var(--desktop-radius-pill);
-  background: #2c2c2c;
+  background: var(--gh-card-active);
   position: relative;
   flex: none;
-  transition: background 0.15s;
+  transition: background-color var(--desktop-fast);
 }
 
 .gh-toggle::after {
@@ -830,8 +849,10 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #888;
-  transition: all 0.15s;
+  background: var(--gh-muted);
+  transition:
+    transform var(--desktop-fast),
+    background-color var(--desktop-fast);
 }
 
 .gh-toggle.on {
@@ -839,8 +860,8 @@
 }
 
 .gh-toggle.on::after {
-  left: 14px;
-  background: #0a0a0a;
+  transform: translateX(12px);
+  background: var(--gh-inverse-fg);
 }
 
 .gh-run {
@@ -854,7 +875,7 @@
 }
 
 a.gh-run:hover {
-  background: #1f1f1f;
+  background: var(--gh-card-hi);
 }
 
 .gh-run .nm {
@@ -911,7 +932,7 @@ a.gh-run:hover {
 }
 
 .gh-order:hover {
-  background: #1a1a1a;
+  background: var(--gh-card-hi);
 }
 
 .gh-order .nm {
@@ -944,7 +965,7 @@ a.gh-run:hover {
 }
 
 .gh-mv:hover:not(:disabled) {
-  background: #262626;
+  background: var(--gh-card-active);
   color: var(--gh-text);
 }
 
@@ -956,34 +977,24 @@ a.gh-run:hover {
 .gh-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   display: grid;
   place-items: center;
   padding: 28px;
   z-index: 60;
-  color: #f2f2f2;
+  color: var(--gh-text);
 }
 
 .gh-modal {
   width: min(1080px, 100%);
   height: min(760px, 100%);
-  background: #141414;
-  border: 1px solid #262626;
+  background: var(--gh-card);
+  border: 1px solid var(--gh-line);
   border-radius: 24px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  --gh-card: #141414;
-  --gh-line: #222;
-  --gh-text: #f2f2f2;
-  --gh-muted: #8a8a8a;
-  --gh-faint: #5c5c5c;
-  --gh-green: #4ade80;
-  --gh-purple: #a78bfa;
-  --gh-red: #f87171;
-  --gh-amber: #fbbf24;
-  --gh-r-md: 14px;
 }
 
 .gh-mhead {
@@ -1002,7 +1013,7 @@ a.gh-run:hover {
 
 .gh-kbd {
   font-size: 11px;
-  border: 1px solid #2c2c2c;
+  border: 1px solid var(--gh-line);
   border-radius: 6px;
   padding: 1px 6px;
   color: var(--gh-muted);
@@ -1018,7 +1029,7 @@ a.gh-run:hover {
 }
 
 .gh-ibtn:hover {
-  background: #222;
+  background: var(--gh-card-active);
   color: var(--gh-text);
 }
 
@@ -1047,7 +1058,7 @@ a.gh-run:hover {
 
 .gh-mmain p {
   margin: 0;
-  color: #c9c9c9;
+  color: var(--gh-body);
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -1064,8 +1075,8 @@ a.gh-run:hover {
 .gh-branch code {
   font-family: ui-monospace, "Geist Mono", "SF Mono", monospace;
   font-size: 12.5px;
-  background: #1c1c1c;
-  border: 1px solid #262626;
+  background: var(--gh-card-hi);
+  border: 1px solid var(--gh-line);
   border-radius: 7px;
   padding: 2px 7px;
   color: var(--gh-text);
@@ -1146,7 +1157,7 @@ a.gh-run:hover {
 }
 
 .gh-act-card {
-  background: #101010;
+  background: var(--gh-card-sub);
   border: 1px solid var(--gh-line);
   border-radius: 14px;
   overflow: hidden;
@@ -1197,7 +1208,7 @@ a.gh-run:hover {
 }
 
 .gh-act-tool:hover {
-  background: #1d1d1d;
+  background: var(--gh-card-hi);
   color: var(--gh-text);
 }
 
@@ -1212,13 +1223,13 @@ a.gh-run:hover {
   flex-direction: column;
   gap: 10px;
   font-size: 13.5px;
-  color: #d4d4d4;
+  color: var(--gh-body);
   line-height: 1.6;
 }
 
 .gh-act-body .gh-md-p {
   margin: 0;
-  color: #d4d4d4;
+  color: var(--gh-body);
 }
 
 .gh-act-body strong {
@@ -1229,8 +1240,8 @@ a.gh-run:hover {
 .gh-act-body code {
   font-family: ui-monospace, "Geist Mono", "SF Mono", monospace;
   font-size: 12px;
-  background: #1c1c1c;
-  border: 1px solid #262626;
+  background: var(--gh-card-hi);
+  border: 1px solid var(--gh-line);
   border-radius: 5px;
   padding: 1px 5px;
   color: var(--gh-text);
@@ -1239,8 +1250,8 @@ a.gh-run:hover {
 .gh-md-pre {
   margin: 0;
   padding: 10px 12px;
-  background: #0b0b0b;
-  border: 1px solid #222;
+  background: var(--gh-panel);
+  border: 1px solid var(--gh-line);
   border-radius: 8px;
   overflow-x: auto;
 }
@@ -1269,6 +1280,7 @@ a.gh-run:hover {
 .gh-md-list {
   margin: 0;
   padding-left: 20px;
+  list-style-type: disc;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1284,8 +1296,8 @@ a.gh-run:hover {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-top: 1px solid #1d1d1d;
-  background: #0d0d0d;
+  border-top: 1px solid var(--gh-line-subtle);
+  background: var(--gh-panel);
 }
 
 .gh-act-composer {
@@ -1293,7 +1305,7 @@ a.gh-run:hover {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  background: #101010;
+  background: var(--gh-card-sub);
   border: 1px solid var(--gh-line);
   border-radius: 12px;
 }
@@ -1316,7 +1328,7 @@ a.gh-run:hover {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: #242424;
+  background: var(--gh-card-active);
   color: var(--gh-muted);
   display: grid;
   place-items: center;
@@ -1324,7 +1336,7 @@ a.gh-run:hover {
 }
 
 .gh-act-send:hover {
-  background: #333;
+  background: var(--gh-line);
   color: var(--gh-text);
 }
 
@@ -1339,14 +1351,14 @@ a.gh-run:hover {
   gap: 10px;
   width: 100%;
   padding: 12px 14px;
-  background: #101010;
+  background: var(--gh-card-sub);
   border: 1px solid var(--gh-line);
   border-radius: var(--gh-r-md);
   text-align: left;
 }
 
 .gh-link:hover {
-  background: #171717;
+  background: var(--gh-card-hi);
 }
 
 .gh-link .s {
