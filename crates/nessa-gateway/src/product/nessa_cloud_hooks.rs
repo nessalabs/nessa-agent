@@ -173,6 +173,7 @@ fn caller_from_session(session: &AuthenticatedSession) -> CloudCaller {
 fn from_wire_provider(provider: NessaCloudHookProvider) -> HookProvider {
     match provider {
         NessaCloudHookProvider::Github => HookProvider::Github,
+        NessaCloudHookProvider::GithubApp => HookProvider::GithubApp,
         NessaCloudHookProvider::Linear => HookProvider::Linear,
         NessaCloudHookProvider::Stripe => HookProvider::Stripe,
         NessaCloudHookProvider::Sentry => HookProvider::Sentry,
@@ -183,6 +184,7 @@ fn from_wire_provider(provider: NessaCloudHookProvider) -> HookProvider {
 fn to_wire_provider(provider: HookProvider) -> NessaCloudHookProvider {
     match provider {
         HookProvider::Github => NessaCloudHookProvider::Github,
+        HookProvider::GithubApp => NessaCloudHookProvider::GithubApp,
         HookProvider::Linear => NessaCloudHookProvider::Linear,
         HookProvider::Stripe => NessaCloudHookProvider::Stripe,
         HookProvider::Sentry => NessaCloudHookProvider::Sentry,

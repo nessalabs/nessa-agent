@@ -707,7 +707,7 @@ impl Harness {
             access,
             connections.clone(),
             Arc::new(VaultCloudWebhooksStore(vault.clone())),
-            Arc::new(HpkeHooksCrypto),
+            Arc::new(HpkeHooksCrypto::without_cloud_issuer()),
             control,
             Arc::new(BinaryWsStreamConnector::new(identity)),
             admitter.clone(),
@@ -830,7 +830,7 @@ fn spec_nchook_001_hpke_envelope_roundtrip_and_reference_vector() {
 
 #[test]
 fn spec_nchook_001_key_rotation_opens_previous_key_id() {
-    let crypto = HpkeHooksCrypto;
+    let crypto = HpkeHooksCrypto::without_cloud_issuer();
     let first = inbox_keypair_from_secret_bytes([0x31u8; 32], 1_700_000_000);
     let second =
         inbox_keypair_from_secret_bytes([0x32u8; 32], 1_700_000_000 + INBOX_KEY_ROTATION_SECONDS);
@@ -974,6 +974,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
     let extracted = verify_and_extract_delivery(
         HookProvider::Github,
         &secret,
+        None,
         &hook_id,
         1,
         1_750_000_000,
@@ -995,6 +996,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
         verify_and_extract_delivery(
             HookProvider::Github,
             &secret,
+            None,
             &hook_id,
             2,
             1_750_000_000,
@@ -1015,6 +1017,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
     let stripe_ok = verify_and_extract_delivery(
         HookProvider::Stripe,
         &secret,
+        None,
         &hook_id,
         3,
         1_750_000_120,
@@ -1027,6 +1030,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
         verify_and_extract_delivery(
             HookProvider::Stripe,
             &secret,
+            None,
             &hook_id,
             4,
             1_750_000_400,
@@ -1053,6 +1057,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
         verify_and_extract_delivery(
             HookProvider::Github,
             &secret,
+            None,
             &hook_id,
             5,
             1_750_000_000,
@@ -1076,6 +1081,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
         verify_and_extract_delivery(
             HookProvider::Stripe,
             &secret,
+            None,
             &hook_id,
             6,
             1_750_000_000,
@@ -1103,6 +1109,7 @@ fn spec_nchook_002_signature_verifiers_and_16kib_extraction_bound() {
     let sanitized = verify_and_extract_delivery(
         HookProvider::Github,
         &secret,
+        None,
         &hook_id,
         7,
         1_750_000_000,
@@ -1509,5 +1516,124 @@ async fn spec_nchook_003_lifecycle_stream_idleness_audit_rollback_and_schema_bou
     assert_eq!(
         schema["$defs"]["NessaCloudDeadLettersResult"]["properties"]["items"]["maxItems"].as_u64(),
         Some(MAX_CLOUD_DEAD_LETTERS as u64)
+    );
+}
+
+#[test]
+fn github_app_ed25519_verification_and_ci_failure_extraction() {
+    use crate::nessa_cloud::domain::IssuerPublicKey;
+    use base64::Engine as _;
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+
+    let seed = [0x42u8; 32];
+    let keypair = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+    let issuer_pk = IssuerPublicKey::from_bytes(keypair.public_key().as_ref().try_into().unwrap());
+    let hook_id = HookId::new("whk_github_app_ci".into()).unwrap();
+    let unused_secret = HookSigningSecret::from_bytes([0x99u8; 32]);
+    let ts: u64 = 1_750_000_100;
+
+    let body = serde_json::json!({
+        "action": "completed",
+        "repository": { "full_name": "nessalabs/nessa-agent" },
+        "sender": { "login": "spanthee" },
+        "workflow_run": {
+            "name": "CI",
+            "conclusion": "failure",
+            "head_branch": "main",
+            "html_url": "https://github.com/nessalabs/nessa-agent/actions/runs/12345"
+        }
+    })
+    .to_string()
+    .into_bytes();
+
+    let sign_for = |target_hook: &str, timestamp: u64, payload: &[u8]| -> String {
+        let mut msg = Vec::new();
+        msg.extend_from_slice(b"nessa-github-app-v1\0");
+        msg.extend_from_slice(target_hook.as_bytes());
+        msg.push(0);
+        msg.extend_from_slice(timestamp.to_string().as_bytes());
+        msg.push(0);
+        msg.extend_from_slice(payload);
+        let sig = keypair.sign(&msg);
+        format!(
+            "t={timestamp},v1={}",
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sig.as_ref())
+        )
+    };
+
+    let valid_sig = sign_for(hook_id.as_str(), ts, &body);
+    let req = DecryptedWebhookRequest {
+        method: "POST".into(),
+        path: "/hooks/whk_github_app_ci".into(),
+        headers: vec![
+            ("x-github-event".into(), b"workflow_run".to_vec()),
+            ("x-github-delivery".into(), b"deliv-ci-1".to_vec()),
+            ("x-nessa-cloud-signature".into(), valid_sig.into_bytes()),
+        ],
+        body: body.clone(),
+    };
+
+    let extracted = verify_and_extract_delivery(
+        HookProvider::GithubApp,
+        &unused_secret,
+        Some(issuer_pk),
+        &hook_id,
+        1,
+        ts + 5,
+        &req,
+    )
+    .expect("valid cloud-signed GitHub App delivery must pass");
+    assert_eq!(extracted.event_id, "deliv-ci-1");
+    assert!(extracted
+        .formatted_text
+        .contains("[Incoming webhook · GitHub App · whk_github_app_ci]"));
+    assert!(extracted
+        .formatted_text
+        .contains("Event: workflow_run.completed on nessalabs/nessa-agent (by spanthee)"));
+    assert!(extracted.formatted_text.contains("Title: CI"));
+    assert!(extracted.formatted_text.contains("Conclusion: failure"));
+    assert!(extracted.formatted_text.contains("Branch: main"));
+    assert!(extracted
+        .formatted_text
+        .contains("URL: https://github.com/nessalabs/nessa-agent/actions/runs/12345"));
+
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            None,
+            &hook_id,
+            1,
+            ts + 5,
+            &req,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    let other_hook = HookId::new("whk_other_hook".into()).unwrap();
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &other_hook,
+            1,
+            ts + 5,
+            &req,
+        ),
+        Err(SignatureProblem::Invalid)
+    );
+
+    assert_eq!(
+        verify_and_extract_delivery(
+            HookProvider::GithubApp,
+            &unused_secret,
+            Some(issuer_pk),
+            &hook_id,
+            1,
+            ts + 301,
+            &req,
+        ),
+        Err(SignatureProblem::StaleTimestamp)
     );
 }

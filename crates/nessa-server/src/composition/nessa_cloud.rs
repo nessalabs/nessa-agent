@@ -161,7 +161,7 @@ pub(super) fn compose(
         vault_access,
         connections.clone(),
         Arc::new(VaultCloudWebhooksStore(vault)),
-        Arc::new(HpkeHooksCrypto),
+        Arc::new(HpkeHooksCrypto::new(config.issuer_public_key)),
         control,
         Arc::new(BinaryWsStreamConnector::new(identity)),
         admitter.clone(),

@@ -1,7 +1,9 @@
-use ring::hmac;
+use base64::Engine as _;
+use ring::{hmac, signature};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 
+use crate::nessa_cloud::domain::IssuerPublicKey;
 use crate::nessa_cloud::webhooks::application::{
     DecryptedWebhookRequest, ExtractedWebhookTurn, SignatureProblem,
 };
@@ -11,10 +13,12 @@ use crate::nessa_cloud::webhooks::domain::{
 
 const MAX_TIMESTAMP_SKEW_SECONDS: u64 = 300;
 const MAX_EVENT_ID_LEN: usize = 96;
+const CLOUD_GITHUB_APP_SIGNATURE_CONTEXT: &[u8] = b"nessa-github-app-v1\0";
 
 pub fn verify_and_extract_delivery(
     provider: HookProvider,
     secret: &HookSigningSecret,
+    issuer_public_key: Option<IssuerPublicKey>,
     hook_id: &HookId,
     seq: u64,
     received_at_seconds: u64,
@@ -22,6 +26,9 @@ pub fn verify_and_extract_delivery(
 ) -> Result<ExtractedWebhookTurn, SignatureProblem> {
     match provider {
         HookProvider::Github => verify_github(secret, request)?,
+        HookProvider::GithubApp => {
+            verify_cloud_github_app(issuer_public_key, hook_id, request, received_at_seconds)?
+        }
         HookProvider::Linear => verify_raw_hex_header(secret, request, "linear-signature")?,
         HookProvider::Stripe => verify_timestamped_v1(
             secret,
@@ -68,6 +75,71 @@ fn verify_github(
         .ok_or(SignatureProblem::Invalid)?;
     let secret_hex = secret.to_hex();
     verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig)
+}
+
+fn verify_cloud_github_app(
+    issuer_public_key: Option<IssuerPublicKey>,
+    hook_id: &HookId,
+    request: &DecryptedWebhookRequest,
+    received_at_seconds: u64,
+) -> Result<(), SignatureProblem> {
+    let header = single_header_str(&request.headers, "x-nessa-cloud-signature")?;
+    let issuer_key = issuer_public_key.ok_or(SignatureProblem::Invalid)?;
+
+    let mut timestamp: Option<u64> = None;
+    let mut v1_candidates: Vec<&str> = Vec::new();
+    for part in header.split(',') {
+        let trimmed = part.trim();
+        if let Some(ts_str) = trimmed.strip_prefix("t=") {
+            if timestamp.is_some() {
+                return Err(SignatureProblem::Duplicate);
+            }
+            let parsed = ts_str
+                .parse::<u64>()
+                .map_err(|_| SignatureProblem::Invalid)?;
+            timestamp = Some(parsed);
+        } else if let Some(sig) = trimmed.strip_prefix("v1=") {
+            if v1_candidates.len() >= MAX_V1_SIGNATURES {
+                return Err(SignatureProblem::Invalid);
+            }
+            v1_candidates.push(sig);
+        }
+    }
+
+    let ts = timestamp.ok_or(SignatureProblem::Invalid)?;
+    if v1_candidates.is_empty() {
+        return Err(SignatureProblem::Invalid);
+    }
+    if ts.abs_diff(received_at_seconds) > MAX_TIMESTAMP_SKEW_SECONDS {
+        return Err(SignatureProblem::StaleTimestamp);
+    }
+
+    let ts_text = ts.to_string();
+    let hook_bytes = hook_id.as_str().as_bytes();
+    let mut signed_payload = Vec::with_capacity(
+        CLOUD_GITHUB_APP_SIGNATURE_CONTEXT.len()
+            + hook_bytes.len()
+            + 1
+            + ts_text.len()
+            + 1
+            + request.body.len(),
+    );
+    signed_payload.extend_from_slice(CLOUD_GITHUB_APP_SIGNATURE_CONTEXT);
+    signed_payload.extend_from_slice(hook_bytes);
+    signed_payload.push(0);
+    signed_payload.extend_from_slice(ts_text.as_bytes());
+    signed_payload.push(0);
+    signed_payload.extend_from_slice(&request.body);
+
+    let verifier = signature::UnparsedPublicKey::new(&signature::ED25519, issuer_key.as_bytes());
+    for candidate in v1_candidates {
+        if let Ok(sig_bytes) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(candidate) {
+            if sig_bytes.len() == 64 && verifier.verify(&signed_payload, &sig_bytes).is_ok() {
+                return Ok(());
+            }
+        }
+    }
+    Err(SignatureProblem::Invalid)
 }
 
 fn verify_raw_hex_header(
@@ -236,7 +308,9 @@ fn extract_bounded_turn(
     let fallback_event_id = format!("hook-{}-{seq}", sanitize_token(hook_id.as_str()));
 
     let (raw_event_id, header_line, details) = match provider {
-        HookProvider::Github => extract_github(request, parsed_json.as_ref(), &fallback_event_id),
+        HookProvider::Github | HookProvider::GithubApp => {
+            extract_github(request, parsed_json.as_ref(), &fallback_event_id)
+        }
         HookProvider::Linear => extract_linear(request, parsed_json.as_ref(), &fallback_event_id),
         HookProvider::Stripe => extract_stripe(parsed_json.as_ref(), &fallback_event_id),
         HookProvider::Sentry => extract_sentry(request, parsed_json.as_ref(), &fallback_event_id),
@@ -275,6 +349,7 @@ fn extract_bounded_turn(
 fn provider_display_name(provider: HookProvider) -> &'static str {
     match provider {
         HookProvider::Github => "GitHub",
+        HookProvider::GithubApp => "GitHub App",
         HookProvider::Linear => "Linear",
         HookProvider::Stripe => "Stripe",
         HookProvider::Sentry => "Sentry",
@@ -322,9 +397,24 @@ fn extract_github(
     {
         lines.push(format!("Title: {}", clean_single_line(title, 300)));
     }
+    if let Some(conclusion) = json_str(doc, "/workflow_run/conclusion")
+        .or_else(|| json_str(doc, "/check_run/conclusion"))
+        .or_else(|| json_str(doc, "/check_suite/conclusion"))
+    {
+        lines.push(format!("Conclusion: {}", clean_single_line(conclusion, 64)));
+    }
+    if let Some(branch) = json_str(doc, "/workflow_run/head_branch")
+        .or_else(|| json_str(doc, "/check_suite/head_branch"))
+        .or_else(|| json_str(doc, "/pull_request/head/ref"))
+    {
+        lines.push(format!("Branch: {}", clean_single_line(branch, 200)));
+    }
     if let Some(url) = json_str(doc, "/pull_request/html_url")
         .or_else(|| json_str(doc, "/issue/html_url"))
         .or_else(|| json_str(doc, "/comment/html_url"))
+        .or_else(|| json_str(doc, "/workflow_run/html_url"))
+        .or_else(|| json_str(doc, "/check_run/html_url"))
+        .or_else(|| json_str(doc, "/check_run/details_url"))
         .or_else(|| json_str(doc, "/compare"))
     {
         lines.push(format!("URL: {}", clean_single_line(url, 500)));
@@ -332,6 +422,8 @@ fn extract_github(
     if let Some(body) = json_str(doc, "/comment/body")
         .or_else(|| json_str(doc, "/pull_request/body"))
         .or_else(|| json_str(doc, "/issue/body"))
+        .or_else(|| json_str(doc, "/check_run/output/summary"))
+        .or_else(|| json_str(doc, "/check_run/output/title"))
         .or_else(|| json_str(doc, "/head_commit/message"))
     {
         let trimmed = body.trim();

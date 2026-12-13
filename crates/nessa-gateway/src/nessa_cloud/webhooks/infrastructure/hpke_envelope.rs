@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
-use crate::nessa_cloud::domain::GatewayPublicKey;
+use crate::nessa_cloud::domain::{GatewayPublicKey, IssuerPublicKey};
 use crate::nessa_cloud::webhooks::application::{
     DecryptedWebhookRequest, EntropyUnavailable, EnvelopeOpenError, ExtractedWebhookTurn,
     HooksKeyMaterial, SealedInboxDelivery, SignatureProblem,
@@ -387,7 +387,24 @@ pub fn seal_request_envelope_for_test(
     )
 }
 
-pub struct HpkeHooksCrypto;
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HpkeHooksCrypto {
+    issuer_public_key: Option<IssuerPublicKey>,
+}
+
+impl HpkeHooksCrypto {
+    pub fn new(issuer_public_key: IssuerPublicKey) -> Self {
+        Self {
+            issuer_public_key: Some(issuer_public_key),
+        }
+    }
+
+    pub fn without_cloud_issuer() -> Self {
+        Self {
+            issuer_public_key: None,
+        }
+    }
+}
 
 impl HooksKeyMaterial for HpkeHooksCrypto {
     fn generate_inbox_keypair(&self, now_seconds: u64) -> Result<InboxKeyPair, EntropyUnavailable> {
@@ -438,6 +455,14 @@ impl HooksKeyMaterial for HpkeHooksCrypto {
         received_at_seconds: u64,
         request: &DecryptedWebhookRequest,
     ) -> Result<ExtractedWebhookTurn, SignatureProblem> {
-        verify_and_extract_delivery(provider, secret, hook_id, seq, received_at_seconds, request)
+        verify_and_extract_delivery(
+            provider,
+            secret,
+            self.issuer_public_key,
+            hook_id,
+            seq,
+            received_at_seconds,
+            request,
+        )
     }
 }
