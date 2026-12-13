@@ -264,8 +264,6 @@ export const sentences = {
   auditUnavailable: "The gateway couldn’t record this change. Nothing changed.",
   linkingBusy: "Another change is still applying. Try again in a moment.",
   linkingOff: "Turn on phone linking first.",
-  turnOnLinking:
-    "To turn on phone linking, press Pair in Settings › Connections › Linked devices.",
   linkingForGateway:
     "So the other gateway can reach this Mac, press Pair in Settings › Connections › Linked devices. That turns on linking.",
   linkingForOrganization: (name: string) =>

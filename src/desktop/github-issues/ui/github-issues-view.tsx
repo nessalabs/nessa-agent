@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react"
 import { useNow } from "../../../clock"
+import { useVaultSettled } from "../../../vault"
 import { openSettings } from "../../settings"
 import {
   CHECKS_LABELS,
@@ -159,6 +160,7 @@ export default function GithubIssuesView({
   const gateway = useGithubFeedGateway()
   const openUrl = useGithubOpenUrl()
   const nowMs = useNow(60_000)
+  const vaultSettled = useVaultSettled()
 
   const [loadState, setLoadState] = useState<LoadState>(() =>
     initialData ? { phase: "ready", data: initialData } : { phase: "loading" },
@@ -247,7 +249,23 @@ export default function GithubIssuesView({
       return
     }
     void loadFeed(false)
-  }, [initialData, loadFeed])
+  }, [initialData, loadFeed, vaultSettled])
+
+  useEffect(() => {
+    if (initialData || loadState.phase !== "error") return
+    const retry = () => {
+      void loadFeed(false)
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") retry()
+    }
+    window.addEventListener("focus", retry)
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      window.removeEventListener("focus", retry)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [initialData, loadState.phase, loadFeed])
 
   const data = loadState.phase === "ready" ? loadState.data : null
   const issues = useMemo(() => data?.issues ?? [], [data])

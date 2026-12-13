@@ -93,6 +93,7 @@ pub(super) async fn feed(
     let mut issues: Vec<GithubFeedIssue> = Vec::new();
     let mut pulls: Vec<(GithubFeedPull, Option<CommitSha>)> = Vec::new();
     let mut any_repo_succeeded = repo_names.is_empty();
+    let mut any_auth_error = false;
 
     for (full_name, issues_res, pulls_res) in repo_results {
         match issues_res {
@@ -104,8 +105,11 @@ pub(super) async fn feed(
                     }
                 }
             }
-            Err(error) if is_auth_error(&error) => {
-                return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+            Err(error) => {
+                tracing::warn!(repo = %full_name, ?error, "github.feed issues read failed");
+                if is_auth_error(&error) {
+                    any_auth_error = true;
+                }
             }
             _ => {}
         }
@@ -118,15 +122,23 @@ pub(super) async fn feed(
                     }
                 }
             }
-            Err(error) if is_auth_error(&error) => {
-                return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+            Err(error) => {
+                tracing::warn!(repo = %full_name, ?error, "github.feed pulls read failed");
+                if is_auth_error(&error) {
+                    any_auth_error = true;
+                }
             }
             _ => {}
         }
     }
 
     if !any_repo_succeeded {
-        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+        let code = if any_auth_error {
+            GithubErrorCode::GithubNotConnected
+        } else {
+            GithubErrorCode::GithubUnreachable
+        };
+        return failure(&frame.id, code.as_str());
     }
 
     issues.sort_by_key(|a| Reverse(a.updated_at_ms));
@@ -390,7 +402,10 @@ async fn resolve_repositories(
         .connections
         .read_user(GithubUserRead::Installations)
         .await
-        .map_err(failed)?;
+        .map_err(|error| {
+            tracing::warn!(?error, "github.feed installations read failed");
+            failed(error)
+        })?;
     let Some(listed) = installations["installations"].as_array() else {
         return Err(ResolveError::Github(GithubErrorCode::GithubUnreachable));
     };
@@ -417,8 +432,22 @@ async fn resolve_repositories(
 
     let mut candidates: Vec<(i64, String, GithubRepository)> = Vec::new();
     let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut any_inst_succeeded = inst_answers.is_empty();
+    let mut first_inst_error: Option<GithubReadError> = None;
     for answer in inst_answers {
-        let answer = answer.map_err(failed)?;
+        let answer = match answer {
+            Ok(value) => {
+                any_inst_succeeded = true;
+                value
+            }
+            Err(error) => {
+                tracing::warn!(?error, "github.feed installation repositories read failed");
+                if first_inst_error.is_none() {
+                    first_inst_error = Some(error);
+                }
+                continue;
+            }
+        };
         let Some(found) = answer["repositories"].as_array() else {
             continue;
         };
@@ -444,6 +473,11 @@ async fn resolve_repositories(
                 .and_then(parse_rfc3339)
                 .unwrap_or(0);
             candidates.push((pushed, full_name.to_owned(), repo));
+        }
+    }
+    if !any_inst_succeeded {
+        if let Some(error) = first_inst_error {
+            return Err(failed(error));
         }
     }
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));

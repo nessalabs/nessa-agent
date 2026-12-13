@@ -8,7 +8,6 @@ import {
   type NessaCloudDirectoryState,
   type NessaCloudStatus,
 } from "@nessa/client"
-import { sentences } from "../model/linked-devices"
 
 export interface NessaCloudClient {
   readonly nessaCloud?: NessaCloudApi
@@ -138,14 +137,12 @@ export function nessaCloudDetail(
   return defaultDetail
 }
 
-const turnOnLinking = sentences.turnOnLinking
-
 const notListedText: Record<
   NonNullable<NessaCloudDirectoryState["reason"]>,
   string | null
 > = {
-  linkingOff: turnOnLinking,
-  noRelay: turnOnLinking,
+  linkingOff: null,
+  noRelay: null,
   failed: "Couldn’t list this Mac. Nessa will try again.",
   pending: null,
 }
