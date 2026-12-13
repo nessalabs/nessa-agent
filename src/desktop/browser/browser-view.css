@@ -68,7 +68,6 @@
   font-size: 0.85rem;
 }
 
-.workspace-browser-downloads ul,
 .workspace-browser-permission ul,
 .workspace-browser-history {
   margin: 0;
@@ -76,7 +75,6 @@
   list-style: none;
 }
 
-.workspace-browser-downloads li,
 .workspace-browser-permission li,
 .workspace-browser-history li {
   display: flex;
@@ -85,7 +83,6 @@
   padding: 0.15rem 0;
 }
 
-.workspace-browser-downloads button,
 .workspace-browser-permission button,
 .workspace-browser-history button {
   font: inherit;
@@ -150,59 +147,52 @@
   pointer-events: none;
 }
 
-.workspace-browser-downloads ul {
+.workspace-browser-download-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin: 0 -8px;
 }
 
-.workspace-browser-downloads li {
-  display: grid;
+.workspace-browser-download {
+  --list-row-gap: 8px;
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--desktop-radius-sm);
+  font-size: var(--desktop-text-body);
+  grid-template-areas:
+    "title trailing"
+    "description trailing";
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 0;
+  row-gap: 2px;
 }
 
-.workspace-browser-download-name {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.workspace-browser-download-name > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workspace-browser-download-name > span:last-child {
+.workspace-browser-download .desktop-list-row-description {
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }
 
+.workspace-browser-download[data-failed] .desktop-list-row-description {
+  color: var(--destructive);
+}
+
+.workspace-browser-download[data-inert]:hover,
+.workspace-browser-download[data-inert]:active {
+  background: transparent;
+}
+
 .workspace-browser-download-actions {
   display: flex;
-  gap: 12px;
-}
-
-.workspace-browser-downloads button {
-  color: var(--desktop-muted);
-  cursor: pointer;
-}
-
-.workspace-browser-downloads button:hover {
-  color: var(--foreground);
+  gap: 2px;
 }
 
 .workspace-browser-downloads-footer {
   display: flex;
   justify-content: flex-end;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .workspace-browser-downloads-empty {
   margin: 0;
   color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
 }

@@ -1,4 +1,7 @@
+import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { IconButton } from "../ui/icon-button"
+import { ListRow } from "../ui/list-row"
 import type { DownloadRow, DownloadState } from "./browser-everyday"
 
 const labels: Record<DownloadState, string> = {
@@ -36,36 +39,60 @@ export function DownloadList({
       {rows.length === 0 ? (
         <p className="workspace-browser-downloads-empty">No downloads</p>
       ) : null}
-      <ul>
+      <div className="workspace-browser-download-list">
         {rows.map((row) => (
-          <li key={row.id}>
-            <span className="workspace-browser-download-name">
-              <span>{row.name}</span>
-              <span>{labels[row.state]}</span>
-            </span>
-            <span className="workspace-browser-download-actions">
-              {row.canOpen ? (
-                <button type="button" onClick={() => onOpen(row.id)}>
-                  Open
-                </button>
-              ) : null}
-              {row.canOpen ? (
-                <button type="button" onClick={() => onReveal(row.id)}>
-                  Show in folder
-                </button>
-              ) : null}
-              <button type="button" onClick={() => onClear(row.id)}>
-                Clear
-              </button>
-            </span>
-          </li>
+          <ListRow
+            key={row.id}
+            className="workspace-browser-download"
+            data-inert={row.canOpen ? undefined : true}
+            data-failed={row.state === "failed" || undefined}
+            role={row.canOpen ? "button" : undefined}
+            tabIndex={row.canOpen ? 0 : undefined}
+            aria-label={row.canOpen ? `Open ${row.name}` : undefined}
+            onClick={row.canOpen ? () => onOpen(row.id) : undefined}
+            onKeyDown={
+              row.canOpen
+                ? (event) => {
+                    if (event.key !== "Enter") return
+                    event.preventDefault()
+                    onOpen(row.id)
+                  }
+                : undefined
+            }
+            title={row.name}
+            description={labels[row.state]}
+            trailing={
+              <span className="workspace-browser-download-actions">
+                {row.canOpen ? (
+                  <IconButton
+                    icon="folder"
+                    size="sm"
+                    label="Show in folder"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onReveal(row.id)
+                    }}
+                  />
+                ) : null}
+                <IconButton
+                  icon="close"
+                  size="sm"
+                  label="Clear"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    onClear(row.id)
+                  }}
+                />
+              </span>
+            }
+          />
         ))}
-      </ul>
+      </div>
       {rows.length > 0 ? (
         <div className="workspace-browser-downloads-footer">
-          <button type="button" onClick={onClearAll}>
+          <Button variant="tinted" size="30" onClick={onClearAll}>
             Clear all
-          </button>
+          </Button>
         </div>
       ) : null}
     </Dialog>

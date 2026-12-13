@@ -328,7 +328,7 @@
   width: var(--artifact-comments-width, 320px);
   flex: none;
   flex-direction: column;
-  margin: 0 8px 8px 0;
+  margin: 8px 8px 8px 0;
   overflow: hidden;
   border-radius: var(--desktop-radius);
   background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
@@ -635,6 +635,14 @@
 .artifact-selection-actions[data-below] {
   transform: translate(-50%, 8px);
   transform-origin: top center;
+  animation-name: artifact-pop-below;
+}
+
+@keyframes artifact-pop-below {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.96);
+  }
 }
 
 @keyframes artifact-pop {

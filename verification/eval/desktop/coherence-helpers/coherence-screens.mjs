@@ -843,6 +843,44 @@ export const screens = [
     sources: ["src/desktop/settings/ui/browser-settings.tsx"],
   },
   {
+    name: "settings-browser-helpers",
+    page: "/settings-preview.html?view=browser",
+    ready: '[aria-label="Search with: Google"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.addInitScript(() => {
+        let callbacks = 0
+        window.__TAURI_INTERNALS__ = {
+          transformCallback: () => ++callbacks,
+          invoke: (command, args) => {
+            if (command !== "browser_profile")
+              return Promise.reject(new Error(`no host for ${command}`))
+            if (args.query.kind === "helpers")
+              return Promise.resolve({
+                kind: "helpers",
+                helpers: [
+                  { hosts: ["sso.example.com"], state: "ready" },
+                  { hosts: ["login.example.org", "id.example.org"], state: "missing" },
+                  { hosts: ["auth.example.net"], state: "failed" },
+                ],
+              })
+            return Promise.resolve({ kind: "kept" })
+          },
+        }
+      })
+      const dark = await page.evaluate(() =>
+        document.documentElement.classList.contains("dark"),
+      )
+      await page.reload()
+      await page.evaluate(
+        (on) => document.documentElement.classList.toggle("dark", on),
+        dark,
+      )
+      await page.locator("[data-cookie-helper]").nth(2).waitFor()
+    },
+    sources: ["src/desktop/settings/ui/browser-settings.tsx"],
+  },
+  {
     name: "settings-webhooks-disconnected",
     page: "/settings-preview.html?view=webhooks-disconnected",
     ready: '[data-webhooks="sign-in"]',
@@ -1110,6 +1148,18 @@ export const screens = [
       "src/desktop/issues/ui/project-page.",
       "src/desktop/issues/ui/tab-keys.ts",
     ],
+  },
+  {
+    name: "project-new-tab-suggestions",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-field input").fill("example.com")
+      await page.locator(".project-new-tab-row").first().waitFor()
+    },
+    sources: ["src/desktop/issues/ui/new-tab."],
   },
   {
     name: "library-grid",

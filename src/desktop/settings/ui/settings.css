@@ -1994,3 +1994,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   justify-content: flex-start;
   padding: 4px 0 16px;
 }
+
+.settings-cookie-helper-state[data-problem] {
+  color: var(--destructive);
+}

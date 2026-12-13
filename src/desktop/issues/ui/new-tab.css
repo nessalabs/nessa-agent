@@ -112,11 +112,11 @@
 }
 
 .project-new-tab-row {
-  --list-row-gap: 12px;
+  --list-row-gap: 8px;
   height: 40px;
   padding: 0 18px;
   border-radius: var(--desktop-radius-pill);
-  font-size: 14px;
+  font-size: 15px;
   grid-template-areas: "leading title meta";
   grid-template-columns: auto minmax(0, 1fr) auto;
 }

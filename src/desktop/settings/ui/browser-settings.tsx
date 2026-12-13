@@ -122,8 +122,16 @@ export function BrowserTab() {
           <ItemRow
             key={helper.hosts.join(" ")}
             label={helper.hosts.join(", ")}
+            detail="Sign-in cookie helper"
             data-cookie-helper={helper.state}
-            control={<span className="settings-value">{helperLabels[helper.state]}</span>}
+            control={
+              <span
+                className="settings-value settings-cookie-helper-state"
+                data-problem={helper.state === "ready" ? undefined : true}
+              >
+                {helperLabels[helper.state]}
+              </span>
+            }
           />
         ))}
         {error ? <p role="alert">{error}</p> : null}
