@@ -1,8 +1,10 @@
-use super::{created_documents, named_paths, FirstSeen};
+use super::{created_documents, named_candidates, named_paths, FirstSeen};
+use crate::application::{FolderFile, FolderFileRefusal, FolderFiles, FolderPath, PublishFuture};
 use nessa_sdk::domain::agent_execution::tools::{
     FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolObservation,
     ToolStatus,
 };
+use std::path::{Path, PathBuf};
 
 fn write(
     id: &str,
@@ -64,7 +66,7 @@ fn spec_nudge_005_a_document_or_page_the_turn_created_is_a_candidate() {
     assert_eq!(
         first,
         FirstSeen {
-            created: vec![(0, "/w/brief.md".to_owned()), (1, "site.html".to_owned())],
+            created: vec![(1, "/w/brief.md".to_owned()), (2, "site.html".to_owned())],
             seen: Vec::new(),
         }
     );
@@ -83,7 +85,7 @@ fn read(id: &str, path: &str) -> ToolObservation {
 
 #[test]
 fn spec_nudge_005_a_write_over_a_path_the_chat_saw_before_is_not_created() {
-    let earlier = vec![read("r", "/w/README.md"), read("s", "docs/guide.md")];
+    let earlier = vec!["/w/README.md", "docs/guide.md"];
     let chain = vec![
         write(
             "a",
@@ -120,11 +122,11 @@ fn spec_nudge_005_a_write_over_a_path_the_chat_saw_before_is_not_created() {
     assert_eq!(
         first.created,
         vec![
-            (5, "/w/docs/guide.md".to_owned()),
-            (6, "/w/brief.md".to_owned())
+            (4, "/w/docs/guide.md".to_owned()),
+            (5, "/w/brief.md".to_owned())
         ]
     );
-    assert_eq!(first.seen, vec![(1, "docs/guide.md".to_owned())]);
+    assert_eq!(first.seen, vec![(0, "docs/guide.md".to_owned())]);
 }
 
 #[test]
@@ -166,4 +168,60 @@ fn the_nudge_is_written_as_the_desktop_reads_it() {
         assert_eq!(text.lines().next(), case["heading"].as_str());
         assert_eq!(nudge_names(&text), Some(names));
     }
+}
+
+struct Spellings(Vec<(&'static str, &'static str)>);
+
+impl FolderFiles for Spellings {
+    fn open<'a>(
+        &'a self,
+        _folder: &'a Path,
+        _path: &'a str,
+    ) -> PublishFuture<'a, FolderFile, FolderFileRefusal> {
+        Box::pin(async { Err(FolderFileRefusal::NotFound) })
+    }
+
+    fn resolve<'a>(
+        &'a self,
+        _folder: &'a Path,
+        path: &'a str,
+    ) -> PublishFuture<'a, FolderPath, FolderFileRefusal> {
+        let found = self
+            .0
+            .iter()
+            .find(|(spelling, _)| *spelling == path)
+            .map(|(_, inside)| FolderPath {
+                real: PathBuf::from("/w").join(inside),
+                inside: (*inside).to_owned(),
+            })
+            .ok_or(FolderFileRefusal::NotFound);
+        Box::pin(async move { found })
+    }
+}
+
+#[tokio::test]
+async fn spec_nudge_005_a_file_is_one_candidate_whatever_its_spelling() {
+    let files = Spellings(vec![
+        ("docs/guide.md", "docs/guide.md"),
+        ("/w/docs/guide.md", "docs/guide.md"),
+        ("/w/out/brief.md", "out/brief.md"),
+        ("out/./brief.md", "out/brief.md"),
+        ("brief.md", "out/brief.md"),
+    ]);
+    let first = FirstSeen {
+        created: vec![
+            (2, "/w/docs/guide.md".to_owned()),
+            (3, "/w/out/brief.md".to_owned()),
+            (4, "out/./brief.md".to_owned()),
+        ],
+        seen: vec![(1, "docs/guide.md".to_owned())],
+    };
+    let named = named_candidates(&files, Path::new("/w"), &first, Some("See `brief.md`.")).await;
+    assert_eq!(
+        named
+            .iter()
+            .map(|each| (each.name.as_str(), each.resolved.clone()))
+            .collect::<Vec<_>>(),
+        vec![("out/brief.md", PathBuf::from("/w/out/brief.md"))]
+    );
 }

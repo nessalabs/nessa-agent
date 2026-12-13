@@ -176,9 +176,12 @@ All of these hold, or the chain is Done with no nudge:
    tool call in the conversation's saved record touched a path that
    `FolderFiles` resolves to the same file, and `media_type_for`, the one
    owner of a published file's type, makes it a document or a page. No clock
-   or file time is read: a `Write` that overwrites a file is reported with no
-   old text too, but the read an agent makes before overwriting is the
-   earlier touch that keeps it out. A file the chain only edited or overwrote, or created with
+   or file time is read, so "created" means exactly this record condition.
+   Claude must read a file before its `Write` overwrites it, and that read is
+   the earlier touch that keeps an overwritten file out; an agent that
+   overwrites a file it never read with a write reported as having no old
+   text makes the file look created, which costs at most one extra ask. A
+   file the chain only edited, or created with
    another extension, is a candidate only when the reply names it. A created
    file is written in the nudge by its path inside the chat's folder, and
    created files come before named ones in the four names.

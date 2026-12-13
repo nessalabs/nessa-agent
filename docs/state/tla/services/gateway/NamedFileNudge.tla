@@ -2,7 +2,8 @@
 \* The gateway's nudge for one turn chain of one chat, and one path that
 \* is a candidate: its final reply names it, or the chain's own file-writing
 \* tools created it and the publish media-type owner makes it a document or
-\* a page. A file the chain only edited is not a candidate unless named. The nudge is a pure subscriber: the settled-turn
+\* a page. A file the chain only edited is not a candidate unless named.
+\* The nudge is a pure subscriber: the settled-turn
 \* observer (extracted from thread reports) says when the chain settled,
 \* and the chain's saved records say who started it, how it ended, whether
 \* a question waits and what the chain published. When the chain is in

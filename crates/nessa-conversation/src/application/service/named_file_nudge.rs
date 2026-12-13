@@ -6,8 +6,8 @@ use super::{
 };
 use crate::application::drive_tools::DIRECTORY_TOOL_SERVER;
 use crate::application::{
-    artifact_kind, media_type_for, ArtifactKind, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
-    NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
+    artifact_kind, media_type_for, ArtifactKind, FolderFiles, NamedFileNudgeAudit,
+    NamedFileNudgeAuditRecord, NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
 use nessa_protocol::conversation::{domain::ConversationId, nudge};
@@ -25,7 +25,7 @@ use nessa_sdk::domain::agent_execution::tools::{
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::{
     collections::{HashMap, HashSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 
@@ -34,7 +34,8 @@ const MAX_PATH_BYTES: usize = 512;
 
 struct SettledChain {
     records: Vec<InvocationRecord>,
-    before: Vec<InvocationRecord>,
+    history: Vec<InvocationRecord>,
+    earlier: usize,
     outcome: &'static str,
     reply: Option<String>,
     organization: nessa_auth::domain::OrganizationId,
@@ -140,14 +141,14 @@ impl ConversationService {
             records.push(next.clone());
             at = next;
         }
-        let before = history
+        let earlier = history
             .iter()
-            .take_while(|record| record.request.execution_id != start.request.execution_id)
-            .cloned()
-            .collect();
+            .position(|record| record.request.execution_id == start.request.execution_id)
+            .unwrap_or(0);
         Look::Settled(Box::new(SettledChain {
             records,
-            before,
+            earlier,
+            history,
             outcome,
             reply,
             organization: record.organization().clone(),
@@ -183,56 +184,23 @@ impl ConversationService {
             Ok(ConversationFolder::Folder(folder)) => folder,
             _ => return,
         };
-        let mut named: Vec<Named> = Vec::new();
-        let first_seen = created_documents(
-            chain.before.iter().flat_map(tool_calls),
-            chain.records.iter().flat_map(tool_calls),
-        );
-        let mut seen: Vec<(usize, PathBuf)> = Vec::new();
-        for (at, path) in &first_seen.seen {
-            if let Ok(found) = files.resolve(&folder, path).await {
-                seen.push((*at, found.real));
-            }
-        }
-        for (at, candidate) in &first_seen.created {
-            let Ok(found) = files.resolve(&folder, candidate).await else {
-                continue;
-            };
-            if seen
-                .iter()
-                .any(|(seen_at, real)| seen_at < at && *real == found.real)
-                || !shows_as_artifact(&found.inside)
-                || !nudge::quotable(&found.inside)
-                || named.iter().any(|each| each.resolved == found.real)
-            {
-                continue;
-            }
-            named.push(Named {
-                name: found.inside,
-                resolved: found.real,
-                digest: None,
-            });
-        }
-        for candidate in chain
-            .reply
-            .as_deref()
-            .map(named_paths)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|name| nudge::quotable(name))
+        let calls: Vec<ToolObservation> = chain.records.iter().flat_map(tool_calls).collect();
+        let first_seen = if created_documents(Vec::new(), calls.iter().cloned())
+            .created
+            .is_empty()
         {
-            let Ok(found) = files.resolve(&folder, &candidate).await else {
-                continue;
-            };
-            if named.iter().any(|each| each.resolved == found.real) {
-                continue;
-            }
-            named.push(Named {
-                name: candidate,
-                resolved: found.real,
-                digest: None,
-            });
-        }
+            FirstSeen::default()
+        } else {
+            created_documents(
+                chain.history[..chain.earlier]
+                    .iter()
+                    .flat_map(touched_in)
+                    .collect::<Vec<_>>(),
+                calls,
+            )
+        };
+        let named =
+            named_candidates(files.as_ref(), &folder, &first_seen, chain.reply.as_deref()).await;
         if named.is_empty() {
             return;
         }
@@ -497,22 +465,73 @@ pub(super) struct FirstSeen {
     pub(super) seen: Vec<(usize, String)>,
 }
 
+async fn named_candidates(
+    files: &dyn FolderFiles,
+    folder: &Path,
+    first_seen: &FirstSeen,
+    reply: Option<&str>,
+) -> Vec<Named> {
+    let mut named: Vec<Named> = Vec::new();
+    let mut seen: Vec<(usize, PathBuf)> = Vec::new();
+    for (at, path) in &first_seen.seen {
+        if let Ok(found) = files.resolve(folder, path).await {
+            seen.push((*at, found.real));
+        }
+    }
+    for (at, candidate) in &first_seen.created {
+        let Ok(found) = files.resolve(folder, candidate).await else {
+            continue;
+        };
+        if seen
+            .iter()
+            .any(|(seen_at, real)| seen_at < at && *real == found.real)
+            || !shows_as_artifact(&found.inside)
+            || !nudge::quotable(&found.inside)
+            || named.iter().any(|each| each.resolved == found.real)
+        {
+            continue;
+        }
+        named.push(Named {
+            name: found.inside,
+            resolved: found.real,
+            digest: None,
+        });
+    }
+    for candidate in reply
+        .map(named_paths)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| nudge::quotable(name))
+    {
+        let Ok(found) = files.resolve(folder, &candidate).await else {
+            continue;
+        };
+        if named.iter().any(|each| each.resolved == found.real) {
+            continue;
+        }
+        named.push(Named {
+            name: candidate,
+            resolved: found.real,
+            digest: None,
+        });
+    }
+    named
+}
+
 pub(super) fn created_documents(
-    before: impl IntoIterator<Item = ToolObservation>,
+    before: Vec<&str>,
     chain: impl IntoIterator<Item = ToolObservation>,
 ) -> FirstSeen {
     let mut first = FirstSeen::default();
     let mut order = 0;
     let mut mentioned: HashSet<String> = HashSet::new();
     let mut seen: Vec<(usize, String)> = Vec::new();
-    for call in before {
-        for path in touched(&call) {
-            if mentioned.insert(path.to_owned()) {
-                seen.push((order, path.to_owned()));
-            }
+    for path in before {
+        if mentioned.insert(path.to_owned()) {
+            seen.push((order, path.to_owned()));
         }
-        order += 1;
     }
+    order += 1;
     for call in chain {
         let creates =
             call.kind() == &Some(ToolKind::Edit) && call.status() == &Some(ToolStatus::Completed);
@@ -543,11 +562,33 @@ pub(super) fn created_documents(
         .into_iter()
         .filter(|(at, path)| {
             first.created.iter().any(|(created_at, created)| {
-                at < created_at && created != path && file_name(created) == file_name(path)
+                at < created_at
+                    && created != path
+                    && file_name(created).eq_ignore_ascii_case(file_name(path))
             })
         })
         .collect();
     first
+}
+
+fn touched_in(record: &InvocationRecord) -> impl Iterator<Item = &str> {
+    record.events.iter().flat_map(|event| match event.update() {
+        ExecutionUpdate::Tool(update) => {
+            update
+                .locations()
+                .iter()
+                .flatten()
+                .map(|location| location.path().as_str())
+                .chain(update.content().iter().flatten().filter_map(
+                    |content| match content.view() {
+                        ToolContentView::Diff { path, .. } => Some(path.as_str()),
+                        _ => None,
+                    },
+                ))
+                .collect::<Vec<_>>()
+        }
+        _ => Vec::new(),
+    })
 }
 
 fn touched(call: &ToolObservation) -> Vec<&str> {
