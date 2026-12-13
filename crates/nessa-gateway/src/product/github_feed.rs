@@ -47,7 +47,14 @@ pub(super) async fn feed(
 
     let viewer_login = match github.connections.status() {
         GithubStatus::Connected { account, .. } => non_empty(&account.login, "unknown", 256),
-        _ => return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str()),
+        status => {
+            tracing::warn!(
+                connected = false,
+                connecting = matches!(status, GithubStatus::Connecting { .. }),
+                "github.feed refused: github not connected"
+            );
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
     };
 
     let (resolved_repos, mut truncated) =
@@ -272,6 +279,12 @@ pub(super) async fn feed(
         truncated = true;
     }
 
+    tracing::info!(
+        repos = repo_names.len(),
+        issues = issues.len(),
+        pulls = pull_requests.len(),
+        "github.feed served"
+    );
     let result = within_frame_budget(
         &frame.id,
         GithubFeedResult {

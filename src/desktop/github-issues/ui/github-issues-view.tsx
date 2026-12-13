@@ -30,7 +30,7 @@ import {
 } from "lucide-react"
 import { useNow } from "../../../clock"
 import { useVaultSettled } from "../../../vault"
-import { openSettings } from "../../settings"
+import { openSettings, settingsClosedEvent } from "../../settings"
 import {
   CHECKS_LABELS,
   DEFAULT_BUCKET_ORDER,
@@ -252,7 +252,11 @@ export default function GithubIssuesView({
   }, [initialData, loadFeed, vaultSettled])
 
   useEffect(() => {
-    if (initialData || loadState.phase !== "error") return
+    if (initialData) return
+    const needsRetry =
+      loadState.phase === "error" ||
+      (loadState.phase === "ready" && loadState.data.repositories.length === 0)
+    if (!needsRetry) return
     const retry = () => {
       void loadFeed(false)
     }
@@ -260,12 +264,14 @@ export default function GithubIssuesView({
       if (document.visibilityState === "visible") retry()
     }
     window.addEventListener("focus", retry)
+    window.addEventListener(settingsClosedEvent, retry)
     document.addEventListener("visibilitychange", onVisible)
     return () => {
       window.removeEventListener("focus", retry)
+      window.removeEventListener(settingsClosedEvent, retry)
       document.removeEventListener("visibilitychange", onVisible)
     }
-  }, [initialData, loadState.phase, loadFeed])
+  }, [initialData, loadState, loadFeed])
 
   const data = loadState.phase === "ready" ? loadState.data : null
   const issues = useMemo(() => data?.issues ?? [], [data])
@@ -969,6 +975,24 @@ export default function GithubIssuesView({
                   Try again
                 </button>
               )}
+            </div>
+          ) : loadState.phase === "ready" &&
+            !initialData &&
+            loadState.data.repositories.length === 0 ? (
+            <div className="gh-empty">
+              <span>
+                No repositories are enabled for the Nessa GitHub App yet. Choose
+                repositories on GitHub to view your issues and pull requests.
+              </span>
+              <button
+                type="button"
+                className="gh-pill"
+                onClick={() =>
+                  openUrl("https://github.com/apps/nessa-agent/installations/new")
+                }
+              >
+                Choose repositories on GitHub
+              </button>
             </div>
           ) : openItems.length > 0 ? (
             groupedOpen.map(([groupName, arr]) => renderGroup(groupName, arr))

@@ -22,6 +22,7 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
  * markup is `SettingsLayout`.
  */
 const openEvent = "nessa:open-settings"
+export const settingsClosedEvent = "nessa:close-settings"
 
 /**
  * Opens Settings from anywhere in the window: on `tab` when one is named, as
@@ -74,7 +75,10 @@ export function useSettingsOpening(): {
       window.removeEventListener("keydown", onKeyDown)
     }
   }, [])
-  const close = useCallback(() => setOpen(false), [])
+  const close = useCallback(() => {
+    setOpen(false)
+    window.dispatchEvent(new CustomEvent(settingsClosedEvent))
+  }, [])
   return { open, tab, close }
 }
 
