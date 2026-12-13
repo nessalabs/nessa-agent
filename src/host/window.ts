@@ -77,6 +77,9 @@ const HOST_EVENTS = {
   callPillPress: "nessa://call-pill-press",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
+  browserDownloads: "nessa://browser-downloads",
+  browserPermission: "nessa://browser-permission",
+  browserOpenTab: "nessa://browser-open-tab",
   browserBlocked: "nessa://browser-blocked",
   browserPasskey: "nessa://browser-passkey",
 } as const
@@ -1930,6 +1933,8 @@ export type BrowserPage = {
   snapshot: string | null
   canGoBack: boolean
   canGoForward: boolean
+  storeBack?: boolean
+  storeForward?: boolean
   blocked?: string | null
   passkeyFallback?: boolean
 }
@@ -2037,10 +2042,29 @@ export async function listenBrowserPopup(
   })
 }
 
+export async function browserEveryday(query: unknown): Promise<unknown> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("browser_everyday", { query })
+}
+
+export async function listenHostEvent(
+  name: string,
+  handler: (payload: unknown) => void,
+): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>(name, ({ payload }) => handler(payload))
+}
+
 export async function previewPane(
   key: string,
   action:
-    | { kind: "show"; url: string; bounds: PreviewBounds | null }
+    | {
+        kind: "show"
+        url: string
+        bounds: PreviewBounds | null
+        tab?: string
+        private?: boolean
+      }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
     | {

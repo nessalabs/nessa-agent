@@ -624,6 +624,7 @@ pub(super) fn secure<'a>(
     passkey: &Rc<Cell<bool>>,
     window: &WebviewWindow,
     key: &str,
+    on_page: impl Fn(wry::http::Request<String>) + 'static,
 ) -> WebViewBuilder<'a> {
     let config = Rc::clone(&session.config);
     let builder = builder.with_authentication_challenge_handler(move |challenge| {
@@ -634,25 +635,28 @@ pub(super) fn secure<'a>(
         remember_pkcs12(&mut loaded, &response);
         response
     });
-    let support = session
+    let fallback = session
         .config
         .try_borrow()
         .map(|loaded| loaded.passkey)
-        .unwrap_or(PasskeySupport::Fallback);
-    if support != PasskeySupport::Fallback {
-        return builder;
-    }
+        .unwrap_or(PasskeySupport::Fallback)
+        == PasskeySupport::Fallback;
     let flag = Rc::clone(passkey);
     let window = window.clone();
     let key = key.to_owned();
-    builder
-        .with_initialization_script(passkey_fallback_script())
-        .with_ipc_handler(move |request| {
-            if passkey_notice(request.body()) {
-                flag.set(true);
-                let _ = window.emit(crate::host::BROWSER_PASSKEY, PasskeyNotice { key: &key });
-            }
-        })
+    let builder = if fallback {
+        builder.with_initialization_script(passkey_fallback_script())
+    } else {
+        builder
+    };
+    builder.with_ipc_handler(move |request| {
+        if fallback && passkey_notice(request.body()) {
+            flag.set(true);
+            let _ = window.emit(crate::host::BROWSER_PASSKEY, PasskeyNotice { key: &key });
+            return;
+        }
+        on_page(request);
+    })
 }
 
 #[cfg(windows)]

@@ -74,6 +74,17 @@ describe("browser address and search resolution", () => {
     )
   })
 
+  it("encodes a search the way the engine contract does", () => {
+    expect(searchUrl("it's")).toBe("https://www.google.com/search?q=it%27s")
+    expect(searchUrl("a&b=c d")).toBe("https://www.google.com/search?q=a%26b%3Dc%20d")
+  })
+
+  it("refuses a search past the byte cap without extra fields", () => {
+    const long = "a".repeat(2001)
+    expect(parseBrowserInput(long)).toEqual({ kind: "invalid" })
+    expect(() => browserAddress(long)).toThrow("That search is too long")
+  })
+
   it("searches with the template Settings chose", () => {
     const duck = "https://duckduckgo.com/?q=%s"
     expect(searchUrl("nessa", duck)).toBe("https://duckduckgo.com/?q=nessa")

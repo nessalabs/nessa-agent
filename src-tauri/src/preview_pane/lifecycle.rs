@@ -16,6 +16,8 @@ pub(super) trait NativeBrowser {
         key: &str,
         url: &Url,
         bounds: Option<Bounds>,
+        tab: Option<String>,
+        private: bool,
     ) -> Result<Self::View, String>;
     fn navigate(&self, view: &Self::View, url: &Url) -> Result<Reply, String>;
     fn refusal(&self, view: &Self::View) -> Option<&'static str>;
@@ -43,12 +45,20 @@ impl<B: NativeBrowser> Children<B> {
         action: Action,
     ) -> Result<Reply, String> {
         match action {
-            Action::Show { url, bounds } => {
+            Action::Show {
+                url,
+                bounds,
+                tab,
+                private,
+            } => {
                 if self.live.contains_key(&key) {
                     return Err("Browser view already exists".into());
                 }
                 let url = website(&url)?;
-                let child = native_call(&key, || self.backend.create(parent, &key, &url, bounds))??;
+                let child = native_call(&key, || {
+                    self.backend
+                        .create(parent, &key, &url, bounds, tab, private)
+                })??;
                 let blocked = self
                     .backend
                     .refusal(&child)
@@ -98,6 +108,10 @@ impl<B: NativeBrowser> Children<B> {
         &mut self.backend
     }
 
+    pub(super) fn child_mut(&mut self, key: &str) -> Option<&mut B::View> {
+        self.live.get_mut(key)
+    }
+
     pub(super) fn close_all(&mut self) -> Result<(), String> {
         let mut failure = None;
         for key in self.live.keys().cloned().collect::<Vec<_>>() {
@@ -127,7 +141,15 @@ mod tests {
     impl NativeBrowser for &Fake {
         type Parent = ();
         type View = String;
-        fn create(&self, _: &(), _: &str, url: &Url, _: Option<Bounds>) -> Result<String, String> {
+        fn create(
+            &self,
+            _: &(),
+            _: &str,
+            url: &Url,
+            _: Option<Bounds>,
+            _: Option<String>,
+            _: bool,
+        ) -> Result<String, String> {
             if self.fail.get() == "create" {
                 return Err("create failed".into());
             }
@@ -164,6 +186,8 @@ mod tests {
         Action::Show {
             url: format!("http://localhost/{path}"),
             bounds: None,
+            tab: None,
+            private: false,
         }
     }
 

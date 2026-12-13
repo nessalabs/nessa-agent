@@ -46,6 +46,29 @@ pub struct History {
 }
 
 impl History {
+    /// The stack a restart kept: the entries, the one it was on, and how many
+    /// older entries were already dropped. Entries past the cap are dropped
+    /// again and counted.
+    pub fn restore(entries: Vec<PageUrl>, index: Option<usize>, omitted: usize) -> Self {
+        let mut omitted = omitted;
+        let mut entries = entries;
+        if entries.len() > MAX_HISTORY_ENTRIES {
+            let drop = entries.len() - MAX_HISTORY_ENTRIES;
+            entries.drain(0..drop);
+            omitted = omitted.saturating_add(drop);
+        }
+        let index = if entries.is_empty() {
+            None
+        } else {
+            Some(index.unwrap_or(entries.len() - 1).min(entries.len() - 1))
+        };
+        Self {
+            entries,
+            index,
+            omitted,
+        }
+    }
+
     /// Append `page`, dropping any forward entries and the oldest past the cap.
     pub fn push(&mut self, page: PageUrl) {
         if let Some(index) = self.index {
