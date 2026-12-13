@@ -50,7 +50,8 @@ Sources, each quoted where a rule below rests on it:
   reported, as a location or a diff, not only those left after its updates
   were merged. Sameness is decided by `FolderFiles` alone: every earlier path
   is resolved, and when there are more than 1024 of them none of the chain's
-  writes counts as created. That is what the rule checks, not whether the
+  writes counts as created. An earlier path that no longer resolves (its file
+  or link is gone) is not an earlier touch. That is what the rule checks, not whether the
   file was new on disk.
 - Assumption, held for Claude only: Claude reports a `Write` that overwrites a
   file with no old text too, but it must read a file before it overwrites it,

@@ -1,5 +1,7 @@
 use super::{created_documents, named_candidates, named_paths, Call, FirstSeen};
-use crate::application::{FolderFile, FolderFileRefusal, FolderFiles, FolderPath, PublishFuture};
+use crate::application::{
+    FolderFile, FolderFileRefusal, FolderFiles, FolderPath, NamedFileFound, PublishFuture,
+};
 use nessa_sdk::domain::agent_execution::tools::{
     FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
@@ -97,6 +99,23 @@ fn spec_nudge_005_a_path_any_update_of_a_call_reported_is_touched() {
         ],
     );
     assert_eq!(first.seen, vec![(1, "/w/plan.md".to_owned())]);
+}
+
+#[test]
+fn spec_nudge_005_as_many_earlier_paths_as_the_bound_are_all_checked() {
+    let earlier: Vec<String> = (0..1024).map(|n| format!("/w/{n}.txt")).collect();
+    let first = created_documents(
+        earlier.iter().map(String::as_str).collect(),
+        vec![write(
+            "w",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "brief.md",
+            None,
+        )],
+    );
+    assert_eq!(first.created, vec![(1, "brief.md".to_owned())]);
+    assert_eq!(first.seen.len(), 1024);
 }
 
 #[test]
@@ -259,8 +278,26 @@ async fn spec_nudge_005_a_file_is_one_candidate_whatever_its_spelling() {
     assert_eq!(
         named
             .iter()
-            .map(|each| (each.name.as_str(), each.resolved.clone()))
+            .map(|each| (each.name.as_str(), each.resolved.clone(), each.found))
             .collect::<Vec<_>>(),
-        vec![("out/brief.md", PathBuf::from("/w/out/brief.md"))]
+        vec![(
+            "out/brief.md",
+            PathBuf::from("/w/out/brief.md"),
+            NamedFileFound::Created
+        )]
+    );
+    let only_named = named_candidates(
+        &files,
+        Path::new("/w"),
+        &FirstSeen::default(),
+        Some("See `docs/guide.md`."),
+    )
+    .await;
+    assert_eq!(
+        only_named
+            .iter()
+            .map(|each| (each.name.as_str(), each.found))
+            .collect::<Vec<_>>(),
+        vec![("docs/guide.md", NamedFileFound::Named)]
     );
 }

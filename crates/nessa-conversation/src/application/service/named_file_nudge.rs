@@ -466,10 +466,14 @@ impl Call {
             touched: Vec::new(),
         };
         for update in updates {
-            call.touch(&update);
-            call.seen = call.seen.with_update(update);
+            call.add(update);
         }
         call
+    }
+
+    fn add(&mut self, update: ToolCallUpdate) {
+        self.touch(&update);
+        self.seen = std::mem::take(&mut self.seen).with_update(update);
     }
 
     fn touch(&mut self, update: &ToolCallUpdate) {
@@ -503,8 +507,7 @@ pub(super) fn calls_in(record: &InvocationRecord) -> Vec<Call> {
                 order.push(id);
                 Call::of([])
             });
-            call.touch(update);
-            call.seen = std::mem::take(&mut call.seen).with_update(update.clone());
+            call.add(update.clone());
         }
     }
     order
