@@ -197,6 +197,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   conversations_not_configured: "conversations-not-configured",
   channel_not_found: "channel-not-found",
   agent_startup_deadline: "agent-startup-deadline",
+  agent_exited: "agent-exited",
   agent_sign_in_required: "agent-sign-in-required",
   sandbox_unavailable: "sandbox-unavailable",
   environment_not_configured: "environment-not-configured",
