@@ -43,7 +43,11 @@ it("shows retained input metadata, reading back only the image the conversation 
       root.render(
         <Provider store={testStore()}>
           <HeldFilesProvider read={read} save={save}>
-            <Message sessionId="original" message={transcript.messages[0]} isNew={false} />
+            <Message
+              sessionId="original"
+              message={transcript.messages[0]}
+              isNew={false}
+            />
           </HeldFilesProvider>
         </Provider>,
       ),
@@ -101,13 +105,19 @@ it("[CHATIMG-002|test|held-image-opens] opens a held image in the window's image
       root.render(
         <Provider store={store}>
           <HeldFilesProvider read={read} save={save}>
-            <Message sessionId="original" message={transcript.messages[0]} isNew={false} />
+            <Message
+              sessionId="original"
+              message={transcript.messages[0]}
+              isNew={false}
+            />
           </HeldFilesProvider>
         </Provider>,
       ),
     )
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
-    const tile = host.querySelector<HTMLButtonElement>('button[aria-label="Open PNG image, 3 B"]')
+    const tile = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open PNG image, 3 B"]',
+    )
     expect(tile).not.toBeNull()
     await act(async () => tile?.click())
     expect(store.getState().workspace.chatDetails.view).toMatchObject({

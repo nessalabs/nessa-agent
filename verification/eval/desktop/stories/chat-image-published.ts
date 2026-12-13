@@ -63,8 +63,9 @@ export default story(
     await waitFor(
       async () =>
         (await outputs.count()) === 1 &&
-        (await outputs.locator(`[data-output-row="${NAME}"][aria-current="true"]`).count()) ===
-          1,
+        (await outputs
+          .locator(`[data-output-row="${NAME}"][aria-current="true"]`)
+          .count()) === 1,
       (open) => open,
       abort,
       `Outputs to open with ${NAME} active`,

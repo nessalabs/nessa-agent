@@ -92,7 +92,9 @@ it("[CHATIMG-003|test|published-picture-opens-outputs] a published picture is a 
 })
 
 it("[CHATIMG-003|test|published-picture-opens-outputs] a picture with nowhere to open stays a picture", async () => {
-  await render(<PublishedFiles conversationId="c" files={[chart]} opener={() => undefined} />)
+  await render(
+    <PublishedFiles conversationId="c" files={[chart]} opener={() => undefined} />,
+  )
   expect(openButtons()).toEqual([])
   expect(container.querySelector("img")?.getAttribute("alt")).toBe("chart.png")
 })

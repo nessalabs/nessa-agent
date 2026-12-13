@@ -39,9 +39,8 @@ export const artifactView = lazySurface<ComponentProps<typeof ArtifactFocus>>(
     })),
 )
 
-export const chatImageView = lazySurface<ComponentProps<typeof ChatImage>>(
-  "Image",
-  () => import("./chat-image").then((module) => ({ default: module.ChatImage })),
+export const chatImageView = lazySurface<ComponentProps<typeof ChatImage>>("Image", () =>
+  import("./chat-image").then((module) => ({ default: module.ChatImage })),
 )
 
 export function ChatViews() {
@@ -93,6 +92,7 @@ export function ChatViews() {
             <artifactView.Surface key={view.artifactId} view={view} frame={frame} />
           ) : view.kind === "image" ? (
             <chatImageView.Surface
+              key={view.image.kind === "held" ? view.image.image.digest : view.image.url}
               sessionId={view.sessionId}
               image={view.image}
               frame={frame}

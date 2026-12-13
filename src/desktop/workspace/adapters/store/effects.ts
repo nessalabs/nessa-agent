@@ -26,7 +26,10 @@ import { entry, sessionOf, type WorkspaceState } from "../../application/workspa
 import { fromSource, knownToSource } from "../../model/revision"
 import { workspaceActions } from "./slice"
 import { shownWindow } from "../../application/usecases/window"
-import { releasedImageUrls } from "../../application/usecases/draft-images"
+import {
+  imageNamesMayHaveChanged,
+  releasedImageUrls,
+} from "../../application/usecases/draft-images"
 
 type Root = { workspace: WorkspaceState }
 /** The store's own dispatch: thunks run with the window's dependencies (`store.ts`). */
@@ -298,9 +301,7 @@ export function workspaceEffects(
   // A pasted image's bytes are held for as long as the workspace names them.
   listener.startListening({
     predicate: (_action, current, previous) =>
-      current.workspace.composerImages !== previous.workspace.composerImages ||
-      current.workspace.outbox !== previous.workspace.outbox ||
-      current.workspace.chatDetails.view !== previous.workspace.chatDetails.view,
+      imageNamesMayHaveChanged(previous.workspace, current.workspace),
     effect: (_action, api) => {
       for (const url of releasedImageUrls(
         api.getOriginalState().workspace,

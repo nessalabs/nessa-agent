@@ -25,6 +25,7 @@ import {
   approve,
   archiveSession,
   chooseModel,
+  closeView,
   deny,
   discardUnsent,
   followWorkspace,
@@ -32,6 +33,7 @@ import {
   newSession,
   openBeside,
   openSession,
+  openView,
   pinSession,
   removeComposerImage,
   resendMessage,
@@ -241,6 +243,60 @@ describe("sending", () => {
       source.emit({ kind: "transcript", transcript: held })
       await settle()
       expect(outboxOf(store, "a")).toEqual([])
+      expect(revoke.mock.calls).toEqual([[image.url]])
+    } finally {
+      revoke.mockRestore()
+    }
+  })
+
+  it("[CHATIMG-004|test|pasted-image-survives-hold] keeps a pasted image's bytes while its image view is open, and lets them go when it closes", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL")
+    try {
+      const { store, source } = await ready()
+      store.dispatch(followWorkspace())
+      store.dispatch(openSession({ sessionId: "a" }))
+      await settle()
+      const png = new File([new Uint8Array([1])], "shot.png", { type: "image/png" })
+      store.dispatch(addComposerImages({ sessionId: "a", files: [png] }))
+      const [image] = store.getState().workspace.composerImages.a
+      store.dispatch(setComposerText({ sessionId: "a", text: "See" }))
+      source.refuse("send", undefined)
+      await store.dispatch(
+        sendMessage({
+          initiator: "person",
+          sessionId: "a",
+          selection: {
+            draft: store.getState().workspace.composerText.a,
+            imageIds: [image.id],
+          },
+        }),
+      )
+      const [sent] = outboxOf(store, "a")
+      store.dispatch(
+        openView({
+          kind: "image",
+          sessionId: "a",
+          image: {
+            kind: "url",
+            name: image.name,
+            mimeType: image.mimeType,
+            size: image.size,
+            url: image.url,
+          },
+        }),
+      )
+      expect(store.getState().workspace.chatDetails.view?.kind).toBe("image")
+      const held = {
+        ...emptyTranscript("a"),
+        revision: 9,
+        messages: [{ ...sent, localImages: undefined, delivery: undefined }],
+      }
+      source.transcripts.set("a", held)
+      source.emit({ kind: "transcript", transcript: held })
+      await settle()
+      expect(outboxOf(store, "a")).toEqual([])
+      expect(revoke).not.toHaveBeenCalled()
+      store.dispatch(closeView())
       expect(revoke.mock.calls).toEqual([[image.url]])
     } finally {
       revoke.mockRestore()

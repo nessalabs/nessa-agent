@@ -33,7 +33,11 @@ export default story(
 
     const dock = page.locator(FOCUSED_DOCK)
     const chooser = await openFilePicker(page, dock)
-    await chooser.setFiles({ name: "picked.png", mimeType: "image/png", buffer: TINY_PNG })
+    await chooser.setFiles({
+      name: "picked.png",
+      mimeType: "image/png",
+      buffer: TINY_PNG,
+    })
     const staged = dock.locator(".desktop-composer-image img")
     await waitFor(
       () => staged.count(),
@@ -69,7 +73,7 @@ export default story(
       .filter({ hasText: promptText })
     const label = `PNG image, ${image.size} B`
     const tile = bubble
-      .locator('ul:not([data-local-images])')
+      .locator("ul:not([data-local-images])")
       .getByRole("button", { name: `Open ${label}` })
     await waitFor(
       () => tile.count(),

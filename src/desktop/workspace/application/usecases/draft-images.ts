@@ -18,16 +18,22 @@ export function namedImageUrls(state: WorkspaceState): Set<string> {
  * or discarded. The state is the one authority on whether a pasted image's
  * bytes are still wanted, so this is what lets them go.
  */
+export function imageNamesMayHaveChanged(
+  previous: WorkspaceState,
+  current: WorkspaceState,
+): boolean {
+  return (
+    previous.composerImages !== current.composerImages ||
+    previous.outbox !== current.outbox ||
+    previous.chatDetails.view !== current.chatDetails.view
+  )
+}
+
 export function releasedImageUrls(
   previous: WorkspaceState,
   current: WorkspaceState,
 ): string[] {
-  if (
-    previous.composerImages === current.composerImages &&
-    previous.outbox === current.outbox &&
-    previous.chatDetails.view === current.chatDetails.view
-  )
-    return []
+  if (!imageNamesMayHaveChanged(previous, current)) return []
   const kept = namedImageUrls(current)
   return [...namedImageUrls(previous)].filter((url) => !kept.has(url))
 }

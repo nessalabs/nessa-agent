@@ -18,7 +18,10 @@ import {
 } from "../../../../conversation"
 import { openView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectTranscript, selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
+import {
+  selectTranscript,
+  selectWidgetOpenElsewhere,
+} from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
@@ -457,11 +460,6 @@ function MessageWidget({ sessionId, widget }: { sessionId: string; widget: Widge
   return <InlineWidget widget={widget} host={host} openElsewhere={openElsewhere} />
 }
 
-/**
- * The images and files on a message this window sent and its conversation does not hold
- * yet, drawn from the bytes the window holds, as the tiles the conversation's
- * own reference will draw once it does (`MessageImages`).
- */
 function useOpenImage(sessionId: string): ((image: OpenedImage) => void) | undefined {
   const dispatch = useWorkspaceDispatch()
   if (!sessionId) return undefined
@@ -487,7 +485,9 @@ function Published({
   files: readonly FilePart[]
 }) {
   const dispatch = useWorkspaceDispatch()
-  const listed = useWorkspaceSelector((state) => selectTranscript(state, sessionId)?.published)
+  const listed = useWorkspaceSelector(
+    (state) => selectTranscript(state, sessionId)?.published,
+  )
   const opener = (file: FilePart) =>
     sessionId && listed?.some((each) => each.artifactId === file.artifactId)
       ? () => dispatch(openView({ kind: "outputs", sessionId, file: file.artifactId }))
@@ -495,6 +495,11 @@ function Published({
   return <PublishedFiles conversationId={sessionId} files={files} opener={opener} />
 }
 
+/**
+ * The images and files on a message this window sent and its conversation does not hold
+ * yet, drawn from the bytes the window holds, as the tiles the conversation's
+ * own reference will draw once it does (`MessageImages`).
+ */
 function LocalImages({
   sessionId,
   images,

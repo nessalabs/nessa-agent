@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { RotateCw } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
@@ -26,10 +27,20 @@ export function ChatImage({
   frame: ViewFrame
 }) {
   const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
+  const [opener] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  )
   return (
     <FocusView
       container={frame.container}
       open
+      onCloseAutoFocus={(event) => {
+        if (opener?.isConnected) return
+        event.preventDefault()
+        document
+          .querySelector<HTMLElement>('[data-pane-focused] [aria-label="Message"]')
+          ?.focus()
+      }}
       onOpenChange={(next) => {
         if (!next) frame.onClose()
       }}
