@@ -141,6 +141,7 @@ Sources this file rests on:
 - [ ] `eval` P2 scenarios named on BROWSER-013, BROWSER-014, and BROWSER-027.
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.
 - [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
+- [x] `unit` `browser_navigate` and `browser_act` ask every time, then admission and settle (BROWSER-016, BROWSER-021 through BROWSER-024). A passed deadline is unconfirmed before a bad document token. The active tab is BROWSER-032.
 - [ ] `eval` P5: a mock agent acts after approval, a resend does not act twice, and the scenarios named on BROWSER-033.
 
 ## Adversarial review
