@@ -177,8 +177,10 @@ export const Message = memo(function Message({
         >
           <p className="workspace-thread-report" data-outcome={report.outcome}>
             <span>Agent report from </span>
-            <ChatPill sessionId={report.thread} />
-            <span> {reportVerb(report.outcome)}</span>
+            <span className="workspace-thread-report-who">
+              <ChatPill sessionId={report.thread} />
+              <span> {reportVerb(report.outcome)}</span>
+            </span>
           </p>
           {message.retry?.phase === "failed" ? (
             <FailedRow sessionId={sessionId} failed={message.retry} />
