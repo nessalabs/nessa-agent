@@ -190,7 +190,7 @@ describe("GithubIssuesView", () => {
       await Promise.resolve()
     })
 
-    const modal = host.querySelector('[role="dialog"][aria-modal="true"]')
+    const modal = document.body.querySelector('[role="dialog"][aria-modal="true"]')
     expect(modal).not.toBeNull()
     expect(modal?.textContent).toContain("Activity")
     expect(modal?.textContent).toContain("vercel")

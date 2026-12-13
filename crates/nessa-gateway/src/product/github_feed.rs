@@ -583,7 +583,32 @@ pub(super) async fn pull_files(github: &GithubRoutes, frame: &RequestFrame) -> O
     )
 }
 
-const MAX_DIFF_TEXT_BYTES: usize = 110_000;
+const MAX_DIFF_TEXT_BYTES: usize = 512_000;
+
+fn trim_common_edges(old: &str, new: &str, context: usize) -> (String, String) {
+    let old_lines: Vec<&str> = old.lines().collect();
+    let new_lines: Vec<&str> = new.lines().collect();
+    let mut prefix = 0;
+    while prefix < old_lines.len()
+        && prefix < new_lines.len()
+        && old_lines[prefix] == new_lines[prefix]
+    {
+        prefix += 1;
+    }
+    let mut old_end = old_lines.len();
+    let mut new_end = new_lines.len();
+    while old_end > prefix && new_end > prefix && old_lines[old_end - 1] == new_lines[new_end - 1] {
+        old_end -= 1;
+        new_end -= 1;
+    }
+    let start = prefix.saturating_sub(context);
+    let old_stop = (old_end + context).min(old_lines.len());
+    let new_stop = (new_end + context).min(new_lines.len());
+    (
+        old_lines[start..old_stop].join("\n"),
+        new_lines[start..new_stop].join("\n"),
+    )
+}
 
 fn decode_github_content(value: &Value) -> Result<String, &'static str> {
     if value["encoding"].as_str() != Some("base64") {
@@ -718,26 +743,44 @@ pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) 
         &frame.id,
         &GithubPullFileTextResult {
             state: "ready".to_owned(),
-            old_text,
-            new_text,
+            old_text: old_text.clone(),
+            new_text: new_text.clone(),
             limit: None,
         },
     );
     let serialized_len = serde_json::to_vec(&reply)
         .map(|bytes| bytes.len())
         .unwrap_or(usize::MAX);
-    if serialized_len > MAX_PAYLOAD_BYTES as usize {
-        return success(
+    if serialized_len <= MAX_PAYLOAD_BYTES as usize {
+        return reply;
+    }
+    if let (Some(old_str), Some(new_str)) = (&old_text, &new_text) {
+        let (trimmed_old, trimmed_new) = trim_common_edges(old_str, new_str, 8);
+        let trimmed_reply = success(
             &frame.id,
             &GithubPullFileTextResult {
-                state: "tooLarge".to_owned(),
-                old_text: None,
-                new_text: None,
-                limit: Some(MAX_PAYLOAD_BYTES as u64),
+                state: "ready".to_owned(),
+                old_text: Some(trimmed_old),
+                new_text: Some(trimmed_new),
+                limit: None,
             },
         );
+        let trimmed_len = serde_json::to_vec(&trimmed_reply)
+            .map(|bytes| bytes.len())
+            .unwrap_or(usize::MAX);
+        if trimmed_len <= MAX_PAYLOAD_BYTES as usize {
+            return trimmed_reply;
+        }
     }
-    reply
+    success(
+        &frame.id,
+        &GithubPullFileTextResult {
+            state: "tooLarge".to_owned(),
+            old_text: None,
+            new_text: None,
+            limit: Some(MAX_PAYLOAD_BYTES as u64),
+        },
+    )
 }
 
 enum ResolveError {

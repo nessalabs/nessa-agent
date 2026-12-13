@@ -6,6 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react"
+import { createPortal } from "react-dom"
 import { ChangesView as ChangeReview } from "@nessa-ui/react/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
 import { ExternalLink, Github, LoaderCircle, X } from "lucide-react"
@@ -311,7 +312,7 @@ export function GithubPrCodeModal({
 
   const safeFilesUrl = safeHttpsUrl(`${pull.url}/files`)
 
-  return (
+  const overlay = (
     <div
       className="gh-code-overlay"
       onClick={(event) => {
@@ -455,4 +456,6 @@ export function GithubPrCodeModal({
       </div>
     </div>
   )
+
+  return typeof document !== "undefined" ? createPortal(overlay, document.body) : overlay
 }
