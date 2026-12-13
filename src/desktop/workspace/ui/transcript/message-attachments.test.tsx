@@ -82,6 +82,7 @@ it("[CHATIMG-002|test|held-image-opens] opens a held image in the window's image
           executionId: "e1",
           userText: "Look",
           attachments: [image],
+          files: [],
           status: "completed",
           parts: [],
         },

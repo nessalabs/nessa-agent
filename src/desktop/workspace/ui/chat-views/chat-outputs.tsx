@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react"
-import { Download } from "lucide-react"
-import { Tooltip } from "@nessa-ui/react/tooltip"
 import { ArtifactDocument } from "../artifacts/artifact-document"
 import { ArtifactGlyph } from "../artifacts/artifact-glyph"
 import "../artifacts/artifacts.css"
@@ -13,8 +11,7 @@ import {
   pruneFileTabs,
   type FileBrowserFile,
 } from "@nessa-ui/react/file-browser"
-import { Button } from "@nessa-ui/react/button"
-import { useReadHeldFile, useSaveHeldFile } from "../../../../conversation"
+import { useReadHeldFile } from "../../../../conversation"
 import { setArtifactChoices, setViewFileTabs } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession, selectTranscript } from "../../adapters/store/selectors"
@@ -27,6 +24,7 @@ import { ListRow } from "../../../ui/list-row"
 import { publishedKeys } from "../chrome/chat-context"
 import { useOutputsMenu } from "./outputs-menu"
 import type { ViewFrame } from "./view-frame"
+import { SaveHeldFile } from "./save-held-file"
 
 export function ChatOutputs({
   sessionId,
@@ -125,7 +123,14 @@ export function ChatOutputs({
                   {heading}
                   <span className="artifact-toolbar-spacer" />
                   {end}
-                  {active ? <SaveOutput sessionId={sessionId} file={active} /> : null}
+                  {active ? (
+                    <SaveHeldFile
+                      sessionId={sessionId}
+                      file={active}
+                      name={active.name}
+                      data-output-save=""
+                    />
+                  ) : null}
                 </div>
               }
             >
@@ -257,22 +262,3 @@ export function useOwnedReads(tabs: FileTabs) {
   }
 }
 
-function SaveOutput({ sessionId, file }: { sessionId: string; file: FilePart }) {
-  const { saving, save } = useSaveHeldFile(sessionId, file, file.name)
-  if (!save) return null
-  return (
-    <Tooltip side="bottom">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="artifact-action"
-        label={saving.state === "failed" ? "Not saved · Try again" : "Save a copy…"}
-        data-output-save=""
-        disabled={saving.state === "saving"}
-        onClick={save}
-      >
-        <Download />
-      </Button>
-    </Tooltip>
-  )
-}

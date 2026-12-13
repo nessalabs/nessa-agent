@@ -53,7 +53,6 @@ export function MessageImages({
     label: string
     title: string
     src: string | undefined
-    open?: () => void
     file?: true
     /** Held by the conversation: painted from it once read back. */
     held?: ImageReference
@@ -69,16 +68,6 @@ export function MessageImages({
           // tile too, by its file name, rather than a broken picture.
           src: previewableImage(part.resource.mimeType)
             ? part.resource.previewUrl
-            : undefined,
-          open: onOpen
-            ? () =>
-                onOpen({
-                  kind: "url",
-                  name: part.resource.name,
-                  mimeType: part.resource.mimeType,
-                  size: part.resource.size,
-                  url: part.resource.previewUrl,
-                })
             : undefined,
         },
       ]
@@ -142,11 +131,7 @@ export function MessageImages({
               onOpen={onOpen}
             />
           ) : item.src ? (
-            <ChatAttachmentTile
-              label={item.label}
-              imageSrc={item.src}
-              onOpen={item.open}
-            />
+            <ChatAttachmentTile label={item.label} imageSrc={item.src} />
           ) : (
             <Placeholder label={item.label} file={item.file} />
           )}

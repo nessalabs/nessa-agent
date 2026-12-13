@@ -32,6 +32,13 @@ export const STORED_IMAGE_TYPES = [
 ] as const
 export type StoredImageType = (typeof STORED_IMAGE_TYPES)[number]
 
+export const STORED_IMAGE_EXTENSION: Readonly<Record<StoredImageType, string>> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+}
+
 /**
  * An image the gateway holds, named the way a message names it. Never bytes.
  *

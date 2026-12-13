@@ -114,6 +114,7 @@ export {
   type ImageReference,
   type MessageContent,
   type OpenedImage,
+  STORED_IMAGE_EXTENSION,
   type ImageReferencePart,
   type LinkedFileReferencePart,
   type UploadedFileReference,

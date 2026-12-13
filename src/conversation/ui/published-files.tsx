@@ -37,12 +37,12 @@ export function previewedInCard(file: PublishedFile): boolean {
 export function PublishedFiles<F extends PublishedFile>({
   conversationId,
   files,
-  onOpen,
+  opener,
 }: {
   /** The gateway's identity for the conversation that holds them. */
   conversationId: string | undefined
   files: readonly F[]
-  onOpen?: (file: F) => void
+  opener?: (file: F) => (() => void) | undefined
 }) {
   if (files.length === 0) return null
   return (
@@ -59,7 +59,7 @@ export function PublishedFiles<F extends PublishedFile>({
           <PublishedFileCard
             conversationId={conversationId}
             file={file}
-            onOpen={onOpen ? () => onOpen(file) : undefined}
+            onOpen={opener?.(file)}
           />
         </li>
       ))}

@@ -1,23 +1,19 @@
-import { Download, RotateCw } from "lucide-react"
+import { RotateCw } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
-import {
-  FilePreview,
-  FilePreviewContent,
-  FilePreviewFallback,
-} from "@nessa-ui/react/file-preview"
-import { Tooltip } from "@nessa-ui/react/tooltip"
+import { FilePreview, FilePreviewContent } from "@nessa-ui/react/file-preview"
 import {
   heldFileFailureText,
   useHeldFile,
   useRetryHeldFile,
-  useSaveHeldFile,
+  STORED_IMAGE_EXTENSION,
   type ImageReference,
   type OpenedImage,
 } from "../../../../conversation"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession } from "../../adapters/store/selectors"
 import "../artifacts/artifacts.css"
+import { SaveHeldFile } from "./save-held-file"
 import type { ViewFrame } from "./view-frame"
 
 export function ChatImage({
@@ -47,7 +43,12 @@ export function ChatImage({
           <span className="artifact-toolbar-title">{image.name}</span>
           <span className="artifact-toolbar-spacer" />
           {image.kind === "held" ? (
-            <SaveImage sessionId={sessionId} image={image.image} name={image.name} />
+            <SaveHeldFile
+              sessionId={sessionId}
+              file={image.image}
+              name={`image.${STORED_IMAGE_EXTENSION[image.image.mimeType]}`}
+              data-image-save=""
+            />
           ) : null}
         </div>
       }
@@ -117,44 +118,7 @@ function Preview({
 }) {
   return (
     <FilePreview file={{ src, name, mimeType, size }} className="chat-image-preview">
-      {src ? (
-        <FilePreviewContent />
-      ) : (
-        <FilePreviewFallback message="This image is not held here." />
-      )}
+      <FilePreviewContent />
     </FilePreview>
-  )
-}
-
-function savedName(name: string, image: ImageReference): string {
-  const extension = image.mimeType === "image/jpeg" ? "jpg" : image.mimeType.split("/")[1]
-  return /\.[a-z0-9]+$/i.test(name) ? name : `image.${extension}`
-}
-
-function SaveImage({
-  sessionId,
-  image,
-  name,
-}: {
-  sessionId: string
-  image: ImageReference
-  name: string
-}) {
-  const { saving, save } = useSaveHeldFile(sessionId, image, savedName(name, image))
-  if (!save) return null
-  return (
-    <Tooltip side="bottom">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="artifact-action"
-        label={saving.state === "failed" ? "Not saved · Try again" : "Save a copy…"}
-        data-image-save=""
-        disabled={saving.state === "saving"}
-        onClick={save}
-      >
-        <Download />
-      </Button>
-    </Tooltip>
   )
 }

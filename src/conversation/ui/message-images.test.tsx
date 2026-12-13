@@ -77,10 +77,22 @@ it("[CHATIMG-002|test|held-image-opens] without a way to open, the tile stays a 
 
 it("[CHATIMG-003|test|published-picture-opens-outputs] a published picture is a button that opens that file", async () => {
   const onOpen = vi.fn<(file: PublishedFile) => void>()
-  await render(<PublishedFiles conversationId="c" files={[chart]} onOpen={onOpen} />)
+  await render(
+    <PublishedFiles
+      conversationId="c"
+      files={[chart]}
+      opener={(file) => () => onOpen(file)}
+    />,
+  )
   const [button, ...more] = openButtons()
   expect(more).toEqual([])
   expect(button?.getAttribute("aria-label")).toBe("Open chart.png")
   await React.act(async () => button?.click())
   expect(onOpen).toHaveBeenCalledWith(chart)
+})
+
+it("[CHATIMG-003|test|published-picture-opens-outputs] a picture with nowhere to open stays a picture", async () => {
+  await render(<PublishedFiles conversationId="c" files={[chart]} opener={() => undefined} />)
+  expect(openButtons()).toEqual([])
+  expect(container.querySelector("img")?.getAttribute("alt")).toBe("chart.png")
 })
