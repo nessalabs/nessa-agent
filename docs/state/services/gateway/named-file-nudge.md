@@ -7,13 +7,12 @@ parent: gateway
 summary: When the settled-turn observer reports a chain the chat's owner
   started, that ended Completed with no question waiting, and its final reply
   names, or its own file tools created as a markdown or HTML file, a regular
-  file inside the chat's folder that is not among the resolved
-  paths of the chain's own publish_file calls and whose bytes are not the newest
-  version of an artifact in the chat, the gateway queues one Nessa input
-  nudge-{settled execution} asking the agent to publish it; the condition is
-  decided under the submission lock, the first decision for a chain is audited
-  and stands, a nudge lost in a crash is dropped, and the gateway publishes
-  nothing itself.
+  file inside the chat's folder that is not among the resolved paths of the
+  chain's own publish_file calls and whose bytes are not the newest version of
+  an artifact in the chat, the gateway queues one Nessa input nudge-{settled
+  execution} asking the agent to publish it; the condition is decided under the
+  submission lock, the first decision for a chain is audited and stands, a nudge
+  lost in a crash is dropped, and the gateway publishes nothing itself.
 sources:
   - crates/nessa-conversation/src/application/service/settled_turns.rs
   - crates/nessa-conversation/src/application/ports.rs
@@ -30,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
+sourceRevision: "1e5d316d364dc7db12b7c1bd458675eacca44d0b"
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -72,12 +71,12 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "a60d0bb371f42382b66390c244410818ad0ec7c8"
+  sourceRevision: "1e5d316d364dc7db12b7c1bd458675eacca44d0b"
   checker: tlc-1.7.4
-  date: 2026-12-12T14:06:49.323Z
+  date: 2026-12-13T07:42:03.714Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: 2d215cbb3ca70e95898b0e9ed7ce21b14f8914ed1684e457f3b6c1d9dff3e66a
-  states: 871
+  modelDigest: 57daf118faa39f94c4ff980a4cb1e74e9d44b790ae2fa0453bca088042798f64
+  states: 898
   held:
     - OneNudgePerChain
     - NoNudgeForANudge
@@ -87,6 +86,7 @@ modelCheck:
     - NotAfterPerson
     - NotAfterLeaseChange
     - NamesOnlyUnpublishedInFolder
+    - OnlyCandidates
     - NotAlreadyShown
     - ReadsTheFinalReply
     - NudgesEveryNamedFile
