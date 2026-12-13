@@ -5,6 +5,7 @@ import type {
   LibraryAsk,
   LibraryKind,
   LibraryReach,
+  LibrarySort,
 } from "../../workspace/model/artifact-library"
 import type { LibraryRow } from "./library-row"
 
@@ -16,6 +17,7 @@ export type LibraryScope =
   { readonly kind: "all" } | { readonly kind: "project"; readonly project: string }
 
 export interface LibraryQuestion {
+  readonly sort: LibrarySort
   readonly scope: LibraryScope
   readonly from: LibraryFrom
   readonly type: LibraryType
@@ -27,6 +29,7 @@ export type { LibraryAsk }
 export const LIBRARY_PAGE = 60
 
 export const everything: LibraryQuestion = {
+  sort: "newest",
   scope: { kind: "all" },
   from: "anyone",
   type: "any",
@@ -105,7 +108,7 @@ export function askFor(
   const reach = reachOf[question.from]
   const query = queryOf(question.query, queryCharacters)
   return {
-    sort: "newest",
+    sort: question.sort,
     limit: LIBRARY_PAGE,
     ...(channelId !== undefined ? { channelId } : {}),
     ...(reach ? { reach } : {}),

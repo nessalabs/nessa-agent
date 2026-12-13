@@ -34,6 +34,9 @@ describe("asking a computer for the Library", () => {
         QUERY_MAX,
       ),
     ).toEqual({ sort: "newest", limit: 60, kind: "page", reach: "share", query: "plan" })
+    expect(askFor({ ...everything, sort: "recent" }, "local", [], QUERY_MAX)?.sort).toBe(
+      "recent",
+    )
     expect(askFor({ ...everything, from: "mine" }, "local", [], QUERY_MAX)?.reach).toBe(
       "own",
     )
