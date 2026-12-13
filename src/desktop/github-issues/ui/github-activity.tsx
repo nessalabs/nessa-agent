@@ -143,11 +143,9 @@ export function GithubActivity({
   const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
   const composerRef = useRef<HTMLInputElement>(null)
 
-  const itemIdentity = `${item.fullRepo}#${item.number}`
   const mountedRef = useRef(true)
-  const activeKeyRef = useRef(itemIdentity)
+  const visitSeqRef = useRef(0)
   const mutationSeqRef = useRef(0)
-  activeKeyRef.current = itemIdentity
 
   useEffect(() => {
     mountedRef.current = true
@@ -158,6 +156,8 @@ export function GithubActivity({
 
   useEffect(() => {
     let cancelled = false
+    visitSeqRef.current += 1
+    const visitToken = visitSeqRef.current
     mutationSeqRef.current += 1
     const startMutationSeq = mutationSeqRef.current
     setDraft("")
@@ -181,8 +181,7 @@ export function GithubActivity({
     setError(null)
     setActionError(null)
     void gateway.readComments(item.fullRepo, item.number).then((outcome) => {
-      if (cancelled || !mountedRef.current || activeKeyRef.current !== itemIdentity)
-        return
+      if (cancelled || !mountedRef.current || visitSeqRef.current !== visitToken) return
       setLoading(false)
       if (outcome.ok) {
         if (mutationSeqRef.current === startMutationSeq) {
@@ -195,10 +194,10 @@ export function GithubActivity({
     return () => {
       cancelled = true
     }
-  }, [gateway, item.fullRepo, item.number, itemIdentity])
+  }, [gateway, item.fullRepo, item.number])
 
-  const isStillActive = (key: string) =>
-    mountedRef.current && activeKeyRef.current === key
+  const isStillActive = (visitToken: number) =>
+    mountedRef.current && visitSeqRef.current === visitToken
 
   const postComment = async (body: string): Promise<boolean> => {
     const trimmed = body.trim()
@@ -207,10 +206,10 @@ export function GithubActivity({
       openOnGithub(`${item.url}#new_comment_field`)
       return false
     }
-    const reqKey = itemIdentity
+    const visitToken = visitSeqRef.current
     setActionError(null)
     const outcome = await gateway.addComment(item.fullRepo, item.number, trimmed)
-    if (!isStillActive(reqKey)) return false
+    if (!isStillActive(visitToken)) return false
     if (outcome.ok) {
       mutationSeqRef.current += 1
       setComments((prev) =>
@@ -228,7 +227,7 @@ export function GithubActivity({
       return
     }
     if (likingIds.has(comment.id)) return
-    const reqKey = itemIdentity
+    const visitToken = visitSeqRef.current
     const existingReactionId = likedReactions.get(comment.id)
     if (existingReactionId !== undefined) {
       if (!gateway.unreactComment || existingReactionId <= 0) return
@@ -253,7 +252,7 @@ export function GithubActivity({
         comment.id,
         existingReactionId,
       )
-      if (!isStillActive(reqKey)) return
+      if (!isStillActive(visitToken)) return
       setLikingIds((prev) => {
         const next = new Set(prev)
         next.delete(comment.id)
@@ -285,7 +284,7 @@ export function GithubActivity({
       comment.id,
       "+1",
     )
-    if (!isStillActive(reqKey)) return
+    if (!isStillActive(visitToken)) return
     setLikingIds((prev) => {
       const next = new Set(prev)
       next.delete(comment.id)
@@ -423,10 +422,10 @@ export function GithubActivity({
           e.preventDefault()
           const trimmed = draft.trim()
           if (!trimmed || sendingDraft) return
-          const reqKey = itemIdentity
+          const visitToken = visitSeqRef.current
           setSendingDraft(true)
           const ok = await postComment(trimmed)
-          if (!isStillActive(reqKey)) return
+          if (!isStillActive(visitToken)) return
           setSendingDraft(false)
           if (ok) setDraft("")
         }}
@@ -435,6 +434,7 @@ export function GithubActivity({
         <input
           ref={composerRef}
           value={draft}
+          maxLength={8192}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
           disabled={sendingDraft}

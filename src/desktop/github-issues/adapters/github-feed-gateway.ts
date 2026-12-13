@@ -118,12 +118,19 @@ export function githubFeedGateway(options: {
   const feedCache = new Map<string, GithubFeedData>()
   const commentsCache = new Map<string, GithubCommentsSnapshot>()
   const feedReadSeq = new Map<string, number>()
+  const commentsSeq = new Map<string, number>()
   let cacheEpoch = 0
+  const bumpCommentsSeq = (key: string): number => {
+    const next = (commentsSeq.get(key) ?? 0) + 1
+    commentsSeq.set(key, next)
+    return next
+  }
   const clearCaches = () => {
     cacheEpoch += 1
     feedCache.clear()
     commentsCache.clear()
     feedReadSeq.clear()
+    commentsSeq.clear()
   }
 
   const errorSentence = (cause: unknown, fallback: string): string => {
@@ -188,6 +195,7 @@ export function githubFeedGateway(options: {
     async readComments(repository, number) {
       const key = commentsCacheKey(repository, number)
       const epoch = cacheEpoch
+      const seq = bumpCommentsSeq(key)
       try {
         const client = await options.connected()
         const result = await client.github.comments({ repository, number })
@@ -195,7 +203,7 @@ export function githubFeedGateway(options: {
           comments: result.comments,
           truncated: result.truncated,
         }
-        if (epoch === cacheEpoch) {
+        if (epoch === cacheEpoch && commentsSeq.get(key) === seq) {
           remember(commentsCache, key, snapshot, MAX_COMMENTS_CACHE)
         }
         return { ok: true, comments: snapshot.comments, truncated: snapshot.truncated }
@@ -216,6 +224,7 @@ export function githubFeedGateway(options: {
         }
         const result = await client.github.addComment({ repository, number, body })
         if (epoch === cacheEpoch) {
+          bumpCommentsSeq(key)
           const cached = commentsCache.get(key)
           if (cached) {
             remember(
@@ -253,6 +262,7 @@ export function githubFeedGateway(options: {
           content,
         })
         if (epoch === cacheEpoch && content === "+1" && result.created) {
+          bumpCommentsSeq(key)
           const cached = commentsCache.get(key)
           if (cached) {
             remember(
@@ -295,6 +305,7 @@ export function githubFeedGateway(options: {
           reactionId,
         })
         if (epoch === cacheEpoch) {
+          bumpCommentsSeq(key)
           const cached = commentsCache.get(key)
           if (cached) {
             remember(

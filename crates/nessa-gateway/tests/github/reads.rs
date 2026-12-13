@@ -399,8 +399,8 @@ async fn forbidden_read_does_not_refresh_token() {
 }
 
 #[tokio::test]
-async fn cancelled_read_during_refresh_returns_cancelled_immediately() {
-    use crate::github::application::{GithubReadError, GithubReadFailure};
+async fn cancelled_read_during_refresh_returns_cancelled_and_preserves_rotation() {
+    use crate::github::application::{GithubReadError, GithubReadFailure, RefreshedTokens};
 
     let fixture = Fixture::new();
     *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
@@ -408,7 +408,20 @@ async fn cancelled_read_during_refresh_returns_cancelled_immediately() {
         token: token("ghu_expired"),
         refresh_token: Some(token("ghr_old")),
     });
-    *fixture.github.read_answer.lock().unwrap() = Err(GithubReadFailure::Unauthorized);
+    fixture.github.read_answers.lock().unwrap().extend([
+        Err(GithubReadFailure::Unauthorized),
+        Err(GithubReadFailure::Unauthorized),
+        Ok(serde_json::json!({"number": 11})),
+    ]);
+    fixture
+        .github
+        .refreshes
+        .lock()
+        .unwrap()
+        .push_back(Ok(RefreshedTokens {
+            token: token("ghu_rotated"),
+            refresh_token: Some(token("ghr_rotated")),
+        }));
     let hold_refresh = Arc::new(Notify::new());
     *fixture.github.hold_refresh.lock().unwrap() = Some(hold_refresh.clone());
     let connections = Arc::new(fixture.connections().await);
@@ -416,6 +429,7 @@ async fn cancelled_read_during_refresh_returns_cancelled_immediately() {
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     let read_task = {
         let connections = connections.clone();
+        let repo = repo.clone();
         tokio::spawn(async move {
             connections
                 .read_repository(&repo, GithubReadKind::Issue(11), stop_rx)
@@ -429,5 +443,15 @@ async fn cancelled_read_during_refresh_returns_cancelled_immediately() {
         .expect("cancelled read should not wait for refresh")
         .unwrap();
     assert_eq!(result, Err(GithubReadError::Cancelled));
+
     hold_refresh.notify_waiters();
+    let next = connections
+        .read_repository(&repo, GithubReadKind::Issue(11), never_stopped())
+        .await
+        .unwrap();
+    assert_eq!(next, serde_json::json!({"number": 11}));
+    assert_eq!(*fixture.github.refresh_calls.lock().unwrap(), 1);
+    let stored = fixture.store.held.lock().unwrap().clone().unwrap();
+    assert_eq!(stored.token, token("ghu_rotated"));
+    assert_eq!(stored.refresh_token, Some(token("ghr_rotated")));
 }

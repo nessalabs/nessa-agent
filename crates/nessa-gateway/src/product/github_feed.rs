@@ -224,16 +224,15 @@ pub(super) async fn feed(
     .collect()
     .await;
 
-    let is_disconnected = |error: &GithubReadError| matches!(error, GithubReadError::NotConnected);
     for (idx, detail_res, reviews_res, checks_res, status_res) in enriched_results {
-        if detail_res.as_ref().is_err_and(is_disconnected)
-            || reviews_res.as_ref().is_err_and(is_disconnected)
+        if detail_res.as_ref().is_err_and(is_auth_error)
+            || reviews_res.as_ref().is_err_and(is_auth_error)
             || checks_res
                 .as_ref()
-                .is_some_and(|r| r.as_ref().is_err_and(is_disconnected))
+                .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
             || status_res
                 .as_ref()
-                .is_some_and(|r| r.as_ref().is_err_and(is_disconnected))
+                .is_some_and(|r| r.as_ref().is_err_and(is_auth_error))
         {
             return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
         }
@@ -388,7 +387,9 @@ pub(super) async fn add_comment(github: &GithubRoutes, frame: &RequestFrame) -> 
         return failure(&frame.id, "invalid_request");
     };
     let trimmed = params.body.trim();
-    if params.number == 0 || trimmed.is_empty() || trimmed.chars().count() > MAX_COMMENT_BODY_CHARS
+    if params.number == 0
+        || trimmed.is_empty()
+        || params.body.chars().count() > MAX_COMMENT_BODY_CHARS
     {
         return failure(&frame.id, "invalid_request");
     }
@@ -584,6 +585,9 @@ async fn resolve_repositories(
     let mut seen: BTreeSet<String> = BTreeSet::new();
     let mut any_inst_succeeded = inst_answers.is_empty();
     let mut first_inst_error: Option<GithubReadError> = None;
+    let mut truncated = installations["total_count"]
+        .as_u64()
+        .is_some_and(|total| total > listed.len() as u64);
     for answer in inst_answers {
         let answer = match answer {
             Ok(value) => {
@@ -592,6 +596,7 @@ async fn resolve_repositories(
             }
             Err(error) => {
                 tracing::warn!(?error, "github.feed installation repositories read failed");
+                truncated = true;
                 if first_inst_error.is_none() {
                     first_inst_error = Some(error);
                 }
@@ -601,6 +606,13 @@ async fn resolve_repositories(
         let Some(found) = answer["repositories"].as_array() else {
             continue;
         };
+        if found.len() >= 100
+            || answer["total_count"]
+                .as_u64()
+                .is_some_and(|total| total > found.len() as u64)
+        {
+            truncated = true;
+        }
         for repo_json in found {
             if repo_json["archived"].as_bool().unwrap_or(false) {
                 continue;
@@ -631,7 +643,9 @@ async fn resolve_repositories(
         }
     }
     candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    let truncated = candidates.len() > MAX_REPOSITORIES;
+    if candidates.len() > MAX_REPOSITORIES {
+        truncated = true;
+    }
     let resolved = candidates
         .into_iter()
         .take(MAX_REPOSITORIES)

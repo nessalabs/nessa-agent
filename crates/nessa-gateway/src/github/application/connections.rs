@@ -310,13 +310,19 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
+                let refresh_rx = self
+                    .inner
+                    .spawn_refresh_after_unauthorized(generation, token.clone());
                 let refreshed = tokio::select! {
                     biased;
                     _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
-                    fresh = self.inner.refresh_after_unauthorized(generation, &token) => fresh,
+                    fresh = refresh_rx => fresh.ok().flatten(),
                 };
                 if *stop.borrow() || stop.has_changed().is_err() {
                     return Err(GithubReadError::Cancelled);
+                }
+                if self.inner.access.generation() != Some(generation) {
+                    return Err(GithubReadError::NotConnected);
                 }
                 if let Some(fresh) = refreshed {
                     token = fresh;
@@ -372,11 +378,16 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
-                if let Some(fresh) = self
+                let refreshed = self
                     .inner
-                    .refresh_after_unauthorized(generation, &token)
+                    .spawn_refresh_after_unauthorized(generation, token.clone())
                     .await
-                {
+                    .ok()
+                    .flatten();
+                if self.inner.access.generation() != Some(generation) {
+                    return Err(GithubReadError::NotConnected);
+                }
+                if let Some(fresh) = refreshed {
                     token = fresh;
                     continue;
                 }
@@ -441,11 +452,16 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
-                if let Some(fresh) = self
+                let refreshed = self
                     .inner
-                    .refresh_after_unauthorized(generation, &token)
+                    .spawn_refresh_after_unauthorized(generation, token.clone())
                     .await
-                {
+                    .ok()
+                    .flatten();
+                if self.inner.access.generation() != Some(generation) {
+                    return Err(GithubReadError::NotConnected);
+                }
+                if let Some(fresh) = refreshed {
                     token = fresh;
                     continue;
                 }
@@ -732,6 +748,22 @@ impl Inner {
             ));
         }
         Ok(changes.as_ref().expect("assigned above").1.clone())
+    }
+
+    fn spawn_refresh_after_unauthorized(
+        self: &Arc<Self>,
+        generation: u64,
+        failed_token: AccessToken,
+    ) -> tokio::sync::oneshot::Receiver<Option<AccessToken>> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let inner = self.clone();
+        tokio::spawn(async move {
+            let outcome = inner
+                .refresh_after_unauthorized(generation, &failed_token)
+                .await;
+            let _ = tx.send(outcome);
+        });
+        rx
     }
 
     async fn refresh_after_unauthorized(
