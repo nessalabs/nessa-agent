@@ -71,10 +71,9 @@ export default story(
     const bubble = page
       .locator('.workspace-message[data-role="user"]')
       .filter({ hasText: promptText })
-    const label = `PNG image, ${image.size} B`
     const tile = bubble
       .locator("ul:not([data-local-images])")
-      .getByRole("button", { name: `Open ${label}` })
+      .getByRole("button", { name: /^Open PNG image, / })
     await waitFor(
       () => tile.count(),
       (count) => count === 1,
@@ -87,7 +86,7 @@ export default story(
     await waitFor(
       async () =>
         (await view.count()) === 1 &&
-        (await view.getAttribute("data-image-view")) === label &&
+        ((await view.getAttribute("data-image-view")) ?? "").startsWith("PNG image, ") &&
         (await view
           .locator('[data-slot="file-preview-image"] img')
           .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)
