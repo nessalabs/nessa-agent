@@ -22,26 +22,7 @@ import {
 import type { WorkspaceFailureReason } from "../../model/failure"
 import type { ComposerAccess } from "../../../ui/composer"
 import { failureCopy } from "../failure-copy"
-
-const shieldValue: Record<AccessMode, ComposerAccessModeValue> = {
-  ask: "ask-approval",
-  auto: "auto-approval",
-  full: "full-access",
-}
-
-const accessMode: Record<ComposerAccessModeValue, AccessMode> = {
-  "ask-approval": "ask",
-  "auto-approval": "auto",
-  "full-access": "full",
-}
-
-/** The shield's value for an access mode, and back: one table each way. */
-export function shieldFor(mode: AccessMode): ComposerAccessModeValue {
-  return shieldValue[mode]
-}
-export function accessFor(value: ComposerAccessModeValue): AccessMode {
-  return accessMode[value]
-}
+import { accessFor, shieldFor } from "../../../ui/access-shield"
 
 /**
  * What the shield says when the source refused its last choice:
