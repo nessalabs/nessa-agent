@@ -9,7 +9,7 @@ summary: One persistent store per desktop install. A view is built with no URL,
   no view open, and reopens on the same store. Only Sign out of all sites wipes
   the store. A pop-up is a sheet owned by its tab.
 parent: desktop-workspace
-sourceRevision: "7726e7e5b337787956e94935535f31f0b737087d"
+sourceRevision: "381c17b910e56f5ff6b2d7ff8566e0d4e9e98f48"
 sources:
   - design/features/desktop/browser.md
   - design/features/desktop/browser-enforcement.md
