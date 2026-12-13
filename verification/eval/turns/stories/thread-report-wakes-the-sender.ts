@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, chooseRowAction, openChat } from "../pages/chat.ts"
 import { STEP_MS, isEnded, replyText, sendFromDock, waitForTurn } from "../turns.ts"
@@ -126,6 +127,8 @@ export default story(
         lineText.endsWith("responded"),
       `unexpected report line: ${JSON.stringify(lineText)}`,
     )
+    await assertReportLineLayout(window.page, reportLine, abort)
+
     const paneText = await window.page.locator(".workspace-pane").first().innerText()
     assert.equal(/finished the turn you sent it|execution /.test(paneText), false)
 
@@ -194,3 +197,60 @@ export default story(
     assert.deepEqual(window.errors(), [])
   },
 )
+
+async function assertReportLineLayout(page: Page, line: Locator, abort: AbortSignal) {
+  const restore = page.viewportSize()
+  for (const width of [360, 1000]) {
+    await page.setViewportSize({ width, height: 700 })
+    const box = await waitFor(
+      () =>
+        line.evaluate(async (element) => {
+          const frame = () =>
+            new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+          await frame()
+          await frame()
+          const label = element.firstElementChild
+          const who = element.querySelector(".workspace-thread-report-who")
+          const verb = who?.lastElementChild
+          const pane = element.closest(".workspace-pane")
+          if (!label || !who || !verb || !pane) return undefined
+          const lineHeight = parseFloat(getComputedStyle(element).lineHeight)
+          const rect = (each: Element) => each.getBoundingClientRect()
+          return {
+            lineHeight,
+            labelLines: label.getClientRects().length,
+            labelHeight: rect(label).height,
+            label: rect(label).toJSON() as DOMRect,
+            who: rect(who).toJSON() as DOMRect,
+            verbHeight: rect(verb).height,
+            line: rect(element).toJSON() as DOMRect,
+            pane: rect(pane).toJSON() as DOMRect,
+          }
+        }),
+      (measured) => measured !== undefined,
+      abort,
+      `the report line to lay out at width ${width}`,
+    )
+    assert.ok(box !== undefined)
+    const at = `at viewport width ${width}: ${JSON.stringify(box)}`
+    assert.equal(box.labelLines, 1, `the label wrapped ${at}`)
+    assert.ok(box.labelHeight <= box.lineHeight + 1, `the label broke ${at}`)
+    assert.ok(box.verbHeight <= box.lineHeight + 1, `the verb broke ${at}`)
+    assert.ok(
+      box.who.left >= box.line.left - 1 && box.who.right <= box.line.right + 1,
+      `the pill and verb overflow the line ${at}`,
+    )
+    assert.ok(box.line.right <= box.pane.right + 1, `the line overflows the pane ${at}`)
+    if (width === 360)
+      assert.ok(
+        box.who.top >= box.label.bottom - 1 && box.line.height <= box.lineHeight * 2 + 2,
+        `narrow, the pill did not sit below the label in two lines ${at}`,
+      )
+    else
+      assert.ok(
+        box.line.height <= box.lineHeight + 2,
+        `wide, the report is not one line ${at}`,
+      )
+  }
+  if (restore) await page.setViewportSize(restore)
+}
