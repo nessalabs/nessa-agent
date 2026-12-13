@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 mod content_process;
 mod download;
+mod enforce;
 mod lifecycle;
 mod popup;
 mod profile;
@@ -183,6 +184,8 @@ pub struct Page {
     snapshot: Option<String>,
     can_go_back: bool,
     can_go_forward: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blocked: Option<String>,
 }
 
 impl Page {
@@ -196,7 +199,14 @@ impl Page {
             snapshot: None,
             can_go_back,
             can_go_forward,
+            blocked: None,
         }
+    }
+
+    fn blocked(url: String, message: &'static str) -> Self {
+        let mut page = Self::at(url, (false, false));
+        page.blocked = Some(message.to_owned());
+        page
     }
 }
 
@@ -403,12 +413,17 @@ fn decide_started(url: String, destination: &mut PathBuf) -> bool {
 fn with_rules<'a>(
     builder: WebViewBuilder<'a>,
     popups: &std::rc::Rc<popup::Popups>,
+    gate: &std::rc::Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 ) -> WebViewBuilder<'a> {
-    let opened = std::rc::Rc::clone(popups);
-    builder
-        .with_navigation_handler(|target| website(&target).is_ok())
-        .with_download_started_handler(decide_started)
-        .with_new_window_req_handler(move |url, features| popup::accept(&opened, url, features))
+    let opened = std::rc::Rc::downgrade(popups);
+    enforce::navigation_rules(builder, gate, popups.notifier(), || {}).with_new_window_req_handler(
+        move |url, features| {
+            let Some(popups) = opened.upgrade() else {
+                return wry::NewWindowResponse::Deny;
+            };
+            popup::accept(&popups, url, features)
+        },
+    )
 }
 
 fn host_os() -> profile::HostOs {
@@ -536,12 +551,14 @@ fn remove_store() -> Result<(), ProfileRefusal> {
 struct WryBrowser {
     host: &'static dyn Host,
     profile: std::cell::RefCell<InstallProfile>,
+    gate: std::rc::Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
 }
 
 impl WryBrowser {
     fn new(host: &'static dyn Host) -> Self {
         Self {
             host,
+            gate: enforce::gate(),
             profile: std::cell::RefCell::new(InstallProfile {
                 root: None,
                 known_empty: false,
@@ -554,6 +571,7 @@ impl WryBrowser {
     }
 
     fn use_root(&self, root: PathBuf) {
+        enforce::reload(&self.gate, &root);
         self.profile.borrow_mut().use_root(root);
     }
 
@@ -569,6 +587,7 @@ struct BrowserChild {
     popups: std::rc::Rc<popup::Popups>,
     view: Browser,
     process: ContentProcess,
+    blocked: std::cell::Cell<Option<&'static str>>,
 }
 
 impl Drop for BrowserChild {
@@ -593,7 +612,12 @@ impl NativeBrowser for WryBrowser {
             return Err(refusal_message(ProfileRefusal::NotReady).to_owned());
         }
         let process = ContentProcess::default();
-        let popups = popup::Popups::new(window.clone(), key.to_owned(), bounds.as_ref());
+        let popups = popup::Popups::new(
+            window.clone(),
+            key.to_owned(),
+            bounds.as_ref(),
+            std::rc::Rc::clone(&self.gate),
+        );
         let rect = bounds
             .as_ref()
             .map(Bounds::rect)
@@ -613,6 +637,7 @@ impl NativeBrowser for WryBrowser {
                     .with_visible(false)
                     .with_bounds(rect),
                 &popups,
+                &self.gate,
             );
             linux::attach(window, builder, bounds)?
         };
@@ -626,6 +651,7 @@ impl NativeBrowser for WryBrowser {
                         .with_visible(visible)
                         .with_bounds(rect),
                     &popups,
+                    &self.gate,
                 )
                 .build_as_child(window)
                 .map_err(|err| err.to_string())?
@@ -641,6 +667,7 @@ impl NativeBrowser for WryBrowser {
                             .with_visible(visible)
                             .with_bounds(rect),
                         &popups,
+                        &self.gate,
                     )
                     .build_as_child(window)
                     .map_err(|err| err.to_string())?
@@ -658,6 +685,7 @@ impl NativeBrowser for WryBrowser {
                     .with_visible(visible)
                     .with_bounds(rect),
                 &popups,
+                &self.gate,
             );
             let builder = process.observe(builder);
             builder
@@ -671,22 +699,56 @@ impl NativeBrowser for WryBrowser {
         };
         #[cfg(any(target_os = "linux", windows))]
         process.observe(&view)?;
-        view.load_url(url.as_str()).map_err(|err| err.to_string())?;
+        let blocked = {
+            let decision = self
+                .gate
+                .borrow_mut()
+                .navigation_allowed(nessa_browser_policy::Surface::Navigate, url.as_str());
+            if decision.allowed() {
+                None
+            } else {
+                Some(decision.message())
+            }
+        };
+        if blocked.is_some() {
+            enforce::show_blocked(&view)?;
+        } else {
+            view.load_url(url.as_str()).map_err(|err| err.to_string())?;
+        }
         profile.known_empty = false;
         drop(profile);
         Ok(BrowserChild {
             popups,
             view,
             process,
+            blocked: std::cell::Cell::new(blocked),
         })
     }
 
-    fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<(), String> {
+    fn refusal(&self, view: &BrowserChild) -> Option<&'static str> {
+        view.blocked.get()
+    }
+
+    fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<Reply, String> {
         child.process.check()?;
+        let decision = self
+            .gate
+            .borrow_mut()
+            .navigation_allowed(nessa_browser_policy::Surface::Navigate, url.as_str());
+        if !decision.allowed() {
+            enforce::show_blocked(&child.view)?;
+            child.blocked.set(Some(decision.message()));
+            return Ok((
+                Some(Page::blocked(url.to_string(), decision.message())),
+                None,
+            ));
+        }
+        child.blocked.set(None);
         child
             .view
             .load_url(url.as_str())
-            .map_err(|err| err.to_string())
+            .map_err(|err| err.to_string())?;
+        Ok((None, None))
     }
 
     fn close(&self, view: BrowserChild) -> Result<(), (BrowserChild, String)> {
@@ -719,7 +781,11 @@ impl NativeBrowser for WryBrowser {
             }
             Action::Reload => view.reload(),
             Action::OpenInBrowser => {
-                let url = website(&current_url(view)?)?;
+                let live = current_url(view)?;
+                if live == nessa_browser_policy::blocked_page_url() {
+                    return Err(nessa_browser_policy::BLOCKED_SITE.to_owned());
+                }
+                let url = website(&live)?;
                 self.host.open_externally(url.as_str())?;
                 return Ok((None, None));
             }

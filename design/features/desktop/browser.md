@@ -35,8 +35,8 @@ Sources this file rests on:
   sign-in. The per-OS restart, park and network tests are the evidence that
   the sign-in survives.
 - Pop-ups use `NewWindowResponse::Create` and show as sheets. Their redirects
-  use the same rules as the tab. A pop-up closes with its tab. `window.close()`
-  needs a wry hook that does not exist yet.
+  use the same rules as the tab. A pop-up closes with its tab, and with
+  `window.close()` through the pinned wry close hook.
 - WebRTC and some service-worker fetches skip the navigation rules. The proxy
   is the backstop.
 - The agent bridge is the conversation MCP tools `browser_tabs`,

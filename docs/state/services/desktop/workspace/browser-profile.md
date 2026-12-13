@@ -11,8 +11,11 @@ summary: One persistent store per desktop install. A view is built with no URL,
 parent: desktop-workspace
 sources:
   - design/features/desktop/browser.md
+  - design/features/desktop/browser-enforcement.md
   - docs/state/tla/services/desktop/workspace/BrowserProfile.tla
+  - crates/nessa-browser-policy/src/application/enforcement.rs
   - src-tauri/src/preview_pane.rs
+  - src-tauri/src/preview_pane/enforce.rs
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-residency.ts
 diagramLinks: {}
@@ -113,8 +116,8 @@ view open, then the tabs reopen on the same store.
 A pop-up uses `NewWindowResponse::Create` and shares the opener's
 configuration, so `window.opener` keeps working. It shows as a sheet over its
 tab. Linux needs its own overlay slot and `related_view`. The tab owns it: the
-pop-up closes when the tab closes or parks. wry has no hook for a pop-up
-closing itself, so that hook is a patch, named in the feature file.
+pop-up closes when the tab closes or parks. `window.close()` uses the pinned
+wry close hook and drops that pop-up.
 
 ## Sign out of all sites
 
@@ -140,8 +143,9 @@ a closed tab and a wiped store are places the chart can rest.
   `ApplyNetwork`. It does not build a second store. The per-OS restart, park
   and network tests in P1 and P3 are the evidence for the sign-in surviving.
 
-Frames and iframes are not in the model. Windows frame navigations need
-`FrameNavigationStarting`, which is a patch.
+Frames and iframes are not in the model. The webview asks the policy gate on
+`with_frame_navigation_handler` for those navigations. The model does not
+cover that hook.
 
 ## Negative controls
 

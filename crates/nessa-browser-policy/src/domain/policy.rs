@@ -1,6 +1,8 @@
 use nessa_host_pattern::{HostPattern, PatternSet, MAX_PATTERNS};
 
-use super::{AgentAccess, AllowlistError, CaBundle, PolicyRevision, PolicySource, ProxyConfig};
+use super::{
+    AgentAccess, AllowlistError, BrowserAccess, CaBundle, PolicyRevision, PolicySource, ProxyConfig,
+};
 
 /// Allowlist of host patterns. A single-label wildcard is refused.
 ///
@@ -68,6 +70,7 @@ pub struct PolicyDiff {
     proxy_changed: bool,
     ca_bundle_changed: bool,
     agent_access_changed: bool,
+    browser_access_changed: bool,
     source_changed: bool,
     revision_advanced: bool,
 }
@@ -96,6 +99,11 @@ impl PolicyDiff {
     /// Agent access differs.
     pub fn agent_access_changed(self) -> bool {
         self.agent_access_changed
+    }
+
+    /// Browser access differs.
+    pub fn browser_access_changed(self) -> bool {
+        self.browser_access_changed
     }
 
     /// The source differs.
@@ -131,6 +139,7 @@ pub struct BrowserPolicy {
     proxy: Option<ProxyConfig>,
     ca_bundle: CaBundle,
     agent_access: AgentAccess,
+    browser_access: BrowserAccess,
 }
 
 impl BrowserPolicy {
@@ -142,6 +151,7 @@ impl BrowserPolicy {
         proxy: Option<ProxyConfig>,
         ca_bundle: CaBundle,
         agent_access: AgentAccess,
+        browser_access: BrowserAccess,
     ) -> Self {
         Self {
             revision,
@@ -150,6 +160,7 @@ impl BrowserPolicy {
             proxy,
             ca_bundle,
             agent_access,
+            browser_access,
         }
     }
 
@@ -183,6 +194,11 @@ impl BrowserPolicy {
         self.agent_access
     }
 
+    /// How far the in-app browser itself may go.
+    pub fn browser_access(&self) -> BrowserAccess {
+        self.browser_access
+    }
+
     /// Whether `host` at `port` is on the allowlist.
     pub fn allows(&self, host: &str, port: u16) -> bool {
         self.allowlist.matches(host, port)
@@ -206,6 +222,7 @@ impl BrowserPolicy {
             proxy_changed: self.proxy != previous.proxy,
             ca_bundle_changed: self.ca_bundle != previous.ca_bundle,
             agent_access_changed: self.agent_access != previous.agent_access,
+            browser_access_changed: self.browser_access != previous.browser_access,
             source_changed: self.source != previous.source,
             revision_advanced: self.revision_follows(previous),
         }
