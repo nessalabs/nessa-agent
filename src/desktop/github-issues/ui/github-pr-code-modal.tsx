@@ -13,6 +13,8 @@ interface LoadedPullFiles {
   readonly truncated: boolean
 }
 
+const MAX_CONCURRENT_FILE_FETCHES = 3
+
 function toChangedStatus(
   status: GithubPullFile["status"],
 ): "added" | "modified" | "deleted" | "renamed" {
@@ -38,6 +40,8 @@ export function GithubPrCodeModal({
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set())
   const [texts, setTexts] = useState<ReadonlyMap<string, DiffFileText>>(() => new Map())
   const requestedRef = useRef<Set<string>>(new Set())
+  const queueRef = useRef<string[]>([])
+  const inFlightRef = useRef(0)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -69,6 +73,8 @@ export function GithubPrCodeModal({
     setLoading(true)
     setError(null)
     requestedRef.current.clear()
+    queueRef.current = []
+    inFlightRef.current = 0
     setTexts(new Map())
     void gateway.readPullFiles(pull.fullRepo, pull.number).then((outcome) => {
       if (!mountedRef.current) return
@@ -128,26 +134,14 @@ export function GithubPrCodeModal({
     }
   }, [loaded])
 
-  const loadOneFile = useCallback(
-    (path: string, force = false) => {
+  const pumpQueueRef = useRef<() => void>(() => {})
+
+  const fetchOneQueued = useCallback(
+    (path: string) => {
       if (!loaded || !gateway?.readPullFileText) return
-      if (!force && requestedRef.current.has(path)) return
       const file = filesByPath.get(path)
       if (!file) return
-      requestedRef.current.add(path)
-      if (file.binary) {
-        setTexts((prev) => {
-          const next = new Map(prev)
-          next.set(path, { state: "binary" })
-          return next
-        })
-        return
-      }
-      setTexts((prev) => {
-        const next = new Map(prev)
-        next.set(path, { state: "loading" })
-        return next
-      })
+      inFlightRef.current += 1
       void gateway
         .readPullFileText({
           repository: pull.fullRepo,
@@ -157,6 +151,7 @@ export function GithubPrCodeModal({
           ...(file.status !== "deleted" ? { headSha: loaded.headSha } : {}),
         })
         .then((outcome) => {
+          inFlightRef.current = Math.max(0, inFlightRef.current - 1)
           if (!mountedRef.current) return
           setTexts((prev) => {
             const next = new Map(prev)
@@ -164,7 +159,16 @@ export function GithubPrCodeModal({
               next.set(path, {
                 state: "error",
                 message: outcome.sentence,
-                retry: () => loadOneFile(path, true),
+                retry: () => {
+                  requestedRef.current.delete(path)
+                  queueRef.current.unshift(path)
+                  setTexts((curr) => {
+                    const m = new Map(curr)
+                    m.set(path, { state: "loading" })
+                    return m
+                  })
+                  pumpQueueRef.current()
+                },
               })
               return next
             }
@@ -172,7 +176,7 @@ export function GithubPrCodeModal({
             if (res.state === "binary") {
               next.set(path, { state: "binary" })
             } else if (res.state === "tooLarge") {
-              next.set(path, { state: "tooLarge", limit: res.limit ?? 110_000 })
+              next.set(path, { state: "tooLarge", limit: res.limit ?? 65_536 })
             } else {
               next.set(path, {
                 state: "ready",
@@ -182,18 +186,50 @@ export function GithubPrCodeModal({
             }
             return next
           })
+          pumpQueueRef.current()
         })
     },
     [loaded, gateway, filesByPath, pull.fullRepo],
   )
 
+  const pumpQueue = useCallback(() => {
+    while (inFlightRef.current < MAX_CONCURRENT_FILE_FETCHES) {
+      const nextPath = queueRef.current.shift()
+      if (!nextPath) break
+      fetchOneQueued(nextPath)
+    }
+  }, [fetchOneQueued])
+
+  pumpQueueRef.current = pumpQueue
+
   const handleNeedTexts = useCallback(
     (paths: readonly string[]) => {
+      if (!loaded) return
+      const binaryUpdates: string[] = []
+      const loadingUpdates: string[] = []
       for (const path of paths) {
-        loadOneFile(path, false)
+        if (requestedRef.current.has(path)) continue
+        const file = filesByPath.get(path)
+        if (!file) continue
+        requestedRef.current.add(path)
+        if (file.binary) {
+          binaryUpdates.push(path)
+        } else {
+          loadingUpdates.push(path)
+          queueRef.current.push(path)
+        }
       }
+      if (binaryUpdates.length > 0 || loadingUpdates.length > 0) {
+        setTexts((prev) => {
+          const next = new Map(prev)
+          for (const path of binaryUpdates) next.set(path, { state: "binary" })
+          for (const path of loadingUpdates) next.set(path, { state: "loading" })
+          return next
+        })
+      }
+      pumpQueue()
     },
-    [loadOneFile],
+    [loaded, filesByPath, pumpQueue],
   )
 
   const handleReviewedChange = useCallback((path: string, on: boolean) => {
@@ -209,13 +245,13 @@ export function GithubPrCodeModal({
 
   return (
     <div
-      className="gh-scrim gh-code-scrim"
+      className="gh-code-overlay"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <div
-        className="gh-modal gh-code-modal"
+        className="gh-code-frame"
         role="dialog"
         aria-modal="true"
         aria-label={`Code changes for ${pull.repo} #${pull.number}`}
@@ -245,33 +281,36 @@ export function GithubPrCodeModal({
           >
             {({ toolbar, sidebar, main }) => (
               <>
-                <div className="gh-mhead gh-code-head">
-                  <Github />
-                  <span className="gh-code-title">
-                    {pull.repo} · PR #{pull.number} · {pull.title}
-                  </span>
-                  <span className="sp" />
+                <div className="gh-code-head">
+                  <div className="gh-code-ident" title={pull.title}>
+                    <Github className="size-4 shrink-0" />
+                    <span>
+                      {pull.repo} · #{pull.number}
+                    </span>
+                  </div>
                   <div className="gh-code-toolbar">{toolbar}</div>
-                  {safeFilesUrl ? (
+                  <div className="gh-code-actions">
+                    {safeFilesUrl ? (
+                      <button
+                        type="button"
+                        className="gh-code-ibtn"
+                        aria-label="Open files on GitHub"
+                        title="Open files on GitHub"
+                        onClick={() => openUrl(safeFilesUrl)}
+                      >
+                        <ExternalLink className="size-4" />
+                      </button>
+                    ) : null}
                     <button
+                      ref={closeRef}
                       type="button"
-                      className="gh-ibtn"
-                      aria-label="Open files on GitHub"
-                      title="Open files on GitHub"
-                      onClick={() => openUrl(safeFilesUrl)}
+                      className="gh-code-ibtn"
+                      aria-label="Close code view"
+                      onClick={onClose}
                     >
-                      <ExternalLink />
+                      <X className="size-4" />
                     </button>
-                  ) : null}
-                  <button
-                    ref={closeRef}
-                    type="button"
-                    className="gh-ibtn"
-                    aria-label="Close code view"
-                    onClick={onClose}
-                  >
-                    <X />
-                  </button>
+                  </div>
                 </div>
                 <div className="gh-code-body">
                   {sidebar ? <aside className="gh-code-side">{sidebar}</aside> : null}
@@ -282,43 +321,46 @@ export function GithubPrCodeModal({
           </ChangeReview>
         ) : (
           <>
-            <div className="gh-mhead gh-code-head">
-              <Github />
-              <span className="gh-code-title">
-                {pull.repo} · PR #{pull.number} · {pull.title}
-              </span>
-              <span className="sp" />
-              {safeFilesUrl ? (
+            <div className="gh-code-head">
+              <div className="gh-code-ident" title={pull.title}>
+                <Github className="size-4 shrink-0" />
+                <span>
+                  {pull.repo} · #{pull.number}
+                </span>
+              </div>
+              <div className="gh-code-actions">
+                {safeFilesUrl ? (
+                  <button
+                    type="button"
+                    className="gh-code-ibtn"
+                    aria-label="Open files on GitHub"
+                    title="Open files on GitHub"
+                    onClick={() => openUrl(safeFilesUrl)}
+                  >
+                    <ExternalLink className="size-4" />
+                  </button>
+                ) : null}
                 <button
+                  ref={closeRef}
                   type="button"
-                  className="gh-ibtn"
-                  aria-label="Open files on GitHub"
-                  title="Open files on GitHub"
-                  onClick={() => openUrl(safeFilesUrl)}
+                  className="gh-code-ibtn"
+                  aria-label="Close code view"
+                  onClick={onClose}
                 >
-                  <ExternalLink />
+                  <X className="size-4" />
                 </button>
-              ) : null}
-              <button
-                ref={closeRef}
-                type="button"
-                className="gh-ibtn"
-                aria-label="Close code view"
-                onClick={onClose}
-              >
-                <X />
-              </button>
+              </div>
             </div>
             <div className="gh-code-state">
               {loading ? (
                 <>
-                  <LoaderCircle className="gh-spin" />
+                  <LoaderCircle className="size-5 animate-spin" />
                   <span>Loading changed files…</span>
                 </>
               ) : (
                 <>
                   <span>{error ?? "Couldn’t load changed files."}</span>
-                  <button type="button" className="gh-pill" onClick={fetchFiles}>
+                  <button type="button" className="gh-code-retry" onClick={fetchFiles}>
                     Try again
                   </button>
                 </>
