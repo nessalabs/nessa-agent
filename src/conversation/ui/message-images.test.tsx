@@ -65,6 +65,7 @@ it("[CHATIMG-002|test|held-image-opens] a held image is a button that opens it b
   expect(onOpen).toHaveBeenCalledWith({
     kind: "held",
     name: "PNG image, 3 B",
+    fileName: "image.png",
     image: { digest: digest("d"), mimeType: "image/png", size: 3 },
   })
 })
@@ -75,26 +76,23 @@ it("[CHATIMG-002|test|held-image-opens] without a way to open, the tile stays a 
   expect(container.querySelector("img")?.getAttribute("alt")).toBe("PNG image, 3 B")
 })
 
-it("[CHATIMG-003|test|published-picture-opens-outputs] a published picture is a button that opens that file", async () => {
-  const onOpen = vi.fn<(file: PublishedFile) => void>()
-  await render(
-    <PublishedFiles
-      conversationId="c"
-      files={[chart]}
-      opener={(file) => () => onOpen(file)}
-    />,
-  )
+it("[CHATIMG-003|test|published-picture-opens-its-version] a published picture is a button that opens that version by its reference", async () => {
+  const onOpen = vi.fn<(image: OpenedImage) => void>()
+  await render(<PublishedFiles conversationId="c" files={[chart]} onOpen={onOpen} />)
   const [button, ...more] = openButtons()
   expect(more).toEqual([])
   expect(button?.getAttribute("aria-label")).toBe("Open chart.png")
   await React.act(async () => button?.click())
-  expect(onOpen).toHaveBeenCalledWith(chart)
+  expect(onOpen).toHaveBeenCalledWith({
+    kind: "held",
+    name: "chart.png",
+    fileName: "chart.png",
+    image: { digest: chart.digest, mimeType: "image/png", size: 3 },
+  })
 })
 
-it("[CHATIMG-003|test|published-picture-opens-outputs] a picture with nowhere to open stays a picture", async () => {
-  await render(
-    <PublishedFiles conversationId="c" files={[chart]} opener={() => undefined} />,
-  )
+it("[CHATIMG-003|test|published-picture-opens-its-version] without a way to open, a published picture stays a picture", async () => {
+  await render(<PublishedFiles conversationId="c" files={[chart]} />)
   expect(openButtons()).toEqual([])
   expect(container.querySelector("img")?.getAttribute("alt")).toBe("chart.png")
 })

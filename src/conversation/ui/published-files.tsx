@@ -3,7 +3,7 @@ import { Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { Card } from "@nessa-ui/react/card"
 import { formatFileSize } from "@nessa-ui/react/file-preview"
-import { previewableImage, type PublishedFile } from "../model"
+import { previewableImage, type OpenedImage, type PublishedFile } from "../model"
 import {
   HELD_FILE_NOT_SAVED_TEXT,
   heldFileFailureText,
@@ -34,15 +34,15 @@ export function previewedInCard(file: PublishedFile): boolean {
  *
  * Renders nothing for none, so a turn that published nothing is unchanged.
  */
-export function PublishedFiles<F extends PublishedFile>({
+export function PublishedFiles({
   conversationId,
   files,
-  opener,
+  onOpen,
 }: {
   /** The gateway's identity for the conversation that holds them. */
   conversationId: string | undefined
-  files: readonly F[]
-  opener?: (file: F) => (() => void) | undefined
+  files: readonly PublishedFile[]
+  onOpen?: (image: OpenedImage) => void
 }) {
   if (files.length === 0) return null
   return (
@@ -59,7 +59,21 @@ export function PublishedFiles<F extends PublishedFile>({
           <PublishedFileCard
             conversationId={conversationId}
             file={file}
-            onOpen={opener?.(file)}
+            onOpen={
+              onOpen
+                ? () =>
+                    onOpen({
+                      kind: "held",
+                      name: file.name,
+                      fileName: file.name,
+                      image: {
+                        digest: file.digest,
+                        mimeType: file.mimeType,
+                        size: file.size,
+                      },
+                    })
+                : undefined
+            }
           />
         </li>
       ))}
@@ -114,8 +128,6 @@ function PublishedFileCard({
 }
 
 const pictureArea = "flex h-48 w-full items-center justify-center bg-accent"
-const openFocus =
-  "outline-none focus-visible:[outline-style:solid] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 
 /** The picture itself, once verified; until then, and if it never is, a labelled stand-in. */
 function PublishedPicture({
@@ -142,7 +154,7 @@ function PublishedPicture({
       <button
         type="button"
         aria-label={`Open ${file.name}`}
-        className={`${pictureArea} cursor-pointer border-0 p-0 ${openFocus}`}
+        className={`${pictureArea} cursor-pointer border-0 p-0`}
         data-held-file="shown"
         onClick={onOpen}
       >

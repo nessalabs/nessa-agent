@@ -6,7 +6,9 @@ import { beforeEach, expect, it, vi } from "vitest"
 import { HeldFilesProvider } from "../../../../conversation"
 import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { view } from "../../adapters/gateway/fake-gateway"
-import { testStore } from "../../testing"
+import { ready, settle, testStore } from "../../testing"
+import { followWorkspace, openSession } from "../../adapters/store/commands"
+import { workspaceActions } from "../../adapters/store/slice"
 import { Message } from "./message"
 
 beforeEach(() => {
@@ -123,7 +125,54 @@ it("[CHATIMG-002|test|held-image-opens] opens a held image in the window's image
     expect(store.getState().workspace.chatDetails.view).toMatchObject({
       kind: "image",
       sessionId: "original",
-      image: { kind: "held", name: "PNG image, 3 B", image },
+      image: { kind: "held", name: "PNG image, 3 B", fileName: "image.png", image },
+    })
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
+it("[CHATIMG-002|test|pasted-image-opens] opens a pasted image the window still holds by its URL", async () => {
+  const { store } = await ready()
+  store.dispatch(followWorkspace())
+  store.dispatch(openSession({ sessionId: "a" }))
+  await settle()
+  const sessionId = "a"
+  const pasted = {
+    id: "p1",
+    kind: "image" as const,
+    name: "shot.png",
+    mimeType: "image/png",
+    size: 3,
+    url: "blob:pasted/1",
+  }
+  store.dispatch(workspaceActions.composerImagesAdded({ sessionId, images: [pasted] }))
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <HeldFilesProvider read={vi.fn()} save={vi.fn()}>
+            <Message
+              sessionId={sessionId}
+              message={{ id: "m", role: "user", at: 1, parts: [], localImages: [pasted] }}
+              isNew={false}
+            />
+          </HeldFilesProvider>
+        </Provider>,
+      ),
+    )
+    const tile = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open shot.png"]',
+    )
+    expect(tile).not.toBeNull()
+    await act(async () => tile?.click())
+    expect(store.getState().workspace.chatDetails.view).toMatchObject({
+      kind: "image",
+      image: { kind: "url", name: "shot.png", url: "blob:pasted/1" },
     })
   } finally {
     await act(async () => root.unmount())

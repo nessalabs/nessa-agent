@@ -7,8 +7,7 @@ import {
   heldFileFailureText,
   useHeldFile,
   useRetryHeldFile,
-  STORED_IMAGE_EXTENSION,
-  type ImageReference,
+  type HeldFile,
   type OpenedImage,
 } from "../../../../conversation"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -57,7 +56,7 @@ export function ChatImage({
             <SaveHeldFile
               sessionId={sessionId}
               file={image.image}
-              name={`image.${STORED_IMAGE_EXTENSION[image.image.mimeType]}`}
+              name={image.fileName}
               data-image-save=""
             />
           ) : null}
@@ -84,7 +83,7 @@ function HeldImage({
   name,
 }: {
   sessionId: string
-  image: ImageReference
+  image: HeldFile
   name: string
 }) {
   const shown = useHeldFile(sessionId, image)

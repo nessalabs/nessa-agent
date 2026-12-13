@@ -93,6 +93,7 @@ describe("a pasted image open in the image view", () => {
         image: {
           kind: "held",
           name: "PNG image, 1 B",
+          fileName: "image.png",
           image: { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 1 },
         },
       }).chatDetails.view?.kind,

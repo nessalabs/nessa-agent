@@ -1,4 +1,5 @@
 import type { MessageContent, MessagePart } from "./content"
+import type { HeldFile } from "./held-files"
 
 /**
  * Why an upload did not finish, as something to branch on.
@@ -50,7 +51,12 @@ export const STORED_IMAGE_EXTENSION: Readonly<Record<StoredImageType, string>> =
 export type ImageReference = { digest: string; mimeType: StoredImageType; size: number }
 
 export type OpenedImage =
-  | { readonly kind: "held"; readonly name: string; readonly image: ImageReference }
+  | {
+      readonly kind: "held"
+      readonly name: string
+      readonly fileName: string
+      readonly image: HeldFile
+    }
   | {
       readonly kind: "url"
       readonly name: string

@@ -4,13 +4,31 @@ import { createChatInWindow } from "../pages/workspace.ts"
 
 const PUBLISHED_PATH = "outputs/dot.svg"
 const NAME = "dot.svg"
-const SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="16" fill="#3b82f6"/></svg>\n'
+const IMAGE_VIEW = "[data-image-view]"
+const svg = (size: number, fill: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 4}" fill="${fill}"/></svg>\n`
+
+const publishTurn = (text: string, said: string) => ({
+  steps: [
+    { do: "write" as const, path: PUBLISHED_PATH, text },
+    {
+      do: "tool" as const,
+      title: "publish_file",
+      call: {
+        server: "nessa-agents",
+        tool: "publish_file",
+        arguments: { path: PUBLISHED_PATH },
+      },
+    },
+    { do: "text" as const, chunks: [said] },
+    { do: "end" as const },
+  ],
+})
 
 export default story(
   {
     rule: "CHATIMG-003",
-    scenario: "published-picture-opens-outputs",
+    scenario: "published-picture-opens-its-version",
     needs: ["world.local", "world.window.chromium", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
@@ -29,55 +47,59 @@ export default story(
       abort,
     )
 
-    await agent.queueTurn({
-      steps: [
-        { do: "write", path: PUBLISHED_PATH, text: SVG },
-        {
-          do: "tool",
-          title: "publish_file",
-          call: {
-            server: "nessa-agents",
-            tool: "publish_file",
-            arguments: { path: PUBLISHED_PATH },
-          },
-        },
-        { do: "text", chunks: ["published"] },
-        { do: "end" },
-      ],
-    })
-    await page.getByRole("textbox", { name: "Message" }).first().fill("publish a picture")
-    await page.getByRole("button", { name: "Send" }).first().click()
-
-    const picture = page
+    const field = page.getByRole("textbox", { name: "Message" }).first()
+    const send = page.getByRole("button", { name: "Send" }).first()
+    const pictures = page
       .locator(`[data-published-file="${NAME}"]`)
       .getByRole("button", { name: `Open ${NAME}` })
+
+    await agent.queueTurn(publishTurn(svg(40, "#3b82f6"), "first published"))
+    await field.fill("publish a small picture")
+    await send.click()
     await waitFor(
-      () => picture.count(),
+      () => pictures.count(),
       (count) => count === 1,
       abort,
-      "published picture to be a button",
+      "first published picture to be a button",
     )
-    await picture.click()
-
-    const outputs = page.locator("[data-outputs-view]")
+    await agent.queueTurn(publishTurn(svg(80, "#f59e0b"), "second published"))
+    await field.fill("publish it again, larger")
+    await send.click()
     await waitFor(
-      async () =>
-        (await outputs.count()) === 1 &&
-        (await outputs
-          .locator(`[data-output-row="${NAME}"][aria-current="true"]`)
-          .count()) === 1,
-      (open) => open,
+      () => pictures.count(),
+      (count) => count === 2,
       abort,
-      `Outputs to open with ${NAME} active`,
+      "both published versions to be buttons",
     )
 
-    await page.keyboard.press("Escape")
-    await waitFor(
-      () => outputs.count(),
-      (count) => count === 0,
-      abort,
-      "Escape to close Outputs",
-    )
+    const view = page.locator(IMAGE_VIEW)
+    const shownWidth = () =>
+      view
+        .locator('[data-slot="file-preview-image"] img')
+        .evaluate((img: HTMLImageElement) => (img.complete ? img.naturalWidth : 0))
+        .catch(() => 0)
+    for (const [index, width] of [
+      [0, 40],
+      [1, 80],
+    ] as const) {
+      await pictures.nth(index).click()
+      await waitFor(
+        async () =>
+          (await view.count()) === 1 &&
+          (await view.getAttribute("data-image-view")) === NAME &&
+          (await shownWidth()) === width,
+        (open) => open,
+        abort,
+        `image view to show version ${index + 1} of ${NAME}, ${width} px wide`,
+      )
+      await page.keyboard.press("Escape")
+      await waitFor(
+        () => view.count(),
+        (count) => count === 0,
+        abort,
+        "Escape to close the image view",
+      )
+    }
     assert.deepEqual(window.errors(), [])
   },
 )

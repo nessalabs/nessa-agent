@@ -643,3 +643,29 @@
 .split-panes-ghost .workspace-jump {
   display: none;
 }
+
+.workspace-message
+  :is(button[data-slot="chat-attachment-tile"], [data-published-file] button[data-held-file]) {
+  cursor: pointer;
+  transition:
+    opacity var(--desktop-fast) ease,
+    transform var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-message button[data-slot="chat-attachment-tile"]:hover,
+  .workspace-message [data-published-file] button[data-held-file]:hover {
+    opacity: 0.88;
+  }
+}
+
+.workspace-message button[data-slot="chat-attachment-tile"]:active,
+.workspace-message [data-published-file] button[data-held-file]:active {
+  transform: scale(0.98);
+}
+
+.workspace-message button[data-slot="chat-attachment-tile"]:focus-visible,
+.workspace-message [data-published-file] button[data-held-file]:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
+}

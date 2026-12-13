@@ -4,7 +4,7 @@ title: Open a chat image in the focus view
 kind: statechart
 status: implemented
 parent: desktop-workspace
-summary: A sent image opens whole in the window's focus view. The workspace
+summary: A sent image or a published picture opens whole in the window's focus view. The workspace
   store names a pasted image's bytes while the view shows them, so they are not
   let go under it, and refuses to open bytes nothing names any more.
 sources:
@@ -34,21 +34,24 @@ modelCheck:
 ---
 # Open a chat image in the focus view
 
-An image in a chat is a button. A sent image, pasted or picked, opens whole in
-the window's focus view (`kind: "image"`), with its name in the toolbar and a
-Save action when the conversation holds it. A picture an agent published
-opens as the active file in Outputs, which already owns published files. The
-view is the one focus view slot of
+An image in a chat is a button. A sent image, pasted or picked, and a picture
+an agent published both open whole in the window's focus view
+(`kind: "image"`), with a name in the toolbar and a Save action when the
+conversation holds it. A published picture opens by its own digest, so an
+older version of a file opens as that version, and a picture outside the
+transcript's listed page of outputs opens too; Outputs keys files by name and
+shows only the newest, so it is not used for this. The view is the one focus view slot of
 [Open the chat details card and a focus view](chat-details-card-and-focus-view.md):
 it replaces any open view, closes with Escape or close, and goes when its
 session leaves the window.
 
 ## Where the bytes come from
 
-A sent image has one of two sources, and the view names which (`OpenedImage`):
+An image has one of two sources, and the view names which (`OpenedImage`):
 
-- **Held**: the conversation holds it. The view keeps its reference (digest,
-  type, size) and reads it back through the held files reader, the same
+- **Held**: the conversation holds it, as a sent image or a published file.
+  The view keeps its reference (digest, type, size), the name to show and the
+  file name to save it as, and reads it back through the held files reader, the same
   verified read its tile uses. Nothing in the view owns the bytes.
 - **URL**: the window still holds the pasted bytes, as an object URL, because
   the message is in the outbox and not yet held by the conversation.

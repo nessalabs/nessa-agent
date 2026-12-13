@@ -7,6 +7,7 @@ import {
   isImageFile,
   linkedFile,
   previewableImage,
+  STORED_IMAGE_EXTENSION,
   type ImageReference,
   type MessageContent,
   type OpenedImage,
@@ -164,7 +165,17 @@ function HeldImageTile({
       <ChatAttachmentTile
         label={label}
         imageSrc={shown.url}
-        onOpen={onOpen ? () => onOpen({ kind: "held", name: label, image }) : undefined}
+        onOpen={
+          onOpen
+            ? () =>
+                onOpen({
+                  kind: "held",
+                  name: label,
+                  fileName: `image.${STORED_IMAGE_EXTENSION[image.mimeType]}`,
+                  image,
+                })
+            : undefined
+        }
       />
     )
   if (shown?.state !== "failed") return <Placeholder label={label} />

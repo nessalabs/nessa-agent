@@ -18,10 +18,7 @@ import {
 } from "../../../../conversation"
 import { openView, sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import {
-  selectTranscript,
-  selectWidgetOpenElsewhere,
-} from "../../adapters/store/selectors"
+import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
 import { handoffLine } from "../../model/handoff"
@@ -484,15 +481,8 @@ function Published({
   sessionId: string
   files: readonly FilePart[]
 }) {
-  const dispatch = useWorkspaceDispatch()
-  const listed = useWorkspaceSelector(
-    (state) => selectTranscript(state, sessionId)?.published,
-  )
-  const opener = (file: FilePart) =>
-    sessionId && listed?.some((each) => each.artifactId === file.artifactId)
-      ? () => dispatch(openView({ kind: "outputs", sessionId, file: file.artifactId }))
-      : undefined
-  return <PublishedFiles conversationId={sessionId} files={files} opener={opener} />
+  const onOpen = useOpenImage(sessionId)
+  return <PublishedFiles conversationId={sessionId} files={files} onOpen={onOpen} />
 }
 
 /**
