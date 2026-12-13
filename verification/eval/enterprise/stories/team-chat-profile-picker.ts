@@ -132,6 +132,16 @@ export default story(
           sheet.locator(".teams-profile-model"),
           modelOption.displayName,
         )
+        await sheet
+          .locator('[data-slot="composer-access-mode"]')
+          .click({ timeout: 10_000 })
+        await page
+          .locator('[data-slot="composer-access-mode-content"]')
+          .getByRole("menuitemradio", { name: "Auto approval" })
+          .click({ timeout: 10_000 })
+        await sheet
+          .locator('[data-slot="composer-access-mode"][data-access-mode="auto-approval"]')
+          .waitFor({ timeout: 10_000 })
         await sheet.getByRole("button", { name: "Save", exact: true }).click()
         await sheet.waitFor({ state: "detached", timeout: 10_000 })
 
@@ -147,6 +157,7 @@ export default story(
         assert.ok(first)
         assert.equal(first.agent, agents.codex.kind)
         assert.equal(first.model, model)
+        assert.equal(first.approvalMode, "auto")
         await page
           .locator(`[data-profile-row="${first.profileId}"]`)
           .waitFor({ timeout: 10_000 })

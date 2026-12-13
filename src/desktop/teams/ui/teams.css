@@ -522,20 +522,49 @@ button.teams-item,
 .teams-profile-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .teams-profile-name {
   block-size: 32px;
 }
 
-.teams-profile-choice,
-.teams-profile-model {
-  align-self: flex-start;
+.teams-profile-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 6px;
 }
 
-.teams-profile-model {
-  border-radius: var(--radius-md);
+.teams-profile-label {
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+}
+
+.teams-profile-field {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.teams-profile-model,
+.teams-profile-access {
+  max-width: 100%;
+}
+
+.teams-profile-field > .teams-profile-access {
+  padding: 0 12px;
+  background: color-mix(
+    in oklab,
+    var(--foreground) var(--nessa-state-hover-strong),
+    transparent
+  );
+  color: var(--foreground);
+}
+
+.teams-profile-field > .teams-profile-access[data-access-mode="full-access"] {
+  color: var(--destructive);
 }
 
 .teams-invite-dialog .teams-choices {
