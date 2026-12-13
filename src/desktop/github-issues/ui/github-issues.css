@@ -1365,6 +1365,33 @@ a.gh-run:hover {
   color: var(--gh-inverse-fg);
 }
 
+.gh-md-details {
+  border: 1px solid var(--gh-line);
+  border-radius: 10px;
+  background: var(--gh-panel);
+  padding: 8px 12px;
+}
+
+.gh-md-summary {
+  cursor: pointer;
+  color: var(--gh-text);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gh-md-summary p {
+  margin: 0;
+}
+
+.gh-md-details-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gh-line-subtle);
+  overflow-x: auto;
+}
+
 .gh-act-reply {
   display: flex;
   align-items: center;

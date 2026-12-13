@@ -1,4 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  ReplyMarkdown,
+  type ReplyMarkdownComponents,
+} from "@nessa-ui/react/reply-markdown"
 import {
   ArrowUp,
   Check,
@@ -16,70 +20,8 @@ import {
   safeHttpsUrl,
   type FeedItem,
 } from "../model/github-issues-model"
+import { splitGithubMarkdown } from "../model/github-markdown"
 import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
-
-function renderInline(text: string, openUrl: (url: string) => void): ReactNode[] {
-  const tokens: ReactNode[] = []
-  const pattern =
-    /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\)|\*[^*\s][^*]*\*|@[A-Za-z0-9-]+(?:\[bot\])?)/g
-  let last = 0
-  let match: RegExpExecArray | null
-  let key = 0
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > last) {
-      tokens.push(text.slice(last, match.index))
-    }
-    const raw = match[0]
-    if (raw.startsWith("**") && raw.endsWith("**")) {
-      tokens.push(<strong key={key++}>{raw.slice(2, -2)}</strong>)
-    } else if (raw.startsWith("*") && raw.endsWith("*") && raw.length > 2) {
-      tokens.push(<em key={key++}>{raw.slice(1, -1)}</em>)
-    } else if (raw.startsWith("`") && raw.endsWith("`")) {
-      tokens.push(<code key={key++}>{raw.slice(1, -1)}</code>)
-    } else if (raw.startsWith("[")) {
-      const linkMatch = /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/.exec(raw)
-      const safe = linkMatch ? safeHttpsUrl(linkMatch[2]) : undefined
-      if (linkMatch && safe) {
-        tokens.push(
-          <a
-            key={key++}
-            href={safe}
-            onClick={(event) => {
-              event.preventDefault()
-              openUrl(safe)
-            }}
-          >
-            {linkMatch[1]}
-          </a>,
-        )
-      } else {
-        tokens.push(raw)
-      }
-    } else if (raw.startsWith("@")) {
-      tokens.push(
-        <span key={key++} className="gh-mention">
-          {raw}
-        </span>,
-      )
-    }
-    last = pattern.lastIndex
-  }
-  if (last < text.length) tokens.push(text.slice(last))
-  return tokens
-}
-
-function isBlockStart(line: string): boolean {
-  const trimmed = line.trim()
-  return (
-    !trimmed ||
-    trimmed.startsWith("```") ||
-    /^#{1,6}\s+/.test(trimmed) ||
-    /^[-*_]{3,}$/.test(trimmed) ||
-    /^>\s?/.test(trimmed) ||
-    /^\s*[-*]\s+/.test(line) ||
-    /^\s*\d+\.\s+/.test(line)
-  )
-}
 
 export function GithubMarkdown({
   body,
@@ -89,146 +31,52 @@ export function GithubMarkdown({
   className?: string
 }) {
   const openUrl = useGithubOpenUrl()
-  const lines = body.replace(/\r\n/g, "\n").split("\n")
-  const blocks: ReactNode[] = []
-  let i = 0
-  let key = 0
+  const segments = useMemo(() => splitGithubMarkdown(body), [body])
+  const components = useMemo<ReplyMarkdownComponents>(
+    () => ({
+      a: ({ href, children }: Record<string, unknown> & { children?: ReactNode }) => {
+        const safe = typeof href === "string" ? safeHttpsUrl(href) : undefined
+        if (!safe) return <span>{children}</span>
+        return (
+          <a
+            href={safe}
+            onClick={(event) => {
+              event.preventDefault()
+              openUrl(safe)
+            }}
+          >
+            {children}
+          </a>
+        )
+      },
+    }),
+    [openUrl],
+  )
 
-  while (i < lines.length) {
-    const line = lines[i] ?? ""
-    const trimmed = line.trim()
-    if (!trimmed) {
-      i++
-      continue
-    }
-    if (trimmed.startsWith("```")) {
-      const codeLines: string[] = []
-      i++
-      while (i < lines.length && !(lines[i] ?? "").trim().startsWith("```")) {
-        codeLines.push(lines[i] ?? "")
-        i++
-      }
-      if (i < lines.length) i++
-      blocks.push(
-        <pre key={key++} className="gh-md-pre">
-          <code>{codeLines.join("\n")}</code>
-        </pre>,
-      )
-      continue
-    }
-    const headingMatch = /^(#{1,6})\s+(.*)$/.exec(trimmed)
-    if (headingMatch) {
-      const level = Math.min((headingMatch[1] ?? "#").length, 4)
-      blocks.push(
-        <div
-          key={key++}
-          role="heading"
-          aria-level={level + 2}
-          className={`gh-md-h gh-md-h${level}`}
-        >
-          {renderInline(headingMatch[2] ?? "", openUrl)}
-        </div>,
-      )
-      i++
-      continue
-    }
-    if (/^[-*_]{3,}$/.test(trimmed)) {
-      blocks.push(<hr key={key++} className="gh-md-hr" />)
-      i++
-      continue
-    }
-    if (/^>\s?/.test(trimmed)) {
-      const quoteLines: string[] = []
-      while (i < lines.length && /^>\s?/.test((lines[i] ?? "").trim())) {
-        quoteLines.push((lines[i] ?? "").trim().replace(/^>\s?/, ""))
-        i++
-      }
-      blocks.push(
-        <blockquote key={key++} className="gh-md-quote">
-          {renderInline(quoteLines.join(" "), openUrl)}
-        </blockquote>,
-      )
-      continue
-    }
-    if (/^\s*[-*]\s+/.test(line)) {
-      const items: { indent: number; text: string; checked?: boolean }[] = []
-      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i] ?? "")) {
-        const m = /^(\s*)[-*]\s+(.*)$/.exec(lines[i] ?? "")
-        if (m) {
-          const rawText = m[2] ?? ""
-          const task = /^\[([ xX])\]\s+(.*)$/.exec(rawText)
-          items.push(
-            task
-              ? {
-                  indent: (m[1] ?? "").length,
-                  text: task[2] ?? "",
-                  checked: task[1]?.toLowerCase() === "x",
-                }
-              : { indent: (m[1] ?? "").length, text: rawText },
-          )
-        }
-        i++
-      }
-      blocks.push(
-        <ul key={key++} className="gh-md-list">
-          {items.map((item, idx) => (
-            <li
-              key={idx}
-              className={
-                [
-                  item.indent >= 2 ? "nested" : "",
-                  item.checked !== undefined ? "task" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-            >
-              {item.checked !== undefined ? (
-                <span
-                  className={`gh-md-task ${item.checked ? "done" : ""}`}
-                  aria-hidden="true"
-                >
-                  {item.checked ? "✓" : ""}
-                </span>
-              ) : null}
-              <span>{renderInline(item.text, openUrl)}</span>
-            </li>
-          ))}
-        </ul>,
-      )
-      continue
-    }
-    if (/^\s*\d+\.\s+/.test(line)) {
-      const items: string[] = []
-      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? "")) {
-        const m = /^\s*\d+\.\s+(.*)$/.exec(lines[i] ?? "")
-        if (m) items.push(m[1] ?? "")
-        i++
-      }
-      blocks.push(
-        <ol key={key++} className="gh-md-ol">
-          {items.map((text, idx) => (
-            <li key={idx}>{renderInline(text, openUrl)}</li>
-          ))}
-        </ol>,
-      )
-      continue
-    }
-    const para: string[] = []
-    while (i < lines.length) {
-      const current = lines[i] ?? ""
-      if (isBlockStart(current)) break
-      para.push(current)
-      i++
-    }
-    blocks.push(
-      <p key={key++} className="gh-md-p">
-        {renderInline(para.join(" "), openUrl)}
-      </p>,
-    )
-  }
+  if (segments.length === 0) return null
 
-  return <div className={`gh-md ${className}`}>{blocks}</div>
+  return (
+    <div className={`gh-md ${className}`}>
+      {segments.map((segment, index) =>
+        segment.kind === "details" ? (
+          <details key={index} className="gh-md-details" open={segment.open || undefined}>
+            <summary className="gh-md-summary">
+              <ReplyMarkdown components={components}>{segment.summary}</ReplyMarkdown>
+            </summary>
+            {segment.body ? (
+              <div className="gh-md-details-body">
+                <ReplyMarkdown components={components}>{segment.body}</ReplyMarkdown>
+              </div>
+            ) : null}
+          </details>
+        ) : (
+          <ReplyMarkdown key={index} components={components}>
+            {segment.text}
+          </ReplyMarkdown>
+        ),
+      )}
+    </div>
+  )
 }
 
 function CommentAvatar({ login, avatarUrl }: { login: string; avatarUrl?: string }) {
