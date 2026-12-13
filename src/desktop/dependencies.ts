@@ -1,3 +1,4 @@
+import { followAgentTabs, type BrowserAgentListener } from "./browser/agent-activity"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
@@ -564,6 +565,14 @@ export function createDesktopDependencies(
     unreachable("a window with no workspace, gateway or sample")
   // The clients the window publishes on: the changes asked of it arrive there.
   const windowClients = source ? clientsSeen(() => source.connected()) : undefined
+  if (windowClients)
+    followAgentTabs(
+      windowClients.follow,
+      (client, handler) =>
+        (client as unknown as BrowserAgentListener).on("browser.agent", handler),
+      (client, handler) =>
+        (client as unknown as BrowserAgentListener).onConnectionStateChange(handler),
+    )
   const publisher = windowClients
     ? windowPublisher({
         connected: windowClients.connected,
