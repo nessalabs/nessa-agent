@@ -12,12 +12,6 @@ export function namedImageUrls(state: WorkspaceState): Set<string> {
   return urls
 }
 
-/**
- * The image URLs `previous` named and `current` does not: removed from a
- * composer, its session let go, or its message now held by the conversation
- * or discarded. The state is the one authority on whether a pasted image's
- * bytes are still wanted, so this is what lets them go.
- */
 export function imageNamesMayHaveChanged(
   previous: WorkspaceState,
   current: WorkspaceState,

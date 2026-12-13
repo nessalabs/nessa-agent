@@ -6,9 +6,13 @@ import { beforeEach, expect, it, vi } from "vitest"
 import { HeldFilesProvider } from "../../../../conversation"
 import { transcriptFrom } from "../../adapters/gateway/gateway-views"
 import { view } from "../../adapters/gateway/fake-gateway"
-import { ready, settle, testStore } from "../../testing"
-import { followWorkspace, openSession } from "../../adapters/store/commands"
-import { workspaceActions } from "../../adapters/store/slice"
+import { fakeSource, outboxOf, ready, shown, testStore } from "../../testing"
+import {
+  addComposerImages,
+  newSession,
+  sendMessage,
+  setComposerText,
+} from "../../adapters/store/commands"
 import { Message } from "./message"
 
 beforeEach(() => {
@@ -134,20 +138,27 @@ it("[CHATIMG-002|test|held-image-opens] opens a held image in the window's image
 })
 
 it("[CHATIMG-002|test|pasted-image-opens] opens a pasted image the window still holds by its URL", async () => {
-  const { store } = await ready()
-  store.dispatch(followWorkspace())
-  store.dispatch(openSession({ sessionId: "a" }))
-  await settle()
-  const sessionId = "a"
-  const pasted = {
-    id: "p1",
-    kind: "image" as const,
-    name: "shot.png",
-    mimeType: "image/png",
-    size: 3,
-    url: "blob:pasted/1",
-  }
-  store.dispatch(workspaceActions.composerImagesAdded({ sessionId, images: [pasted] }))
+  const source = fakeSource()
+  const { store } = await ready(source)
+  store.dispatch(newSession())
+  const [sessionId] = shown(store)
+  const png = new File([new Uint8Array([1])], "shot.png", { type: "image/png" })
+  store.dispatch(addComposerImages({ sessionId, files: [png] }))
+  const [image] = store.getState().workspace.composerImages[sessionId]
+  store.dispatch(setComposerText({ sessionId, text: "Look" }))
+  source.refuse("send", "unavailable")
+  await store.dispatch(
+    sendMessage({
+      initiator: "person",
+      sessionId,
+      selection: {
+        draft: store.getState().workspace.composerText[sessionId],
+        imageIds: [image.id],
+      },
+    }),
+  )
+  const [sent] = outboxOf(store, sessionId)
+  expect(sent.localImages).toEqual([image])
   const host = document.createElement("div")
   document.body.append(host)
   const root = createRoot(host)
@@ -156,11 +167,7 @@ it("[CHATIMG-002|test|pasted-image-opens] opens a pasted image the window still 
       root.render(
         <Provider store={store}>
           <HeldFilesProvider read={vi.fn()} save={vi.fn()}>
-            <Message
-              sessionId={sessionId}
-              message={{ id: "m", role: "user", at: 1, parts: [], localImages: [pasted] }}
-              isNew={false}
-            />
+            <Message sessionId={sessionId} message={sent} isNew={false} />
           </HeldFilesProvider>
         </Provider>,
       ),
@@ -172,7 +179,7 @@ it("[CHATIMG-002|test|pasted-image-opens] opens a pasted image the window still 
     await act(async () => tile?.click())
     expect(store.getState().workspace.chatDetails.view).toMatchObject({
       kind: "image",
-      image: { kind: "url", name: "shot.png", url: "blob:pasted/1" },
+      image: { kind: "url", name: "shot.png", url: image.url },
     })
   } finally {
     await act(async () => root.unmount())

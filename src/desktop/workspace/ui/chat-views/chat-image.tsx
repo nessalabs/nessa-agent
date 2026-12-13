@@ -34,7 +34,7 @@ export function ChatImage({
       container={frame.container}
       open
       onCloseAutoFocus={(event) => {
-        if (opener?.isConnected) return
+        if (opener && opener !== document.body && opener.isConnected) return
         event.preventDefault()
         document
           .querySelector<HTMLElement>('[data-pane-focused] [aria-label="Message"]')
