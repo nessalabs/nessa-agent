@@ -132,7 +132,9 @@ export default story(
           sheet.locator(".teams-profile-model"),
           modelOption.displayName,
         )
-        await sheet.locator('[data-slot="composer-access-mode"]').click({ timeout: 10_000 })
+        await sheet
+          .locator('[data-slot="composer-access-mode"]')
+          .click({ timeout: 10_000 })
         await page
           .locator('[data-slot="composer-access-mode-content"]')
           .getByRole("menuitemradio", { name: "Auto approval" })
