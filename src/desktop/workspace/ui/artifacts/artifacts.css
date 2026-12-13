@@ -328,6 +328,9 @@
   width: var(--artifact-comments-width, 320px);
   flex: none;
   flex-direction: column;
+  margin: 0 8px 8px 0;
+  overflow: hidden;
+  border-radius: var(--desktop-radius);
   background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
   animation: artifact-fade-in var(--desktop-fast) ease;
 }
@@ -629,6 +632,11 @@
   animation: artifact-pop var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+.artifact-selection-actions[data-below] {
+  transform: translate(-50%, 8px);
+  transform-origin: top center;
+}
+
 @keyframes artifact-pop {
   from {
     opacity: 0;
@@ -687,6 +695,7 @@
     position: absolute;
     z-index: 3;
     inset: 4px 8px 8px auto;
+    margin: 0;
     width: min(300px, calc(100% - 16px));
     border: 1px solid var(--desktop-rim, var(--border));
     border-radius: var(--desktop-radius);

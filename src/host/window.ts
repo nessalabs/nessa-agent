@@ -1939,11 +1939,17 @@ export type BrowserPage = {
   passkeyFallback?: boolean
 }
 
-export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" }
+export type ProfileQuery = { kind: "signIns" } | { kind: "signOut" } | { kind: "helpers" }
+export type CookieHelperState = "ready" | "missing" | "failed"
+export interface CookieHelperRow {
+  hosts: string[]
+  state: CookieHelperState
+}
 export type ProfileAnswer =
   | { kind: "kept" }
   | { kind: "noneSignedIn" }
   | { kind: "wiped" }
+  | { kind: "helpers"; helpers: CookieHelperRow[] }
   | {
       kind: "refused"
       code: "needs-macos-14" | "views-open" | "unavailable"
@@ -1954,6 +1960,23 @@ export function profileAnswer(value: unknown): ProfileAnswer | null {
   if (!value || typeof value !== "object") return null
   const kind = (value as { kind?: unknown }).kind
   if (kind === "kept" || kind === "noneSignedIn" || kind === "wiped") return { kind }
+  if (kind === "helpers") {
+    const helpers = (value as { helpers?: unknown }).helpers
+    if (!Array.isArray(helpers)) return null
+    const rows: CookieHelperRow[] = []
+    for (const row of helpers) {
+      const hosts = (row as { hosts?: unknown } | null)?.hosts
+      const state = (row as { state?: unknown } | null)?.state
+      if (
+        !Array.isArray(hosts) ||
+        !hosts.every((host) => typeof host === "string") ||
+        (state !== "ready" && state !== "missing" && state !== "failed")
+      )
+        return null
+      rows.push({ hosts: hosts as string[], state })
+    }
+    return { kind, helpers: rows }
+  }
   if (kind !== "refused") return null
   const code = (value as { code?: unknown }).code
   const message = (value as { message?: unknown }).message

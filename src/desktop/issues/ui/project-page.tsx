@@ -341,6 +341,9 @@ function BrowserTab({
       onOpenTab={(url, priv) =>
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
       }
+      onPrivateChange={(priv) =>
+        dispatch(issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }))
+      }
       aria-label={tab.title ?? "Browser"}
     />
   )
@@ -659,6 +662,7 @@ function ProjectTabButton({
       label={label.text}
       icon={label.icon}
       agent={agent}
+      privateTab={tab.kind === "browser" && tab.private === true}
       audible={audible}
       described={described}
       onSelect={onSelect}
@@ -829,6 +833,7 @@ export function TabButton({
   audible = false,
   described = false,
   agent = false,
+  privateTab = false,
   onSelect,
   onClose,
   closeChord,
@@ -844,6 +849,7 @@ export function TabButton({
   audible?: boolean
   described?: boolean
   agent?: boolean
+  privateTab?: boolean
   onSelect: (id: string) => void
   onClose?: (id: string) => void
   closeChord?: string
@@ -863,6 +869,7 @@ export function TabButton({
       data-fresh={fresh || undefined}
       data-audible={audible || undefined}
       data-agent={agent ? "active" : undefined}
+      data-private={privateTab || undefined}
       title={onHover ? undefined : label}
       aria-describedby={described ? cardId(project, id) : undefined}
       onPointerEnter={onHover ? () => onHover(id) : undefined}

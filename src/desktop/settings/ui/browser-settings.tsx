@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react"
-import { browserProfile, hasNativeHost } from "../../../host/window"
+import {
+  browserProfile,
+  hasNativeHost,
+  type CookieHelperRow,
+  type CookieHelperState,
+} from "../../../host/window"
 import { setting } from "../model/settings-catalogue"
 import { ChoiceMenu } from "../../ui/choice-menu"
 import {
@@ -13,12 +18,19 @@ import { Group, ItemRow, RowAction } from "./settings-controls"
 
 type SignInLabel = "kept" | "none"
 
+const helperLabels: Record<CookieHelperState, string> = {
+  ready: "Ready",
+  missing: "Helper not found",
+  failed: "Last run failed",
+}
+
 export function BrowserTab() {
   const native = hasNativeHost()
   const [engine, chooseEngine] = useSearchEngine()
   const [custom, setCustom] = useState(engine.id === "custom" ? engine.template : "")
   const [customOpen, setCustomOpen] = useState(engine.id === "custom")
   const [signIn, setSignIn] = useState<SignInLabel>("kept")
+  const [helpers, setHelpers] = useState<CookieHelperRow[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const shown = customOpen ? "custom" : engine.id
@@ -29,6 +41,9 @@ export function BrowserTab() {
     void browserProfile({ kind: "signIns" }).then((answer) => {
       if (!live) return
       if (answer.kind === "noneSignedIn") setSignIn("none")
+    })
+    void browserProfile({ kind: "helpers" }).then((answer) => {
+      if (live && answer.kind === "helpers") setHelpers(answer.helpers)
     })
     return () => {
       live = false
@@ -103,6 +118,14 @@ export function BrowserTab() {
             </RowAction>
           }
         />
+        {helpers.map((helper) => (
+          <ItemRow
+            key={helper.hosts.join(" ")}
+            label={helper.hosts.join(", ")}
+            data-cookie-helper={helper.state}
+            control={<span className="settings-value">{helperLabels[helper.state]}</span>}
+          />
+        ))}
         {error ? <p role="alert">{error}</p> : null}
       </Group>
     </div>

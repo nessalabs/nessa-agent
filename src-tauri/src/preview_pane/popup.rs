@@ -33,7 +33,10 @@ pub(super) struct Popups {
     enterprise: EnterpriseSession,
     passkey: Rc<Cell<bool>>,
     gate: Rc<RefCell<EnforcementGate>>,
+    helper_hooks: RefCell<Option<(HelperHook, HelperHook)>>,
 }
+
+type HelperHook = Rc<dyn Fn(&str)>;
 
 #[derive(Clone, Serialize)]
 struct PopupNotice<'a> {
@@ -69,6 +72,7 @@ impl Popups {
             enterprise,
             passkey: Rc::new(Cell::new(false)),
             gate,
+            helper_hooks: RefCell::new(None),
         });
         popups.place(bounds);
         popups
@@ -131,6 +135,35 @@ impl Popups {
         drop(removed);
         self.suppressing.set(false);
         self.announce();
+    }
+
+    pub(super) fn set_helper_hooks(&self, tab: HelperHook, popup: HelperHook) {
+        *self.helper_hooks.borrow_mut() = Some((tab, popup));
+    }
+
+    pub(super) fn helper_hook(&self) -> Option<HelperHook> {
+        self.helper_hooks
+            .borrow()
+            .as_ref()
+            .map(|(tab, _)| Rc::clone(tab))
+    }
+
+    fn popup_helper_hook(&self) -> Option<HelperHook> {
+        self.helper_hooks
+            .borrow()
+            .as_ref()
+            .map(|(_, popup)| Rc::clone(popup))
+    }
+
+    pub(super) fn reload_on(&self, hosts: &[nessa_browser_policy::HelperHost]) {
+        let Ok(list) = self.list.try_borrow() else {
+            return;
+        };
+        for popup in list.iter() {
+            if super::cookie_helper::on_host(popup.view.url().ok(), hosts) {
+                let _ = popup.view.reload();
+            }
+        }
     }
 
     pub(super) fn passkey_fallback(&self) -> bool {
@@ -295,34 +328,38 @@ fn build(
     let gate = Rc::clone(&popups.gate);
     let download_notice = popups.notifier();
     let close_owner = sheet_owner(popups);
+    let helper = popups.popup_helper_hook();
     let builder = popups.secure(builder);
-    let builder =
-        super::enforce::navigation_rules(builder, &popups.gate, popups.notifier(), move || {
+    let builder = super::enforce::navigation_rules(
+        builder,
+        &popups.gate,
+        popups.notifier(),
+        move || {
             if let Some(popups) = close_owner.upgrade() {
                 popups.close_id(id);
             }
-        })
-        .with_download_started_handler(move |url, destination| {
-            if !super::enforce::download_allowed(&gate, &url, &download_notice) {
-                return false;
+        },
+        move |url| {
+            if let Some(hook) = &helper {
+                hook(url);
             }
-            super::everyday::begin_download(
-                &stores_started,
-                &window_started,
-                private,
-                url,
-                destination,
-            )
-        })
-        .with_download_completed_handler(move |url, _path, success| {
-            super::everyday::end_download(&stores_finished, &window_finished, &url, success);
-        })
-        .with_new_window_req_handler(move |url, features| {
-            let Some(popups) = nested.upgrade() else {
-                return NewWindowResponse::Deny;
-            };
-            accept(&popups, url, features)
-        });
+        },
+    )
+    .with_download_started_handler(move |url, destination| {
+        if !super::enforce::download_allowed(&gate, &url, &download_notice) {
+            return false;
+        }
+        super::everyday::begin_download(&stores_started, &window_started, private, url, destination)
+    })
+    .with_download_completed_handler(move |url, _path, success| {
+        super::everyday::end_download(&stores_finished, &window_finished, &url, success);
+    })
+    .with_new_window_req_handler(move |url, features| {
+        let Some(popups) = nested.upgrade() else {
+            return NewWindowResponse::Deny;
+        };
+        accept(&popups, url, features)
+    });
     #[cfg(target_os = "linux")]
     {
         super::linux::attach(&popups.window, builder, Some(bounds_of(sheet)))

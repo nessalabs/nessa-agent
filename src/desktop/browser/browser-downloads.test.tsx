@@ -18,16 +18,20 @@ it("lists a download in plain text", () => {
   const host = render(
     <DownloadList
       rows={[{ id: "d1", name: "notes.pdf", state: "saving", canOpen: false }]}
+      onClose={() => undefined}
       onOpen={() => undefined}
       onReveal={() => undefined}
       onClear={() => undefined}
       onClearAll={() => undefined}
     />,
   )
-  expect(host.textContent).toContain("notes.pdf")
-  expect(host.textContent).toContain("Saving")
+  void host
+  const dialog = document.querySelector(".workspace-browser-downloads")
+  expect(dialog?.textContent).toContain("Downloads")
+  expect(dialog?.textContent).toContain("notes.pdf")
+  expect(dialog?.textContent).toContain("Saving")
   expect(
-    host.querySelector("[class*='badge'], [class*='pill'], [class*='chip']"),
+    dialog?.querySelector("[class*='badge'], [class*='pill'], [class*='chip']"),
   ).toBeNull()
 })
 

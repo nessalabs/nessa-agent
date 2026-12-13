@@ -107,6 +107,8 @@ const desktopRoles = [
   "details",
   // A website, where its own icon cannot be shown
   "site",
+  "downloads",
+  "privateBrowsing",
   // Settings categories
   "preferences",
   "appearance",

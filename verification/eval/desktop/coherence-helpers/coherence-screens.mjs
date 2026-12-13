@@ -184,6 +184,26 @@ export const screens = [
     sources: artifactSources,
   },
   {
+    name: "artifact-title-selection",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      const title = page.locator(".nessa-document-content h1").first()
+      await title.waitFor()
+      const box = await title.boundingBox()
+      await page.mouse.move(box.x + 4, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+      await page.mouse.up()
+      await page.locator(".artifact-selection-actions[data-below]").waitFor()
+      await page.waitForTimeout(300)
+    },
+    sources: ["src/desktop/workspace/ui/artifacts/artifact-comments.tsx"],
+  },
+  {
     name: "artifact-page",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1101,22 +1121,46 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await openProjectNewTab(page)
-      await answerBrowserPane(page)
-      await page.locator(".project-new-tab-field input").fill("example.com")
-      await page.keyboard.press("Enter")
-      const address = page.locator('.project-browser input[aria-label="Web address"]')
-      await address.waitFor()
-      await page.waitForFunction(
-        (input) => input?.value === "https://example.com/",
-        await address.elementHandle(),
-      )
-    },
+    open: openProjectBrowser,
     sources: [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/browser/browser-view.css",
       "src/desktop/browser/browser-view.tsx",
+    ],
+  },
+  {
+    name: "project-browser-downloads",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "Downloads" }).click()
+      await page
+        .getByRole("dialog", { name: "Downloads" })
+        .getByText("installer.dmg")
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-downloads.tsx",
+      "src/desktop/browser/browser-surface.tsx",
+      "src/desktop/browser/browser-view.css",
+    ],
+  },
+  {
+    name: "project-browser-private",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "Private browsing" }).click()
+      await page.locator(".project-tab[data-private]").waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-surface.tsx",
+      "src/desktop/issues/ui/project-page.css",
+      "src/desktop/issues/ui/project-page.tsx",
     ],
   },
   {
@@ -1433,12 +1477,34 @@ async function openProjectNewTab(page) {
   await page.locator(".project-new-tab-field input").waitFor()
 }
 
+async function openProjectBrowser(page) {
+  await openProjectNewTab(page)
+  await answerBrowserPane(page)
+  await page.locator(".project-new-tab-field input").fill("example.com")
+  await page.keyboard.press("Enter")
+  const address = page.locator('.project-browser input[aria-label="Web address"]')
+  await address.waitFor()
+  await page.waitForFunction(
+    (input) => input?.value === "https://example.com/",
+    await address.elementHandle(),
+  )
+}
+
 async function answerBrowserPane(page) {
   await page.evaluate(() => {
     let callbacks = 0
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => ++callbacks,
       invoke: (command, args) => {
+        if (command === "browser_everyday" && args.query.kind === "downloads")
+          return Promise.resolve({
+            kind: "downloads",
+            rows: [
+              { id: "d1", name: "quarterly-report.pdf", state: "saved", canOpen: true },
+              { id: "d2", name: "design-assets.zip", state: "saving", canOpen: false },
+              { id: "d3", name: "installer.dmg", state: "failed", canOpen: false },
+            ],
+          })
         if (command !== "preview_pane")
           return Promise.reject(new Error(`no host for ${command}`))
         if (args.action.kind === "close" || args.action.kind === "place")
