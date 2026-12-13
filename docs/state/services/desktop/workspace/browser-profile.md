@@ -9,6 +9,7 @@ summary: One persistent store per desktop install. A view is built with no URL,
   no view open, and reopens on the same store. Only Sign out of all sites wipes
   the store. A pop-up is a sheet owned by its tab.
 parent: desktop-workspace
+sourceRevision: "7726e7e5b337787956e94935535f31f0b737087d"
 sources:
   - design/features/desktop/browser.md
   - design/features/desktop/browser-enforcement.md
@@ -145,7 +146,9 @@ a closed tab and a wiped store are places the chart can rest.
 
 Frames and iframes are not in the model. The webview asks the policy gate on
 `with_frame_navigation_handler` for those navigations. The model does not
-cover that hook.
+cover that hook. This checkpoint does not add a chart: closing every view for
+a smaller allowlist, or for a proxy or CA change, is still the behavior above
+and is not what the gate wires.
 
 ## Negative controls
 
