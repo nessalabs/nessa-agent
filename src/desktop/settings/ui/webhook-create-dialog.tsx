@@ -30,7 +30,7 @@ const utf8Encoder = new TextEncoder()
 const PROVIDER_CHOICE_OPTIONS: readonly ChoiceOption<NessaCloudHookProvider>[] =
   WEBHOOK_PROVIDER_PRESETS.map((option) => ({
     id: option.id,
-    label: `${option.label} (${option.signatureHeader})`,
+    label: option.label,
   }))
 
 function keepEscape(event: KeyboardEvent) {
@@ -176,11 +176,11 @@ export function WebhookCreateDialog({
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !busy) onOpenChange(false)
       }}
-      title={created ? "Webhook ready" : "Create encrypted webhook"}
+      title={created ? "Webhook ready" : "New webhook"}
       description={
         created
-          ? "Save the signing secret now. Nessa encrypts it in your vault and never shows it again."
-          : "Events are sealed with your gateway's X25519 key before queuing and verified locally."
+          ? "Copy this signing secret now — it won’t be shown again."
+          : "Route incoming events from an external service to a conversation."
       }
       footer={
         created ? (
@@ -307,15 +307,15 @@ export function WebhookCreateDialog({
               <SettingsRow
                 label={
                   conversations.length > 0 ? (
-                    "Target conversation"
+                    "Conversation"
                   ) : (
-                    <label htmlFor={conversationInputId}>Target conversation</label>
+                    <label htmlFor={conversationInputId}>Conversation</label>
                   )
                 }
                 control={
                   conversations.length > 0 ? (
                     <ChoiceMenu
-                      label="Target conversation"
+                      label="Conversation"
                       value={conversationId}
                       options={conversationOptions}
                       onChange={setConversationId}
@@ -328,7 +328,7 @@ export function WebhookCreateDialog({
                       type="text"
                       className="settings-input settings-form-short settings-input-mono"
                       data-webhooks="conversation-input"
-                      placeholder="Conversation UUID"
+                      placeholder="Conversation ID"
                       autoComplete="off"
                       spellCheck={false}
                       value={conversationId}
@@ -339,8 +339,6 @@ export function WebhookCreateDialog({
               />
             </SettingsGroup>
           </fieldset>
-
-          <p className="webhooks-hint">{preset.instructions}</p>
         </form>
       )}
     </Dialog>
