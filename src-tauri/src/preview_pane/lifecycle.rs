@@ -69,6 +69,7 @@ impl<B: NativeBrowser> Children<B> {
                 }
             }
             Action::Close => self.close(&key)?,
+            Action::Publish { .. } => {}
             action => {
                 let child = self.live.get(&key).ok_or("Browser pane closed")?;
                 let result = match action {
@@ -110,6 +111,14 @@ impl<B: NativeBrowser> Children<B> {
 
     pub(super) fn child_mut(&mut self, key: &str) -> Option<&mut B::View> {
         self.live.get_mut(key)
+    }
+
+    pub(super) fn with_view<T>(&self, key: &str, visit: impl FnOnce(&B::View) -> T) -> Option<T> {
+        self.live.get(key).map(visit)
+    }
+
+    pub(super) fn contains(&self, key: &str) -> bool {
+        self.live.contains_key(key)
     }
 
     pub(super) fn close_all(&mut self) -> Result<(), String> {

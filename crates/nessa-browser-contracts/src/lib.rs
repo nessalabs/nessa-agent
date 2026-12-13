@@ -25,3 +25,11 @@ pub mod identity;
 pub mod lifecycle;
 pub mod page;
 pub mod policy;
+pub mod socket;
+
+pub use bridge::*;
+pub use caps::*;
+pub use identity::*;
+pub use page::*;
+pub use policy::*;
+pub use socket::*;

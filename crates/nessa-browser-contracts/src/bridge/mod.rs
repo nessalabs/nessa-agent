@@ -18,11 +18,14 @@ mod act;
 mod call;
 mod guard;
 mod host;
+mod image;
 mod ledger;
 mod outcome;
 mod publication;
 mod read;
+mod read_world;
 mod session;
+mod wire;
 
 #[cfg(any(test, feature = "test-doubles"))]
 mod fake;
@@ -33,16 +36,25 @@ pub use call::{EffectCall, TimedCall};
 pub use fake::FakeBridgeHost;
 pub use guard::{admission, admission_tab, admission_timed, Admission, TabView};
 pub use host::{Acted, BrowserBridgeHost, Navigated, OpenedTab};
+pub use image::{accept_screenshot, fit_screenshot, FittedScreenshot};
 pub use ledger::{settle, EffectAttempt, EffectRecord};
 pub use outcome::{EffectOutcome, Refusal};
 pub use publication::{PublicationError, TabSummary, WindowPublicationBrowserTabs};
 pub use read::{
-    present_read, AccessibilityElement, ReadError, ReadResult, ReadShape, ScreenshotResult,
-    ScreenshotScale,
+    clip_field, clipped_element, present_against, present_read, AccessibilityElement, PageCapture,
+    ReadError, ReadResult, ReadShape, ScreenshotResult, ScreenshotScale,
 };
+pub use read_world::{read_world_script, read_world_source, READ_WORLD};
 pub use session::{
     Begin, EffectKind, EffectPage, EffectRequest, EffectSession, PageFault, QuietTabs,
     RecordingPage, TabActivity, TabActivitySink, TabHold,
+};
+pub use session::{ReadFinish, ReadMemory, ShotFinish, ShotMemory};
+pub use wire::{
+    accept_call, accept_describe, accept_hello, accept_hello_ok, accept_read, accept_shot,
+    describe_line, describe_request, hello_line, hello_ok, read_line, read_request, refusal_name,
+    screenshot_line, screenshot_request, AcceptedDescribe, AcceptedRead, AcceptedShot, AcceptedTab,
+    BridgeCall, DescribeTab, HostAsk, ShotWire, WireError, WireRead,
 };
 
 #[cfg(test)]

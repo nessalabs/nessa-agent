@@ -3982,8 +3982,13 @@ dependencies = [
 name = "nessa-browser-contracts"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
+ "nessa-images",
  "nessa-timer",
  "percent-encoding",
+ "serde",
+ "serde_json",
  "url",
 ]
 
@@ -4104,6 +4109,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "hmac 0.12.1",
+ "image",
  "libc",
  "memchr",
  "minisign-verify",

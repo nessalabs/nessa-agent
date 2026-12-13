@@ -2065,6 +2065,11 @@ export async function previewPane(
         tab?: string
         private?: boolean
       }
+    | {
+        kind: "publish"
+        scope: string
+        tabs: { id: string; title: string; url: string; front: boolean }[]
+      }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
     | {
@@ -2081,6 +2086,14 @@ export async function previewPane(
 ): Promise<BrowserPage | null> {
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("preview_pane", { key, action })
+}
+
+export async function publishBrowserTabs(
+  scope: string,
+  tabs: { id: string; title: string; url: string; front: boolean }[],
+): Promise<void> {
+  if (!inTauri) return
+  await previewPane("publish", { kind: "publish", scope, tabs }).catch(() => undefined)
 }
 
 /** The desktop receives a gateway ticket only after the conversation admits its port. */

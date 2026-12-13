@@ -2246,6 +2246,21 @@ async fn conversations(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
+    service.bind_browser_reads(
+        Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
+        Arc::new(
+            crate::conversation::infrastructure::DurableBrowserReadAudit::new(
+                root.join("audit").join("browser-reads"),
+                clock.clone(),
+            )
+            .map_err(|error| RunError::Agent(error.to_string()))?,
+        ),
+        Arc::new(
+            crate::conversation::infrastructure::CedarBrowserPolicyEvaluator::validated()
+                .map_err(|_| RunError::Agent("browser policy did not load".to_owned()))?,
+        ),
+        true,
+    );
     // Changes made from Settings (an app no longer always allowed, a
     // channel moved) are recorded before they are reported.
     service.bind_settings_audit(Arc::new(

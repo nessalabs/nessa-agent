@@ -193,6 +193,12 @@ mod settings_audit;
 pub use settings_audit::DurableSettingsAudit;
 mod window_control_audit;
 pub use window_control_audit::DurableWindowControlAudit;
+mod browser_read_audit;
+pub use browser_read_audit::DurableBrowserReadAudit;
+#[cfg(unix)]
+mod browser_bridge_client;
+#[cfg(unix)]
+pub use browser_bridge_client::BrowserBridgeClient;
 mod session_journal;
 pub use session_journal::DurableSessionJournal;
 mod org_relay;

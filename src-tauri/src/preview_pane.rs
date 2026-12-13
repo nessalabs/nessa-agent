@@ -1,11 +1,14 @@
 use crate::composition::HostDependencies;
 use crate::platform::Host;
+use base64::Engine;
 use lifecycle::{Children, NativeBrowser};
 use profile::{refusal_code, refusal_message, ProfileRefusal};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
+mod agent;
+mod bridge;
 mod content_process;
 mod download;
 mod enforce;
@@ -61,6 +64,25 @@ enum Request {
         url: String,
         title: String,
     },
+    Agent {
+        line: String,
+        reply: std::sync::mpsc::Sender<String>,
+        app: tauri::AppHandle,
+    },
+    AgentScript {
+        ticket: u64,
+        raw: String,
+    },
+    AgentPicture {
+        ticket: u64,
+        url: Option<String>,
+    },
+    AgentAck {
+        line: String,
+    },
+    AgentCancel {
+        line: String,
+    },
 }
 
 /// The Send half carries requests only. The Tauri event loop exclusively owns
@@ -70,15 +92,22 @@ pub struct BrowserCommands(mpsc::Sender<Request>);
 pub struct BrowserLoop {
     requests: mpsc::Receiver<Request>,
     children: Children<WryBrowser>,
+    agent: agent::AgentDesk,
+    commands: BrowserCommands,
+    pending: std::collections::HashMap<u64, std::sync::mpsc::Sender<String>>,
 }
 
 pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
     let (sender, requests) = mpsc::channel();
+    let commands = BrowserCommands(sender);
     (
-        BrowserCommands(sender.clone()),
+        commands.clone(),
         BrowserLoop {
             requests,
-            children: Children::new(WryBrowser::new(host, BrowserCommands(sender))),
+            children: Children::new(WryBrowser::new(host, commands.clone())),
+            agent: agent::AgentDesk::new(),
+            commands,
+            pending: std::collections::HashMap::new(),
         },
     )
 }
@@ -103,12 +132,77 @@ impl BrowserCommands {
     fn note(&self, key: String, url: String, title: String) {
         let _ = self.0.send(Request::Note { key, url, title });
     }
+
+    fn enqueue(&self, request: Request) {
+        let _ = self.0.send(request);
+    }
+
+    fn ask(&self, line: &str, app: tauri::AppHandle) -> Option<String> {
+        let (reply, received) = std::sync::mpsc::channel();
+        self.0
+            .send(Request::Agent {
+                line: line.to_owned(),
+                reply,
+                app,
+            })
+            .ok()?;
+        match received.recv_timeout(std::time::Duration::from_secs(3)) {
+            Ok(line) => Some(line),
+            Err(_) => {
+                drop(received);
+                None
+            }
+        }
+    }
+
+    fn ack(&self, line: &str) {
+        let _ = self.0.send(Request::AgentAck {
+            line: line.to_owned(),
+        });
+    }
+
+    fn cancel(&self, line: &str) {
+        let _ = self.0.send(Request::AgentCancel {
+            line: line.to_owned(),
+        });
+    }
+}
+
+pub fn listen(app: tauri::AppHandle, commands: BrowserCommands) {
+    #[cfg(unix)]
+    bridge::serve(app, commands);
+    #[cfg(not(unix))]
+    {
+        let _ = (app, commands);
+    }
 }
 impl BrowserLoop {
     pub fn drain(&mut self) {
         while let Ok(request) = self.requests.try_recv() {
             match request {
                 Request::Apply(window, key, action, reply) => {
+                    if let Action::Publish { scope, tabs } = &action {
+                        let values = tabs
+                            .iter()
+                            .map(|tab| {
+                                serde_json::json!({
+                                    "id": tab.id,
+                                    "title": tab.title,
+                                    "url": tab.url,
+                                    "front": tab.front,
+                                })
+                            })
+                            .collect();
+                        self.agent.publish(scope, values);
+                        let _ = reply.send(Ok((None, None)));
+                        continue;
+                    }
+                    if let Action::Show { tab: Some(tab), .. } = &action {
+                        self.agent.note_show(&key, tab);
+                    }
+                    if matches!(action, Action::Close) {
+                        self.agent.note_close(&key);
+                    }
                     let visit = match &action {
                         Action::Show { url, .. } | Action::Navigate { url } => Some(url.clone()),
                         _ => None,
@@ -137,7 +231,148 @@ impl BrowserLoop {
                 Request::Page { key, page, body } => self.page(&key, &page, &body),
                 Request::Menu(id) => self.menu(&id),
                 Request::Note { key, url, title } => self.note(&key, &url, &title),
+                Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
+                Request::AgentScript { ticket, raw } => {
+                    let current = self
+                        .agent
+                        .ticket_tab(ticket)
+                        .and_then(|tab| self.published_now(tab));
+                    let line = self.agent.complete_read(ticket, &raw, current.as_ref());
+                    self.deliver(ticket, line);
+                }
+                Request::AgentPicture { ticket, url } => {
+                    let current = self
+                        .agent
+                        .ticket_tab(ticket)
+                        .and_then(|tab| self.published_now(tab));
+                    let bytes = url.as_deref().and_then(decode_picture).unwrap_or_default();
+                    let line = self.agent.complete_shot(ticket, &bytes, current.as_ref());
+                    self.deliver(ticket, line);
+                }
+                Request::AgentAck { line } => self.agent.ack(&line),
+                Request::AgentCancel { line } => self.agent.abandon(&line),
             }
+        }
+    }
+
+    fn agent_request(
+        &mut self,
+        line: String,
+        reply: std::sync::mpsc::Sender<String>,
+        app: tauri::AppHandle,
+    ) {
+        let facts = self.tab_facts();
+        let decision = self.agent.handle(&line, |tab| {
+            facts.get(&tab).cloned().unwrap_or(agent::TabFacts {
+                live: false,
+                site: None,
+            })
+        });
+        match decision {
+            agent::Decision::Line(text) => {
+                let _ = reply.send(text);
+            }
+            agent::Decision::Extract {
+                key,
+                script,
+                ticket,
+            } => {
+                self.pending.insert(ticket, reply);
+                self.start_read(&app, &key, &script, ticket);
+            }
+            agent::Decision::Shoot { key, ticket } => {
+                self.pending.insert(ticket, reply);
+                self.start_shot(&app, &key, ticket);
+            }
+        }
+    }
+
+    fn tab_facts(
+        &self,
+    ) -> std::collections::HashMap<nessa_browser_contracts::TabId, agent::TabFacts> {
+        let mut facts = std::collections::HashMap::new();
+        for (tab, key) in self.agent.bindings() {
+            let site = self.children.with_view(&key, |view| {
+                current_url(&view.view)
+                    .ok()
+                    .as_deref()
+                    .and_then(agent::published_address)
+            });
+            facts.insert(
+                tab,
+                agent::TabFacts {
+                    live: self.children.contains(&key),
+                    site: site.flatten(),
+                },
+            );
+        }
+        facts
+    }
+
+    fn start_read(&mut self, app: &tauri::AppHandle, key: &str, script: &str, ticket: u64) {
+        let commands = self.commands.clone();
+        let app = app.clone();
+        let script = script.to_owned();
+        let started = self.children.with_view(key, move |view| {
+            let commands = commands.clone();
+            let app = app.clone();
+            view.view.evaluate_script_in_world_with_callback(
+                agent::read_world(),
+                &script,
+                move |raw| {
+                    let _ = app.run_on_main_thread(move || {
+                        commands.enqueue(Request::AgentScript { ticket, raw });
+                    });
+                },
+            )
+        });
+        if started.and_then(Result::ok).is_none() {
+            let line = self.agent.complete_read(ticket, "", None);
+            self.deliver(ticket, line);
+            self.agent.abandon_ticket(ticket);
+        }
+    }
+
+    fn published_now(
+        &self,
+        tab: nessa_browser_contracts::TabId,
+    ) -> Option<nessa_browser_contracts::PublishedSite> {
+        let key = self.agent.key_of(tab)?.to_owned();
+        self.children
+            .with_view(&key, |view| {
+                current_url(&view.view)
+                    .ok()
+                    .as_deref()
+                    .and_then(agent::published_address)
+            })
+            .flatten()
+    }
+
+    fn start_shot(&mut self, app: &tauri::AppHandle, key: &str, ticket: u64) {
+        let receiver = self
+            .children
+            .with_view(key, |view| snapshot::take(&view.view))
+            .flatten();
+        let Some(mut receiver) = receiver else {
+            let current = self.agent.shot_site(ticket);
+            let line = self.agent.complete_shot(ticket, &[], current.as_ref());
+            self.deliver(ticket, line);
+            self.agent.abandon_ticket(ticket);
+            return;
+        };
+        let commands = self.commands.clone();
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let url = receiver.blocking_recv();
+            let _ = app.run_on_main_thread(move || {
+                commands.enqueue(Request::AgentPicture { ticket, url });
+            });
+        });
+    }
+
+    fn deliver(&mut self, ticket: u64, line: String) {
+        if let Some(reply) = self.pending.remove(&ticket) {
+            let _ = reply.send(line);
         }
     }
 
@@ -223,6 +458,10 @@ pub enum Action {
         #[serde(default)]
         private: bool,
     },
+    Publish {
+        scope: String,
+        tabs: Vec<ListedTab>,
+    },
     Navigate {
         url: String,
     },
@@ -237,6 +476,14 @@ pub enum Action {
     OpenInBrowser,
     Close,
     ClosePopup,
+}
+
+#[derive(Deserialize)]
+pub struct ListedTab {
+    id: String,
+    title: String,
+    url: String,
+    front: bool,
 }
 
 #[derive(Deserialize)]
@@ -314,6 +561,20 @@ impl Page {
 
 const PICTURE_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
 const PICTURE_LIMIT: usize = 8 << 20;
+
+fn decode_picture(url: &str) -> Option<Vec<u8>> {
+    let prefix = PICTURE_PREFIXES
+        .iter()
+        .find(|prefix| url.starts_with(**prefix))?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(url[prefix.len()..].trim())
+        .ok()?;
+    if bytes.is_empty() || bytes.len() > PICTURE_LIMIT {
+        None
+    } else {
+        Some(bytes)
+    }
+}
 
 fn website(text: &str) -> Result<Url, String> {
     Url::parse(text)
@@ -579,6 +840,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     });
     enforce::navigation_rules(builder, rules.gate, rules.popups.notifier(), || {})
         .with_initialization_script(script)
+        .with_initialization_script_in_world("void 0", agent::read_world())
         .with_download_started_handler(move |url, destination| {
             if !enforce::download_allowed(&gate, &url, &download_notice) {
                 return false;
@@ -1075,7 +1337,10 @@ impl NativeBrowser for WryBrowser {
                 page.store_forward = store_forward;
                 return Ok((Some(page), snapshot::take(view).map(Pending::Picture)));
             }
-            Action::Navigate { .. } | Action::Show { .. } | Action::Close => unreachable!(),
+            Action::Navigate { .. }
+            | Action::Show { .. }
+            | Action::Publish { .. }
+            | Action::Close => unreachable!(),
         }
         .map_err(|e| e.to_string())?;
         Ok((None, None))

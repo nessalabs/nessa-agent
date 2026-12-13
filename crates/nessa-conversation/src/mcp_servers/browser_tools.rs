@@ -1,3 +1,4 @@
+use base64::Engine;
 use nessa_browser_contracts::bridge::{ActBatch, ActStep};
 use nessa_browser_contracts::caps::MAX_ACT_STEPS;
 use nessa_browser_contracts::identity::{DocumentToken, RequestId, TabId};
@@ -7,15 +8,23 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 
-use crate::application::ConversationService;
-use crate::application::{site_host, BrowserRequest};
+use crate::application::{
+    site_host, AgentToolRequest, BrowserAnswer, BrowserRequest, ConversationService,
+};
 use crate::domain::BrowserTool;
+use crate::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES;
 
-pub(super) fn is_browser_tool(tool: &str) -> bool {
-    tool == BrowserTool::Navigate.name() || tool == BrowserTool::Act.name()
+pub(super) fn is_read_tool(name: &str) -> bool {
+    name == BrowserTool::Tabs.name()
+        || name == BrowserTool::Read.name()
+        || name == BrowserTool::Screenshot.name()
 }
 
-pub(super) fn definitions() -> [Value; 2] {
+pub(super) fn is_effect_tool(name: &str) -> bool {
+    name == BrowserTool::Navigate.name() || name == BrowserTool::Act.name()
+}
+
+pub(super) fn definitions() -> [Value; 5] {
     [
         json!({
             "name": BrowserTool::Navigate.name(),
@@ -68,10 +77,51 @@ pub(super) fn definitions() -> [Value; 2] {
             },
             "annotations": {"readOnlyHint": false, "destructiveHint": true, "openWorldHint": true},
         }),
+        json!({
+            "name": BrowserTool::Tabs.name(),
+            "description": "List the in-app browser tabs this conversation may see. Each site has no query and no fragment. Tabs the conversation may not see are left out. omitted is how many visible tabs did not fit, not how many were withheld.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false,
+            },
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+        }),
+        json!({
+            "name": BrowserTool::Read.name(),
+            "description": "Read the text of one in-app browser tab, and a short list of elements. tab is a tab id from browser_tabs. document is the document token from the previous read of that tab. shape is page (the whole capped text) or diff (empty when the page matches the last read). The result names the site without a query or a fragment.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "tab": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "document": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "shape": {"type": "string", "enum": ["page", "diff"]},
+                    "requestId": {"type": "string", "minLength": 1, "maxLength": 64},
+                },
+                "required": ["tab"],
+                "additionalProperties": false,
+            },
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+        }),
+        json!({
+            "name": BrowserTool::Screenshot.name(),
+            "description": "Take a screenshot of one in-app browser tab. tab is a tab id from browser_tabs. document is the document token from the last read of that tab. The image fits the bridge's byte and pixel caps.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "tab": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "document": {"type": "string", "minLength": 1, "maxLength": 64},
+                    "requestId": {"type": "string", "minLength": 1, "maxLength": 64},
+                },
+                "required": ["tab"],
+                "additionalProperties": false,
+            },
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+        }),
     ]
 }
 
-pub(super) async fn run(
+pub(super) async fn run_effect(
     service: ConversationService,
     source: ConversationId,
     call: &str,
@@ -118,6 +168,45 @@ pub(super) async fn run(
     service.browser_effect(&source, call, request, stop).await
 }
 
+pub(super) async fn run_read(
+    service: ConversationService,
+    source: ConversationId,
+    call: String,
+    tool: String,
+    arguments: Value,
+    stop: watch::Receiver<bool>,
+) -> Value {
+    if let Err(code) = accept_read_arguments(&tool, &arguments) {
+        return failed(&code);
+    }
+    let command = super::conversation_tools::identity(&source, &call, &tool);
+    let admitted = match service
+        .admit_agent_tool(
+            source,
+            call.clone(),
+            tool.clone(),
+            None,
+            AgentToolRequest {
+                logical: call.clone(),
+                command,
+            },
+            stop,
+        )
+        .await
+    {
+        Ok(admitted) => admitted,
+        Err(error) => return failed(&super::conversation_tools::code(error)),
+    };
+    match service
+        .browser_tool(&admitted, &tool, &call, arguments)
+        .await
+    {
+        Ok(BrowserAnswer::Json(value)) => text_answer(value),
+        Ok(BrowserAnswer::Image { mime, bytes }) => image_answer(mime, &bytes),
+        Err(code) => failed(code),
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct NavigateArgs {
@@ -155,6 +244,60 @@ struct StepArgs {
     value: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TabsArgs {}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum ReadShapeArg {
+    Page,
+    Diff,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ReadArgs {
+    tab: String,
+    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    document: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "crate::mcp_servers::owner_ask::supplied_word"
+    )]
+    shape: Option<ReadShapeArg>,
+    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    request_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ScreenshotArgs {
+    tab: String,
+    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    document: Option<String>,
+    #[serde(default, deserialize_with = "crate::mcp_servers::owner_ask::supplied")]
+    request_id: Option<String>,
+}
+
+fn accept_read_arguments(tool: &str, arguments: &Value) -> Result<(), String> {
+    if tool == BrowserTool::Tabs.name() {
+        let TabsArgs {} = crate::mcp_servers::owner_ask::parse(arguments.clone())?;
+        return Ok(());
+    }
+    if tool == BrowserTool::Read.name() {
+        let args: ReadArgs = crate::mcp_servers::owner_ask::parse(arguments.clone())?;
+        let _ = (args.tab, args.document, args.shape, args.request_id);
+        return Ok(());
+    }
+    if tool == BrowserTool::Screenshot.name() {
+        let args: ScreenshotArgs = crate::mcp_servers::owner_ask::parse(arguments.clone())?;
+        let _ = (args.tab, args.document, args.request_id);
+        return Ok(());
+    }
+    Err("invalid_request".into())
+}
+
 fn parse<T: for<'de> Deserialize<'de>>(arguments: Value) -> Result<T, String> {
     serde_json::from_value(arguments).map_err(|_| "parse".to_owned())
 }
@@ -187,4 +330,47 @@ fn step(args: &StepArgs) -> Result<ActStep, String> {
         "waitForLoad" => Ok(ActStep::WaitForLoad),
         _ => Err("invalid_request".to_owned()),
     }
+}
+
+fn text_answer(value: Value) -> Value {
+    let text = serde_json::to_string(&value).unwrap_or_else(|_| "{}".to_owned());
+    let envelope = json!({
+        "content": [{"type": "text", "text": text}],
+        "structuredContent": value,
+        "isError": false,
+    });
+    if too_wide(&envelope) {
+        failed("tool_result_too_large")
+    } else {
+        envelope
+    }
+}
+
+fn image_answer(mime: &str, bytes: &[u8]) -> Value {
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let envelope = json!({
+        "content": [{"type": "image", "mimeType": mime, "data": data}],
+        "structuredContent": {"mime": mime, "bytes": bytes.len()},
+        "isError": false,
+    });
+    if too_wide(&envelope) {
+        failed("tool_result_too_large")
+    } else {
+        envelope
+    }
+}
+
+fn too_wide(envelope: &Value) -> bool {
+    serde_json::to_string(envelope)
+        .map(|line| line.len() > MAX_BUILT_IN_LINE_BYTES)
+        .unwrap_or(true)
+}
+
+fn failed(code: &str) -> Value {
+    let value = json!({"error": code});
+    json!({
+        "content": [{"type": "text", "text": value.to_string()}],
+        "structuredContent": value,
+        "isError": true,
+    })
 }

@@ -432,9 +432,13 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::change_tools::is_change_tool(&tool) {
                 super::change_tools::run(service, source, call, tool, arguments, stop, failed).await
-            } else if super::browser_tools::is_browser_tool(&tool) {
-                match super::browser_tools::run(service, source, &call, &tool, arguments, &mut stop)
-                    .await
+            } else if super::browser_tools::is_read_tool(&tool) {
+                super::browser_tools::run_read(service, source, call, tool, arguments, stop).await
+            } else if super::browser_tools::is_effect_tool(&tool) {
+                match super::browser_tools::run_effect(
+                    service, source, &call, &tool, arguments, &mut stop,
+                )
+                .await
                 {
                     Ok(value) => answer(value),
                     Err(code) => failed(&code),
@@ -2145,6 +2149,39 @@ fn turn_value(execution: &str, (outcome, reply): (&'static str, Option<String>))
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_five_browser_tools_are_listed() {
+        let server = ConversationTools::new(std::sync::Arc::new(
+            nessa_protocol::agents::AgentRegistry::compiled(),
+        ));
+        let tools = server.tools();
+        let names: Vec<&str> = tools
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+        for name in [
+            "browser_navigate",
+            "browser_act",
+            "browser_tabs",
+            "browser_read",
+            "browser_screenshot",
+        ] {
+            assert!(names.contains(&name), "{name}");
+        }
+        for tool in server.tools() {
+            let Some(name) = tool["name"].as_str() else {
+                continue;
+            };
+            if matches!(name, "browser_tabs" | "browser_read" | "browser_screenshot") {
+                assert_eq!(tool["annotations"]["readOnlyHint"], true);
+            }
+            if name.starts_with("browser_") {
+                assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+            }
+        }
+    }
+
     use crate::application::Device;
     use nessa_protocol::conversation::view::{
         AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_DETAIL_BYTES,
@@ -2448,6 +2485,15 @@ mod tests {
                 }
                 "browser_act" => {
                     parse::<super::super::browser_tools::ActArgs>(arguments).map(|_| ())
+                }
+                "browser_tabs" => {
+                    parse::<super::super::browser_tools::TabsArgs>(arguments).map(|_| ())
+                }
+                "browser_read" => {
+                    parse::<super::super::browser_tools::ReadArgs>(arguments).map(|_| ())
+                }
+                "browser_screenshot" => {
+                    parse::<super::super::browser_tools::ScreenshotArgs>(arguments).map(|_| ())
                 }
                 "directory_list" => parse::<DirectoryPath>(arguments).map(|_| ()),
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
@@ -2798,6 +2844,9 @@ mod tests {
                 "reply_to_artifact_comment",
                 "browser_navigate",
                 "browser_act",
+                "browser_tabs",
+                "browser_read",
+                "browser_screenshot",
             ]
         );
         for tool in tools {
