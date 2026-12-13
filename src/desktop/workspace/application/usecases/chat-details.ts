@@ -8,6 +8,7 @@ import {
 } from "../../model/chat-details"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import type { WorkspaceState } from "../workspace-state"
+import { namedImageUrls } from "./draft-images"
 
 function step(state: WorkspaceState, event: ChatDetailsEvent): WorkspaceState {
   const chatDetails = stepChatDetails(state.chatDetails, event)
@@ -28,6 +29,12 @@ export function closeChatDetails(state: WorkspaceState): WorkspaceState {
 }
 
 export function openView(state: WorkspaceState, view: ChatViewRequest): WorkspaceState {
+  if (
+    view.kind === "image" &&
+    view.image.kind === "url" &&
+    !namedImageUrls(state).has(view.image.url)
+  )
+    return state
   return step(state, { kind: "openView", view })
 }
 

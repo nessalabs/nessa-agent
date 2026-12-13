@@ -111,7 +111,47 @@ async function advancedDevices(page) {
   await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
 }
 
+const chatImageSources = [
+  "src/desktop/workspace/ui/chat-views/chat-image.tsx",
+  "src/desktop/workspace/ui/chat-views/save-held-file.tsx",
+  "src/desktop/workspace/ui/transcript/transcript.css",
+  "src/conversation/ui/published-files.tsx",
+  "src/conversation/ui/message-images.tsx",
+]
+
+const sketchPicture = (page) =>
+  page
+    .locator('[data-published-file="unlock-sketch.svg"]')
+    .getByRole("button", { name: "Open unlock-sketch.svg" })
+
 export const screens = [
+  {
+    name: "chat-image-tile",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await sketchPicture(page).first().scrollIntoViewIfNeeded()
+      await page.waitForTimeout(600)
+    },
+    sources: chatImageSources,
+  },
+  {
+    name: "chat-image-view",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await sketchPicture(page).first().click()
+      await page
+        .locator('[data-image-view] [data-slot="file-preview-image"] img')
+        .waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: chatImageSources,
+  },
   {
     name: "artifact-document",
     page: "/desktop.html",

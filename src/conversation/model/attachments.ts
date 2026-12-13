@@ -1,4 +1,5 @@
 import type { MessageContent, MessagePart } from "./content"
+import type { HeldFile } from "./held-files"
 
 /**
  * Why an upload did not finish, as something to branch on.
@@ -32,6 +33,13 @@ export const STORED_IMAGE_TYPES = [
 ] as const
 export type StoredImageType = (typeof STORED_IMAGE_TYPES)[number]
 
+export const STORED_IMAGE_EXTENSION: Readonly<Record<StoredImageType, string>> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+}
+
 /**
  * An image the gateway holds, named the way a message names it. Never bytes.
  *
@@ -41,6 +49,21 @@ export type StoredImageType = (typeof STORED_IMAGE_TYPES)[number]
  * attached, and not anything this window could have computed.
  */
 export type ImageReference = { digest: string; mimeType: StoredImageType; size: number }
+
+export type OpenedImage =
+  | {
+      readonly kind: "held"
+      readonly name: string
+      readonly fileName: string
+      readonly image: HeldFile
+    }
+  | {
+      readonly kind: "url"
+      readonly name: string
+      readonly mimeType: string
+      readonly size: number
+      readonly url: string
+    }
 
 /**
  * Where a file's bytes are, from this window's point of view.

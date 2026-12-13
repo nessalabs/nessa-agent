@@ -59,10 +59,19 @@ function isExpectedNoop(prev, next) {
   )
 }
 
+const HELD_IMAGE = {
+  kind: "held",
+  name: "PNG image, 1 KB",
+  fileName: "image.png",
+  image: { digest: `sha256:${"ab".repeat(32)}`, mimeType: "image/png", size: 1024 },
+}
+
 function viewRequest(view) {
-  return view.kind === "artifact"
-    ? { kind: "artifact", sessionId: view.session, artifactId: "a1" }
-    : { kind: view.kind, sessionId: view.session }
+  if (view.kind === "artifact")
+    return { kind: "artifact", sessionId: view.session, artifactId: "a1" }
+  if (view.kind === "image")
+    return { kind: "image", sessionId: view.session, image: HELD_IMAGE }
+  return { kind: view.kind, sessionId: view.session }
 }
 
 function stepWith(reducer) {
