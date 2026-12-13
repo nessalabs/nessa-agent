@@ -1,6 +1,11 @@
 import { expect, it } from "vitest"
 import type { WorkspaceFailureReason } from "../model/failure"
-import { failureCopy, readFailureCopy, unsentLabel, type ReadSubject } from "./failure-copy"
+import {
+  failureCopy,
+  readFailureCopy,
+  unsentLabel,
+  type ReadSubject,
+} from "./failure-copy"
 
 // Every reason, from a total record: a reason added to the model does not
 // compile until it is listed here, so each table is checked for every reason.
@@ -61,7 +66,12 @@ it("names the index, and a conversation, when no answer came", () => {
 
 it("names how an agent that stopped at start ended, as the gateway said it", () => {
   expect(
-    unsentLabel("unavailable", "agent_exited", false, "Agent stopped at start (exit code 3)"),
+    unsentLabel(
+      "unavailable",
+      "agent_exited",
+      false,
+      "Agent stopped at start (exit code 3)",
+    ),
   ).toBe("Agent stopped at start (exit code 3)")
   expect(unsentLabel("unavailable", "agent_exited", false)).toBe("Couldn’t send")
 })

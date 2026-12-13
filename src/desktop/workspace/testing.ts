@@ -167,7 +167,8 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     calls.push([method, ...args])
     const settle = () => {
       const reason = refusals.get(method)
-      if (reason) throw new WorkspaceSourceError(reason, undefined, diagnostics.get(method))
+      if (reason)
+        throw new WorkspaceSourceError(reason, undefined, diagnostics.get(method))
       return value()
     }
     const waiting = held.get(method)

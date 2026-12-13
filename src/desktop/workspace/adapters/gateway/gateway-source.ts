@@ -2244,9 +2244,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           const { startFresh } = connected.conversation
           if (!startFresh) throw new WorkspaceSourceError("unavailable")
           return startFresh(sessionId, { requestId: crypto.randomUUID() })
-        }).then((started) => started.applied, (error: unknown) => {
-          throw refusalOf(error)
-        }),
+        }).then(
+          (started) => started.applied,
+          (error: unknown) => {
+            throw refusalOf(error)
+          },
+        ),
       ),
     retryReview: (sessionId, approvalId) => {
       const key = reviewOf(approvalId)
