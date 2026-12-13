@@ -255,13 +255,13 @@ impl GithubConnections {
             .access
             .generation()
             .ok_or(GithubReadError::NotConnected)?;
-        let _read = tokio::select! {
+        let mut read_guard = Some(tokio::select! {
             biased;
             _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
             read = self.inner.read_in(generation) => {
                 read.map_err(|_| GithubReadError::NotConnected)?
             }
-        };
+        });
         // Cancellation can arrive as the gate opens. Inspect it before copying
         // the token, and let it win over a simultaneously ready adapter below.
         if *stop.borrow() || stop.has_changed().is_err() {
@@ -279,6 +279,18 @@ impl GithubConnections {
         };
         let key = repository.path(kind).ok();
         for attempt in 0..2 {
+            if read_guard.is_none() {
+                read_guard = Some(tokio::select! {
+                    biased;
+                    _ = stop.wait_for(|stopped| *stopped) => return Err(GithubReadError::Cancelled),
+                    read = self.inner.read_in(generation) => {
+                        read.map_err(|_| GithubReadError::NotConnected)?
+                    }
+                });
+                if *stop.borrow() || stop.has_changed().is_err() {
+                    return Err(GithubReadError::Cancelled);
+                }
+            }
             let sent = self
                 .inner
                 .budget
@@ -310,6 +322,7 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
+                drop(read_guard.take());
                 let refresh_rx = self
                     .inner
                     .spawn_refresh_after_unauthorized(generation, token.clone());
@@ -342,11 +355,12 @@ impl GithubConnections {
             .access
             .generation()
             .ok_or(GithubReadError::NotConnected)?;
-        let _read = self
-            .inner
-            .read_in(generation)
-            .await
-            .map_err(|_| GithubReadError::NotConnected)?;
+        let mut read_guard = Some(
+            self.inner
+                .read_in(generation)
+                .await
+                .map_err(|_| GithubReadError::NotConnected)?,
+        );
         let mut token = match &*self.inner.state.lock().unwrap() {
             State::Connected {
                 generation: held,
@@ -358,6 +372,14 @@ impl GithubConnections {
             _ => return Err(GithubReadError::NotConnected),
         };
         for attempt in 0..2 {
+            if read_guard.is_none() {
+                read_guard = Some(
+                    self.inner
+                        .read_in(generation)
+                        .await
+                        .map_err(|_| GithubReadError::NotConnected)?,
+                );
+            }
             self.inner
                 .budget
                 .begin(&token, None, self.inner.timer.now())
@@ -378,6 +400,7 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
+                drop(read_guard.take());
                 let refreshed = self
                     .inner
                     .spawn_refresh_after_unauthorized(generation, token.clone())
@@ -408,11 +431,12 @@ impl GithubConnections {
             .access
             .generation()
             .ok_or(GithubReadError::NotConnected)?;
-        let _read = self
-            .inner
-            .read_in(generation)
-            .await
-            .map_err(|_| GithubReadError::NotConnected)?;
+        let mut read_guard = Some(
+            self.inner
+                .read_in(generation)
+                .await
+                .map_err(|_| GithubReadError::NotConnected)?,
+        );
         let mut token = match &*self.inner.state.lock().unwrap() {
             State::Connected {
                 generation: held,
@@ -424,6 +448,14 @@ impl GithubConnections {
             _ => return Err(GithubReadError::NotConnected),
         };
         for attempt in 0..2 {
+            if read_guard.is_none() {
+                read_guard = Some(
+                    self.inner
+                        .read_in(generation)
+                        .await
+                        .map_err(|_| GithubReadError::NotConnected)?,
+                );
+            }
             self.inner
                 .budget
                 .begin(&token, None, self.inner.timer.now())
@@ -452,6 +484,7 @@ impl GithubConnections {
                     Err(GithubReadError::Api(GithubReadFailure::Unauthorized))
                 )
             {
+                drop(read_guard.take());
                 let refreshed = self
                     .inner
                     .spawn_refresh_after_unauthorized(generation, token.clone())
@@ -803,7 +836,23 @@ impl Inner {
             token: refreshed.token.clone(),
             refresh_token: refreshed.refresh_token.or(Some(refresh_token)),
         };
-        if self.access.generation() != Some(generation) {
+        let Ok(_read) = self.read_in(generation).await else {
+            return None;
+        };
+        let still_same_sign_in = {
+            let state = self.state.lock().unwrap();
+            matches!(
+                &*state,
+                State::Connected {
+                    generation: held,
+                    serial: current_serial,
+                    ..
+                } if *held == generation
+                    && *current_serial == serial
+                    && self.access.generation() == Some(generation)
+            )
+        };
+        if !still_same_sign_in {
             return None;
         }
         if self.store.save(generation, &updated).await.is_err() {

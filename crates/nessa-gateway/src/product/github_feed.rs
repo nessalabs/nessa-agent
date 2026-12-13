@@ -597,7 +597,10 @@ async fn resolve_repositories(
             Err(error) => {
                 tracing::warn!(?error, "github.feed installation repositories read failed");
                 truncated = true;
-                if first_inst_error.is_none() {
+                if first_inst_error.is_none()
+                    || (is_auth_error(&error)
+                        && !first_inst_error.as_ref().is_some_and(is_auth_error))
+                {
                     first_inst_error = Some(error);
                 }
                 continue;

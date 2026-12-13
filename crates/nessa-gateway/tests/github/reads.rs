@@ -455,3 +455,60 @@ async fn cancelled_read_during_refresh_returns_cancelled_and_preserves_rotation(
     assert_eq!(stored.token, token("ghu_rotated"));
     assert_eq!(stored.refresh_token, Some(token("ghr_rotated")));
 }
+
+#[tokio::test]
+async fn cancelled_read_followed_by_disconnect_does_not_resurrect_token_in_vault() {
+    use crate::github::application::{GithubReadError, GithubReadFailure, RefreshedTokens};
+
+    let fixture = Fixture::new();
+    *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
+        account: octo(),
+        token: token("ghu_expired"),
+        refresh_token: Some(token("ghr_old")),
+    });
+    *fixture.github.read_answer.lock().unwrap() = Err(GithubReadFailure::Unauthorized);
+    fixture
+        .github
+        .refreshes
+        .lock()
+        .unwrap()
+        .push_back(Ok(RefreshedTokens {
+            token: token("ghu_rotated"),
+            refresh_token: Some(token("ghr_rotated")),
+        }));
+    let hold_refresh = Arc::new(Notify::new());
+    *fixture.github.hold_refresh.lock().unwrap() = Some(hold_refresh.clone());
+    let connections = Arc::new(fixture.connections().await);
+    let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+    let read_task = {
+        let connections = connections.clone();
+        tokio::spawn(async move {
+            connections
+                .read_repository(&repo, GithubReadKind::Issue(12), stop_rx)
+                .await
+        })
+    };
+    fixture.github.refresh_started.notified().await;
+    let _ = stop_tx.send(true);
+    let result = tokio::time::timeout(Duration::from_secs(2), read_task)
+        .await
+        .expect("cancelled read should not wait for refresh")
+        .unwrap();
+    assert_eq!(result, Err(GithubReadError::Cancelled));
+
+    let disconnected = tokio::time::timeout(
+        Duration::from_secs(2),
+        connections.disconnect(caller("panel")),
+    )
+    .await
+    .expect("disconnect should not wait on refresh network IO")
+    .unwrap();
+    assert!(matches!(disconnected, GithubStatus::SignedOut { .. }));
+    assert_eq!(*fixture.store.held.lock().unwrap(), None);
+
+    hold_refresh.notify_waiters();
+    tokio::task::yield_now().await;
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(*fixture.store.held.lock().unwrap(), None);
+}
