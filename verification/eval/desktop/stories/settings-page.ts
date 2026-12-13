@@ -296,25 +296,20 @@ export default story(
       "search result setting to be marked",
     )
     const landed = await page.evaluate(
-      ({ scrollSel, headingSel, tabSel }) => {
+      ({ scrollSel, headingSel }) => {
         const row = document.querySelector('[data-setting="drifting-light"]')
         const scroller = document.querySelector(scrollSel)?.getBoundingClientRect()
         const box = row?.getBoundingClientRect()
         return {
           heading: document.querySelector(headingSel)?.textContent?.trim() ?? "",
-          tab:
-            document
-              .querySelector(`${tabSel}[aria-selected="true"]`)
-              ?.textContent?.trim() ?? "",
           inView: Boolean(
             box && scroller && box.top >= scroller.top && box.bottom <= scroller.bottom,
           ),
         }
       },
-      { scrollSel: SETTINGS_SCROLL, headingSel: SETTINGS_HEADING, tabSel: SETTINGS_TAB },
+      { scrollSel: SETTINGS_SCROLL, headingSel: SETTINGS_HEADING },
     )
     assert.equal(landed.heading, "Appearance")
-    assert.equal(landed.tab, "Motion")
     assert.equal(landed.inView, true)
     await waitFor(
       () => page.locator(SETTINGS_FOUND).count(),
@@ -334,7 +329,7 @@ export default story(
     )
     await searchField.fill("")
 
-    await showCategory(page, "Privacy & Permissions", "Access", abort)
+    await showCategory(page, "Privacy & Permissions", undefined, abort)
     assert.equal(
       await page.locator('[data-setting="review-notices"]').count(),
       1,
@@ -345,13 +340,6 @@ export default story(
       1,
       "remembered-rules row rendered",
     )
-    assert.equal(
-      await page.locator('[data-setting$="-native-hooks"]').count(),
-      0,
-      "native hooks are not on Access tab",
-    )
-
-    await showCategory(page, "Privacy & Permissions", "Native hooks", abort)
     const hooksNote = await page.evaluate(
       (sel) => document.querySelector(sel)?.textContent ?? "",
       SETTINGS_PANEL,
@@ -360,33 +348,18 @@ export default story(
       hooksNote.includes(
         "Hooks can approve or change tool calls without asking. Turn them off for projects you don’t trust.",
       ),
-      "Native hooks tab explains trust warning",
+      "Native hooks section explains trust warning",
     )
     assert.ok(
       (await page.locator('[data-setting$="-native-hooks"]').count()) >= 2,
       "Claude and Codex native hook rows rendered",
     )
 
-    await showCategory(page, "Appearance", "Theme", abort)
-    await page.locator(SETTINGS_TAB, { hasText: "Theme" }).first().focus()
-    await page.keyboard.press("ArrowRight")
-    await waitFor(
-      () => page.locator('[data-setting="tint-from-picture"]').count(),
-      (count) => count > 0,
-      abort,
-      "ArrowRight to switch to Appearance > Header tab",
-    )
-    const tabRing = await page.evaluate((sel) => {
-      const el = document.activeElement
-      if (!el?.matches(sel)) return null
-      const style = getComputedStyle(el)
-      return { style: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) }
-    }, SETTINGS_TAB)
-    assert.ok(
-      tabRing && tabRing.style !== "none" && tabRing.width >= 1.5,
-      `tab focus ring missing: ${JSON.stringify(tabRing)}`,
-    )
-    await page.keyboard.press("Tab")
+    await showCategory(page, "Appearance", undefined, abort)
+    const firstSwitch = page
+      .locator('[data-setting="tint-from-picture"] [role="switch"]')
+      .first()
+    await firstSwitch.focus()
     const switchRing = await page.evaluate(() => {
       const el = document.activeElement
       if (!el?.matches('[role="switch"]')) return null

@@ -20,8 +20,34 @@ export async function within<T>(look: Promise<T>, otherwise: T): Promise<T> {
   }
 }
 
+const SCOPE = ".settings-scope"
+
+const PAGE_SCOPE: Readonly<Record<string, string>> = {
+  "Installed agents": "Agents",
+  "MCP servers": "Agents",
+  Gateways: "Agents",
+  Webhooks: "Agents",
+  Teams: "Teams",
+  "Usage & limits": "Teams",
+}
+
+const TAB_PAGE: Readonly<Record<string, string>> = {
+  Agents: "Installed agents",
+  "MCP servers": "MCP servers",
+  Accounts: "Accounts",
+  "Linked devices": "Devices",
+  Gateways: "Gateways",
+  Webhooks: "Webhooks",
+  "All teams": "Teams",
+  "Usage & limits": "Usage & limits",
+}
+
 function category(page: Page, name: string): Locator {
   return page.locator(CATEGORY).filter({ hasText: exactly(name) })
+}
+
+function scopeButton(page: Page, name: string): Locator {
+  return page.locator(SCOPE).filter({ hasText: exactly(name) })
 }
 
 export async function openSettings(
@@ -29,11 +55,24 @@ export async function openSettings(
   abort: AbortSignal,
   name: string,
 ): Promise<void> {
+  const scope = Object.hasOwn(PAGE_SCOPE, name) ? PAGE_SCOPE[name] : "General"
   const item = category(page, name)
   await waitFor(
     async () => {
       if (!(await item.isVisible())) {
-        await page.keyboard.press(OPEN_KEY)
+        if ((await page.locator(".settings").count()) === 0) {
+          await page.keyboard.press(OPEN_KEY)
+        }
+        const targetScope = scopeButton(page, scope)
+        if (await within(targetScope.isVisible(), false)) {
+          const selected = await within(
+            targetScope.getAttribute("aria-selected", { timeout: LOOK_MS }),
+            null,
+          )
+          if (selected !== "true") {
+            await within(targetScope.click({ timeout: LOOK_MS }), undefined)
+          }
+        }
         const shown = await within(
           item.waitFor({ timeout: LOOK_MS }).then(() => true),
           false,
@@ -59,23 +98,20 @@ export async function openSettingsTab(
   name: string,
   tab: string,
 ): Promise<void> {
-  const cat = category(page, name)
-  const item = page.locator(TABS).getByRole("tab", { name: tab, exact: true })
+  const targetPage = Object.hasOwn(TAB_PAGE, tab) ? TAB_PAGE[tab] : name
+  await openSettings(page, abort, targetPage)
+  const tabs = page.locator(TABS)
+  if ((await tabs.count()) === 0) return
+  const item = tabs.getByRole("tab", { name: tab, exact: true })
+  if ((await item.count()) === 0) return
   await waitFor(
-    async () => {
-      const current = (await cat.isVisible())
-        ? await within(cat.getAttribute("aria-current", { timeout: LOOK_MS }), null)
-        : null
-      if (current !== "page") {
-        await openSettings(page, abort, name)
-      }
-      return within(
+    () =>
+      within(
         item
           .click({ timeout: LOOK_MS })
           .then(() => item.getAttribute("aria-selected", { timeout: LOOK_MS })),
         null,
-      )
-    },
+      ),
     (selected) => selected === "true",
     abort,
     `the ${tab} tab of ${name}`,

@@ -47,7 +47,7 @@ export function ReviewNoticeRows() {
   const detail =
     access === "allowed" ? "On" : access === "denied" ? source.blocked : "Off"
   return (
-    <Group>
+    <Group title="Notifications">
       <ItemRow
         setting="review-notices"
         label={entry.label}

@@ -32,15 +32,21 @@ import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
 import { LimitsContext } from "./teams-context"
 import {
   categoryFeature,
+  categoryGate,
   firstTabOf,
+  scopeFeature,
+  scopeOfCategory,
   settingsCategories,
+  settingsScopes,
   searchSettings,
   settingsTab,
   showsTabs,
   tabsOf,
   type GateOpen,
   type SettingId,
+  type SettingsCategory,
   type SettingsCategoryId,
+  type SettingsScopeId,
   settingsResultKey,
   type SettingsMatch,
   type SettingsTab,
@@ -72,9 +78,11 @@ export interface SettingsSurfaceModel {
   revealSidebar: () => void
   sidebarAction: string
   sidebarShortcut: string
+  scope: SettingsScopeId
+  scopes: readonly (typeof settingsScopes)[number][]
+  chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
-  /** The categories the sidebar lists: those the app's mode shows. */
-  categories: readonly (typeof settingsCategories)[number][]
+  categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
   tab: SettingsTabId
   tabs: readonly SettingsTab[]
@@ -139,24 +147,53 @@ export function useSettingsSurface({
   // Settings is a dialog itself: its own reveal is not under one.
   const peek = useEdgePeek(!sidebarOpen, sidebarOpen, rootRef)
   const revealed = peek.shown && !peek.handingOff
-  const [chosenCategory, setCategory] = useState<SettingsCategoryId>(() =>
-    openedOn ? settingsTab(openedOn).category : "appearance",
-  )
+  const initialCategory: SettingsCategoryId = openedOn
+    ? settingsTab(openedOn).category
+    : "appearance"
+  const [chosenCategory, setCategory] = useState<SettingsCategoryId>(initialCategory)
   // A category the app's mode hides is listed nowhere (`categoryFeature`);
   // asked for anyway — opened on, or hidden while shown — Appearance shows.
   const featureSettings = useFeatureSettings()
+  const limits = useContext(LimitsContext)
+  const readLimitsAgain = limits.reread
+  useEffect(() => {
+    readLimitsAgain()
+  }, [readLimitsAgain])
+  const usageShown = limits.access === "open"
+  const gateOpen = useCallback<GateOpen>(() => usageShown, [usageShown])
   const shows = useCallback(
     (id: SettingsCategoryId) => {
       const feature = categoryFeature(id)
-      return feature === undefined || featureOn(featureSettings, feature)
+      if (feature !== undefined && !featureOn(featureSettings, feature)) return false
+      const gate = categoryGate(id)
+      if (gate !== undefined && !gateOpen(gate)) return false
+      return true
     },
+    [featureSettings, gateOpen],
+  )
+  const scopes = useMemo(
+    () =>
+      settingsScopes.filter((each) => {
+        const feature = scopeFeature(each.id)
+        return feature === undefined || featureOn(featureSettings, feature)
+      }),
     [featureSettings],
   )
+  const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const scope = scopeOfCategory(category)
   const categories = useMemo(
-    () => settingsCategories.filter((each) => shows(each.id)),
+    () => settingsCategories.filter((each) => each.scope === scope && shows(each.id)),
+    [scope, shows],
+  )
+  const chooseScope = useCallback(
+    (nextScope: SettingsScopeId) => {
+      const first = settingsCategories.find(
+        (each) => each.scope === nextScope && shows(each.id),
+      )
+      if (first) setCategory(first.id)
+    },
     [shows],
   )
-  const category = shows(chosenCategory) ? chosenCategory : "appearance"
   // The tab last shown in each category, kept while Settings is open.
   const [chosenTabs, setChosenTabs] = useState<
     Partial<Record<SettingsCategoryId, SettingsTabId>>
@@ -175,13 +212,6 @@ export function useSettingsSurface({
   // ⌘F with the sidebar away shows it, then searches once it is there.
   const [searchAsked, setSearchAsked] = useState(false)
 
-  const limits = useContext(LimitsContext)
-  const readLimitsAgain = limits.reread
-  useEffect(() => {
-    readLimitsAgain()
-  }, [readLimitsAgain])
-  const usageShown = limits.access === "open"
-  const gateOpen = useCallback<GateOpen>(() => usageShown, [usageShown])
   const tabs = tabsOf(category, gateOpen)
   const tabsShown = showsTabs(category, gateOpen)
   const chosenTab = chosenTabs[category]
@@ -354,6 +384,9 @@ export function useSettingsSurface({
     revealSidebar,
     sidebarAction,
     sidebarShortcut: chordLabel(sidebarChord, isMac),
+    scope,
+    scopes,
+    chooseScope,
     category,
     categories,
     chooseCategory: setCategory,

@@ -1,9 +1,12 @@
 import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client"
+import { configureStore } from "@reduxjs/toolkit"
 import { createRoot } from "react-dom/client"
+import { Provider } from "react-redux"
 import "@fontsource-variable/geist"
 import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
+import { workspaceReducer } from "../../workspace"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import type { McpServersGateway } from "../adapters/mcp-servers-gateway"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
@@ -233,68 +236,72 @@ const runtimeHost = remoteHost
   ? ({ kind: "remote", name: remoteHost } as const)
   : ({ kind: "local", name: "this Mac" } as const)
 
+const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })
+
 createRoot(document.getElementById("root") as HTMLElement).render(
-  <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
-    <AgentRuntimesFixture
-      claude={params.get("claude") ?? "outdated"}
-      host={runtimeHost}
-      listed={params.get("listed") !== "no"}
-      catalog={params.get("catalog")}
-    >
-      <McpServersProvider gateway={gateway}>
-        <LinkedDevicesProvider
-          gateway={view === "linked-devices" ? linkedGateway : undefined}
-        >
-          <NessaCloudProvider
-            gateway={
-              view === "accounts" ||
-              view === "webhooks" ||
-              view === "webhooks-disconnected"
-                ? nessaCloudFixture
-                : undefined
-            }
+  <Provider store={previewStore}>
+    <ClockProvider now={() => 1_700_086_400_000} elapsed={() => 0}>
+      <AgentRuntimesFixture
+        claude={params.get("claude") ?? "outdated"}
+        host={runtimeHost}
+        listed={params.get("listed") !== "no"}
+        catalog={params.get("catalog")}
+      >
+        <McpServersProvider gateway={gateway}>
+          <LinkedDevicesProvider
+            gateway={view === "linked-devices" ? linkedGateway : undefined}
           >
-            <VoiceKeyProvider gateway={view === "accounts" ? lockedVoice : undefined}>
-              <InstalledAppsProvider
-                gateway={undefined}
-                outsideKeys={view === "apps" ? outsideKeysFixture : undefined}
-                requestId={() => "preview-request"}
-              >
-                <NessaCloudWebhooksProvider
-                  gateway={
-                    view === "webhooks"
-                      ? webhooksFixture
-                      : view === "webhooks-disconnected"
-                        ? webhooksDisconnectedFixture
-                        : undefined
-                  }
+            <NessaCloudProvider
+              gateway={
+                view === "accounts" ||
+                view === "webhooks" ||
+                view === "webhooks-disconnected"
+                  ? nessaCloudFixture
+                  : undefined
+              }
+            >
+              <VoiceKeyProvider gateway={view === "accounts" ? lockedVoice : undefined}>
+                <InstalledAppsProvider
+                  gateway={undefined}
+                  outsideKeys={view === "apps" ? outsideKeysFixture : undefined}
+                  requestId={() => "preview-request"}
                 >
-                  <SettingsSurface
-                    hostKind="browser"
-                    browserSurface
-                    tab={
-                      view === "agents"
-                        ? "agents"
-                        : view === "browser"
-                          ? "browser"
-                          : view === "linked-devices"
-                            ? "devices"
-                            : view === "accounts"
-                              ? "accounts"
-                              : view === "webhooks" || view === "webhooks-disconnected"
-                                ? "webhooks"
-                                : view === "apps"
-                                  ? "installed-apps"
-                                  : "integrations"
+                  <NessaCloudWebhooksProvider
+                    gateway={
+                      view === "webhooks"
+                        ? webhooksFixture
+                        : view === "webhooks-disconnected"
+                          ? webhooksDisconnectedFixture
+                          : undefined
                     }
-                    onClose={() => {}}
-                  />
-                </NessaCloudWebhooksProvider>
-              </InstalledAppsProvider>
-            </VoiceKeyProvider>
-          </NessaCloudProvider>
-        </LinkedDevicesProvider>
-      </McpServersProvider>
-    </AgentRuntimesFixture>
-  </ClockProvider>,
+                  >
+                    <SettingsSurface
+                      hostKind="browser"
+                      browserSurface
+                      tab={
+                        view === "agents"
+                          ? "agents"
+                          : view === "browser"
+                            ? "browser"
+                            : view === "linked-devices"
+                              ? "devices"
+                              : view === "accounts"
+                                ? "accounts"
+                                : view === "webhooks" || view === "webhooks-disconnected"
+                                  ? "webhooks"
+                                  : view === "apps"
+                                    ? "installed-apps"
+                                    : "integrations"
+                      }
+                      onClose={() => {}}
+                    />
+                  </NessaCloudWebhooksProvider>
+                </InstalledAppsProvider>
+              </VoiceKeyProvider>
+            </NessaCloudProvider>
+          </LinkedDevicesProvider>
+        </McpServersProvider>
+      </AgentRuntimesFixture>
+    </ClockProvider>
+  </Provider>,
 )

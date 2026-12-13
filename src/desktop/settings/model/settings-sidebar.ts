@@ -7,7 +7,7 @@
  */
 export const settingsSidebar = {
   /** The sidebar's width, its gutter included. */
-  width: 248,
+  width: 256,
   /** The narrowest a page of settings reads well: its rows keep their controls beside them. */
   minContent: 420,
 } as const

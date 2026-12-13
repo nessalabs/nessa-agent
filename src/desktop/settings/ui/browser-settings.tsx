@@ -58,7 +58,7 @@ export function BrowserTab() {
 
   return (
     <div data-browser-settings="">
-      <Group>
+      <Group title="Search">
         <ItemRow
           label={setting("search-with").label}
           setting="search-with"

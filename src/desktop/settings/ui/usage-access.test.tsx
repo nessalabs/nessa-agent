@@ -81,16 +81,16 @@ async function openTeams(gateway: UsageGateway) {
     ),
   )
   await act(async () => {})
-  const item = [
-    ...document.querySelectorAll<HTMLButtonElement>(".settings-nav-item"),
-  ].find((each) => each.textContent?.trim() === "Teams")
-  await act(async () => item?.click())
+  const scope = [...document.querySelectorAll<HTMLButtonElement>(".settings-scope")].find(
+    (each) => each.textContent?.trim() === "Teams",
+  )
+  await act(async () => scope?.click())
   await act(async () => {})
 }
 
-const tabNames = () =>
-  [...document.querySelectorAll('.settings-tabs [role="tab"]')].map((tab) =>
-    tab.textContent?.trim(),
+const navNames = () =>
+  [...document.querySelectorAll(".settings-nav-item:not(.settings-result)")].map((item) =>
+    item.textContent?.trim(),
   )
 
 async function search(query: string) {
@@ -103,17 +103,17 @@ async function search(query: string) {
   return document.querySelector(".settings")?.textContent ?? ""
 }
 
-it("[USAGE-006|test|member-sees-no-tab] a person the gateway refuses sees no Usage & limits tab and cannot search for it", async () => {
+it("[USAGE-006|test|member-sees-no-tab] a person the gateway refuses sees no Usage & limits page and cannot search for it", async () => {
   await openTeams(
     usage(async () => {
       throw new NessaRpcError("forbidden", "admins only")
     }),
   )
-  expect(tabNames()).toEqual([])
+  expect(navNames()).toEqual(["Teams"])
   expect(await search("usage")).not.toContain("Usage & limits")
 })
 
-it("[USAGE-006|test|admin-sees-tab] an admin sees the tab once the gateway answers, and when the read fails for another reason", async () => {
+it("[USAGE-006|test|admin-sees-tab] an admin sees the page once the gateway answers, and when the read fails for another reason", async () => {
   const waiting: ((limits: Limits) => void)[] = []
   await openTeams(
     usage(
@@ -123,9 +123,9 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the tab once the gateway answe
         }),
     ),
   )
-  expect(tabNames()).toEqual([])
+  expect(navNames()).toEqual(["Teams"])
   await act(async () => waiting.forEach((answer) => answer({ revision: 1, limits: [] })))
-  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  expect(navNames()).toEqual(["Teams", "Usage & limits"])
   expect(await search("usage")).toContain("Usage & limits")
   await act(async () => root.render(null))
   await openTeams(
@@ -133,24 +133,24 @@ it("[USAGE-006|test|admin-sees-tab] an admin sees the tab once the gateway answe
       throw new Error("store unavailable")
     }),
   )
-  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  expect(navNames()).toEqual(["Teams", "Usage & limits"])
 })
 
-it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the tab", async () => {
+it("[USAGE-006|test|asked-again-on-open] Settings asks again each time it opens, so a person who stopped being an admin loses the page", async () => {
   let admin = true
   const gateway = usage(async () => {
     if (!admin) throw new NessaRpcError("forbidden", "admins only")
     return { revision: 1, limits: [] }
   })
   await openTeams(gateway)
-  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
+  expect(navNames()).toEqual(["Teams", "Usage & limits"])
   admin = false
   await act(async () => root.render(null))
   await openTeams(gateway)
-  expect(tabNames()).toEqual([])
+  expect(navNames()).toEqual(["Teams"])
 })
 
-it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway then refuses takes the tab away at once", async () => {
+it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway then refuses takes the page away at once", async () => {
   let answer: "down" | "refused" = "down"
   await openTeams(
     usage(async () => {
@@ -158,11 +158,11 @@ it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway th
       throw new NessaRpcError("forbidden", "admins only")
     }),
   )
-  expect(tabNames()).toEqual(["All teams", "Usage & limits"])
-  const tab = [
-    ...document.querySelectorAll<HTMLElement>('.settings-tabs [role="tab"]'),
-  ].find((each) => each.textContent?.trim() === "Usage & limits")
-  await act(async () => tab?.click())
+  expect(navNames()).toEqual(["Teams", "Usage & limits"])
+  const item = [...document.querySelectorAll<HTMLElement>(".settings-nav-item")].find(
+    (each) => each.textContent?.trim() === "Usage & limits",
+  )
+  await act(async () => item?.click())
   await act(async () => {})
   answer = "refused"
   const again = [
@@ -171,5 +171,5 @@ it("[USAGE-006|test|one-limits-read] a Try again on the page that the gateway th
   expect(again).toBeDefined()
   await act(async () => again?.click())
   await act(async () => {})
-  expect(tabNames()).toEqual([])
+  expect(navNames()).not.toContain("Usage & limits")
 })
