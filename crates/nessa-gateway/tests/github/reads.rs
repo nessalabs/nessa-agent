@@ -556,3 +556,78 @@ async fn disconnect_during_refresh_prevents_retry_with_departed_or_replacement_t
     assert_eq!(fixture.github.reads.lock().unwrap().len(), 1);
     assert_eq!(*fixture.store.held.lock().unwrap(), None);
 }
+
+#[tokio::test]
+async fn replacement_sign_in_during_refresh_prevents_cross_account_retry_and_overwrite() {
+    use crate::github::application::{
+        GithubReadError, GithubReadFailure, PollAnswer, RefreshedTokens,
+    };
+
+    let fixture = Fixture::new();
+    *fixture.store.held.lock().unwrap() = Some(GithubSignIn {
+        account: octo(),
+        token: token("ghu_expired"),
+        refresh_token: Some(token("ghr_old")),
+    });
+    *fixture.github.read_answer.lock().unwrap() = Err(GithubReadFailure::Unauthorized);
+    fixture
+        .github
+        .refreshes
+        .lock()
+        .unwrap()
+        .push_back(Ok(RefreshedTokens {
+            token: token("ghu_rotated"),
+            refresh_token: Some(token("ghr_rotated")),
+        }));
+    let hold_refresh = Arc::new(Notify::new());
+    *fixture.github.hold_refresh.lock().unwrap() = Some(hold_refresh.clone());
+    let connections = Arc::new(fixture.connections().await);
+    let repo = GithubRepository::new("nessalabs", "nessa-agent").unwrap();
+    let read_task = {
+        let connections = connections.clone();
+        tokio::spawn(async move {
+            connections
+                .read_repository(&repo, GithubReadKind::Issue(14), never_stopped())
+                .await
+        })
+    };
+    fixture.github.refresh_started.notified().await;
+
+    connections.disconnect(caller("panel")).await.unwrap();
+    let replacement = GithubAccount {
+        id: 99,
+        login: "replacement".into(),
+    };
+    fixture
+        .github
+        .accounts
+        .lock()
+        .unwrap()
+        .push_back(Ok(replacement.clone()));
+    fixture
+        .github
+        .answer([Ok(PollAnswer::Granted(token("ghu_replacement")))]);
+    connections.connect(caller("panel")).await.unwrap();
+    assert_eq!(fixture.next_poll().await, INTERVAL);
+    fixture
+        .settled(&connections, |status| {
+            matches!(status, GithubStatus::Connected { .. })
+        })
+        .await;
+
+    hold_refresh.notify_waiters();
+    let result = tokio::time::timeout(Duration::from_secs(2), read_task)
+        .await
+        .expect("read should finish after replacement sign-in and refresh release")
+        .unwrap();
+    assert_eq!(result, Err(GithubReadError::NotConnected));
+    assert_eq!(fixture.github.reads.lock().unwrap().len(), 1);
+    assert_eq!(
+        *fixture.store.held.lock().unwrap(),
+        Some(GithubSignIn {
+            account: replacement,
+            token: token("ghu_replacement"),
+            refresh_token: None,
+        })
+    );
+}
