@@ -29,7 +29,7 @@ sources:
   - crates/nessa-conversation/src/application/service/turn_origins.rs
   - crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
-sourceRevision: "1e5d316d364dc7db12b7c1bd458675eacca44d0b"
+sourceRevision: 448788c571af93c03c92c642d7fc813c350e98d6
 diagramLinks: {}
 diagramDetails:
   - diagram: 0
@@ -71,11 +71,11 @@ model:
   spec: tla/services/gateway/NamedFileNudge.tla
   config: tla/services/gateway/NamedFileNudge.cfg
 modelCheck:
-  sourceRevision: "1e5d316d364dc7db12b7c1bd458675eacca44d0b"
+  sourceRevision: "448788c571af93c03c92c642d7fc813c350e98d6"
   checker: tlc-1.7.4
-  date: 2026-12-13T07:42:03.714Z
+  date: 2026-12-13T08:07:03.060Z
   config: tla/services/gateway/NamedFileNudge.cfg
-  modelDigest: 57daf118faa39f94c4ff980a4cb1e74e9d44b790ae2fa0453bca088042798f64
+  modelDigest: b4c04c79833357ede98b32c5294079f0b69abe90403e04ba8f8b23b9ac0635a2
   states: 898
   held:
     - OneNudgePerChain
