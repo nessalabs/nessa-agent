@@ -20,8 +20,9 @@ function show(node: ReactNode) {
 
 vi.mock("../../host/window", () => ({
   previewPane: vi.fn(),
-  listenBrowserPopup: vi.fn(async () => () => {}),
+  listenBrowserBlocked: vi.fn(async () => () => {}),
   listenBrowserPasskey: vi.fn(async () => () => {}),
+  listenBrowserPopup: vi.fn(async () => () => {}),
 }))
 
 const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -536,6 +537,36 @@ it("reports the page gone when a failed read tears the native view down", async 
   fails = true
   await act(async () => vi.advanceTimersByTimeAsync(1_000))
   expect(gone).toHaveBeenCalled()
+})
+
+it("shows a blocked page as a sentence", async () => {
+  invoke.mockImplementation(async (_, action) =>
+    action.kind === "show"
+      ? {
+          url: "https://evil.example/",
+          favicon: null,
+          faviconSettled: false,
+          title: null,
+          audible: false,
+          snapshot: null,
+          canGoBack: false,
+          canGoForward: false,
+          blocked: "This site is blocked.",
+        }
+      : null,
+  )
+  await act(async () => {
+    show(
+      <BrowserView
+        initialUrl="https://evil.example/"
+        active
+        onLocationChange={() => {}}
+      />,
+    )
+  })
+  expect(host.textContent).toContain("This site is blocked.")
+  expect(host.querySelector("[role='alert']")?.textContent).toBe("This site is blocked.")
+  expect(host.textContent?.toLowerCase()).not.toContain("badge")
 })
 
 it("reports a hidden page gone when its background read fails", async () => {

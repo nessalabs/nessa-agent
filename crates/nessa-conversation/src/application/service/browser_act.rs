@@ -1,0 +1,1105 @@
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use nessa_browser_contracts::bridge::{
+    ActBatch, Begin, EffectKind, EffectOutcome, EffectRequest, EffectSession, Navigated,
+    RecordingPage, TabActivitySink,
+};
+use nessa_browser_contracts::identity::{
+    Deadline, DocumentToken, PolicyRevision, RequestId, TabId,
+};
+use nessa_browser_contracts::page::PageUrl;
+use nessa_sdk::application::agent_execution::permissions::PermissionRules;
+use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
+use serde_json::{json, Value};
+use tokio::sync::{broadcast, watch};
+
+use super::running::running_turn;
+use super::ConversationService;
+use crate::application::app_reviews::{
+    fits, new_review_id, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
+};
+use crate::application::RulePrincipal;
+use crate::application::{
+    open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserFacts, BrowserPolicyEvaluator,
+    BrowserSend, OpenBrowserBridge,
+};
+use crate::domain::{AgentAccess, BrowserTool, ChatAccess, GrantBasis, GrantInitiator, Site};
+use crate::timer::{clock, Moment};
+use nessa_protocol::conversation::domain::ConversationId;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserAgentSignal {
+    pub tab: String,
+    pub active: bool,
+    pub reset: bool,
+    pub tabs: Vec<String>,
+}
+
+pub struct BrowserAgentFeed {
+    receiver: broadcast::Receiver<BrowserAgentSignal>,
+    acts: Arc<BrowserActs>,
+}
+
+impl BrowserAgentFeed {
+    pub async fn recv(&mut self) -> Result<BrowserAgentSignal, broadcast::error::RecvError> {
+        self.receiver.recv().await
+    }
+
+    pub fn snapshot(&self) -> Vec<BrowserAgentSignal> {
+        vec![BrowserAgentSignal {
+            tab: String::new(),
+            active: false,
+            reset: true,
+            tabs: self.acts.active_tabs(),
+        }]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserActAudit {
+    pub request_id: String,
+    pub site: String,
+    pub tool: &'static str,
+    pub before: &'static str,
+    pub after: &'static str,
+    pub ran: bool,
+    pub principal_id: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct BrowserSiteSet {
+    pub access: AgentAccess,
+    pub gateway_local: bool,
+    pub allowed: Vec<Site>,
+    pub revision: u64,
+}
+
+impl Default for BrowserSiteSet {
+    fn default() -> Self {
+        Self {
+            access: AgentAccess::On,
+            gateway_local: true,
+            allowed: Vec::new(),
+            revision: 0,
+        }
+    }
+}
+
+struct SignalSink {
+    events: broadcast::Sender<BrowserAgentSignal>,
+}
+
+impl TabActivitySink for SignalSink {
+    fn set(&self, tab: TabId, active: bool) {
+        let _ = self.events.send(BrowserAgentSignal {
+            tab: tab.to_string(),
+            active,
+            reset: false,
+            tabs: Vec::new(),
+        });
+    }
+}
+
+pub struct BrowserActs {
+    session: Arc<Mutex<EffectSession<RecordingPage>>>,
+    policy: Arc<dyn BrowserPolicyEvaluator>,
+    rules: Arc<dyn PermissionRules>,
+    sites: Mutex<BrowserSiteSet>,
+    audit: Mutex<Vec<BrowserActAudit>>,
+    budget: Mutex<Duration>,
+    clock: Arc<dyn ActClock>,
+    events: broadcast::Sender<BrowserAgentSignal>,
+}
+
+pub trait ActClock: Send + Sync {
+    fn now(&self) -> Moment;
+}
+
+pub struct RuntimeActClock {
+    origin: clock::Instant,
+}
+
+impl RuntimeActClock {
+    pub fn new() -> Self {
+        Self {
+            origin: clock::now(),
+        }
+    }
+}
+
+impl ActClock for RuntimeActClock {
+    fn now(&self) -> Moment {
+        Moment::from_origin(clock::now().saturating_duration_since(self.origin))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PersonAnswer {
+    Allow,
+    Deny,
+    Stop,
+    Unasked,
+}
+
+pub struct BrowserRequest {
+    pub tool: BrowserTool,
+    pub site: String,
+    pub tab: TabId,
+    pub document: DocumentToken,
+    pub request: RequestId,
+    pub url: Option<PageUrl>,
+    pub batch: Option<ActBatch>,
+}
+
+struct BrowserEffect {
+    pub tool: BrowserTool,
+    pub site: String,
+    pub tab: TabId,
+    pub document: DocumentToken,
+    pub request: RequestId,
+    pub url: Option<PageUrl>,
+    pub batch: Option<ActBatch>,
+    pub mode: ChatAccess,
+    pub principal: RulePrincipal,
+    pub workspace: String,
+    pub source: String,
+    pub initiator: GrantInitiator,
+}
+
+struct Flight {
+    request: RequestId,
+    kind: EffectKind,
+    entered: bool,
+    closed: bool,
+}
+
+struct FlightGuard {
+    session: Arc<Mutex<EffectSession<RecordingPage>>>,
+    flight: Flight,
+}
+
+impl Drop for FlightGuard {
+    fn drop(&mut self) {
+        if self.flight.closed {
+            return;
+        }
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .abandon(&self.flight.request, self.flight.kind, self.flight.entered);
+    }
+}
+
+impl BrowserActs {
+    pub fn new(
+        policy: Arc<dyn BrowserPolicyEvaluator>,
+        rules: Arc<dyn PermissionRules>,
+        clock: Arc<dyn ActClock>,
+    ) -> Self {
+        let (events, _) = broadcast::channel(64);
+        let sink = Arc::new(SignalSink {
+            events: events.clone(),
+        });
+        Self {
+            session: Arc::new(Mutex::new(EffectSession::new(
+                RecordingPage::new(PolicyRevision::new(0)),
+                sink,
+            ))),
+            policy,
+            rules,
+            sites: Mutex::new(BrowserSiteSet::default()),
+            audit: Mutex::new(Vec::new()),
+            budget: Mutex::new(APP_REVIEW_DEADLINE),
+            clock,
+            events,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn set_sites(&self, sites: BrowserSiteSet) {
+        let revision = PolicyRevision::new(sites.revision);
+        *self
+            .sites
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = sites;
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .set_applied(revision);
+    }
+
+    #[cfg(test)]
+    pub fn insert_tab(&self, tab: TabId, document: DocumentToken) {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .insert(tab, document);
+    }
+
+    #[cfg(test)]
+    pub fn lose_next(&self, fault: nessa_browser_contracts::bridge::PageFault) {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .page_mut()
+            .lose_next(fault);
+    }
+
+    #[cfg(test)]
+    pub fn set_budget(&self, budget: Duration) {
+        *self
+            .budget
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = budget;
+    }
+
+    #[cfg(test)]
+    pub fn runs(&self) -> u32 {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .runs()
+    }
+
+    #[cfg(test)]
+    pub fn audits(&self) -> Vec<BrowserActAudit> {
+        self.audit
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    }
+
+    pub fn subscribe(&self) -> broadcast::Receiver<BrowserAgentSignal> {
+        self.events.subscribe()
+    }
+
+    pub fn active_tabs(&self) -> Vec<String> {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .active_tabs()
+            .into_iter()
+            .map(|tab| tab.to_string())
+            .collect()
+    }
+
+    async fn perform(
+        &self,
+        effect: BrowserEffect,
+        stop: &mut watch::Receiver<bool>,
+        ask: impl std::future::Future<Output = PersonAnswer>,
+    ) -> Result<Value, String> {
+        let kind = kind_of(effect.tool).ok_or_else(|| "invalid_request".to_owned())?;
+        if effect.tool == BrowserTool::Navigate && effect.url.is_none() {
+            return Err("invalid_request".to_owned());
+        }
+        if effect.tool == BrowserTool::Act && effect.batch.is_none() {
+            return Err("invalid_request".to_owned());
+        }
+        if effect.batch.as_ref().is_some_and(ActBatch::read_after) {
+            return Err("read_unavailable".to_owned());
+        }
+        let begun = self
+            .session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .begin(&effect.request, kind);
+        let mut guard = match begun {
+            Begin::Ready => FlightGuard {
+                session: Arc::clone(&self.session),
+                flight: Flight {
+                    request: effect.request.clone(),
+                    kind,
+                    entered: false,
+                    closed: false,
+                },
+            },
+            Begin::Busy => return Err("request_in_flight".to_owned()),
+            Begin::Navigate(outcome) => {
+                self.note(&effect, "settled", "stored", self.ran(&effect.request));
+                return Ok(navigate_json(&outcome));
+            }
+            Begin::Act(outcome) => {
+                self.note(&effect, "settled", "stored", self.ran(&effect.request));
+                return Ok(act_json(&outcome));
+            }
+            Begin::Conflict => {
+                return Ok(json!({
+                    "outcome": "refused",
+                    "requestId": effect.request.as_str(),
+                    "reason": "request_conflict",
+                }));
+            }
+        };
+        self.drive(&effect, &mut guard.flight, stop, ask).await
+    }
+
+    async fn drive(
+        &self,
+        effect: &BrowserEffect,
+        flight: &mut Flight,
+        stop: &mut watch::Receiver<bool>,
+        ask: impl std::future::Future<Output = PersonAnswer>,
+    ) -> Result<Value, String> {
+        let budget = *self
+            .budget
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let started = self.clock.now();
+        let deadline = Deadline::at(started + budget);
+        if *stop.borrow() || deadline.has_passed(self.clock.now()) {
+            return Ok(self.expire(effect, flight, deadline));
+        }
+        let sites = self
+            .sites
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone();
+        let grant = open_browser_bridge(
+            self.policy.as_ref(),
+            self.rules.as_ref(),
+            OpenBrowserBridge {
+                facts: BrowserFacts {
+                    principal: effect.principal,
+                    site: &effect.site,
+                    agent_access: sites.access,
+                    gateway_local: sites.gateway_local,
+                    allowed_sites: &sites.allowed,
+                    policy_revision: sites.revision,
+                    mode: effect.mode,
+                    workspace: &effect.workspace,
+                    source: &effect.source,
+                },
+                tool: effect.tool.name(),
+                initiator: &effect.initiator,
+            },
+        );
+        let grant = match grant {
+            Ok(grant) => grant,
+            Err(refusal) => {
+                self.release(flight);
+                return Err(refusal_code(refusal));
+            }
+        };
+        let basis = grant.basis().clone();
+        tokio::pin!(ask);
+        let answer = tokio::select! {
+            biased;
+            _ = stop.wait_for(|stopped| *stopped) => PersonAnswer::Stop,
+            answer = &mut ask => answer,
+        };
+        if deadline.has_passed(self.clock.now()) || matches!(answer, PersonAnswer::Stop) {
+            return Ok(self.expire(effect, flight, deadline));
+        }
+        if matches!(answer, PersonAnswer::Unasked) {
+            self.release(flight);
+            return Err("not_asked".to_owned());
+        }
+        if matches!(answer, PersonAnswer::Deny) {
+            self.note(effect, "pending", "declined", false);
+            self.release(flight);
+            return Ok(json!({
+                "outcome": "denied",
+                "requestId": effect.request.as_str(),
+            }));
+        }
+        if !matches!(basis, GrantBasis::Review) {
+            self.note(effect, "pending", "always_ask", false);
+            self.release(flight);
+            return Err("always_ask".to_owned());
+        }
+        let grant = match grant.answer() {
+            Ok(grant) => grant,
+            Err(_) => {
+                self.note(effect, "pending", "always_ask", false);
+                self.release(flight);
+                return Err("always_ask".to_owned());
+            }
+        };
+        if let Err(refusal) = recheck_browser_send(
+            &grant,
+            self.policy.as_ref(),
+            self.rules.as_ref(),
+            BrowserSend {
+                facts: BrowserFacts {
+                    principal: effect.principal,
+                    site: &effect.site,
+                    agent_access: sites.access,
+                    gateway_local: sites.gateway_local,
+                    allowed_sites: &sites.allowed,
+                    policy_revision: sites.revision,
+                    mode: effect.mode,
+                    workspace: &effect.workspace,
+                    source: &effect.source,
+                },
+            },
+        ) {
+            self.release(flight);
+            return Err(refusal_code(refusal));
+        }
+        flight.entered = true;
+        let request = EffectRequest {
+            request: effect.request.clone(),
+            grant_revision: PolicyRevision::new(grant.policy_revision()),
+            deadline,
+            now: self.clock.now(),
+            tab: effect.tab,
+            approved_document: effect.document,
+        };
+        let outcome = self.finish(effect, &request);
+        flight.closed = true;
+        Ok(outcome)
+    }
+
+    fn expire(&self, effect: &BrowserEffect, flight: &mut Flight, deadline: Deadline) -> Value {
+        let request = EffectRequest {
+            request: effect.request.clone(),
+            grant_revision: PolicyRevision::new(0),
+            deadline,
+            now: deadline.moment(),
+            tab: effect.tab,
+            approved_document: effect.document,
+        };
+        let outcome = self.finish(effect, &request);
+        flight.closed = true;
+        outcome
+    }
+
+    fn finish(&self, effect: &BrowserEffect, request: &EffectRequest) -> Value {
+        self.note(effect, "pending", "started", false);
+        let mut session = self
+            .session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let (value, after, ran) = match (&effect.url, &effect.batch, effect.tool) {
+            (Some(url), _, BrowserTool::Navigate) => {
+                let outcome = session.finish_navigate(request, url);
+                let ran = session.ran(&effect.request).unwrap_or(false);
+                (navigate_json(&outcome), after_of_navigate(&outcome), ran)
+            }
+            (_, Some(batch), BrowserTool::Act) => {
+                let outcome = session.finish_act(request, batch);
+                let ran = session.ran(&effect.request).unwrap_or(false);
+                (act_json(&outcome), after_of_act(&outcome), ran)
+            }
+            _ => {
+                drop(session);
+                self.release_unreserved(effect);
+                return json!({
+                    "outcome": "refused",
+                    "requestId": effect.request.as_str(),
+                    "reason": "empty_act",
+                });
+            }
+        };
+        drop(session);
+        self.note(effect, "started", after, ran);
+        value
+    }
+
+    fn release(&self, flight: &mut Flight) {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .release(&flight.request);
+        flight.closed = true;
+    }
+
+    fn ran(&self, request: &RequestId) -> bool {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .ran(request)
+            .unwrap_or(false)
+    }
+
+    fn release_unreserved(&self, effect: &BrowserEffect) {
+        self.session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .release(&effect.request);
+    }
+
+    fn note(&self, effect: &BrowserEffect, before: &'static str, after: &'static str, ran: bool) {
+        self.audit
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .push(BrowserActAudit {
+                request_id: effect.request.as_str().to_owned(),
+                site: effect.site.clone(),
+                tool: effect.tool.name(),
+                before,
+                after,
+                ran,
+                principal_id: effect.initiator.principal_id().to_owned(),
+            });
+    }
+}
+
+impl Drop for BrowserActs {
+    fn drop(&mut self) {
+        let _ = self.events.send(BrowserAgentSignal {
+            tab: String::new(),
+            active: false,
+            reset: true,
+            tabs: Vec::new(),
+        });
+    }
+}
+
+fn kind_of(tool: BrowserTool) -> Option<EffectKind> {
+    match tool {
+        BrowserTool::Navigate => Some(EffectKind::Navigate),
+        BrowserTool::Act => Some(EffectKind::Act),
+        BrowserTool::Tabs | BrowserTool::Read | BrowserTool::Screenshot => None,
+    }
+}
+
+fn refusal_code(refusal: BridgeRefusal) -> String {
+    match refusal {
+        BridgeRefusal::InvalidSite => "invalid_site",
+        BridgeRefusal::NotABrowserTool => "invalid_request",
+        BridgeRefusal::UseRefused { .. } => "use_refused",
+        BridgeRefusal::DeniedByRule { .. } => "use_refused",
+        BridgeRefusal::Unavailable => "browser_unavailable",
+        BridgeRefusal::StaleRevision => "stale_revision",
+        BridgeRefusal::OtherSite => "other_site",
+        BridgeRefusal::AwaitingReview => "awaiting_review",
+        BridgeRefusal::ModeNoLongerFull => "awaiting_review",
+        BridgeRefusal::RuleNoLongerMatches => "awaiting_review",
+    }
+    .to_owned()
+}
+
+fn after_of_navigate(outcome: &EffectOutcome<Navigated>) -> &'static str {
+    match outcome {
+        EffectOutcome::Ok { .. } => "ok",
+        EffectOutcome::Refused { .. } => "refused",
+        EffectOutcome::Unconfirmed { .. } => "unconfirmed",
+    }
+}
+
+fn after_of_act(outcome: &EffectOutcome<nessa_browser_contracts::bridge::Acted>) -> &'static str {
+    match outcome {
+        EffectOutcome::Ok { .. } => "ok",
+        EffectOutcome::Refused { .. } => "refused",
+        EffectOutcome::Unconfirmed { .. } => "unconfirmed",
+    }
+}
+
+fn reason_code(reason: nessa_browser_contracts::bridge::Refusal) -> &'static str {
+    use nessa_browser_contracts::bridge::Refusal;
+    match reason {
+        Refusal::DocumentMismatch => "document_mismatch",
+        Refusal::TabNotLive => "tab_not_live",
+        Refusal::RevisionNotApplied => "revision_not_applied",
+        Refusal::UnknownTab => "unknown_tab",
+        Refusal::RequestConflict => "request_conflict",
+        Refusal::EmptyAct => "empty_act",
+    }
+}
+
+fn navigate_json(outcome: &EffectOutcome<Navigated>) -> Value {
+    match outcome {
+        EffectOutcome::Ok { request, body } => json!({
+            "outcome": "ok",
+            "requestId": request.as_str(),
+            "tab": body.tab().to_string(),
+            "document": body.document().to_string(),
+            "site": body.site().as_str(),
+        }),
+        EffectOutcome::Refused { request, reason } => json!({
+            "outcome": "refused",
+            "requestId": request.as_str(),
+            "reason": reason_code(*reason),
+        }),
+        EffectOutcome::Unconfirmed { request } => json!({
+            "outcome": "unconfirmed",
+            "requestId": request.as_str(),
+        }),
+    }
+}
+
+fn act_json(outcome: &EffectOutcome<nessa_browser_contracts::bridge::Acted>) -> Value {
+    match outcome {
+        EffectOutcome::Ok { request, body } => json!({
+            "outcome": "ok",
+            "requestId": request.as_str(),
+            "steps": body.steps(),
+        }),
+        EffectOutcome::Refused { request, reason } => json!({
+            "outcome": "refused",
+            "requestId": request.as_str(),
+            "reason": reason_code(*reason),
+        }),
+        EffectOutcome::Unconfirmed { request } => json!({
+            "outcome": "unconfirmed",
+            "requestId": request.as_str(),
+        }),
+    }
+}
+
+impl ConversationService {
+    pub fn bind_browser_acts(
+        &self,
+        policy: Arc<dyn BrowserPolicyEvaluator>,
+        rules: Arc<dyn PermissionRules>,
+    ) {
+        let _ = self.inner.browser_acts.set(Arc::new(BrowserActs::new(
+            policy,
+            rules,
+            Arc::new(RuntimeActClock::new()),
+        )));
+    }
+
+    pub fn subscribe_browser_agent(&self) -> Option<BrowserAgentFeed> {
+        self.inner
+            .browser_acts
+            .get()
+            .cloned()
+            .map(|acts| BrowserAgentFeed {
+                receiver: acts.subscribe(),
+                acts,
+            })
+    }
+
+    pub async fn browser_effect(
+        &self,
+        source: &ConversationId,
+        call: &str,
+        request: BrowserRequest,
+        stop: &mut watch::Receiver<bool>,
+    ) -> Result<Value, String> {
+        let acts = self
+            .inner
+            .browser_acts
+            .get()
+            .cloned()
+            .ok_or_else(|| "browser_unavailable".to_owned())?;
+        let live = self
+            .live(source)
+            .await
+            .ok_or_else(|| "browser_unavailable".to_owned())?;
+        let snapshot = live
+            .agent
+            .session_manager()
+            .snapshot()
+            .await
+            .ok_or_else(|| "browser_unavailable".to_owned())?;
+        let (_, execution, actor, initiation) =
+            running_turn(&snapshot, call).ok_or_else(|| "browser_unavailable".to_owned())?;
+        let mut effect = BrowserEffect {
+            tool: request.tool,
+            site: request.site,
+            tab: request.tab,
+            document: request.document,
+            request: request.request,
+            url: request.url,
+            batch: request.batch,
+            mode: ChatAccess::Ask,
+            principal: RulePrincipal::Owner,
+            workspace: String::new(),
+            source: String::new(),
+            initiator: GrantInitiator::new("pending", "pending", call)
+                .ok_or_else(|| "invalid_request".to_owned())?,
+        };
+        effect.mode = match live.agent.approval_mode() {
+            Some(ApprovalMode::Auto) => ChatAccess::Auto,
+            Some(ApprovalMode::Full) => ChatAccess::Full,
+            Some(ApprovalMode::Ask) | None => ChatAccess::Ask,
+        };
+        effect.principal = match initiation.initiator() {
+            Initiator::Owner => RulePrincipal::Owner,
+            Initiator::Grant(_) | Initiator::Shared(_) => RulePrincipal::Grant,
+            Initiator::Agent(_) => return Err("not_owner".to_owned()),
+        };
+        effect.workspace = self
+            .inner
+            .workspace
+            .clone()
+            .unwrap_or_else(|| "local".to_owned());
+        effect.source = source.to_string();
+        effect.initiator = GrantInitiator::new(actor.principal_id(), actor.surface_id(), call)
+            .ok_or_else(|| "invalid_request".to_owned())?;
+        let review_effect = effect.site.clone();
+        let tool_name = effect.tool.name();
+        let execution_id = execution.as_str().to_owned();
+        let call_id = call.to_owned();
+        let shown = json!({
+            "tool": tool_name,
+            "site": &review_effect,
+            "tab": effect.tab.to_string(),
+            "url": effect.url.as_ref().map(PageUrl::as_str),
+        })
+        .to_string();
+        let apps = Arc::clone(&live.app_reviews);
+        let epoch = live.app_epoch;
+        let ask = async move {
+            let app = crate::application::McpAppRef {
+                execution_id,
+                tool_id: call_id,
+                instance_id: "nessa-agents".to_owned(),
+            };
+            let review = new_review_id();
+            if !fits(
+                &review,
+                ReviewAsk::BrowserEffect,
+                &app,
+                "nessa-agents",
+                tool_name,
+                &shown,
+            ) {
+                return PersonAnswer::Unasked;
+            }
+            let Ok(waiting) = apps.open(
+                epoch,
+                review,
+                ReviewAsk::BrowserEffect,
+                &app,
+                "nessa-agents",
+                tool_name,
+                &shown,
+            ) else {
+                return PersonAnswer::Stop;
+            };
+            match waiting.ended(APP_REVIEW_DEADLINE).await {
+                ReviewEnd::Allowed(_) | ReviewEnd::AllowedForApp(_) => PersonAnswer::Allow,
+                ReviewEnd::Denied(_) => PersonAnswer::Deny,
+                ReviewEnd::Expired | ReviewEnd::Withdrawn { .. } => PersonAnswer::Stop,
+            }
+        };
+        acts.perform(effect, stop, ask).await
+    }
+}
+
+pub fn site_host(url: &PageUrl) -> Option<String> {
+    let parsed = url::Url::parse(url.as_str()).ok()?;
+    let host = parsed.host_str()?.to_owned();
+    Site::parse(&host).map(|_| host)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use nessa_browser_contracts::bridge::PageFault;
+    use nessa_browser_contracts::identity::{DocumentToken, RequestId, TabId};
+    use nessa_browser_contracts::page::PageUrl;
+    use nessa_sdk::application::agent_execution::permissions::{
+        ActionContext, ApprovalRuleReference, IdlePermissionRules, PermissionCaller,
+        PermissionRules, RememberError, RememberRequest, SettledRule,
+    };
+    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
+    use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+    use nessa_timer::Moment;
+    use tokio::sync::watch;
+
+    use super::{
+        ActClock, BrowserActs, BrowserEffect, BrowserSiteSet, BrowserTool, ChatAccess,
+        GrantInitiator, PersonAnswer, RulePrincipal, Site,
+    };
+    use crate::application::{
+        BrowserDecision, BrowserPolicyEvaluator, BrowserPolicyUnavailable, BrowserReview,
+        BrowserUse,
+    };
+    use crate::domain::AgentAccess;
+
+    struct Manual {
+        now: std::sync::Mutex<Moment>,
+    }
+
+    impl ActClock for Manual {
+        fn now(&self) -> Moment {
+            *self.now.lock().unwrap()
+        }
+    }
+
+    struct AllowRules;
+
+    impl PermissionRules for AllowRules {
+        fn settle(
+            &self,
+            _: PermissionCaller,
+            _: &str,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+        ) -> Option<SettledRule> {
+            let granted = ActionContext::new("owner", "surface", "request").unwrap();
+            let reference = ApprovalRuleReference::new("rule-1", "1", granted).unwrap();
+            Some(SettledRule::new(reference, PermissionEffect::Allow))
+        }
+        fn offers_remember(&self, _: &str, _: &ExecutionId) -> bool {
+            false
+        }
+        fn arm(&self, _: &str, _: &ExecutionId, _: bool) {}
+        fn remember(&self, _: RememberRequest<'_>) -> Result<SettledRule, RememberError> {
+            Err(RememberError::Refused)
+        }
+    }
+
+    struct AskReview;
+
+    impl BrowserPolicyEvaluator for AskReview {
+        fn use_browser(
+            &self,
+            _: BrowserUse<'_>,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Allow {
+                rules: vec!["browser.use.on".to_owned()],
+            })
+        }
+        fn skip_review(
+            &self,
+            _: BrowserReview,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Refuse {
+                rules: vec!["browser.skip_review.full_read".to_owned()],
+            })
+        }
+    }
+
+    struct AllowSkip;
+
+    impl BrowserPolicyEvaluator for AllowSkip {
+        fn use_browser(
+            &self,
+            _: BrowserUse<'_>,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Allow {
+                rules: vec!["fake.use".to_owned()],
+            })
+        }
+        fn skip_review(
+            &self,
+            _: BrowserReview,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Allow {
+                rules: vec!["fake.skip".to_owned()],
+            })
+        }
+    }
+
+    fn effect(id: &str, document: u64) -> BrowserEffect {
+        BrowserEffect {
+            tool: BrowserTool::Navigate,
+            site: "wiki.corp.example".to_owned(),
+            tab: TabId::from_number(1),
+            document: DocumentToken::from_number(document),
+            request: RequestId::parse(id).unwrap(),
+            url: Some(PageUrl::parse("https://wiki.corp.example/a").unwrap()),
+            batch: None,
+            mode: ChatAccess::Full,
+            principal: RulePrincipal::Owner,
+            workspace: "/work".to_owned(),
+            source: "claude".to_owned(),
+            initiator: GrantInitiator::new("owner", "surface", "request").unwrap(),
+        }
+    }
+
+    fn host(
+        policy: Arc<dyn BrowserPolicyEvaluator>,
+        rules: Arc<dyn PermissionRules>,
+    ) -> BrowserActs {
+        let clock = Arc::new(Manual {
+            now: std::sync::Mutex::new(Moment::from_origin(Duration::ZERO)),
+        });
+        let host = BrowserActs::new(policy, rules, clock);
+        host.set_sites(BrowserSiteSet {
+            access: AgentAccess::On,
+            gateway_local: true,
+            allowed: vec![Site::parse("wiki.corp.example").unwrap()],
+            revision: 4,
+        });
+        host.insert_tab(TabId::from_number(1), DocumentToken::from_number(1));
+        host
+    }
+
+    fn ask_review() -> Arc<dyn BrowserPolicyEvaluator> {
+        Arc::new(AskReview)
+    }
+
+    async fn run(
+        host: &BrowserActs,
+        effect: BrowserEffect,
+        answer: PersonAnswer,
+    ) -> Result<serde_json::Value, String> {
+        let (_tx, mut stop) = watch::channel(false);
+        host.perform(effect, &mut stop, async move { answer }).await
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_snapshot_starts_with_a_reset() {
+        let acts = Arc::new(host(ask_review(), Arc::new(IdlePermissionRules)));
+        let feed = super::BrowserAgentFeed {
+            receiver: acts.subscribe(),
+            acts: Arc::clone(&acts),
+        };
+        let frame = feed.snapshot();
+        assert_eq!(frame.len(), 1);
+        assert!(frame[0].reset);
+        assert!(!frame[0].active);
+        assert!(frame[0].tabs.is_empty());
+    }
+
+    #[tokio::test]
+    async fn spec_bact_005_full_access_and_a_site_allow_still_ask() {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let asked_host = host(ask_review(), Arc::new(IdlePermissionRules));
+        let count = Arc::clone(&asked);
+        let (_tx, mut stop) = watch::channel(false);
+        let allowed = asked_host
+            .perform(effect("full", 1), &mut stop, async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                PersonAnswer::Allow
+            })
+            .await
+            .unwrap();
+        assert_eq!(allowed["outcome"], "ok");
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert_eq!(asked_host.runs(), 1);
+        assert!(asked_host
+            .audits()
+            .iter()
+            .any(|row| row.after == "ok" && row.ran));
+
+        let count = Arc::clone(&asked);
+        let (_tx, mut stop) = watch::channel(false);
+        let denied = asked_host
+            .perform(effect("deny", 1), &mut stop, async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                PersonAnswer::Deny
+            })
+            .await
+            .unwrap();
+        assert_eq!(denied["outcome"], "denied");
+        assert_eq!(asked_host.runs(), 1);
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+
+        let again = run(&asked_host, effect("full", 1), PersonAnswer::Allow)
+            .await
+            .unwrap();
+        assert_eq!(again["outcome"], "ok");
+        assert_eq!(asked_host.runs(), 1);
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+
+        let bypass = host(Arc::new(AllowSkip), Arc::new(AllowRules));
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&count);
+        let (_tx, mut stop) = watch::channel(false);
+        let refused = bypass
+            .perform(effect("skip", 1), &mut stop, async move {
+                seen.fetch_add(1, Ordering::SeqCst);
+                PersonAnswer::Allow
+            })
+            .await;
+        assert_eq!(refused.unwrap_err(), "always_ask");
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        assert_eq!(bypass.runs(), 0);
+    }
+
+    #[tokio::test]
+    async fn spec_bact_001_a_passed_deadline_does_not_run_a_wrong_document() {
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
+        host.set_budget(Duration::ZERO);
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&asked);
+        let (_tx, mut stop) = watch::channel(false);
+        let outcome = host
+            .perform(effect("late", 9), &mut stop, async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                PersonAnswer::Allow
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "unconfirmed");
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        assert_eq!(host.runs(), 0);
+        let again = run(&host, effect("late", 9), PersonAnswer::Allow)
+            .await
+            .unwrap();
+        assert_eq!(again["outcome"], "unconfirmed");
+        assert_eq!(host.runs(), 0);
+    }
+
+    #[tokio::test]
+    async fn spec_bact_002_a_document_mismatch_is_refused() {
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
+        let outcome = run(&host, effect("stale", 9), PersonAnswer::Allow)
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "refused");
+        assert_eq!(outcome["reason"], "document_mismatch");
+        assert_eq!(host.runs(), 0);
+        let again = run(&host, effect("stale", 9), PersonAnswer::Deny)
+            .await
+            .unwrap();
+        assert_eq!(again["reason"], "document_mismatch");
+        assert_eq!(host.runs(), 0);
+    }
+
+    #[tokio::test]
+    async fn spec_bact_004_a_lost_effect_is_unconfirmed() {
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
+        host.lose_next(PageFault::After);
+        let outcome = run(&host, effect("lost", 1), PersonAnswer::Allow)
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "unconfirmed");
+        assert_eq!(host.runs(), 1);
+        assert!(host
+            .audits()
+            .iter()
+            .any(|row| row.after == "unconfirmed" && row.ran));
+        let again = run(&host, effect("lost", 1), PersonAnswer::Allow)
+            .await
+            .unwrap();
+        assert_eq!(again["outcome"], "unconfirmed");
+        assert_eq!(host.runs(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_second_call_with_the_same_request_does_not_run() {
+        let host = Arc::new(host(ask_review(), Arc::new(IdlePermissionRules)));
+        let other = Arc::clone(&host);
+        let (_tx, mut stop) = watch::channel(false);
+        let outcome = host
+            .perform(effect("race", 1), &mut stop, async move {
+                let (_tx, mut stop) = watch::channel(false);
+                let again = other
+                    .perform(effect("race", 1), &mut stop, async { PersonAnswer::Allow })
+                    .await;
+                assert_eq!(again.unwrap_err(), "request_in_flight");
+                PersonAnswer::Allow
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "ok");
+        assert_eq!(host.runs(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_stop_before_the_page_is_unconfirmed() {
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
+        let (tx, mut stop) = watch::channel(true);
+        let _ = tx;
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&asked);
+        let outcome = host
+            .perform(effect("stop", 9), &mut stop, async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                PersonAnswer::Allow
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "unconfirmed");
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        assert_eq!(host.runs(), 0);
+    }
+}

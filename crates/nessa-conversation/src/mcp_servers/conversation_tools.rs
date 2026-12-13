@@ -395,6 +395,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain([super::plan_tool::definition()])
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
+        .chain(super::browser_tools::definitions())
         .collect()
     }
     fn call(
@@ -403,7 +404,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         call: String,
         tool: String,
         arguments: Value,
-        stop: watch::Receiver<bool>,
+        mut stop: watch::Receiver<bool>,
     ) -> BuiltInFuture {
         let service = self.service.get().cloned();
         let source = ConversationId::new(session.as_str());
@@ -431,6 +432,13 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 }
             } else if super::change_tools::is_change_tool(&tool) {
                 super::change_tools::run(service, source, call, tool, arguments, stop, failed).await
+            } else if super::browser_tools::is_browser_tool(&tool) {
+                match super::browser_tools::run(service, source, &call, &tool, arguments, &mut stop)
+                    .await
+                {
+                    Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
             } else if super::artifact_tools::is_artifact_tool(&tool) {
                 match super::artifact_tools::run(service, source, call, tool, arguments, stop).await
                 {
@@ -2435,6 +2443,12 @@ mod tests {
                 "reply_to_artifact_comment" => {
                     parse::<super::super::artifact_tools::ReplyToComment>(arguments).map(|_| ())
                 }
+                "browser_navigate" => {
+                    parse::<super::super::browser_tools::NavigateArgs>(arguments).map(|_| ())
+                }
+                "browser_act" => {
+                    parse::<super::super::browser_tools::ActArgs>(arguments).map(|_| ())
+                }
                 "directory_list" => parse::<DirectoryPath>(arguments).map(|_| ()),
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
@@ -2781,7 +2795,9 @@ mod tests {
                 "read_artifact",
                 "edit_artifact",
                 "list_artifact_comments",
-                "reply_to_artifact_comment"
+                "reply_to_artifact_comment",
+                "browser_navigate",
+                "browser_act",
             ]
         );
         for tool in tools {

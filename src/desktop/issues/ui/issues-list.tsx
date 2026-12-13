@@ -192,7 +192,11 @@ function ListRowView({
         </span>
         <span className="issue-decide">{lead.state === "waiting" ? "Decide" : ""}</span>
         <LeadName project={project} card={card} />
-        {card.lead ? <RunsOn project={project} /> : <span />}
+        {card.lead ? (
+          <RunsOn project={project} />
+        ) : (
+          <span className="issues-list-place" />
+        )}
         <span className="issue-age">{age}</span>
       </div>
     </div>

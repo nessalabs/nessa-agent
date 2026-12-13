@@ -2,7 +2,7 @@ use nessa_host_pattern::{HostPattern, MAX_PATTERNS};
 use serde_json::{Map, Number, Value};
 
 use crate::domain::{
-    AgentAccess, Allowlist, AllowlistError, BrowserPolicy, CaBundle, CaCertificate,
+    AgentAccess, Allowlist, AllowlistError, BrowserAccess, BrowserPolicy, CaBundle, CaCertificate,
     CertificateError, OrgName, PolicyRevision, PolicySource, ProxyConfig, ProxyScheme,
     MAX_CA_CERTIFICATES,
 };
@@ -107,7 +107,13 @@ fn policy_from_object(object: &Map<String, Value>) -> Result<DecodedPolicy, Docu
     for key in object.keys() {
         if !matches!(
             key.as_str(),
-            "agentAccess" | "allowlist" | "caBundle" | "proxy" | "revision" | "source"
+            "agentAccess"
+                | "allowlist"
+                | "browserAccess"
+                | "caBundle"
+                | "proxy"
+                | "revision"
+                | "source"
         ) {
             return Err(DocumentError::UnknownField);
         }
@@ -128,6 +134,10 @@ fn policy_from_object(object: &Map<String, Value>) -> Result<DecodedPolicy, Docu
         Some(value) => access_of(value)?,
         None => return Err(DocumentError::MissingField),
     };
+    let browser_access = match object.get("browserAccess") {
+        None => BrowserAccess::Full,
+        Some(value) => browser_access_of(value)?,
+    };
     let proxy = match object.get("proxy") {
         None | Some(Value::Null) => None,
         Some(value) => Some(proxy_of(value)?),
@@ -137,7 +147,15 @@ fn policy_from_object(object: &Map<String, Value>) -> Result<DecodedPolicy, Docu
         Some(value) => certificates_of(value)?,
     };
     Ok(DecodedPolicy {
-        policy: BrowserPolicy::new(revision, source, allowlist, proxy, ca_bundle, agent_access),
+        policy: BrowserPolicy::new(
+            revision,
+            source,
+            allowlist,
+            proxy,
+            ca_bundle,
+            agent_access,
+            browser_access,
+        ),
         dropped_allowlist,
         dropped_certificates,
     })
@@ -185,6 +203,15 @@ fn access_of(value: &Value) -> Result<AgentAccess, DocumentError> {
     match value {
         Value::String(text) => AgentAccess::parse(text).ok_or(DocumentError::InvalidAgentAccess),
         _ => Err(DocumentError::InvalidAgentAccess),
+    }
+}
+
+fn browser_access_of(value: &Value) -> Result<BrowserAccess, DocumentError> {
+    match value {
+        Value::String(text) => {
+            BrowserAccess::parse(text).ok_or(DocumentError::InvalidBrowserAccess)
+        }
+        _ => Err(DocumentError::InvalidBrowserAccess),
     }
 }
 
@@ -318,6 +345,10 @@ fn policy_value(policy: &BrowserPolicy) -> Value {
     object.insert(
         "agentAccess".to_owned(),
         Value::String(policy.agent_access().as_str().to_owned()),
+    );
+    object.insert(
+        "browserAccess".to_owned(),
+        Value::String(policy.browser_access().as_str().to_owned()),
     );
     object.insert(
         "allowlist".to_owned(),

@@ -5,6 +5,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
   Suspense,
   type CSSProperties,
   type KeyboardEvent,
@@ -19,6 +20,7 @@ import {
   type BrowserLocation,
   type BrowserPicture,
 } from "../../browser/browser-view"
+import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity"
 import { browserFavicons } from "../../browser/favicon-cache"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
@@ -609,6 +611,11 @@ function ProjectTabButton({
   onUnhover?: () => void
 }) {
   const label = useTabLabel(project, tab, favicon)
+  const agent = useSyncExternalStore(
+    subscribeAgentTabs,
+    () => tab.kind === "browser" && agentTabActive(tab.id),
+    () => false,
+  )
   return (
     <TabButton
       project={project}
@@ -617,6 +624,7 @@ function ProjectTabButton({
       fresh={fresh}
       label={label.text}
       icon={label.icon}
+      agent={agent}
       audible={audible}
       described={described}
       onSelect={onSelect}
@@ -786,6 +794,7 @@ export function TabButton({
   icon,
   audible = false,
   described = false,
+  agent = false,
   onSelect,
   onClose,
   closeChord,
@@ -800,6 +809,7 @@ export function TabButton({
   icon: ReactNode
   audible?: boolean
   described?: boolean
+  agent?: boolean
   onSelect: (id: string) => void
   onClose?: (id: string) => void
   closeChord?: string
@@ -818,6 +828,7 @@ export function TabButton({
       data-tab={id}
       data-fresh={fresh || undefined}
       data-audible={audible || undefined}
+      data-agent={agent ? "active" : undefined}
       title={onHover ? undefined : label}
       aria-describedby={described ? cardId(project, id) : undefined}
       onPointerEnter={onHover ? () => onHover(id) : undefined}

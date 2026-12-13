@@ -287,6 +287,25 @@ it("a throwing or reentrant close observer cannot prevent pending-request or soc
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it("a late browser-agent subscriber is handed the tint the socket already received", async () => {
+  const { session } = fixture()
+  const tint = (tabs: string[]) => ({
+    type: "event" as const,
+    event: "browser.agent",
+    payload: { tab: "", active: false, reset: true, tabs },
+    seq: 1,
+    stateVersion: 0,
+  })
+  session.dispatchFrame(tint(["web:1"]))
+  session.dispatchFrame(tint([]))
+  const late = vi.fn()
+  session.onEvent("browser.agent", late)
+  expect(late).not.toHaveBeenCalled()
+  await Promise.resolve()
+  expect(late.mock.calls).toEqual([[{ tab: "", active: false, reset: true, tabs: [] }]])
+  session.close()
+})
+
 it("a late waiting-phones subscriber is handed the set the socket already received", async () => {
   const { session } = fixture()
   const waiting = (items: unknown[]) => ({

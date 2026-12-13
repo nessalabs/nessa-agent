@@ -8,6 +8,8 @@ use wry::{
     NewWindowFeatures, NewWindowResponse, Rect, WebViewBuilder,
 };
 
+use nessa_browser_policy::{EnforcementGate, Surface};
+
 use super::enterprise::EnterpriseSession;
 use super::profile::{sheet_rect, PaneRect};
 use super::{website, Bounds, Browser};
@@ -26,6 +28,7 @@ pub(super) struct Popups {
     suppressing: Cell<bool>,
     enterprise: EnterpriseSession,
     passkey: Rc<Cell<bool>>,
+    gate: Rc<RefCell<EnforcementGate>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -34,12 +37,19 @@ struct PopupNotice<'a> {
     open: bool,
 }
 
+#[derive(Clone, Serialize)]
+struct BlockedNotice<'a> {
+    key: &'a str,
+    message: &'a str,
+}
+
 impl Popups {
     pub(super) fn new(
         window: WebviewWindow,
         key: String,
         bounds: Option<&Bounds>,
         enterprise: EnterpriseSession,
+        gate: Rc<RefCell<EnforcementGate>>,
     ) -> Rc<Self> {
         let popups = Rc::new(Self {
             window,
@@ -50,9 +60,45 @@ impl Popups {
             suppressing: Cell::new(false),
             enterprise,
             passkey: Rc::new(Cell::new(false)),
+            gate,
         });
         popups.place(bounds);
         popups
+    }
+
+    pub(super) fn notifier(self: &Rc<Self>) -> impl Fn(&'static str) + 'static {
+        let popups = sheet_owner(self);
+        move |message| {
+            if let Some(popups) = popups.upgrade() {
+                popups.blocked(message);
+            }
+        }
+    }
+
+    pub(super) fn blocked(&self, message: &str) {
+        let _ = self.window.emit(
+            crate::host::BROWSER_BLOCKED,
+            BlockedNotice {
+                key: &self.key,
+                message,
+            },
+        );
+    }
+
+    pub(super) fn close_id(&self, id: u64) {
+        if self.suppressing.get() {
+            return;
+        }
+        let Ok(mut list) = self.list.try_borrow_mut() else {
+            return;
+        };
+        let Some(index) = list.iter().position(|popup| popup.id == id) else {
+            return;
+        };
+        let popup = list.remove(index);
+        drop(list);
+        self.announce();
+        drop(popup);
     }
 
     pub(super) fn place(&self, bounds: Option<&Bounds>) {
@@ -138,6 +184,16 @@ pub(super) fn accept(
     url: String,
     features: NewWindowFeatures,
 ) -> NewWindowResponse {
+    let decision = popups
+        .gate
+        .borrow_mut()
+        .navigation_allowed(Surface::Popup, &url);
+    if !decision.allowed() {
+        if !decision.message().is_empty() {
+            popups.blocked(decision.message());
+        }
+        return NewWindowResponse::Deny;
+    }
     if website(&url).is_err() {
         return NewWindowResponse::Deny;
     }
@@ -147,11 +203,11 @@ pub(super) fn accept(
     let Ok(mut list) = popups.list.try_borrow_mut() else {
         return NewWindowResponse::Deny;
     };
-    let Ok(view) = build(popups, features, sheet) else {
-        return NewWindowResponse::Deny;
-    };
     let id = popups.next.get();
     popups.next.set(id.wrapping_add(1));
+    let Ok(view) = build(popups, features, sheet, id) else {
+        return NewWindowResponse::Deny;
+    };
     watch_page_close(&view, popups, id);
     let response = created(&view);
     list.push(Popup { id, view });
@@ -190,6 +246,7 @@ fn build(
     popups: &Rc<Popups>,
     features: NewWindowFeatures,
     sheet: PaneRect,
+    id: u64,
 ) -> Result<Browser, String> {
     let nested = sheet_owner(popups);
     let builder = WebViewBuilder::new()
@@ -212,10 +269,14 @@ fn build(
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = features;
-    let builder = popups
-        .secure(builder)
-        .with_navigation_handler(|target| website(&target).is_ok())
-        .with_download_started_handler(super::decide_started)
+    let close_owner = sheet_owner(popups);
+    let builder = popups.secure(builder);
+    let builder =
+        super::enforce::navigation_rules(builder, &popups.gate, popups.notifier(), move || {
+            if let Some(popups) = close_owner.upgrade() {
+                popups.close_id(id);
+            }
+        })
         .with_new_window_req_handler(move |url, features| {
             let Some(popups) = nested.upgrade() else {
                 return NewWindowResponse::Deny;
@@ -283,19 +344,7 @@ fn watch_page_close(view: &Browser, popups: &Rc<Popups>, id: u64) {
             let Some(popups) = popups.upgrade() else {
                 return;
             };
-            if popups.suppressing.get() {
-                return;
-            }
-            let Ok(mut list) = popups.list.try_borrow_mut() else {
-                return;
-            };
-            let Some(index) = list.iter().position(|popup| popup.id == id) else {
-                return;
-            };
-            let popup = list.remove(index);
-            drop(list);
-            popups.announce();
-            drop(popup);
+            popups.close_id(id);
         });
     }
     #[cfg(not(target_os = "linux"))]

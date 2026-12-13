@@ -3992,10 +3992,12 @@ name = "nessa-browser-policy"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "nessa-browser-contracts",
  "nessa-host-pattern",
  "rcgen",
  "serde_json",
  "sha2 0.10.9",
+ "url",
  "x509-parser",
 ]
 
@@ -4108,6 +4110,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-attachments",
  "nessa-auth",
+ "nessa-browser-contracts",
  "nessa-changes",
  "nessa-deployment",
  "nessa-device-pairing",

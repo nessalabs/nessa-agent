@@ -1,6 +1,7 @@
+import { ago } from "../../workspace/model/decisions"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { FilePart } from "../../workspace/model/transcript"
-import type { LibraryWireRow } from "../../workspace/model/artifact-library"
+import type { LibrarySort, LibraryWireRow } from "../../workspace/model/artifact-library"
 
 export type {
   LibraryKind,
@@ -20,6 +21,24 @@ export function rowKey(
   row: Pick<LibraryRow, "gatewayId" | "conversationId" | "artifactId">,
 ) {
   return `${row.gatewayId}|${row.conversationId}|${row.artifactId}`
+}
+
+export function placeOf(
+  row: Pick<LibraryRow, "recordedAt" | "recentAt">,
+  sort: LibrarySort,
+): number {
+  return sort === "recent" ? (row.recentAt ?? 0) : row.recordedAt
+}
+
+export function whenOf(
+  row: Pick<LibraryRow, "recordedAt" | "openedAt" | "recentAt">,
+  sort: LibrarySort,
+  now: number,
+): string {
+  if (sort === "newest" || row.recentAt === undefined) return ago(row.recordedAt, now)
+  return row.openedAt === row.recentAt
+    ? `Opened ${ago(row.recentAt, now)}`
+    : `Published ${ago(row.recentAt, now)}`
 }
 
 export function fileOf(row: LibraryRow): FilePart {

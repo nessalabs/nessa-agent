@@ -53,6 +53,7 @@ http-body-util = "0.1"
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tauri-plugin-clipboard-manager = "2"
 # Preview pages use a child webview without the desktop IPC bridge.
+# The workspace patch pins the fork that adds frame navigation and pop-up close.
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
 nessa-browser-contracts = { path = "../crates/nessa-browser-contracts" }
 nessa-browser-policy = { path = "../crates/nessa-browser-policy" }

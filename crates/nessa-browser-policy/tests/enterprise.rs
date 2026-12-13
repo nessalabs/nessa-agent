@@ -47,6 +47,7 @@ fn policy(hosts: &[&str], bundle: CaBundle) -> BrowserPolicy {
         None,
         bundle,
         nessa_browser_policy::AgentAccess::Off,
+        nessa_browser_policy::BrowserAccess::Full,
     )
 }
 

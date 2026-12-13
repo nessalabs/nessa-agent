@@ -37,15 +37,20 @@ export interface LibraryWireRow {
   readonly reach: LibraryReach
   readonly channelId?: string
   readonly chatTitle?: string
+  readonly openedAt?: number
+  readonly recentAt?: number
 }
+
+export type LibrarySort = "newest" | "recent"
 
 export interface LibraryCursor {
   readonly incarnation: string
   readonly seq: number
+  readonly at?: number
 }
 
 export interface LibraryAsk {
-  readonly sort: "newest"
+  readonly sort: LibrarySort
   readonly limit: number
   readonly cursor?: LibraryCursor
   readonly channelId?: string

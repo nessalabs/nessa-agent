@@ -268,6 +268,7 @@
 .issues-list {
   flex: 1;
   min-height: 0;
+  container-type: inline-size;
   padding-top: 12px;
   outline: none;
 }
@@ -395,7 +396,18 @@
 
 .issues-list-row .issue-who {
   justify-self: end;
-  max-width: 180px;
+  max-width: min(180px, 100%);
+}
+
+@container (width < 640px) {
+  .issues-list-row {
+    grid-template-columns: 16px 36px minmax(0, 1fr) auto auto 64px;
+  }
+
+  .issues-list-row .issue-who,
+  .issues-list-row .issues-list-place {
+    display: none;
+  }
 }
 
 .issue-card-face[data-pending],

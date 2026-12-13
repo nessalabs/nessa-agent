@@ -15,6 +15,7 @@
 //! `decide_tls` and `kerberos_plan` read the policy. They do not decode JSON.
 
 mod access;
+mod browser_access;
 mod certificate;
 mod enterprise;
 mod error;
@@ -24,6 +25,7 @@ mod revision;
 mod source;
 
 pub use access::AgentAccess;
+pub use browser_access::BrowserAccess;
 pub use certificate::{
     leaf_fingerprint, CaBundle, CaCertificate, CertificateError, MAX_CA_CERTIFICATES,
     MAX_CERTIFICATE_PEM_BYTES,

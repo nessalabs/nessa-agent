@@ -23,22 +23,27 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
+pub mod application;
 pub mod domain;
 pub mod infrastructure;
 
+pub use application::{
+    blocked_document, blocked_page_url, Cause, Decision, EnforcementGate, EnforcementRecord,
+    InstallFault, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+};
 pub use domain::{
     audit_record, commit_tls, decide_tls, extra_ca_pem, hook_answer, kerberos_plan,
     leaf_fingerprint, passkey_support, trust_anchors, wire_action, AgentAccess, Allowlist,
-    AllowlistError, BrowserPolicy, CaBundle, CaCertificate, CertificateError, ClientOffer,
-    DesktopOs, EnterpriseAuth, Fingerprint, HookAnswer, KerberosPlan, OrgName, PasskeySupport,
-    PolicyDiff, PolicyRevision, PolicySource, ProxyConfig, ProxyError, ProxyScheme, SourceError,
-    SubjectName, TlsAction, TlsAuditRecord, TlsCause, TlsChallenge, TlsContext, TlsDecision,
-    TlsKind, WireAction, MAX_ACCEPTABLE_ISSUERS, MAX_AVAILABLE_CERTIFICATES, MAX_CA_CERTIFICATES,
-    MAX_CERTIFICATE_PEM_BYTES, MAX_CLIENT_CERTIFICATES, MAX_KERBEROS_HOSTS, MAX_ORG_NAME_CHARS,
-    MAX_SUBJECT_BYTES, PASSKEY_FALLBACK_MESSAGE,
+    AllowlistError, BrowserAccess, BrowserPolicy, CaBundle, CaCertificate, CertificateError,
+    ClientOffer, DesktopOs, EnterpriseAuth, Fingerprint, HookAnswer, KerberosPlan, OrgName,
+    PasskeySupport, PolicyDiff, PolicyRevision, PolicySource, ProxyConfig, ProxyError, ProxyScheme,
+    SourceError, SubjectName, TlsAction, TlsAuditRecord, TlsCause, TlsChallenge, TlsContext,
+    TlsDecision, TlsKind, WireAction, MAX_ACCEPTABLE_ISSUERS, MAX_AVAILABLE_CERTIFICATES,
+    MAX_CA_CERTIFICATES, MAX_CERTIFICATE_PEM_BYTES, MAX_CLIENT_CERTIFICATES, MAX_KERBEROS_HOSTS,
+    MAX_ORG_NAME_CHARS, MAX_SUBJECT_BYTES, PASSKEY_FALLBACK_MESSAGE,
 };
 pub use infrastructure::{
-    decode_enterprise_auth, decode_policy, encode_policy, encode_tls_audit, CertificateFault,
-    DecodedEnterpriseAuth, DecodedPolicy, DocumentError, DroppedCertificate, DroppedPattern,
-    EnterpriseFault, PatternFault, MAX_DOCUMENT_BYTES,
+    apply_file, decode_enterprise_auth, decode_policy, encode_policy, encode_tls_audit,
+    install_document, CertificateFault, DecodedEnterpriseAuth, DecodedPolicy, DocumentError,
+    DroppedCertificate, DroppedPattern, EnterpriseFault, PatternFault, MAX_DOCUMENT_BYTES,
 };

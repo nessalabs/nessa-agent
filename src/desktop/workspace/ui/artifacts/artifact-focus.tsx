@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
 } from "@nessa-ui/react/dropdown-menu"
 import { openView, setArtifactChoices } from "../../adapters/store/commands"
+import { useMarkOpened } from "./use-artifact"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectTranscript } from "../../adapters/store/selectors"
 import { artifactPageWidth } from "../../adapters/storage/artifact-preferences"
@@ -29,6 +30,7 @@ export function ArtifactFocus({
 }) {
   const { sessionId, artifactId } = view
   const dispatch = useWorkspaceDispatch()
+  useMarkOpened(sessionId, artifactId)
   const published = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.published,
   )
