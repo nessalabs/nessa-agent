@@ -30,7 +30,10 @@ export default story(
         chat,
         `turn ${turn}: tell me about lupins in a few sentences`,
         turn === 3
-          ? [writeFile("outputs/lupin.md", "# Lupin\n\nA flower.\n"), publish("outputs/lupin.md")]
+          ? [
+              writeFile("outputs/lupin.md", "# Lupin\n\nA flower.\n"),
+              publish("outputs/lupin.md"),
+            ]
           : [],
         `Turn ${turn}. Lupins are flowering plants in the pea family, grown for their tall spikes of blooms, their seeds, and the nitrogen they leave in the soil.`,
         abort,
