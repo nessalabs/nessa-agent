@@ -21,6 +21,30 @@ interface LoadedPullFiles {
 }
 
 const MAX_CONCURRENT_FILE_FETCHES = 3
+const MAX_FETCH_RETRIES = 3
+const RETRY_BASE_DELAYS_MS = [300, 700, 1500] as const
+
+function retryDelayMs(attempt: number): number {
+  const base = RETRY_BASE_DELAYS_MS[attempt] ?? 1500
+  const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(base * 0.35)))
+  return base + jitter
+}
+
+function isRetryableSentence(sentence: string): boolean {
+  const lower = sentence.toLowerCase()
+  return (
+    !lower.includes("unlock nessa") &&
+    !lower.includes("connect github") &&
+    !lower.includes("isn’t configured") &&
+    !lower.includes("isn’t allowed")
+  )
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms)
+  })
+}
 
 function toChangedStatus(
   status: GithubPullFile["status"],
@@ -146,56 +170,70 @@ export function GithubPrCodeModal({
 
   const fetchOneQueued = useCallback(
     (path: string) => {
-      if (!loaded || !gateway?.readPullFileText) return
+      const readPullFileText = gateway?.readPullFileText
+      if (!loaded || !readPullFileText) return
       const file = filesByPath.get(path)
       if (!file) return
       inFlightRef.current += 1
-      void gateway
-        .readPullFileText({
+      const run = async () => {
+        const params = {
           repository: pull.fullRepo,
           path: file.path,
           ...(file.oldPath ? { oldPath: file.oldPath } : {}),
           ...(file.status !== "added" ? { baseSha: loaded.baseSha } : {}),
           ...(file.status !== "deleted" ? { headSha: loaded.headSha } : {}),
-        })
-        .then((outcome) => {
-          inFlightRef.current = Math.max(0, inFlightRef.current - 1)
+        }
+        let outcome = await readPullFileText(params)
+        for (let attempt = 0; attempt < MAX_FETCH_RETRIES; attempt += 1) {
+          if (
+            outcome.ok ||
+            !mountedRef.current ||
+            !isRetryableSentence(outcome.sentence)
+          ) {
+            break
+          }
+          await waitMs(retryDelayMs(attempt))
           if (!mountedRef.current) return
-          setTexts((prev) => {
-            const next = new Map(prev)
-            if (!outcome.ok) {
-              next.set(path, {
-                state: "error",
-                message: outcome.sentence,
-                retry: () => {
-                  requestedRef.current.delete(path)
-                  queueRef.current.unshift(path)
-                  setTexts((curr) => {
-                    const m = new Map(curr)
-                    m.set(path, { state: "loading" })
-                    return m
-                  })
-                  pumpQueueRef.current()
-                },
-              })
-              return next
-            }
-            const res = outcome.result
-            if (res.state === "binary") {
-              next.set(path, { state: "binary" })
-            } else if (res.state === "tooLarge") {
-              next.set(path, { state: "tooLarge", limit: res.limit ?? 65_536 })
-            } else {
-              next.set(path, {
-                state: "ready",
-                oldText: res.oldText ?? null,
-                newText: res.newText ?? null,
-              })
-            }
+          outcome = await readPullFileText(params)
+        }
+        inFlightRef.current = Math.max(0, inFlightRef.current - 1)
+        if (!mountedRef.current) return
+        setTexts((prev) => {
+          const next = new Map(prev)
+          if (!outcome.ok) {
+            next.set(path, {
+              state: "error",
+              message: outcome.sentence,
+              retry: () => {
+                requestedRef.current.delete(path)
+                queueRef.current.unshift(path)
+                setTexts((curr) => {
+                  const m = new Map(curr)
+                  m.set(path, { state: "loading" })
+                  return m
+                })
+                pumpQueueRef.current()
+              },
+            })
             return next
-          })
-          pumpQueueRef.current()
+          }
+          const res = outcome.result
+          if (res.state === "binary") {
+            next.set(path, { state: "binary" })
+          } else if (res.state === "tooLarge") {
+            next.set(path, { state: "tooLarge", limit: res.limit ?? 65_536 })
+          } else {
+            next.set(path, {
+              state: "ready",
+              oldText: res.oldText ?? null,
+              newText: res.newText ?? null,
+            })
+          }
+          return next
         })
+        pumpQueueRef.current()
+      }
+      void run()
     },
     [loaded, gateway, filesByPath, pull.fullRepo],
   )
