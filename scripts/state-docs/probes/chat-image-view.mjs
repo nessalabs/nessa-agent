@@ -16,10 +16,7 @@ export const probes = [
     name: "Open a URL from a stale tile without checking it is named",
     expectedRules: ["ViewedLive", "NamedLive"],
     mutate: (spec) =>
-      spec.replace(
-        "/\\ IF u \\in Named(composer, outbox, view)",
-        "/\\ IF TRUE",
-      ),
+      spec.replace("/\\ IF u \\in Named(composer, outbox, view)", "/\\ IF TRUE"),
   },
   {
     document: page,

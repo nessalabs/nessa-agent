@@ -145,7 +145,9 @@ export const screens = [
     open: async (page) => {
       await openArtifactChat(page)
       await sketchPicture(page).first().click()
-      await page.locator('[data-image-view] [data-slot="file-preview-image"] img').waitFor()
+      await page
+        .locator('[data-image-view] [data-slot="file-preview-image"] img')
+        .waitFor()
       await page.waitForTimeout(600)
     },
     sources: chatImageSources,
