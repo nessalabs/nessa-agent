@@ -1,5 +1,5 @@
 use crate::application::agent_execution::agents::{
-    AccountPlan, AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+    AccountPlan, AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
     AttachmentFailureCode, AttachmentPhase, ProviderDiagnostic, UsageLimit, UsageLimitKind,
     UsageLimitProvider, UsageLimitRecovery,
 };
@@ -372,6 +372,7 @@ pub(super) enum SavedError {
     },
     Protocol(String),
     Transport(String),
+    AgentExited(SavedAgentExit),
     Busy,
     ApprovalModeChanged,
     Closed,
@@ -433,6 +434,29 @@ pub(super) enum AttachmentFailure {
     Cleanup,
     AgentUnavailable,
     ContextNotRestored,
+    AgentExited(SavedAgentExit),
+}
+/// Saved counterpart of [`AgentExit`].
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedAgentExit {
+    code: Option<i32>,
+    signal: Option<i32>,
+}
+impl From<AgentExit> for SavedAgentExit {
+    fn from(value: AgentExit) -> Self {
+        Self {
+            code: value.code,
+            signal: value.signal,
+        }
+    }
+}
+impl From<SavedAgentExit> for AgentExit {
+    fn from(value: SavedAgentExit) -> Self {
+        Self {
+            code: value.code,
+            signal: value.signal,
+        }
+    }
 }
 impl From<AttachmentPhase> for AttachmentState {
     fn from(value: AttachmentPhase) -> Self {
@@ -448,6 +472,9 @@ impl From<AttachmentPhase> for AttachmentState {
                 AttachmentFailureCode::Cleanup => AttachmentFailure::Cleanup,
                 AttachmentFailureCode::AgentUnavailable => AttachmentFailure::AgentUnavailable,
                 AttachmentFailureCode::ContextNotRestored => AttachmentFailure::ContextNotRestored,
+                AttachmentFailureCode::AgentExited(exit) => {
+                    AttachmentFailure::AgentExited(exit.into())
+                }
             }),
         }
     }
@@ -466,6 +493,9 @@ impl From<AttachmentState> for AttachmentPhase {
                 AttachmentFailure::Cleanup => AttachmentFailureCode::Cleanup,
                 AttachmentFailure::AgentUnavailable => AttachmentFailureCode::AgentUnavailable,
                 AttachmentFailure::ContextNotRestored => AttachmentFailureCode::ContextNotRestored,
+                AttachmentFailure::AgentExited(exit) => {
+                    AttachmentFailureCode::AgentExited(exit.into())
+                }
             }),
         }
     }
@@ -630,6 +660,7 @@ impl TryFrom<SavedError> for AgentError {
             }
             SavedError::Protocol(value) => Self::Protocol(value),
             SavedError::Transport(value) => Self::Transport(value),
+            SavedError::AgentExited(exit) => Self::AgentExited(exit.into()),
             SavedError::Busy => Self::Busy,
             SavedError::ApprovalModeChanged => Self::ApprovalModeChanged,
             SavedError::Closed => Self::Closed,
@@ -788,6 +819,7 @@ impl From<AgentError> for SavedError {
             }
             AgentError::Protocol(value) => Self::Protocol(value),
             AgentError::Transport(value) => Self::Transport(value),
+            AgentError::AgentExited(exit) => Self::AgentExited(exit.into()),
             AgentError::Busy => Self::Busy,
             AgentError::ApprovalModeChanged => Self::ApprovalModeChanged,
             AgentError::Closed => Self::Closed,

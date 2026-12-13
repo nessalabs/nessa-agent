@@ -90,6 +90,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.AgentUnsupported]: "other",
   [ConversationErrorCode.AgentUnavailable]: "other",
   [ConversationErrorCode.ContextNotRestored]: "other",
+  [ConversationErrorCode.AgentExited]: "other",
   [ConversationErrorCode.SandboxUnavailable]: "other",
   [ConversationErrorCode.EnvironmentNotConfigured]: "other",
   [ConversationErrorCode.EnvironmentUnavailable]: "other",

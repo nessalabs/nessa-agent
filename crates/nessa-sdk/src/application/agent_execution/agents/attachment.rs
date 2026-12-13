@@ -34,6 +34,34 @@ pub enum AttachmentFailureCode {
     /// session (see [`AgentError::ContextNotRestored`]). It stays failed until
     /// an opening succeeds or the person starts fresh.
     ContextNotRestored,
+    /// The agent's process ended before it answered `initialize`, with the
+    /// exit status the host read (see [`AgentError::AgentExited`]).
+    AgentExited(AgentExit),
+}
+
+/// How an agent's process ended, as the operating system reported it. At
+/// most one of the two is known: a process that exited has a code, one that
+/// a signal ended has the signal's number, and either may be unknown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AgentExit {
+    /// The process's exit code, when it exited on its own.
+    pub code: Option<i32>,
+    /// The number of the signal that ended it, on Unix.
+    pub signal: Option<i32>,
+}
+
+impl AgentExit {
+    /// The exit the operating system reported for a finished process.
+    pub fn from_status(status: std::process::ExitStatus) -> Self {
+        #[cfg(unix)]
+        let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+        #[cfg(not(unix))]
+        let signal = None;
+        Self {
+            code: status.code(),
+            signal,
+        }
+    }
 }
 
 /// Current provider attachment phase. This grants no operation authority.

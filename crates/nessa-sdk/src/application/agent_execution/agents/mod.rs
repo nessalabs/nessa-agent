@@ -58,8 +58,8 @@ mod submissions;
 
 pub use agent::{Agent, AgentEvents};
 pub use attachment::{
-    AttachmentAuthorization, AttachmentCancellation, AttachmentFailure, AttachmentFailureCode,
-    AttachmentPhase, AttachmentRequest, AttachmentStatus, AttachmentWait,
+    AgentExit, AttachmentAuthorization, AttachmentCancellation, AttachmentFailure,
+    AttachmentFailureCode, AttachmentPhase, AttachmentRequest, AttachmentStatus, AttachmentWait,
 };
 pub use closing::AgentCloseReport;
 pub use error::{

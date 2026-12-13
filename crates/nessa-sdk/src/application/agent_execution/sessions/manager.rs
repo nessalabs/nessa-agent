@@ -395,8 +395,9 @@ pub struct SessionManager {
     // saves it with the new native session's id (docs/design/conversation-handoffs.md).
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
     switching: std::sync::Mutex<Option<(ActionContext, u64)>>,
-    /// A restart the person asked for, accepted by prepare and saved by attach
-    /// with the new native session's id (design/features/agents/start-fresh.md).
+    /// A restart to save with the next new native session's id: one the person
+    /// asked for, accepted by prepare, or the one attach opens by itself after
+    /// the agent refused its saved session (design/features/agents/start-fresh.md).
     restarting: std::sync::Mutex<Option<(ActionContext, u64)>>,
 }
 #[derive(Clone, Copy)]
@@ -1045,11 +1046,25 @@ impl SessionManager {
         // Held until this returns: every path that keeps what the open
         // launched arms the lease first, so an observer never sees neither.
         let _open = self.attachment.opening();
+        let fallback = control.same_generation();
+        self.open_attachment(provider, control, Some(fallback))
+            .await
+    }
+
+    /// Open the provider once. `fallback` is the control of the one fresh
+    /// open made when the agent refuses to resume its saved session
+    /// (docs/state/services/sdk/start-fresh.md, FRESH-005).
+    async fn open_attachment(
+        &self,
+        provider: &dyn AgentProvider,
+        control: ProviderOpenControl,
+        fallback: Option<ProviderOpenControl>,
+    ) -> Result<AttachedProvider, AttachmentOpenError> {
         // Saved context is restored only where it was saved and the durable
         // fingerprint still matches. A context-only mismatch (S6) and a
         // provider that starts elsewhere open new context, recorded below.
         let fresh = self.open_fresh_context.load(Ordering::Relaxed);
-        let (restore, admitted_before) = {
+        let (restore, admitted_before, used) = {
             let evidence = self.evidence.lock().await;
             let snapshot = evidence.observed().expect("prepared session evidence");
             let restore = if fresh {
@@ -1073,6 +1088,7 @@ impl SessionManager {
             (
                 restore,
                 super::validation::terminal_prefix(&snapshot.invocations),
+                !snapshot.invocations.is_empty() && super::handoffs::has_room(snapshot),
             )
         };
         let opening = catch_unwind(AssertUnwindSafe(|| {
@@ -1157,16 +1173,29 @@ impl SessionManager {
             Ok(opened) => opened,
             Err(error) => {
                 let (cause, cleanup, source) = error.into_parts();
-                match cleanup {
-                    FailedOpenCleanup::NotStarted => {}
+                let settled = match cleanup {
+                    FailedOpenCleanup::NotStarted => true,
                     FailedOpenCleanup::Completed(report) => {
                         self.attachment.reconcile_cleanup(report);
+                        true
                     }
                     FailedOpenCleanup::Retained { report, owner } => {
                         self.attachment
                             .arm_failed_open(self.storage_lease.clone(), owner, report)
                             .await;
+                        false
                     }
+                };
+                let refused = restore.is_some()
+                    && used
+                    && settled
+                    && matches!(cause, AgentError::ContextNotRestored { .. });
+                if let Some(fallback) =
+                    fallback.filter(|control| refused && control.requested().is_none())
+                {
+                    return self
+                        .open_fresh_after_refusal(provider, fallback, cause)
+                        .await;
                 }
                 return Err(AttachmentOpenError::failed_open(cause, source));
             }
@@ -1324,6 +1353,47 @@ impl SessionManager {
         *self.restarting.lock().expect("restart") = None;
         Ok(AttachedProvider { session, events })
     }
+    /// The agent refused its saved session: open a new one once, saved as a
+    /// restart, so the queued turn goes on in it. If that open fails as an
+    /// open, the attachment fails as refused, for the person to start fresh;
+    /// a stop, a storage failure or cleanup still owed keeps its own cause.
+    async fn open_fresh_after_refusal(
+        &self,
+        provider: &dyn AgentProvider,
+        control: ProviderOpenControl,
+        refusal: AgentError,
+    ) -> Result<AttachedProvider, AttachmentOpenError> {
+        let at_ms = self.message_commit_clock.unix_milliseconds();
+        let actor = ActionContext::new(
+            "nessa",
+            "automatic_fresh",
+            format!("fresh-{}", Uuid::new_v4()),
+        )
+        .map_err(AttachmentOpenError::independent)?;
+        tracing::warn!(session_id = ?self.id, "the agent refused its saved session; opening a new one once");
+        self.open_fresh_context.store(true, Ordering::Relaxed);
+        *self.restarting.lock().expect("restart") = Some((actor, at_ms));
+        let stop = control.same_generation();
+        let opened = Box::pin(self.open_attachment(provider, control, None)).await;
+        opened.map_err(|failure| {
+            self.open_fresh_context.store(false, Ordering::Relaxed);
+            *self.restarting.lock().expect("restart") = None;
+            let passes = stop.requested().is_some()
+                || failure.source == AttachmentOpenFailureSource::FailedOpenCleanup
+                || matches!(
+                    failure.cause,
+                    AgentError::Closed
+                        | AgentError::CleanupUncertain
+                        | AgentError::StorageInitialization { .. }
+                );
+            if passes {
+                return failure;
+            }
+            tracing::warn!(session_id = ?self.id, error = %failure.cause, "the new session after a refused resume did not open");
+            AttachmentOpenError::independent(refusal)
+        })
+    }
+
     pub(crate) fn attachment(&self) -> Arc<AttachmentLease> {
         self.attachment.clone()
     }
@@ -2870,13 +2940,15 @@ impl SessionManager {
             .collect()
     }
     /// The earlier turns the saved turn at `index` is given, when it took a
-    /// fork or an agent switch and there is anything to give: what the fork
-    /// copied, then every turn saved before it, the newest that fit. Read
-    /// from the records each time, so a retry is given the same.
+    /// handoff or would take a waiting restart now, and there is anything to
+    /// give: what the fork copied, then every turn saved before it, the newest
+    /// that fit. Read from the records each time, so a retry is given the
+    /// same. Records nothing: the restart it would take comes back with it, and
+    /// is taken only once the provider owns the dispatch ([`Self::record_take`]).
     pub(crate) async fn carried_history(
         &self,
         index: usize,
-    ) -> Result<Option<CarriedHistory>, StorageError> {
+    ) -> Result<(Option<CarriedHistory>, Option<HandoffId>), StorageError> {
         let evidence = self.evidence.lock().await;
         let snapshot = evidence
             .observed()
@@ -2885,8 +2957,9 @@ impl SessionManager {
             .invocations
             .get(index)
             .ok_or_else(|| StorageError::Corrupt("a turn's history has no saved turn".into()))?;
-        let Some(id) = &record.handoff else {
-            return Ok(None);
+        let taking = super::handoffs::dispatch_take(snapshot, index);
+        let Some(id) = record.handoff.as_ref().or(taking.as_ref()) else {
+            return Ok((None, None));
         };
         if !snapshot.handoffs.iter().any(|handoff| &handoff.id == id) {
             return Err(StorageError::Corrupt(
@@ -2894,7 +2967,29 @@ impl SessionManager {
             ));
         }
         let history = super::handoffs::history_before(snapshot, index);
-        Ok((!history.is_empty()).then_some(history))
+        Ok(((!history.is_empty()).then_some(history), taking))
+    }
+    /// Records that the turn at `index` took the restart `handoff`, once the
+    /// provider owns its dispatch: a turn refused before anything was sent
+    /// leaves the restart for the next. Saved with the turn's next save; a
+    /// take lost to a crash before then gives the next turn the history again.
+    pub(crate) async fn record_take(
+        &self,
+        index: usize,
+        handoff: HandoffId,
+    ) -> Result<(), StorageError> {
+        let mut evidence = self.evidence.lock().await;
+        let Some(snapshot) = evidence.observed() else {
+            return Ok(());
+        };
+        if super::handoffs::dispatch_take(snapshot, index).as_ref() != Some(&handoff) {
+            return Ok(());
+        }
+        let execution_id = snapshot.invocations[index].request.execution_id.clone();
+        evidence.record(vec![SessionChange::HandoffTaken {
+            execution_id,
+            handoff,
+        }])
     }
     pub(crate) fn retire_observations(&self, id: &ExecutionId) {
         if let Some(authority) = self

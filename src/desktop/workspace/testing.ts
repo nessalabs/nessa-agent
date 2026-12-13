@@ -13,7 +13,7 @@ import type {
   WorkspaceUpdate,
 } from "./application/ports"
 import { defaultFilter, type AgentsFilter } from "./model/overview/filter"
-import type { WorkspaceFailureReason } from "./model/failure"
+import type { FailureDiagnostic, WorkspaceFailureReason } from "./model/failure"
 import type { PaneRoom } from "../split-panes/model/pane-sizing"
 import { WorkspaceSourceError, WorkspaceModelError } from "./application/ports"
 import { createQuestionFlights } from "./application/question-flights"
@@ -105,7 +105,11 @@ export interface FakeSource extends WorkspaceSource {
   /** Every call, in order, as `[method, ...arguments]`. */
   readonly calls: unknown[][]
   /** Makes a method refuse with this reason until cleared with `undefined`. */
-  refuse(method: Method, reason: WorkspaceFailureReason | undefined): void
+  refuse(
+    method: Method,
+    reason: WorkspaceFailureReason | undefined,
+    diagnostic?: FailureDiagnostic,
+  ): void
   /** Holds a method's answers until `release` is called. */
   hold(method: Method): void
   release(method: Method): Promise<void>
@@ -117,6 +121,7 @@ export interface FakeSource extends WorkspaceSource {
 export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   const listeners = new Set<(update: WorkspaceUpdate) => void>()
   const refusals = new Map<Method, WorkspaceFailureReason>()
+  const diagnostics = new Map<Method, FailureDiagnostic>()
   const held = new Map<Method, (() => void)[] | null>()
   const calls: unknown[][] = []
   // The summaries as the source last said them, so pin and archive report the next revision.
@@ -162,7 +167,8 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     calls.push([method, ...args])
     const settle = () => {
       const reason = refusals.get(method)
-      if (reason) throw new WorkspaceSourceError(reason)
+      if (reason)
+        throw new WorkspaceSourceError(reason, undefined, diagnostics.get(method))
       return value()
     }
     const waiting = held.get(method)
@@ -173,9 +179,11 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
   return {
     calls,
     transcripts,
-    refuse: (method, reason) => {
+    refuse: (method, reason, diagnostic) => {
       if (reason) refusals.set(method, reason)
       else refusals.delete(method)
+      if (reason && diagnostic) diagnostics.set(method, diagnostic)
+      else diagnostics.delete(method)
     },
     hold: (method) => held.set(method, []),
     release: async (method) => {
@@ -198,6 +206,7 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
       listener({ kind: "catalog", gatewayId: LOCAL_GATEWAY_ID, catalog: fixtureCatalog })
       return () => listeners.delete(listener)
     },
+    startFresh: (sessionId) => answer("startFresh", [sessionId], () => true),
     send: (message: OutgoingMessage) =>
       answer("send", [message], () => {
         // As the port says: a session it does not hold is begun only by a start,

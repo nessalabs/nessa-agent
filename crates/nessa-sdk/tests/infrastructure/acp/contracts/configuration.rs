@@ -1585,7 +1585,11 @@ async fn spec_hostrt_043_a_start_past_its_deadline_logs_what_it_holds_at_once() 
         .await
         .unwrap()
         .unwrap();
-    assert!(result.is_err());
+    let refused = result.err().expect("a stalled start opens no session");
+    assert!(
+        matches!(refused.cause(), AgentError::StartupDeadline(_)),
+        "a start still running at its deadline is not an exit: {refused:?}"
+    );
     let log = captured.text();
     assert!(
         log.contains("agent failed before it answered initialize"),

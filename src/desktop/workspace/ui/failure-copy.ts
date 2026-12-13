@@ -91,7 +91,9 @@ export function unsentLabel(
   reason: WorkspaceFailureReason,
   code: string | undefined,
   setupFailed: boolean,
+  message?: string,
 ): string {
+  if (code === "agent_exited" && message) return message
   // A cause the person can fix themselves is named first.
   switch (code) {
     case "steering_unconfirmed":

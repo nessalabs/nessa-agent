@@ -7,7 +7,7 @@ import { discardUnsent, resendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { entry } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
-import type { TurnMessage } from "../../model/transcript"
+import { type TurnMessage } from "../../model/transcript"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { failureCopy, offersModelKeys, resendable, unsentLabel } from "../failure-copy"
 
@@ -44,6 +44,7 @@ export function UnsentRow({
     reason,
     diagnostic?.code,
     setupFailedFor(setups, message.id, answered),
+    diagnostic?.message,
   )
   const details = diagnostic?.message ?? failureCopy(reason)
   const report = diagnostic?.code ? `${diagnostic.code}\n${details}` : details

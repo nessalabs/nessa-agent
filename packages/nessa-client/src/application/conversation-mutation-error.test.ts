@@ -85,3 +85,20 @@ it("explains a pre-save revoked refusal apart from both refusals after save", as
   expect(unknown.uncertain).toBe(true)
   expect(unknown.message).toBe("Conversation command failed")
 })
+
+it("says how an agent that stopped at start ended, and nothing else", () => {
+  const exited = (details: unknown) =>
+    new NessaConversationMutationError(
+      "c",
+      "r",
+      "x",
+      new NessaRpcError("agent_exited", "agent_exited", details),
+      async () => "no",
+    )
+  expect(exited({ code: 3 }).message).toBe("Agent stopped at start (exit code 3)")
+  expect(exited({ signal: 9 }).message).toBe("Agent stopped at start (signal 9)")
+  expect(exited(undefined).message).toBe("Agent stopped at start")
+  expect(exited({ code: "3; rm" }).message).toBe("Agent stopped at start")
+  expect(exited({ code: 3 }).code).toBe(ConversationErrorCode.AgentExited)
+  expect(exited({ code: 3 }).uncertain).toBe(false)
+})

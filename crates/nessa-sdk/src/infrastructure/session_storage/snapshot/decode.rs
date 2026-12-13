@@ -580,6 +580,29 @@ mod storage_tree_tests {
         }
     }
     #[test]
+    fn an_agent_that_exited_at_start_passes_the_journal_shape() {
+        use crate::application::agent_execution::agents::AgentExit;
+        for exit in [
+            AgentExit {
+                code: Some(3),
+                signal: None,
+            },
+            AgentExit {
+                code: None,
+                signal: Some(9),
+            },
+            AgentExit::default(),
+        ] {
+            let error = AgentError::AgentExited(exit);
+            let text = serde_json::to_string(&SavedError::from(error.clone())).unwrap();
+            preflight_shape(text.as_bytes(), Shape::Error).unwrap_or_else(|refusal| {
+                panic!("{text}: {refusal}");
+            });
+            let saved: SavedError = serde_json::from_str(&text).unwrap();
+            assert_eq!(AgentError::try_from(saved).unwrap(), error);
+        }
+    }
+    #[test]
     fn storage_diagnostic_budget_follows_its_retained_role() {
         let diagnostic = "x".repeat(StorageError::DIAGNOSTIC_BYTES + 904);
         let plain = serde_json::json!({"Storage": {"Io": diagnostic}}).to_string();

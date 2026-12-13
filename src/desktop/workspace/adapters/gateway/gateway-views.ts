@@ -1017,6 +1017,9 @@ export function transcriptFrom(
     (latestTurn.uploads ?? []).length === 0
       ? { authenticationRefusalText: latestTurn.userText }
       : {}),
+    ...(view.lifecycle.failure?.code === "context_not_restored"
+      ? { openingRefused: true as const }
+      : {}),
     ...(view.usageLimitAutoContinue === undefined
       ? {}
       : { usageLimitAutoContinue: view.usageLimitAutoContinue }),

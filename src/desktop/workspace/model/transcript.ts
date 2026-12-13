@@ -118,6 +118,9 @@ export type Delivery =
       readonly model?: ModelRef
     }
 
+export const refusedOpening = (delivery: Delivery | undefined): boolean =>
+  delivery?.state === "failed" && delivery.diagnostic?.code === "context_not_restored"
+
 /**
  * How an admitted turn ended, as the gateway reported it, when it did not
  * simply finish or keep running. Separate from `Delivery`, which is only
@@ -573,6 +576,7 @@ export interface Transcript {
    * of its words alone would drop.
    */
   readonly authenticationRefusalText?: string
+  readonly openingRefused?: true
   /**
    * Whether this gateway schedules a continuation when a usage limit resets.
    * Shared by every conversation. Absent when the source did not say.

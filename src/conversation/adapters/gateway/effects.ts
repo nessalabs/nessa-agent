@@ -197,6 +197,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   conversations_not_configured: "conversations-not-configured",
   channel_not_found: "channel-not-found",
   agent_startup_deadline: "agent-startup-deadline",
+  agent_exited: "agent-exited",
   agent_sign_in_required: "agent-sign-in-required",
   sandbox_unavailable: "sandbox-unavailable",
   environment_not_configured: "environment-not-configured",
@@ -307,6 +308,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   context_not_restored: "unavailable",
   conversations_not_configured: "unavailable",
   agent_startup_deadline: "unavailable",
+  agent_exited: "unavailable",
   // No lease was granted for the agent's run. Whether one will be later
   // depends on the machine, not on this conversation, so nothing is promised.
   sandbox_unavailable: "unavailable",

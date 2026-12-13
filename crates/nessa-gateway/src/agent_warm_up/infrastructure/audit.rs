@@ -56,6 +56,7 @@ fn error(failure: &AgentError) -> Value {
                 AttachmentFailureCode::Cleanup => "cleanup",
                 AttachmentFailureCode::AgentUnavailable => "agent_unavailable",
                 AttachmentFailureCode::ContextNotRestored => "context_not_restored",
+                AttachmentFailureCode::AgentExited(_) => "agent_exited",
             },
         }),
         AgentError::AttachmentUnavailable(phase) => json!({
@@ -121,6 +122,9 @@ fn error(failure: &AgentError) -> Value {
             json!({"kind": "storage", "diagnostic": error.to_string()})
         }
         AgentError::Transport(detail) => json!({"kind": "transport", "diagnostic": detail}),
+        AgentError::AgentExited(exit) => {
+            json!({"kind": "agent_exited", "exitCode": exit.code, "signal": exit.signal})
+        }
         AgentError::Protocol(detail) => json!({"kind": "protocol", "diagnostic": detail}),
         AgentError::Configuration(detail) => {
             json!({"kind": "configuration", "diagnostic": detail})

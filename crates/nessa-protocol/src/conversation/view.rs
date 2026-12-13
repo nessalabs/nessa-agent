@@ -218,6 +218,16 @@ pub enum ConversationLifecyclePhase {
 pub struct ConversationStartupFailure {
     pub code: ConversationStartupFailureCode,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit: Option<ConversationAgentExit>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationAgentExit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signal: Option<i32>,
 }
 /// Stable category for a provider attachment failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -229,6 +239,7 @@ pub enum ConversationStartupFailureCode {
     Cleanup,
     AgentUnavailable,
     ContextNotRestored,
+    AgentExited,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

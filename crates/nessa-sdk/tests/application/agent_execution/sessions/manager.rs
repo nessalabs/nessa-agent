@@ -3896,3 +3896,50 @@ mod turn_outcome_records {
         assert!(manager.snapshot().await.unwrap().turn_outcomes.is_empty());
     }
 }
+
+mod handoff_take {
+    use super::*;
+    use crate::application::agent_execution::sessions::{HandoffId, HandoffKind, HandoffRecord};
+
+    /// FRESH-005: reading a turn's history takes nothing; the restart is
+    /// taken only once the provider owns the dispatch, so a turn refused
+    /// before anything was sent leaves it for the next.
+    #[tokio::test]
+    async fn a_restart_is_taken_only_once_its_turn_is_dispatched() {
+        let (manager, _lease, active) = manager(1).await;
+        let actor = ActionContext::new("nessa", "automatic_fresh", "fresh-1").unwrap();
+        let restart = HandoffRecord {
+            id: HandoffId::of_request(&actor),
+            kind: HandoffKind::Restart {
+                identity: ProviderIdentity::new("fixture", "model", "workspace").unwrap(),
+            },
+            actor,
+            at_ms: 9,
+            after_execution: Some(active),
+        };
+        manager
+            .evidence
+            .lock()
+            .await
+            .record(vec![SessionChange::Handoff(restart.clone())])
+            .unwrap();
+        let (_, taking) = manager.carried_history(1).await.unwrap();
+        assert_eq!(taking, Some(restart.id.clone()));
+        let (_, again) = manager.carried_history(1).await.unwrap();
+        assert_eq!(again, Some(restart.id.clone()), "nothing taken by reading");
+
+        manager.record_take(1, restart.id.clone()).await.unwrap();
+        let (_, after) = manager.carried_history(1).await.unwrap();
+        assert_eq!(after, None, "taken once");
+        let taken = manager
+            .evidence
+            .lock()
+            .await
+            .observed()
+            .unwrap()
+            .invocations[1]
+            .handoff
+            .clone();
+        assert_eq!(taken, Some(restart.id));
+    }
+}

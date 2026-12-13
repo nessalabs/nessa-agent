@@ -138,15 +138,16 @@ use nessa_protocol::conversation::domain::{
 use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::conversation::nudge;
 use nessa_protocol::conversation::view::{
-    ConversationApprovalModeChangeStatus, ConversationApprovalModeChangeView,
-    ConversationAttachmentEvidenceFailure, ConversationAttachmentEvidenceFailureCode,
-    ConversationBound, ConversationCapabilities, ConversationDisposition, ConversationEarlier,
-    ConversationLifecycle, ConversationLifecyclePhase, ConversationList, ConversationListEntry,
-    ConversationObservation, ConversationObservationCursor, ConversationPermission,
-    ConversationQuestion, ConversationQuestionEntry, ConversationReorderOutcome,
-    ConversationReviewEntry, ConversationReviewKind, ConversationRuntime,
-    ConversationSelectionView, ConversationStartupFailure, ConversationStartupFailureCode,
-    ConversationView, ListedPlan, SubmissionReceipt, AUTO_PICK_SURFACE,
+    ConversationAgentExit, ConversationApprovalModeChangeStatus,
+    ConversationApprovalModeChangeView, ConversationAttachmentEvidenceFailure,
+    ConversationAttachmentEvidenceFailureCode, ConversationBound, ConversationCapabilities,
+    ConversationDisposition, ConversationEarlier, ConversationLifecycle,
+    ConversationLifecyclePhase, ConversationList, ConversationListEntry, ConversationObservation,
+    ConversationObservationCursor, ConversationPermission, ConversationQuestion,
+    ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
+    ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
+    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, ListedPlan,
+    SubmissionReceipt, AUTO_PICK_SURFACE,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_sdk::application::agent_execution::{
@@ -1564,18 +1565,25 @@ fn report_opening_failure(id: &ConversationId, error: &AgentError) {
         report.message
     );
 }
-pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> &'static str {
+pub(super) fn attachment_failure_message(code: AttachmentFailureCode) -> String {
     match code {
-        AttachmentFailureCode::Audit => "Required attachment audit was not acknowledged.",
-        AttachmentFailureCode::Provider => "The agent provider could not attach.",
-        AttachmentFailureCode::Storage => "Attachment state could not be saved.",
-        AttachmentFailureCode::Cleanup => "Attachment cleanup could not be confirmed.",
+        AttachmentFailureCode::Audit => "Required attachment audit was not acknowledged.".into(),
+        AttachmentFailureCode::Provider => "The agent provider could not attach.".into(),
+        AttachmentFailureCode::Storage => "Attachment state could not be saved.".into(),
+        AttachmentFailureCode::Cleanup => "Attachment cleanup could not be confirmed.".into(),
         AttachmentFailureCode::AgentUnavailable => {
-            "This gateway does not offer the conversation's agent right now."
+            "This gateway does not offer the conversation's agent right now.".into()
         }
         AttachmentFailureCode::ContextNotRestored => {
-            "The agent could not reopen this chat's saved session."
+            "The agent could not reopen this chat's saved session.".into()
         }
+        AttachmentFailureCode::AgentExited(exit) => match (exit.code, exit.signal) {
+            (Some(code), _) => format!("Agent stopped at start (exit code {code})"),
+            (None, Some(signal)) => {
+                format!("Agent stopped at start (signal {signal})")
+            }
+            (None, None) => "Agent stopped at start".into(),
+        },
     }
 }
 /// Whether `live`'s agent runs at its conversation's approval mode. Attached,
@@ -1628,8 +1636,18 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
                 AttachmentFailureCode::ContextNotRestored => {
                     ConversationStartupFailureCode::ContextNotRestored
                 }
+                AttachmentFailureCode::AgentExited(_) => {
+                    ConversationStartupFailureCode::AgentExited
+                }
             },
-            message: attachment_failure_message(code).into(),
+            exit: match code {
+                AttachmentFailureCode::AgentExited(exit) => Some(ConversationAgentExit {
+                    code: exit.code,
+                    signal: exit.signal,
+                }),
+                _ => None,
+            },
+            message: attachment_failure_message(code),
         }
     };
     ConversationLifecycle {
@@ -1638,7 +1656,7 @@ fn lifecycle_view(agent: &Agent) -> ConversationLifecycle {
         evidence_failure: status.evidence_failure().map(|_| {
             ConversationAttachmentEvidenceFailure {
                 code: ConversationAttachmentEvidenceFailureCode::Audit,
-                message: attachment_failure_message(AttachmentFailureCode::Audit).into(),
+                message: attachment_failure_message(AttachmentFailureCode::Audit),
             }
         }),
     }
