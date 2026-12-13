@@ -5,9 +5,13 @@
  */
 import {
   GithubConnectState,
+  type GithubAddCommentResult,
   type GithubCommentsResult,
   type GithubConnection,
   type GithubFeedResult,
+  type GithubPullFilesResult,
+  type GithubPullFileTextResult,
+  type GithubReactCommentResult,
   type GithubRepositoriesResult,
 } from "../generated/product.js"
 
@@ -42,4 +46,20 @@ export function githubFeed(value: unknown): GithubFeedResult {
 
 export function githubComments(value: unknown): GithubCommentsResult {
   return value as GithubCommentsResult
+}
+
+export function githubAddComment(value: unknown): GithubAddCommentResult {
+  return value as GithubAddCommentResult
+}
+
+export function githubReactComment(value: unknown): GithubReactCommentResult {
+  return value as GithubReactCommentResult
+}
+
+export function githubPullFiles(value: unknown): GithubPullFilesResult {
+  return value as GithubPullFilesResult
+}
+
+export function githubPullFileText(value: unknown): GithubPullFileTextResult {
+  return value as GithubPullFileTextResult
 }

@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use serde_json::Value;
 
 use super::super::domain::{
-    AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
-    GithubUserRead,
+    AccessToken, CommitSha, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository,
+    GithubSignIn, GithubUserRead, GithubWriteKind,
 };
 
 /// The secret half of a device authorization, sent back with each poll.
@@ -128,6 +128,30 @@ pub trait GithubApi: Send + Sync {
     /// One bounded GET of the signed-in person's own installations. An
     /// adapter that cannot make it answers `InvalidAnswer`.
     async fn read_user(&self, _token: &AccessToken, _read: GithubUserRead) -> GithubResponse {
+        GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: Err(GithubReadFailure::InvalidAnswer),
+        }
+    }
+    async fn read_file_content(
+        &self,
+        _token: &AccessToken,
+        _repository: &GithubRepository,
+        _path: &str,
+        _sha: CommitSha,
+    ) -> GithubResponse {
+        GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: Err(GithubReadFailure::InvalidAnswer),
+        }
+    }
+    async fn write_repository(
+        &self,
+        _token: &AccessToken,
+        _repository: &GithubRepository,
+        _kind: GithubWriteKind,
+        _payload: Value,
+    ) -> GithubResponse {
         GithubResponse {
             meta: GithubAnswerMeta::default(),
             body: Err(GithubReadFailure::InvalidAnswer),

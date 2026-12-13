@@ -474,8 +474,14 @@ export function issueFilterFields(
 export function pullFilterFields(
   pulls: readonly GithubPullItem[],
   viewerLogin: string,
+  extraParticipants: readonly string[] = [],
 ): readonly FilterFieldSpec<GithubPullItem>[] {
-  const reviewers = uniqueSorted(pulls.flatMap((p) => p.reviewers))
+  const reviewers = uniqueSorted([
+    ...pulls.flatMap((p) => p.reviewers),
+    ...pulls.map((p) => p.author),
+    ...extraParticipants,
+    ...(viewerLogin ? [viewerLogin] : []),
+  ])
   return [
     {
       id: "review",

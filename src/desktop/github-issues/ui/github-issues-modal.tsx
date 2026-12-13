@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowRight,
   ArrowUpRight,
   CircleCheck,
   CircleDot,
   CircleX,
+  Code2,
   ExternalLink,
   GitMerge,
   GitPullRequest,
@@ -27,6 +28,7 @@ import {
 } from "../model/github-issues-model"
 import { GithubActivity, GithubMarkdown } from "./github-activity"
 import { useGithubOpenUrl } from "./github-issues-context"
+import { GithubPrCodeModal } from "./github-pr-code-modal"
 
 export function StateGlyph({ item }: { item: FeedItem }) {
   if (item.kind === "issue") {
@@ -127,7 +129,6 @@ function LinkCard({
 export function GithubDetailModal({
   item,
   viewerLogin,
-  positionText,
   nowMs,
   linkedItem,
   onClose,
@@ -137,7 +138,7 @@ export function GithubDetailModal({
 }: {
   item: FeedItem
   viewerLogin: string
-  positionText: string
+  positionText?: string
   nowMs: number
   linkedItem: FeedItem | null
   onClose: () => void
@@ -148,6 +149,11 @@ export function GithubDetailModal({
   const closeRef = useRef<HTMLButtonElement>(null)
   const openUrl = useGithubOpenUrl()
   const safeItemUrl = safeHttpsUrl(item.url)
+  const [showCode, setShowCode] = useState(false)
+
+  useEffect(() => {
+    setShowCode(false)
+  }, [item.key])
 
   useEffect(() => {
     closeRef.current?.focus()
@@ -175,9 +181,6 @@ export function GithubDetailModal({
             {item.repo} · {item.kind === "pr" ? "PR " : ""}#{item.number}
           </span>
           <span className="sp" />
-          {positionText ? <span className="gh-mpos">{positionText}</span> : null}
-          <span className="gh-kbd">J</span>
-          <span className="gh-kbd">K</span>
           {safeItemUrl ? (
             <button
               type="button"
@@ -291,6 +294,19 @@ export function GithubDetailModal({
             ) : (
               <>
                 <div className="gh-prop">
+                  <div className="k">Code</div>
+                  <div className="v">
+                    <button
+                      type="button"
+                      className="gh-code-btn"
+                      onClick={() => setShowCode(true)}
+                    >
+                      <Code2 />
+                      <span>Browse code</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="gh-prop">
                   <div className="k">Review</div>
                   <div className="v">
                     <span
@@ -383,6 +399,9 @@ export function GithubDetailModal({
           </aside>
         </div>
       </div>
+      {showCode && item.kind === "pr" ? (
+        <GithubPrCodeModal pull={item} onClose={() => setShowCode(false)} />
+      ) : null}
     </div>
   )
 }

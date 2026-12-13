@@ -293,8 +293,12 @@ export default function GithubIssuesView({
 
   const iFields = useMemo(() => issueFilterFields(issues), [issues])
   const pFields = useMemo(
-    () => pullFilterFields(pulls, viewerLogin),
-    [pulls, viewerLogin],
+    () =>
+      pullFilterFields(pulls, viewerLogin, [
+        ...issues.map((i) => i.author),
+        ...issues.flatMap((i) => (i.assignee ? [i.assignee] : [])),
+      ]),
+    [pulls, issues, viewerLogin],
   )
 
   const openIssueCount = useMemo(() => issues.filter((i) => i.open).length, [issues])

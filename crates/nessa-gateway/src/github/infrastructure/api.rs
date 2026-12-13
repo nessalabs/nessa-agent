@@ -16,7 +16,8 @@ use crate::github::application::{
     GithubReadFailure, GithubResponse, PollAnswer,
 };
 use crate::github::domain::{
-    AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
+    AccessToken, CommitSha, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead,
+    GithubWriteKind,
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
 
@@ -234,6 +235,53 @@ impl GithubApi for GithubHttps {
             false,
         )
     }
+
+    async fn read_file_content(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        path: &str,
+        sha: CommitSha,
+    ) -> GithubResponse {
+        let Ok(rel) = repository.content_path(path, sha) else {
+            return GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(GithubReadFailure::InvalidAnswer),
+            };
+        };
+        let url = self.app.at(&self.app.api_url, &rel);
+        let request = self
+            .client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose());
+        read_response(self.send_within(request, 256 * 1024).await, false)
+    }
+
+    async fn write_repository(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubWriteKind,
+        payload: Value,
+    ) -> GithubResponse {
+        let Ok(path) = repository.write_path(kind) else {
+            return GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(GithubReadFailure::InvalidAnswer),
+            };
+        };
+        let url = self.app.at(&self.app.api_url, &path);
+        let request = self
+            .client
+            .post(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose())
+            .json(&payload);
+        read_response(self.send_within(request, 256 * 1024).await, false)
+    }
 }
 
 fn read_response(sent: Result<Answer, Failed>, sent_etag: bool) -> GithubResponse {
@@ -269,7 +317,9 @@ fn conditional_answer(answer: &Answer, sent_etag: bool) -> Result<GithubBody, Gi
 /// (the secondary limit), and a refused sign-in otherwise.
 fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
     match answer.status {
-        200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
+        200 | 201 => {
+            serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
+        }
         403 if answer.rate_limited || names_rate_limit(&answer.body) => {
             Err(GithubReadFailure::RateLimited)
         }

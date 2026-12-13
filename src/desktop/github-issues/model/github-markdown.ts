@@ -80,6 +80,10 @@ function normalizeHtmlChunk(raw: string): string {
     const alt = extractAttr(attrs, "alt")?.trim() ?? ""
     return alt
   })
+  text = text.replace(
+    /!\[[^\]]*\]\(https:\/\/[^)\s]*vercel\.com\/static\/status\/[^)\s]+\)\s*/gi,
+    "",
+  )
   text = text.replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, "**$1**")
   text = text.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, "*$1*")
   text = text.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, "`$1`")

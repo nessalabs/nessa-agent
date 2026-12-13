@@ -34,6 +34,10 @@ export type GithubMethod =
   | "github.repositories"
   | "github.feed"
   | "github.comments"
+  | "github.addComment"
+  | "github.reactComment"
+  | "github.pullFiles"
+  | "github.pullFileText"
 
 /**
  * A `github.*` method that did not answer with a result.

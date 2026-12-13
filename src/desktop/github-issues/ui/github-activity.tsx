@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { isValidElement, useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
 } from "@nessa-ui/react/reply-markdown"
 import {
   ArrowUp,
-  Check,
   CircleDot,
+  ExternalLink,
   GitPullRequest,
-  MoreHorizontal,
   Paperclip,
-  SmilePlus,
+  ThumbsUp,
   UserCheck,
 } from "lucide-react"
 import type { GithubFeedComment } from "@nessa/client"
@@ -22,6 +21,24 @@ import {
 } from "../model/github-issues-model"
 import { splitGithubMarkdown } from "../model/github-markdown"
 import { useGithubFeedGateway, useGithubOpenUrl } from "./github-issues-context"
+
+function extractPlainText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(extractPlainText).join("")
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return extractPlainText(node.props.children)
+  }
+  return ""
+}
+
+function deploymentStatusClass(href: string, children: ReactNode): string | undefined {
+  if (!href.includes("vercel.com")) return undefined
+  const label = extractPlainText(children).trim().toLowerCase()
+  if (label === "ready") return "gh-md-status-ready"
+  if (label === "error" || label === "failed") return "gh-md-status-bad"
+  if (label === "building" || label === "queued") return "gh-md-status-wait"
+  return undefined
+}
 
 export function GithubMarkdown({
   body,
@@ -37,9 +54,11 @@ export function GithubMarkdown({
       a: ({ href, children }: Record<string, unknown> & { children?: ReactNode }) => {
         const safe = typeof href === "string" ? safeHttpsUrl(href) : undefined
         if (!safe) return <span>{children}</span>
+        const statusClass = deploymentStatusClass(safe, children)
         return (
           <a
             href={safe}
+            className={statusClass}
             onClick={(event) => {
               event.preventDefault()
               openUrl(safe)
@@ -101,8 +120,13 @@ export function GithubActivity({
   const [comments, setComments] = useState<readonly GithubFeedComment[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [draft, setDraft] = useState("")
+  const [sendingDraft, setSendingDraft] = useState(false)
   const [replyDrafts, setReplyDrafts] = useState<Readonly<Record<number, string>>>({})
+  const [sendingReplyId, setSendingReplyId] = useState<number | null>(null)
+  const [likedIds, setLikedIds] = useState<ReadonlySet<number>>(() => new Set())
+  const [likingIds, setLikingIds] = useState<ReadonlySet<number>>(() => new Set())
 
   useEffect(() => {
     let cancelled = false
@@ -121,6 +145,7 @@ export function GithubActivity({
       setLoading(true)
     }
     setError(null)
+    setActionError(null)
     void gateway.readComments(item.fullRepo, item.number).then((outcome) => {
       if (cancelled) return
       setLoading(false)
@@ -134,6 +159,67 @@ export function GithubActivity({
       cancelled = true
     }
   }, [gateway, item.fullRepo, item.number])
+
+  const postComment = async (body: string): Promise<boolean> => {
+    const trimmed = body.trim()
+    if (!trimmed) return false
+    if (!gateway?.addComment) {
+      openOnGithub(`${item.url}#new_comment_field`)
+      return false
+    }
+    setActionError(null)
+    const outcome = await gateway.addComment(item.fullRepo, item.number, trimmed)
+    if (outcome.ok) {
+      setComments((prev) =>
+        prev.some((c) => c.id === outcome.comment.id) ? prev : [...prev, outcome.comment],
+      )
+      return true
+    }
+    setActionError(outcome.sentence)
+    return false
+  }
+
+  const handleLike = async (comment: GithubFeedComment) => {
+    if (!gateway?.reactComment) {
+      openOnGithub(comment.url)
+      return
+    }
+    if (likingIds.has(comment.id) || likedIds.has(comment.id)) return
+    setActionError(null)
+    setLikingIds((prev) => new Set(prev).add(comment.id))
+    setLikedIds((prev) => new Set(prev).add(comment.id))
+    setComments((prev) =>
+      prev.map((c) =>
+        c.id === comment.id ? { ...c, likesCount: (c.likesCount ?? 0) + 1 } : c,
+      ),
+    )
+    const outcome = await gateway.reactComment(
+      item.fullRepo,
+      item.number,
+      comment.id,
+      "+1",
+    )
+    setLikingIds((prev) => {
+      const next = new Set(prev)
+      next.delete(comment.id)
+      return next
+    })
+    if (!outcome.ok) {
+      setLikedIds((prev) => {
+        const next = new Set(prev)
+        next.delete(comment.id)
+        return next
+      })
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === comment.id
+            ? { ...c, likesCount: Math.max(0, (c.likesCount ?? 1) - 1) }
+            : c,
+        ),
+      )
+      setActionError(outcome.sentence)
+    }
+  }
 
   return (
     <section className="gh-act" aria-label="Activity">
@@ -157,6 +243,9 @@ export function GithubActivity({
           const replyText = Object.hasOwn(replyDrafts, comment.id)
             ? (replyDrafts[comment.id] ?? "")
             : ""
+          const likes = comment.likesCount ?? 0
+          const liked = likedIds.has(comment.id)
+          const sendingReply = sendingReplyId === comment.id
           return (
             <article key={comment.id} className="gh-act-card">
               <header className="gh-act-card-head">
@@ -171,21 +260,17 @@ export function GithubActivity({
                 <span className="gh-act-tools">
                   <button
                     type="button"
-                    className="gh-act-tool"
-                    aria-label="React on GitHub"
-                    title="React on GitHub"
-                    onClick={() => openOnGithub(comment.url)}
+                    className={`gh-act-tool gh-act-like ${liked ? "liked" : ""}`}
+                    aria-label={liked ? "Liked" : "Like comment"}
+                    aria-pressed={liked}
+                    title={liked ? "Liked" : "Like comment (+1)"}
+                    disabled={likingIds.has(comment.id)}
+                    onClick={() => {
+                      void handleLike(comment)
+                    }}
                   >
-                    <SmilePlus />
-                  </button>
-                  <button
-                    type="button"
-                    className="gh-act-tool"
-                    aria-label="View on GitHub"
-                    title="View on GitHub"
-                    onClick={() => openOnGithub(comment.url)}
-                  >
-                    <Check />
+                    <ThumbsUp />
+                    {likes > 0 ? <span className="gh-act-like-n">{likes}</span> : null}
                   </button>
                   <button
                     type="button"
@@ -194,7 +279,7 @@ export function GithubActivity({
                     title="Open comment on GitHub"
                     onClick={() => openOnGithub(comment.url)}
                   >
-                    <MoreHorizontal />
+                    <ExternalLink />
                   </button>
                 </span>
               </header>
@@ -203,9 +288,19 @@ export function GithubActivity({
 
               <form
                 className="gh-act-reply"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault()
-                  openOnGithub(comment.url)
+                  const trimmed = replyText.trim()
+                  if (!trimmed || sendingReply) return
+                  setSendingReplyId(comment.id)
+                  const mention = comment.author.endsWith("[bot]")
+                    ? trimmed
+                    : `@${comment.author} ${trimmed}`
+                  const ok = await postComment(mention)
+                  setSendingReplyId(null)
+                  if (ok) {
+                    setReplyDrafts((prev) => ({ ...prev, [comment.id]: "" }))
+                  }
                 }}
               >
                 <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
@@ -213,6 +308,7 @@ export function GithubActivity({
                   value={replyText}
                   placeholder="Leave a reply…"
                   aria-label={`Reply to ${comment.author}`}
+                  disabled={sendingReply}
                   onChange={(e) =>
                     setReplyDrafts((prev) => ({ ...prev, [comment.id]: e.target.value }))
                   }
@@ -228,8 +324,9 @@ export function GithubActivity({
                 <button
                   type="submit"
                   className="gh-act-send"
-                  aria-label="Reply on GitHub"
-                  title="Reply on GitHub"
+                  aria-label="Send reply"
+                  title="Send reply"
+                  disabled={sendingReply || !replyText.trim()}
                 >
                   <ArrowUp />
                 </button>
@@ -251,11 +348,18 @@ export function GithubActivity({
         </div>
       ) : null}
 
+      {actionError ? <div className="gh-act-error">{actionError}</div> : null}
+
       <form
         className="gh-act-composer"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
-          openOnGithub(`${item.url}#new_comment_field`)
+          const trimmed = draft.trim()
+          if (!trimmed || sendingDraft) return
+          setSendingDraft(true)
+          const ok = await postComment(trimmed)
+          setSendingDraft(false)
+          if (ok) setDraft("")
         }}
       >
         <span className="gh-av">{initialsOf(viewerLogin || item.author)}</span>
@@ -263,6 +367,7 @@ export function GithubActivity({
           value={draft}
           placeholder="Leave a comment…"
           aria-label="Leave a comment"
+          disabled={sendingDraft}
           onChange={(e) => setDraft(e.target.value)}
         />
         <button
@@ -276,8 +381,9 @@ export function GithubActivity({
         <button
           type="submit"
           className="gh-act-send"
-          aria-label="Comment on GitHub"
-          title="Comment on GitHub"
+          aria-label="Post comment"
+          title="Post comment"
+          disabled={sendingDraft || !draft.trim()}
         >
           <ArrowUp />
         </button>

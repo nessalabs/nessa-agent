@@ -5,11 +5,16 @@ use super::{
 use crate::github::application::{GithubReadError, GithubReadFailure};
 use crate::github::domain::{
     parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
+    GithubWriteKind,
 };
+use base64::Engine as _;
 use futures_util::stream::{self, StreamExt};
 use nessa_protocol::product::generated::{
-    GithubCommentsParams, GithubCommentsResult, GithubErrorCode, GithubFeedCheckRun,
-    GithubFeedComment, GithubFeedIssue, GithubFeedParams, GithubFeedPull, GithubFeedResult,
+    GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
+    GithubErrorCode, GithubFeedCheckRun, GithubFeedComment, GithubFeedIssue, GithubFeedParams,
+    GithubFeedPull, GithubFeedResult, GithubPullFile, GithubPullFileTextParams,
+    GithubPullFileTextResult, GithubPullFilesParams, GithubPullFilesResult,
+    GithubReactCommentParams, GithubReactCommentResult,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::Value;
@@ -343,40 +348,362 @@ pub(super) async fn comments(github: &GithubRoutes, frame: &RequestFrame) -> Out
     let parsed: Vec<GithubFeedComment> = items
         .iter()
         .take(MAX_COMMENTS)
-        .filter_map(|item| {
-            let id = item["id"].as_u64()?;
-            if id == 0 {
-                return None;
-            }
-            let author = non_empty(item["user"]["login"].as_str().unwrap_or(""), "unknown", 256);
-            let author_avatar_url = item["user"]["avatar_url"]
-                .as_str()
-                .and_then(safe_avatar_url);
-            let body = truncate_chars(item["body"].as_str().unwrap_or(""), MAX_COMMENT_BODY_CHARS);
-            let created_at_ms = parse_ts_ms(item["created_at"].as_str());
-            let updated_at_ms = parse_ts_ms(item["updated_at"].as_str()).max(created_at_ms);
-            let fallback_url = format!(
-                "https://github.com/{}/issues/{}#issuecomment-{id}",
-                params.repository, params.number
-            );
-            let url = item["html_url"]
-                .as_str()
-                .and_then(safe_https_url)
-                .unwrap_or(fallback_url);
-            Some(GithubFeedComment {
-                id,
-                author,
-                author_avatar_url,
-                body,
-                created_at_ms,
-                updated_at_ms,
-                url,
-            })
-        })
+        .filter_map(|item| parse_comment(&params.repository, params.number, item))
         .collect();
     let truncated = items.len() > MAX_COMMENTS;
     let result = within_comments_budget(&frame.id, parsed, truncated);
     success(&frame.id, &result)
+}
+
+fn parse_comment(repository: &str, number: u64, item: &Value) -> Option<GithubFeedComment> {
+    let id = item["id"].as_u64()?;
+    if id == 0 {
+        return None;
+    }
+    let author = non_empty(item["user"]["login"].as_str().unwrap_or(""), "unknown", 256);
+    let author_avatar_url = item["user"]["avatar_url"]
+        .as_str()
+        .and_then(safe_avatar_url);
+    let body = truncate_chars(item["body"].as_str().unwrap_or(""), MAX_COMMENT_BODY_CHARS);
+    let created_at_ms = parse_ts_ms(item["created_at"].as_str());
+    let updated_at_ms = parse_ts_ms(item["updated_at"].as_str()).max(created_at_ms);
+    let fallback_url = format!("https://github.com/{repository}/issues/{number}#issuecomment-{id}");
+    let url = item["html_url"]
+        .as_str()
+        .and_then(safe_https_url)
+        .unwrap_or(fallback_url);
+    let likes_count = item["reactions"]["+1"].as_u64();
+    Some(GithubFeedComment {
+        id,
+        author,
+        author_avatar_url,
+        body,
+        created_at_ms,
+        updated_at_ms,
+        url,
+        likes_count,
+    })
+}
+
+pub(super) async fn add_comment(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubAddCommentParams>(frame.params.clone()) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let trimmed = params.body.trim();
+    if params.number == 0 || trimmed.is_empty() {
+        return failure(&frame.id, "invalid_request");
+    }
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let answer = match github
+        .connections
+        .write_repository(
+            &repo,
+            GithubWriteKind::IssueComment {
+                number: params.number,
+            },
+            serde_json::json!({ "body": trimmed }),
+        )
+        .await
+    {
+        Ok(value) => value,
+        Err(GithubReadError::NotConnected) => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+    let Some(comment) = parse_comment(&params.repository, params.number, &answer) else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    success(&frame.id, &GithubAddCommentResult { comment })
+}
+
+pub(super) async fn react_comment(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubReactCommentParams>(frame.params.clone())
+    else {
+        return failure(&frame.id, "invalid_request");
+    };
+    if params.comment_id == 0 {
+        return failure(&frame.id, "invalid_request");
+    }
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let content = match params.content.as_str() {
+        "+1" | "-1" | "laugh" | "confused" | "heart" | "hooray" | "rocket" | "eyes" => {
+            params.content.as_str()
+        }
+        _ => return failure(&frame.id, "invalid_request"),
+    };
+    let answer = match github
+        .connections
+        .write_repository(
+            &repo,
+            GithubWriteKind::CommentReaction {
+                comment_id: params.comment_id,
+            },
+            serde_json::json!({ "content": content }),
+        )
+        .await
+    {
+        Ok(value) => value,
+        Err(GithubReadError::NotConnected) => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+    let id = answer["id"].as_u64().unwrap_or(1).max(1);
+    success(
+        &frame.id,
+        &GithubReactCommentResult {
+            id,
+            content: content.to_owned(),
+        },
+    )
+}
+
+pub(super) async fn pull_files(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubPullFilesParams>(frame.params.clone()) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    if params.number == 0 {
+        return failure(&frame.id, "invalid_request");
+    }
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let (_stop_tx, stop) = tokio::sync::watch::channel(false);
+    let (pr_res, files_res) = tokio::join!(
+        github.connections.read_repository(
+            &repo,
+            GithubReadKind::PullRequest(params.number),
+            stop.clone(),
+        ),
+        github.connections.read_repository(
+            &repo,
+            GithubReadKind::PullFiles {
+                number: params.number,
+                page: 1,
+            },
+            stop,
+        ),
+    );
+    let pr = match pr_res {
+        Ok(v) => v,
+        Err(GithubReadError::NotConnected) => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+    let files_val = match files_res {
+        Ok(v) => v,
+        Err(GithubReadError::NotConnected) => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+    let Some(base_sha) = pr["base"]["sha"].as_str().and_then(CommitSha::parse) else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    let Some(head_sha) = pr["head"]["sha"].as_str().and_then(CommitSha::parse) else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    let Some(items) = files_val.as_array() else {
+        return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str());
+    };
+    let mut files: Vec<GithubPullFile> = Vec::with_capacity(items.len().min(300));
+    for item in items.iter().take(300) {
+        let Some(path) = item["filename"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 1024)
+        else {
+            continue;
+        };
+        let old_path = item["previous_filename"]
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 1024)
+            .map(str::to_owned);
+        let status = match item["status"].as_str() {
+            Some("added") => "added",
+            Some("removed") => "deleted",
+            Some("renamed") => "renamed",
+            _ => "modified",
+        }
+        .to_owned();
+        let additions = item["additions"].as_u64().unwrap_or(0);
+        let deletions = item["deletions"].as_u64().unwrap_or(0);
+        let binary = item["patch"].is_null() && additions == 0 && deletions == 0;
+        files.push(GithubPullFile {
+            path: path.to_owned(),
+            old_path,
+            status,
+            additions,
+            deletions,
+            binary,
+        });
+    }
+    let truncated = items.len() >= 100;
+    success(
+        &frame.id,
+        &GithubPullFilesResult {
+            base_sha: base_sha.as_str().to_owned(),
+            head_sha: head_sha.as_str().to_owned(),
+            files,
+            truncated,
+        },
+    )
+}
+
+const MAX_DIFF_TEXT_BYTES: usize = 110_000;
+
+fn decode_github_content(value: &Value) -> Result<String, &'static str> {
+    if value["encoding"].as_str() != Some("base64") {
+        return Err("binary");
+    }
+    let raw = value["content"].as_str().unwrap_or("");
+    let compact: String = raw.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(compact)
+        .map_err(|_| "binary")?;
+    if bytes.len() > MAX_DIFF_TEXT_BYTES {
+        return Err("tooLarge");
+    }
+    if bytes.contains(&0) {
+        return Err("binary");
+    }
+    String::from_utf8(bytes).map_err(|_| "binary")
+}
+
+pub(super) async fn pull_file_text(github: &GithubRoutes, frame: &RequestFrame) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<GithubPullFileTextParams>(frame.params.clone())
+    else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Some((owner, name)) = params.repository.split_once('/') else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(repo) = GithubRepository::new(owner, name) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let base_sha = params.base_sha.as_deref().and_then(CommitSha::parse);
+    let head_sha = params.head_sha.as_deref().and_then(CommitSha::parse);
+    let old_path = params.old_path.as_deref().unwrap_or(&params.path);
+
+    let old_fut = async {
+        match base_sha {
+            Some(sha) => Some(
+                github
+                    .connections
+                    .read_file_content(&repo, old_path, sha)
+                    .await,
+            ),
+            None => None,
+        }
+    };
+    let new_fut = async {
+        match head_sha {
+            Some(sha) => Some(
+                github
+                    .connections
+                    .read_file_content(&repo, &params.path, sha)
+                    .await,
+            ),
+            None => None,
+        }
+    };
+    let (old_res, new_res) = tokio::join!(old_fut, new_fut);
+
+    let parse_side =
+        |res: Option<Result<Value, GithubReadError>>| -> Result<Option<String>, &'static str> {
+            match res {
+                None => Ok(None),
+                Some(Err(GithubReadError::Api(GithubReadFailure::NotFound))) => Ok(None),
+                Some(Err(GithubReadError::Api(GithubReadFailure::TooLarge))) => Err("tooLarge"),
+                Some(Err(GithubReadError::NotConnected)) => Err("notConnected"),
+                Some(Err(_)) => Err("unreachable"),
+                Some(Ok(val)) => decode_github_content(&val).map(Some),
+            }
+        };
+
+    let old_text = match parse_side(old_res) {
+        Ok(t) => t,
+        Err("tooLarge") => {
+            return success(
+                &frame.id,
+                &GithubPullFileTextResult {
+                    state: "tooLarge".to_owned(),
+                    old_text: None,
+                    new_text: None,
+                    limit: Some(MAX_DIFF_TEXT_BYTES as u64),
+                },
+            );
+        }
+        Err("binary") => {
+            return success(
+                &frame.id,
+                &GithubPullFileTextResult {
+                    state: "binary".to_owned(),
+                    old_text: None,
+                    new_text: None,
+                    limit: None,
+                },
+            );
+        }
+        Err("notConnected") => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+
+    let new_text = match parse_side(new_res) {
+        Ok(t) => t,
+        Err("tooLarge") => {
+            return success(
+                &frame.id,
+                &GithubPullFileTextResult {
+                    state: "tooLarge".to_owned(),
+                    old_text: None,
+                    new_text: None,
+                    limit: Some(MAX_DIFF_TEXT_BYTES as u64),
+                },
+            );
+        }
+        Err("binary") => {
+            return success(
+                &frame.id,
+                &GithubPullFileTextResult {
+                    state: "binary".to_owned(),
+                    old_text: None,
+                    new_text: None,
+                    limit: None,
+                },
+            );
+        }
+        Err("notConnected") => {
+            return failure(&frame.id, GithubErrorCode::GithubNotConnected.as_str());
+        }
+        Err(_) => return failure(&frame.id, GithubErrorCode::GithubUnreachable.as_str()),
+    };
+
+    success(
+        &frame.id,
+        &GithubPullFileTextResult {
+            state: "ready".to_owned(),
+            old_text,
+            new_text,
+            limit: None,
+        },
+    )
 }
 
 enum ResolveError {

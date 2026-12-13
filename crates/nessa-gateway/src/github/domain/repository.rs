@@ -95,6 +95,16 @@ pub enum GithubReadKind {
         number: u64,
         page: u32,
     },
+    PullFiles {
+        number: u64,
+        page: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GithubWriteKind {
+    IssueComment { number: u64 },
+    CommentReaction { comment_id: u64 },
 }
 
 /// A full commit id: forty lowercase hexadecimal characters.
@@ -137,7 +147,8 @@ impl GithubReadKind {
             | Self::CheckRuns { .. }
             | Self::RecentIssues { .. }
             | Self::RecentPulls { .. }
-            | Self::IssueComments { .. } => 4 * 1024 * 1024,
+            | Self::IssueComments { .. }
+            | Self::PullFiles { .. } => 4 * 1024 * 1024,
             Self::Issue(_)
             | Self::PullRequest(_)
             | Self::PullReviews { .. }
@@ -281,8 +292,56 @@ impl GithubRepository {
             {
                 format!("{root}/issues/{number}/comments?per_page=100&page={page}")
             }
+            GithubReadKind::PullFiles { number, page }
+                if number > 0 && (1..=GithubReadKind::MAX_LIST_PAGES).contains(&page) =>
+            {
+                format!("{root}/pulls/{number}/files?per_page=100&page={page}")
+            }
             _ => return Err(GithubReadInputError::Number),
         })
+    }
+
+    pub fn write_path(&self, kind: GithubWriteKind) -> Result<String, GithubReadInputError> {
+        let root = match &self.address {
+            Address::Named { owner, name } => format!("repos/{owner}/{name}"),
+            Address::Id(id) => format!("repositories/{id}"),
+        };
+        Ok(match kind {
+            GithubWriteKind::IssueComment { number } if number > 0 => {
+                format!("{root}/issues/{number}/comments")
+            }
+            GithubWriteKind::CommentReaction { comment_id } if comment_id > 0 => {
+                format!("{root}/issues/comments/{comment_id}/reactions")
+            }
+            _ => return Err(GithubReadInputError::Number),
+        })
+    }
+
+    pub fn content_path(
+        &self,
+        file_path: &str,
+        sha: CommitSha,
+    ) -> Result<String, GithubReadInputError> {
+        if file_path.is_empty() || file_path.len() > 1024 || file_path.starts_with('/') {
+            return Err(GithubReadInputError::Repository);
+        }
+        let mut encoded = Vec::new();
+        for segment in file_path.split('/') {
+            if segment.is_empty() || segment == "." || segment == ".." {
+                return Err(GithubReadInputError::Repository);
+            }
+            let part: String = url::form_urlencoded::byte_serialize(segment.as_bytes()).collect();
+            encoded.push(part);
+        }
+        let root = match &self.address {
+            Address::Named { owner, name } => format!("repos/{owner}/{name}"),
+            Address::Id(id) => format!("repositories/{id}"),
+        };
+        Ok(format!(
+            "{root}/contents/{}?ref={}",
+            encoded.join("/"),
+            sha.as_str()
+        ))
     }
 }
 
