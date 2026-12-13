@@ -988,7 +988,7 @@ export default function GithubIssuesView({
                 type="button"
                 className="gh-pill"
                 onClick={() =>
-                  openUrl("https://github.com/apps/nessa-agent/installations/new")
+                  openUrl("https://github.com/apps/nessalabs/installations/new")
                 }
               >
                 Choose repositories on GitHub
