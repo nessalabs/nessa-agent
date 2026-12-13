@@ -9,6 +9,7 @@ use std::sync::mpsc;
 mod content_process;
 mod download;
 mod enforce;
+mod enterprise;
 mod everyday;
 mod lifecycle;
 mod popup;
@@ -277,12 +278,17 @@ pub struct Page {
     can_go_forward: bool,
     store_back: bool,
     store_forward: bool,
+    passkey_fallback: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     blocked: Option<String>,
 }
 
 impl Page {
-    fn at(url: String, (can_go_back, can_go_forward): (bool, bool)) -> Self {
+    fn at(
+        url: String,
+        (can_go_back, can_go_forward): (bool, bool),
+        passkey_fallback: bool,
+    ) -> Self {
         Page {
             url,
             favicon: None,
@@ -294,12 +300,13 @@ impl Page {
             can_go_forward,
             store_back: false,
             store_forward: false,
+            passkey_fallback,
             blocked: None,
         }
     }
 
     fn blocked(url: String, message: &'static str) -> Self {
-        let mut page = Self::at(url, (false, false));
+        let mut page = Self::at(url, (false, false), false);
         page.blocked = Some(message.to_owned());
         page
     }
@@ -566,12 +573,12 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
     let script = everyday::page_script(rules.channel);
     let gate = Rc::clone(rules.gate);
     let download_notice = rules.popups.notifier();
+    let builder = rules.popups.secure_page(builder, move |request| {
+        let page = request.uri().to_string();
+        commands.page(key.clone(), page, request.into_body());
+    });
     enforce::navigation_rules(builder, rules.gate, rules.popups.notifier(), || {})
         .with_initialization_script(script)
-        .with_ipc_handler(move |request| {
-            let page = request.uri().to_string();
-            commands.page(key.clone(), page, request.into_body());
-        })
         .with_download_started_handler(move |url, destination| {
             if !enforce::download_allowed(&gate, &url, &download_notice) {
                 return false;
@@ -717,6 +724,7 @@ struct WryBrowser {
     everyday: Rc<std::cell::RefCell<everyday::EverydayStores>>,
     commands: BrowserCommands,
     gate: Rc<std::cell::RefCell<nessa_browser_policy::EnforcementGate>>,
+    enterprise: enterprise::EnterpriseSession,
 }
 
 impl WryBrowser {
@@ -734,6 +742,7 @@ impl WryBrowser {
                 #[cfg(windows)]
                 environment: None,
             }),
+            enterprise: enterprise::EnterpriseSession::new(),
         }
     }
 
@@ -743,6 +752,9 @@ impl WryBrowser {
         self.everyday
             .borrow_mut()
             .use_path(root.join("everyday.json"));
+        if self.profile.borrow().root.as_ref() == Some(&root) {
+            self.enterprise.reload(&root);
+        }
     }
 
     fn sign_ins(&self) -> ProfileAnswer {
@@ -753,6 +765,10 @@ impl WryBrowser {
         let answer = self.profile.borrow_mut().wipe();
         if matches!(answer, ProfileAnswer::Wiped) {
             self.everyday.borrow_mut().wipe();
+        }
+        if let Some(root) = self.profile.borrow().root.clone() {
+            enforce::reload(&self.gate, &root);
+            self.enterprise.reload(&root);
         }
         answer
     }
@@ -813,6 +829,7 @@ impl NativeBrowser for WryBrowser {
             bounds.as_ref(),
             Rc::clone(&self.everyday),
             private,
+            self.enterprise.clone(),
             Rc::clone(&self.gate),
         );
         let rect = bounds
@@ -861,10 +878,12 @@ impl NativeBrowser for WryBrowser {
             #[cfg(windows)]
             let view = if private {
                 with_rules(
-                    WebViewBuilder::new()
-                        .with_incognito(true)
-                        .with_visible(visible)
-                        .with_bounds(rect),
+                    popups.negotiate(
+                        WebViewBuilder::new()
+                            .with_incognito(true)
+                            .with_visible(visible)
+                            .with_bounds(rect),
+                    ),
                     &rules,
                 )
                 .build_as_child(window)
@@ -889,9 +908,11 @@ impl NativeBrowser for WryBrowser {
                     let view = {
                         let context = profile.context.as_mut().expect("browser profile");
                         with_rules(
-                            WebViewBuilder::new_with_web_context(context)
-                                .with_visible(visible)
-                                .with_bounds(rect),
+                            popups.negotiate(
+                                WebViewBuilder::new_with_web_context(context)
+                                    .with_visible(visible)
+                                    .with_bounds(rect),
+                            ),
                             &rules,
                         )
                         .build_as_child(window)
@@ -967,6 +988,7 @@ impl NativeBrowser for WryBrowser {
 
     fn navigate(&self, child: &BrowserChild, url: &Url) -> Result<Reply, String> {
         child.process.check()?;
+        child.popups.clear_passkey();
         let decision = self
             .gate
             .borrow_mut()
@@ -1027,7 +1049,11 @@ impl NativeBrowser for WryBrowser {
             }
             Action::Read | Action::Back | Action::Forward => {
                 let (store_back, store_forward) = child.travel_flags();
-                let mut page = Page::at(current_url(view)?, history(view, &action));
+                let mut page = Page::at(
+                    current_url(view)?,
+                    history(view, &action),
+                    child.popups.passkey_fallback(),
+                );
                 page.store_back = store_back;
                 page.store_forward = store_forward;
                 let pending = if matches!(action, Action::Read) {
@@ -1040,7 +1066,11 @@ impl NativeBrowser for WryBrowser {
             }
             Action::Snapshot => {
                 let (store_back, store_forward) = child.travel_flags();
-                let mut page = Page::at(current_url(view)?, history(view, &action));
+                let mut page = Page::at(
+                    current_url(view)?,
+                    history(view, &action),
+                    child.popups.passkey_fallback(),
+                );
                 page.store_back = store_back;
                 page.store_forward = store_forward;
                 return Ok((Some(page), snapshot::take(view).map(Pending::Picture)));

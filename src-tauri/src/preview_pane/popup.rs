@@ -12,6 +12,7 @@ use wry::{
 
 use nessa_browser_policy::{EnforcementGate, Surface};
 
+use super::enterprise::EnterpriseSession;
 use super::profile::{sheet_rect, PaneRect};
 use super::{website, Bounds, Browser};
 
@@ -29,6 +30,8 @@ pub(super) struct Popups {
     suppressing: Cell<bool>,
     stores: Rc<RefCell<EverydayStores>>,
     private: bool,
+    enterprise: EnterpriseSession,
+    passkey: Rc<Cell<bool>>,
     gate: Rc<RefCell<EnforcementGate>>,
 }
 
@@ -51,6 +54,7 @@ impl Popups {
         bounds: Option<&super::Bounds>,
         stores: Rc<RefCell<EverydayStores>>,
         private: bool,
+        enterprise: EnterpriseSession,
         gate: Rc<RefCell<EnforcementGate>>,
     ) -> Rc<Self> {
         let popups = Rc::new(Self {
@@ -62,6 +66,8 @@ impl Popups {
             suppressing: Cell::new(false),
             stores,
             private,
+            enterprise,
+            passkey: Rc::new(Cell::new(false)),
             gate,
         });
         popups.place(bounds);
@@ -125,6 +131,38 @@ impl Popups {
         drop(removed);
         self.suppressing.set(false);
         self.announce();
+    }
+
+    pub(super) fn passkey_fallback(&self) -> bool {
+        self.passkey.get()
+    }
+
+    pub(super) fn clear_passkey(&self) {
+        self.passkey.set(false);
+    }
+
+    pub(super) fn secure<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        self.secure_page(builder, |_| {})
+    }
+
+    pub(super) fn secure_page<'a>(
+        &self,
+        builder: WebViewBuilder<'a>,
+        on_page: impl Fn(wry::http::Request<String>) + 'static,
+    ) -> WebViewBuilder<'a> {
+        super::enterprise::secure(
+            builder,
+            &self.enterprise,
+            &self.passkey,
+            &self.window,
+            &self.key,
+            on_page,
+        )
+    }
+
+    #[cfg(windows)]
+    pub(super) fn negotiate<'a>(&self, builder: WebViewBuilder<'a>) -> WebViewBuilder<'a> {
+        super::enterprise::with_negotiate(builder, &self.enterprise)
     }
 
     pub(super) fn release(&self) {
@@ -257,6 +295,7 @@ fn build(
     let gate = Rc::clone(&popups.gate);
     let download_notice = popups.notifier();
     let close_owner = sheet_owner(popups);
+    let builder = popups.secure(builder);
     let builder =
         super::enforce::navigation_rules(builder, &popups.gate, popups.notifier(), move || {
             if let Some(popups) = close_owner.upgrade() {
