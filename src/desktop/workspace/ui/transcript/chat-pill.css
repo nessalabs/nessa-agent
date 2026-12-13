@@ -48,9 +48,7 @@
 /*
  * A thread's report, as the window shows it: one quiet line — the thread's
  * pill and what it did — at the size and colour of the transcript's other
- * event rows, rising into place once. It flows as a sentence, so a narrow
- * pane wraps it between words: the label stays on top and the pill with its
- * verb moves below as one unit, the title shortening before the verb does.
+ * event rows, rising into place once.
  */
 .workspace-thread-report {
   color: var(--desktop-muted);
