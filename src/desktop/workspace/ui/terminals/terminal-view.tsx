@@ -48,26 +48,33 @@ export const TerminalView = memo(function TerminalView({
     [view],
   )
   const lastFit = useRef<{ view: SourceView; fit: TerminalFit } | null>(null)
+  const pendingClaim = useRef<SourceView | null>(null)
   const sizing = useMemo(
     () =>
       view
         ? {
             fit: (fit: TerminalFit) => {
               lastFit.current = { view, fit }
-              if (ownsSize) view.focus(fit)
-              else view.fit(fit)
+              if (pendingClaim.current === view) {
+                pendingClaim.current = null
+                view.focus(fit)
+              } else view.fit(fit)
             },
             focus: (fit: TerminalFit) => {
               lastFit.current = { view, fit }
+              pendingClaim.current = null
               view.focus(fit)
             },
           }
         : null,
-    [view, ownsSize],
+    [view],
   )
   useEffect(() => {
+    pendingClaim.current = null
+    if (!ownsSize || !view) return
     const last = lastFit.current
-    if (ownsSize && view && last?.view === view) view.focus(last.fit)
+    if (last?.view === view) view.focus(last.fit)
+    else pendingClaim.current = view
   }, [ownsSize, view])
   if (!view || !sizing) return null
   // One Terminal per view: a pane switched to another terminal mounts a

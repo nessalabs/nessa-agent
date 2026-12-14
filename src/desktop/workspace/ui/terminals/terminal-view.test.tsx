@@ -67,11 +67,12 @@ it("a view that does not own the size reports its fit as a fit", async () => {
   expect(sent).toEqual(["fit 120x40"])
 })
 
-it("a view that owns the size reports its fit as focus", async () => {
+it("a view that owns the size claims it with its first fit and resizes it with later fits", async () => {
   const { source, sent } = fakeSource()
   await mount(source, true)
   drawn.onFit?.({ cols: 80, rows: 24 })
-  expect(sent).toEqual(["focus 80x24"])
+  drawn.onFit?.({ cols: 90, rows: 30 })
+  expect(sent).toEqual(["focus 80x24", "fit 90x30"])
 })
 
 it("a view that takes the size back claims its last fit again", async () => {
