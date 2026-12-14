@@ -26,6 +26,13 @@ elif mode == "local":
     reply["classification"] = "localOnly"
 elif mode == "missing":
     del reply["classification"]
+elif mode == "sequence":
+    reply = [1, request["id"], "reply", "open", "shareable", [["read"]]]
+elif mode == "map-capability":
+    reply["body"]["capabilities"] = [{"read": None}]
+elif mode == "duplicate-key":
+    print(json.dumps(reply).replace('"shareable"', '"localOnly", "classification": "shareable"'))
+    sys.exit()
 elif mode == "duplicate":
     reply["body"]["capabilities"] = ["read", "read"]
 elif mode == "no-read":

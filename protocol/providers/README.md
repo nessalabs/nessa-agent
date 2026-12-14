@@ -151,13 +151,14 @@ An uploaded snapshot can have unavailable mergeability throughout its lifetime.
 
 ### Gateway probe
 
-Configure one trusted executable in the environment used to start the local
+On Unix, configure one trusted executable in the environment used to start the local
 gateway. Set `NESSA_ISSUE_PROVIDER_PROGRAM` to its absolute path,
 `NESSA_ISSUE_PROVIDER_SCOPE` to the opaque scope and
 `NESSA_ISSUE_PROVIDER_ORGANIZATION` and `NESSA_ISSUE_PROVIDER_PRINCIPAL` to
 the Nessa identity that owns this registration. These are non-secret selectors.
 The provider resolves its own identity and credentials. Restart to change
-the registration.
+the registration. Other platforms decline registration until supervised
+process-tree cleanup is available.
 
 With a current administrator session authorized by Cedar for
 `credential.manage`, send this Product request on `/session`.

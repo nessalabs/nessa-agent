@@ -1,9 +1,10 @@
 mod infrastructure;
 
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_protocol::protocol::unique_value;
 use nessa_sdk::application::agent_execution::providers::HarnessProcess;
 use nessa_timer::clock::timeout;
-use serde::Deserialize;
+use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Semaphore;
@@ -51,7 +52,8 @@ impl Probe {
         principal: String,
         audit: PathBuf,
     ) -> Option<Self> {
-        if !executable.is_absolute()
+        if !cfg!(unix)
+            || !executable.is_absolute()
             || organization.is_empty()
             || principal.is_empty()
             || !(1..=2048).contains(&scope.chars().count())
@@ -113,34 +115,19 @@ impl Probe {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Reply {
-    v: u8,
-    id: String,
-    direction: String,
-    op: String,
-    classification: String,
-    body: Open,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Open {
-    capabilities: Vec<Capability>,
-}
-
-#[derive(Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "camelCase")]
-enum Capability {
-    Read,
-    Comment,
-    WriteBack,
-    Assign,
-    LinkChange,
-    Push,
-    Poll,
-    Verdict,
+fn valid_reply(value: &Value) -> bool {
+    static VALIDATOR: std::sync::OnceLock<Option<jsonschema::Validator>> =
+        std::sync::OnceLock::new();
+    VALIDATOR
+        .get_or_init(|| {
+            let schema: Value =
+                serde_json::from_str(include_str!("../../../../protocol/providers/v1.json"))
+                    .ok()?;
+            let replies = json!({"$defs":schema["$defs"], "$ref":"#/$defs/reply"});
+            jsonschema::options().offline().build(&replies).ok()
+        })
+        .as_ref()
+        .is_some_and(|validator| validator.is_valid(value))
 }
 
 async fn exchange(
@@ -165,19 +152,15 @@ async fn exchange(
     if bytes.len() as u64 > FRAME_LIMIT || bytes.pop() != Some(b'\n') || bytes.contains(&b'\n') {
         return Err(Unavailable);
     }
-    let reply: Reply = serde_json::from_slice(&bytes).map_err(|_| Unavailable)?;
-    let capabilities = reply.body.capabilities;
-    if reply.v != 1
-        || reply.direction != "reply"
-        || reply.op != "open"
-        || reply.id != id
-        || reply.classification != "shareable"
-        || !capabilities.contains(&Capability::Read)
-        || capabilities
-            .iter()
-            .collect::<std::collections::HashSet<_>>()
-            .len()
-            != capabilities.len()
+    let text = std::str::from_utf8(&bytes).map_err(|_| Unavailable)?;
+    let reply = unique_value(text).map_err(|_| Unavailable)?;
+    if !valid_reply(&reply)
+        || reply["op"] != "open"
+        || reply["id"] != id
+        || reply["classification"] != "shareable"
+        || !reply["body"]["capabilities"]
+            .as_array()
+            .is_some_and(|caps| caps.iter().any(|cap| cap == "read"))
     {
         return Err(Unavailable);
     }

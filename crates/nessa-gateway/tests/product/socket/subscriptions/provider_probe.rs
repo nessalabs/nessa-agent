@@ -60,9 +60,12 @@ async fn spec_provider_007_denied_before_launch() {
 #[tokio::test]
 async fn spec_provider_007_restricted_reply() {
     let (root, mut client, _) = configured(MembershipRole::Admin, "local").await;
-    for scenario in [
+    let scenarios = [
         "local",
         "missing",
+        "sequence",
+        "map-capability",
+        "duplicate-key",
         "duplicate",
         "no-read",
         "stale",
@@ -71,7 +74,8 @@ async fn spec_provider_007_restricted_reply() {
         "oversize",
         "crash",
         "timeout",
-    ] {
+    ];
+    for scenario in scenarios {
         fs::write(root.path().join("scenario"), scenario).unwrap();
         let reply = call(&mut client).await;
         assert_eq!(
@@ -89,7 +93,7 @@ async fn spec_provider_007_restricted_reply() {
             failures += 1;
         }
     }
-    assert_eq!(failures, 10);
+    assert_eq!(failures, scenarios.len());
     fs::write(root.path().join("scenario"), "read").unwrap();
     assert_eq!(call(&mut client).await["ok"], true);
     client.close().await;
