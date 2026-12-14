@@ -30,7 +30,7 @@ modelCheck:
 ---
 # Inspect devices and add a computer
 
-Devices lists the hub, worker computers, cloud connection and linked clients. Each poll reads device, cloud and linked evidence together. A failed device list retains the preceding hub and worker cards with an unreachable indication; failed cloud or linked reads instead yield absent evidence. Closing the page cancels its timer and discards late read completion. Polls may overlap; there is no revision fence between reads of the same mount, so a slow older poll can replace a newer answer.
+Devices lists the hub, worker computers, connected clouds and linked clients. A cloud has a tile only while its last read says its connection is saved (connected or locked); a disconnected or unreadable cloud has none and is reached from Add device › Cloud, which offers every cloud (`cloudListed` in `devices/model/devices.ts`, rule `DEVICELIST-001`). Each poll reads device, cloud and linked evidence together. A failed device list retains the preceding hub and worker cards with an unreachable indication; failed cloud or linked reads instead yield absent evidence. Closing the page cancels its timer and discards late read completion. Polls may overlap; there is no revision fence between reads of the same mount, so a slow older poll can replace a newer answer.
 
 Workers show online, draining or offline evidence and resource usage. Offline cards omit usage and count no live agents. Add computer supplies connection instructions; cloud settings reuse Boat connection fields and linked-client setup reuses [linked devices](linked-devices.md). These displays do not allocate a worker or establish authorization. The gateway remains authoritative.
 
@@ -56,5 +56,5 @@ Disposition: direct model. The bounded rule model section names the modeled owne
 
 Excluded: All exclusions stated in the owning Bounded rule model section remain outside verification.
 
-Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked. The SSH hosts paragraph was reviewed against `6245508a39a74f03f86dae1a1765c01cb307ce5f`.
+Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked. The SSH hosts paragraph was reviewed against `6245508a39a74f03f86dae1a1765c01cb307ce5f`. The connected-clouds sentence was reviewed against `ab99338914fd1381540f5a1f2aef581369d55c50`.
 

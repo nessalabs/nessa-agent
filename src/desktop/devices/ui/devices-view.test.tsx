@@ -148,22 +148,21 @@ it("manages Boat from its own page, with no trip to Settings", async () => {
       return { state: "disconnected" }
     },
   }
-  // Not connected is where the list once said "Connect in Settings ›".
   const { gateway, calls: reads } = fakeGateway({
     cloud: async () => ({ ok: true, value: "disconnected" }),
   })
   const { host, root } = await mount(gateway, false, boat)
-  // One word for where Boat stands, not "Offline" and "Not connected" both.
-  expect(text(host, "[data-devices-cloud] .devices-status")).toBe("Not connected")
-  expect(host.querySelector("[data-devices-cloud] .devices-tile-foot")).toBeNull()
-  expect(host.querySelector("[data-devices-cloud]")?.textContent).not.toContain("Offline")
+  expect(host.querySelector("[data-devices-cloud]")).toBeNull()
+  expect(host.textContent).not.toContain("Not connected")
   expect(host.textContent).not.toContain("Settings ›")
-  // Boat is drawn as a boat; one not connected sits still.
-  const tileBoat = host.querySelector("[data-devices-cloud] [data-slot=device-figure]")
-  expect(tileBoat?.getAttribute("data-kind")).toBe("boat")
-  expect(tileBoat?.hasAttribute("data-afloat")).toBe(false)
   await act(async () =>
-    (host.querySelector("[data-devices-cloud]") as HTMLElement).click(),
+    (host.querySelector('[data-devices-action="add"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-add="cloud"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-add-cloud="boat"]') as HTMLElement).click(),
   )
   await act(async () => {})
   expect(host.querySelector('[data-devices-page="cloud"] h1')?.textContent).toBe("Boat")
@@ -220,10 +219,24 @@ it("offers Unlock, not Sign in with Boat, while the vault is locked, then reads 
 it("says Unavailable, not Reading, when there is no Boat to read", async () => {
   const { host, root } = await mount(fakeGateway().gateway)
   await act(async () =>
-    (host.querySelector("[data-devices-cloud]") as HTMLElement).click(),
+    (host.querySelector('[data-devices-action="add"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-add="cloud"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-add-cloud="boat"]') as HTMLElement).click(),
   )
   await act(async () => {})
   expect(text(host, "[data-devices-cloud-state]")).toContain("Unavailable")
+  await act(async () => root.unmount())
+})
+
+it("leaves out a cloud that cannot be read", async () => {
+  const { gateway } = fakeGateway({ cloud: async () => ({ ok: false }) })
+  const { host, root } = await mount(gateway)
+  expect(host.querySelector("[data-devices-cloud]")).toBeNull()
+  expect(host.querySelector('[data-devices-linked="c1"]')).not.toBeNull()
   await act(async () => root.unmount())
 })
 
