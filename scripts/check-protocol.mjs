@@ -106,7 +106,6 @@ for (const { file, validate } of fixtureSpecs) {
   if (errors) fail(path, `fixture failed validation: ${JSON.stringify(errors)}`)
 }
 
-// Provider adapters share these wire vectors with the host protocol check.
 ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
 const validateProvider = ajv.compile(readJson(join(protocolDir, "providers/v1.json")))
 const providerVectors = join(protocolDir, "providers/vectors.json")
@@ -119,7 +118,6 @@ for (const { name, valid, frame } of frames) {
   if (validateProvider(frame) !== valid) fail(providerVectors, name)
 }
 
-// Decode only after joining bytes: a chunk boundary can split a UTF-8 character.
 const chunks = assembly.parts.map((part) => {
   const { frame } = frames.find(({ name }) => name === part)
   return Buffer.from(frame.body.data, "hex")

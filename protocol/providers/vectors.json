@@ -558,11 +558,21 @@
         ],
         "verdicts": [
           {
-            "revision": "r-one",
+            "revision": "r-two",
             "reviewer": "reader",
             "verdict": "approve"
           }
-        ]
+        ],
+        "status": {
+          "lifecycle": "open",
+          "mergeability": "mergeable",
+          "checks": [
+            {
+              "name": "Tests",
+              "status": "pass"
+            }
+          ]
+        }
       }
     },
     {
@@ -624,11 +634,21 @@
         ],
         "verdicts": [
           {
-            "revision": "r-one",
+            "revision": "r-two",
             "reviewer": "reader",
             "verdict": "approve"
           }
-        ]
+        ],
+        "status": {
+          "lifecycle": "open",
+          "mergeability": "mergeable",
+          "checks": [
+            {
+              "name": "Tests",
+              "status": "pass"
+            }
+          ]
+        }
       }
     },
     {

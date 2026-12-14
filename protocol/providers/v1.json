@@ -263,7 +263,7 @@
     "review": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "title", "revisions", "threads", "verdicts"],
+      "required": ["kind", "title", "revisions", "threads", "verdicts", "status"],
       "properties": {
         "kind": {
           "const": "review"
@@ -301,6 +301,9 @@
               }
             }
           }
+        },
+        "status": {
+          "$ref": "#/$defs/reviewStatus"
         }
       }
     },
@@ -1044,6 +1047,54 @@
         },
         "kind": {
           "enum": ["changed", "revoked", "capabilitiesChanged"]
+        }
+      }
+    },
+    "reviewStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lifecycle", "mergeability", "checks"],
+      "properties": {
+        "lifecycle": {
+          "enum": ["draft", "open", "closed", "merged", "unavailable"]
+        },
+        "mergeability": {
+          "enum": ["mergeable", "conflicting", "blocked", "unavailable"]
+        },
+        "checks": {
+          "oneOf": [
+            {
+              "enum": ["pass", "fail", "pending", "unavailable"]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "status"],
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/key"
+                  },
+                  "status": {
+                    "enum": ["pass", "fail", "pending", "unavailable"]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "durationSeconds": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "url": {
+                    "type": "string",
+                    "pattern": "^https://"
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     }

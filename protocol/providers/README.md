@@ -125,3 +125,26 @@ wire. Issue and review content represents the full value at one immutable versio
 
 The [wire fixtures](vectors.json) exercise decoding. Behavioral conformance
 also requires the scenarios in the [feature plan](../../design/features/issues/providers.md).
+
+### Review status
+
+The required status describes the review at the version returned by changed.
+Lifecycle, checks and mergeability are independent observations. Any change to
+them, including loss of information, requires a new opaque version and a put
+for the same handle, even if the latest revision and its verdicts are identical.
+Read returns that version's complete review. Replace the previous status as a
+unit. Reject a late read against a superseded version. Apply the same visibility,
+classification, Cedar and delivery checks to status, check names and URLs as to
+the rest of the review. URLs are untrusted display data.
+
+Use unavailable independently for each unknown or inapplicable fact. For checks,
+send either an aggregate observation or the complete nonempty list of current
+runs. With a list, any failure wins, then pending, then unavailable, then pass.
+If the list is partial, supply an authoritative aggregate or unavailable.
+Conflicting indicates an observed merge conflict. Blocked means a known
+obstacle other than a conflict. Mergeable describes the provider's assessment
+of the current revision. It grants no permission. Never infer a passing check
+from an empty list, approval from a merge, or readiness from absence of a
+conflict. A positive readiness indication requires an open review, passing
+checks, known mergeability of mergeable and current approval under host rules.
+An uploaded snapshot can have unavailable mergeability throughout its lifetime.
