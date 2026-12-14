@@ -391,7 +391,10 @@ fn as_person(
 /// owner.
 pub(super) fn person_of<'a>(registry: &'a Registry, membership: &'a str) -> &'a str {
     if membership.starts_with(super::SURFACE_PREFIX) {
-        &registry.owner_membership_id
+        registry
+            .owner_membership_id
+            .as_deref()
+            .unwrap_or(membership)
     } else {
         membership
     }

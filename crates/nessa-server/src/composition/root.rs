@@ -238,6 +238,7 @@ impl CompositionRoot {
         // can be holding this generation while this one starts.
         launch.forget_startup_failure();
         let config = Environment::from_system()?;
+        check_server_options(&options, &config)?;
         // The namespace lock on one machine, or a shared deployment's lease:
         // this process leads from here on, at a new epoch (ADR 1705).
         let leader = super::leader::lead(&config).await?;
@@ -564,7 +565,7 @@ impl CompositionRoot {
             stage = config.stage.as_str(),
             "nessa server listening",
         );
-        if serves_window && loopback_window {
+        if should_announce_web_sign_in(serves_window, loopback_window, &config) {
             tokio::task::spawn_blocking(|| {
                 super::cli::announce_sign_in(&super::cli::Stderr, || super::cli::sign_in_link(None))
             });
@@ -2519,6 +2520,66 @@ mod tests {
         let config = Environment::load(&MockEnv::new().set(STAGE, "ci")).expect("ci config");
         assert_eq!(config.stage, Stage::Ci);
     }
+
+    #[test]
+    fn provision_local_is_refused_with_a_hosted_identity_provider() {
+        let hosted = Environment::load(
+            &MockEnv::new()
+                .set("NESSA_IDENTITY_PROVIDER", "oidc")
+                .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+                .set("NESSA_IDENTITY_CLIENT_ID", "client")
+                .set("NESSA_IDENTITY_MEMBERS", "roster")
+                .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com"),
+        )
+        .expect("hosted config");
+        let local = Environment::load(&MockEnv::new()).expect("local config");
+
+        let refused =
+            check_server_options(&ServerOptions::new(LocalProvisioning::Automatic), &hosted);
+        assert!(matches!(refused, Err(RunError::Authentication(_))));
+        assert!(
+            check_server_options(&ServerOptions::new(LocalProvisioning::Manual), &hosted).is_ok()
+        );
+        assert!(
+            check_server_options(&ServerOptions::new(LocalProvisioning::Automatic), &local).is_ok()
+        );
+    }
+
+    #[test]
+    fn hosted_loopback_window_does_not_announce_local_web_sign_in() {
+        let hosted = Environment::load(
+            &MockEnv::new()
+                .set("NESSA_IDENTITY_PROVIDER", "oidc")
+                .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+                .set("NESSA_IDENTITY_CLIENT_ID", "client")
+                .set("NESSA_IDENTITY_MEMBERS", "roster")
+                .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com"),
+        )
+        .expect("hosted config");
+        let local = Environment::load(&MockEnv::new()).expect("local config");
+
+        assert!(!should_announce_web_sign_in(true, true, &hosted));
+        assert!(should_announce_web_sign_in(true, true, &local));
+        assert!(!should_announce_web_sign_in(false, true, &local));
+        assert!(!should_announce_web_sign_in(true, false, &local));
+    }
+}
+
+fn check_server_options(options: &ServerOptions, config: &Environment) -> Result<(), RunError> {
+    if options.provisioning == LocalProvisioning::Automatic && config.hosted_identity().is_some() {
+        return Err(RunError::Authentication(
+            "--provision-local cannot be used with a hosted identity provider".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn should_announce_web_sign_in(
+    serves_window: bool,
+    loopback_window: bool,
+    config: &Environment,
+) -> bool {
+    serves_window && loopback_window && config.hosted_identity().is_none()
 }
 
 #[cfg(test)]

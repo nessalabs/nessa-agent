@@ -37,10 +37,14 @@ pub(super) fn window_credential_ids(registry: &Registry) -> HashSet<String> {
 pub(super) fn catalogue_membership(
     registry: &Registry,
 ) -> Result<&MembershipInputDto, LocalStoreError> {
+    let owner_membership_id = registry
+        .owner_membership_id
+        .as_deref()
+        .ok_or(LocalStoreError::NotInitialized)?;
     let owner = registry
         .memberships
         .iter()
-        .find(|membership| membership.id == registry.owner_membership_id)
+        .find(|membership| membership.id == owner_membership_id)
         .ok_or(LocalStoreError::Corrupt)?;
     Ok(registry
         .memberships

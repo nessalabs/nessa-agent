@@ -248,7 +248,7 @@ impl nessa_deployment::application::DeploymentLease for LocalLease {
         Ok(if granted == Some(grant.epoch) {
             nessa_deployment::application::Held::Yours
         } else {
-            nessa_deployment::application::Held::Lost
+            nessa_deployment::application::Held::Lost { holder: None }
         })
     }
 

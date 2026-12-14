@@ -64,9 +64,7 @@ pub struct LaunchedProvider {
     identity: LaunchIdentity,
     request: BindingRequest,
     credentials: Option<Arc<dyn AgentCredentialSource>>,
-    /// Where a keyed agent's opens are recorded, with the sign-in its
-    /// binding was built with: its key, or its own login.
-    keyed: Option<(Arc<dyn AgentCredentialSource>, Option<AgentCredentialKind>)>,
+    fixed: Option<(Arc<dyn AgentCredentialSource>, Option<AgentCredentialKind>)>,
     built: Arc<dyn AgentProvider>,
     deleter: Arc<dyn ProviderSessionDeleter>,
     deleting: Arc<LaunchedDeletions<Launched>>,
@@ -82,19 +80,6 @@ pub struct Launch {
 }
 
 impl LaunchedProvider {
-    /// Bind `identity.agent` from `request` without starting a process.
-    /// Every process the binding starts is admitted by `gate` under
-    /// `identity`, whatever admission `request` carries.
-    ///
-    /// `credentials` is the store an agent with a kept credential reads at
-    /// each start; it is ignored for an agent whose descriptor names no kept
-    /// credential variable, and so is every credential variable `request`
-    /// carries for one that does. For a keyed agent it is where each open
-    /// records the sign-in the binding was built with.
-    ///
-    /// # Errors
-    /// The binding's own configuration failures. No credential store or
-    /// process is touched.
     pub fn launch(
         identity: LaunchIdentity,
         gate: Arc<dyn OpeningGate>,
@@ -106,11 +91,14 @@ impl LaunchedProvider {
             gate,
             identity: identity.clone(),
         }));
-        let keyed = credentials.clone().zip(keyed_kind(
-            identity.agent,
-            &request.config.credential_environment,
-        ));
-        let credentials = credentials.filter(|_| !kept_environment(identity.agent).is_empty());
+        let has_kept = !kept_environment(identity.agent).is_empty();
+        let fixed = credentials.clone().filter(|_| !has_kept).map(|records| {
+            (
+                records,
+                keyed_kind(identity.agent, &request.config.credential_environment).flatten(),
+            )
+        });
+        let credentials = credentials.filter(|_| has_kept);
         let Bound {
             provider,
             deleter,
@@ -121,7 +109,7 @@ impl LaunchedProvider {
                 identity,
                 request,
                 credentials,
-                keyed,
+                fixed,
                 built: provider,
                 deleter,
                 deleting: Arc::new(LaunchedDeletions::default()),
@@ -130,15 +118,12 @@ impl LaunchedProvider {
         })
     }
 
-    /// The binding an open of `session` starts, and the launch record it
-    /// holds while that process runs: with the credential read for this
-    /// start, or for a keyed agent the sign-in its binding was built with.
     async fn opening(
         &self,
         session: Option<&str>,
     ) -> Result<(Arc<dyn AgentProvider>, Option<LaunchLease>), ProviderOpenError> {
         let agent = self.identity.agent;
-        match (&self.credentials, &self.keyed) {
+        match (&self.credentials, &self.fixed) {
             (Some(credentials), _) => {
                 let (bound, kind) = self.current(credentials).await?;
                 let lease = session.and_then(|session| credentials.launched(session, agent, kind));

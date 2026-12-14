@@ -20,6 +20,7 @@ import {
   setComposerText,
 } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
+import { WorkspaceSourceError } from "../../application/ports"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
 import { ClockProvider } from "../../../../clock"
 import type { ModelRef } from "../../model/workspace-index"
@@ -32,6 +33,7 @@ import {
   type FakeSource,
 } from "../../testing"
 import { Conversation, PaneHome } from "./conversation"
+import { WorkspaceSendFailure } from "../send-failure"
 
 class Observer {
   observe() {}
@@ -471,8 +473,11 @@ describe("a pane's composer offers Stop while the agent is at work", () => {
 })
 
 describe("a chat shared with the person opens in the same view, offering only what the share gives", () => {
-  async function guest(access: "read" | "comment" | "use" | "ended") {
-    const source = fakeSource()
+  async function guest(
+    access: "read" | "comment" | "use" | "ended",
+    options?: { ownerName?: string; source?: ReturnType<typeof fakeSource> },
+  ) {
+    const source = options?.source ?? fakeSource()
     const store = testStore(source)
     store.dispatch(followWorkspace())
     await store.dispatch(loadWorkspace())
@@ -480,7 +485,11 @@ describe("a chat shared with the person opens in the same view, offering only wh
     await act(async () => {
       source.emit({
         kind: "session",
-        session: { ...summary("g", "desktop", 500, "idle", { revision: 1 }), access },
+        session: {
+          ...summary("g", "desktop", 500, "idle", { revision: 1 }),
+          access,
+          ...(options?.ownerName === undefined ? {} : { ownerName: options.ownerName }),
+        },
       })
       await settle()
     })
@@ -492,6 +501,7 @@ describe("a chat shared with the person opens in the same view, offering only wh
     model: host.querySelector(".desktop-chip-model") !== null,
     shield: host.querySelector("[data-access-mode]") !== null,
     readOnly: host.querySelector("[data-shared-read-only]") !== null,
+    commentOnly: host.querySelector("[data-shared-comment-only]")?.textContent ?? null,
     ended: host.querySelector("[data-shared-ended]") !== null,
   })
 
@@ -502,24 +512,116 @@ describe("a chat shared with the person opens in the same view, offering only wh
   })
 
   for (const [access, want] of [
-    ["read", { field: null, model: false, shield: false, readOnly: true, ended: false }],
+    [
+      "read",
+      {
+        field: null,
+        model: false,
+        shield: false,
+        readOnly: true,
+        commentOnly: null,
+        ended: false,
+      },
+    ],
     [
       "comment",
-      { field: "Comment…", model: false, shield: false, readOnly: false, ended: false },
+      {
+        field: "Comment…",
+        model: false,
+        shield: false,
+        readOnly: false,
+        commentOnly:
+          "You can comment on this chat but not send to it. Ask the owner for use access.",
+        ended: false,
+      },
     ],
     [
       "use",
-      { field: "Reply…", model: false, shield: false, readOnly: false, ended: false },
+      {
+        field: "Reply…",
+        model: false,
+        shield: false,
+        readOnly: false,
+        commentOnly: null,
+        ended: false,
+      },
     ],
-    ["ended", { field: null, model: false, shield: false, readOnly: false, ended: true }],
+    [
+      "ended",
+      {
+        field: null,
+        model: false,
+        shield: false,
+        readOnly: false,
+        commentOnly: null,
+        ended: true,
+      },
+    ],
   ] as const)
     it(`shared to ${access}`, async () => {
       await guest(access)
       expect(offered()).toEqual(want)
     })
 
+  it("names the owner in the comment-only note before typing", async () => {
+    await guest("comment", { ownerName: "Alice" })
+    const note = host.querySelector("[data-shared-comment-only]")
+    expect(note?.textContent).toBe(
+      "You can comment on this chat but not send to it. Ask Alice for use access.",
+    )
+    expect(note?.closest('[role="status"][aria-live="polite"]')).not.toBeNull()
+  })
+
+  it("falls back to the owner when ownerName is blank or unnamed", async () => {
+    await guest("comment", { ownerName: "   " })
+    expect(host.querySelector("[data-shared-comment-only]")?.textContent).toBe(
+      "You can comment on this chat but not send to it. Ask the owner for use access.",
+    )
+    await guest("comment", { ownerName: "Unnamed person" })
+    expect(host.querySelector("[data-shared-comment-only]")?.textContent).toBe(
+      "You can comment on this chat but not send to it. Ask the owner for use access.",
+    )
+  })
+
+  it("explains a share_comment_only refusal with the owner's name and hides Send again", async () => {
+    const source = fakeSource()
+    source.send = async () => {
+      throw new WorkspaceSourceError("not-supported", undefined, {
+        code: "share_comment_only",
+        message:
+          "You can comment on this chat but not send to it. Ask the owner for use access.",
+      })
+    }
+    const store = await guest("use", { ownerName: "Alice", source })
+    await act(async () => {
+      await store.dispatch(
+        sendMessage({ sessionId: "g", text: "Can you run this?", initiator: "person" }),
+      )
+      await settle()
+    })
+    expect(host.querySelector(".workspace-unsent-why")?.textContent).toBe(
+      "You can comment on this chat but not send to it. Ask Alice for use access.",
+    )
+    expect(host.querySelector("[data-unsent-retry]")).toBeNull()
+
+    await mount(store, <WorkspaceSendFailure sessionId="g" />)
+    expect(host.textContent).toContain(
+      "You can comment on this chat but not send to it. Ask Alice for use access.",
+    )
+    expect(
+      [...host.querySelectorAll("button")].find((b) =>
+        b.textContent?.includes("Send Again"),
+      ),
+    ).toBeUndefined()
+  })
+
   it("offers its owner the whole composer", async () => {
     await conversation()
-    expect(offered()).toMatchObject({ field: "Reply…", model: true, readOnly: false })
+    expect(offered()).toMatchObject({
+      field: "Reply…",
+      model: true,
+      readOnly: false,
+      commentOnly: null,
+    })
   })
 })

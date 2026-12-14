@@ -157,6 +157,7 @@ struct Statements {
     join: String,
     acquire: String,
     keep_alive: String,
+    inspect: String,
     release: String,
     publish: String,
     route: String,
@@ -200,6 +201,16 @@ impl PostgresLease {
                     "UPDATE {table} SET deadline=clock_timestamp()+make_interval(secs => $4)
                      WHERE epoch=$1 AND slot=$2 AND incarnation=$3
                        AND deadline >= clock_timestamp() RETURNING epoch"
+                ),
+                inspect: format!(
+                    "SELECT epoch, slot, incarnation,
+                       isfinite(deadline),
+                       isfinite(deadline) AND deadline >= clock_timestamp(),
+                       CASE WHEN isfinite(deadline)
+                            THEN GREATEST(EXTRACT(EPOCH FROM (clock_timestamp() - deadline)), 0.0)::double precision
+                            ELSE NULL
+                       END
+                     FROM {table}"
                 ),
                 release: format!(
                     "UPDATE {table} SET deadline='-infinity'
@@ -319,11 +330,52 @@ impl DeploymentLease for PostgresLease {
             )
             .await
             .map_err(unavailable)?;
-        Ok(if row.is_some() {
-            Held::Yours
+        if row.is_some() {
+            return Ok(Held::Yours);
+        }
+        let Some(observed) = client
+            .query_opt(&self.sql.inspect, &[])
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(Held::Lost { holder: None });
+        };
+        let row_epoch: i64 = observed.get(0);
+        let row_slot: Option<String> = observed.get(1);
+        let row_incarnation: Option<i64> = observed.get(2);
+        let finite_deadline: bool = observed.get(3);
+        let active: bool = observed.get(4);
+        let overdue_secs: Option<f64> = observed.get(5);
+        if row_epoch == epoch
+            && row_slot.as_deref() == Some(slot.as_str())
+            && row_incarnation == Some(incarnation)
+        {
+            if finite_deadline {
+                let overdue = overdue_secs
+                    .and_then(|secs| Duration::try_from_secs_f64(secs).ok())
+                    .unwrap_or(Duration::ZERO);
+                return Ok(Held::Expired { overdue });
+            }
+            return Ok(Held::Lost { holder: None });
+        }
+        let holder = if active {
+            match (row_slot, row_incarnation) {
+                (Some(holder_slot), Some(holder_incarnation)) => {
+                    SlotId::new(holder_slot).ok().and_then(|parsed_slot| {
+                        u64::try_from(holder_incarnation)
+                            .ok()
+                            .and_then(|value| Incarnation::new(value).ok())
+                            .map(|parsed_incarnation| {
+                                ReplicaId::new(parsed_slot, parsed_incarnation)
+                            })
+                    })
+                }
+                _ => None,
+            }
         } else {
-            Held::Lost
-        })
+            None
+        };
+        Ok(Held::Lost { holder })
     }
 
     async fn release(&self, grant: &LeaseGrant) -> Result<(), LeaseError> {

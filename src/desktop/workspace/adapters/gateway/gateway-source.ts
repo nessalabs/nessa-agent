@@ -355,6 +355,7 @@ export interface GuestChat {
   readonly conversationId: string
   readonly title?: string
   readonly access: Viewer | "ended"
+  readonly ownerName?: string
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
   /** Its summary, when a shared project's chat list named it. */
@@ -972,6 +973,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         questionDetails: rowQuestionDetails(sessionId, row),
       }),
       ...(guest ? { access: guest.access } : {}),
+      ...(guest?.ownerName === undefined ? {} : { ownerName: guest.ownerName }),
       ...(guest?.away === undefined ? {} : { away: guest.away }),
     }
     const held = summaries.get(sessionId)
@@ -2645,6 +2647,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (
           held &&
           held.access === chat.access &&
+          held.ownerName === chat.ownerName &&
           held.title === chat.title &&
           held.channelId === chat.channelId &&
           held.away === chat.away &&
@@ -3106,6 +3109,7 @@ function reasonFor(
     case ConversationErrorCode.ConversationConfigurationChanged:
     case ConversationErrorCode.ShareTargetNotPaired:
     case ConversationErrorCode.ShareGrantChanged:
+    case ConversationErrorCode.ShareCommentOnly:
     case ConversationErrorCode.CapabilitiesRefused:
     case ConversationErrorCode.IdempotencyConflict:
     case ConversationErrorCode.DrivePolicyUnenforceable:

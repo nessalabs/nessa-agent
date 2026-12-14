@@ -35,17 +35,23 @@ test("a replica that is stopping is not still the leader, even when the lead lin
   assert.equal(replicaRole("leading the deployment"), "leader")
   assert.equal(replicaRole("standing by: relaying sockets to the leader"), "standby")
   assert.equal(
-    replicaRole("leading the deployment\nanother replica leads the deployment; stopping"),
+    replicaRole("leading the deployment\nreplica b/2 now holds the lease; stopping"),
     "stopping",
   )
   assert.equal(
     replicaRole(
-      "leading the deployment\nthe deployment lease could not be renewed in time; stopping",
+      "leading the deployment\nthe lease expired before it was renewed (last renewal 2025-12-14T08:13:20Z, deadline 2025-12-14T08:13:30Z, 42.5s late); stopping",
     ),
     "stopping",
   )
   assert.equal(
-    replicaRole("another replica leads the deployment; stopping\nleading the deployment"),
+    replicaRole(
+      "leading the deployment\nthe deployment lease is no longer held; stopping",
+    ),
+    "stopping",
+  )
+  assert.equal(
+    replicaRole("replica b/2 now holds the lease; stopping\nleading the deployment"),
     "leader",
   )
   assert.equal(replicaRole(""), "unknown")
@@ -116,6 +122,9 @@ test("the planned stop and the replica name are the product's own", () => {
   )
   const code = /const TERM_ENDED_EXIT:\s*i32\s*=\s*(\d+)/.exec(leader)?.[1]
   assert.equal(Number(code), TERM_ENDED_EXIT)
+  assert.ok(leader.includes("the lease expired before it was renewed (last renewal "))
+  assert.ok(leader.includes("replica {}/{} now holds the lease; stopping"))
+  assert.ok(leader.includes("the deployment lease is no longer held; stopping"))
   const label = readFileSync(
     join(repoRoot, "crates/nessa-deployment/src/domain/label.rs"),
     "utf8",

@@ -156,18 +156,28 @@ export function personSubject(principalId: string): ShareSubject {
     : { kind: "person", id: principalId }
 }
 
+export function knownSubjectName(
+  subject: ShareSubject,
+  candidates?: Candidates,
+): string | undefined {
+  const normalized =
+    subject.kind === "person" && subject.organizationId === undefined
+      ? personSubject(subject.id)
+      : subject
+  if (normalized.kind === "group")
+    return candidates?.teams.find((team) =>
+      sameSubject(candidateSubject("group", team), normalized),
+    )?.name
+  return candidates?.people.find((each) =>
+    sameSubject(candidateSubject("person", each), normalized),
+  )?.name
+}
+
 /** The name a person reads for who a share is with. */
 export function subjectName(subject: ShareSubject, candidates?: Candidates): string {
-  if (subject.kind === "group")
-    return (
-      candidates?.teams.find((team) =>
-        sameSubject(candidateSubject("group", team), subject),
-      )?.name ?? "A team"
-    )
   return (
-    candidates?.people.find((each) =>
-      sameSubject(candidateSubject("person", each), subject),
-    )?.name ?? "Someone"
+    knownSubjectName(subject, candidates) ??
+    (subject.kind === "group" ? "A team" : "Someone")
   )
 }
 
@@ -286,6 +296,7 @@ export interface GuestChatEntry<Row extends SharedChatRow = SharedChatRow> {
   readonly conversationId: string
   readonly title?: string
   readonly access: ShareAccess | "ended"
+  readonly owner?: ShareSubject
   /** The project it leads, when a project's share names it as the lead. */
   readonly channelId?: string
   /** The chat's summary, when a shared project's `share.chats` listed it. */
@@ -421,6 +432,7 @@ export function guestChats<Row extends SharedChatRow>(
       next.set(row.conversationId, {
         conversationId: row.conversationId,
         access,
+        ...(share.owner === undefined ? {} : { owner: share.owner }),
         row,
         ...(row.title ? { title: row.title } : {}),
       })
@@ -441,6 +453,7 @@ export function guestChats<Row extends SharedChatRow>(
     next.set(conversationId, {
       conversationId,
       access: share.access,
+      ...(share.owner === undefined ? {} : { owner: share.owner }),
       ...(share.title === undefined ? {} : { title: share.title }),
     })
   }

@@ -57,6 +57,9 @@ tauri-plugin-clipboard-manager = "2"
 # The workspace patch pins the fork that adds frame navigation and pop-up close.
 wry = { version = "0.55", default-features = false, features = ["os-webview"] }
 nessa-browser-policy = { path = "../crates/nessa-browser-policy" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "=0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+url = "2"
 
 # The frosted surface is a native NSVisualEffectView rather than a CSS
 # `backdrop-filter`: on a transparent, undecorated macOS window the CSS filter

@@ -289,23 +289,28 @@
 
 .workspace-unsent {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
+  max-width: 100%;
   margin-top: 6px;
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
-  white-space: nowrap;
 }
 
 .workspace-unsent-why {
+  min-width: 0;
   margin-inline-end: 6px;
   color: var(--desktop-faint);
+  overflow-wrap: anywhere;
+  text-align: end;
 }
 
 .workspace-unsent-action {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   min-height: 26px;
   padding: 0 9px;
   border: 0;
@@ -314,6 +319,7 @@
   color: var(--desktop-muted);
   font: inherit;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--desktop-fast) var(--desktop-out),

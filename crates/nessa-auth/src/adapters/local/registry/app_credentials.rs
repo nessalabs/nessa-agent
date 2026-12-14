@@ -98,8 +98,12 @@ impl LocalCredentialStore {
                 if registry.revision != snapshot.revision {
                     return Err(AccessError::StaleRevision);
                 }
-                let owner = MembershipId::new(&registry.owner_membership_id)
-                    .map_err(|_| AccessError::Unavailable)?;
+                let owner_membership_id = registry
+                    .owner_membership_id
+                    .as_deref()
+                    .ok_or(AccessError::Unavailable)?;
+                let owner =
+                    MembershipId::new(owner_membership_id).map_err(|_| AccessError::Unavailable)?;
                 let owner_principal = owner_principal(registry)?;
                 let panel = owner_panel(registry)
                     .map(|panel| MembershipId::new(&panel.id))
@@ -292,10 +296,14 @@ fn scoped_snapshot(
 
 /// The owner's own principal.
 fn owner_principal(registry: &Registry) -> Result<PrincipalId, AccessError> {
+    let owner_membership_id = registry
+        .owner_membership_id
+        .as_deref()
+        .ok_or(AccessError::Unavailable)?;
     let owner = registry
         .memberships
         .iter()
-        .find(|member| member.id == registry.owner_membership_id)
+        .find(|member| member.id == owner_membership_id)
         .ok_or(AccessError::Unavailable)?;
     PrincipalId::new(&owner.principal_id).map_err(|_| AccessError::Unavailable)
 }
@@ -303,10 +311,11 @@ fn owner_principal(registry: &Registry) -> Result<PrincipalId, AccessError> {
 /// The owner's desktop window membership: the active panel surface in the
 /// owner's organization, when one is provisioned.
 fn owner_panel(registry: &Registry) -> Option<&MembershipInputDto> {
+    let owner_membership_id = registry.owner_membership_id.as_deref()?;
     let owner = registry
         .memberships
         .iter()
-        .find(|member| member.id == registry.owner_membership_id)?;
+        .find(|member| member.id == owner_membership_id)?;
     registry.memberships.iter().find(|member| {
         member.principal_id == super::PANEL_PRINCIPAL
             && member.organization_id == owner.organization_id
@@ -388,10 +397,14 @@ pub(super) fn approved_app_binding(
     let StoredProof::App(AppProof::AppBearer { scope, .. }) = &stored.verifier else {
         return Err(AccessError::InvalidCredential);
     };
+    let owner_membership_id = registry
+        .owner_membership_id
+        .as_deref()
+        .ok_or(AccessError::Unavailable)?;
     let owner = registry
         .memberships
         .iter()
-        .find(|member| member.id == registry.owner_membership_id)
+        .find(|member| member.id == owner_membership_id)
         .ok_or(AccessError::Unavailable)?;
     let credential = &snapshot.credential;
     let app = ExtensionAppId::new(&scope.app_id).map_err(|_| AccessError::Unavailable)?;

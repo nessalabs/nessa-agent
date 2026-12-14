@@ -16,7 +16,12 @@ import {
   productBounds,
   type OrgApi,
 } from "@nessa/client"
-import { linkMac, type OrgLinkPorts } from "./link-mac"
+import {
+  linkMac,
+  supportsOrgAttestation,
+  supportsOrgShareOffers,
+  type OrgLinkPorts,
+} from "./link-mac"
 import { nothingToDo, offerPlan, type OfferSubject } from "../model/offer-plan"
 
 /** Runs in a row a keeper makes again because the one before changed something. */
@@ -65,6 +70,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
   for (const { gatewayId } of ports.organizations()) {
     try {
       const organization = await ports.organization(gatewayId)
+      if (!supportsOrgAttestation(organization)) continue
       const keys = await organization.org.keys()
       const link = status.link
       const here = link?.organizationId === keys.organizationId
@@ -84,6 +90,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
         status = await mac.org.linkStatus()
       }
       const linked = status.link?.organizationId === keys.organizationId
+      if (!supportsOrgShareOffers(organization)) continue
       const wanted = linked ? subjects(status) : []
       const { offers } = await organization.shares.sentOffers()
       const plan = offerPlan(

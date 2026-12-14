@@ -2,6 +2,7 @@ export {
   linkedGateway,
   linkedOrganization,
   linkMac,
+  supportsOrgGuestReach,
   type MacClient,
   type OrganizationClient,
   type OrgLinkPorts,

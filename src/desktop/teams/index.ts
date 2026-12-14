@@ -13,6 +13,7 @@ export { ProjectAccess } from "./ui/project-access"
 export { ReadFailure } from "./ui/read-failure"
 export type { PeopleList } from "./ui/people-section"
 export { OwnerMark, PersonMark, TeamMark } from "./ui/team-marks"
+export type { AddPeopleInvite } from "./ui/add-people-dialog"
 export { TeamPage } from "./ui/team-page"
 export { TeamsList } from "./ui/teams-list"
 export {

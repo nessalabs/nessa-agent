@@ -6,9 +6,14 @@ use nessa_deployment::application::{
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
 use nessa_deployment::{Epoch, RelayAddress, SlotId};
+use nessa_gateway::github::domain::rfc3339;
 use nessa_gateway::leader_relay::{relay_endpoint, stand_by, FileIdentity, RelayTiming, Serving};
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{
+    path::Path,
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 const RETRY_SHARE: u32 = 4;
 
@@ -587,18 +592,79 @@ impl Leader {
         tokio::spawn(async move {
             let end = ended.await;
             tasks.end();
-            match end {
-                LeadershipEnd::Released => return,
-                LeadershipEnd::Lost => {
-                    tracing::error!(epoch, "another replica leads the deployment; stopping")
-                }
-                LeadershipEnd::Expired => tracing::error!(
+            let Some(message) = format_lease_end(&end) else {
+                return;
+            };
+            match &end {
+                LeadershipEnd::Expired(expiry) => match expiry.overdue {
+                    Some(overdue) => tracing::error!(
+                        epoch,
+                        overdue_ms = u64::try_from(overdue.as_millis()).unwrap_or(u64::MAX),
+                        "{message}"
+                    ),
+                    None => tracing::error!(epoch, "{message}"),
+                },
+                LeadershipEnd::Lost {
+                    holder: Some(holder),
+                } => tracing::error!(
                     epoch,
-                    "the deployment lease could not be renewed in time; stopping"
+                    holder_slot = holder.slot().as_str(),
+                    holder_incarnation = holder.incarnation().get(),
+                    "{message}"
                 ),
+                LeadershipEnd::Lost { holder: None } => tracing::error!(epoch, "{message}"),
+                LeadershipEnd::Released => return,
             }
             std::process::exit(TERM_ENDED_EXIT);
         });
+    }
+}
+
+fn format_utc(time: SystemTime) -> String {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(elapsed) => {
+            let secs = i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX);
+            rfc3339(secs).unwrap_or_else(|| format!("unix:{}", elapsed.as_secs()))
+        }
+        Err(_) => "1970-01-01T00:00:00Z".to_owned(),
+    }
+}
+
+fn format_overdue(overdue: Duration) -> String {
+    if overdue >= Duration::from_secs(1) {
+        format!("{:.1}s", overdue.as_secs_f64())
+    } else {
+        format!("{}ms", overdue.as_millis())
+    }
+}
+
+fn format_lease_end(end: &LeadershipEnd) -> Option<String> {
+    match end {
+        LeadershipEnd::Released => None,
+        LeadershipEnd::Expired(expiry) => {
+            let last = format_utc(expiry.last_renewal);
+            let deadline = format_utc(expiry.deadline);
+            let message = match expiry.overdue {
+                Some(overdue) => format!(
+                    "the lease expired before it was renewed (last renewal {last}, deadline {deadline}, {} late); stopping",
+                    format_overdue(overdue),
+                ),
+                None => format!(
+                    "the lease expired before it was renewed (last renewal {last}, deadline {deadline}); stopping",
+                ),
+            };
+            Some(message)
+        }
+        LeadershipEnd::Lost {
+            holder: Some(holder),
+        } => Some(format!(
+            "replica {}/{} now holds the lease; stopping",
+            holder.slot().as_str(),
+            holder.incarnation().get(),
+        )),
+        LeadershipEnd::Lost { holder: None } => {
+            Some("the deployment lease is no longer held; stopping".to_owned())
+        }
     }
 }
 
@@ -720,5 +786,80 @@ mod tests {
         let records = leader.record_storage(local_records(&namespace)).unwrap();
         records.initialize().await.unwrap();
         records.shutdown().await.unwrap();
+    }
+}
+
+#[cfg(test)]
+mod format_tests {
+    use super::*;
+    use nessa_deployment::application::LeaseExpiry;
+    use nessa_deployment::{Incarnation, ReplicaId};
+
+    #[test]
+    fn expired_lease_message_names_last_renewal_deadline_and_lateness() {
+        let last_renewal = UNIX_EPOCH + Duration::from_secs(1_765_700_000);
+        let deadline = last_renewal + Duration::from_secs(10);
+        let late_seconds = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
+            last_renewal,
+            deadline,
+            overdue: Some(Duration::from_millis(42_500)),
+        }))
+        .expect("expired lease logs a message");
+        assert!(
+            late_seconds.contains("the lease expired before it was renewed"),
+            "{late_seconds}"
+        );
+        assert!(
+            late_seconds.contains("last renewal 2025-12-14T08:13:20Z"),
+            "{late_seconds}"
+        );
+        assert!(
+            late_seconds.contains("deadline 2025-12-14T08:13:30Z"),
+            "{late_seconds}"
+        );
+        assert!(late_seconds.contains("42.5s late"), "{late_seconds}");
+        assert!(!late_seconds.contains("another replica"), "{late_seconds}");
+
+        let subsecond = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
+            last_renewal,
+            deadline,
+            overdue: Some(Duration::from_millis(500)),
+        }))
+        .unwrap();
+        assert!(subsecond.contains("500ms late"), "{subsecond}");
+
+        let exact_second = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
+            last_renewal,
+            deadline,
+            overdue: Some(Duration::from_secs(1)),
+        }))
+        .unwrap();
+        assert!(exact_second.contains("1.0s late"), "{exact_second}");
+
+        let proactive = format_lease_end(&LeadershipEnd::Expired(LeaseExpiry {
+            last_renewal,
+            deadline,
+            overdue: None,
+        }))
+        .unwrap();
+        assert_eq!(
+            proactive,
+            "the lease expired before it was renewed (last renewal 2025-12-14T08:13:20Z, deadline 2025-12-14T08:13:30Z); stopping"
+        );
+    }
+
+    #[test]
+    fn superseded_lease_message_names_new_holder_slot_and_incarnation() {
+        let holder = ReplicaId::new(SlotId::new("a").unwrap(), Incarnation::new(2).unwrap());
+        let message = format_lease_end(&LeadershipEnd::Lost {
+            holder: Some(holder),
+        })
+        .expect("superseded lease logs a message");
+        assert_eq!(message, "replica a/2 now holds the lease; stopping");
+        assert_eq!(
+            format_lease_end(&LeadershipEnd::Lost { holder: None }).as_deref(),
+            Some("the deployment lease is no longer held; stopping")
+        );
+        assert_eq!(format_lease_end(&LeadershipEnd::Released), None);
     }
 }

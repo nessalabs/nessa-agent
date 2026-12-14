@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createServer, type Server } from "node:http"
 import type { Page } from "playwright"
+import hostedReturnDefaults from "../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
 import {
   closeSettings,
   nessaClient,
@@ -125,23 +126,102 @@ type HeldLoopback = {
   readonly reject: (reason: unknown) => void
 }
 
+let nextLoopbackId = 0
 const loopbacks = new Map<number, HeldLoopback>()
 const installedPages = new WeakSet<Page>()
 
 function closeAllLoopbacks(): void {
-  for (const [port, held] of loopbacks) {
-    loopbacks.delete(port)
+  for (const [id, held] of loopbacks) {
+    loopbacks.delete(id)
     held.reject("aborted")
     held.server.closeAllConnections()
     held.server.close()
   }
 }
 
+function isCallbackRequest(url: string | undefined): boolean {
+  if (!url) return false
+  const expected = hostedReturnDefaults.callbackPath
+  return url === expected || url.startsWith(`${expected}?`)
+}
+
+function closeLoopback(id: number, held: HeldLoopback, reason: string): Promise<void> {
+  loopbacks.delete(id)
+  held.reject(reason)
+  held.server.closeAllConnections()
+  return new Promise((resolve) => held.server.close(() => resolve()))
+}
+
+async function listenFixedPort(server: Server): Promise<void> {
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onError = (error: NodeJS.ErrnoException) => {
+        server.off("listening", onListening)
+        reject(error)
+      }
+      const onListening = () => {
+        server.off("error", onError)
+        resolve()
+      }
+      server.once("error", onError)
+      server.once("listening", onListening)
+      server.listen(hostedReturnDefaults.loopbackPort, hostedReturnDefaults.loopbackHost)
+    })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "EADDRINUSE")
+      throw new Error(hostedReturnDefaults.errors.portInUse, { cause: error })
+    throw error
+  }
+}
+
+async function probeRedirectHost(url: string): Promise<{
+  readonly status: number
+  readonly location: string | null
+  readonly contentType: string | null
+  readonly body: string | null
+} | null> {
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    })
+    const body =
+      response.status === 400
+        ? (await response.text().catch(() => "")).slice(0, 4096)
+        : (await response.body?.cancel().catch(() => {}), null)
+    return {
+      status: response.status,
+      location: response.headers.get("location"),
+      contentType: response.headers.get("content-type"),
+      body,
+    }
+  } catch {
+    return null
+  }
+}
+
 async function hostedSignInHost(
   command: string,
-  payload: { readonly port?: number } = {},
-): Promise<number | string> {
+  payload: { readonly id?: number; readonly url?: string } = {},
+): Promise<
+  | { readonly id: number; readonly port: number }
+  | {
+      readonly status: number
+      readonly location: string | null
+      readonly contentType: string | null
+      readonly body: string | null
+    }
+  | string
+  | null
+> {
+  if (command === "hosted_sign_in_probe_redirect") {
+    return typeof payload.url === "string" ? probeRedirectHost(payload.url) : null
+  }
   if (command === "hosted_sign_in_listen") {
+    for (const [priorId, prior] of [...loopbacks.entries()]) {
+      await closeLoopback(priorId, prior, hostedReturnDefaults.errors.cancelled)
+    }
     let resolveAnswer!: (value: string) => void
     let rejectAnswer!: (reason: unknown) => void
     const answered = new Promise<string>((resolve, reject) => {
@@ -150,7 +230,7 @@ async function hostedSignInHost(
     })
     answered.catch(() => {})
     const server = createServer((request, response) => {
-      if (request.method !== "GET" || !(request.url ?? "").startsWith("/callback")) {
+      if (request.method !== "GET" || !isCallbackRequest(request.url)) {
         response.writeHead(404).end()
         return
       }
@@ -159,34 +239,37 @@ async function hostedSignInHost(
         .end("<p>You are signed in. You can close this tab and go back to Nessa.</p>")
       const address = server.address()
       const port = typeof address === "object" && address !== null ? address.port : 0
-      resolveAnswer(`http://127.0.0.1:${port}${request.url}`)
+      resolveAnswer(`http://${hostedReturnDefaults.loopbackHost}:${port}${request.url}`)
     })
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject)
-      server.listen(0, "127.0.0.1", () => resolve())
-    })
+    await listenFixedPort(server)
     const address = server.address()
     if (typeof address !== "object" || address === null) {
       server.close()
       throw new Error("loopback return server got no port")
     }
-    loopbacks.set(address.port, {
+    nextLoopbackId += 1
+    const id = nextLoopbackId
+    loopbacks.set(id, {
       server,
       answered,
       resolve: resolveAnswer,
       reject: rejectAnswer,
     })
-    return address.port
+    return { id, port: address.port }
   }
 
-  const port = payload.port
-  const held = port === undefined ? undefined : loopbacks.get(port)
-  if (!held) throw new Error("not-listening")
-  if (command === "hosted_sign_in_cancel") held.reject("cancelled")
+  const id = payload.id
+  const held = id === undefined ? undefined : loopbacks.get(id)
+  if (command === "hosted_sign_in_cancel") {
+    if (held && id !== undefined)
+      await closeLoopback(id, held, hostedReturnDefaults.errors.cancelled)
+    return ""
+  }
+  if (!held) throw new Error(hostedReturnDefaults.errors.notListening)
   try {
     return await held.answered
   } finally {
-    if (port !== undefined) loopbacks.delete(port)
+    if (id !== undefined) loopbacks.delete(id)
     held.server.closeAllConnections()
     held.server.close()
   }

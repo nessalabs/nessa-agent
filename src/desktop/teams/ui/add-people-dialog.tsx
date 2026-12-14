@@ -4,11 +4,25 @@ import { CheckboxList } from "@nessa-ui/react/checkbox-list"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { SearchField } from "@nessa-ui/react/search-field"
 import type { TeamPerson } from "../model/owner"
+import type { UnmanagedReason } from "../model/team-invites"
 import type { Shown } from "../model/team-reads"
 import { peoplePageSize, shownOf } from "../model/team-tree"
 import type { PeopleList } from "./people-section"
 import { ReadFailure } from "./read-failure"
 import "./teams.css"
+
+export type AddPeopleInvite =
+  | { readonly status: "managed"; readonly onInvite: (email?: string) => void }
+  | { readonly status: "unmanaged"; readonly reason: UnmanagedReason }
+
+function unmanagedInviteText(reason: UnmanagedReason): string {
+  switch (reason) {
+    case "local":
+      return "This gateway has no sign-in for other people. Connect a team gateway to invite them."
+    case "provider":
+      return "People come from your identity provider. Add them there."
+  }
+}
 
 export function AddPeopleDialog({
   teamName,
@@ -19,7 +33,7 @@ export function AddPeopleDialog({
   onPick,
   onAdd,
   onCancel,
-  onInvite,
+  invite,
 }: {
   teamName: string
   people: Shown<PeopleList>
@@ -29,7 +43,7 @@ export function AddPeopleDialog({
   onPick: (membershipIds: readonly string[]) => void
   onAdd: () => void
   onCancel: () => void
-  onInvite?: (email?: string) => void
+  invite?: AddPeopleInvite
 }) {
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(peoplePageSize)
@@ -82,12 +96,12 @@ export function AddPeopleDialog({
       }}
       footer={
         <div className="teams-dialog-foot">
-          {onInvite && visible && visible.length > 0 ? (
+          {invite?.status === "managed" && visible && visible.length > 0 ? (
             <button
               type="button"
               className="teams-text-button"
               disabled={sending}
-              onClick={() => onInvite(trimmed.includes("@") ? trimmed : undefined)}
+              onClick={() => invite.onInvite(trimmed.includes("@") ? trimmed : undefined)}
             >
               Invite…
             </button>
@@ -131,15 +145,24 @@ export function AddPeopleDialog({
           ) : null}
           {visible.length === 0 ? (
             <div className="teams-picker-empty">
-              <p className="teams-empty">
-                {needle ? "No match." : "Everyone is already in this team."}
-              </p>
-              {onInvite ? (
+              <div className="teams-picker-empty-text" role="status">
+                <p className="teams-empty">
+                  {needle ? "No match." : "Everyone is already in this team."}
+                </p>
+                {invite?.status === "unmanaged" ? (
+                  <p className="teams-picker-note">
+                    {unmanagedInviteText(invite.reason)}
+                  </p>
+                ) : null}
+              </div>
+              {invite?.status === "managed" ? (
                 <Button
                   variant="tinted"
                   size="30"
                   disabled={sending}
-                  onClick={() => onInvite(trimmed.includes("@") ? trimmed : undefined)}
+                  onClick={() =>
+                    invite.onInvite(trimmed.includes("@") ? trimmed : undefined)
+                  }
                 >
                   {trimmed.includes("@") ? `Invite ${trimmed}…` : "Invite someone…"}
                 </Button>

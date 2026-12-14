@@ -194,7 +194,7 @@ fn delegated_membership_loss_is_an_error_never_missing_purpose() {
     let mut slot = f.store.slot().unwrap();
     let mut next = slot.as_ref().unwrap().clone();
     // The registry requires a designated active owner membership; transfer it before disabling the prior owner.
-    next.owner_membership_id = "other-admin-membership".into();
+    next.owner_membership_id = Some("other-admin-membership".into());
     let membership = next
         .memberships
         .iter_mut()

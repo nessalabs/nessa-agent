@@ -33,6 +33,7 @@ function signInThat(authorization: () => Promise<never>): HostedSignIn {
       audience: "c",
       scopes: [],
     },
+    verifyRedirect: async () => {},
     authorization,
   } as unknown as HostedSignIn
 }
@@ -235,4 +236,66 @@ it("accepts only an address whose socket the registry keeps, before anyone signs
     if (origin !== undefined)
       expect(normalizeGatewayUrl(socketUrl(origin)), each).not.toBeNull()
   }
+})
+
+it("tells the person when the provider refuses the app's return address", async () => {
+  const { HostedSignInError, HOSTED_REDIRECT_REFUSED_MESSAGE } =
+    await import("@nessa/client")
+  const probeRedirect = vi.fn(async () => null)
+  const verifyRedirect = vi.fn(async () => {
+    throw new HostedSignInError("redirect_refused", HOSTED_REDIRECT_REFUSED_MESSAGE)
+  })
+  const authorization = vi.fn(async () => ({
+    url: "https://idp.example.com/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A27420%2Fcallback",
+    request: {},
+  }))
+  const signIn = {
+    ...signInThat(() => Promise.reject(new Error("unused"))),
+    verifyRedirect,
+    authorization,
+  } as unknown as HostedSignIn
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
+  const openInBrowser = vi.fn()
+  const cancel = vi.fn()
+  const hostedReturn = async (): Promise<HostedReturn> => ({
+    redirectUri: "http://127.0.0.1:27420/callback",
+    probeRedirect,
+    wait: () => new Promise<string>(() => {}),
+    cancel,
+  })
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <AddOrganization
+          registry={{ add: vi.fn() } as unknown as GatewayRegistryPort}
+          hostedReturn={hostedReturn}
+          openInBrowser={openInBrowser}
+          onBack={vi.fn()}
+          onDone={vi.fn()}
+        />
+      </ClockProvider>,
+    ),
+  )
+  const input = container.querySelector<HTMLInputElement>("[data-organization-address]")
+  if (!input) throw new Error("no address field")
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, "team.example.com")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () =>
+    container
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  )
+  await press('[data-organization-action="sign-in"]')
+  expect(verifyRedirect).toHaveBeenCalledWith("http://127.0.0.1:27420/callback", {
+    probe: probeRedirect,
+  })
+  expect(authorization).not.toHaveBeenCalled()
+  expect(openInBrowser).not.toHaveBeenCalled()
+  expect(cancel).toHaveBeenCalled()
+  expect(container.querySelector("[data-organization-message]")?.textContent).toBe(
+    HOSTED_REDIRECT_REFUSED_MESSAGE,
+  )
 })

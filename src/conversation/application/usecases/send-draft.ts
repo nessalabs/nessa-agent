@@ -259,6 +259,7 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "The agent could not reopen this chat's saved session, so the message was not sent. It is back in the draft; start fresh to go on in a new session that is given the earlier turns."
     case "model-unavailable":
       return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
+    case "share-comment-only":
     case "agent-not-configured":
     case "agent-unsupported":
     case "agent-unavailable":

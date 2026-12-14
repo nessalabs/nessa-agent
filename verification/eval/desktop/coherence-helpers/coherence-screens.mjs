@@ -319,6 +319,25 @@ export const screens = [
       if (box) await page.mouse.move(box.x + box.width / 2, box.y + 8)
       await page.waitForTimeout(300)
     },
+    check: async (page) => {
+      if (view === "end") return []
+      const glyph = page.locator(
+        '[data-plan-in-chat] [data-slot="plan-step-glyph"][data-status="in_progress"]',
+      )
+      const durations = () =>
+        glyph.evaluate((node) =>
+          node.getAnimations({ subtree: true }).map((a) => a.effect.getTiming().duration),
+        )
+      const active = await durations()
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      const reduced = await durations()
+      return [
+        ...(active.length === 1 && active[0] === 1800
+          ? []
+          : [`Expected one 1800 ms plan rotation, got [${active}]`]),
+        ...(reduced.length ? ["Plan step still moves with reduced motion"] : []),
+      ]
+    },
     sources: [
       "src/desktop/seeded-window.ts",
       "src/desktop/workspace/ui/transcript/plan-in-chat.tsx",
@@ -1047,6 +1066,26 @@ export const screens = [
       "src/desktop/teams/ui/add-people-dialog.tsx",
       "src/desktop/teams/ui/team-page.tsx",
       "src/desktop/settings/ui/teams-tab.tsx",
+    ],
+  },
+  {
+    name: "settings-teams-add-people-unmanaged",
+    page: "/settings-preview.html?view=people-idp",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.getByRole("button", { name: "Engineering" }).click()
+      await page.locator('button[aria-label="Add people"]').click()
+      await page.locator(".teams-dialog").waitFor()
+      await page.locator('input[aria-label="Find someone"]').fill("zzz-no-match")
+      await page.locator(".teams-picker-note").waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/add-people-dialog.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+      "src/desktop/teams/ui/teams.css",
     ],
   },
   {

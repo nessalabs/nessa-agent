@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import {
   aws_cognito as cognito,
   Duration,
@@ -8,6 +9,19 @@ import {
 } from "aws-cdk-lib"
 import { Construct } from "constructs"
 import { ADMIN_GROUP } from "./names.ts"
+
+const HOSTED_RETURN = JSON.parse(
+  readFileSync(
+    new URL("../../../../protocol/defaults/hosted-sign-in-return.json", import.meta.url),
+    "utf8",
+  ),
+) as {
+  readonly loopbackHost: string
+  readonly loopbackPort: number
+  readonly callbackPath: string
+}
+
+const DESKTOP_LOOPBACK_CALLBACK = `http://${HOSTED_RETURN.loopbackHost}:${HOSTED_RETURN.loopbackPort}${HOSTED_RETURN.callbackPath}`
 
 export interface SignInProps {
   readonly gatewayAddress: string
@@ -83,7 +97,7 @@ export class SignIn extends Construct {
           cognito.OAuthScope.PROFILE,
         ],
         callbackUrls: [
-          "http://127.0.0.1/callback",
+          DESKTOP_LOOPBACK_CALLBACK,
           `https://${props.gatewayAddress}/?gateway`,
           `https://${props.gatewayAddress}/hosted-return.html`,
           "nessa://hosted/callback",

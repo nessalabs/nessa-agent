@@ -11,6 +11,7 @@ import {
   type NessaClient,
   type Stage,
 } from "@nessa/client"
+import { supportsOrgGuestReach } from "../../org-link"
 import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
 import { readChats, readReceived } from "./shares-gateway"
 
@@ -85,6 +86,10 @@ export function reachedPorts<W extends GuestSource>(
       const found = await clients.organization(last)
       if (found === "unlinked") last = undefined
       if (typeof found === "string") return found
+      if (!supportsOrgGuestReach(found.client)) {
+        last = undefined
+        return "unlinked"
+      }
       last = found.gatewayId
       const laptop = await clients.mac()
       const url = laptop.sessionUrl

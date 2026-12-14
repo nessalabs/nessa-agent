@@ -2,13 +2,23 @@ use super::{DeploymentLease, Held, LeaseError, LeaseGrant};
 use crate::{Epoch, ReplicaId, SlotId};
 use nessa_timer::clock;
 use nessa_timer::clock::Instant;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 use tokio::{sync::watch, task::JoinHandle};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LeaseExpiry {
+    pub last_renewal: SystemTime,
+    pub deadline: SystemTime,
+    pub overdue: Option<Duration>,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum LeadershipEnd {
-    Lost,
-    Expired,
+    Lost { holder: Option<ReplicaId> },
+    Expired(LeaseExpiry),
     Released,
 }
 
@@ -38,10 +48,16 @@ impl Leadership {
 
     pub async fn try_lead(&self) -> Result<Option<Term>, LeaseError> {
         let sent = clock::now();
+        let wall_sent = clock::wall_now();
         let Some(grant) = self.lease.acquire(&self.replica).await? else {
             return Ok(None);
         };
-        Ok(Some(Term::start(Arc::clone(&self.lease), grant, sent)))
+        Ok(Some(Term::start(
+            Arc::clone(&self.lease),
+            grant,
+            sent,
+            wall_sent,
+        )))
     }
 
     pub async fn lead(&self) -> Term {
@@ -63,9 +79,20 @@ pub struct Term {
 }
 
 impl Term {
-    fn start(lease: Arc<dyn DeploymentLease>, grant: LeaseGrant, sent: Instant) -> Self {
+    fn start(
+        lease: Arc<dyn DeploymentLease>,
+        grant: LeaseGrant,
+        sent: Instant,
+        wall_sent: SystemTime,
+    ) -> Self {
         let (end, ended) = watch::channel(None);
-        let keeper = tokio::spawn(keep(Arc::clone(&lease), grant.clone(), sent, end.clone()));
+        let keeper = tokio::spawn(keep(
+            Arc::clone(&lease),
+            grant.clone(),
+            sent,
+            wall_sent,
+            end.clone(),
+        ));
         Self {
             grant,
             lease,
@@ -181,15 +208,24 @@ async fn keep(
     lease: Arc<dyn DeploymentLease>,
     grant: LeaseGrant,
     sent: Instant,
+    mut last_renewal: SystemTime,
     end: watch::Sender<Option<LeadershipEnd>>,
 ) {
     let mut belief = Belief::granted(sent, grant.ttl);
+    let mut monotonic_deadline = sent + grant.ttl;
     let mut renew_at = belief.next_renewal(sent);
     loop {
         clock::sleep_until(renew_at.min(belief.until())).await;
         let sent = clock::now();
+        let wall_sent = clock::wall_now();
         if !belief.holds_at(sent) {
-            end.send_replace(Some(LeadershipEnd::Expired));
+            let deadline = last_renewal + grant.ttl;
+            let overdue = sent.checked_duration_since(monotonic_deadline);
+            end.send_replace(Some(LeadershipEnd::Expired(LeaseExpiry {
+                last_renewal,
+                deadline,
+                overdue,
+            })));
             return;
         }
         let answer = tokio::select! {
@@ -200,10 +236,20 @@ async fn keep(
         match answer {
             Some(Ok(Held::Yours)) => {
                 belief = belief.renewed(sent);
+                monotonic_deadline = monotonic_deadline.max(sent + grant.ttl);
+                last_renewal = wall_sent;
                 renew_at = belief.next_renewal(sent);
             }
-            Some(Ok(Held::Lost)) => {
-                end.send_replace(Some(LeadershipEnd::Lost));
+            Some(Ok(Held::Expired { overdue })) => {
+                end.send_replace(Some(LeadershipEnd::Expired(LeaseExpiry {
+                    last_renewal,
+                    deadline: last_renewal + grant.ttl,
+                    overdue: Some(overdue),
+                })));
+                return;
+            }
+            Some(Ok(Held::Lost { holder })) => {
+                end.send_replace(Some(LeadershipEnd::Lost { holder }));
                 return;
             }
             Some(Err(_)) | None => renew_at = sent + grant.ttl / 20,
