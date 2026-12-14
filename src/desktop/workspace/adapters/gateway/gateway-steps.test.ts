@@ -217,3 +217,74 @@ describe("a call to Nessa's shell", () => {
     ).toBe("reject")
   })
 })
+
+it("maps subagent tool steps onto the parent step on this device's clock", () => {
+  const step = toolStep(
+    tool({
+      title: "Agent",
+      kind: "other",
+      status: "running",
+      steps: [
+        {
+          toolId: "sub-1",
+          title: "Read src/main.rs",
+          kind: "read",
+          status: "completed",
+          startedAtMs: 999_100,
+          endedAtMs: 999_300,
+        },
+        {
+          toolId: "sub-2",
+          title: "Grep foo",
+          kind: "search",
+          status: "running",
+          startedAtMs: 999_400,
+        },
+      ],
+      stepsCut: true,
+    }),
+    clock,
+  )
+  expect(step.stepsCut).toBe(true)
+  expect(step.steps).toEqual([
+    {
+      kind: "step",
+      step: "read",
+      label: "Read src/main.rs",
+      id: "sub-1",
+      status: "completed",
+      startedAtMs: 989_100,
+      endedAtMs: 989_300,
+    },
+    {
+      kind: "step",
+      step: "search",
+      label: "Grep foo",
+      id: "sub-2",
+      status: "running",
+      startedAtMs: 989_400,
+    },
+  ])
+  const ended = toolStep(
+    tool({
+      title: "Agent",
+      status: "running",
+      steps: [{ toolId: "sub-2", title: "Grep foo", kind: "search", status: "running" }],
+    }),
+    { ...clock, turnEnded: true },
+  )
+  expect(ended.steps?.[0]?.status).toBe("stopped")
+  for (const status of ["completed", "failed"] as const) {
+    const parentDone = toolStep(
+      tool({
+        title: "Agent",
+        status,
+        steps: [
+          { toolId: "sub-2", title: "Grep foo", kind: "search", status: "running" },
+        ],
+      }),
+      clock,
+    )
+    expect(parentDone.steps?.[0]?.status).toBe("stopped")
+  }
+})

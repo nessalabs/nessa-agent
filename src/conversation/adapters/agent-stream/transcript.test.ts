@@ -292,3 +292,64 @@ it("carries an MCP tool's structured result beside its text, and none where it h
     structured: null,
   })
 })
+
+it("merges text across an omitted tool only when messageId is defined", () => {
+  const withDefined: typeof turns = [
+    {
+      id: "turn-defined",
+      from: "assistant",
+      executionId: "exec-1",
+      text: "First second.",
+      parts: [
+        {
+          offset: 0,
+          kind: "text",
+          messageId: "m1",
+          text: "First ",
+          toolId: "",
+          noticeId: "",
+        },
+        { offset: 1, kind: "tool", text: "", toolId: "omitted", noticeId: "" },
+        {
+          offset: 2,
+          kind: "text",
+          messageId: "m1",
+          text: "second.",
+          toolId: "",
+          noticeId: "",
+        },
+      ],
+    },
+  ]
+  const definedTexts = agentTranscript("chat", withDefined, [])
+    .events.filter((event) => event.payload.type === "assistant_text")
+    .map((event) => event.payload)
+  expect(definedTexts).toEqual([
+    {
+      type: "assistant_text",
+      text: "First second.",
+      block: { messageId: "m1", index: 0 },
+    },
+  ])
+
+  const withUndefined: typeof turns = [
+    {
+      id: "turn-undef",
+      from: "assistant",
+      executionId: "exec-2",
+      text: "First second.",
+      parts: [
+        { offset: 0, kind: "text", text: "First ", toolId: "", noticeId: "" },
+        { offset: 1, kind: "tool", text: "", toolId: "omitted", noticeId: "" },
+        { offset: 2, kind: "text", text: "second.", toolId: "", noticeId: "" },
+      ],
+    },
+  ]
+  const undefTexts = agentTranscript("chat", withUndefined, [])
+    .events.filter((event) => event.payload.type === "assistant_text")
+    .map((event) => event.payload)
+  expect(undefTexts).toEqual([
+    { type: "assistant_text", text: "First ", block: null },
+    { type: "assistant_text", text: "second.", block: null },
+  ])
+})

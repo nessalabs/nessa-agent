@@ -159,6 +159,10 @@
   margin: 0;
 }
 
+.workspace-transcript-note[data-earlier-turns] {
+  min-height: 28px;
+}
+
 /* ——— Messages ——— */
 
 .workspace-message {

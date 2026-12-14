@@ -2,6 +2,7 @@ import {
   clientDueAtMs,
   type ConversationTool,
   type ConversationToolChange,
+  type ConversationToolStep,
 } from "@nessa/client"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
@@ -137,6 +138,24 @@ export function shellReason(tool: ConversationTool): string | undefined {
  * clock to this device's by the view's own `serverNowMs`, as a usage limit's
  * reset does, so a running call's bar and the device's clock agree.
  */
+function subagentStep(
+  step: ConversationToolStep,
+  turnEnded: boolean,
+  onClient: (ms: number | undefined) => number | undefined,
+): StepPart {
+  const startedAtMs = onClient(step.startedAtMs)
+  const endedAtMs = onClient(step.endedAtMs)
+  return {
+    kind: "step",
+    step: stepKind(step.kind),
+    label: step.title,
+    id: step.toolId,
+    status: stepStatus(step.status, turnEnded),
+    ...(startedAtMs !== undefined ? { startedAtMs } : {}),
+    ...(endedAtMs !== undefined ? { endedAtMs } : {}),
+  }
+}
+
 export function toolStep(
   tool: ConversationTool,
   clock: { turnEnded: boolean; serverNowMs: number; receivedAtMs: number },
@@ -149,8 +168,6 @@ export function toolStep(
   const endedAtMs = onClient(tool.endedAtMs)
   const changes = tool.changes ?? []
   const diff = stepDiff(changes)
-  // Lines added and removed, across every file; unknown once a side was cut
-  // or the list leaves out files the call changed.
   const delta =
     tool.changesCut || changes.some((change) => change.cut)
       ? {}
@@ -172,20 +189,24 @@ export function toolStep(
               removed: 0,
             },
           )
+  const stepEnded = clock.turnEnded && !tool.backgroundTaskId
+  const childEnded = stepEnded || tool.status === "completed" || tool.status === "failed"
+  const childSteps = (tool.steps ?? []).map((step) =>
+    subagentStep(step, childEnded, onClient),
+  )
   return {
     kind: "step",
     step: stepKind(tool.kind),
     label: shellReason(tool) ?? tool.title,
     id: tool.toolId,
-    status: stepStatus(tool.status, clock.turnEnded && !tool.backgroundTaskId),
+    status: stepStatus(tool.status, stepEnded),
     ...(tool.backgroundTaskId ? { backgroundTaskId: tool.backgroundTaskId } : {}),
     ...(startedAtMs !== undefined ? { startedAtMs } : {}),
     ...(endedAtMs !== undefined ? { endedAtMs } : {}),
     ...(tool.input ? { input: tool.input } : {}),
-    // A call that changed files shows the change, and its details stay its
-    // output: they hold whatever else it reported beside the change (a
-    // warning, a summary), which the change alone would lose.
     ...(diff ? { diff, ...delta } : {}),
     ...(tool.details ? { output: tool.details } : {}),
+    ...(childSteps.length > 0 ? { steps: childSteps } : {}),
+    ...(tool.stepsCut ? { stepsCut: true } : {}),
   }
 }

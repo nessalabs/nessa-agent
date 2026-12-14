@@ -54,9 +54,10 @@ impl fmt::Display for UnknownApp {
 impl std::error::Error for UnknownApp {}
 
 /// The MCP tool call `update` observes, with the server and tool it names:
-/// a tool observation that carries an MCP identity. A tool call names its MCP
-/// identity once (`ToolCall` refuses a different one), so a repeat carries
-/// the same identity.
+/// a top-level tool observation that carries an MCP identity. A tool call
+/// names its MCP identity once (`ToolCall` refuses a different one), so a
+/// repeat carries the same identity. Subagent tool observations are nested
+/// under their parent step and never originate transcript MCP apps.
 pub(crate) fn mcp_tool_call(update: &ExecutionUpdate) -> Option<(&ToolCallId, &McpTool)> {
     match update {
         ExecutionUpdate::Tool(update) => update.mcp_tool().map(|tool| (update.id(), tool)),

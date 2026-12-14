@@ -108,6 +108,9 @@ still works. The sources:
 - **TURN-013**: A client signed in as the owner connects to the gateway and is answered ready, before and after the gateway restarts.
   Required scenarios: owner-client-connects
   Tier: pr
+- **TURN-014**: Subagent tool calls arriving mid-reply are attributed to their parent step and never split the main agent's reply into separate paragraphs in Detailed or Compact view.
+  Required scenarios: subagent-tool-calls-do-not-split-reply
+  Tier: pr
 
 ## Plan
 

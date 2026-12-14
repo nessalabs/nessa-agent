@@ -458,6 +458,29 @@ mod unasked {
             ]
         );
     }
+
+    #[test]
+    fn subagent_unasked_call_is_audited() {
+        let events = [ExecutionEvent::new(
+            ExecutionId::new("e1").unwrap(),
+            ExecutionUpdate::SubagentTool {
+                parent_id: ToolCallId::new("agent-1").unwrap(),
+                update: ToolCallUpdate::new(
+                    ToolCallId::new("sub-1").unwrap(),
+                    Some("Read secret.txt".into()),
+                    None,
+                    None,
+                    None,
+                    None,
+                ),
+            },
+        )];
+        let window = InvocationObservationWindow::view(&events);
+        assert_eq!(
+            unasked_calls(&window),
+            [("sub-1".to_owned(), "Read secret.txt".to_owned())]
+        );
+    }
 }
 
 struct Shared(Result<bool, ()>);

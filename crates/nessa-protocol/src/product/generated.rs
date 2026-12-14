@@ -1943,6 +1943,22 @@ pub struct ConversationTool {
     pub changes: Option<Vec<ConversationToolChange>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes_cut: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<ConversationToolStep>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps_cut: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationToolStep {
+    pub tool_id: String,
+    pub title: String,
+    pub kind: String,
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

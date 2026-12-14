@@ -195,6 +195,7 @@ import {
   nextRead,
   noTurns,
   nothingUnread,
+  readAdvanced,
   withEarlier,
   withPage,
   type EarlierTurns,
@@ -375,7 +376,7 @@ interface Read {
   /** The view as the gateway sent it. */
   readonly sent: ConversationView
   /** `sent`, the view this read stands on. */
-  readonly view: ConversationView
+  readonly view: ViewWithEarlier
   /** When `sent` arrived, on the window's clock. */
   readonly receivedAtMs: number
   /** What a person could see of `view` ([`viewKey`]). */
@@ -2217,11 +2218,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       serially(sessionId, async () => {
         const latest = reads.get(sessionId)
         if (!latest?.sent.earlier || unpageable.has(sessionId)) return false
-        const shown = withEarlier(latest.sent, earlier.get(sessionId) ?? noTurns)
-        const read = nextRead(shown, wanted)
+        const read = nextRead(latest.view, wanted)
         if (!read) return false
+        const beforeStatus =
+          read.end !== undefined
+            ? latest.sent.messages.find((each) => each.turn === read.place)?.status
+            : undefined
         const generation = generations.get(sessionId) ?? 0
         const page = await readEarlierPage(sessionId, read.before, read.after)
+        if (disposed) return false
         const now = reads.get(sessionId)
         if ((generations.get(sessionId) ?? 0) !== generation || !now) return true
         if (!page) {
@@ -2232,11 +2237,23 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         }
         const before = earlier.get(sessionId) ?? noTurns
         const held = withPage(before, page, now.sent, read.end, read.place)
-        if (held && sameEarlier(held, before)) return false
-        if (held) earlier.set(sessionId, held)
-        else forget(sessionId)
-        reapply(sessionId)
-        return held !== undefined
+        if (held && !sameEarlier(held, before)) {
+          earlier.set(sessionId, held)
+          reapply(sessionId)
+        } else if (!held) {
+          forget(sessionId)
+          reapply(sessionId)
+          return false
+        }
+        const after = reads.get(sessionId)
+        if (!after || unpageable.has(sessionId)) return false
+        if (
+          read.end !== undefined &&
+          after.sent.messages.find((each) => each.turn === read.place)?.status !==
+            beforeStatus
+        )
+          return true
+        return readAdvanced(after.view, read)
       }),
     startFresh: (sessionId) =>
       within((live) =>

@@ -679,11 +679,82 @@ describe("a conversation view as a transcript", () => {
       GATEWAY_NOW_MS,
     )
     expect(transcript.messages[1].parts).toEqual([
-      { kind: "text", text: "Hello" },
-      { kind: "text", text: "Next" },
+      { kind: "text", text: "Hello", messageId: "m1" },
+      { kind: "text", text: "Next", messageId: "m2" },
       { kind: "text", text: " one" },
       { kind: "text", text: " two" },
       { kind: "text", text: "Declined" },
+    ])
+  })
+
+  it("keeps one text run across invisible tool parts of the same message", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            parts: [
+              textPart("The quick ", 0, "m1"),
+              toolPart("missing-tool", 1),
+              textPart("brown ", 2, "m1"),
+              toolPart("plan-call", 3),
+              {
+                offset: 4,
+                kind: "thought",
+                messageId: "m1",
+                text: "checking",
+                toolId: "",
+                noticeId: "",
+              },
+              textPart("fox.", 5, "m1"),
+              toolPart("visible-tool", 6),
+              textPart(" Jumps.", 7, "m1"),
+            ],
+          }),
+        ],
+        tools: [
+          tool({
+            toolId: "plan-call",
+            mcp: { server: "nessa-agents", tool: "update_plan" },
+          }),
+          tool({
+            toolId: "visible-tool",
+            title: "Read file",
+            kind: "read",
+            steps: [
+              {
+                toolId: "sub-1",
+                title: "Read nested",
+                kind: "read",
+                status: "completed",
+              },
+            ],
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    expect(transcript.messages[1].parts).toEqual([
+      { kind: "text", text: "The quick brown fox.", messageId: "m1" },
+      {
+        kind: "step",
+        step: "read",
+        label: "Read file",
+        id: "visible-tool",
+        status: "completed",
+        steps: [
+          {
+            kind: "step",
+            step: "read",
+            label: "Read nested",
+            id: "sub-1",
+            status: "completed",
+          },
+        ],
+      },
+      { kind: "text", text: " Jumps.", messageId: "m1" },
+      { kind: "plan", executionId: "e1" },
     ])
   })
 

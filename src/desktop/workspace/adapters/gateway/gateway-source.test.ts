@@ -18,6 +18,7 @@ import {
   NessaConversationMutationError,
   NessaRpcError,
   questionTargetConversation,
+  type ConversationMessage,
   type ConversationPermission,
   type AgentsDescribeResult,
   type AgentsListResult,
@@ -5519,6 +5520,210 @@ describe("earlier turns", () => {
     expect(await reading).toBe(true)
     await flush()
     expect(ids(updates)).toEqual(["other"])
+  })
+
+  it("keeps the read start of a one-message running turn with tools across reapply and later frames", async () => {
+    const { gateway, source, updates, follow } = started()
+    const tool = (toolId: string) => ({
+      executionId: "t5",
+      toolId,
+      title: `run ${toolId}`,
+      kind: "execute" as const,
+      status: "completed",
+      details: "ok",
+      input: "",
+    })
+    const toolPart = (offset: number, toolId: string) => ({
+      offset,
+      kind: "tool" as const,
+      text: "",
+      toolId,
+      noticeId: "",
+    })
+    const piece: ConversationMessage = {
+      executionId: "t5",
+      turn: 4,
+      userText: "",
+      attachments: [],
+      files: [],
+      status: "running",
+      startsAt: { part: 1, byte: 0 },
+      parts: [toolPart(0, "tool-1")],
+    }
+    const head: ConversationMessage = {
+      executionId: "t5",
+      turn: 4,
+      userText: "asked t5",
+      attachments: [],
+      files: [],
+      status: "running",
+      parts: [toolPart(0, "tool-0")],
+    }
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        revision: "1",
+        earlier: true,
+        messages: [piece],
+        tools: [tool("tool-1")],
+      }),
+    )
+    gateway.once("readEarlier", async () => ({
+      conversationId: conversationA,
+      messages: [head],
+      tools: [tool("tool-0")],
+      handoffs: [],
+      more: true,
+      truncated: false,
+    }))
+    follow()
+    await source.transcript(conversationA)
+    await flush()
+    expect(latest(updates)?.unread).toEqual({
+      runs: [{ from: 0, to: 4 }],
+      heads: [4],
+      headStarts: { 4: "1:0" },
+    })
+    expect(await source.loadEarlier?.(conversationA, [4])).toBe(true)
+    await flush()
+    expect(latest(updates)?.unread).toEqual({
+      runs: [{ from: 0, to: 4 }],
+      heads: [],
+    })
+    expect(
+      latest(updates)?.messages.some(
+        (message) => message.role === "user" && messageText(message) === "asked t5",
+      ),
+    ).toBe(true)
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        revision: "2",
+        earlier: true,
+        messages: [
+          {
+            ...piece,
+            parts: [toolPart(0, "tool-1"), toolPart(1, "tool-2")],
+          },
+        ],
+        tools: [tool("tool-1"), tool("tool-2")],
+      }),
+    )
+    gateway.publish(conversationA)
+    await flush()
+    expect(latest(updates)?.unread).toEqual({
+      runs: [{ from: 0, to: 4 }],
+      heads: [],
+    })
+  })
+
+  it("reports false from loadEarlier when applying the page leaves the same place unread", async () => {
+    const { gateway, source, updates, follow } = started()
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        revision: "1",
+        earlier: true,
+        messages: [done("t5", "five")],
+      }),
+    )
+    gateway.once("readEarlier", async () => ({
+      conversationId: conversationA,
+      messages: [done("t2", "two")],
+      tools: [],
+      handoffs: [],
+      more: true,
+      truncated: false,
+    }))
+    follow()
+    await source.transcript(conversationA)
+    await flush()
+    expect(latest(updates)?.unread).toEqual({
+      runs: [{ from: 0, to: 4 }],
+      heads: [],
+    })
+    expect(await source.loadEarlier?.(conversationA, [3])).toBe(false)
+    await flush()
+    expect(latest(updates)?.unread?.runs).toContainEqual({ from: 2, to: 4 })
+  })
+
+  it("reports true from loadEarlier when a concurrent live frame shifts startsAt while the read is in flight", async () => {
+    const { gateway, source, follow } = started()
+    const tool = (toolId: string) => ({
+      executionId: "t5",
+      toolId,
+      title: `run ${toolId}`,
+      kind: "execute" as const,
+      status: "completed",
+      details: "ok",
+      input: "",
+    })
+    const toolPart = (offset: number, toolId: string) => ({
+      offset,
+      kind: "tool" as const,
+      text: "",
+      toolId,
+      noticeId: "",
+    })
+    const pieceAt = (part: number, toolId: string): ConversationMessage => ({
+      executionId: "t5",
+      turn: 4,
+      userText: "",
+      attachments: [],
+      files: [],
+      status: "running",
+      startsAt: { part, byte: 0 },
+      parts: [toolPart(0, toolId)],
+    })
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        revision: "1",
+        earlier: true,
+        messages: [pieceAt(1, "tool-1")],
+        tools: [tool("tool-1")],
+      }),
+    )
+    const release = deferred<void>()
+    gateway.once("readEarlier", async () => {
+      await release.promise
+      return {
+        conversationId: conversationA,
+        messages: [
+          {
+            executionId: "t5",
+            turn: 4,
+            userText: "asked t5",
+            attachments: [],
+            files: [],
+            status: "running",
+            parts: [toolPart(0, "tool-0")],
+          },
+        ],
+        tools: [tool("tool-0")],
+        handoffs: [],
+        more: true,
+        truncated: false,
+      }
+    })
+    follow()
+    await source.transcript(conversationA)
+    await flush()
+    const reading = source.loadEarlier?.(conversationA, [4])
+    await flush()
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        revision: "2",
+        earlier: true,
+        messages: [pieceAt(2, "tool-2")],
+        tools: [tool("tool-2")],
+      }),
+    )
+    gateway.publish(conversationA)
+    await flush()
+    release.resolve()
+    expect(await reading).toBe(true)
   })
 })
 

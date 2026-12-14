@@ -352,12 +352,16 @@ impl ConversationService {
             }
             let mut observed = HashMap::<String, ToolObservation>::new();
             for event in &invocation.events {
-                if let ExecutionUpdate::Tool(update) = event.update() {
-                    let old = observed.remove(update.id().as_str()).unwrap_or_default();
-                    observed.insert(
-                        update.id().as_str().to_owned(),
-                        old.with_update(update.clone()),
-                    );
+                match event.update() {
+                    ExecutionUpdate::Tool(update) => {
+                        let old = observed.remove(update.id().as_str()).unwrap_or_default();
+                        observed.insert(
+                            update.id().as_str().to_owned(),
+                            old.with_update(update.clone()),
+                        );
+                    }
+                    ExecutionUpdate::SubagentTool { .. } => {}
+                    _ => {}
                 }
             }
             let mut matching = observed.iter().filter(|(_, observation)| {
