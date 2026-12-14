@@ -318,6 +318,22 @@ describe("a call to Nessa's thread tools names its thread", () => {
     ).toBe(made)
   })
 
+  it("create_thread's structured answer decides when the harness passed it on, its text never", () => {
+    const other = "99999999-1111-4222-8333-444455556666"
+    expect(
+      call("create_thread", {
+        structuredContent: JSON.stringify({ threadId: made, stage: "created" }),
+        details: `{"threadId":"${other}"}`,
+      }),
+    ).toBe(made)
+    expect(
+      call("create_thread", {
+        structuredContent: JSON.stringify({ error: "thread_limit_reached" }),
+        details: `{"threadId":"${other}"}`,
+      }),
+    ).toBeUndefined()
+  })
+
   it("names none for a create_thread that did not finish, or answered no thread", () => {
     expect(
       call("create_thread", { status: "running", details: `{"threadId":"${made}"}` }),

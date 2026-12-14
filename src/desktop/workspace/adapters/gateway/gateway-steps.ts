@@ -4,6 +4,8 @@ import {
   type ConversationToolChange,
   type ConversationToolStep,
 } from "@nessa/client"
+import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
+import { answeredThreadId, isChatId } from "../../model/chat-id"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
 /** What a tool call did, in the window's four kinds; the provider's other kinds read as run. */
@@ -133,31 +135,24 @@ export function shellReason(tool: ConversationTool): string | undefined {
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
 }
 
-/** Nessa's own server of thread tools, by the name the gateway configures it under. */
-const THREAD_TOOLS = "nessa-agents"
-
-const fullId = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-
-/**
- * `threadId` in what a call answered, as it reached the window: the answer
- * itself, or the answer quoted inside the harness's own wrapping, its quotes
- * escaped. The first such field is the answer's own.
- */
-const answeredThread = new RegExp(`threadId\\\\?"\\s*:\\s*\\\\?"(${fullId})`, "i")
-
 /**
  * The thread a call to Nessa's thread tools is about, named on its step so the
- * row shows that thread's pill: the `threadId` it was given, or for
- * `create_thread` the `threadId` it answered. Any other call names none.
+ * row shows that thread's pill: the `threadId` it was given, or for a
+ * `create_thread` that answered, the `threadId` of its structured answer. A
+ * harness that does not pass that answer on leaves only its text, where the
+ * same field is read. Any other call names none.
  */
 export function namedThread(tool: ConversationTool): string | undefined {
-  if (tool.mcp?.server !== THREAD_TOOLS) return undefined
+  if (tool.mcp?.server !== NESSA_AGENT_TOOLS) return undefined
   const args = jsonObject(tool.mcp.argumentsJson) ?? mcpInput(jsonObject(tool.input))
   const given = args?.threadId
-  if (typeof given === "string" && new RegExp(`^${fullId}$`, "i").test(given))
-    return given
+  if (typeof given === "string" && isChatId(given)) return given
   if (tool.mcp.tool !== "create_thread" || tool.status !== "completed") return undefined
-  return answeredThread.exec(tool.details ?? "")?.[1]
+  if (tool.structuredContent !== undefined) {
+    const answered = jsonObject(tool.structuredContent)?.threadId
+    return typeof answered === "string" && isChatId(answered) ? answered : undefined
+  }
+  return answeredThreadId.exec(tool.details)?.[1]
 }
 
 /**
