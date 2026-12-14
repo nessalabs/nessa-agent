@@ -10,7 +10,15 @@ import {
   type NessaCloudHooksListResult,
   type NessaCloudHooksQuotaResult,
 } from "@nessa/client"
+import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
 import { tierLabel } from "./nessa-cloud-gateway"
+
+export const NESSA_CLOUD_WEB_ORIGIN = nessaCloudDefaults.webUrl.replace(/\/+$/, "")
+
+export function githubAppConnectUrl(hookUrl: string, alreadyConnected: boolean): string {
+  const path = alreadyConnected ? "/integrations/github" : "/api/github/install"
+  return `${NESSA_CLOUD_WEB_ORIGIN}${path}?hookUrl=${encodeURIComponent(hookUrl)}`
+}
 
 export interface NessaCloudWebhooksClient {
   readonly nessaCloudHooks?: NessaCloudHooksApi
@@ -31,6 +39,13 @@ export interface WebhookProviderPreset {
 }
 
 export const WEBHOOK_PROVIDER_PRESETS: readonly WebhookProviderPreset[] = [
+  {
+    id: NessaCloudHookProvider.GithubApp,
+    label: "GitHub App (Nessa Cloud)",
+    signatureHeader: "X-Nessa-Cloud-Signature",
+    instructions:
+      "Connect GitHub at cloud.nessalabs.ai/integrations/github and paste this webhook URL — Nessa Cloud signs and forwards CI failures automatically.",
+  },
   {
     id: NessaCloudHookProvider.Github,
     label: "GitHub",
@@ -69,6 +84,7 @@ export const WEBHOOK_PROVIDER_PRESETS: readonly WebhookProviderPreset[] = [
 ]
 
 const providerLabels: Record<NessaCloudHookProvider, string> = {
+  [NessaCloudHookProvider.GithubApp]: "GitHub App",
   [NessaCloudHookProvider.Github]: "GitHub",
   [NessaCloudHookProvider.Linear]: "Linear",
   [NessaCloudHookProvider.Stripe]: "Stripe",
@@ -96,8 +112,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
     "Missing required provider signature header.",
   [NessaCloudDeadLetterReason.DuplicateSignature]:
     "Rejected ambiguous duplicate signature headers.",
-  [NessaCloudDeadLetterReason.InvalidSignature]:
-    "HMAC signature did not match this webhook's secret.",
+  [NessaCloudDeadLetterReason.InvalidSignature]: "Webhook signature verification failed.",
   [NessaCloudDeadLetterReason.StaleTimestamp]:
     "Signature timestamp was outside the 5-minute replay window.",
   [NessaCloudDeadLetterReason.BudgetExceeded]:
@@ -189,6 +204,10 @@ curl -X POST '${url}' \\
   const preset =
     WEBHOOK_PROVIDER_PRESETS.find((item) => item.id === provider) ??
     WEBHOOK_PROVIDER_PRESETS[0]
+  if (provider === NessaCloudHookProvider.GithubApp) {
+    return `# Paste ${url} in Nessa Cloud → Integrations → GitHub
+# Signed automatically by Nessa Cloud (${preset.signatureHeader})`
+  }
   return `# Header required at ${url}:
 # ${preset.signatureHeader} (HMAC-SHA256 using your signing secret)`
 }

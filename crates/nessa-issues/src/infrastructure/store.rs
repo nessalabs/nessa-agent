@@ -149,6 +149,60 @@ impl LocalIssueStore {
             )
             .map_err(failed)
     }
+
+    pub fn lead_thread_for_github_ref(
+        &self,
+        organization_id: &str,
+        principal_id: &str,
+        repository: &str,
+        number: u64,
+    ) -> Result<Option<String>, StoreError> {
+        let expected_ref = format!("{repository}#{number}");
+        let connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut statement = connection
+            .prepare(
+                "SELECT i.external, a.thread \
+                   FROM issues i \
+                   JOIN assignments a ON a.issue = i.id \
+                  WHERE i.organization_id = ?1 \
+                    AND i.owner_kind = 'person' \
+                    AND i.owner_id = ?2 \
+                    AND a.role = 'lead' \
+                    AND a.ended_at IS NULL \
+                  ORDER BY a.started_at DESC, a.assignment_id DESC",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(params![organization_id, principal_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?;
+        for row in rows {
+            let (external_json, thread) = row.map_err(failed)?;
+            let Ok(links) = serde_json::from_str::<Vec<serde_json::Value>>(&external_json) else {
+                continue;
+            };
+            let matched = links.iter().any(|link| {
+                let source = link
+                    .get("source")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let reference = link
+                    .get("reference")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                source.eq_ignore_ascii_case("github")
+                    && reference.eq_ignore_ascii_case(&expected_ref)
+            });
+            if matched {
+                return Ok(Some(thread));
+            }
+        }
+        Ok(None)
+    }
 }
 
 impl nessa_auth::application::group_admin::GroupResources for LocalIssueStore {

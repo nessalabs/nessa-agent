@@ -9694,6 +9694,8 @@ pub struct NessaCloudDirectoryState {
 pub enum NessaCloudHookProvider {
     #[serde(rename = "github")]
     Github,
+    #[serde(rename = "github_app")]
+    GithubApp,
     #[serde(rename = "linear")]
     Linear,
     #[serde(rename = "stripe")]
@@ -9707,6 +9709,7 @@ impl NessaCloudHookProvider {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Github => "github",
+            Self::GithubApp => "github_app",
             Self::Linear => "linear",
             Self::Stripe => "stripe",
             Self::Sentry => "sentry",

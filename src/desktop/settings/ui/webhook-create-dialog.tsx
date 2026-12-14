@@ -44,6 +44,7 @@ export interface WebhookConversationChoice {
 
 export function WebhookCreateDialog({
   open,
+  initialProvider = NessaCloudHookProvider.Github,
   conversations,
   busy,
   error,
@@ -53,6 +54,7 @@ export function WebhookCreateDialog({
   onCopy,
 }: {
   open: boolean
+  initialProvider?: NessaCloudHookProvider
   conversations: readonly WebhookConversationChoice[]
   busy: boolean
   error: string
@@ -87,7 +89,7 @@ export function WebhookCreateDialog({
     if (open && !wasOpenRef.current) {
       openSessionRef.current += 1
       setLabel("")
-      setProvider(NessaCloudHookProvider.Github)
+      setProvider(initialProvider)
       setCopiedField("")
       setConversationId((prev) =>
         prev && conversations.some((item) => item.id === prev)
@@ -98,7 +100,7 @@ export function WebhookCreateDialog({
       openSessionRef.current += 1
     }
     wasOpenRef.current = open
-  }, [open, conversations])
+  }, [open, conversations, initialProvider])
 
   useEffect(() => {
     if (!open || conversations.length === 0) return
@@ -107,7 +109,7 @@ export function WebhookCreateDialog({
         ? prev
         : (conversations[0]?.id ?? ""),
     )
-  }, [open, conversations])
+  }, [open, conversations, initialProvider])
 
   useEffect(() => {
     setCopiedField("")
@@ -179,7 +181,9 @@ export function WebhookCreateDialog({
       title={created ? "Webhook ready" : "New webhook"}
       description={
         created
-          ? "Copy this signing secret now — it won’t be shown again."
+          ? created.hook.provider === NessaCloudHookProvider.GithubApp
+            ? "Paste this URL in Nessa Cloud → Integrations → GitHub. Nessa Cloud signs deliveries with its issuer key."
+            : "Copy this signing secret now — it won’t be shown again."
           : "Route incoming events from an external service to a conversation."
       }
       footer={
@@ -229,25 +233,27 @@ export function WebhookCreateDialog({
             </pre>
           </div>
 
-          <div className="webhooks-secret-box">
-            <div className="webhooks-secret-head">
-              <p className="webhooks-secret-title">
-                Signing secret ({created.signatureHeader})
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                data-webhooks="copy-created-secret"
-                onClick={() => void copyField("secret", created.signingSecret)}
-              >
-                {copiedField === "secret" ? "Copied" : "Copy secret"}
-              </Button>
+          {created.hook.provider !== NessaCloudHookProvider.GithubApp ? (
+            <div className="webhooks-secret-box">
+              <div className="webhooks-secret-head">
+                <p className="webhooks-secret-title">
+                  Signing secret ({created.signatureHeader})
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  data-webhooks="copy-created-secret"
+                  onClick={() => void copyField("secret", created.signingSecret)}
+                >
+                  {copiedField === "secret" ? "Copied" : "Copy secret"}
+                </Button>
+              </div>
+              <pre className="settings-code" data-webhooks="created-secret">
+                {created.signingSecret}
+              </pre>
             </div>
-            <pre className="settings-code" data-webhooks="created-secret">
-              {created.signingSecret}
-            </pre>
-          </div>
+          ) : null}
 
           <p className="webhooks-hint">
             {WEBHOOK_PROVIDER_PRESETS.find(

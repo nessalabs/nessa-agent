@@ -27,6 +27,7 @@ pub enum HookProblem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HookProvider {
     Github,
+    GithubApp,
     Linear,
     Stripe,
     Sentry,
@@ -37,6 +38,7 @@ impl HookProvider {
     pub fn parse(text: &str) -> Result<Self, HookProblem> {
         match text {
             "github" => Ok(Self::Github),
+            "github_app" => Ok(Self::GithubApp),
             "linear" => Ok(Self::Linear),
             "stripe" => Ok(Self::Stripe),
             "sentry" => Ok(Self::Sentry),
@@ -48,6 +50,7 @@ impl HookProvider {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Github => "github",
+            Self::GithubApp => "github_app",
             Self::Linear => "linear",
             Self::Stripe => "stripe",
             Self::Sentry => "sentry",
@@ -58,6 +61,7 @@ impl HookProvider {
     pub fn required_signature_header(self) -> &'static str {
         match self {
             Self::Github => "x-hub-signature-256",
+            Self::GithubApp => "x-nessa-cloud-signature",
             Self::Linear => "linear-signature",
             Self::Stripe => "stripe-signature",
             Self::Sentry => "sentry-hook-signature",

@@ -2451,7 +2451,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudHookCreateResult:
     '{"type":["object"],"additionalProperties":false,"required":["hook","signingSecret","signatureHeader"],"properties":{"hook":{"$ref":"NessaCloudHookSummary"},"signingSecret":{"type":["string"],"minLength":32,"maxLength":128,"x-utf8MaxBytes":128},"signatureHeader":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}}}',
   NessaCloudHookProvider:
-    '{"type":["string"],"enum":["github","linear","stripe","sentry","custom"]}',
+    '{"type":["string"],"enum":["github","github_app","linear","stripe","sentry","custom"]}',
   NessaCloudHookRevokeParams:
     '{"type":["object"],"additionalProperties":false,"required":["hookId"],"properties":{"hookId":{"type":["string"],"minLength":5,"maxLength":64,"x-utf8MaxBytes":64}}}',
   NessaCloudHookSummary:

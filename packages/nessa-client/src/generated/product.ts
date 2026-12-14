@@ -8605,6 +8605,7 @@ export interface NessaCloudDirectoryState {
 /** Webhook sender preset determining which signature header and payload extractor the gateway applies locally. */
 export const NessaCloudHookProvider = {
   Github: "github",
+  GithubApp: "github_app",
   Linear: "linear",
   Stripe: "stripe",
   Sentry: "sentry",

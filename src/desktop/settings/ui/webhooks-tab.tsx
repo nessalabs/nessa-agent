@@ -11,6 +11,7 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { ReactReduxContext } from "react-redux"
 import {
+  NessaCloudHookProvider,
   NessaCloudHooksError,
   type NessaCloudDeadLetter,
   type NessaCloudHookCreateParams,
@@ -35,6 +36,7 @@ import {
 import {
   deadLetterReasonText,
   formatQuotaSummary,
+  githubAppConnectUrl,
   nessaCloudHooksErrorText,
   webhookProviderLabel,
   webhookStreamLabel,
@@ -101,11 +103,15 @@ export function WebhooksTab() {
   const [error, setError] = useState("")
   const [dialogError, setDialogError] = useState("")
   const [createOpen, setCreateOpen] = useState(false)
+  const [createInitialProvider, setCreateInitialProvider] =
+    useState<NessaCloudHookProvider>(NessaCloudHookProvider.Github)
   const [createdResult, setCreatedResult] = useState<NessaCloudHookCreateResult>()
   const [confirmRevoke, setConfirmRevoke] = useState<NessaCloudHookSummary>()
   const [copiedHookId, setCopiedHookId] = useState("")
 
   const cloud = useNessaCloudConnection()
+  const activeCloudGatewayRef = useRef(cloud.gateway)
+  activeCloudGatewayRef.current = cloud.gateway
 
   useEffect(() => {
     mounted.current = true
@@ -261,12 +267,15 @@ export function WebhooksTab() {
     }
   }
 
-  const openCreateDialog = async () => {
+  const openCreateDialog = async (
+    initialProvider: NessaCloudHookProvider = NessaCloudHookProvider.Github,
+  ) => {
     const startedGateway = gateway
     if (!startedGateway || acting.current) return
     const attempt = ++openAttempts.current
     setDialogError("")
     setCreatedResult(undefined)
+    setCreateInitialProvider(initialProvider)
     if (!(await ensure())) return
     if (
       mounted.current &&
@@ -323,6 +332,56 @@ export function WebhooksTab() {
       if (!isCurrent()) return
       setDeadLetters(next.items)
     }, "Could not dismiss rejected delivery.")
+
+  const existingGithubAppHook = listResult?.hooks.find(
+    (hook) => hook.provider === NessaCloudHookProvider.GithubApp,
+  )
+
+  const handleConnectGithub = async () => {
+    const startedCloudGateway = activeCloudGatewayRef.current
+    if (!startedCloudGateway) {
+      setError("Nessa Cloud browser connection is unavailable.")
+      return
+    }
+    if (existingGithubAppHook) {
+      startedCloudGateway.open(githubAppConnectUrl(existingGithubAppHook.url, true))
+      return
+    }
+    const defaultConversation = conversations[0]
+    if (!defaultConversation) {
+      await openCreateDialog(NessaCloudHookProvider.GithubApp)
+      return
+    }
+    await act(async (active, isCurrent) => {
+      const created = await active.create({
+        label: "GitHub App",
+        provider: NessaCloudHookProvider.GithubApp,
+        conversationId: defaultConversation.id,
+      })
+      if (!isCurrent()) return
+      setListResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              hooks: [
+                created.hook,
+                ...prev.hooks.filter((item) => item.hookId !== created.hook.hookId),
+              ],
+            }
+          : undefined,
+      )
+      if (activeCloudGatewayRef.current === startedCloudGateway) {
+        startedCloudGateway.open(githubAppConnectUrl(created.hook.url, false))
+      }
+      const [listed, nextQuota] = await Promise.all([
+        active.list().catch(() => undefined),
+        active.quota().catch(() => undefined),
+      ])
+      if (!isCurrent()) return
+      if (listed) setListResult(listed)
+      if (nextQuota) setQuota(nextQuota)
+    }, "Could not start GitHub App connection. Try again.")
+  }
 
   const state = listResult?.state
   const conversationName = (conversationId: string) => {
@@ -403,6 +462,25 @@ export function WebhooksTab() {
             }
           >
             <ItemRow
+              label="GitHub App"
+              detail={
+                existingGithubAppHook
+                  ? "Connected via Nessa Cloud · routes CI failures to linked PRs and issues automatically."
+                  : "Connect once to route CI failures, PR reviews, and issue updates without copying URLs."
+              }
+              control={
+                <RowAction
+                  disabled={
+                    busy || listResult === undefined || cloud.gateway === undefined
+                  }
+                  data-webhooks="connect-github"
+                  onClick={() => void handleConnectGithub()}
+                >
+                  {existingGithubAppHook ? "Configure on GitHub…" : "Connect GitHub…"}
+                </RowAction>
+              }
+            />
+            <ItemRow
               label="Incoming webhooks"
               control={
                 <RowAction
@@ -481,6 +559,7 @@ export function WebhooksTab() {
 
           <WebhookCreateDialog
             open={createOpen}
+            initialProvider={createInitialProvider}
             conversations={conversations}
             busy={busy}
             error={dialogError}

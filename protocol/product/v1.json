@@ -21845,7 +21845,7 @@
     },
     "NessaCloudHookProvider": {
       "type": "string",
-      "enum": ["github", "linear", "stripe", "sentry", "custom"],
+      "enum": ["github", "github_app", "linear", "stripe", "sentry", "custom"],
       "description": "Webhook sender preset determining which signature header and payload extractor the gateway applies locally."
     },
     "NessaCloudHooksStreamState": {

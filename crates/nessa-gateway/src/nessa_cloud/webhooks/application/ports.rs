@@ -42,9 +42,25 @@ impl SignatureProblem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GithubEventRef {
+    pub repository: String,
+    pub number: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtractedWebhookTurn {
     pub event_id: String,
     pub formatted_text: String,
+    pub github_refs: Vec<GithubEventRef>,
+}
+
+#[async_trait]
+pub trait WebhookTargetResolver: Send + Sync {
+    async fn resolve_github_conversation(
+        &self,
+        creator: &HookCreator,
+        refs: &[GithubEventRef],
+    ) -> Option<String>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -432,6 +432,40 @@ mod tests {
 
 pub(super) struct IssueChannelWork(pub(super) Arc<LocalIssueStore>);
 
+pub(super) struct IssueWebhookTargetResolver(pub(super) Arc<LocalIssueStore>);
+
+#[async_trait::async_trait]
+impl nessa_gateway::nessa_cloud::webhooks::application::WebhookTargetResolver
+    for IssueWebhookTargetResolver
+{
+    async fn resolve_github_conversation(
+        &self,
+        creator: &nessa_gateway::nessa_cloud::webhooks::domain::HookCreator,
+        refs: &[nessa_gateway::nessa_cloud::webhooks::application::GithubEventRef],
+    ) -> Option<String> {
+        let store = self.0.clone();
+        let org = creator.organization_id.clone();
+        let principal = creator.principal_id.clone();
+        let owned_refs = refs.to_vec();
+        tokio::task::spawn_blocking(move || {
+            for item in &owned_refs {
+                if let Ok(Some(thread)) = store.lead_thread_for_github_ref(
+                    &org,
+                    &principal,
+                    &item.repository,
+                    item.number,
+                ) {
+                    return Some(thread);
+                }
+            }
+            None
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+}
+
 impl crate::conversation::application::ChannelWork for IssueChannelWork {
     fn holds(
         &self,
