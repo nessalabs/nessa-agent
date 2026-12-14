@@ -2,7 +2,10 @@ use super::*;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, providers::HarnessCleanupFuture,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Once,
+};
 
 struct FirstUncertain(Arc<dyn Host>, usize, Arc<AtomicUsize>);
 struct Retry(Box<dyn HarnessControl>, usize, Arc<AtomicUsize>);
@@ -43,7 +46,7 @@ impl Probe {
 struct Observed {
     host: Arc<dyn Host>,
     after_intent: Box<dyn Fn() + Send + Sync>,
-    first: std::sync::Once,
+    first: Once,
     launches: Arc<AtomicUsize>,
 }
 
@@ -72,7 +75,7 @@ impl Probe {
         self.host = Arc::new(Observed {
             host: self.host,
             after_intent: Box::new(after_intent),
-            first: std::sync::Once::new(),
+            first: Once::new(),
             launches: launches.clone(),
         });
         (self, launches)

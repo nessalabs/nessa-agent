@@ -2,6 +2,8 @@ use super::*;
 use crate::providers::Probe;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::sync::atomic::Ordering;
+use uuid::Uuid;
 
 async fn configured(role: MembershipRole, scenario: &str) -> (TempDir, Client, Arc<Authority>) {
     bound(role, scenario, "organization", "principal").await
@@ -294,7 +296,7 @@ async fn audit_outage_blocks_launch_but_allows_cleanup_until_release() {
             call(&mut client).await["error"]["code"],
             "audit_unavailable"
         );
-        assert_eq!(cleanups.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(cleanups.load(Ordering::SeqCst), 2);
         assert!(!root.path().join("started").exists());
         fs::remove_file(&audit).unwrap();
         fs::rename(original, audit).unwrap();
@@ -310,36 +312,39 @@ async fn audit_outage_blocks_launch_but_allows_cleanup_until_release() {
     }
 }
 
-fn failed_attempt(root: &TempDir, phase: &str) -> String {
+fn operation(row: &Value) -> Uuid {
+    assert_eq!(row["organization"], "organization");
+    assert_eq!(row["principal"], "principal");
+    assert_eq!(row["credential_id"], "credential");
+    Uuid::parse_str(row["operation"].as_str().unwrap()).unwrap()
+}
+
+fn failed_attempt(root: &TempDir, phase: &str) -> Uuid {
     assert!(!root.path().join("started").exists());
     let rows = records(root);
     assert_eq!(rows.len(), 2);
-    let operation = rows[0]["operation"].as_str().unwrap().to_owned();
-    uuid::Uuid::parse_str(&operation).unwrap();
-    for row in &rows {
-        assert_eq!(row["operation"], operation);
-        assert_eq!(row["organization"], "organization");
-        assert_eq!(row["principal"], "principal");
-        assert_eq!(row["credential_id"], "credential");
-    }
+    let id = operation(&rows[0]);
+    assert_eq!(operation(&rows[1]), id);
     assert!(rows.iter().any(|row| row["phase"] == "Started"));
     assert!(rows.iter().any(|row| row["phase"] == phase));
-    operation
+    id
 }
 
-async fn recovered(root: &TempDir, mut client: Client, previous: String) {
+async fn recovered(root: &TempDir, mut client: Client, previous: Uuid) {
     assert_eq!(call(&mut client).await["payload"], json!({"readable":true}));
     assert!(root.path().join("started").exists());
     let rows = records(root);
     assert_eq!(rows.len(), 4);
-    let ran = rows
+    let retry: Vec<_> = rows
         .iter()
-        .find(|r| r["phase"]["Ran"]["exchange"] == "Readable")
-        .unwrap();
-    assert_ne!(ran["operation"], previous);
-    assert!(rows
+        .filter(|row| operation(row) != previous)
+        .collect();
+    assert_eq!(retry.len(), 2);
+    assert_eq!(operation(retry[0]), operation(retry[1]));
+    assert!(retry.iter().any(|row| row["phase"] == "Started"));
+    assert!(retry
         .iter()
-        .any(|r| r["phase"] == "Started" && r["operation"] == ran["operation"]));
+        .any(|row| row["phase"]["Ran"]["exchange"] == "Readable"));
     client.close().await;
 }
 
@@ -353,11 +358,11 @@ async fn spec_provider_007_lost_admission_after_intent_never_launches() {
     let (probe, launches) = probe.observe_first_intent(move || grants(&revoke, &["server.read"]));
     let mut client = connect(state.with_provider_probe(probe), &session);
     assert_eq!(call(&mut client).await["error"]["code"], "forbidden");
-    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(launches.load(Ordering::SeqCst), 0);
     let operation = failed_attempt(&root, "NotLaunched");
     grants(&authority, &["server.read", "credential.manage"]);
     recovered(&root, client, operation).await;
-    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(launches.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -372,9 +377,9 @@ async fn spec_provider_007_missing_executable_releases_registration_for_retry() 
         call(&mut client).await["error"]["code"],
         "temporarily_unavailable"
     );
-    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(launches.load(Ordering::SeqCst), 1);
     let operation = failed_attempt(&root, "StartFailed");
     fs::rename(saved, program).unwrap();
     recovered(&root, client, operation).await;
-    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(launches.load(Ordering::SeqCst), 2);
 }
