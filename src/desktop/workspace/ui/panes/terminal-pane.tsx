@@ -11,7 +11,7 @@ import { memo, useCallback, useEffect, useId, useRef, useState } from "react"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { closeTerminal } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectTerminal } from "../../adapters/store/selectors"
+import { selectOverviewOpen, selectTerminal } from "../../adapters/store/selectors"
 import type { PaneFrame } from "../../../split-panes"
 import type { PanePlacement } from "../../../split-panes/model/pane-sizing"
 import { IconButton } from "../../../ui/icon-button"
@@ -46,6 +46,7 @@ export const TerminalPane = memo(function TerminalPane({
   const dispatch = useWorkspaceDispatch()
   const focusHandlers = usePaneFocus(key)
   const listed = useWorkspaceSelector((state) => selectTerminal(state, terminalId))
+  const overviewOpen = useWorkspaceSelector(selectOverviewOpen)
   // The entry last listed, so a terminal that ended keeps its name here.
   const known = useRef(listed)
   if (listed) known.current = listed
@@ -103,7 +104,12 @@ export const TerminalPane = memo(function TerminalPane({
         {gone ? (
           <p className="workspace-terminal-gone">This terminal was closed.</p>
         ) : (
-          <TerminalView terminalId={terminalId} label={title} autoFocus />
+          <TerminalView
+            terminalId={terminalId}
+            label={title}
+            autoFocus
+            ownsSize={!overviewOpen}
+          />
         )}
       </div>
     </article>

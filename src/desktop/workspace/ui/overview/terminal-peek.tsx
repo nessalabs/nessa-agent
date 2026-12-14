@@ -4,7 +4,10 @@
  * view of the terminal itself so the person can inspect or reply directly.
  */
 import { memo } from "react"
+import { DesktopIcon } from "../../../ui/icons"
+import { tooltip } from "../../../ui/tooltip"
 import { useNow } from "../../../../clock"
+import { labelOf } from "../../../adapters/key-bindings"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannel, selectTerminal } from "../../adapters/store/selectors"
 import {
@@ -15,6 +18,7 @@ import {
 import { sessionTime } from "../../model/time-labels"
 import { TerminalIcon, TerminalStatusIndicator } from "../terminals/terminal-icon"
 import { TerminalView } from "../terminals/terminal-view"
+import { overviewKeys } from "./overview-keys"
 
 export const TerminalPeek = memo(function TerminalPeek({
   terminalId,
@@ -41,20 +45,20 @@ export const TerminalPeek = memo(function TerminalPeek({
   ].filter(Boolean)
   return (
     <div className="agents-peek agents-terminal-peek" data-placement={placement}>
-      <header className="agents-peek-header">
-        <div className="agents-peek-heading">
-          <TerminalIcon agent={agent} size={24} />
-          <div className="agents-peek-titles">
-            <h3 className="agents-peek-title">{title}</h3>
-            <p className="agents-peek-meta">{subtitleParts.join(" · ")}</p>
-          </div>
+      <header className="agents-peek-head">
+        <TerminalIcon agent={agent} size={32} />
+        <div className="agents-peek-titles">
+          <h2 className="agents-truncate">{title}</h2>
+          <p className="agents-truncate">{subtitleParts.join(" · ")}</p>
         </div>
         <button
           type="button"
-          className="agents-peek-open"
+          className="workspace-button agents-peek-open"
+          {...tooltip("Open Terminal", { shortcut: labelOf(overviewKeys, "open") })}
           onClick={() => onOpen(terminal.id)}
         >
           Open
+          <DesktopIcon name="forward" />
         </button>
       </header>
       {status && status.state !== "idle" ? (
@@ -70,7 +74,7 @@ export const TerminalPeek = memo(function TerminalPeek({
           event.stopPropagation()
         }}
       >
-        <TerminalView terminalId={terminal.id} label={title} />
+        <TerminalView terminalId={terminal.id} label={title} ownsSize />
       </div>
     </div>
   )
