@@ -41,7 +41,6 @@ import { createTlsAuthority } from "../tls-ca.ts"
 import {
   buildDatabaseUrl,
   buildGatewayEnvironment,
-  canonicalizeLoopbackEndpoint,
   extractHtmlForm,
   parseStackOutputs,
   parseStackStatus,
@@ -268,15 +267,49 @@ function ensureNessaBinary(): string {
   return candidate
 }
 
-function listFlociChildContainers(): Set<string> {
+function listSessionDockerResources(
+  subcommand: readonly string[],
+  resourceNamespace: string,
+  toolEnv: Readonly<Record<string, string>>,
+): readonly string[] {
   const result = processes.run(
     "docker",
-    ["ps", "-aq", "--filter", "name=floci-aws-"],
-    hostToolEnv(),
+    [...subcommand, "-q", "--filter", `label=floci_namespace=${resourceNamespace}`],
+    toolEnv,
     PROCESS_TAG,
   )
-  if (result.status !== 0) return new Set()
-  return new Set(result.stdout.trim().split(/\s+/).filter(Boolean))
+  if (result.status !== 0) {
+    const detail = (result.stderr || result.stdout).trim()
+    log(
+      `docker ${subcommand.join(" ")} failed during ${resourceNamespace} cleanup (exit ${result.status})${detail ? `: ${detail}` : ""}`,
+    )
+    return []
+  }
+  return result.stdout.trim().split(/\s+/).filter(Boolean)
+}
+
+function cleanupSessionDockerResources(
+  containerId: string,
+  resourceNamespace: string,
+): void {
+  const toolEnv = hostToolEnv()
+  processes.run("docker", ["rm", "-f", "-v", containerId], toolEnv, PROCESS_TAG)
+  const containers = listSessionDockerResources(["ps", "-a"], resourceNamespace, toolEnv)
+  if (containers.length > 0) {
+    processes.run("docker", ["rm", "-f", "-v", ...containers], toolEnv, PROCESS_TAG)
+  }
+  const networks = listSessionDockerResources(
+    ["network", "ls"],
+    resourceNamespace,
+    toolEnv,
+  )
+  if (networks.length > 0) {
+    processes.run("docker", ["network", "rm", ...networks], toolEnv, PROCESS_TAG)
+  }
+  const volumes = listSessionDockerResources(["volume", "ls"], resourceNamespace, toolEnv)
+  if (volumes.length > 0) {
+    processes.run("docker", ["volume", "rm", "-f", ...volumes], toolEnv, PROCESS_TAG)
+  }
 }
 
 function cookiesOf(response: Response): string {
@@ -684,28 +717,46 @@ async function startEmulatorContainer(
   onStarted: (stop: () => Promise<void>) => void,
 ): Promise<{
   readonly endpoint: string
+  readonly gatewayEndpoint: string
   readonly external: boolean
   stop(): Promise<void>
 }> {
   if (process.env.AWS_ENDPOINT_URL) {
-    const external = canonicalizeLoopbackEndpoint(process.env.AWS_ENDPOINT_URL)
-    log(`using existing AWS_ENDPOINT_URL=${external}`)
-    return { endpoint: external, external: true, stop: async () => {} }
+    if (signal.aborted) {
+      throw new Error("AWS emulator startup aborted")
+    }
+    const gatewayEndpoint = process.env.AWS_ENDPOINT_URL
+    const endpoint = gatewayEndpoint.replace(/\/$/, "")
+    const healthUrl = new URL(`${endpoint}/_floci/health`)
+    log(`using existing AWS_ENDPOINT_URL=${gatewayEndpoint}`)
+    const probeSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+    await waitFor(
+      async () => {
+        const res = await fetch(healthUrl, { signal: probeSignal }).catch(() => null)
+        return res !== null && res.status === 200
+      },
+      (ready) => ready,
+      probeSignal,
+      `existing AWS emulator ${healthUrl.toString()}`,
+    )
+    return { endpoint, gatewayEndpoint, external: true, stop: async () => {} }
   }
-  const existingChildren = listFlociChildContainers()
   const port = await freePort()
   if (signal.aborted) {
     throw new Error("AWS emulator startup aborted")
   }
   const endpoint = `http://127.0.0.1:${port}`
-  const name = `nessa-aws-mock-${process.pid}-${port}`
-  log(`starting ${image} on ${endpoint}`)
+  const resourceNamespace = `m${randomBytes(5).toString("hex")}`
+  const name = `nessa-aws-mock-${resourceNamespace}`
+  log(`starting ${image} on ${endpoint} (namespace ${resourceNamespace})`)
   const containerId = runChecked("docker", [
     "run",
     "-d",
     "--rm",
     "--name",
     name,
+    "--label",
+    `nessa.aws_emulator_session=${resourceNamespace}`,
     "-p",
     `127.0.0.1:${port}:4566`,
     "-v",
@@ -715,6 +766,8 @@ async function startEmulatorContainer(
     "-e",
     `FLOCI_DEFAULT_REGION=${REGION}`,
     "-e",
+    `FLOCI_DOCKER_RESOURCE_NAMESPACE=${resourceNamespace}`,
+    "-e",
     "FLOCI_AUTH_VALIDATE_SIGNATURES=true",
     image,
   ]).trim()
@@ -723,28 +776,24 @@ async function startEmulatorContainer(
   const stop = async () => {
     if (stopped) return
     stopped = true
-    const toolEnv = hostToolEnv()
-    processes.run("docker", ["rm", "-f", containerId], toolEnv, PROCESS_TAG)
-    const spawned = [...listFlociChildContainers()].filter(
-      (id) => !existingChildren.has(id),
-    )
-    if (spawned.length > 0) {
-      processes.run("docker", ["rm", "-f", ...spawned], toolEnv, PROCESS_TAG)
-    }
+    cleanupSessionDockerResources(containerId, resourceNamespace)
   }
   onStarted(stop)
 
   try {
+    const readySignal = AbortSignal.any([signal, AbortSignal.timeout(60_000)])
     await waitFor(
       async () => {
-        const res = await fetch(`${endpoint}/_floci/health`).catch(() => null)
+        const res = await fetch(`${endpoint}/_floci/health`, {
+          signal: readySignal,
+        }).catch(() => null)
         return res !== null && res.status === 200
       },
       (ready) => ready,
-      AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+      readySignal,
       "AWS emulator /_floci/health",
     )
-    return { endpoint, external: false, stop }
+    return { endpoint, gatewayEndpoint: endpoint, external: false, stop }
   } catch (error) {
     await stop()
     throw error
@@ -768,6 +817,7 @@ export async function openAwsEmulator(
   let emulator:
     | {
         readonly endpoint: string
+        readonly gatewayEndpoint: string
         readonly external: boolean
         stop(): Promise<void>
       }
@@ -841,6 +891,7 @@ export async function openAwsEmulator(
     modelProvider = await startModelProvider()
     assertOpen()
     const emulatorEndpoint = emulator.endpoint
+    const emulatorGatewayEndpoint = emulator.gatewayEndpoint
     const liveModelProvider = modelProvider
 
     const deployed = await deployOrAdoptStack(
@@ -930,7 +981,7 @@ export async function openAwsEmulator(
         ...baseEnv,
         PATH: [MOCK_AGENT_COMMANDS, baseEnv.PATH].filter(Boolean).join(delimiter),
         ...buildGatewayEnvironment({
-          endpoint: emulatorEndpoint,
+          endpoint: emulatorGatewayEndpoint,
           outputs,
           databaseUrl: gwOptions.mode === "rds" ? databaseUrl : undefined,
           dataDir,

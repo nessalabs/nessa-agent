@@ -6,7 +6,6 @@ import { repoRoot } from "../src/capabilities.ts"
 import {
   buildDatabaseUrl,
   buildGatewayEnvironment,
-  canonicalizeLoopbackEndpoint,
   decodeEc2UserData,
   decodeXmlEntities,
   extractHtmlForm,
@@ -160,7 +159,7 @@ test("buildDatabaseUrl handles IPv4, default port, and IPv6 hosts", () => {
   )
 })
 
-test("buildGatewayEnvironment canonicalizes AWS_ENDPOINT_URL and matches CDK template outputs", () => {
+test("buildGatewayEnvironment passes AWS_ENDPOINT_URL through and matches CDK template outputs", () => {
   const template = JSON.parse(
     readFileSync(join(repoRoot, "deploy/aws/cdk/template/nessa.template.json"), "utf8"),
   ) as { readonly Outputs: Record<string, unknown> }
@@ -202,13 +201,27 @@ test("buildGatewayEnvironment canonicalizes AWS_ENDPOINT_URL and matches CDK tem
     secretKey: "test",
     sandboxImage: `nessa/sandbox@sha256:${"a".repeat(64)}`,
   })
-  assert.equal(env.AWS_ENDPOINT_URL, "http://localhost:4566")
+  assert.equal(env.AWS_ENDPOINT_URL, "http://LOCALHOST:4566/")
   assert.equal(env.NESSA_IDENTITY_ISSUER, "http://localhost:4566/us-east-1_TestPool0")
   assert.equal(Object.hasOwn(env, "NESSA_PUBLIC_ORIGIN"), false)
   assert.equal(Object.hasOwn(env, "NESSA_KMS_ENDPOINT"), false)
   assert.equal(Object.hasOwn(env, "NESSA_EC2_ENDPOINT"), false)
   assert.equal(Object.hasOwn(env, "NESSA_BLOB_ENDPOINT"), false)
   assert.equal(Object.hasOwn(env, "NESSA_IDENTITY_API_URL"), false)
+
+  const defaultPortEnv = buildGatewayEnvironment({
+    endpoint: "http://127.0.0.1:80",
+    outputs,
+    dataDir: "/tmp/default-port",
+    port: 7424,
+    accessKey: "test",
+    secretKey: "test",
+  })
+  assert.equal(defaultPortEnv.AWS_ENDPOINT_URL, "http://127.0.0.1:80")
+  assert.equal(
+    defaultPortEnv.NESSA_IDENTITY_ISSUER,
+    "http://127.0.0.1/us-east-1_TestPool0",
+  )
 
   assert.throws(
     () =>
@@ -270,35 +283,4 @@ test("buildGatewayEnvironment canonicalizes AWS_ENDPOINT_URL and matches CDK tem
   assert.equal(sandboxWithoutDb.NESSA_BLOB_REGION, "us-east-1")
   assert.equal(sandboxWithoutDb.NESSA_BLOB_BUCKET, "nessa-blobs")
   assert.equal(sandboxWithoutDb.NESSA_BLOB_PREFIX, "d_nessa/")
-})
-
-test("canonicalizeLoopbackEndpoint accepts loopback http/https origins and refuses everything else", () => {
-  assert.equal(
-    canonicalizeLoopbackEndpoint("http://127.0.0.1:4566/"),
-    "http://127.0.0.1:4566",
-  )
-  assert.equal(
-    canonicalizeLoopbackEndpoint("HTTPS://LOCALHOST:8443"),
-    "https://localhost:8443",
-  )
-  assert.equal(canonicalizeLoopbackEndpoint("http://[::1]:4566"), "http://[::1]:4566")
-  for (const bad of [
-    "",
-    "https://cloudformation.us-east-1.amazonaws.com",
-    "http://10.0.0.5:4566",
-    "http://127.0.0.2:4566",
-    "http://127.0.0.1:0",
-    "http://localhost:",
-    "http://@127.0.0.1:4566",
-    "http://user@127.0.0.1:4566",
-    "http://127.0.0.1:4566/path",
-    "http://127.0.0.1:4566?q=1",
-    "http://127.0.0.1:4566?",
-    "http://127.0.0.1:4566#frag",
-    "http://127.0.0.1:4566#",
-    "http://127.0.0.1:?",
-    "ws://127.0.0.1:4566",
-  ]) {
-    assert.throws(() => canonicalizeLoopbackEndpoint(bad), /AWS_ENDPOINT_URL/, bad)
-  }
 })

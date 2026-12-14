@@ -325,59 +325,6 @@ export type GatewayEnvironmentOptions = {
   readonly sandboxInstanceTypes?: string
 }
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"])
-
-export function canonicalizeLoopbackEndpoint(raw: string): string {
-  const invalid = () =>
-    new Error(
-      `AWS_ENDPOINT_URL must be a loopback http or https origin with no path: ${JSON.stringify(raw)}`,
-    )
-  if (!raw) {
-    throw invalid()
-  }
-  for (let i = 0; i < raw.length; i += 1) {
-    const code = raw.charCodeAt(i)
-    if (
-      code <= 0x20 ||
-      code === 0x23 ||
-      code === 0x3f ||
-      code === 0x40 ||
-      code === 0x5c ||
-      code === 0x7f
-    ) {
-      throw invalid()
-    }
-  }
-  if (raw.replace(/\/+$/, "").endsWith(":")) {
-    throw invalid()
-  }
-  let parsed: URL
-  try {
-    parsed = new URL(raw)
-  } catch {
-    throw invalid()
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw invalid()
-  }
-  if (
-    parsed.username !== "" ||
-    parsed.password !== "" ||
-    parsed.pathname !== "/" ||
-    parsed.search !== "" ||
-    parsed.hash !== ""
-  ) {
-    throw invalid()
-  }
-  if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
-    throw invalid()
-  }
-  if (parsed.port === "0") {
-    throw invalid()
-  }
-  return parsed.origin
-}
-
 export function buildGatewayEnvironment({
   endpoint,
   outputs,
@@ -399,7 +346,15 @@ export function buildGatewayEnvironment({
     if (!value) throw new Error(`missing CloudFormation output: ${key}`)
     return value
   }
-  const canonicalEndpoint = canonicalizeLoopbackEndpoint(endpoint)
+  const issuerBase = (() => {
+    try {
+      const origin = new URL(endpoint).origin
+      if (origin !== "null") return origin
+    } catch {
+      return endpoint.replace(/\/$/, "")
+    }
+    return endpoint.replace(/\/$/, "")
+  })()
   const userPoolId = need("UserPoolId")
   const region = need("Region")
   const base: Record<string, string> = {
@@ -408,9 +363,9 @@ export function buildGatewayEnvironment({
     NESSA_PORT: String(port),
     NESSA_DATA_DIR: dataDir,
     NESSA_IDENTITY_PROVIDER: identityProvider,
-    NESSA_IDENTITY_ISSUER: `${canonicalEndpoint}/${userPoolId}`,
+    NESSA_IDENTITY_ISSUER: `${issuerBase}/${userPoolId}`,
     NESSA_IDENTITY_CLIENT_ID: need("UserPoolClientId"),
-    AWS_ENDPOINT_URL: canonicalEndpoint,
+    AWS_ENDPOINT_URL: endpoint,
     AWS_REGION: region,
     AWS_DEFAULT_REGION: region,
     AWS_ACCESS_KEY_ID: accessKey,
