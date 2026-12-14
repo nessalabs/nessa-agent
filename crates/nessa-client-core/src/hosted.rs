@@ -65,6 +65,8 @@ pub enum HostedError {
     Unreachable,
     /// The gateway or provider described itself wrongly.
     Mismatch,
+    /// The identity provider does not accept this app's return address.
+    RedirectRefused,
     /// The answer came back for another sign-in.
     StateMismatch,
     /// The provider answered `invalid_grant`: the code or refresh token is dead.
@@ -88,6 +90,9 @@ impl fmt::Display for HostedError {
             Self::NotHosted => "that gateway does not sign people in with an organization",
             Self::Unreachable => "the gateway or its identity provider could not be reached",
             Self::Mismatch => "the gateway or its identity provider described itself wrongly",
+            Self::RedirectRefused => {
+                "This organization's sign-in doesn't accept this app's return address."
+            }
             Self::StateMismatch => "the sign-in came back for another request",
             Self::Refused => "the identity provider refused the sign-in",
             Self::Superseded => "a sign-out or a newer sign-in replaced this sign-in",
@@ -346,6 +351,118 @@ pub fn authorization(
     )
 }
 
+fn has_redirect_noun(detail: &str) -> bool {
+    [
+        "redirect_uri",
+        "redirect uri",
+        "redirect-uri",
+        "redirect_mismatch",
+        "redirect mismatch",
+        "callback_url",
+        "callback url",
+        "callback-url",
+        "callback_uri",
+        "callback uri",
+        "callback-uri",
+        "reply_url",
+        "reply url",
+        "reply-url",
+    ]
+    .iter()
+    .any(|needle| detail.contains(needle))
+}
+
+fn has_refusal_phrase(detail: &str) -> bool {
+    [
+        "not registered",
+        "unregistered",
+        "mismatch",
+        "does not match",
+        "doesn't match",
+        "not valid",
+        "invalid",
+        "not allowed",
+        "not permitted",
+        "not authorized",
+        "not accepted",
+        "not whitelisted",
+        "unauthorized",
+        "forbidden",
+        "rejected",
+        "refused",
+    ]
+    .iter()
+    .any(|needle| detail.contains(needle))
+}
+
+/// Whether an OAuth error code and description indicate the provider rejected the redirect URI.
+#[must_use]
+pub fn is_redirect_refusal(error: Option<&str>, description: Option<&str>) -> bool {
+    let code = error.unwrap_or("").trim().to_ascii_lowercase();
+    if code == "redirect_uri_mismatch" || code == "redirect_mismatch" {
+        return true;
+    }
+    if !code.is_empty()
+        && !matches!(
+            code.as_str(),
+            "invalid_request" | "invalid_grant" | "unauthorized_client"
+        )
+    {
+        return false;
+    }
+    let detail = description.unwrap_or("").to_ascii_lowercase();
+    has_redirect_noun(&detail) && has_refusal_phrase(&detail)
+}
+
+/// Whether an authorize endpoint probe response indicates the provider rejected the redirect URI.
+#[must_use]
+pub fn authorize_probe_refused(
+    status: u16,
+    location: Option<&str>,
+    content_type: Option<&str>,
+    raw: Option<&str>,
+) -> bool {
+    if (300..400).contains(&status) {
+        let Some(location) = location else {
+            return false;
+        };
+        let Ok(base) = Url::parse("https://probe.invalid/") else {
+            return false;
+        };
+        let Ok(target) = base.join(location) else {
+            return false;
+        };
+        let value = |name: &str| {
+            target
+                .query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+        };
+        return is_redirect_refusal(
+            value("error").as_deref(),
+            value("error_description").as_deref(),
+        );
+    }
+    if status == 400 {
+        let raw = raw.unwrap_or("");
+        let trimmed = raw.trim_start();
+        let is_json = content_type.is_some_and(|ct| ct.to_ascii_lowercase().contains("json"))
+            || trimmed.starts_with('{')
+            || trimmed.starts_with('[');
+        if is_json {
+            let Ok(value) = nessa_protocol::protocol::unique_value(raw) else {
+                return false;
+            };
+            return is_redirect_refusal(
+                value["error"].as_str(),
+                value["error_description"].as_str(),
+            );
+        }
+        return is_redirect_refusal(None, Some(raw));
+    }
+    false
+}
+
 /// The code in the provider's answer, once its state is this request's.
 pub fn callback_code(
     request: &AuthorizationRequest,
@@ -360,9 +477,16 @@ pub fn callback_code(
     if value("state").as_deref() != Some(request.state.as_str()) {
         return Err(HostedError::StateMismatch);
     }
-    value("code")
-        .filter(|code| !code.is_empty())
-        .ok_or(HostedError::Refused)
+    if let Some(code) = value("code").filter(|code| !code.is_empty()) {
+        return Ok(code);
+    }
+    if is_redirect_refusal(
+        value("error").as_deref(),
+        value("error_description").as_deref(),
+    ) {
+        return Err(HostedError::RedirectRefused);
+    }
+    Err(HostedError::Refused)
 }
 
 /// The `exp` and `iat` of a JWT, read without verifying it: the gateway
@@ -387,13 +511,29 @@ fn exchange(
     provider: &Provider,
     form: &[(&str, &str)],
 ) -> Result<HostedTokens, HostedError> {
+    let is_code_grant = form
+        .iter()
+        .any(|(key, value)| *key == "grant_type" && *value == "authorization_code");
     let mut form = form.to_vec();
     form.push(("client_id", discovery.client_id.as_str()));
     let answer = http.post_form(provider.token_endpoint.as_str(), &form)?;
     match answer.status {
         200..=299 => {}
+        429 | 500.. => {
+            if answer.body["error"] == "invalid_grant" {
+                return Err(HostedError::Refused);
+            }
+            return Err(HostedError::Unreachable);
+        }
+        _ if is_code_grant
+            && is_redirect_refusal(
+                answer.body["error"].as_str(),
+                answer.body["error_description"].as_str(),
+            ) =>
+        {
+            return Err(HostedError::RedirectRefused);
+        }
         _ if answer.body["error"] == "invalid_grant" => return Err(HostedError::Refused),
-        429 | 500.. => return Err(HostedError::Unreachable),
         _ => return Err(HostedError::Mismatch),
     }
     let token = answer.body[discovery.presented_token.as_str()]

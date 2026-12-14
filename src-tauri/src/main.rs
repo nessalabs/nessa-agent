@@ -177,6 +177,7 @@ fn main() {
             hosted_sign_in::hosted_sign_in_listen,
             hosted_sign_in::hosted_sign_in_wait,
             hosted_sign_in::hosted_sign_in_cancel,
+            hosted_sign_in::hosted_sign_in_probe_redirect,
             provider_authentication::commands::provider_login_available,
             gateway::infrastructure::gateway_startup,
             gateway::infrastructure::retry_gateway_startup,

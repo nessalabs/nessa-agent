@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { delimiter, join, resolve } from "node:path"
 import type { Browser, BrowserContext } from "playwright"
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
 import { agentHandle, agentLaunches } from "../../src/agents.ts"
 import type {
   AgentHandle,
@@ -581,7 +582,7 @@ async function signInCognitoPkce(
     readonly token_endpoint: string
   }
 
-  const redirectUri = "http://127.0.0.1/callback"
+  const redirectUri = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort}${hostedReturnDefaults.callbackPath}`
   const state = randomBytes(16).toString("base64url")
   const codeVerifier = randomBytes(32).toString("base64url")
   const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url")

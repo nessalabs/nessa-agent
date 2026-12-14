@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { after, before, describe, it } from "node:test"
 import type { Page } from "playwright"
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
+import { nessaClient } from "../../src/index.ts"
 import { realTimer } from "../../src/time.ts"
 import { waitFor } from "../../src/wait.ts"
 import { advancedMode, closeSettings } from "../../src/window-settings.ts"
@@ -68,6 +70,23 @@ describe("AWS emulator end-to-end", () => {
       async (gw) => {
         const mockClaude = gw.agents.claude
         assert.ok(mockClaude, "mock claude agent configured")
+
+        const { HostedSignIn, HOSTED_REDIRECT_REFUSED_MESSAGE } = await nessaClient()
+        const signIn = await HostedSignIn.forGateway(gw.url, {
+          now: () => realTimer().now(),
+        })
+        assert.ok(signIn, "hosted gateway exposes sign-in discovery")
+        const documentedReturn = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort}${hostedReturnDefaults.callbackPath}`
+        await signIn.verifyRedirect(documentedReturn)
+        const refusedReturn = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort + 1}${hostedReturnDefaults.callbackPath}`
+        await assert.rejects(
+          () => signIn.verifyRedirect(refusedReturn),
+          (error: unknown) =>
+            typeof error === "object" &&
+            error !== null &&
+            (error as { code?: unknown }).code === "redirect_refused" &&
+            (error as { message?: unknown }).message === HOSTED_REDIRECT_REFUSED_MESSAGE,
+        )
 
         const admin = await gw.signInAdmin()
         const bob = await gw.inviteAndSignIn(admin, `bob-${runTag}@nessa.test`, {

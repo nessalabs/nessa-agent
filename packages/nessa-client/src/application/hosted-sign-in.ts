@@ -105,13 +105,142 @@ export class MemoryHostedTokenStore implements HostedTokenStore {
   }
 }
 
-/** Sign-in failed: the provider refused, or answered something that is not OIDC. Safe to show; holds no token. */
+export const HOSTED_REDIRECT_REFUSED_MESSAGE =
+  "This organization's sign-in doesn't accept this app's return address."
+
+export type HostedRedirectProbeAnswer = {
+  readonly status: number
+  readonly location?: string | null
+  readonly contentType?: string | null
+  readonly body?: string | null
+}
+
+export type HostedRedirectProbe = (
+  authorizeUrl: string,
+) => Promise<HostedRedirectProbeAnswer | null | undefined>
+
+const REDIRECT_NOUNS = [
+  "redirect_uri",
+  "redirect uri",
+  "redirect-uri",
+  "redirect_mismatch",
+  "redirect mismatch",
+  "callback_url",
+  "callback url",
+  "callback-url",
+  "callback_uri",
+  "callback uri",
+  "callback-uri",
+  "reply_url",
+  "reply url",
+  "reply-url",
+]
+
+const REFUSAL_PHRASES = [
+  "not registered",
+  "unregistered",
+  "mismatch",
+  "does not match",
+  "doesn't match",
+  "not valid",
+  "invalid",
+  "not allowed",
+  "not permitted",
+  "not authorized",
+  "not accepted",
+  "not whitelisted",
+  "unauthorized",
+  "forbidden",
+  "rejected",
+  "refused",
+]
+
+const REDIRECT_COMPATIBLE_ERRORS = new Set([
+  "invalid_request",
+  "invalid_grant",
+  "unauthorized_client",
+])
+
+function isRedirectRefusal(error: unknown, description: unknown): boolean {
+  const code = typeof error === "string" ? error.trim().toLowerCase() : ""
+  if (code === "redirect_uri_mismatch" || code === "redirect_mismatch") return true
+  if (code !== "" && !REDIRECT_COMPATIBLE_ERRORS.has(code)) return false
+  const detail = typeof description === "string" ? description.toLowerCase() : ""
+  return (
+    REDIRECT_NOUNS.some((needle) => detail.includes(needle)) &&
+    REFUSAL_PHRASES.some((needle) => detail.includes(needle))
+  )
+}
+
+function authorizeProbeRefused(
+  answer: HostedRedirectProbeAnswer,
+  authorizeUrl: string,
+): boolean {
+  if (answer.status >= 300 && answer.status < 400) {
+    if (!answer.location) return false
+    let target: URL
+    try {
+      target = new URL(answer.location, authorizeUrl)
+    } catch {
+      return false
+    }
+    return isRedirectRefusal(
+      target.searchParams.get("error"),
+      target.searchParams.get("error_description"),
+    )
+  }
+  if (answer.status === 400) {
+    const raw = answer.body ?? ""
+    const trimmed = raw.trimStart()
+    const contentType = (answer.contentType ?? "").toLowerCase()
+    const isJson =
+      contentType.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[")
+    if (isJson) {
+      const parsed = parseUniqueJson(raw)
+      if (typeof parsed !== "object" || parsed === null) return false
+      const body = parsed as Record<string, unknown>
+      return isRedirectRefusal(body.error, body.error_description)
+    }
+    return isRedirectRefusal(undefined, raw)
+  }
+  return false
+}
+
+const PROBE_BODY_LIMIT = 4096
+const PROBE_TIMEOUT_MS = 5_000
+
+async function readBoundedText(response: Response, limit: number): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader) return (await response.text().catch(() => "")).slice(0, limit)
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (total < limit) {
+      const { done, value } = await reader.read()
+      if (done || !value) break
+      const take = Math.min(limit - total, value.byteLength)
+      chunks.push(take === value.byteLength ? value : value.subarray(0, take))
+      total += take
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+  const combined = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    combined.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(combined)
+}
+
 export class HostedSignInError extends Error {
   constructor(
     readonly code:
       | "not_hosted"
       | "provider_unreachable"
       | "provider_mismatch"
+      | "redirect_refused"
       | "state_mismatch"
       | "refused"
       | "signed_out"
@@ -372,7 +501,48 @@ export class HostedSignIn {
     return { url: url.href, request: { state, verifier, redirectUri } }
   }
 
-  /** Finish a sign-in the provider sent back to `redirectedTo`: check state, exchange the code. */
+  async verifyRedirect(
+    redirectUri: string,
+    options?: { readonly probe?: HostedRedirectProbe },
+  ): Promise<void> {
+    const { url: probeUrl } = await this.authorization(redirectUri)
+    let probed: HostedRedirectProbeAnswer | null | undefined
+    if (options?.probe) {
+      try {
+        probed = await options.probe(probeUrl)
+      } catch {
+        return
+      }
+    } else {
+      try {
+        const answer = await this.fetcher(probeUrl, {
+          method: "GET",
+          redirect: "manual",
+          credentials: "omit",
+          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        })
+        if (answer.type === "opaqueredirect" || answer.ok) {
+          await answer.body?.cancel().catch(() => {})
+          return
+        }
+        const body =
+          answer.status === 400
+            ? await readBoundedText(answer, PROBE_BODY_LIMIT)
+            : (await answer.body?.cancel().catch(() => {}), undefined)
+        probed = {
+          status: answer.status,
+          location: answer.headers.get("location"),
+          contentType: answer.headers.get("content-type"),
+          body,
+        }
+      } catch {
+        return
+      }
+    }
+    if (probed && authorizeProbeRefused(probed, probeUrl))
+      throw new HostedSignInError("redirect_refused", HOSTED_REDIRECT_REFUSED_MESSAGE)
+  }
+
   async complete(
     request: HostedAuthorizationRequest,
     redirectedTo: string,
@@ -384,13 +554,16 @@ export class HostedSignIn {
         "the sign-in came back for another request",
       )
     const code = back.searchParams.get("code")
-    if (!code)
+    if (!code) {
+      const error = back.searchParams.get("error")
+      const description = back.searchParams.get("error_description")
+      if (isRedirectRefusal(error, description))
+        throw new HostedSignInError("redirect_refused", HOSTED_REDIRECT_REFUSED_MESSAGE)
       throw new HostedSignInError(
         "refused",
-        back.searchParams.get("error_description") ??
-          back.searchParams.get("error") ??
-          "the provider did not sign you in",
+        description ?? error ?? "the provider did not sign you in",
       )
+    }
     const began = this.slot.generation
     const tokens = await this.exchange({
       grant_type: "authorization_code",
@@ -437,13 +610,25 @@ export class HostedSignIn {
       typeof parsed === "object" && parsed !== null
         ? (parsed as Record<string, unknown>)
         : {}
-    if (!answer.ok && body.error === "invalid_grant")
-      throw new HostedSignInError("refused", "the identity provider refused the sign-in")
-    if (answer.status === 429 || answer.status >= 500)
+    if (answer.status === 429 || answer.status >= 500) {
+      if (body.error === "invalid_grant")
+        throw new HostedSignInError(
+          "refused",
+          "the identity provider refused the sign-in",
+        )
       throw new HostedSignInError(
         "provider_unreachable",
         `the identity provider answered ${answer.status}`,
       )
+    }
+    if (
+      !answer.ok &&
+      form.grant_type === "authorization_code" &&
+      isRedirectRefusal(body.error, body.error_description)
+    )
+      throw new HostedSignInError("redirect_refused", HOSTED_REDIRECT_REFUSED_MESSAGE)
+    if (!answer.ok && body.error === "invalid_grant")
+      throw new HostedSignInError("refused", "the identity provider refused the sign-in")
     if (!answer.ok)
       throw new HostedSignInError(
         "provider_mismatch",

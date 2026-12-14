@@ -12,7 +12,7 @@ use crate::{
     env::Environment,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_client_core::hosted::{self, HostedError};
+use nessa_client_core::hosted::{self, HostedError, ReturnAddress};
 use nessa_client_core::local_product::{HostedAddress, ProductCaller};
 use nessa_gateway_endpoint::{
     application::DiscoverGatewayEndpoint, infrastructure::FileEndpointDiscovery,
@@ -61,6 +61,12 @@ pub(super) fn login(gateway: &str) -> Result<(), RunError> {
     let (origin, store) = hosted_store(gateway)?;
     let http = nessa_client_core::hosted::http::ReqwestHttp::new().map_err(hosted_failure)?;
     let mut back = LoopbackReturn::open(LOGIN_WAIT).map_err(hosted_failure)?;
+    if let Some(preferred) = back.fell_back_from() {
+        Stderr.show(&format!(
+            "Local port {preferred} is in use; using {} instead. Providers that require an exact port match will refuse this sign-in.",
+            back.redirect_uri()
+        ));
+    }
     let mut entropy = Zeroizing::new([0u8; 72]);
     getrandom::fill(entropy.as_mut()).map_err(|_| failure("no randomness for the sign-in"))?;
     hosted::sign_in(&http, &store, &mut back, &origin, &entropy, &mut |url| {

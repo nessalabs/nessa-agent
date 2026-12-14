@@ -196,7 +196,22 @@ test("[AWSDEP-005|test|invite-only] only invited people can sign in", () => {
   assert.deepEqual(client.AllowedOAuthScopes, ["openid", "email", "profile"])
   assert.deepEqual(client.ExplicitAuthFlows, ["ALLOW_REFRESH_TOKEN_AUTH"])
   assert.deepEqual(client.SupportedIdentityProviders, ["COGNITO"])
-  assert.equal(client.CallbackURLs[0], "http://127.0.0.1/callback")
+  const hostedReturn = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../protocol/defaults/hosted-sign-in-return.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { loopbackHost: string; loopbackPort: number; callbackPath: string }
+  assert.deepEqual(client.CallbackURLs, [
+    `http://${hostedReturn.loopbackHost}:${hostedReturn.loopbackPort}${hostedReturn.callbackPath}`,
+    { "Fn::Join": ["", ["https://", { Ref: "GatewayAddress" }, "/?gateway"]] },
+    { "Fn::Join": ["", ["https://", { Ref: "GatewayAddress" }, "/hosted-return.html"]] },
+    "nessa://hosted/callback",
+  ])
+  assert.ok(!client.CallbackURLs.includes("http://127.0.0.1/callback"))
   assert.equal(only("AWS::Cognito::UserPoolGroup").Properties.GroupName, "admins")
   assert.deepEqual(only("AWS::Cognito::UserPoolUser").Properties.Username, {
     Ref: "AdminEmail",

@@ -1,17 +1,35 @@
 //! The CLI's hosted sign-in adapters: a loopback return address for the
 //! provider's answer (RFC 8252 §7.3), and a private token file per gateway
 //! origin beneath the auth directory.
-use nessa_client_core::hosted::kept::{SlotTokenStore, TokenSlots, Turn};
-use nessa_client_core::hosted::{HostedError, ReturnAddress};
+use nessa_client_core::hosted::{
+    kept::{SlotTokenStore, TokenSlots, Turn},
+    HostedError, ReturnAddress,
+};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::sync::Arc;
 use std::{
     io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 use zeroize::Zeroizing;
+
+const RETURN_JSON: &str =
+    include_str!("../../../../../protocol/defaults/hosted-sign-in-return.json");
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReturnDefaults {
+    loopback_host: String,
+    loopback_port: u16,
+    callback_path: String,
+}
+
+fn defaults() -> ReturnDefaults {
+    serde_json::from_str(RETURN_JSON).expect("bundled hosted-sign-in-return.json must parse")
+}
 
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
 <body style=\"font:15px system-ui;margin:4rem\">\
@@ -21,7 +39,6 @@ const NOT_SIGNED_IN: &str = "<!doctype html><meta charset=utf-8><title>Nessa</ti
 <body style=\"font:15px system-ui;margin:4rem\">\
 <p>You were not signed in. Go back to the terminal to see why.</p>";
 
-/// Whether the provider's answer carries a code (a refusal carries `error`).
 pub fn answered_with_code(path: &str) -> bool {
     path.split_once('?').is_some_and(|(_, query)| {
         query
@@ -30,16 +47,39 @@ pub fn answered_with_code(path: &str) -> bool {
     })
 }
 
-/// A loopback port this one sign-in's answer comes back to.
 pub struct LoopbackReturn {
     listener: TcpListener,
+    host: String,
     port: u16,
+    callback_path: String,
+    fell_back_from: Option<u16>,
     wait: Duration,
 }
 
 impl LoopbackReturn {
     pub fn open(wait: Duration) -> Result<Self, HostedError> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| HostedError::Unreachable)?;
+        let config = defaults();
+        Self::open_with_defaults(config.loopback_port, config, wait)
+    }
+
+    pub fn open_preferring(preferred_port: u16, wait: Duration) -> Result<Self, HostedError> {
+        Self::open_with_defaults(preferred_port, defaults(), wait)
+    }
+
+    fn open_with_defaults(
+        preferred_port: u16,
+        config: ReturnDefaults,
+        wait: Duration,
+    ) -> Result<Self, HostedError> {
+        let host = config.loopback_host.as_str();
+        let (listener, fell_back_from) = match TcpListener::bind((host, preferred_port)) {
+            Ok(listener) => (listener, None),
+            Err(error) if error.kind() == ErrorKind::AddrInUse => (
+                TcpListener::bind((host, 0)).map_err(|_| HostedError::Unreachable)?,
+                Some(preferred_port),
+            ),
+            Err(_) => return Err(HostedError::Unreachable),
+        };
         listener
             .set_nonblocking(true)
             .map_err(|_| HostedError::Unreachable)?;
@@ -49,23 +89,31 @@ impl LoopbackReturn {
             .port();
         Ok(Self {
             listener,
+            host: config.loopback_host,
             port,
+            callback_path: config.callback_path,
+            fell_back_from,
             wait,
         })
+    }
+
+    #[must_use]
+    pub fn fell_back_from(&self) -> Option<u16> {
+        self.fell_back_from
     }
 }
 
 impl ReturnAddress for LoopbackReturn {
     fn redirect_uri(&self) -> String {
-        format!("http://127.0.0.1:{}/callback", self.port)
+        format!("http://{}:{}{}", self.host, self.port, self.callback_path)
     }
     fn wait(&mut self) -> Result<String, HostedError> {
         let deadline = nessa_timer::clock::os::now() + self.wait;
         while nessa_timer::clock::os::now() < deadline {
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(path) = respond(stream) {
-                        return Ok(format!("http://127.0.0.1:{}{path}", self.port));
+                    if let Some(path) = respond(stream, &self.callback_path) {
+                        return Ok(format!("http://{}:{}{path}", self.host, self.port));
                     }
                 }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => {
@@ -78,13 +126,12 @@ impl ReturnAddress for LoopbackReturn {
     }
 }
 
-/// Answer one request; return its path when it is `GET /callback…`.
-fn respond(mut stream: TcpStream) -> Option<String> {
+fn respond(mut stream: TcpStream, expected_path: &str) -> Option<String> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).ok()?;
-    let path = callback_path(&line);
+    let path = callback_path_for(&line, expected_path);
     let (status, body) = if path.as_deref().is_some_and(answered_with_code) {
         ("200 OK", PAGE)
     } else if path.is_some() {
@@ -100,14 +147,21 @@ fn respond(mut stream: TcpStream) -> Option<String> {
     path
 }
 
-/// The path of a `GET /callback?…` request line.
-pub fn callback_path(line: &str) -> Option<String> {
+fn callback_path_for(line: &str, expected: &str) -> Option<String> {
     let mut parts = line.split_whitespace();
     if parts.next()? != "GET" {
         return None;
     }
     let path = parts.next()?;
-    (path == "/callback" || path.starts_with("/callback?")).then(|| path.to_owned())
+    let matches = path
+        .strip_prefix(expected)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('?'));
+    matches.then(|| path.to_owned())
+}
+
+pub fn callback_path(line: &str) -> Option<String> {
+    let config = defaults();
+    callback_path_for(line, &config.callback_path)
 }
 
 /// One private file per gateway origin, named by the origin's digest, in
