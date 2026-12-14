@@ -42,7 +42,12 @@ pub async fn lease_contract(
         replica: other.clone(),
         ..grant.clone()
     };
-    assert_eq!(lease.keep_alive(&forged).await.unwrap(), Held::Lost);
+    assert_eq!(
+        lease.keep_alive(&forged).await.unwrap(),
+        Held::Lost {
+            holder: Some(first.clone())
+        }
+    );
     lease.release(&forged).await.unwrap();
     assert!(lease.acquire(&other).await.unwrap().is_none());
 
@@ -53,13 +58,23 @@ pub async fn lease_contract(
     assert!(lease.acquire(&other).await.unwrap().is_none());
 
     nessa_timer::clock::sleep(ttl + ttl / 2).await;
+    let expired = lease.keep_alive(&grant).await.unwrap();
+    assert!(
+        matches!(expired, Held::Expired { overdue } if overdue > Duration::ZERO),
+        "expired lease with no other holder should report Expired, got {expired:?}"
+    );
     let next = lease
         .acquire(&other)
         .await
         .unwrap()
         .expect("an expired lease is granted");
     assert!(next.epoch > grant.epoch);
-    assert_eq!(lease.keep_alive(&grant).await.unwrap(), Held::Lost);
+    assert_eq!(
+        lease.keep_alive(&grant).await.unwrap(),
+        Held::Lost {
+            holder: Some(other.clone())
+        }
+    );
     lease.release(&grant).await.unwrap();
     assert!(
         lease.acquire(&first).await.unwrap().is_none(),
@@ -67,13 +82,26 @@ pub async fn lease_contract(
     );
 
     lease.release(&next).await.unwrap();
+    assert_eq!(
+        lease.keep_alive(&next).await.unwrap(),
+        Held::Lost { holder: None }
+    );
+    assert_eq!(
+        lease.keep_alive(&grant).await.unwrap(),
+        Held::Lost { holder: None }
+    );
     let again = lease
         .acquire(&other)
         .await
         .unwrap()
         .expect("a released lease is granted");
     assert!(again.epoch > next.epoch);
-    assert_eq!(lease.keep_alive(&next).await.unwrap(), Held::Lost);
+    assert_eq!(
+        lease.keep_alive(&next).await.unwrap(),
+        Held::Lost {
+            holder: Some(other.clone())
+        }
+    );
     assert_eq!(lease.keep_alive(&again).await.unwrap(), Held::Yours);
     assert_eq!(
         [next.store, again.store],
@@ -387,7 +415,10 @@ pub async fn administration_contract(harness: &dyn AdministrationHarness, ttl: D
         "recreate never lets the epoch go back"
     );
 
-    assert_eq!(lease.keep_alive(&successor).await.unwrap(), Held::Lost);
+    assert_eq!(
+        lease.keep_alive(&successor).await.unwrap(),
+        Held::Lost { holder: None }
+    );
     let reborn = lease.join(&SlotId::new("a").unwrap()).await.unwrap();
     let first = lease.acquire(&reborn).await.unwrap().expect("recreated");
     assert!(first.epoch > recreated.epoch);

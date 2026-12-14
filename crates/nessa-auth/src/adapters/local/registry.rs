@@ -247,6 +247,12 @@ pub struct BootstrapOutcome {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostedBootstrapRequest {
+    pub gateway_id: String,
+    pub organization: OrganizationInputDto,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalIdentity {
     pub gateway_id: String,
     pub organization_ids: Vec<String>,
@@ -300,7 +306,8 @@ struct RevokeReceipt {
 struct Registry {
     schema_version: u32,
     gateway_id: String,
-    owner_membership_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner_membership_id: Option<String>,
     revision: u64,
     organizations: Vec<OrganizationInputDto>,
     principals: Vec<PrincipalInputDto>,
@@ -668,10 +675,14 @@ impl LocalCredentialStore {
     pub fn personal_owner(&self) -> Result<(String, String), LocalStoreError> {
         let registry = self.registry()?;
         let registry = registry.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+        let owner_membership_id = registry
+            .owner_membership_id
+            .as_deref()
+            .ok_or(LocalStoreError::NotInitialized)?;
         let membership = registry
             .memberships
             .iter()
-            .find(|membership| membership.id == registry.owner_membership_id)
+            .find(|membership| membership.id == owner_membership_id)
             .ok_or(LocalStoreError::NotInitialized)?;
         Ok((
             membership.organization_id.clone(),
@@ -706,6 +717,58 @@ impl LocalCredentialStore {
                 .map(|organization| organization.id.clone())
                 .collect(),
             revision: registry.revision,
+        })
+    }
+
+    pub fn bootstrap_hosted(
+        &self,
+        request: HostedBootstrapRequest,
+    ) -> Result<LocalIdentity, LocalStoreError> {
+        let mut slot = self.slot()?;
+        if slot.is_some() {
+            return Err(LocalStoreError::AlreadyInitialized);
+        }
+        ResourceId::new(request.gateway_id.clone()).map_err(|_| LocalStoreError::Conflict)?;
+        AudienceId::new(request.gateway_id.clone()).map_err(|_| LocalStoreError::Conflict)?;
+        OrganizationId::new(request.organization.id.clone())
+            .map_err(|_| LocalStoreError::Conflict)?;
+        let mut registry = Registry {
+            schema_version: SCHEMA_VERSION,
+            gateway_id: request.gateway_id.clone(),
+            owner_membership_id: None,
+            revision: 1,
+            organizations: vec![request.organization.clone()],
+            principals: vec![],
+            memberships: vec![],
+            credentials: vec![],
+            pairings: vec![],
+            issue_receipts: vec![],
+            revoke_receipts: vec![],
+            transitions: vec![],
+            groups: vec![],
+            group_members: vec![],
+            group_transitions: vec![],
+            external: external::ExternalState::default(),
+            person_renames: vec![],
+            gateway_registrations: vec![],
+            share_offers: vec![],
+            offer_transitions: vec![],
+            withdrawn_offers: vec![],
+            guest_admissions: vec![],
+        };
+        registry.groups = registry
+            .organizations
+            .iter()
+            .map(|organization| groups::root_group(&organization.id))
+            .collect::<Result<_, _>>()?;
+        self.persist(&registry)?;
+        *slot = Some(registry.clone());
+        self.publish_snapshot(registry)?;
+        self.publish_revision(1);
+        Ok(LocalIdentity {
+            gateway_id: request.gateway_id,
+            organization_ids: vec![request.organization.id],
+            revision: 1,
         })
     }
 
@@ -757,7 +820,7 @@ impl LocalCredentialStore {
         let mut registry = Registry {
             schema_version: SCHEMA_VERSION,
             gateway_id: request.gateway_id,
-            owner_membership_id: request.membership.id.clone(),
+            owner_membership_id: Some(request.membership.id.clone()),
             revision: 1,
             organizations: vec![request.organization],
             principals: vec![request.principal],
@@ -1071,10 +1134,14 @@ impl LocalCredentialStore {
         let (mut principal, mut membership, audience_id) = {
             let slot = self.registry()?;
             let current = slot.as_ref().ok_or(LocalStoreError::NotInitialized)?;
+            let owner_membership_id = current
+                .owner_membership_id
+                .as_deref()
+                .ok_or(LocalStoreError::Conflict)?;
             let membership = current
                 .memberships
                 .iter()
-                .find(|member| member.id == current.owner_membership_id)
+                .find(|member| member.id == owner_membership_id)
                 .ok_or(LocalStoreError::Corrupt)?
                 .clone();
             let principal = current
@@ -1155,10 +1222,14 @@ impl LocalCredentialStore {
         if current.credentials.len() >= self.config.max_credentials {
             return Err(LocalStoreError::Capacity);
         }
+        let owner_membership_id = current
+            .owner_membership_id
+            .as_deref()
+            .ok_or(LocalStoreError::Conflict)?;
         let membership = current
             .memberships
             .iter()
-            .find(|membership| membership.id == current.owner_membership_id)
+            .find(|membership| membership.id == owner_membership_id)
             .ok_or(LocalStoreError::Corrupt)?;
         // Recovery replaces the owner credential itself, not everything the
         // owner principal holds: only credentials in the owner's organization
@@ -2145,19 +2216,62 @@ fn validate_registry(
             RegistryInvariant::TransitionHistory,
         ));
     }
-    if registry.gateway_id.is_empty() {
+    if ResourceId::new(&registry.gateway_id).is_err()
+        || AudienceId::new(&registry.gateway_id).is_err()
+    {
         return Err(CredentialRegistryFault::InvalidState(
             RegistryInvariant::GatewayIdentity,
         ));
     }
-    if !registry.memberships.iter().any(|membership| {
-        membership.id == registry.owner_membership_id
-            && membership.role == MembershipRoleDto::Admin
-            && membership.state == MembershipStateDto::Active
-    }) {
+    if registry
+        .organizations
+        .iter()
+        .any(|organization| OrganizationId::new(&organization.id).is_err())
+    {
         return Err(CredentialRegistryFault::InvalidState(
-            RegistryInvariant::OwnerMembership,
+            RegistryInvariant::MembershipBinding,
         ));
+    }
+    match &registry.owner_membership_id {
+        Some(owner_membership_id) => {
+            if !registry.memberships.iter().any(|membership| {
+                membership.id == *owner_membership_id
+                    && membership.role == MembershipRoleDto::Admin
+                    && membership.state == MembershipStateDto::Active
+            }) {
+                return Err(CredentialRegistryFault::InvalidState(
+                    RegistryInvariant::OwnerMembership,
+                ));
+            }
+        }
+        None => {
+            let has_local_owner_issuance = registry.transitions.iter().any(|transition| {
+                matches!(
+                    transition.cause,
+                    TransitionCauseDto::Issued {
+                        cause: IssuanceCauseDto::Bootstrap
+                            | IssuanceCauseDto::OwnerRecovery
+                            | IssuanceCauseDto::SurfaceProvision
+                            | IssuanceCauseDto::WindowIssue
+                            | IssuanceCauseDto::AppIssue
+                    }
+                )
+            });
+            let has_surface_identity = registry
+                .principals
+                .iter()
+                .any(|principal| principal.id.starts_with(SURFACE_PREFIX))
+                || registry
+                    .memberships
+                    .iter()
+                    .any(|membership| membership.id.starts_with(SURFACE_PREFIX));
+            if registry.organizations.len() != 1 || has_local_owner_issuance || has_surface_identity
+            {
+                return Err(CredentialRegistryFault::InvalidState(
+                    RegistryInvariant::OwnerMembership,
+                ));
+            }
+        }
     }
     let organizations: HashSet<_> = registry
         .organizations
@@ -2625,7 +2739,7 @@ fn validate_issue(
     {
         if membership != &request.membership
             && !(path == IssuePath::SurfaceProvision
-                && membership.id != registry.owner_membership_id
+                && registry.owner_membership_id.as_deref() != Some(membership.id.as_str())
                 && membership.principal_id == request.membership.principal_id
                 && membership.organization_id == request.membership.organization_id)
         {
@@ -2793,6 +2907,11 @@ fn sync_directory_beneath(root: &Path, path: &Path) -> Result<(), LocalStoreErro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::identity_verifier::{
+        Admission, Admitted, ExternalIdentity, ExternalMembers, ExternalProfile, ExternalRole,
+        MembershipSource,
+    };
+    use nessa_deployment::infrastructure::MemoryRegistry;
 
     #[test]
     fn an_org_qualified_id_is_never_a_registry_principal() {
@@ -3343,6 +3462,262 @@ mod tests {
         assert!(matches!(
             open_shared(root, &shared, 1),
             Err(LocalStoreError::Deposed)
+        ));
+    }
+
+    #[test]
+    fn hosted_bootstrap_initializes_without_local_owner_and_persists_across_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let marker = namespace.join("registry");
+        let (root, _) = trusted_root(&marker);
+        let shared = Arc::new(MemoryRegistry::new());
+        let first = open_shared(root, &shared, 1).unwrap();
+        assert!(!first.is_initialized());
+        let identity = first
+            .bootstrap_hosted(HostedBootstrapRequest {
+                gateway_id: "hosted-gw-1".into(),
+                organization: OrganizationInputDto {
+                    id: "hosted-org-1".into(),
+                },
+            })
+            .unwrap();
+        assert_eq!(identity.gateway_id, "hosted-gw-1");
+        assert_eq!(identity.organization_ids, vec!["hosted-org-1".to_owned()]);
+        assert_eq!(identity.revision, 1);
+        assert!(matches!(
+            first.bootstrap_hosted(HostedBootstrapRequest {
+                gateway_id: "hosted-gw-2".into(),
+                organization: OrganizationInputDto {
+                    id: "hosted-org-2".into(),
+                },
+            }),
+            Err(LocalStoreError::AlreadyInitialized)
+        ));
+        assert!(matches!(
+            first.personal_owner(),
+            Err(LocalStoreError::NotInitialized)
+        ));
+        assert!(matches!(
+            first.catalogue_owner(),
+            Err(LocalStoreError::NotInitialized)
+        ));
+        assert!(matches!(
+            first.recover_owner("c".into(), &["credential.manage"], 100, None),
+            Err(LocalStoreError::Conflict)
+        ));
+        assert!(matches!(
+            first.provision_surface(
+                "nessa-panel",
+                "req-1".into(),
+                "cred-1".into(),
+                vec!["server.read".into()],
+                100,
+                None,
+            ),
+            Err(LocalStoreError::Conflict)
+        ));
+        assert!(
+            fs::read_dir(root).unwrap().next().is_none(),
+            "a shared hosted registry writes nothing to disk"
+        );
+
+        let next = open_shared(root, &shared, 2).unwrap();
+        assert_eq!(next.identity().unwrap(), identity);
+        let admitted = ready(<LocalCredentialStore as ExternalMembers>::admit(
+            &next,
+            &ExternalIdentity {
+                issuer: "https://idp.example".into(),
+                subject: "alice-sub".into(),
+                organization: "hosted-org-1".into(),
+                role: ExternalRole::Admin,
+                issued_at: 100,
+                expires_at: 900,
+                profile: ExternalProfile {
+                    display_name: Some("Alice".into()),
+                    email: Some("alice@example.com".into()),
+                },
+            },
+            &AudienceId::new("hosted-gw-1").unwrap(),
+            &Admission {
+                source: MembershipSource::Token,
+                epoch: 2,
+                at: 100,
+            },
+        ))
+        .unwrap();
+        let Admitted::Credential(credential_id) = admitted else {
+            panic!("expected hosted admission credential, got {admitted:?}");
+        };
+        let snapshot = ready(next.read(&credential_id)).unwrap();
+        assert_eq!(
+            snapshot.credential.organization_id().as_str(),
+            "hosted-org-1"
+        );
+    }
+
+    #[test]
+    fn hosted_bootstrap_rejects_invalid_gateway_or_organization_ids() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let store = open_store(&path).unwrap();
+        let oversized = "x".repeat(257);
+        for bad in ["", " padded ", "bad\nid", oversized.as_str()] {
+            assert!(matches!(
+                store.bootstrap_hosted(HostedBootstrapRequest {
+                    gateway_id: bad.into(),
+                    organization: OrganizationInputDto {
+                        id: "hosted-org-1".into(),
+                    },
+                }),
+                Err(LocalStoreError::Conflict)
+            ));
+            assert!(matches!(
+                store.bootstrap_hosted(HostedBootstrapRequest {
+                    gateway_id: "hosted-gw-1".into(),
+                    organization: OrganizationInputDto { id: bad.into() },
+                }),
+                Err(LocalStoreError::Conflict)
+            ));
+            assert!(!store.is_initialized());
+        }
+    }
+
+    #[test]
+    fn hosted_bootstrap_on_deposed_shared_store_returns_deposed() {
+        let directory = tempfile::tempdir().unwrap();
+        let namespace = directory.path().join("namespace");
+        let marker = namespace.join("registry");
+        let (root, _) = trusted_root(&marker);
+        let shared = Arc::new(MemoryRegistry::new());
+        let first = open_shared(root, &shared, 1).unwrap();
+        let _second = open_shared(root, &shared, 2).unwrap();
+        let outcome = first.bootstrap_hosted(HostedBootstrapRequest {
+            gateway_id: "hosted-gw-1".into(),
+            organization: OrganizationInputDto {
+                id: "hosted-org-1".into(),
+            },
+        });
+        assert!(
+            matches!(outcome, Err(LocalStoreError::Deposed)),
+            "{outcome:?}"
+        );
+    }
+
+    #[test]
+    fn stripping_or_nulling_owner_membership_from_local_registry_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let store = open_store(&path).unwrap();
+        store.bootstrap(bootstrap()).unwrap();
+        drop(store);
+        let original: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for mutation in ["remove", "null", "empty"] {
+            let mut parsed = original.clone();
+            match mutation {
+                "remove" => {
+                    parsed.as_object_mut().unwrap().remove("ownerMembershipId");
+                }
+                "null" => {
+                    parsed["ownerMembershipId"] = serde_json::Value::Null;
+                }
+                "empty" => {
+                    parsed["ownerMembershipId"] = serde_json::json!("");
+                }
+                _ => unreachable!(),
+            }
+            fs::write(&path, serde_json::to_vec(&parsed).unwrap()).unwrap();
+            assert!(
+                matches!(
+                    open_store(&path),
+                    Err(LocalStoreError::InvalidRegistry {
+                        fault: CredentialRegistryFault::InvalidState(
+                            RegistryInvariant::OwnerMembership
+                        ),
+                        ..
+                    })
+                ),
+                "expected OwnerMembership refusal for {mutation}"
+            );
+        }
+    }
+
+    #[test]
+    fn ownerless_registry_tampering_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("auth/credentials.v1.json");
+        let store = open_store(&path).unwrap();
+        store
+            .bootstrap_hosted(HostedBootstrapRequest {
+                gateway_id: "hosted-gw-1".into(),
+                organization: OrganizationInputDto {
+                    id: "hosted-org-1".into(),
+                },
+            })
+            .unwrap();
+        drop(store);
+        let original: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+
+        let mut zero_orgs = original.clone();
+        zero_orgs["organizations"] = serde_json::json!([]);
+        fs::write(&path, serde_json::to_vec(&zero_orgs).unwrap()).unwrap();
+        assert!(matches!(
+            open_store(&path),
+            Err(LocalStoreError::InvalidRegistry {
+                fault: CredentialRegistryFault::InvalidState(RegistryInvariant::OwnerMembership),
+                ..
+            })
+        ));
+
+        let mut two_orgs = original.clone();
+        two_orgs["organizations"] = serde_json::json!([
+            { "id": "hosted-org-1" },
+            { "id": "hosted-org-2" }
+        ]);
+        fs::write(&path, serde_json::to_vec(&two_orgs).unwrap()).unwrap();
+        assert!(matches!(
+            open_store(&path),
+            Err(LocalStoreError::InvalidRegistry {
+                fault: CredentialRegistryFault::InvalidState(RegistryInvariant::OwnerMembership),
+                ..
+            })
+        ));
+
+        let mut empty_owner = original.clone();
+        empty_owner["ownerMembershipId"] = serde_json::json!("");
+        fs::write(&path, serde_json::to_vec(&empty_owner).unwrap()).unwrap();
+        assert!(matches!(
+            open_store(&path),
+            Err(LocalStoreError::InvalidRegistry {
+                fault: CredentialRegistryFault::InvalidState(RegistryInvariant::OwnerMembership),
+                ..
+            })
+        ));
+
+        let mut bad_gateway = original.clone();
+        bad_gateway["gatewayId"] = serde_json::json!(" bad\nid ");
+        fs::write(&path, serde_json::to_vec(&bad_gateway).unwrap()).unwrap();
+        assert!(matches!(
+            open_store(&path),
+            Err(LocalStoreError::InvalidRegistry {
+                fault: CredentialRegistryFault::InvalidState(RegistryInvariant::GatewayIdentity),
+                ..
+            })
+        ));
+
+        let mut surface_principal = original.clone();
+        surface_principal["principals"] = serde_json::json!([
+            { "id": "surface:nessa-panel", "kind": "integration" }
+        ]);
+        fs::write(&path, serde_json::to_vec(&surface_principal).unwrap()).unwrap();
+        assert!(matches!(
+            open_store(&path),
+            Err(LocalStoreError::InvalidRegistry {
+                fault: CredentialRegistryFault::InvalidState(RegistryInvariant::OwnerMembership),
+                ..
+            })
         ));
     }
 

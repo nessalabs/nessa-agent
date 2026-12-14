@@ -102,3 +102,18 @@ it("says how an agent that stopped at start ended, and nothing else", () => {
   expect(exited({ code: 3 }).code).toBe(ConversationErrorCode.AgentExited)
   expect(exited({ code: 3 }).uncertain).toBe(false)
 })
+
+it("explains a share_comment_only refusal instead of falling back to the generic message", () => {
+  const error = new NessaConversationMutationError(
+    "c",
+    "r",
+    "x",
+    new NessaRpcError("share_comment_only", "share_comment_only"),
+    async () => "no",
+  )
+  expect(error.code).toBe(ConversationErrorCode.ShareCommentOnly)
+  expect(error.uncertain).toBe(false)
+  expect(error.message).toBe(
+    "You can comment on this chat but not send to it. Ask the owner for use access.",
+  )
+})

@@ -70,6 +70,8 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
     "The message was saved, then refused because its access changed before it reached the agent. Sending it again needs a new message.",
   unavailable_after_save:
     "The message was saved, then could not be checked because its access record could not be read. Sending it again needs a new message.",
+  share_comment_only:
+    "You can comment on this chat but not send to it. Ask the owner for use access.",
 }
 
 /**
@@ -192,6 +194,7 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     // refused inside the transaction that would write it, which then writes
     // nothing.
     case ConversationErrorCode.ShareGrantChanged:
+    case ConversationErrorCode.ShareCommentOnly:
       return true
     // A note the conversation refused, because its request already left
     // another or its author or the conversation is at its bound, is refused

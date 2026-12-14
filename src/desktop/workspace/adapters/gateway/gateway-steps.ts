@@ -4,6 +4,8 @@ import {
   type ConversationToolChange,
   type ConversationToolStep,
 } from "@nessa/client"
+import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
+import { answeredThreadId, isChatId } from "../../model/chat-id"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
 /** What a tool call did, in the window's four kinds; the provider's other kinds read as run. */
@@ -133,6 +135,42 @@ export function shellReason(tool: ConversationTool): string | undefined {
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
 }
 
+const threadTools = new Set([
+  "create_thread",
+  "send_message",
+  "subscribe",
+  "stop_thread",
+  "open_thread",
+  "focus_pane",
+  "close_pane",
+  "close_thread",
+])
+
+const prefixedThreadTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
+
+function threadTool(tool: ConversationTool): string | undefined {
+  const name = tool.mcp
+    ? tool.mcp.server === NESSA_AGENT_TOOLS
+      ? tool.mcp.tool
+      : undefined
+    : (prefixedThreadTool.exec(tool.title)?.[1] ?? tool.title)
+  return name !== undefined && threadTools.has(name) ? name : undefined
+}
+
+export function namedThread(tool: ConversationTool): string | undefined {
+  const name = threadTool(tool)
+  if (name === undefined) return undefined
+  const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
+  const given = args?.threadId
+  if (typeof given === "string" && isChatId(given)) return given
+  if (name !== "create_thread" || tool.status !== "completed") return undefined
+  if (tool.structuredContent !== undefined) {
+    const answered = jsonObject(tool.structuredContent)?.threadId
+    return typeof answered === "string" && isChatId(answered) ? answered : undefined
+  }
+  return answeredThreadId.exec(tool.details)?.[1]
+}
+
 /**
  * One tool call as a step of its message. Times cross from the gateway's
  * clock to this device's by the view's own `serverNowMs`, as a usage limit's
@@ -194,12 +232,14 @@ export function toolStep(
   const childSteps = (tool.steps ?? []).map((step) =>
     subagentStep(step, childEnded, onClient),
   )
+  const thread = namedThread(tool)
   return {
     kind: "step",
     step: stepKind(tool.kind),
     label: shellReason(tool) ?? tool.title,
     id: tool.toolId,
     status: stepStatus(tool.status, stepEnded),
+    ...(thread ? { detail: thread } : {}),
     ...(tool.backgroundTaskId ? { backgroundTaskId: tool.backgroundTaskId } : {}),
     ...(startedAtMs !== undefined ? { startedAtMs } : {}),
     ...(endedAtMs !== undefined ? { endedAtMs } : {}),

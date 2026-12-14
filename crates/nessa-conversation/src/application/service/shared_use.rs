@@ -103,6 +103,7 @@ pub enum SharedRefusal {
     NotFound,
     /// The chat was deleted.
     Deleted,
+    CommentOnly,
     /// The person may read it, and nothing lets them do this.
     Forbidden,
     /// The policy or a store could not answer.
@@ -306,7 +307,17 @@ impl ConversationService {
             .map_err(unavailable)?
         {
             return Err(match self.access().admit_reader(&record, caller) {
-                Ok(()) => SharedRefusal::Forbidden,
+                Ok(()) => {
+                    if r#use == SharedUse::Drive
+                        && self
+                            .is_comment_only_share(&record, &caller.principal_id)
+                            .map_err(unavailable)?
+                    {
+                        SharedRefusal::CommentOnly
+                    } else {
+                        SharedRefusal::Forbidden
+                    }
+                }
                 Err(ConversationRefusal::Deleted) => SharedRefusal::Deleted,
                 Err(ConversationRefusal::Unavailable) => SharedRefusal::Unavailable,
                 Err(ConversationRefusal::NotFound) => SharedRefusal::NotFound,
@@ -318,6 +329,29 @@ impl ConversationService {
         let person = SharedInitiator::new(caller.principal_id.as_str())
             .map_err(|_| SharedRefusal::NotFound)?;
         Ok(CommandStanding::Shared { person, acting })
+    }
+
+    fn is_comment_only_share(
+        &self,
+        record: &Conversation,
+        person: &PrincipalId,
+    ) -> Result<bool, ConversationError> {
+        if !self.shares_allow(record, person, SharedUse::Comment, RequestShape::default())? {
+            return Ok(false);
+        }
+        let ask = AccessAsk::person(
+            AccessAction::ShareDrive,
+            record,
+            record.organization(),
+            person,
+        );
+        match self.inner.access_policy.evaluate(&ask) {
+            AccessDecision::Allow { .. } => Ok(false),
+            AccessDecision::Deny(AccessDenial::Unavailable) => Err(ConversationError::Metadata),
+            AccessDecision::Deny(AccessDenial::Forbidden { .. } | AccessDenial::NotPermitted) => {
+                Ok(true)
+            }
+        }
     }
 
     /// The principal a chat opens as for a command a share admitted: its

@@ -89,8 +89,9 @@
   animation: none;
 }
 
-/* Drawn inside a control of its own: the pill's look, the control's press. */
 .workspace-chat-pill[data-still] {
+  margin: 0;
+  font-family: var(--nessa-font-sans);
   cursor: inherit;
 }
 

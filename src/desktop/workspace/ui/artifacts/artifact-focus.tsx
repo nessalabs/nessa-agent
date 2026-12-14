@@ -54,13 +54,14 @@ export function ArtifactFocus({
         choices={view.artifact}
         onChoices={onChoices}
       >
-        {({ title, kind, actions, body, leading, note }) => (
+        {({ title, kind, actions, body, leading, note, onEscape }) => (
           <FocusView
             container={frame.container}
             open
             onOpenChange={(next) => {
               if (!next) frame.onClose()
             }}
+            onEscapeKeyDown={onEscape}
             title={title}
             className="artifact-view"
             data-artifact-view={artifactId}

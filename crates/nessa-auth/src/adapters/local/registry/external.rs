@@ -547,12 +547,18 @@ fn fenced(registry: &mut Registry, epoch: u64) -> bool {
 }
 
 fn organization_of(registry: &Registry) -> Result<String, LocalStoreError> {
-    registry
-        .memberships
-        .iter()
-        .find(|membership| membership.id == registry.owner_membership_id)
-        .map(|membership| membership.organization_id.clone())
-        .ok_or(LocalStoreError::Corrupt)
+    if let Some(owner_membership_id) = &registry.owner_membership_id {
+        return registry
+            .memberships
+            .iter()
+            .find(|membership| membership.id == *owner_membership_id)
+            .map(|membership| membership.organization_id.clone())
+            .ok_or(LocalStoreError::Corrupt);
+    }
+    match registry.organizations.as_slice() {
+        [organization] => Ok(organization.id.clone()),
+        _ => Err(LocalStoreError::Corrupt),
+    }
 }
 
 fn access(_: LocalStoreError) -> AccessError {

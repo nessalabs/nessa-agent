@@ -217,6 +217,8 @@ pub enum ConversationErrorCode {
     ShareTargetNotPaired,
     #[serde(rename = "share_grant_changed")]
     ShareGrantChanged,
+    #[serde(rename = "share_comment_only")]
+    ShareCommentOnly,
     #[serde(rename = "idempotency_conflict")]
     IdempotencyConflict,
     #[serde(rename = "message_quota_exceeded")]
@@ -338,6 +340,7 @@ impl ConversationErrorCode {
             Self::CapabilitiesRefused => "capabilities_refused",
             Self::ShareTargetNotPaired => "share_target_not_paired",
             Self::ShareGrantChanged => "share_grant_changed",
+            Self::ShareCommentOnly => "share_comment_only",
             Self::IdempotencyConflict => "idempotency_conflict",
             Self::MessageQuotaExceeded => "message_quota_exceeded",
             Self::DrivePolicyUnenforceable => "drive_policy_unenforceable",

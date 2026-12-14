@@ -71,6 +71,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.CapabilitiesRefused]: "other",
   [ConversationErrorCode.SandboxResetDenied]: "other",
   [ConversationErrorCode.ShareGrantChanged]: "changed",
+  [ConversationErrorCode.ShareCommentOnly]: "other",
   [ConversationErrorCode.InvalidRequest]: "invalid",
   [ConversationErrorCode.ConversationDeleted]: "deleted",
   [ConversationErrorCode.ConversationNotFound]: "not-found",

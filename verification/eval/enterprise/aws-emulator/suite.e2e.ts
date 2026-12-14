@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { after, before, describe, it } from "node:test"
 import type { Page } from "playwright"
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
+import { nessaClient } from "../../src/index.ts"
 import { realTimer } from "../../src/time.ts"
 import { waitFor } from "../../src/wait.ts"
 import { advancedMode, closeSettings } from "../../src/window-settings.ts"
@@ -69,7 +71,37 @@ describe("AWS emulator end-to-end", () => {
         const mockClaude = gw.agents.claude
         assert.ok(mockClaude, "mock claude agent configured")
 
+        const { HostedSignIn, HOSTED_REDIRECT_REFUSED_MESSAGE } = await nessaClient()
+        const signIn = await HostedSignIn.forGateway(gw.url, {
+          now: () => realTimer().now(),
+        })
+        assert.ok(signIn, "hosted gateway exposes sign-in discovery")
+        const documentedReturn = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort}${hostedReturnDefaults.callbackPath}`
+        await signIn.verifyRedirect(documentedReturn)
+        const refusedReturn = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort + 1}${hostedReturnDefaults.callbackPath}`
+        await assert.rejects(
+          () => signIn.verifyRedirect(refusedReturn),
+          (error: unknown) =>
+            typeof error === "object" &&
+            error !== null &&
+            (error as { code?: unknown }).code === "redirect_refused" &&
+            (error as { message?: unknown }).message === HOSTED_REDIRECT_REFUSED_MESSAGE,
+        )
+
         const admin = await gw.signInAdmin()
+        for (const method of [
+          "org.keys",
+          "org.attestGateway",
+          "org.attestSession",
+          "share.offer",
+          "share.offerRevoke",
+          "share.offers",
+        ]) {
+          assert.ok(
+            !admin.client.productSession.methods.includes(method),
+            `stack-deployed gateway without org attestation omits ${method} from ready methods`,
+          )
+        }
         const bob = await gw.inviteAndSignIn(admin, `bob-${runTag}@nessa.test`, {
           role: "member",
           displayName: "Bob",
@@ -237,19 +269,46 @@ describe("AWS emulator end-to-end", () => {
                 `comment to appear labeled "${label} commented:"`,
               )
             }
+            const adminCandidate = (await bob.client.shares.candidates()).people.find(
+              (person) => person.principalId === admin.principalId,
+            )
+            assert.ok(adminCandidate, "bob sees admin in share.candidates")
+            const expectedOwner = adminCandidate.displayName?.trim() || "the owner"
+            await waitFor(
+              async () =>
+                bobPage
+                  .locator("[data-shared-comment-only]")
+                  .filter({
+                    hasText: `You can comment on this chat but not send to it. Ask ${expectedOwner} for use access.`,
+                  })
+                  .first()
+                  .isVisible(),
+              (shown) => shown,
+              AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+              `comment-only note with owner name (${expectedOwner}) to show above composer before typing`,
+            )
             const afterComment = await admin.client.conversation.read(chatId)
             assert.ok(
               afterComment.notes.some((each) => each.text === commentText),
               "admin sees bob's persisted comment note",
             )
+            let commentOnlyRefusal: unknown
+            try {
+              await bob.client.conversation.submit(
+                bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
+              )
+            } catch (error) {
+              commentOnlyRefusal = error
+            }
             assert.equal(
-              await refusalCode(
-                bob.client.conversation.submit(
-                  bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
-                ),
-              ),
-              "forbidden",
+              await refusalCode(Promise.reject(commentOnlyRefusal)),
+              "share_comment_only",
               "commenter cannot submit turns",
+            )
+            assert.equal(
+              commentOnlyRefusal instanceof Error ? commentOnlyRefusal.message : "",
+              "You can comment on this chat but not send to it. Ask the owner for use access.",
+              "comment-only refusal carries specific message instead of generic fallback",
             )
 
             await changeShareFromWindow(adminPage, chatId, bobKey, "use", abort)
@@ -547,25 +606,164 @@ describe("AWS emulator end-to-end", () => {
             "egress proxy authenticated upstream call with team OpenAI key",
           )
 
+          const dayMs = 86_400_000
           const nowMs = realTimer().wallNow?.() ?? 0
-          const now = new Date(nowMs)
-          const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-            .toISOString()
-            .slice(0, 10)
-          const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-            .toISOString()
-            .slice(0, 10)
+          const from = new Date(nowMs - dayMs).toISOString().slice(0, 10)
+          const to = new Date(nowMs + 2 * dayMs).toISOString().slice(0, 10)
           const summary = await admin.client.usage.summary({
             from,
             to,
             by: "organization",
           })
           assert.equal(typeof summary.total.costMicros, "number")
-          const ledger = await admin.client.budgets.usage()
+          const allSummaryRows = async (
+            params: Parameters<typeof admin.client.usage.summary>[0],
+          ) => {
+            const rows: Awaited<ReturnType<typeof admin.client.usage.summary>>["rows"] =
+              []
+            let cursor: string | undefined
+            do {
+              const page = await admin.client.usage.summary({
+                ...params,
+                ...(cursor ? { cursor } : {}),
+              })
+              rows.push(...page.rows)
+              cursor = page.next ?? undefined
+            } while (cursor)
+            return rows
+          }
+          const allLedgerRows = async () => {
+            const rows: Awaited<ReturnType<typeof admin.client.budgets.usage>>["rows"] =
+              []
+            let cursor: string | undefined
+            do {
+              const page = await admin.client.budgets.usage({ limit: 200, cursor })
+              rows.push(...page.rows)
+              cursor = page.cursor ?? undefined
+            } while (cursor)
+            return rows
+          }
+
+          const ledger = await allLedgerRows()
           assert.ok(
-            ledger.rows.length > 0,
+            ledger.length > 0,
             "modelUsage.list recorded the completed egress call",
           )
+
+          const eve = await gw.inviteAndSignIn(admin, `eve-${runTag}@nessa.test`, {
+            role: "member",
+            displayName: "Eve",
+          })
+          try {
+            const shareResource = { kind: "conversation" as const, id: chatId }
+            const eveSubject = { kind: "person" as const, id: eve.principalId }
+            assert.equal(
+              await refusalCode(eve.client.conversation.read(chatId)),
+              "conversation_not_found",
+              "non-member eve cannot read team chat before sharing",
+            )
+            const eveShare = await admin.client.shares.grant({
+              requestId: `eve-use-${randomUUID()}`,
+              resource: shareResource,
+              subject: eveSubject,
+              access: "use",
+            })
+            assert.equal(eveShare.applied, true)
+
+            const teamRowsBefore = await allSummaryRows({ from, to, by: "team" })
+            const teamCostBefore =
+              teamRowsBefore.find((row) => row.subject.id === project.groupId)
+                ?.costMicros ?? 0
+            const seenBeforeEve = aws.modelProvider.seen().length
+
+            const evePrompt = `Eve shared team turn ${runTag}`
+            const eveWindow = await eve.window()
+            try {
+              const evePage = eveWindow.page
+              await advancedMode(evePage, abort)
+              await closeSettings(evePage, abort)
+              const using = await openSharedChat(evePage, chatId, "use", abort)
+              await mockCodex.queueTurn(SMOKE_MODEL_TURN)
+              await using.locator("textarea").fill(evePrompt)
+              await using.getByRole("button", { name: "Send", exact: true }).click({
+                timeout: 15_000,
+              })
+              assert.equal(
+                await gw.settle(admin, chatId, evePrompt),
+                "completed",
+                "eve's use-share turn sent from window completes on team egress key",
+              )
+              assert.deepEqual(
+                eveWindow.errors(),
+                [],
+                "eve window ran without console or page errors",
+              )
+            } finally {
+              await eveWindow.close()
+            }
+            const afterEve = await admin.client.conversation.read(chatId)
+            const eveTurn = afterEve.messages.find((each) => each.userText === evePrompt)
+            assert.ok(
+              JSON.stringify(eveTurn?.parts ?? []).includes("status=200"),
+              "eve's shared turn received HTTP 200 through gateway egress proxy",
+            )
+            assert.equal(eveTurn?.turnFacts?.initiatorId, eve.principalId)
+            assert.equal(eveTurn?.turnFacts?.owningGroupId, project.groupId)
+            assert.equal(eveTurn?.turnFacts?.payerKind, "team")
+            assert.equal(eveTurn?.turnFacts?.payerId, project.groupId)
+            assert.equal(eveTurn?.turnFacts?.payerFallback, false)
+
+            const eveRow = await waitFor(
+              async () => {
+                const eveLedger = await allLedgerRows()
+                return (
+                  eveLedger.find(
+                    (row) =>
+                      row.conversationId === chatId &&
+                      row.initiatorId === eve.principalId &&
+                      row.outcome === "settled",
+                  ) ?? null
+                )
+              },
+              (row) => row !== null,
+              AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+              "settled usage ledger row for eve's shared turn",
+            )
+            assert.ok(eveRow, "modelUsage.list recorded eve's shared turn")
+            assert.equal(eveRow.owningGroupId, project.groupId)
+            assert.equal(eveRow.payerKind, "team")
+            assert.equal(eveRow.payerId, project.groupId)
+            assert.equal(eveRow.outcome, "settled")
+            assert.ok(eveRow.costMicros > 0)
+
+            const eveUpstream = aws.modelProvider
+              .seen()
+              .slice(seenBeforeEve)
+              .find((record) => record.providerRequestId === eveRow.providerRequestId)
+            assert.ok(
+              eveUpstream &&
+                eveUpstream.credential === "known" &&
+                eveUpstream.account === "platform-team-egress",
+              "eve's shared turn authenticated upstream with the owning team's OpenAI key",
+            )
+
+            const byPerson = await allSummaryRows({ from, to, by: "person" })
+            const eveSummary = byPerson.find((row) => row.subject.id === eve.principalId)
+            assert.ok(
+              eveSummary && eveSummary.costMicros >= eveRow.costMicros,
+              "usage.summary by person charges eve for the shared turn",
+            )
+
+            const byTeam = await allSummaryRows({ from, to, by: "team" })
+            const teamSummary = byTeam.find((row) => row.subject.id === project.groupId)
+            assert.ok(
+              teamSummary && teamSummary.costMicros >= teamCostBefore + eveRow.costMicros,
+              "usage.summary by team adds eve's shared turn cost to the owning team",
+            )
+          } finally {
+            await eve.close()
+          }
+
           assert.deepEqual(
             adminWindow.errors(),
             [],

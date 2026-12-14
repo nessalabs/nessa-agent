@@ -1,4 +1,6 @@
 use super::*;
+use crate::agents::application::{AgentCredentialFailure, AgentCredentialSource};
+use crate::agents::infrastructure::LaunchedAgentCredentials;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -12,10 +14,12 @@ use nessa_auth::{
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
     },
     application::ports::AccessAdmission,
-    domain::CredentialId,
+    domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
+use nessa_gateway::env::MockEnv;
 use std::{
     future::Future,
+    sync::Mutex,
     task::{Context, Poll, Waker},
     time::Duration,
 };
@@ -1062,6 +1066,7 @@ impl crate::agents::application::AgentCredentialSource for StoredCredential {
 fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
+    use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
     use nessa_protocol::agents::AgentId;
     use nessa_protocol::conversation::domain::ConversationId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
@@ -1070,9 +1075,16 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
     );
-    let billings = LaunchBillings(launched.clone());
+    let billings = LaunchBillings {
+        credentials: launched.clone(),
+        team_egress: false,
+    };
     let chat = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
-    let billing = |agent| billings.billing(Some(&chat), agent).unwrap();
+    let owner = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Person(PrincipalId::new("alice").unwrap()),
+    );
+    let billing = |agent| billings.billing(Some(&chat), &owner, agent).unwrap();
     // Before any start: what the next start would read.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     let first = launched.launched(
@@ -1111,24 +1123,166 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
 fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
+    use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
     use nessa_protocol::agents::AgentId;
     use nessa_protocol::conversation::domain::ConversationId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
     );
-    let billings = LaunchBillings(launched.clone());
+    let billings = LaunchBillings {
+        credentials: launched.clone(),
+        team_egress: false,
+    };
     let chat = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
-    let billing = || billings.billing(Some(&chat), AgentId::KIRO).unwrap();
+    let owner = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Person(PrincipalId::new("alice").unwrap()),
+    );
+    let billing = || {
+        billings
+            .billing(Some(&chat), &owner, AgentId::KIRO)
+            .unwrap()
+    };
     let running = launched.launched(&chat.to_string(), AgentId::KIRO, None);
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
     assert_eq!(billing(), AgentBilling::Subscription);
     assert_eq!(
-        billings.billing(Some(&chat), AgentId::OPENCODE).unwrap(),
+        billings
+            .billing(Some(&chat), &owner, AgentId::OPENCODE)
+            .unwrap(),
         AgentBilling::ApiKey
     );
     drop(running);
     assert_eq!(billing(), AgentBilling::ApiKey);
+}
+
+struct UnavailableCredential;
+
+impl AgentCredentialSource for UnavailableCredential {
+    fn read(
+        &self,
+        _: AgentId,
+    ) -> Result<Option<crate::agents::application::AgentCredential>, AgentCredentialFailure> {
+        Err(AgentCredentialFailure::Unavailable)
+    }
+}
+
+#[test]
+fn team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats_follow_credentials(
+) {
+    let stored = Arc::new(StoredCredential(Mutex::new(None)));
+    let launched = Arc::new(LaunchedAgentCredentials::new(stored));
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000003").unwrap();
+    let org = OrganizationId::new("org").unwrap();
+    let team_owner = Owner::new(
+        org.clone(),
+        OwnerRef::Group(GroupId::new("team_a").unwrap()),
+    );
+    let person_owner = Owner::new(org, OwnerRef::Person(PrincipalId::new("alice").unwrap()));
+
+    let with_egress = LaunchBillings {
+        credentials: launched.clone(),
+        team_egress: true,
+    };
+
+    let live_claude_oauth = launched.launched(
+        &chat.to_string(),
+        AgentId::CLAUDE,
+        Some(AgentCredentialKind::OAuthToken),
+    );
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CLAUDE)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    drop(live_claude_oauth);
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CLAUDE)
+            .unwrap(),
+        AgentBilling::ApiKey
+    );
+
+    let live_codex_native = launched.launched(&chat.to_string(), AgentId::CODEX, None);
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    drop(live_codex_native);
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::ApiKey
+    );
+
+    assert_eq!(
+        with_egress
+            .billing(None, &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::ApiKey
+    );
+    assert_eq!(
+        with_egress
+            .billing(None, &person_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &person_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::KIRO)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+
+    let without_egress = LaunchBillings {
+        credentials: launched,
+        team_egress: false,
+    };
+    assert_eq!(
+        without_egress
+            .billing(Some(&chat), &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+
+    let unavailable_launched = Arc::new(LaunchedAgentCredentials::new(Arc::new(
+        UnavailableCredential,
+    )));
+    let unavailable_egress = LaunchBillings {
+        credentials: unavailable_launched.clone(),
+        team_egress: true,
+    };
+    assert_eq!(
+        unavailable_egress.billing(Some(&chat), &person_owner, AgentId::CLAUDE),
+        Err(AccessError::Unavailable)
+    );
+    assert_eq!(
+        unavailable_egress.billing(Some(&chat), &team_owner, AgentId::KIRO),
+        Err(AccessError::Unavailable)
+    );
+    assert_eq!(
+        unavailable_egress.billing(Some(&chat), &team_owner, AgentId::CODEX),
+        Ok(AgentBilling::ApiKey)
+    );
+    let unavailable_no_egress = LaunchBillings {
+        credentials: unavailable_launched,
+        team_egress: false,
+    };
+    assert_eq!(
+        unavailable_no_egress.billing(Some(&chat), &team_owner, AgentId::CODEX),
+        Err(AccessError::Unavailable)
+    );
 }
 
 fn uncaptured() -> nessa_gateway::agents::application::Capture {
@@ -1259,5 +1413,161 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     assert!(
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
+    );
+}
+
+#[tokio::test]
+async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let first = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let first_gateway = first.routes.gateway.clone();
+    drop(first);
+
+    let auth = config.auth_directory.as_ref().unwrap();
+    for forbidden in [
+        auth.join("surfaces/nessa-cli.token"),
+        auth.join("surfaces/nessa-panel.token"),
+        auth.join("surfaces/nessa-mcp.token"),
+        data.join("owner.token"),
+    ] {
+        assert!(
+            !forbidden.exists(),
+            "hosted first boot must not write local token {}",
+            forbidden.display()
+        );
+    }
+    let store = LocalCredentialStore::open(
+        auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    let persisted = store.identity().unwrap();
+    assert_eq!(persisted.gateway_id, first_gateway.id().as_str());
+    assert_eq!(
+        persisted.organization_ids,
+        vec![first_gateway.organization_id().as_str().to_owned()]
+    );
+    assert!(matches!(
+        store.personal_owner(),
+        Err(LocalStoreError::NotInitialized)
+    ));
+    assert!(matches!(
+        store.catalogue_owner(),
+        Err(LocalStoreError::NotInitialized)
+    ));
+    drop(store);
+
+    let second = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert_eq!(second.routes.gateway, first_gateway);
+    drop(second);
+    leader.release().await.unwrap();
+}
+
+#[test]
+fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries() {
+    let dir = tempfile::tempdir().unwrap();
+    let live = dir.path().join("live");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
+
+    let hosted_namespace = dir.path().join("hosted-ns");
+    super::super::serving_restore::install_serving_stores(&hosted_namespace, &live).unwrap();
+    let hosted_auth = dir.path().join("hosted-auth");
+    nessa_local_storage::create_directory(&hosted_auth).unwrap();
+    let hosted_store = LocalCredentialStore::open(
+        hosted_auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    hosted_store
+        .bootstrap_hosted(HostedBootstrapRequest {
+            gateway_id: "gw_hosted_restore".into(),
+            organization: OrganizationInputDto {
+                id: "org_hosted_restore".into(),
+            },
+        })
+        .unwrap();
+
+    bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, true)
+        .expect("ownerless hosted registry completes startup without local owner rebinding");
+    assert!(
+        !hosted_namespace
+            .join("conversations/restore-owner.txt")
+            .exists(),
+        "ownerless hosted registry must not write local owner rebinding marker"
+    );
+
+    let non_hosted_err =
+        bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, false)
+            .expect_err("non-hosted gateway must fail closed when local owner is absent");
+    assert!(matches!(non_hosted_err, RunError::Authentication(_)));
+
+    let local_namespace = dir.path().join("local-ns");
+    super::super::serving_restore::install_serving_stores(&local_namespace, &live).unwrap();
+    let local_auth = dir.path().join("local-auth");
+    nessa_local_storage::create_directory(&local_auth).unwrap();
+    let local_store = LocalCredentialStore::open(
+        local_auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    local_store
+        .bootstrap(BootstrapRequest {
+            gateway_id: "gw_local_restore".into(),
+            organization: OrganizationInputDto {
+                id: "org_local_restore".into(),
+            },
+            principal: PrincipalInputDto {
+                id: "prn_local_owner".into(),
+                kind: PrincipalKindDto::Human,
+                display_name: Some("Local Owner".to_owned()),
+            },
+            membership: MembershipInputDto {
+                id: "mem_local_owner".into(),
+                organization_id: "org_local_restore".into(),
+                principal_id: "prn_local_owner".into(),
+                role: MembershipRoleDto::Admin,
+                state: MembershipStateDto::Active,
+            },
+            credential_id: "cred_local_owner".into(),
+            issued_at: SystemClock.unix_seconds() - 1,
+            expires_at: None,
+            grants: vec![CredentialGrantDto {
+                action: "server.read".into(),
+                resource: ResourceDto {
+                    organization_id: "org_local_restore".into(),
+                    id: "gw_local_restore".into(),
+                },
+            }],
+        })
+        .unwrap();
+
+    bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false)
+        .expect("local-owner registry binds restored conversations to its local owner");
+    assert!(
+        local_namespace
+            .join("conversations/restore-owner.txt")
+            .is_file(),
+        "local-owner registry writes restore-owner marker"
     );
 }

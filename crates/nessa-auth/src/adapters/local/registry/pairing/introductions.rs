@@ -30,12 +30,15 @@ fn unavailable() -> IntroductionFailure {
 }
 
 fn single_owner(registry: &Registry) -> Result<IntroductionOwner, IntroductionFailure> {
+    let owner_membership_id = registry
+        .owner_membership_id
+        .as_deref()
+        .ok_or_else(unavailable)?;
     let owner = registry
         .memberships
         .iter()
         .find(|membership| {
-            membership.id == registry.owner_membership_id
-                && membership.state == MembershipStateDto::Active
+            membership.id == owner_membership_id && membership.state == MembershipStateDto::Active
         })
         .ok_or_else(unavailable)?;
     let people = registry

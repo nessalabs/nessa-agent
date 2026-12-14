@@ -173,6 +173,23 @@ when {
     (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
 };
 
+@id("share.has_drive")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"conversation.share_drive",
+    resource is NessaConversation::Conversation
+)
+when {
+    context has share &&
+    context has nowMs &&
+    principal in context.share.subject &&
+    context.share.capabilities.contains("drive") &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted &&
+    (if context.share has endsAtMs then context.nowMs < context.share.endsAtMs else true)
+};
+
 // A question a turn asked is for the person who started it. A person who
 // started it through a share answers it while a share still lets them use
 // the chat.

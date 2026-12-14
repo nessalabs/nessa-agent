@@ -82,7 +82,17 @@ export interface ArtifactParts {
   readonly body: ReactNode
   readonly leading: ReactNode
   readonly note: ReactNode
+  readonly onEscape: (event: KeyboardEvent) => void
 }
+
+const RAIL_KEEPS = [
+  ".artifact-comments",
+  ".artifact-comments-edge",
+  ".artifact-selection-actions",
+  ".artifact-ask-tool",
+  "[data-artifact-action='comments']",
+  "[data-radix-popper-content-wrapper]",
+].join(", ")
 
 const open = openInBrowser(hasNativeHost())
 
@@ -413,8 +423,42 @@ export function ArtifactDocument({
   ) : null
 
   const unchanged = !draft || !draftChanged(draft)
+  const railShown = choices.comments && (commentsOffered || commentDraft?.ask === true)
+  const unsent = useRef(false)
+  const noteUnsent = useCallback((now: boolean) => {
+    unsent.current = now
+  }, [])
+  const closeRail = useCallback(() => onChoices({ comments: false }), [onChoices])
+  const onEscape = useCallback(
+    (event: KeyboardEvent) => {
+      if (!railShown) return
+      event.preventDefault()
+      if (!unsent.current) closeRail()
+    },
+    [railShown, closeRail],
+  )
+  const pane = useRef<HTMLDivElement>(null)
+  const threadHit = useRef<(x: number, y: number) => boolean>(undefined)
+  useEffect(() => {
+    const own = pane.current?.ownerDocument
+    if (!railShown || !own) return
+    const view = pane.current?.closest("[role='dialog']")
+    const outside = (event: MouseEvent) => {
+      const target = event.target
+      if (unsent.current || !(target instanceof Element)) return
+      if (target === own.documentElement || target.closest(RAIL_KEEPS)) return
+      const dialog = target.closest("[role='dialog'], [role='alertdialog']")
+      if (dialog && dialog !== view) return
+      if (own.getSelection()?.isCollapsed === false) return
+      if (threadHit.current?.(event.clientX, event.clientY)) return
+      closeRail()
+    }
+    own.addEventListener("click", outside, true)
+    return () => own.removeEventListener("click", outside, true)
+  }, [railShown, closeRail])
   const body = (
     <div
+      ref={pane}
       className="artifact-pane-body"
       data-artifact-kind={kind}
       data-artifact-mode={editing ? "editing" : "viewing"}
@@ -453,6 +497,7 @@ export function ArtifactDocument({
           current={current}
           onCurrent={setCurrent}
           goTo={goTo}
+          threadHit={threadHit}
         />
       ) : kind === "page" ? (
         <HtmlPage
@@ -463,7 +508,7 @@ export function ArtifactDocument({
           onOpenLink={open}
         />
       ) : null}
-      {choices.comments && (commentsOffered || commentDraft?.ask) ? (
+      {railShown ? (
         <CommentsRail
           comments={visibleComments}
           pending={pendingShown}
@@ -473,7 +518,8 @@ export function ArtifactDocument({
           active={hovered ?? commentDraft?.thread}
           onHover={setHovered}
           onQuote={setPending}
-          onClose={() => onChoices({ comments: false })}
+          onClose={closeRail}
+          onUnsent={noteUnsent}
           onPost={post}
           onResolve={resolve}
           quotable={kind === "document"}
@@ -492,6 +538,7 @@ export function ArtifactDocument({
         body,
         leading,
         note,
+        onEscape,
       })}
     </>
   )
@@ -560,6 +607,7 @@ function MarkdownArtifact({
   current,
   onCurrent,
   goTo,
+  threadHit,
 }: {
   text: string
   editing: boolean
@@ -578,6 +626,7 @@ function MarkdownArtifact({
   current: number
   onCurrent: (index: number) => void
   goTo: RefObject<((index: number) => void) | undefined>
+  threadHit: RefObject<((x: number, y: number) => boolean) | undefined>
 }) {
   const [initial] = useState(text)
   useEffect(() => {
@@ -588,6 +637,7 @@ function MarkdownArtifact({
   useScrolledEdge(scroller)
   useCommentHighlights(
     scroller,
+    threadHit,
     comments,
     rangesOf,
     { active: activeThread, pending: pendingQuote },

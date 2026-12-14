@@ -3,6 +3,7 @@
  * what it was asked. State holds the reason (`model/failure.ts`); this module
  * is the one place it becomes a sentence, and each table covers every reason.
  */
+import { UNNAMED_PERSON } from "../../../conversation"
 import {
   startupRefusalSentence,
   wrongStageSentence,
@@ -83,16 +84,24 @@ export const offersModelKeys = (
   teams: boolean,
 ): boolean => teams && code === "model_account_missing" && gatewayId === LOCAL_GATEWAY_ID
 
+export function commentOnlyShareSentence(ownerName?: string): string {
+  const trimmed = ownerName?.trim()
+  const owner = trimmed && trimmed !== UNNAMED_PERSON ? trimmed : "the owner"
+  return `You can comment on this chat but not send to it. Ask ${owner} for use access.`
+}
+
 /** Whether a message that did not go may be sent again from its row. */
 export const resendable = (code: string | undefined): boolean =>
-  code !== "steering_unconfirmed"
+  code !== "steering_unconfirmed" && code !== "share_comment_only"
 
 export function unsentLabel(
   reason: WorkspaceFailureReason,
   code: string | undefined,
   setupFailed: boolean,
   message?: string,
+  ownerName?: string,
 ): string {
+  if (code === "share_comment_only") return commentOnlyShareSentence(ownerName)
   if (code === "agent_exited" && message) return message
   // A cause the person can fix themselves is named first.
   switch (code) {

@@ -206,11 +206,12 @@ pub enum AccessAction {
     /// Choose the agent or model a conversation runs (`setModel`,
     /// `switchAgent`): a team chat runs its profile's.
     ChooseRuntime,
+    ShareDrive,
 }
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 51] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -261,6 +262,7 @@ impl AccessAction {
         Self::ConnectorUse,
         Self::SandboxReset,
         Self::ChooseRuntime,
+        Self::ShareDrive,
     ];
 
     /// The action's name, as the policy spells it.
@@ -316,6 +318,7 @@ impl AccessAction {
             Self::ChooseRuntime => "conversation.choose_runtime",
             Self::ConnectorUse => "connector.use",
             Self::SandboxReset => "sandbox.reset",
+            Self::ShareDrive => "conversation.share_drive",
         }
     }
 }

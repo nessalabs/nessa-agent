@@ -19,7 +19,7 @@ pub use audit::{
     DEPLOYMENT_RESTORED, DEPLOYMENT_SANDBOXES_DESTROYED, DEPLOYMENT_SANDBOX_CA_IMPORTED,
 };
 pub use identity::{IdentityUnavailable, WorkloadCredentials, WorkloadIdentity};
-pub use leadership::{Leadership, LeadershipEnd, Standing, Term};
+pub use leadership::{Leadership, LeadershipEnd, LeaseExpiry, Standing, Term};
 pub use lease::{DeploymentLease, Held, LeaseError, LeaseGrant, DEFAULT_LEASE_TTL};
 pub use registry::{
     Applied, ChangeNotify, RegistryError, RegistryScope, RegistryStore, Revision, StoredDocument,

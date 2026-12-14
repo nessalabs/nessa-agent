@@ -3116,6 +3116,7 @@ impl AgentBillings for Billed {
     fn billing(
         &self,
         _: Option<&ConversationId>,
+        _: &Owner,
         _: AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
         Ok(if self.0 {
@@ -3132,6 +3133,7 @@ impl AgentBillings for BillingUnreadable {
     fn billing(
         &self,
         _: Option<&ConversationId>,
+        _: &Owner,
         _: AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError> {
         Err(nessa_auth::application::ports::AccessError::Unavailable)

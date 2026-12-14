@@ -391,4 +391,35 @@ describe("the window's reaches", () => {
     expect(run.log).toEqual([])
     expect(run.reached.reached().size).toBe(0)
   })
+
+  it("populates ownerName on reached guest chats only from org-qualified gateway.from candidates", async () => {
+    const run = setup()
+    run.offer("k", "Saurav's Mac")
+    run.reached.read()
+    await run.settle()
+    run.show("k", { shown: "live", session: { id: "s1" } })
+    run.answers[0]?.resolve({ shares: [chat], nowMs: 1 })
+    await run.settle()
+    expect(run.sources[0]?.told.at(-1)?.[0]?.ownerName).toBeUndefined()
+    run.reached.setCandidates?.({
+      people: [{ id: "saurav", name: "Local Saurav", you: true }],
+      teams: [],
+      complete: true,
+    })
+    expect(run.sources[0]?.told.at(-1)?.[0]?.ownerName).toBeUndefined()
+    run.reached.setCandidates?.({
+      people: [
+        { id: "saurav", name: "Local Saurav", you: true },
+        {
+          id: "saurav",
+          name: "Saurav",
+          you: false,
+          organization: { organizationId: "org", name: "Org" },
+        },
+      ],
+      teams: [],
+      complete: true,
+    })
+    expect(run.sources[0]?.told.at(-1)?.[0]?.ownerName).toBe("Saurav")
+  })
 })

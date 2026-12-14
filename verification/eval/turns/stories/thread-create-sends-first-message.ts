@@ -6,7 +6,7 @@ const FIRST_PREFIX = "First: "
 
 export default story(
   {
-    rule: "THREAD-012",
+    rule: "THREAD-014",
     scenario: "create-sends-first-message",
     needs: ["world.local", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },

@@ -9,10 +9,13 @@ summary: A person a share lets use a chat drives it only while its agent runs on
   the next start would read. A changed stored credential applies from the next
   start.
 parent: auth
+sourceRevision: 589bb9e0bd2db7ca9134e211de91fb548226c7ca
 sources:
   - docs/state/tla/services/auth/SharedUseCredential.tla
   - crates/nessa-gateway/src/agents/infrastructure/launched_credentials.rs
-  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs
+  - crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs
+  - crates/nessa-gateway/src/local_team/infrastructure/run.rs
+  - crates/nessa-agent-launch/src/spec.rs
   - crates/nessa-conversation/src/application/resource_shares.rs
   - crates/nessa-conversation/src/infrastructure/access_policy/cedar/shares.cedar
   - crates/nessa-server/src/composition/local_auth.rs
@@ -52,10 +55,12 @@ A person a chat is shared with to use drives it only while the chat's agent runs
 Three authorities decide it, each read when asked and never copied:
 
 - the gateway's agent credentials: what is stored for the agent now;
-- the launch record (`LaunchedAgentCredentials`): what the running agent started with, written by every start and never by a change of the stored credential. The launcher holds the record's lease on the session's event stream, so the record is retired when that process ends (`Park`) and a parked agent is asked about what its next start would read;
+- the launch record (`LaunchedAgentCredentials`): what the running in-process agent started with, written by `LaunchedProvider::opening` for every in-process start (kept, keyed, or native) and never by a change of the stored credential. The launcher holds the record's lease on the session's event stream, so the record is retired when that process ends (`Park`) and a parked agent is asked about what its next start would run on;
 - the grant store: whether a use share reaches the person ([share work](auth-resource-shares.md)).
 
-Cedar reads `context.agentCredential` from the launch record when the agent runs, and from what a start would read when it does not. A read that fails is refused.
+When no in-process launch record is active for a conversation, `LaunchBillings::billing` reports `api_key` for team-owned chats (`OwnerRef::Group(_)`) on a gateway with team egress (`LocalTeamHosts` or `OrgSandboxService`) and an egress-launched agent (`LaunchAgent::of(agent)`), because the next start opens through team egress on the organization or team's model-account API key (`LocalTeamRun::answer` / `team_turn_facts` refuse `model_account_missing` when none is configured). While a pre-transfer personal in-process agent still holds a launch lease, `LaunchBillings::billing` checks `started_with` first and keeps reporting `subscription` until that process parks (enforced by `team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats_follow_credentials` and `native_in_process_launch_records_a_subscription_lease_until_retired`).
+
+Cedar reads `context.agentCredential` from the launch record when an in-process agent runs, and from what a start would run on when it does not. A read that fails is refused.
 
 ```mermaid
 stateDiagram-v2
@@ -80,4 +85,8 @@ The model follows one person, B, one use share and the chat's agent: what is sto
 
 ## Tests
 
-`a_running_claude_is_billed_by_what_it_started_with` (`nessa-server` `tests/composition/local_auth.rs`) records a start, switches the stored credential, and checks the record still answers what the start read until the next start. `a_use_share_drives_nothing_when_the_agent_billing_is_unknown` checks the check fails closed. The stress step `resourceShareUse.mjs` drives a use share on Claude (an API key there) and is refused on Codex (a subscription).
+- `a_running_claude_is_billed_by_what_it_started_with` (`nessa-server` `tests/composition/local_auth.rs`): records a start, switches the stored credential, and checks the record still answers what the start read until the next start.
+- `team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats_follow_credentials` (`nessa-server` `tests/composition/local_auth.rs`): checks live personal-subscription leases take precedence over team egress until parked, parked team-egress chats resolve as `api_key`, personal and non-egress chats follow stored credentials, and store failures fail closed with `Unavailable`.
+- `native_in_process_launch_records_a_subscription_lease_until_retired` (`nessa-gateway` `tests/agents/launched_provider.rs`): checks native in-process Codex opens record a `None` launch lease until dropped.
+- `a_use_share_drives_nothing_when_the_agent_billing_is_unknown` (`nessa-conversation` `tests/conversation/shares_policy.rs`): checks Cedar fails closed when billing is unavailable.
+- Eval stories: `verification/eval/enterprise/stories/shares-comment-and-use-window.ts` (refuses use-share driving on a personal subscription chat) and `verification/eval/enterprise/stories/shares-use-team-key-and-usage.ts` (drives a team-owned chat via `use` share on the team's model key and checks recipient/team usage attribution).

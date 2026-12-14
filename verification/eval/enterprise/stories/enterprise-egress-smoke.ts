@@ -1,90 +1,12 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
-import {
-  setOrgOpenAiKey,
-  withModelProvider,
-  type ModelCallRecord,
-} from "../fake-model-probe.ts"
+import { assertSmokeAnswer, parseSmokeAnswer, smokeTurn } from "../egress-smoke.ts"
+import { setOrgOpenAiKey, withModelProvider } from "../fake-model-probe.ts"
 import { defaultModelOf, replyTurn, settleTurn } from "../group-turns.ts"
 
 const SAID_SMOKE = "Enterprise smoke answered: "
-
-const SMOKE_TURN = {
-  steps: [
-    { do: "model", stream: true, save: "smoke" },
-    { do: "credential", save: "token" },
-    {
-      do: "text",
-      chunks: [
-        SAID_SMOKE,
-        "status=${smoke.status} provider=${smoke.responseId} credential=${smoke.credential} token=${token}",
-      ],
-    },
-    { do: "end" },
-  ],
-}
-
-type SmokeAnswer = {
-  readonly status: number
-  readonly providerRequestId: string | null
-  readonly credential: string | null
-  readonly token: string | null
-}
-
-function parseSmokeAnswer(
-  parts: readonly { readonly text?: string }[] | undefined,
-): SmokeAnswer | null {
-  const text = JSON.stringify(parts ?? [])
-  const at = text.indexOf(SAID_SMOKE)
-  if (at < 0) return null
-  const tail = text.slice(at)
-  return {
-    status: Number(/status=(\d+)/.exec(tail)?.[1] ?? Number.NaN),
-    providerRequestId: /provider=(req_fake_\d+)/.exec(tail)?.[1] ?? null,
-    credential: /credential=([0-9a-f]{16}|none)/.exec(tail)?.[1] ?? null,
-    token: /token=([A-Za-z0-9._-]+)/.exec(tail)?.[1] ?? null,
-  }
-}
-
-function claimsOf(token: string | null): { readonly turn?: string } | null {
-  const [, body] = (token ?? "").split(".")
-  try {
-    return JSON.parse(Buffer.from(body ?? "", "base64url").toString("utf8")) as {
-      readonly turn?: string
-    }
-  } catch {
-    return null
-  }
-}
-
-function assertSmokeAnswer(
-  answer: SmokeAnswer | null,
-  seen: readonly ModelCallRecord[],
-  expected: { readonly account: string; readonly execution: string },
-): SmokeAnswer {
-  assert.ok(answer, "smoke turn reported a model answer")
-  assert.equal(answer.status, 200)
-  assert.ok(
-    answer.token?.startsWith("nt1."),
-    `turn token starts with nt1.: ${answer.token}`,
-  )
-  assert.equal(claimsOf(answer.token)?.turn, expected.execution)
-  const upstream = seen.find(
-    (record) => record.providerRequestId === answer.providerRequestId,
-  )
-  assert.ok(upstream, `fake provider saw ${answer.providerRequestId}`)
-  assert.equal(upstream.credential, "known")
-  assert.equal(upstream.account, expected.account)
-  if (upstream.fingerprint && answer.credential) {
-    assert.notEqual(
-      upstream.fingerprint.slice(0, 12),
-      answer.credential.slice(0, 12),
-      "agent's own credential never reached the provider",
-    )
-  }
-  return answer
-}
+const SMOKE_TURN = smokeTurn(SAID_SMOKE)
 
 export default story(
   {
@@ -195,7 +117,7 @@ export default story(
         assert.equal(firstStatus, "completed")
         assert.ok(firstTurn)
         const earlier = assertSmokeAnswer(
-          parseSmokeAnswer(firstTurn.parts),
+          parseSmokeAnswer(SAID_SMOKE, firstTurn.parts),
           provider.seen(),
           { account, execution: firstTurn.executionId },
         )
@@ -213,7 +135,7 @@ export default story(
         )
         assert.ok(secondTurn)
         const later = assertSmokeAnswer(
-          parseSmokeAnswer(secondTurn.parts),
+          parseSmokeAnswer(SAID_SMOKE, secondTurn.parts),
           provider.seen(),
           { account, execution: secondTurn.executionId },
         )
@@ -269,10 +191,14 @@ export default story(
           "moved chat turn to settle",
         )
         assert.ok(movedView)
-        assertSmokeAnswer(parseSmokeAnswer(movedView.parts), provider.seen(), {
-          account,
-          execution: movedView.executionId,
-        })
+        assertSmokeAnswer(
+          parseSmokeAnswer(SAID_SMOKE, movedView.parts),
+          provider.seen(),
+          {
+            account,
+            execution: movedView.executionId,
+          },
+        )
       } finally {
         await window.close()
       }

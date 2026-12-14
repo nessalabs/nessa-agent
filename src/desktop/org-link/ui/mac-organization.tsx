@@ -3,7 +3,11 @@ import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { useTeamRead } from "../../teams/ui/use-team-read"
-import { linkMac, type OrgLinkPorts } from "../application/link-mac"
+import {
+  linkMac,
+  supportsOrgAttestation,
+  type OrgLinkPorts,
+} from "../application/link-mac"
 import { fingerprint, macLinkView, type OrganizationFacts } from "../model/mac-link"
 import { sentences } from "../../settings/model/linked-devices"
 import { linkRefusalText } from "./refusal-text"
@@ -23,7 +27,9 @@ function useOrganizations(ports: OrgLinkPorts): readonly OrganizationFacts[] {
       Promise.all(
         signedIn.map(async ({ gatewayId }) => {
           try {
-            const keys = await (await ports.organization(gatewayId)).org.keys()
+            const organization = await ports.organization(gatewayId)
+            if (!supportsOrgAttestation(organization)) return []
+            const keys = await organization.org.keys()
             return [
               {
                 gatewayId,

@@ -9,7 +9,14 @@ import { entry } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import { type TurnMessage } from "../../model/transcript"
 import { parseQualifiedId } from "../../model/gateway-id"
-import { failureCopy, offersModelKeys, resendable, unsentLabel } from "../failure-copy"
+import {
+  commentOnlyShareSentence,
+  failureCopy,
+  offersModelKeys,
+  resendable,
+  unsentLabel,
+} from "../failure-copy"
+import { useOwnerName } from "../panes/use-viewer"
 
 /**
  * Why the person's message did not go, right under it, in two or three
@@ -36,6 +43,7 @@ export function UnsentRow({
         (each) => each.role === "user" && each.delivery === undefined,
       ) ?? false,
   )
+  const ownerName = useOwnerName(sessionId)
   const teams = useFeature("teams")
   const [copied, setCopied] = useState<"done" | "failed" | null>(null)
   if (message.delivery?.state !== "failed") return null
@@ -45,8 +53,12 @@ export function UnsentRow({
     diagnostic?.code,
     setupFailedFor(setups, message.id, answered),
     diagnostic?.message,
+    ownerName,
   )
-  const details = diagnostic?.message ?? failureCopy(reason)
+  const details =
+    diagnostic?.code === "share_comment_only"
+      ? commentOnlyShareSentence(ownerName)
+      : (diagnostic?.message ?? failureCopy(reason))
   const report = diagnostic?.code ? `${diagnostic.code}\n${details}` : details
   const copyLabel = copied === "failed" ? "Copy failed; try again" : "Copy error details"
   return (

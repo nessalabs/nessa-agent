@@ -32,10 +32,11 @@ impl LeaseGrant {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Held {
     Yours,
-    Lost,
+    Expired { overdue: Duration },
+    Lost { holder: Option<ReplicaId> },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

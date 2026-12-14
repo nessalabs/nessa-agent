@@ -45,7 +45,7 @@ const SHARED: readonly Capability[] = [
 export type ReplicaRole = "leader" | "standby" | "stopping" | "unknown"
 
 const STOPPING =
-  /another replica leads the deployment; stopping|the deployment lease could not be renewed in time; stopping/g
+  /the lease expired before it was renewed \([^)]+\); stopping|replica [^\s]+ now holds the lease; stopping|the deployment lease is no longer held; stopping/g
 const LEADING = /leading the deployment(?!; stopping)/g
 const STANDING = /standing by: relaying sockets to the leader/g
 

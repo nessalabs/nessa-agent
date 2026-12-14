@@ -206,6 +206,7 @@ export type CommandFailure =
    * gateway answers a delete with `audit_unavailable` only once it is deleted.
    */
   | "deletion-unrecorded"
+  | "share-comment-only"
 
 /**
  * Why the panel could not refresh a conversation's view, in this panel's own
