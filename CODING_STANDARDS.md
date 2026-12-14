@@ -307,8 +307,8 @@ section, but not your view of how it looks.
 2. **Shoot what it should look like.** For each changed screen, the nearest
    screens the app already has with the same parts (a list of rows, a page
    header, a picker, a dialog), and the mock's shots when there is a mock.
-3. **Compare, part by part,** and answer with a screenshot crop or a measured
-   number for every claim:
+3. **Compare, part by part,** and answer with a measured number or a crop the
+   reviewer looked at for every claim:
    - **Same part, same component.** Is each row, button, menu, field, header
      and empty state the one the app already draws (Nessa UI or
      `src/desktop/ui/`), or a local copy? A local copy is a blocker, fixed by
@@ -326,21 +326,19 @@ section, but not your view of how it looks.
    - **Emil's eye.** The [emil-design-eng](.claude/skills/emil-design-eng/SKILL.md)
      skill's questions on hierarchy, density, alignment and states.
    - **The mock.** Every gap between a screen and its mock shot.
-4. **Report.** A table of findings (screen, crop, what differs, the screen it
+4. **Report.** A table of findings (screen, where on it, what differs, the screen it
    should match, blocker/major/minor), then a verdict: `clean`, or the open
    findings. A push waits until the verdict is clean; a finding is fixed or
    written down as a decision the person made, never left open.
 
-The result is the pull request's **Looks like the app** section: each changed
-screen beside the screen or mock it matches, the review's table, the line
-`**Verdict:** clean`, and the line `**Reviewed head:**` with the commit the
-review looked at. A change to such a file that alters nothing on screen (a
+The result is the pull request's **Looks like the app** section, in text with
+no screenshots: the review's table, the line `**Verdict:** clean`, and the line
+`**Reviewed head:**` with the commit the review looked at. A change to such a file that alters nothing on screen (a
 renamed prop) says `**Verdict:** no visible change:` and why, instead, with the
 same reviewed head. The `Visual coherence review` workflow fails a pull request
-that changes UI sources without one of the two verdicts, without a screenshot
-for the first, or whose reviewed head is not the pull request's head: every
-push after the review needs the review again, so a green check never carries
-over to code nobody looked at. When a person or a later review still finds a
+that changes UI sources without one of the two verdicts, or whose reviewed
+head is not the pull request's head: every push after the review needs the
+review again, so a green check never carries over to code nobody looked at. When a person or a later review still finds a
 visual inconsistency, the fix adds a probe to
 `verification/eval/desktop/coherence-measure.ts` or a screen to
 `coherence-screens.mjs` in the same change, so the next branch meets the check

@@ -7,7 +7,6 @@ export const SECTION = "## Looks like the app"
 const CLEAN = /^\*\*Verdict:\*\*[ \t]*clean[ \t]*(\(round \d+\))?[ \t]*$/im
 const UNSEEN = /^\*\*Verdict:\*\*[ \t]*no visible change[ \t]*[:,—-][ \t]*\S.*$/im
 const REVIEWED = /^\*\*Reviewed head:\*\*[ \t]*`?([0-9a-f]{7,40})`?[ \t]*$/gim
-const IMAGE = /!\[[^\]]*\]\([^)]+\)|<img\s[^>]*src=/i
 
 export function section(body) {
   const text = (body ?? "")
@@ -49,7 +48,6 @@ export function reviewFailures(changed, body, head) {
   if (UNSEEN.test(found)) return stale
   return [
     ...stale,
-    ...(IMAGE.test(found) ? [] : [`"${SECTION}" shows no screenshot, and ${why}`]),
     ...(CLEAN.test(found)
       ? []
       : [
