@@ -1,10 +1,19 @@
-import { describe, expect, it } from "vitest"
-import { linkedGateway, type OrgLinkPorts } from "./link-mac"
+import { describe, expect, it, vi } from "vitest"
+import { NessaRpcError, OrgErrorCode, ProductMethod } from "@nessa/client"
+import { linkMac, linkedGateway, type OrgLinkPorts } from "./link-mac"
+
+const ORG_METHODS = [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway]
 
 function ports(world: {
   linked: boolean
-  connected: readonly { gatewayId: string; organizationId?: string }[]
+  connected: readonly {
+    gatewayId: string
+    organizationId?: string
+    methods?: readonly string[]
+  }[]
   waiting: readonly string[]
+  onKeys?: () => void
+  onAttest?: () => void
 }): OrgLinkPorts {
   return {
     mac: async () =>
@@ -32,10 +41,19 @@ function ports(world: {
     organization: async (gatewayId) => {
       const found = world.connected.find((each) => each.gatewayId === gatewayId)
       return {
+        productSession: {
+          principalId: "owner",
+          methods: found?.methods ?? ORG_METHODS,
+        },
         org: {
           keys: async () => {
+            world.onKeys?.()
             if (found?.organizationId === undefined) throw new Error("offline")
             return { organizationId: found.organizationId }
+          },
+          attestGateway: async () => {
+            world.onAttest?.()
+            return { statement: "s", untilMs: 1, serverNowMs: 0 }
           },
         },
       } as unknown as Awaited<ReturnType<OrgLinkPorts["organization"]>>
@@ -96,5 +114,25 @@ describe("the organization the Mac is linked to", () => {
         "acme-gw",
       ),
     ).toBe("unlinked")
+  })
+
+  it("makes no org.* calls to a gateway whose session does not advertise org attestation", async () => {
+    const onKeys = vi.fn()
+    const onAttest = vi.fn()
+    const env = ports({
+      linked: true,
+      connected: [{ gatewayId: "stack-gw", organizationId: "acme", methods: [] }],
+      waiting: [],
+      onKeys,
+      onAttest,
+    })
+    expect(await linkedGateway(env)).toBe("unlinked")
+    expect(await linkedGateway(env, "stack-gw")).toBe("unlinked")
+    await expect(linkMac(env, "stack-gw")).rejects.toMatchObject({
+      code: OrgErrorCode.OrgUnavailable,
+    })
+    await expect(linkMac(env, "stack-gw")).rejects.toBeInstanceOf(NessaRpcError)
+    expect(onKeys).not.toHaveBeenCalled()
+    expect(onAttest).not.toHaveBeenCalled()
   })
 })
