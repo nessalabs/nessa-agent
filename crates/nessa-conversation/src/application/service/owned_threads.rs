@@ -84,6 +84,10 @@ struct Preparation {
     environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     channel: Option<String>,
+    /// The access the caller asked the thread to start at, part of the
+    /// request's digest so a retry asking another access conflicts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    access: Option<String>,
 }
 impl Preparation {
     fn caller(&self) -> Result<ConversationCaller, ConversationError> {
@@ -159,10 +163,13 @@ impl ConversationService {
             .map_err(|_| ConversationError::RequestConflict)
     }
 
-    /// Create an empty ordinary child under a verified exact source turn.
-    /// Channel placement and its initial preset come from the existing channel
-    /// start owner; ordinary creation enforces them. Callers cannot provide a
-    /// channel or approval override, and permission answers are not copied.
+    /// Create an ordinary child under a verified exact source turn, before
+    /// its first message is sent. Channel placement comes from the existing
+    /// channel start owner. The access it starts at is the one the caller
+    /// asked, which the source's admission already held to the source chat's
+    /// access ([`super::agent_tools`]); without one, the channel's preset
+    /// inside a channel and Ask outside. Callers cannot provide a channel,
+    /// and permission answers are not copied.
     pub async fn create_owned_thread(
         &self,
         source: AgentToolSource,
@@ -170,9 +177,10 @@ impl ConversationService {
         requested: RequestedConversation,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let caller = source.caller();
-        if requested.approval_mode.is_some() || requested.channel.is_some() {
+        if requested.channel.is_some() {
             return Err(CreationFailure::Target(ConversationError::InvalidInput));
         }
+        let access = requested.approval_mode;
         let agent = match requested.agent {
             None => None,
             Some(RequestedAgent::Known(agent)) => Some(agent.name().to_owned()),
@@ -189,6 +197,7 @@ impl ConversationService {
             model: requested.model,
             environment: requested.environment,
             channel: None,
+            access: access.map(|mode| mode.as_str().to_owned()),
         };
         let service = self.clone();
         let made = id.clone();
@@ -197,7 +206,7 @@ impl ConversationService {
         let thread = made.clone();
         let (receipt, inherited) = tokio::spawn(async move {
             let receipt = service
-                .prepare_owned_thread(source, id, caller, preparation)
+                .prepare_owned_thread(source, id, caller, preparation, access)
                 .await?;
             let inherited = service.inherit_profile(&asking, &parent, &thread).await;
             Ok::<_, CreationFailure<ConversationError>>((receipt, inherited))
@@ -230,6 +239,7 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         preparation: Preparation,
+        access: Option<ConversationApprovalMode>,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let _admission = self
             .agent_thread_admission()
@@ -261,10 +271,11 @@ impl ConversationService {
         {
             return Err(CreationFailure::Target(ConversationError::Unavailable));
         }
-        let (channel, approval_mode) = self
+        let (channel, preset) = self
             .thread_start(source.conversation())
             .await
             .map_err(CreationFailure::Target)?;
+        let approval_mode = access.or(preset);
         let preparation = Preparation {
             channel: channel.map(|channel| channel.as_str().to_owned()),
             ..preparation
@@ -275,8 +286,10 @@ impl ConversationService {
             .active_lifetime_for_session(&session)
             .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
         // Counted under the thread admission lock, so two creations at once
-        // cannot both take the last place.
-        if let Some(limit) = ownership.live_threads {
+        // cannot both take the last place. A retry of a creation already made
+        // is answered by that creation, whose place is already counted.
+        let replay = self.thread_creator(&id).is_some();
+        if let (Some(limit), false) = (ownership.live_threads, replay) {
             if self.threads_at_work(ownership, &lifetime, limit).await >= limit {
                 return Err(CreationFailure::Target(ConversationError::ThreadLimit));
             }

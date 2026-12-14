@@ -70,43 +70,6 @@ fn one_assignment_keeps_one_request_and_turn_and_another_gets_its_own() {
 }
 
 #[test]
-fn only_a_dispatch_counts_as_taken_and_a_spent_request_is_read_from_the_record() {
-    let failed = |error| Err::<(), _>(MutationFailure::Target(error));
-    assert_eq!(
-        sent(&Ok::<(), MutationFailure<ConversationError>>(()), true),
-        Settled::Taken
-    );
-    assert_eq!(
-        sent(&Ok::<(), MutationFailure<ConversationError>>(()), false),
-        Settled::Spent
-    );
-    assert_eq!(
-        sent(&Err::<(), _>(MutationFailure::Conflict), false),
-        Settled::Spent
-    );
-    assert_eq!(
-        sent(&failed(ConversationError::UnavailableAfterSave), false),
-        Settled::Spent
-    );
-    assert_eq!(
-        sent(&failed(ConversationError::NotFound), false),
-        Settled::Dead
-    );
-    assert_eq!(
-        sent(&failed(ConversationError::Deleted), false),
-        Settled::Dead
-    );
-    assert_eq!(
-        sent(&failed(ConversationError::Revoked), false),
-        Settled::Dead
-    );
-    assert_eq!(
-        sent(&failed(ConversationError::Unavailable), false),
-        Settled::Later
-    );
-}
-
-#[test]
 fn backoff_doubles_and_stops_at_five_minutes() {
     assert_eq!(backoff(0), 2_000);
     assert_eq!(backoff(1), 4_000);

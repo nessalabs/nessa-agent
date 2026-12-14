@@ -1,15 +1,17 @@
 //! Source-bound agent conversation tools over the gateway's existing MCP relay.
 use crate::application::{
-    error_code, event_error_code, project_events, validate_event_cursor, AgentToolRequest,
-    ConversationCaller, ConversationError, ConversationEventError, ConversationService,
-    EventProgress, PaneConversation, ReportRegistration, RequestedAgent, RequestedConversation,
-    SourcePermits, SubmissionMode, SubmittedMessage, ThreadEvent, ThreadReport, ThreadTurn,
+    derived_id, error_code, event_error_code, project_events, validate_event_cursor,
+    AgentToolRequest, AgentToolSource, ConversationCaller, ConversationError,
+    ConversationEventError, ConversationService, EventProgress, PaneConversation,
+    ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
+    SubmissionSettled, SubmittedCommand, SubmittedMessage, ThreadEvent, ThreadReport, ThreadTurn,
     WindowControlError, WindowControlVia, WindowReading, WindowTarget, MAX_EVENT_READERS,
 };
 use crate::application::{
     AccessRequestOutcome, ChainEnd, DirectoryToolAnswer, DirectoryToolRequest, PublishKept,
-    PublishOver, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL, MAX_DIRECTORY_WRITE_BYTES,
-    MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL, REQUEST_ACCESS_TOOL,
+    PublishOver, TurnChain, TurnOrigin, TurnReading, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL,
+    MAX_DIRECTORY_WRITE_BYTES, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_TURN_TOOL,
+    REQUEST_ACCESS_TOOL,
 };
 use crate::domain::{
     OpenPlace, PaneContent, WidgetRef, WindowAction, WindowPanel, WindowShowing, WindowSide,
@@ -20,15 +22,15 @@ pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
 use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::conversation::view::{
     RaisedAccess, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_WORDS,
     MIN_ASK_CHOICES,
 };
 use nessa_sdk::application::agent_execution::{
     commands::{
-        CreationFailure, CreationStage, MutationFailure, MutationOutcome, MutationReceipt,
-        MutationStage,
+        CreationFailure, CreationStage, CreationStorage, MutationFailure, MutationOutcome,
+        MutationReceipt, MutationStage,
     },
     sessions::{
         ArtifactId, CommittedEventCursor, EventRead, EventReadError, EventReadLimits, EventStart,
@@ -40,7 +42,6 @@ use nessa_timer::clock::Instant;
 use nessa_types::agents::ListedAgents;
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::{
     future::Future,
     sync::{Arc, OnceLock},
@@ -100,8 +101,8 @@ description: Orchestrate child threads, manage desktop panes and windows, and re
 # Driving Nessa agents and windows\n\n\
 Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Core workflow\n\n\
-1. Create a thread with `create_thread` (optionally passing `requestId` for idempotent retry and `environment: \"peer:any\"` to schedule across paired machines).\n\
-2. Subscribe to thread progress with `subscribe` before or right after sending work with `send_message`.\n\
+1. Create a thread with `create_thread` and its first message, the work you hand it, in one call (pass `requestId` for an idempotent retry, and `access` to start it below or at your own access).\n\
+2. Wait for its reply with `subscribe` and the returned `executionId`, or end your turn and its report wakes you; send it more work with `send_message`.\n\
 3. Inspect completed turns with `read_turn` and stop runaway work with `stop_thread` or `close_thread`.\n\
 4. Read `references/workflows.md` for window/pane arrangement and owner approval patterns.\n",
                     ),
@@ -123,7 +124,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `read_turn`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: send a made thread its work or close it, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `read_turn`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -144,14 +145,17 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create an empty thread owned by the person whose turn is calling. Returns its threadId. Uses the configured default agent/model; in a channel you made it stays in your conversation's channel and starts on your conversation's approval mode. It runs on this computer, like every thread this gateway runs. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, send a made thread its work or close it, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
+                "description": "Create a thread owned by the person whose turn is calling and send it its first message, in one call. Returns its threadId and the executionId of that first turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It runs on this computer, like every thread this gateway runs. Pass requestId to retry safely: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not sent, the answer is first_message_not_sent with the threadId and requestId: call again with the same requestId and message. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
+                        "message": {"type": "string", "description": "The thread's first message: the work you hand it, in plain text."},
                         "requestId": identity,
                         "agent": {"type": "string", "enum": listed},
                         "model": {"type": "string"},
+                        "access": {"type": "string", "enum": ["ask", "auto", "full"], "description": "The access the thread starts at, at most this conversation's own."},
                     },
+                    "required": ["message"],
                     "additionalProperties": false,
                 },
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
@@ -504,12 +508,30 @@ struct DirectoryWrite {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Create {
+    message: String,
     #[serde(default, deserialize_with = "supplied")]
     request_id: Option<String>,
     #[serde(default, deserialize_with = "supplied_agent")]
     agent: Option<AgentId>,
     #[serde(default, deserialize_with = "supplied")]
     model: Option<String>,
+    /// Read as its published name, never serde's map form of an enum.
+    #[serde(default, deserialize_with = "supplied")]
+    access: Option<String>,
+}
+impl Create {
+    /// The access the thread is asked to start at, by its published name.
+    fn access(&self) -> Result<Option<ConversationApprovalMode>, String> {
+        self.access
+            .as_deref()
+            .map(|access| match access {
+                "ask" => Ok(ConversationApprovalMode::Ask),
+                "auto" => Ok(ConversationApprovalMode::Auto),
+                "full" => Ok(ConversationApprovalMode::Full),
+                _ => Err("invalid_request".to_owned()),
+            })
+            .transpose()
+    }
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -781,17 +803,200 @@ fn request(value: Option<String>, call: &str) -> Result<String, String> {
 }
 /// Stable UUID defaults keep one logical retry bound to the original target.
 pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
-    let bytes =
-        serde_json::to_vec(&(source.to_string(), request, purpose)).expect("strings serialize");
-    let digest = Sha256::digest(bytes);
-    let mut bytes = [0; 16];
-    bytes.copy_from_slice(&digest[..16]);
-    uuid::Uuid::from_bytes(bytes).to_string()
+    derived_id(&(source.to_string(), request, purpose))
 }
+/// The ids one queued message and its report are sent under, each derived
+/// from the caller's request, so a retry of the same request reaches the
+/// same turn. `send_message` uses no prefix; `create_thread`'s first message
+/// names its generation. The send's own command id is its caller's.
+struct SendIds {
+    execution: String,
+    report: String,
+    report_action: String,
+}
+impl SendIds {
+    fn of(source: &ConversationId, request: &str, prefix: &str) -> Self {
+        Self {
+            execution: identity(source, request, &format!("{prefix}execution")),
+            report: identity(source, request, &format!("{prefix}report")),
+            report_action: identity(source, request, &format!("{prefix}report-send")),
+        }
+    }
+
+    /// The first message's ids at `generation`: a request spent without its
+    /// turn is never taken later, so the next generation is a new request.
+    fn first(source: &ConversationId, request: &str, generation: usize) -> Self {
+        Self::of(source, request, &format!("first-{generation}-"))
+    }
+}
+
+/// The last generation `create_thread` sends its first message under before
+/// it answers that it cannot tell whether the message was sent.
+const LAST_FIRST_GENERATION: usize = 2;
+
+/// Queue `text` as a turn in `target` under `ids`, with its report back to
+/// the source registered before the submit, so a turn that ends at once is
+/// not missed, and held again after it, for a retry that let it go.
+async fn queue_turn(
+    service: &ConversationService,
+    storage: Arc<dyn CreationStorage>,
+    source: AgentToolSource,
+    target: &ConversationId,
+    ids: &SendIds,
+    text: String,
+    mode: SubmissionMode,
+) -> (
+    Result<SubmittedCommand, MutationFailure<ConversationError>>,
+    bool,
+) {
+    let answer = ThreadReport {
+        parent: source.conversation().clone(),
+        caller: ConversationCaller {
+            action_id: ids.report_action.clone(),
+            ..source.caller()
+        },
+        execution: ids.report.clone(),
+    };
+    let registration = service
+        .report_thread_turn(target.clone(), ids.execution.clone(), answer.clone())
+        .await;
+    let sending_caller = source.caller();
+    let submitted = service
+        .submit_agent_command(
+            storage,
+            target.clone(),
+            source,
+            ids.execution.clone(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text,
+                ..Default::default()
+            },
+            mode,
+        )
+        .await;
+    if submitted.is_err() {
+        // The thread's saved history decides whether a turn will finish; a
+        // report already waiting stays as it is.
+        if registration == ReportRegistration::Registered {
+            service
+                .settle_failed_thread_report(
+                    target.clone(),
+                    &ids.execution,
+                    &ids.report,
+                    &sending_caller,
+                )
+                .await;
+        }
+        return (submitted, false);
+    }
+    let held = service
+        .report_thread_turn(target.clone(), ids.execution.clone(), answer)
+        .await;
+    if held.reports() {
+        service.look_for_reports(target.clone(), false).await;
+    }
+    (submitted, registration.reports() || held.reports())
+}
+
+/// A first message on record: its turn, the command's receipt when this call
+/// sent it, and whether its report comes back.
+struct FirstSent {
+    execution: String,
+    command: Option<MutationReceipt>,
+    reports: bool,
+}
+
+/// Send `create_thread`'s first message to the thread it made, each
+/// generation as its own step of the call's one admitted command
+/// ([`AgentToolSource::step`]). Each answer is settled from the thread's
+/// history where the answer cannot say
+/// ([`ConversationService::settle_submission`]): a spent request whose turn
+/// is not there moves to the next generation, which a retry of the same
+/// request reaches in the same order.
+async fn send_first(
+    service: &ConversationService,
+    storage: Arc<dyn CreationStorage>,
+    source: &AgentToolSource,
+    target: &ConversationId,
+    request: &str,
+    text: String,
+) -> Result<FirstSent, FirstUnsent> {
+    for generation in 0..=LAST_FIRST_GENERATION {
+        let ids = SendIds::first(source.conversation(), request, generation);
+        let (answer, reports) = queue_turn(
+            service,
+            storage.clone(),
+            source.step(&format!("first-{generation}")),
+            target,
+            &ids,
+            text.clone(),
+            SubmissionMode::Queue,
+        )
+        .await;
+        match service
+            .settle_submission(target, &ids.execution, &answer)
+            .await
+        {
+            SubmissionSettled::Taken => {
+                return Ok(FirstSent {
+                    execution: ids.execution,
+                    command: answer.ok().map(|submitted| submitted.progress),
+                    reports,
+                })
+            }
+            SubmissionSettled::Conflict { .. } => return Err(FirstUnsent::OtherText),
+            SubmissionSettled::Spent => continue,
+            SubmissionSettled::Gone | SubmissionSettled::Later => {
+                return Err(FirstUnsent::NotOnRecord(match answer {
+                    Err(error) => mutation(error),
+                    Ok(_) => "command_unavailable".into(),
+                }))
+            }
+        }
+    }
+    Err(FirstUnsent::NotOnRecord("command_unconfirmed".into()))
+}
+
+/// Why `create_thread` made or found its thread but did not send this call's
+/// first message.
+enum FirstUnsent {
+    /// The request already sent its thread another first message.
+    OtherText,
+    /// The first message is not on record, for the reason given.
+    NotOnRecord(String),
+}
+
+/// What `create_thread` answers when it did not send this call's first
+/// message: the thread, and how to finish.
+fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> String {
+    match unsent {
+        FirstUnsent::OtherText => format!(
+            "request_conflict: requestId {request} already made threadId {thread} with another \
+             first message; use a new requestId for new work, or send_message to that thread"
+        ),
+        FirstUnsent::NotOnRecord(cause) => format!(
+            "first_message_not_sent: {cause}; threadId {thread} was made under requestId \
+             {request} and its first message is not on record: call create_thread again with \
+             the same requestId and message to send it (a retry never sends it twice), or \
+             close_thread it"
+        ),
+    }
+}
+
+/// What `create_thread` answers when it asked for more access than the
+/// calling chat runs at.
+fn access_above_caller() -> String {
+    format!(
+        "{ACCESS_ABOVE_CALLER}: a thread starts at most at the access this chat runs at; nothing \
+         was made; ask for less, or ask the person with request_access first"
+    )
+}
+
 /// What `create_thread` answers when the agent already has as many threads
 /// at work as it may (`subagents.maxLiveThreads`).
 const NOT_YOUR_THREAD: &str = "not_your_thread: close_thread with a threadId closes only a thread this thread created; ask that thread to close itself";
-const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; threads made but not yet given work count too; inside this turn, send a made thread its work or close it, or wait with subscribe and its executionId until a busy thread finishes its turn, then create the next one; a turn a report starts cannot create threads";
+const THREAD_LIMIT: &str = "thread_limit_reached: this conversation already has as many threads at work as it may; threads made but not yet given work count too; inside this turn, close a thread, or wait with subscribe and its executionId until a busy thread finishes its turn, then create the next one; a turn a report starts cannot create threads";
 
 pub(super) fn code(error: ConversationError) -> String {
     error_code(&error).as_str().into()
@@ -804,7 +1009,7 @@ fn mutation(error: MutationFailure<ConversationError>) -> String {
         MutationFailure::Storage(_) | MutationFailure::TaskFault(_) => "command_unavailable".into(),
     }
 }
-fn receipt(receipt: &MutationReceipt) -> Value {
+fn receipt_value(receipt: &MutationReceipt) -> Value {
     let stage = match receipt.stage() {
         MutationStage::Accepted => "accepted",
         MutationStage::Attempted => "attempted",
@@ -852,31 +1057,43 @@ async fn run(
     match tool.as_str() {
         "create_thread" => {
             let args: Create = parse(arguments)?;
-            let request = request(args.request_id, &call)?;
+            let access = args.access()?;
+            let request = request(args.request_id.clone(), &call)?;
             let target = thread(&identity(&source, &request, "thread"))?;
             let action = identity(&source, &request, "create");
+            // A message no thread could take is refused before one is made.
+            service
+                .check_message(
+                    &SendIds::first(&source, &request, 0).execution,
+                    &args.message,
+                )
+                .map_err(code)?;
             let source = service
-                .admit_agent_tool(
+                .admit_thread_start(
                     source,
                     call,
-                    tool,
-                    Some(target.clone()),
+                    target.clone(),
                     AgentToolRequest {
                         logical: request.clone(),
                         command: action,
                     },
+                    access,
                     stop,
                 )
                 .await
-                .map_err(code)?;
+                .map_err(|error| match error {
+                    ConversationError::AccessAboveCaller => access_above_caller(),
+                    error => code(error),
+                })?;
+            let storage = service.commands().ok_or("command_unavailable")?;
             let receipt = service
                 .create_owned_thread(
-                    source,
+                    source.step("create"),
                     target.clone(),
                     RequestedConversation {
                         agent: args.agent.map(RequestedAgent::Known),
                         model: args.model,
-                        approval_mode: None,
+                        approval_mode: access,
                         environment: None,
                         channel: None,
                         fork: false,
@@ -892,18 +1109,24 @@ async fn run(
                         "command_unavailable".into()
                     }
                 })?;
-            Ok(
-                json!({"threadId":target.to_string(),"requestId":request,"stage":creation_stage(receipt.stage())}),
-            )
+            let first = send_first(&service, storage, &source, &target, &request, args.message)
+                .await
+                .map_err(|unsent| first_unsent(unsent, &target, &request))?;
+            Ok(json!({
+                "threadId": target.to_string(),
+                "requestId": request,
+                "stage": creation_stage(receipt.stage()),
+                "executionId": first.execution,
+                "command": first.command.as_ref().map(receipt_value),
+                "reportsBack": first.reports,
+            }))
         }
         "send_message" => {
             let args: Send = parse(arguments)?;
             let target = thread(&args.thread_id)?;
             let request = request(args.request_id, &call)?;
-            let execution = identity(&source, &request, "execution");
-            let action = identity(&source, &request, "send");
-            let report = identity(&source, &request, "report");
-            let report_action = identity(&source, &request, "report-send");
+            let ids = SendIds::of(&source, &request, "");
+            let command = identity(&source, &request, "send");
             let source = service
                 .admit_agent_tool(
                     source,
@@ -912,7 +1135,7 @@ async fn run(
                     Some(target.clone()),
                     AgentToolRequest {
                         logical: request.clone(),
-                        command: action,
+                        command,
                     },
                     stop,
                 )
@@ -945,63 +1168,11 @@ async fn run(
                 }
             };
             let storage = service.commands().ok_or("command_unavailable")?;
-            let answer = ThreadReport {
-                parent: source.conversation().clone(),
-                caller: ConversationCaller {
-                    action_id: report_action,
-                    ..source.caller()
-                },
-                execution: report.clone(),
-            };
-            // Registered before the submit, so a turn that ends at once is
-            // not missed; the look after it catches one that already had.
-            let registration = service
-                .report_thread_turn(target.clone(), execution.clone(), answer.clone())
-                .await;
-            let sending_caller = source.caller();
-            let submitted = match service
-                .submit_agent_command(
-                    storage,
-                    target.clone(),
-                    source,
-                    execution.clone(),
-                    SubmittedMessage {
-                        uploads: Vec::new(),
-                        text: args.message,
-                        ..Default::default()
-                    },
-                    mode,
-                )
-                .await
-            {
-                Ok(submitted) => submitted,
-                Err(error) => {
-                    // The thread's saved history decides whether a turn will
-                    // finish; a report already waiting stays as it is.
-                    if registration == ReportRegistration::Registered {
-                        service
-                            .settle_failed_thread_report(
-                                target.clone(),
-                                &execution,
-                                &report,
-                                &sending_caller,
-                            )
-                            .await;
-                    }
-                    return Err(mutation(error));
-                }
-            };
-            // A concurrent retry under this request may have failed and let
-            // the report go after this one registered: hold it again.
-            let held = service
-                .report_thread_turn(target.clone(), execution.clone(), answer)
-                .await;
-            let reports = registration.reports() || held.reports();
-            if held.reports() {
-                service.look_for_reports(target.clone(), false).await;
-            }
+            let (submitted, reports) =
+                queue_turn(&service, storage, source, &target, &ids, args.message, mode).await;
+            let submitted = submitted.map_err(mutation)?;
             Ok(
-                json!({"threadId":target.to_string(),"requestId":request,"mode":args.mode.name(),"executionId":execution,"command":receipt(&submitted.progress),"reportsBack":reports}),
+                json!({"threadId":target.to_string(),"requestId":request,"mode":args.mode.name(),"executionId":ids.execution,"command":receipt_value(&submitted.progress),"reportsBack":reports}),
             )
         }
         "stop_thread" => {
@@ -1042,7 +1213,7 @@ async fn run(
                 .await
                 .map_err(mutation)?;
             Ok(
-                json!({"threadId":target.to_string(),"requestId":request,"executionId":execution,"command":receipt(&stopped)}),
+                json!({"threadId":target.to_string(),"requestId":request,"executionId":execution,"command":receipt_value(&stopped)}),
             )
         }
         "subscribe" => {
@@ -2445,7 +2616,7 @@ mod tests {
     fn published_tool_arguments_preserve_omission_and_reject_null_and_unpublished_values() {
         fn decode(tool: &str, arguments: Value) -> Result<(), String> {
             match tool {
-                "create_thread" => parse::<Create>(arguments).map(|_| ()),
+                "create_thread" => parse::<Create>(arguments)?.access().map(|_| ()),
                 "send_message" => parse::<Send>(arguments).map(|_| ()),
                 "stop_thread" => parse::<Stop>(arguments).map(|_| ()),
                 "subscribe" => parse::<Follow>(arguments).map(|_| ()),

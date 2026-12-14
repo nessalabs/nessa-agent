@@ -77,7 +77,7 @@ else. Any call, review, mode change, stop or restart can happen at any time.
 
 | Rule | Meaning |
 |---|---|
-| `SpawnNeverRaises` | A new child's access is at most its parent's, and Ask outside a channel. |
+| `SpawnNeverRaises` | A new child's access is at most its parent's; with no access asked, Ask outside a channel. |
 | `SpawnNeedsAnOwnerTurnBelowTheLimit` | A child is made only by an owner-started turn, while fewer children than the limit are at work. |
 | `RefusedOnlyAtTheLimit` | `create_thread` is refused only when the limit is reached. |
 | `SendNeedsAnOwnerTurnOfTheSameOwner` | An agent's message starts a turn only from an owner-started running turn, to a thread of the same owner. |
@@ -119,6 +119,7 @@ under the page's own bounded check.
 | Control | Breaks |
 |---|---|
 | A child outside a channel copies its parent's access | `SpawnNeverRaises` |
+| A child takes an asked access above its parent's | `SpawnNeverRaises` |
 | A turn an agent started uses the thread tools | `SpawnNeedsAnOwnerTurnBelowTheLimit`, `SendNeedsAnOwnerTurnOfTheSameOwner` |
 | `create_thread` ignores the thread limit | `SpawnNeedsAnOwnerTurnBelowTheLimit` |
 | `create_thread` is refused below the limit | `RefusedOnlyAtTheLimit` |

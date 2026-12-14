@@ -147,6 +147,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::ModelChangeUncertain => "model-change-uncertain",
         E::Capacity => "capacity",
         E::ThreadLimit => "thread-limit",
+        E::AccessAboveCaller => "access-above-caller",
         E::Unavailable => "unavailable",
         E::Metadata => "metadata",
         E::CatalogueIdentityChanged => "catalogue-identity-changed",

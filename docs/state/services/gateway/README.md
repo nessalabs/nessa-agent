@@ -92,6 +92,8 @@ models link back to the source that owns those decisions.
 - [Let a remote agent use one folder on this computer](directory-grants.md)
 - [Stop captured parent and descendant turns](parent-stop.md)
 - [Thread tools across a swarm](swarm-access.md)
+- [Make a thread and send its first message in one call](create-thread-first-message.md)
+- [Start a thread at an asked access](create-thread-access.md)
 - [Messages and reports across a swarm](swarm-delivery.md)
 - [Count what an installed app keeps and runs](app-principal-gate.md)
 - [End an installed app's work on revoke or uninstall](app-principal-teardown.md)

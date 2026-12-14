@@ -55,22 +55,9 @@ export default story(
             call: {
               server: "nessa-agents",
               tool: "create_thread",
-              arguments: { agent: "claude" },
+              arguments: { agent: "claude", message: "trace provenance back to person" },
             },
             save: "thread",
-          },
-          {
-            do: "tool",
-            title: "Send origin request to child",
-            call: {
-              server: "nessa-agents",
-              tool: "send_message",
-              arguments: {
-                threadId: "${thread.threadId}",
-                message: "trace provenance back to person",
-              },
-            },
-            save: "sent",
           },
           {
             do: "tool",
@@ -80,7 +67,7 @@ export default story(
               tool: "subscribe",
               arguments: {
                 threadId: "${thread.threadId}",
-                executionId: "${sent.executionId}",
+                executionId: "${thread.executionId}",
               },
             },
             save: "waited",

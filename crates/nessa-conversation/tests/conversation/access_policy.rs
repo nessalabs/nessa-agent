@@ -9,7 +9,7 @@
 use super::*;
 use crate::application::{
     AccessAction, AgentBilling, AgentBillings, OwnerAccess, PairedAccess, PairedParty,
-    PairedRefusal,
+    PairedRefusal, ThreadAccess,
 };
 use crate::domain::Creation;
 use crate::domain::{
@@ -316,6 +316,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::AskOwner
             | AccessAction::RequestAccess
             | AccessAction::CloseCreated
+            | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite => AccessSubject::AgentTurn {
                 organization: &org,
@@ -2051,6 +2052,71 @@ fn a_turn_closes_only_a_thread_its_own_thread_created() {
     );
     let deleted = conversation("org", "owner", true);
     assert!(!ask(&deleted, Some("parent"), true), "a deleted thread");
+}
+
+/// A turn the owner started starts a thread at an access at or below the
+/// access its own chat runs at, every pair of the order Ask < Auto < Full,
+/// and nothing without the access asked, from a turn an agent started, on
+/// another owner's chat or on a deleted one.
+#[test]
+fn a_turn_starts_a_thread_at_most_at_its_own_access() {
+    let policy = policy();
+    let (org, owner) = (organization("org"), principal("owner"));
+    let live = conversation("org", "owner", false);
+    let ask = |conversation: &Conversation, access: Option<ThreadAccess>, owner_initiated| {
+        allowed(&policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization: &org,
+                principal: &owner,
+                owner_initiated,
+                conversation: "parent",
+            },
+            action: AccessAction::StartThread,
+            resource: AccessResource::of(conversation),
+            held: None,
+            request: RequestShape {
+                thread_access: access,
+                ..RequestShape::default()
+            },
+            target: None,
+        }))
+    };
+    let order = ["ask", "auto", "full"];
+    for (asked_at, asked) in order.iter().enumerate() {
+        for (current_at, current) in order.iter().enumerate() {
+            let access = Some(ThreadAccess { asked, current });
+            assert_eq!(
+                ask(&live, access, true),
+                asked_at <= current_at,
+                "{asked} from a chat at {current}"
+            );
+        }
+    }
+    let at_full = Some(ThreadAccess {
+        asked: "ask",
+        current: "full",
+    });
+    assert!(!ask(&live, None, true), "no access asked");
+    assert!(!ask(&live, at_full, false), "a turn an agent started");
+    assert!(
+        !ask(&conversation("org", "someone-else", false), at_full, true),
+        "another owner's chat"
+    );
+    assert!(
+        !ask(&conversation("org", "owner", true), at_full, true),
+        "a deleted chat"
+    );
+    assert!(
+        !ask(
+            &live,
+            Some(ThreadAccess {
+                asked: "unknown",
+                current: "full"
+            }),
+            true
+        ),
+        "an access the policy does not know"
+    );
 }
 
 #[test]

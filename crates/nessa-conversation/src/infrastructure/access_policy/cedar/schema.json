@@ -150,6 +150,20 @@
             "type": "String",
             "required": false
           },
+          "threadAccess": {
+            "type": "Record",
+            "attributes": {
+              "asked": {
+                "type": "String",
+                "required": true
+              },
+              "current": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "required": false
+          },
           "teamProfiles": {
             "type": "Boolean",
             "required": false
@@ -784,6 +798,15 @@
         }
       },
       "conversation.request_access": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "conversation.start_thread": {
         "appliesTo": {
           "principalTypes": ["AgentTurn", "WebhookReader"],
           "resourceTypes": ["Conversation"],

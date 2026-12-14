@@ -4,9 +4,12 @@ use super::{load_conversation, ConversationCaller, ConversationError, Conversati
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, RequestShape,
+    ThreadAccess,
 };
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationId, ConversationSummary,
+};
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerAsk, OwnerDecision, RaisedAccess};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
@@ -47,6 +50,17 @@ pub enum AccessRequestOutcome {
 /// The agent tool that, given another thread, closes it, and so is also
 /// asked under [`AccessAction::CloseCreated`] on that thread.
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";
+
+/// The agent tool that makes a thread and sends it its first message, and
+/// so, given an access, is also asked under [`AccessAction::StartThread`]
+/// on the asking thread.
+pub const CREATE_THREAD_TOOL: &str = "create_thread";
+
+/// The policy that refuses a thread asked above the asking chat's access.
+const START_THREAD_ABOVE: &str = "owner.start_thread_above";
+
+/// The code of that refusal, in the audit record and in the tool's answer.
+pub const ACCESS_ABOVE_CALLER: &str = "access_above_caller";
 
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
@@ -311,6 +325,48 @@ impl ConversationService {
         request: AgentToolRequest,
         stop: watch::Receiver<bool>,
     ) -> Result<AgentToolSource, ConversationError> {
+        self.admit_agent_tool_asking(source, call, tool, target, request, None, stop)
+            .await
+    }
+
+    /// [`Self::admit_agent_tool`] for `create_thread`, which may ask the
+    /// thread it makes to start at `access`. Unless `target` was already
+    /// made under this request, the policy also decides that access against
+    /// the access the source chat runs at, read with the rest of the
+    /// source's metadata (`conversation.start_thread`); a refusal is
+    /// [`ConversationError::AccessAboveCaller`].
+    pub async fn admit_thread_start(
+        &self,
+        source: ConversationId,
+        call: String,
+        target: ConversationId,
+        request: AgentToolRequest,
+        access: Option<ConversationApprovalMode>,
+        stop: watch::Receiver<bool>,
+    ) -> Result<AgentToolSource, ConversationError> {
+        self.admit_agent_tool_asking(
+            source,
+            call,
+            CREATE_THREAD_TOOL.to_owned(),
+            Some(target),
+            request,
+            access,
+            stop,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn admit_agent_tool_asking(
+        &self,
+        source: ConversationId,
+        call: String,
+        tool: String,
+        target: Option<ConversationId>,
+        request: AgentToolRequest,
+        access: Option<ConversationApprovalMode>,
+        stop: watch::Receiver<bool>,
+    ) -> Result<AgentToolSource, ConversationError> {
         if *stop.borrow() {
             return Err(ConversationError::Unavailable);
         }
@@ -333,6 +389,7 @@ impl ConversationService {
                     tool,
                     target,
                     request,
+                    access,
                     stop,
                     _physical,
                     &_admission,
@@ -353,6 +410,7 @@ impl ConversationService {
         tool: String,
         target: Option<ConversationId>,
         request: AgentToolRequest,
+        access: Option<ConversationApprovalMode>,
         stop: watch::Receiver<bool>,
         _physical: crate::application::SourcePermit,
         _admission: &tokio::sync::RwLockReadGuard<'_, ()>,
@@ -471,11 +529,60 @@ impl ConversationService {
             }
             (decision, _) => decision,
         };
+        // A thread made under this request already holds the access its
+        // first admission allowed; a retry is answered by that creation.
+        let starting = match (access, &target) {
+            (Some(asked), Some(target))
+                if tool == CREATE_THREAD_TOOL && self.thread_creator(target).is_none() =>
+            {
+                Some(ThreadAccess {
+                    asked: asked.as_str(),
+                    current: record.approval_mode().as_str(),
+                })
+            }
+            _ => None,
+        };
+        let mut above_caller = false;
+        let decision = match (decision, starting) {
+            (AccessDecision::Allow { mut policies }, Some(thread_access)) => {
+                match self.inner.access_policy.evaluate(&AccessAsk {
+                    subject,
+                    action: AccessAction::StartThread,
+                    resource: AccessResource::of(&record),
+                    held: None,
+                    request: RequestShape {
+                        thread_access: Some(thread_access),
+                        ..RequestShape::default()
+                    },
+                    target: None,
+                }) {
+                    AccessDecision::Allow { policies: starting } => {
+                        policies.extend(starting);
+                        AccessDecision::Allow { policies }
+                    }
+                    AccessDecision::Deny(AccessDenial::Unavailable) => {
+                        AccessDecision::Deny(AccessDenial::Unavailable)
+                    }
+                    refused => {
+                        above_caller = matches!(
+                            &refused,
+                            AccessDecision::Deny(AccessDenial::Forbidden { policies })
+                                if policies.iter().any(|policy| policy == START_THREAD_ABOVE)
+                        );
+                        refused
+                    }
+                }
+            }
+            (decision, _) => decision,
+        };
         let (allowed, policies, reason) = match decision {
             AccessDecision::Allow { .. } if !share_holds => {
                 (false, Vec::new(), Some("share_ended".into()))
             }
             AccessDecision::Allow { policies } => (true, policies, None),
+            AccessDecision::Deny(AccessDenial::Forbidden { policies }) if above_caller => {
+                (false, policies, Some(ACCESS_ABOVE_CALLER.into()))
+            }
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 (false, policies, Some("forbidden".into()))
             }
@@ -510,7 +617,11 @@ impl ConversationService {
             })
             .await?;
         if !allowed {
-            return Err(ConversationError::NotFound);
+            return Err(if above_caller {
+                ConversationError::AccessAboveCaller
+            } else {
+                ConversationError::NotFound
+            });
         }
         if *stop.borrow() {
             return Err(ConversationError::Unavailable);

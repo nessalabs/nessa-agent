@@ -9,6 +9,10 @@ person stays in charge: Stop reaches everything their turn started. The
 sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 (ADR 329, #330, #331) and [channels](../../../docs/design/channels.md):
 
+- `create_thread` makes a thread and sends it its first message in one call,
+  at the access asked for when that is within the calling chat's; a retry
+  with the same `requestId` makes no second thread and sends nothing twice
+  (agent thread tools, "Making a thread").
 - `send_message` in queued or steering mode reports back when its turn ends,
   as a new turn in the sender's chat; a passive note starts no turn and is
   never reported. Waiting in one `subscribe` call for the turn it sent takes
@@ -84,8 +88,12 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-011**: The chat's Subagents panel lists the threads its agent started in activity order, calls a closed one closed, and opens one's transcript, which follows new lines unless the person scrolled up.
   Required scenarios: subagents-listed-and-opened
   Tier: merge
+- **THREAD-012**: `create_thread` makes a thread and sends it its first message, whose turn names the calling turn; a retry with the same requestId answers the same thread and turn, and another message under it is refused.
+  Model rules: gateway-create-thread-first-message#FirstMessageOnce, gateway-create-thread-first-message#TruthfulAnswer, gateway-create-thread-first-message#NoMessageWithoutThread
+  Required scenarios: create-sends-first-message
+  Tier: pr
 
 ## Plan
 
-- [ ] `stories` Stories for THREAD-001 to THREAD-011.
+- [ ] `stories` Stories for THREAD-001 to THREAD-012.
 - [ ] `delete` The old steps delegate, await, watch, close, provenance, parent-stop, coordinator, channel, changes and agentPlan and the checks parent-stop and subagents, with their receipts.

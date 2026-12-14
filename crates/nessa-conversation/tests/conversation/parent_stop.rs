@@ -179,7 +179,8 @@ async fn child_creation_audit_failure_cannot_strand_unacquired_cleanup() {
 
 /// With `subagents.maxLiveThreads` at 1, an agent with one thread made and
 /// not yet given work, or at work, is refused another until that thread's
-/// turn ends; a person's own creations are never counted.
+/// turn ends; a person's own creations are never counted, and a retry of a
+/// creation already made is answered, not refused.
 #[tokio::test]
 async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes() {
     let directory = tempfile::tempdir().unwrap();
@@ -210,6 +211,17 @@ async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes
             Err(CreationFailure::Target(ConversationError::ThreadLimit))
         ),
         "a thread made and not yet given work counts"
+    );
+    let replayed = service
+        .create_owned_thread(
+            source(&parent, "parent", "first"),
+            first.clone(),
+            RequestedConversation::default(),
+        )
+        .await;
+    assert!(
+        replayed.is_ok(),
+        "a retry of the thread already made is answered at the limit"
     );
     drop(p);
     let working = hold_turn(&service, &provider, &first, "first-turn").await;

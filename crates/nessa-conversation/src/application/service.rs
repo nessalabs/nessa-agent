@@ -50,10 +50,13 @@ mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod settled_turns;
+mod submission_settlement;
 pub use artifact_comments::{
     ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
     ShownThread,
 };
+pub use mutation::SubmittedCommand;
+pub use submission_settlement::SubmissionSettled;
 mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
@@ -110,9 +113,10 @@ use crate::domain::{
     ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
+    LIST_ARTIFACT_COMMENTS_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL,
+    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+    UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -4411,6 +4415,20 @@ impl ConversationService {
                 None
             }
         }
+    }
+    /// Whether `text` is a message turn `execution` could be sent as, by the
+    /// rule every submission is held to, for a caller that must refuse it
+    /// before it makes anything (`create_thread`'s first message).
+    pub fn check_message(&self, execution: &str, text: &str) -> Result<(), ConversationError> {
+        Self::canonical_user_message(
+            self.inner.limits.max_input_bytes,
+            execution,
+            SubmittedMessage {
+                text: text.to_owned(),
+                ..SubmittedMessage::default()
+            },
+        )
+        .map(|_| ())
     }
     /// The command bytes a receipt may name. Invalid input is refused here, before
     /// any durable stage, because a request that was never sent must stay reusable

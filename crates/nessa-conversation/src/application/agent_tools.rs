@@ -4,6 +4,7 @@ use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
+use sha2::{Digest, Sha256};
 
 /// Detached admissions one source conversation retains at once, across all its
 /// tools. A cancelled response does not free this place; other sources are not
@@ -41,6 +42,33 @@ impl AgentToolSource {
     pub fn asked_of(&self) -> &PrincipalId {
         &self.asked_of
     }
+    /// This admission acting for one named step of its one audited command,
+    /// for a tool whose command takes more than one durable effect
+    /// (`create_thread`: the thread, then its first message). Each command
+    /// store keys a command by its action id, so each step's action id is
+    /// derived from the command's and the step's name: the same step of the
+    /// same command is the same id on every retry.
+    pub fn step(&self, step: &str) -> Self {
+        Self {
+            caller: ConversationCaller {
+                action_id: derived_id(&(self.caller.action_id.as_str(), step)),
+                ..self.caller.clone()
+            },
+            source: self.source.clone(),
+            execution: self.execution.clone(),
+            lease: self.lease.clone(),
+            asked_of: self.asked_of.clone(),
+        }
+    }
+}
+
+/// The id derived from `parts`: the same parts are the same id on every
+/// retry. Every id a tool call derives from its request comes from here.
+pub fn derived_id(parts: &impl serde::Serialize) -> String {
+    let digest = Sha256::digest(serde_json::to_vec(parts).expect("ids serialize"));
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    uuid::Uuid::from_bytes(bytes).to_string()
 }
 
 /// Logical caller identity and the scoped identity used by command/note owners.
