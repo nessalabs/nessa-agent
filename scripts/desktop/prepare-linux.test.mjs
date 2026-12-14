@@ -19,12 +19,15 @@ import {
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
 
+const GHOSTTY_ENV = { PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" }
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "nessa-prepare-linux-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const [name, contents] of [
     ["target/release/nessa", "gateway"],
     ["target/release/nessa-mcp", "mcp"],
+    ["target/release/nessa-terminal-helper", "helper"],
     ["dist/desktop.html", "<!doctype html>"],
     ["dist/assets/desktop.js", "window"],
   ]) {
@@ -70,6 +73,8 @@ function successfulProbe(calls) {
     if (basename(command) === "node")
       return { status: 0, stdout: "v26.8.1\n", stderr: "" }
     if (basename(command) === "nessa") return { status: 0, stdout: "Nessa\n", stderr: "" }
+    if (basename(command) === "nessa-terminal-helper")
+      return { status: 2, stdout: "", stderr: "" }
     return {
       status: 1,
       stdout: "",
@@ -83,7 +88,7 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
   const commandCalls = []
   const probeCalls = []
   const manifest = prepareLinuxRuntime({
-    environment: {},
+    environment: GHOSTTY_ENV,
     arch: "x64",
     platform: "linux",
     requestedTarget: LINUX_RUNTIME_TARGET,
@@ -99,11 +104,18 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
   const out = join(root, "src-tauri/runtime")
   assert.equal(manifest.target, LINUX_RUNTIME_TARGET)
   assert.equal(manifest.node, "26.8.1")
+  assert.deepEqual(manifest.executables, [
+    "node",
+    "nessa",
+    "nessa-mcp",
+    "nessa-terminal-helper",
+  ])
   assert.equal(verifyRuntimeFingerprint(out), manifest.fingerprint)
   for (const path of [
     "node",
     "nessa",
     "nessa-mcp",
+    "nessa-terminal-helper",
     "claude-acp/node_modules/.bin/agent",
     "codex-acp/node_modules/.bin/agent",
     "NODE-LICENSE",
@@ -122,6 +134,7 @@ test("Linux assembly publishes and freshly verifies the complete runtime", (t) =
       ["node", ["--version"], 5_000],
       ["nessa", ["--help"], 5_000],
       ["nessa-mcp", ["--help"], 5_000],
+      ["nessa-terminal-helper", [], 5_000],
     ],
   )
 })
@@ -136,7 +149,7 @@ test("Linux platform, architecture, and requested target refuse before effects",
     let effects = 0
     assert.throws(() =>
       prepareLinuxRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         ...options,
         run() {
           effects += 1
@@ -159,7 +172,7 @@ test("Linux requires the native Rust target before build or output mutation", (t
   assert.throws(
     () =>
       prepareLinuxRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         arch: "x64",
         platform: "linux",
         root,
@@ -174,7 +187,7 @@ test("Linux requires the native Rust target before build or output mutation", (t
   assert.equal(readFileSync(join(out, "manifest.json"), "utf8"), "previous")
 })
 
-test("Linux executable validation rejects wrong Node and unfinished probes", () => {
+test("Linux executable validation rejects wrong Node, unfinished probes, and unbuilt terminal helper", () => {
   const executables = Object.values(runtimeExecutables("linux"))
   assert.throws(
     () =>
@@ -193,5 +206,26 @@ test("Linux executable validation rejects wrong Node and unfinished probes", () 
         probe: () => ({ status: null, signal: "SIGTERM", stdout: "", stderr: "" }),
       }),
     /did not finish its bounded probe/,
+  )
+  assert.throws(
+    () =>
+      verifyLinuxRuntimeExecutables({
+        executables,
+        out: "/runtime",
+        probe(command) {
+          if (basename(command) === "node")
+            return { status: 0, stdout: "v26.8.1\n", stderr: "" }
+          if (basename(command) === "nessa")
+            return { status: 0, stdout: "Nessa\n", stderr: "" }
+          if (basename(command) === "nessa-mcp")
+            return { status: 1, stdout: "", stderr: "expected --workspace PATH" }
+          return {
+            status: 1,
+            stdout: "",
+            stderr: "nessa-terminal-helper requires its engine feature",
+          }
+        },
+      }),
+    /runtime\/nessa-terminal-helper did not answer its engine probe/,
   )
 })

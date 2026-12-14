@@ -28,6 +28,34 @@ export default story(
       abort,
     )
 
+    await page.keyboard.press("ControlOrMeta+KeyJ")
+    const terminalPane = page.locator(
+      ".workspace-terminal-pane[data-pane-key][data-pane-focused]",
+    )
+    const terminalGrid = terminalPane.locator('[data-slot="terminal-grid"]')
+    await waitFor(
+      () => terminalGrid.count(),
+      (count) => count > 0,
+      abort,
+      "ControlOrMeta+KeyJ to open a shell pane",
+    )
+    await waitFor(
+      async () =>
+        terminalGrid
+          .locator('[data-slot="terminal-row"]')
+          .evaluateAll((rows) => rows.map((row) => (row.textContent ?? "").trim())),
+      (rows) => rows.some((row) => row.length > 0),
+      abort,
+      "opened shell pane to render its prompt",
+    )
+    await terminalPane.getByRole("button", { name: "End Terminal" }).click()
+    await waitFor(
+      () => terminalPane.count(),
+      (count) => count === 0,
+      abort,
+      "ending smoke terminal to close its pane",
+    )
+
     assert.deepEqual(window.errors(), [])
   },
 )

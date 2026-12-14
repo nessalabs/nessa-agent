@@ -19,6 +19,8 @@ import { assembleDesktopRuntime, rustHostTarget } from "./prepare-runtime.mjs"
 import { runtimeFingerprint, verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
 
+const GHOSTTY_ENV = { PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" }
+
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "nessa-prepare-runtime-"))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -27,6 +29,7 @@ function fixture(t) {
   for (const [name, contents] of [
     ["target/release/nessa", "gateway"],
     ["target/release/nessa-mcp", "mcp"],
+    ["target/release/nessa-terminal-helper", "helper"],
     ["dist/desktop.html", "<!doctype html>"],
     ["dist/assets/desktop-abc.js", "run()"],
     ["dist/assets/desktop-abc.css", ".row { color: inherit }\n".repeat(100)],
@@ -91,7 +94,7 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
   writeFileSync(license, "license")
 
   const manifest = assembleDesktopRuntime({
-    environment: {},
+    environment: GHOSTTY_ENV,
     root,
     out,
     executables: runtimeExecutables("darwin"),
@@ -104,7 +107,12 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
       return "26.8.1"
     },
     finalizeExecutables({ executables, out: runtime }) {
-      assert.deepEqual(executables, ["node", "nessa", "nessa-mcp"])
+      assert.deepEqual(executables, [
+        "node",
+        "nessa",
+        "nessa-mcp",
+        "nessa-terminal-helper",
+      ])
       for (const name of executables)
         assert.equal(typeof readFileSync(join(runtime, name), "utf8"), "string")
       writeFileSync(join(runtime, "nessa"), "signed gateway")
@@ -121,10 +129,12 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
     claudeAcp: "0.76.0",
     codexAcp: "1.12.0",
     target: "aarch64-apple-darwin",
+    executables: ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"],
     fingerprint: runtimeFingerprint(out),
   })
   assert.deepEqual(JSON.parse(readFileSync(join(out, "manifest.json"), "utf8")), manifest)
   assert.equal(readFileSync(join(out, "nessa"), "utf8"), "signed gateway")
+  assert.equal(readFileSync(join(out, "nessa-terminal-helper"), "utf8"), "helper")
   assert.equal(manifest.fingerprint, runtimeFingerprint(out))
   assert.equal(verifyRuntimeFingerprint(out), manifest.fingerprint)
   assert.throws(() => readFileSync(join(out, "removed-resource")), /ENOENT/)
@@ -154,11 +164,67 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
     [
       ["rustc", "-vV"],
       ["cargo", "build"],
+      ["scripts/terminal/assert-server-omits-ghostty.sh", undefined],
+      ["cargo", "build"],
       ["cargo", "metadata"],
       ["npm", "ci"],
       ["npm", "ci"],
     ],
   )
+  assert.deepEqual(calls[1].args, [
+    "build",
+    "--release",
+    "-p",
+    "nessa-terminal-helper",
+    "--features",
+    "engine",
+  ])
+  assert.deepEqual(calls[3].args, [
+    "build",
+    "--release",
+    "-p",
+    "nessa-server",
+    "--features",
+    "nessa-server/terminals",
+    "-p",
+    "nessa-mcp",
+  ])
+})
+
+test("a POSIX runtime is refused when PTY_RUNTIME_GHOSTTY_SOURCE is unset or blank", (t) => {
+  const { out, root, target } = fixture(t)
+  mkdirSync(out, { recursive: true })
+  writeFileSync(join(out, "manifest.json"), '{"fingerprint":"previous"}')
+
+  for (const environment of [{}, { PTY_RUNTIME_GHOSTTY_SOURCE: "   " }]) {
+    const calls = []
+    assert.throws(
+      () =>
+        assembleDesktopRuntime({
+          environment,
+          root,
+          out,
+          executables: runtimeExecutables("darwin"),
+          requestedTarget: "aarch64-apple-darwin",
+          run: fakeCommands(target, calls),
+          prepareNode() {
+            assert.fail("Node preparation ran without Ghostty source")
+          },
+          finalizeExecutables() {
+            assert.fail("finalization ran without Ghostty source")
+          },
+        }),
+      /PTY_RUNTIME_GHOSTTY_SOURCE.*scripts\/terminal\/ghostty\.sh/,
+    )
+    assert.deepEqual(
+      calls.map(({ command }) => command),
+      ["rustc"],
+    )
+    assert.equal(
+      readFileSync(join(out, "manifest.json"), "utf8"),
+      '{"fingerprint":"previous"}',
+    )
+  }
 })
 
 test("a runtime is not assembled before the window it serves is built", (t) => {
@@ -168,7 +234,7 @@ test("a runtime is not assembled before the window it serves is built", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -198,7 +264,7 @@ test("a mismatched target leaves the last complete runtime untouched", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -235,7 +301,7 @@ test("an output link is refused before build or writes through it", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -265,7 +331,7 @@ test("invalid cargo metadata leaves no stale published manifest", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -293,7 +359,7 @@ test("a cancelled build leaves no stale published manifest", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -319,7 +385,7 @@ test("failed platform finalization cannot publish a runtime manifest", (t) => {
   assert.throws(
     () =>
       assembleDesktopRuntime({
-        environment: {},
+        environment: GHOSTTY_ENV,
         root,
         out,
         executables: runtimeExecutables("darwin"),
@@ -352,7 +418,7 @@ test(
     assert.throws(
       () =>
         assembleDesktopRuntime({
-          environment: {},
+          environment: GHOSTTY_ENV,
           root,
           out,
           executables: runtimeExecutables("darwin"),
@@ -375,7 +441,8 @@ test(
 test("a terminals build signs and validates the helper it staged", (t) => {
   const { out, root, target } = fixture(t)
   const helper = join(target, "release/nessa-terminal-helper")
-  writeFileSync(helper, "helper", { mode: 0o644 })
+  writeFileSync(helper, "helper")
+  chmodSync(helper, 0o644)
   const seen = []
   const assemble = (environment) =>
     assembleDesktopRuntime({
@@ -395,20 +462,40 @@ test("a terminals build signs and validates the helper it staged", (t) => {
       },
     })
 
-  assemble({})
-  assert.deepEqual(seen, [["node", "nessa", "nessa-mcp"]])
-
   if (process.platform === "win32") {
-    assemble({ PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" })
-    assert.deepEqual(seen[1], ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"])
+    assemble(GHOSTTY_ENV)
+    assert.deepEqual(seen[0], ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"])
   } else {
-    assert.throws(
-      () => assemble({ PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" }),
-      /not executable: nessa-terminal-helper/,
-    )
+    assert.throws(() => assemble(GHOSTTY_ENV), /not executable: nessa-terminal-helper/)
     chmodSync(helper, 0o755)
-    assemble({ PTY_RUNTIME_GHOSTTY_SOURCE: "/ghostty" })
-    assert.deepEqual(seen[1], ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"])
+    assemble(GHOSTTY_ENV)
+    assert.deepEqual(seen.at(-1), ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"])
   }
   assert.equal(readFileSync(join(out, "nessa-terminal-helper"), "utf8"), "helper")
+})
+
+test("Windows assembly omits the Unix terminal helper without Ghostty", (t) => {
+  const { out, root, target } = fixture(t)
+  writeFileSync(join(target, "release/nessa.exe"), "gateway", { mode: 0o755 })
+  writeFileSync(join(target, "release/nessa-mcp.exe"), "mcp", { mode: 0o755 })
+  const calls = []
+  const manifest = assembleDesktopRuntime({
+    environment: {},
+    root,
+    out,
+    executables: runtimeExecutables("win32"),
+    run(command, args, options = {}) {
+      calls.push({ command, args })
+      if (command === "rustc") return "rustc 1.90.0\nhost: x86_64-pc-windows-msvc\n"
+      return fakeCommands(target, [])(command, args, options)
+    },
+    prepareNode({ executable, out: runtime }) {
+      writeFileSync(join(runtime, executable), "node", { mode: 0o755 })
+      writeFileSync(join(runtime, "NODE-LICENSE"), "license")
+      return "26.8.1"
+    },
+    finalizeExecutables() {},
+  })
+  assert.deepEqual(manifest.executables, ["node.exe", "nessa.exe", "nessa-mcp.exe"])
+  assert.ok(!calls.some(({ args }) => args.includes("nessa-terminal-helper")))
 })

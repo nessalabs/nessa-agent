@@ -119,12 +119,15 @@ export function assembleDesktopRuntime({
     throw new Error("Desktop runtime output must be an owned directory")
   requireWebBundle(join(root, "dist"))
 
-  // From this point onward a failure belongs to this preparation attempt. An
-  // earlier manifest must not make its old tree look like the result.
+  const terminalHelper = executables.terminalHelper
+  if (terminalHelper && !environment.PTY_RUNTIME_GHOSTTY_SOURCE?.trim())
+    throw new Error(
+      `Desktop runtime requires PTY_RUNTIME_GHOSTTY_SOURCE to build ${terminalHelper}; run \`eval "$(scripts/terminal/ghostty.sh)"\` first`,
+    )
+
   rmSync(join(out, "manifest.json"), { force: true })
 
-  const terminals = Boolean(environment.PTY_RUNTIME_GHOSTTY_SOURCE)
-  if (terminals) {
+  if (terminalHelper) {
     run(
       "cargo",
       ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
@@ -142,7 +145,7 @@ export function assembleDesktopRuntime({
       "--release",
       "-p",
       "nessa-server",
-      ...(terminals ? ["--features", "nessa-server/terminals"] : []),
+      ...(terminalHelper ? ["--features", "nessa-server/terminals"] : []),
       "-p",
       "nessa-mcp",
     ],
@@ -156,8 +159,11 @@ export function assembleDesktopRuntime({
   )
   if (typeof metadata.target_directory !== "string")
     throw new Error("cargo metadata did not report its target directory")
-  const produced = [executables.gateway, executables.mcp]
-  if (terminals) produced.push("nessa-terminal-helper")
+  const produced = [
+    executables.gateway,
+    executables.mcp,
+    ...(terminalHelper ? [terminalHelper] : []),
+  ]
   for (const name of produced) {
     if (!existsSync(join(metadata.target_directory, "release", name)))
       throw new Error(`cargo did not produce the desktop runtime executable: ${name}`)
@@ -212,6 +218,7 @@ export function assembleDesktopRuntime({
       claudeAcp: harnesses["claude-acp"],
       codexAcp: harnesses["codex-acp"],
       target: host,
+      executables: staged,
       fingerprint,
     }
     writeFileSync(join(stage, "manifest.json"), JSON.stringify(manifest, null, 2))
