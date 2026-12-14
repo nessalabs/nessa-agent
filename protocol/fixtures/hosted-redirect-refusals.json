@@ -142,6 +142,13 @@
       "redirectRefused": true
     },
     {
+      "name": "400 html error page with inline code tag around redirect_uri",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<p><code>redirect_uri</code> is not registered for this client</p>",
+      "redirectRefused": true
+    },
+    {
       "name": "400 html error page echoing request URL with redirect_uri parameter",
       "status": 400,
       "contentType": "text/html",
@@ -153,6 +160,13 @@
       "status": 400,
       "contentType": "text/html",
       "raw": "<p>Invalid scope</p><p>Request: /authorize?redirect_uri=http://127.0.0.1:27420/callback</p>",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 html unrelated invalid scope with inline code tag naming redirect_uri in a separate block",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<p>Invalid scope</p><p><code>redirect_uri</code>: http://127.0.0.1:27420/callback</p>",
       "redirectRefused": false
     },
     {

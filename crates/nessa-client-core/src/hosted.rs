@@ -366,6 +366,7 @@ struct RedirectRefusalRules {
     compatible_errors: Vec<String>,
     nouns: Vec<String>,
     phrases: Vec<String>,
+    html_block_tags: Vec<String>,
 }
 
 fn redirect_refusal_rules() -> RedirectRefusalRules {
@@ -376,11 +377,14 @@ fn redirect_refusal_rules() -> RedirectRefusalRules {
         .redirect_refusal
 }
 
-fn matches_redirect_refusal_text(text: &str) -> bool {
-    let rules = redirect_refusal_rules();
+fn matches_redirect_refusal_text_with(rules: &RedirectRefusalRules, text: &str) -> bool {
     let detail = text.to_ascii_lowercase();
     rules.nouns.iter().any(|needle| detail.contains(needle))
         && rules.phrases.iter().any(|needle| detail.contains(needle))
+}
+
+fn matches_redirect_refusal_text(text: &str) -> bool {
+    matches_redirect_refusal_text_with(&redirect_refusal_rules(), text)
 }
 
 fn strip_request_urls(segment: &str) -> String {
@@ -401,33 +405,45 @@ fn strip_request_urls(segment: &str) -> String {
     out
 }
 
+fn html_tag_name(tag: &str) -> String {
+    let inner = tag.trim_start_matches('/').trim_start();
+    inner
+        .chars()
+        .take_while(|ch| ch.is_ascii_alphanumeric())
+        .map(|ch| ch.to_ascii_lowercase())
+        .collect()
+}
+
 fn is_html_or_text_redirect_refusal(raw: &str) -> bool {
+    let rules = redirect_refusal_rules();
     let mut segment = String::new();
-    let mut in_tag = false;
     let check_segment = |seg: &mut String| -> bool {
         let cleaned = strip_request_urls(seg);
         seg.clear();
-        !cleaned.is_empty() && matches_redirect_refusal_text(&cleaned)
+        !cleaned.is_empty() && matches_redirect_refusal_text_with(&rules, &cleaned)
     };
-    for ch in raw.chars() {
-        match ch {
-            '<' => {
-                if check_segment(&mut segment) {
+    let mut rest = raw;
+    while let Some(ch) = rest.chars().next() {
+        if ch == '<' {
+            if let Some(end) = rest.find('>') {
+                let name = html_tag_name(&rest[1..end]);
+                if rules.html_block_tags.iter().any(|block| block == &name)
+                    && check_segment(&mut segment)
+                {
                     return true;
                 }
-                in_tag = true;
+                rest = &rest[end + 1..];
+                continue;
             }
-            '>' => {
-                in_tag = false;
-            }
-            '\r' | '\n' if !in_tag => {
-                if check_segment(&mut segment) {
-                    return true;
-                }
-            }
-            _ if !in_tag => segment.push(ch),
-            _ => {}
         }
+        if matches!(ch, '\r' | '\n') {
+            if check_segment(&mut segment) {
+                return true;
+            }
+        } else {
+            segment.push(ch);
+        }
+        rest = &rest[ch.len_utf8()..];
     }
     check_segment(&mut segment)
 }

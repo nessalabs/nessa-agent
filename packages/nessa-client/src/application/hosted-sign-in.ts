@@ -126,6 +126,7 @@ const REDIRECT_COMPATIBLE_ERRORS = new Set(
 )
 const REDIRECT_NOUNS = hostedReturnDefaults.redirectRefusal.nouns
 const REFUSAL_PHRASES = hostedReturnDefaults.redirectRefusal.phrases
+const HTML_BLOCK_TAGS = new Set(hostedReturnDefaults.redirectRefusal.htmlBlockTags)
 
 function matchesRedirectRefusalText(text: string): boolean {
   const detail = text.toLowerCase()
@@ -146,8 +147,16 @@ function stripRequestUrls(segment: string): string {
   return segment.replace(/(?:https?:\/\/|\/)[^\s"'<>]*\?[^\s"'<>]*/gi, " ")
 }
 
+function htmlTagName(tag: string): string {
+  const match = /^<\/?\s*([a-z0-9]+)/i.exec(tag)
+  return match ? match[1].toLowerCase() : ""
+}
+
 function isHtmlOrTextRedirectRefusal(raw: string): boolean {
-  for (const segment of raw.split(/<[^>]*>|[\r\n]+/)) {
+  const normalized = raw.replace(/<[^>]*>/g, (tag) =>
+    HTML_BLOCK_TAGS.has(htmlTagName(tag)) ? "\n" : "",
+  )
+  for (const segment of normalized.split(/[\r\n]+/)) {
     const cleaned = stripRequestUrls(segment).trim()
     if (cleaned !== "" && matchesRedirectRefusalText(cleaned)) return true
   }
