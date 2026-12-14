@@ -1,6 +1,7 @@
 use super::*;
 use crate::providers::Probe;
-use std::fs;
+use nessa_protocol::protocol::RequestFrame;
+use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::Ordering;
 use uuid::Uuid;
@@ -24,7 +25,7 @@ fn registration(scenario: &str, organization: &str, principal: &str) -> (TempDir
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("provider");
     fs::write(&executable, include_str!("../../../providers/fake.py")).unwrap();
-    fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&executable, Permissions::from_mode(0o700)).unwrap();
     fs::write(root.path().join("scenario"), scenario).unwrap();
     let probe = Probe::local(
         executable,
@@ -251,9 +252,7 @@ async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
     let state = state.with_provider_probe(probe);
     let mut client = connect(state.clone(), &session);
     let waiter = tokio::spawn(async move {
-        let frame =
-            nessa_protocol::protocol::RequestFrame::new("held", "providers.probe", &json!({}))
-                .unwrap();
+        let frame = RequestFrame::new("held", "providers.probe", &json!({})).unwrap();
         crate::product::provider_probe::dispatch(&state, &session, frame).await
     });
     started(&root).await;

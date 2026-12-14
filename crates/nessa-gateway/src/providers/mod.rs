@@ -1,13 +1,17 @@
 mod infrastructure;
 
-use nessa_auth::application::session::AuthenticatedSession;
+use self::infrastructure::Local;
+use jsonschema::{Registry, Resource, Validator};
+use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_protocol::protocol::unique_value;
 use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
+use serde::Serialize;
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::Arc, time::Duration};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::{future::Future, path::PathBuf, sync::Arc, time::Duration};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
 const FRAME_LIMIT: u64 = 1 << 20;
 
@@ -16,7 +20,7 @@ pub struct Probe {
     principal: String,
     scope: String,
     slot: Mutex<Slot>,
-    replies: jsonschema::Validator,
+    replies: Validator,
     host: Arc<dyn Host>,
 }
 
@@ -28,7 +32,7 @@ trait Host: Send + Sync {
     fn record(&self, evidence: Evidence) -> Result<(), Unavailable>;
 }
 
-#[derive(serde::Serialize)]
+#[derive(Serialize)]
 struct Evidence {
     operation: String,
     credential_id: String,
@@ -38,7 +42,7 @@ struct Evidence {
     at: u64,
 }
 
-#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 enum Phase {
     Started,
     NotLaunched,
@@ -53,14 +57,14 @@ enum Phase {
     },
 }
 
-#[derive(serde::Serialize, Copy, Clone, Debug, PartialEq)]
+#[derive(Serialize, Copy, Clone, Debug, PartialEq)]
 enum Exchange {
     Readable,
     Unavailable,
     TimedOut,
 }
 
-#[derive(serde::Serialize, Copy, Clone, Debug, PartialEq)]
+#[derive(Serialize, Copy, Clone, Debug, PartialEq)]
 enum Cleanup {
     Confirmed { forced: bool },
     Uncertain,
@@ -81,7 +85,7 @@ impl Phase {
 enum Slot {
     Idle,
     Opening,
-    Running(uuid::Uuid, Box<dyn HarnessControl>),
+    Running(Uuid, Box<dyn HarnessControl>),
 }
 
 impl Slot {
@@ -131,7 +135,7 @@ impl Probe {
             scope,
             slot: Mutex::new(Slot::Idle),
             replies: validator("#/$defs/reply")?,
-            host: Arc::new(infrastructure::Local { executable, audit }),
+            host: Arc::new(Local { executable, audit }),
         })
     }
 
@@ -144,14 +148,14 @@ impl Probe {
     pub(crate) async fn attempt(
         &self,
         session: &AuthenticatedSession,
-        clock: &dyn nessa_auth::application::ports::Clock,
-        admission: impl std::future::Future<Output = Option<AuthenticatedSession>>,
+        clock: &dyn Clock,
+        admission: impl Future<Output = Option<AuthenticatedSession>>,
     ) -> Result<bool, ProbeError> {
         let mut slot = self.slot.try_lock().map_err(|_| ProbeError::Busy)?;
         if matches!(*slot, Slot::Opening) || !self.matches(session) {
             return Err(ProbeError::Busy);
         }
-        let operation = uuid::Uuid::new_v4();
+        let operation = Uuid::new_v4();
         let record = |phase| self.record(operation, session, phase, clock.unix_milliseconds());
         let intent = record(Phase::Started).await;
         if intent.is_err() && !matches!(*slot, Slot::Running(..)) {
@@ -169,7 +173,7 @@ impl Probe {
 
     async fn record(
         &self,
-        operation: uuid::Uuid,
+        operation: Uuid,
         session: &AuthenticatedSession,
         phase: Phase,
         at: u64,
@@ -188,7 +192,7 @@ impl Probe {
             .map_err(|_| Unavailable)?
     }
 
-    async fn check(&self, slot: &mut Slot, operation: uuid::Uuid) -> Phase {
+    async fn check(&self, slot: &mut Slot, operation: Uuid) -> Phase {
         match slot {
             Slot::Running(original, _) => {
                 return Phase::Retry {
@@ -226,15 +230,15 @@ impl Probe {
     }
 }
 
-fn validator(reference: &str) -> Option<jsonschema::Validator> {
+fn validator(reference: &str) -> Option<Validator> {
     let schema: Value =
         serde_json::from_str(include_str!("../../../../protocol/providers/v1.json")).ok()?;
     let selected = json!({"$defs":schema["$defs"], "$ref":reference});
     let product: Value =
         serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
     let id = product["$id"].as_str()?.to_owned();
-    let registry = jsonschema::Registry::new()
-        .add(&id, jsonschema::Resource::from_contents(product))
+    let registry = Registry::new()
+        .add(&id, Resource::from_contents(product))
         .ok()?
         .prepare()
         .ok()?;
@@ -246,12 +250,12 @@ fn validator(reference: &str) -> Option<jsonschema::Validator> {
 }
 
 async fn exchange(
-    mut input: impl tokio::io::AsyncWrite + Unpin,
-    output: impl tokio::io::AsyncRead + Unpin,
+    mut input: impl AsyncWrite + Unpin,
+    output: impl AsyncRead + Unpin,
     scope: &str,
-    replies: &jsonschema::Validator,
+    replies: &Validator,
 ) -> Result<(), Unavailable> {
-    let id = uuid::Uuid::new_v4().to_string();
+    let id = Uuid::new_v4().to_string();
     let request = serde_json::json!({
         "v": 1, "direction": "request", "op": "open", "id": id, "body": { "scope": scope }
     });

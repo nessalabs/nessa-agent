@@ -21,6 +21,7 @@ use crate::{
         },
     },
 };
+use nessa_gateway::providers::Probe;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -1043,7 +1044,7 @@ pub(super) async fn product_state(
         std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION"),
         std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL"),
     ) {
-        if let Some(probe) = nessa_gateway::providers::Probe::local(
+        if let Some(probe) = Probe::local(
             program.into(),
             scope,
             organization,

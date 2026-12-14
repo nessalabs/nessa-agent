@@ -15,6 +15,7 @@ use crate::mcp_servers::{
     application::McpServerSettings, entrypoint::http::ResourceRoute,
     infrastructure::ResourceTicketStore,
 };
+use crate::providers::Probe;
 use crate::timer::clock;
 use crate::webhooks::infrastructure::WebhookRuntime;
 use axum::extract::FromRef;
@@ -112,7 +113,7 @@ pub struct ProductRouteState {
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
-    pub(crate) provider_probe: Option<Arc<crate::providers::Probe>>,
+    pub(crate) provider_probe: Option<Arc<Probe>>,
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
@@ -505,7 +506,7 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_provider_probe(mut self, probe: crate::providers::Probe) -> Self {
+    pub fn with_provider_probe(mut self, probe: Probe) -> Self {
         self.provider_probe = Some(Arc::new(probe));
         self
     }

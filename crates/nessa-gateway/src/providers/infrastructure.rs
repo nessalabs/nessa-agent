@@ -2,6 +2,7 @@ use super::{Evidence, Host, Unavailable};
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_sdk::application::agent_execution::providers::HarnessProcess;
 use std::path::PathBuf;
+use uuid::Uuid;
 
 pub(super) struct Local {
     pub(super) executable: PathBuf,
@@ -20,7 +21,7 @@ impl Host for Local {
         let mut file = PrivateTempFile::new_in(&self.audit).map_err(|_| Unavailable)?;
         serde_json::to_writer(file.as_file_mut(), &evidence).map_err(|_| Unavailable)?;
         file.as_file().sync_all().map_err(|_| Unavailable)?;
-        let name = format!("{}.json", uuid::Uuid::new_v4());
+        let name = format!("{}.json", Uuid::new_v4());
         file.publish(&self.audit.join(name))
             .map_err(|_| Unavailable)?;
         sync_directory(&self.audit).map_err(|_| Unavailable)
