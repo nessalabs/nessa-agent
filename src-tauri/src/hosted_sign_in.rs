@@ -20,7 +20,9 @@ const POLL: Duration = Duration::from_millis(20);
 const REBIND_WAIT: Duration = Duration::from_millis(500);
 const ANSWER_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const ANSWER_READ_SLICE: Duration = Duration::from_millis(50);
+const ANSWER_DRAIN_TIMEOUT: Duration = Duration::from_millis(100);
 const ANSWER_LINE_LIMIT: usize = 8192;
+const ANSWER_HEADER_LIMIT: usize = 16 * 1024;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_BODY_LIMIT: usize = 4096;
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Nessa</title>\
@@ -461,6 +463,43 @@ fn read_request_line(
     String::from_utf8(bytes).ok()
 }
 
+fn drain_request_headers(stream: &mut TcpStream, cancelled: &AtomicBool, outer_deadline: Instant) {
+    let deadline = (nessa_timer::clock::os::now() + ANSWER_DRAIN_TIMEOUT).min(outer_deadline);
+    let mut drained = 0usize;
+    let mut at_line_start = true;
+    let mut seen_cr = false;
+    let mut byte = [0u8; 1];
+    while drained < ANSWER_HEADER_LIMIT && nessa_timer::clock::os::now() < deadline {
+        if cancelled.load(Ordering::Acquire) {
+            return;
+        }
+        match stream.read(&mut byte) {
+            Ok(0) => return,
+            Ok(_) => {
+                drained += 1;
+                match byte[0] {
+                    b'\n' => {
+                        if at_line_start {
+                            return;
+                        }
+                        at_line_start = true;
+                        seen_cr = false;
+                    }
+                    b'\r' if at_line_start && !seen_cr => {
+                        seen_cr = true;
+                    }
+                    _ => {
+                        at_line_start = false;
+                        seen_cr = false;
+                    }
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => return,
+        }
+    }
+}
+
 fn answer(
     mut stream: TcpStream,
     expected_state: &str,
@@ -468,6 +507,7 @@ fn answer(
     outer_deadline: Instant,
 ) -> Option<String> {
     let line = read_request_line(&mut stream, cancelled, outer_deadline)?;
+    drain_request_headers(&mut stream, cancelled, outer_deadline);
     let path = callback_path(&line);
     let matches_state = path
         .as_deref()
@@ -484,6 +524,8 @@ fn answer(
         "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncache-control: no-store\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
+    let _ = stream.flush();
+    let _ = stream.shutdown(std::net::Shutdown::Write);
     matches_state.then_some(path).flatten()
 }
 
