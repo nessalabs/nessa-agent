@@ -19,6 +19,7 @@ import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import {
   RECEIVED_PAGES,
   guestChats,
+  knownSubjectName,
   projectChatsKept,
   projectChatsSettled,
   sharedProjects,
@@ -157,11 +158,20 @@ export function SharesProvider({
       )
     }
   }, [gateway, value])
+  const known = candidates.kind === "read" ? candidates.value : undefined
   useEffect(() => {
     if (!gateway || !value) return
     guests.current = guestChats(guests.current, value, projects)
-    gateway.guests(guests.current)
-  }, [gateway, value, projects])
+    gateway.guests(
+      guests.current.map((chat) => {
+        const ownerName = chat.owner ? knownSubjectName(chat.owner, known) : undefined
+        return ownerName === undefined ? chat : { ...chat, ownerName }
+      }),
+    )
+  }, [gateway, value, projects, known])
+  useEffect(() => {
+    reached?.setCandidates?.(known)
+  }, [reached, known])
   useEffect(() => gateway?.onGuestRefused(() => reread()), [gateway, reread])
   const shown = <T,>(value: Shown<T>): Shown<T> => (gateway ? value : { kind: "reading" })
   useEffect(() => {

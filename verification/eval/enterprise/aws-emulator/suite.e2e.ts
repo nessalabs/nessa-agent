@@ -237,19 +237,46 @@ describe("AWS emulator end-to-end", () => {
                 `comment to appear labeled "${label} commented:"`,
               )
             }
+            const adminCandidate = (await bob.client.shares.candidates()).people.find(
+              (person) => person.principalId === admin.principalId,
+            )
+            assert.ok(adminCandidate, "bob sees admin in share.candidates")
+            const expectedOwner = adminCandidate.displayName?.trim() || "the owner"
+            await waitFor(
+              async () =>
+                bobPage
+                  .locator("[data-shared-comment-only]")
+                  .filter({
+                    hasText: `You can comment on this chat but not send to it. Ask ${expectedOwner} for use access.`,
+                  })
+                  .first()
+                  .isVisible(),
+              (shown) => shown,
+              AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+              `comment-only note with owner name (${expectedOwner}) to show above composer before typing`,
+            )
             const afterComment = await admin.client.conversation.read(chatId)
             assert.ok(
               afterComment.notes.some((each) => each.text === commentText),
               "admin sees bob's persisted comment note",
             )
+            let commentOnlyRefusal: unknown
+            try {
+              await bob.client.conversation.submit(
+                bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
+              )
+            } catch (error) {
+              commentOnlyRefusal = error
+            }
             assert.equal(
-              await refusalCode(
-                bob.client.conversation.submit(
-                  bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
-                ),
-              ),
-              "forbidden",
+              await refusalCode(Promise.reject(commentOnlyRefusal)),
+              "share_comment_only",
               "commenter cannot submit turns",
+            )
+            assert.equal(
+              commentOnlyRefusal instanceof Error ? commentOnlyRefusal.message : "",
+              "You can comment on this chat but not send to it. Ask the owner for use access.",
+              "comment-only refusal carries specific message instead of generic fallback",
             )
 
             await changeShareFromWindow(adminPage, chatId, bobKey, "use", abort)

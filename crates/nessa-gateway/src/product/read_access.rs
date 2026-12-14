@@ -717,6 +717,7 @@ async fn shared_standing(
         Ok(CommandStanding::Shared { person, .. }) => Ok(Initiation::shared(person)),
         Err(SharedRefusal::NotFound) => Err(ConversationErrorCode::ConversationNotFound.as_str()),
         Err(SharedRefusal::Deleted) => Err(ConversationErrorCode::ConversationDeleted.as_str()),
+        Err(SharedRefusal::CommentOnly) => Err(ConversationErrorCode::ShareCommentOnly.as_str()),
         Err(SharedRefusal::Forbidden) => Err("forbidden"),
         Err(SharedRefusal::Unavailable) => Err("temporarily_unavailable"),
     }
