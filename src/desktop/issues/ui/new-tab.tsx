@@ -1,7 +1,7 @@
 import {
-  useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +16,7 @@ import { ListRow } from "../../ui/list-row"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
+  useWorkspaceStore,
 } from "../../workspace/adapters/store/hooks"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { terminalAgentOf } from "../../workspace/model/terminal"
@@ -30,7 +31,9 @@ import { modelsWhere } from "../../workspace/application/workspace-state"
 import { chooseInNewTab, newChatInNewTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
+  selectIssuesShown,
   selectProjectCopy,
+  selectProjectTabs,
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
@@ -48,6 +51,7 @@ export function NewTab({
   controlRef?: Ref<BrowserControls>
 }) {
   const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
@@ -60,7 +64,7 @@ export function NewTab({
   const openingTerminalRef = useRef(false)
   const openingTokenRef = useRef(0)
   const mountedRef = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
@@ -200,7 +204,18 @@ export function NewTab({
                     setOpeningTerminal(true)
                     openTerminal({
                       channelId: project,
-                      isCurrent: () => mountedRef.current,
+                      isCurrent: () => {
+                        if (!mountedRef.current) return false
+                        const state = store.getState() as unknown as {
+                          issues: IssuesState
+                        }
+                        const activeShown = selectIssuesShown(state)
+                        return (
+                          activeShown.kind === "project" &&
+                          activeShown.project === project &&
+                          selectProjectTabs(state, project).front === tab
+                        )
+                      },
                       show: (terminalId) =>
                         dispatch(
                           chooseInNewTab(project, tab, {

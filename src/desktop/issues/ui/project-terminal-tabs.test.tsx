@@ -578,4 +578,102 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
       await act(async () => root.unmount())
     }
   })
+
+  it("cancels an in-flight NewTab open synchronously when switching tabs in the same turn before effects flush", async () => {
+    const pending: Array<{
+      resolve: (entry: TerminalEntry) => void
+      reject: (error: unknown) => void
+    }> = []
+    const close = vi.fn<TerminalSource["close"]>(async () => {})
+    const open = vi.fn<TerminalSource["open"]>(
+      () =>
+        new Promise<TerminalEntry>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        }),
+    )
+    const { store, root, toasts } = await mountProjectPage(
+      stubTerminalSource(open, close),
+    )
+    try {
+      await act(async () => {
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        const tasksNew = selectProjectTabs(store.getState(), "desktop").front
+        store.dispatch(chooseInNewTab("desktop", tasksNew, { kind: "tasks" }))
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const tile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      await act(async () => {
+        tile?.click()
+        await settle()
+      })
+      const orphaned = shellEntry(21, "desktop", "same-turn-shell")
+      await act(async () => {
+        store.dispatch(selectTab("desktop", "tasks"))
+        pending[0]?.resolve(orphaned)
+        await settle()
+      })
+      expect(close).toHaveBeenCalledWith(orphaned.id)
+      expect(selectProjectTabs(store.getState(), "desktop").front).toBe("tasks")
+      expect(store.getState().workspace.terminals[orphaned.id]).toBeUndefined()
+
+      await act(async () => {
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const secondTile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      await act(async () => {
+        secondTile?.click()
+        await settle()
+      })
+      await act(async () => {
+        store.dispatch(selectTab("desktop", "tasks"))
+        pending[1]?.reject(new TerminalOpenError("start-failed"))
+        await settle()
+      })
+      expect(selectProjectTabs(store.getState(), "desktop").front).toBe("tasks")
+      expect(toasts.state().toasts).toEqual([])
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("clears a prior terminal-open failure toast once NewTab succeeds even though show unmounts NewTab", async () => {
+    let attempts = 0
+    const recovered = shellEntry(22, "desktop", "recovered-newtab")
+    const open = vi.fn<TerminalSource["open"]>(async () => {
+      attempts += 1
+      if (attempts === 1) throw new TerminalOpenError("start-failed")
+      return recovered
+    })
+    const { store, root, toasts } = await mountProjectPage(stubTerminalSource(open))
+    try {
+      await act(async () => {
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const tile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      await act(async () => {
+        tile?.click()
+        await settle()
+      })
+      expect(toasts.state().toasts).toMatchObject([{ key: "terminal-open:start-failed" }])
+      await act(async () => {
+        tile?.click()
+        await settle()
+      })
+      expect(selectProjectTabs(store.getState(), "desktop").front).toBe(
+        terminalTabId(recovered.id),
+      )
+      expect(toasts.state().toasts).toEqual([])
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
 })

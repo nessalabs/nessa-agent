@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useLayoutEffect, useRef } from "react"
 import { useRaiseFailure, useResolveFailure, type ToastAction } from "../../../toasts"
 import { newTerminal, terminalTargetChannel } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceStore } from "../../adapters/store/hooks"
@@ -69,7 +69,7 @@ function useTerminalOpener(
   const mounted = useRef(true)
   const latestDefaultChannel = useRef(defaultChannel)
   latestDefaultChannel.current = defaultChannel
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
@@ -104,7 +104,6 @@ function useTerminalOpener(
           (terminalId) => {
             if (terminalId === undefined || !active()) return
             resolveTerminalOpenFailures(resolve)
-            options.onOpened?.(terminalId)
           },
           (error: unknown) => {
             if (!current()) return

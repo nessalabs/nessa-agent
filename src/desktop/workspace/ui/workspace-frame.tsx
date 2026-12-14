@@ -49,7 +49,6 @@ export interface OpenTerminalOptions {
   readonly target?: PaneKey
   readonly isCurrent?: () => boolean
   readonly show?: (terminalId: string) => void
-  readonly onOpened?: (terminalId: string) => void
   readonly onSettled?: () => void
 }
 

@@ -549,11 +549,10 @@ describe("terminal open failure feedback", () => {
     await store.dispatch(loadWorkspace())
     await settle()
     const toasts = createToasts({ now: () => 0, after: () => () => {} })
-    const onOpened = vi.fn()
     function Trigger() {
       const open = useOpenTerminal()
       return (
-        <button type="button" data-standalone-open="" onClick={() => open({ onOpened })}>
+        <button type="button" data-standalone-open="" onClick={() => open()}>
           Open
         </button>
       )
@@ -589,7 +588,11 @@ describe("terminal open failure feedback", () => {
       await act(async () => pending[0]?.resolve(shellEntry(staleId, "desktop")))
       await act(settle)
       expect(close).toHaveBeenCalledWith(staleId)
-      expect(onOpened).not.toHaveBeenCalled()
+      expect(store.getState().workspace.terminals[staleId]).toBeUndefined()
+      const panes = selectPanes(store.getState())
+      expect(
+        panes ? paneShowingItem(panes, terminalItem(staleId)) : undefined,
+      ).toBeUndefined()
       expect(toasts.state().toasts).toMatchObject([{ key: "terminal-open:limit" }])
     } finally {
       await act(async () => root.unmount())
