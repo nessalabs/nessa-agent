@@ -88,7 +88,7 @@ export function ModelKeysSection({
                   data-model-key={provider}
                   data-key-held={held || undefined}
                 >
-                  <span className="teams-profile-mark">
+                  <span className="teams-key-tile">
                     <AgentMark id={chatsOf(provider).agent} name={name} />
                   </span>
                   <span className="teams-row-text">

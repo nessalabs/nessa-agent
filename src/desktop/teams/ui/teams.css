@@ -628,3 +628,19 @@ button.teams-item,
   align-items: center;
   gap: 8px;
 }
+
+.teams-key-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--desktop-radius-sm);
+  background: var(--teams-mark-fill);
+  color: var(--foreground);
+  font-size: 16px;
+}
+
+.teams-item:has(> .teams-key-tile) {
+  align-items: center;
+}

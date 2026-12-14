@@ -11,6 +11,7 @@ import "@fontsource-variable/geist-mono"
 import "../styles.css"
 
 import {
+  ModelKeysSection,
   OwnerChoices,
   ProfilesSection,
   ProjectAccess,
@@ -202,6 +203,16 @@ function Preview() {
                   kind: "read",
                   value: { revision: 1, profiles: teamId === "design" ? profiles : [] },
                 }}
+                onChange={settle}
+              />
+            }
+            modelKeys={
+              <ModelKeysSection
+                keys={{
+                  kind: "read",
+                  value: { revision: 1, keys: [], fallsBackToOrganization: false },
+                }}
+                refusalCode={() => undefined}
                 onChange={settle}
               />
             }
