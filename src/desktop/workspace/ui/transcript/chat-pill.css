@@ -89,8 +89,14 @@
   animation: none;
 }
 
-/* Drawn inside a control of its own: the pill's look, the control's press. */
+/*
+ * Drawn inside a control of its own: the pill's look, the control's press. A
+ * tool step's row sets what it acted on in the code face, beside its label; a
+ * chat's title stays in the app's own face, and the row's gap is the space.
+ */
 .workspace-chat-pill[data-still] {
+  margin: 0;
+  font-family: var(--nessa-font-sans);
   cursor: inherit;
 }
 
