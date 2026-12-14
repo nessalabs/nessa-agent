@@ -239,8 +239,20 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
           : {})}
         {...(!atRoot ? { onAddingPeople: () => setSubTeamInvites(true) } : {})}
         {...(invites && !atRoot && invites.status === "managed"
-          ? { onInvite: invites.openInvite }
-          : {})}
+          ? {
+              addPeopleInvite: {
+                status: "managed" as const,
+                onInvite: invites.openInvite,
+              },
+            }
+          : invites && !atRoot && invites.status === "unmanaged" && invites.reason
+            ? {
+                addPeopleInvite: {
+                  status: "unmanaged" as const,
+                  reason: invites.reason,
+                },
+              }
+            : {})}
         {...(limitsShown
           ? {
               onPersonLimit: (person, anchor) =>

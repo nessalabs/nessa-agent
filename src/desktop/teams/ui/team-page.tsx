@@ -20,7 +20,7 @@ import {
 } from "../model/team-page"
 import type { Shown } from "../model/team-reads"
 import { childrenOf, pathOf, type TeamTree } from "../model/team-tree"
-import { AddPeopleDialog } from "./add-people-dialog"
+import { AddPeopleDialog, type AddPeopleInvite } from "./add-people-dialog"
 import { DeleteTeamDialog } from "./delete-team-dialog"
 import { MoveIntoDialog } from "./move-into-dialog"
 import { refusalText } from "./refusal-text"
@@ -46,7 +46,7 @@ type TeamPageProps = {
   modelKeys?: ReactNode
   onPersonLimit?: (person: TeamPerson, anchor: HTMLElement) => void
   onAddingPeople?: () => void
-  onInvite?: (email?: string) => void
+  addPeopleInvite?: AddPeopleInvite
 }
 
 function PersonActions({
@@ -171,7 +171,7 @@ function OneTeamPage({
   modelKeys,
   onPersonLimit,
   onAddingPeople,
-  onInvite,
+  addPeopleInvite,
 }: TeamPageProps) {
   const team = tree.byId.get(teamId)
   const [state, dispatch] = useReducer(teamPageReducer, initialTeamPage, (initial) =>
@@ -512,14 +512,19 @@ function OneTeamPage({
           onPick={(membershipIds) => dispatch({ type: "picks", membershipIds })}
           onAdd={commit}
           onCancel={() => dispatch({ type: "cancel" })}
-          {...(onInvite
+          {...(addPeopleInvite?.status === "managed"
             ? {
-                onInvite: (email?: string) => {
-                  dispatch({ type: "cancel" })
-                  onInvite(email)
+                invite: {
+                  status: "managed" as const,
+                  onInvite: (email?: string) => {
+                    dispatch({ type: "cancel" })
+                    addPeopleInvite.onInvite(email)
+                  },
                 },
               }
-            : {})}
+            : addPeopleInvite?.status === "unmanaged"
+              ? { invite: addPeopleInvite }
+              : {})}
         />
       ) : null}
       {state.kind === "deleting" ||

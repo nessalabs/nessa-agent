@@ -615,6 +615,27 @@ button.teams-item,
   padding: 12px 0;
 }
 
+.teams-picker-empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.teams-picker-empty-text > .teams-empty {
+  padding: 0 var(--teams-row-inset);
+  text-align: center;
+}
+
+.teams-picker-note {
+  margin: 0;
+  max-width: 34ch;
+  padding: 0 var(--teams-row-inset);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  text-align: center;
+}
+
 .teams-dialog-foot {
   display: flex;
   width: 100%;

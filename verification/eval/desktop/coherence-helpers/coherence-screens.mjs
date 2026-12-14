@@ -1050,6 +1050,26 @@ export const screens = [
     ],
   },
   {
+    name: "settings-teams-add-people-unmanaged",
+    page: "/settings-preview.html?view=people-idp",
+    ready: "[data-people-page]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-nav-item", { hasText: "Teams" }).click()
+      await page.getByRole("button", { name: "Engineering" }).click()
+      await page.locator('button[aria-label="Add people"]').click()
+      await page.locator(".teams-dialog").waitFor()
+      await page.locator('input[aria-label="Find someone"]').fill("zzz-no-match")
+      await page.locator(".teams-picker-note").waitFor()
+    },
+    sources: [
+      "src/desktop/teams/ui/add-people-dialog.tsx",
+      "src/desktop/teams/ui/team-page.tsx",
+      "src/desktop/settings/ui/teams-tab.tsx",
+      "src/desktop/teams/ui/teams.css",
+    ],
+  },
+  {
     name: "shared-with-you",
     page: `${sharesPreview.page}?view=list`,
     ready: sharesPreview.ready,
