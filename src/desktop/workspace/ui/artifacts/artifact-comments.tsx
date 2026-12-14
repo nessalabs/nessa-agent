@@ -548,7 +548,13 @@ export function useCommentHighlights(
     const root = surface.current
     if (!root) return
     let hovered: string | undefined
+    const inside = (x: number, y: number) => {
+      const box = root.getBoundingClientRect()
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    }
     const threadAtPoint = (x: number, y: number) =>
+      inside(x, y) ? findThread(x, y) : undefined
+    const findThread = (x: number, y: number) =>
       [...ranges.current.entries()].find(([, list]) =>
         list.some((range) =>
           [...range.getClientRects()].some(
