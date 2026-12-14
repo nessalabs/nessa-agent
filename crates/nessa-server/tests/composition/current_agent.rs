@@ -47,7 +47,7 @@ use nessa_gateway::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::{domain::ConversationId, view::ConversationLifecyclePhase};
 use nessa_sdk::{
     application::agent_execution::providers::{
         ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource,
@@ -1094,6 +1094,23 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
     .unwrap()
 }
 
+async fn wait_attached(service: &ConversationService, conversation: &ConversationId, action: &str) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let view = service
+                .read(conversation.clone(), caller(action))
+                .await
+                .unwrap();
+            if view.lifecycle.phase == ConversationLifecyclePhase::Attached {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("conversation attaches after launch");
+}
+
 #[tokio::test]
 async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_owned() {
     let root = tempfile::tempdir().unwrap();
@@ -1165,6 +1182,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
         LaunchObservation::Live,
     )
     .await;
+    wait_attached(&service, &first, "read-first").await;
     assert_eq!(
         first_launch["executable"],
         first_path
@@ -1177,7 +1195,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
     assert_eq!(first_launch["credentialPresent"], true);
     let first_pid = i32::try_from(first_launch["pid"].as_i64().unwrap()).unwrap();
     assert_process(first_pid, true);
-    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 3);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 4);
     let second_path = fixture_wrapper(root.path(), "opencode-second", "opencode/minimax-m3");
     runtimes.answer(RuntimeAnswer::Ready(second_path.clone()));
     let reads_before_reopen = runtimes.reads.load(Ordering::SeqCst);
@@ -1221,6 +1239,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
         LaunchObservation::Live,
     )
     .await;
+    wait_attached(&service, &second, "read-second").await;
     assert_eq!(
         second_launch["executable"],
         second_path
@@ -1233,7 +1252,7 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
     assert_eq!(second_launch["credentialPresent"], true);
     let second_pid = i32::try_from(second_launch["pid"].as_i64().unwrap()).unwrap();
     assert_process(second_pid, true);
-    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 7);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 8);
 
     service.close(first, caller("close-first")).await.unwrap();
     service.close(second, caller("close-second")).await.unwrap();
@@ -1417,8 +1436,9 @@ async fn missing_key_skips_startup_warm_up_and_a_later_key_recovers_on_the_cold_
         LaunchObservation::Live,
     )
     .await;
+    wait_attached(&service, &conversation, "read-after-save").await;
     assert_eq!(launch["credentialPresent"], true);
-    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 3);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 4);
     service
         .close(conversation, caller("close-after-save"))
         .await
@@ -1482,9 +1502,10 @@ async fn rotated_key_shares_runtime_preparation_but_the_conversation_uses_fresh_
         LaunchObservation::Live,
     )
     .await;
+    wait_attached(&service, &conversation, "read-after-rotation").await;
     assert_eq!(launch["credentialPresent"], true);
     assert!(!launch.to_string().contains("synthetic-key"));
-    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 3);
+    assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 4);
     service
         .close(conversation, caller("close-after-rotation"))
         .await

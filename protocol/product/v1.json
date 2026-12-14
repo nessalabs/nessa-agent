@@ -12301,23 +12301,82 @@
         "url"
       ],
       "properties": {
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "repository": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "body": { "type": "string", "maxLength": 4096 },
-        "state": { "type": "string", "enum": ["open", "closed"] },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue number within its repository."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Repository full name in owner/repo form."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Issue title."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Issue body text, trimmed to the feed payload limit."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "description": "Current GitHub issue state."
+        },
         "labels": {
           "type": "array",
           "maxItems": 32,
-          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": "Label names attached to the issue."
         },
-        "assignee": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "author": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "comments": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "linkedPr": { "type": "string", "minLength": 5, "maxLength": 160 },
-        "createdAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "updatedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        "assignee": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Primary assignee login when assigned."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the issue author."
+        },
+        "comments": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of comments on the issue."
+        },
+        "linkedPr": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Linked pull request reference when known."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Issue creation timestamp in Unix milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Last issue update timestamp in Unix milliseconds."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Web URL of the issue on GitHub."
+        }
       },
       "description": "A GitHub issue shown in the unified Issues & Pull requests view."
     },
@@ -12347,39 +12406,126 @@
         "url"
       ],
       "properties": {
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "repository": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "body": { "type": "string", "maxLength": 4096 },
-        "state": { "type": "string", "enum": ["open", "draft", "merged", "closed"] },
-        "review": { "type": "string", "enum": ["required", "changes", "approved"] },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Repository full name in owner/repo form."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Pull request title."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Pull request description text, trimmed to the feed payload limit."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "draft", "merged", "closed"],
+          "description": "Current pull request lifecycle state."
+        },
+        "review": {
+          "type": "string",
+          "enum": ["required", "changes", "approved"],
+          "description": "Aggregated review decision state."
+        },
         "reviewers": {
           "type": "array",
           "maxItems": 32,
-          "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "description": "Requested or participating reviewer logins."
         },
-        "checks": { "type": "string", "enum": ["pass", "fail", "pending"] },
+        "checks": {
+          "type": "string",
+          "enum": ["pass", "fail", "pending"],
+          "description": "Rollup CI check status on the head commit."
+        },
         "checkRuns": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/GithubFeedCheckRun" }
+          "items": { "$ref": "#/$defs/GithubFeedCheckRun" },
+          "description": "Individual CI check runs on the head commit."
         },
-        "author": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "branch": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "base": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "additions": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "deletions": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "linkedIssue": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "hasConflicts": { "type": "boolean" },
-        "comments": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the pull request author."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Head branch name of the pull request."
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Base target branch name of the pull request."
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total added lines across the pull request diff."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total deleted lines across the pull request diff."
+        },
+        "linkedIssue": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Linked issue number when referenced."
+        },
+        "hasConflicts": {
+          "type": "boolean",
+          "description": "True when GitHub reports merge conflicts against the base branch."
+        },
+        "comments": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of comments on the pull request."
+        },
         "labels": {
           "type": "array",
           "maxItems": 32,
-          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": "Label names attached to the pull request."
         },
-        "createdAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "updatedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Pull request creation timestamp in Unix milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Last pull request update timestamp in Unix milliseconds."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Web URL of the pull request on GitHub."
+        }
       },
       "description": "A GitHub pull request shown in the unified Issues & Pull requests view."
     },
@@ -12410,19 +12556,26 @@
         "issues": {
           "type": "array",
           "maxItems": 300,
-          "items": { "$ref": "#/$defs/GithubFeedIssue" }
+          "items": { "$ref": "#/$defs/GithubFeedIssue" },
+          "description": "Issues returned in this feed snapshot."
         },
         "pullRequests": {
           "type": "array",
           "maxItems": 300,
-          "items": { "$ref": "#/$defs/GithubFeedPull" }
+          "items": { "$ref": "#/$defs/GithubFeedPull" },
+          "description": "Pull requests returned in this feed snapshot."
         },
         "truncated": {
           "type": "boolean",
           "x-continues": "repositories issues pullRequests",
           "description": "True when the feed was trimmed to fit the frame or repository cap."
         },
-        "fetchedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "fetchedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Timestamp in Unix milliseconds when the feed was fetched."
+        }
       },
       "description": "Issues and pull requests read from the signed-in GitHub account (github.feed)."
     },
@@ -12435,9 +12588,15 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue or pull request number to read comments for."
+        }
       },
       "description": "Parameters for github.comments."
     },
@@ -12446,14 +12605,53 @@
       "additionalProperties": false,
       "required": ["id", "author", "body", "createdAtMs", "updatedAtMs", "url"],
       "properties": {
-        "id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "author": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "authorAvatarUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
-        "body": { "type": "string", "maxLength": 8192 },
-        "createdAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "updatedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048 },
-        "likesCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the comment."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the comment author."
+        },
+        "authorAvatarUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Avatar image URL for the comment author when available."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 8192,
+          "description": "Markdown body text of the comment."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Comment creation timestamp in Unix milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Last comment update timestamp in Unix milliseconds."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Web URL of the comment on GitHub."
+        },
+        "likesCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of +1 reactions on the comment when reported."
+        }
       },
       "description": "A comment on a GitHub issue or pull request."
     },
@@ -12465,9 +12663,13 @@
         "comments": {
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/GithubFeedComment" }
+          "items": { "$ref": "#/$defs/GithubFeedComment" },
+          "description": "Comments on the requested issue or pull request."
         },
-        "truncated": { "type": "boolean" }
+        "truncated": {
+          "type": "boolean",
+          "description": "True when additional comments were omitted to fit the cap."
+        }
       },
       "description": "Comments for a GitHub issue or pull request (github.comments)."
     },
@@ -12480,10 +12682,21 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "body": { "type": "string", "minLength": 1, "maxLength": 8192 }
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue or pull request number to comment on."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Markdown body text of the new comment."
+        }
       },
       "description": "Parameters for github.addComment."
     },
@@ -12491,7 +12704,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["comment"],
-      "properties": { "comment": { "$ref": "#/$defs/GithubFeedComment" } },
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/GithubFeedComment",
+          "description": "The newly created GitHub comment."
+        }
+      },
       "description": "Created comment returned by github.addComment."
     },
     "GithubReactCommentParams": {
@@ -12503,12 +12721,19 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "commentId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "commentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the comment to react to."
+        },
         "content": {
           "type": "string",
-          "enum": ["+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes"]
+          "enum": ["+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes"],
+          "description": "GitHub reaction content token to add."
         }
       },
       "description": "Parameters for github.reactComment."
@@ -12518,9 +12743,22 @@
       "additionalProperties": false,
       "required": ["id", "content", "created"],
       "properties": {
-        "id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "content": { "type": "string", "minLength": 1, "maxLength": 32 },
-        "created": { "type": "boolean" }
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the reaction."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Reaction content token recorded by GitHub."
+        },
+        "created": {
+          "type": "boolean",
+          "description": "True when a new reaction was created rather than already present."
+        }
       },
       "description": "Created reaction returned by github.reactComment."
     },
@@ -12533,10 +12771,21 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "commentId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "reactionId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        "commentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the comment holding the reaction."
+        },
+        "reactionId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the reaction to remove."
+        }
       },
       "description": "Parameters for github.unreactComment."
     },
@@ -12545,7 +12794,10 @@
       "additionalProperties": false,
       "required": ["removed"],
       "properties": {
-        "removed": { "type": "boolean" }
+        "removed": {
+          "type": "boolean",
+          "description": "True when the reaction was removed."
+        }
       },
       "description": "Result returned by github.unreactComment."
     },

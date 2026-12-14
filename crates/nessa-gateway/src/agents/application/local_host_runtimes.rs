@@ -496,7 +496,10 @@ fn probe_search_path(found: &Path, search_path: &[PathBuf]) -> Vec<PathBuf> {
 
 fn expand(path: &str, home: Option<&Path>) -> Option<PathBuf> {
     match path.strip_prefix("~/") {
-        Some(rest) => home.map(|home| home.join(rest)),
+        Some(rest) => home.map(|home| {
+            rest.split('/')
+                .fold(home.to_path_buf(), |acc, part| acc.join(part))
+        }),
         None => Some(PathBuf::from(path)).filter(|path| path.is_absolute()),
     }
 }

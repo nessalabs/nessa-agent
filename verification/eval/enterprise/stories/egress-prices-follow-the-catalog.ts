@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, nessaClient, person, story, waitFor } from "../../src/index.ts"
 import {
   ADDED_MODEL,
   addedModel,
@@ -10,8 +10,6 @@ import {
 } from "../../turns/pages/catalog-override.ts"
 import { withModelProvider } from "../fake-model-probe.ts"
 import { replyTurn, settleTurn, setupTeamWithMembers } from "../group-turns.ts"
-
-const PAUSE_MS = 30_000
 
 function statuses(parts: readonly { readonly text?: string }[] | undefined): number[] {
   const text = JSON.stringify(parts ?? [])
@@ -39,6 +37,7 @@ export default story(
   async ({ world, people, agents, seed, abort }) => {
     assert.ok(world.gateway)
     const namespace = world.gateway.namespace
+    const { permissionTargets } = await nessaClient()
     await withModelProvider(world, async (provider) => {
       const owner = await people.owner.app()
       const team = await setupTeamWithMembers({
@@ -115,15 +114,27 @@ export default story(
       const calls = provider.seen().length
       await turn(across, [
         ...pricedCall("first"),
-        { do: "pause", ms: PAUSE_MS },
+        {
+          do: "permission",
+          title: "Continue second priced call",
+          kind: "execute",
+          rawInput: { command: "echo continue" },
+          allow: [],
+          deny: [],
+        },
         ...pricedCall("second"),
       ])
-      await waitFor(
-        async () => provider.seen().length,
-        (seen) => seen > calls,
+      const waitingReview = await waitFor(
+        async () => {
+          if (provider.seen().length <= calls) return undefined
+          const current = await owner.conversation.read(chat)
+          return current.permissions[0]
+        },
+        (entry) => entry !== undefined,
         AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
-        "the turn's first priced request to reach the provider",
+        "the turn to pause on review after its first priced request",
       )
+      assert.ok(waitingReview)
       writeOverride(namespace, {})
       await listedWhen(
         owner,
@@ -138,6 +149,22 @@ export default story(
         [200],
         "the removal was seen before the turn's second request",
       )
+      const detail = await owner.conversation.permissionReview(chat, waitingReview.review)
+      const allowOption = detail.options.find((each) => each.effect === "allow")
+      assert.ok(allowOption, "review offers an allow option")
+      const [target] = permissionTargets({
+        conversationId: chat,
+        permissions: [
+          {
+            review: waitingReview.review,
+            executionId: detail.executionId,
+            permissionId: detail.permissionId,
+            options: detail.options,
+          },
+        ],
+      })
+      assert.ok(target, "review resolves a permission target")
+      await owner.conversation.answer(target, allowOption.id)
       assert.deepEqual(
         await settled(across),
         [200, 200],

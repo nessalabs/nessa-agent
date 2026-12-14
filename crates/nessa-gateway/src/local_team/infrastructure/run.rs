@@ -383,13 +383,8 @@ impl HarnessHost for LocalTeamHost {
         if let Some((name, text)) = config_file(&spec, &at) {
             std::fs::write(native_home.join(name), text).map_err(unavailable)?;
         }
-        let environment =
+        let mut environment =
             process_environment(&spec, inherited, &native_home.to_string_lossy(), &at);
-        let admitted = here
-            .executable
-            .admit()
-            .map_err(|error| AgentError::InvalidInput(format!("{error:?}")))?;
-        let mut environment = environment;
         environment.insert(
             TOKEN_SOCKET_VARIABLE.to_owned(),
             self.socket.to_string_lossy().into_owned(),
@@ -407,26 +402,8 @@ impl HarnessHost for LocalTeamHost {
                 waiting: None,
             }),
             output: process.output,
-            control: Box::new(Admitted {
-                inner: process.control,
-                _admitted: admitted,
-            }),
+            control: process.control,
         })
-    }
-}
-
-struct Admitted {
-    inner: Box<dyn nessa_sdk::application::agent_execution::providers::HarnessControl>,
-    _admitted: Box<dyn nessa_sdk::application::agent_execution::providers::ExecutableUseGuard>,
-}
-
-impl nessa_sdk::application::agent_execution::providers::HarnessControl for Admitted {
-    fn cleanup(
-        &mut self,
-        grace: Duration,
-        kill_timeout: Duration,
-    ) -> nessa_sdk::application::agent_execution::providers::HarnessCleanupFuture<'_> {
-        self.inner.cleanup(grace, kill_timeout)
     }
 }
 
@@ -483,6 +460,8 @@ impl AsyncWrite for GatedInput {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex as StdMutex;
 
     use async_trait::async_trait;
@@ -495,6 +474,10 @@ mod tests {
     use nessa_deployment::{Epoch, StoreIncarnation};
     use nessa_model_egress::application::{BudgetRefusal, EgressStoreError, MintError};
     use nessa_sandbox::application::EgressError;
+    use nessa_sdk::application::agent_execution::providers::{
+        ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseGuard, ExecutableUseSnapshot,
+        HereLaunch,
+    };
     use tokio::io::AsyncReadExt;
     use tokio::net::UnixStream;
 
@@ -684,5 +667,92 @@ mod tests {
             settled(&revoked, 2).await,
             vec!["execution-1".to_owned(), "execution-2".to_owned()]
         );
+    }
+
+    #[tokio::test]
+    async fn starting_local_team_harness_does_not_readmit_executable() {
+        struct CountingUse {
+            executable: PathBuf,
+            admits: Arc<AtomicUsize>,
+        }
+
+        impl ExecutableUse for CountingUse {
+            fn executable(&self) -> &Path {
+                &self.executable
+            }
+
+            fn admit(&self) -> Result<Box<dyn ExecutableUseGuard>, ExecutableUseAdmissionFailure> {
+                self.admits.fetch_add(1, Ordering::SeqCst);
+                panic!("LocalTeamHost::start must not call admit() a second time")
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let short = tempfile::tempdir_in("/tmp").unwrap();
+        let hosts = LocalTeamHosts::new(LocalTeamParts {
+            conversations: Arc::new(TeamChat),
+            facts: Arc::new(Running),
+            mint: Arc::new(ClaimsAsToken),
+            revocations: Arc::new(Revoked::default()),
+            term: Arc::new(Term),
+            workspace: directory.path().to_path_buf(),
+            model_base_url: "http://127.0.0.1:9".to_owned(),
+            token_helper: directory.path().join("helper"),
+            agent_homes: directory.path().join("homes"),
+            sockets: short.path().join("sockets"),
+            token_ttl: Duration::from_secs(60),
+        });
+        let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
+        let admits = Arc::new(AtomicUsize::new(0));
+
+        let mut process = run
+            .host()
+            .start(HarnessLaunch {
+                environment: BTreeMap::new(),
+                here: Some(HereLaunch {
+                    executable: ExecutableUseSnapshot::new(
+                        PathBuf::from("/bin/sh"),
+                        Arc::new(CountingUse {
+                            executable: PathBuf::from("/bin/sh"),
+                            admits: admits.clone(),
+                        }),
+                    )
+                    .unwrap(),
+                    arguments: vec!["-c".into(), "true".into()],
+                    workspace: directory.path().to_path_buf(),
+                    environment: BTreeMap::new(),
+                }),
+            })
+            .expect("valid executable starts");
+        assert_eq!(admits.load(Ordering::SeqCst), 0);
+        process
+            .control
+            .cleanup(Duration::from_millis(50), Duration::from_millis(50))
+            .await
+            .expect("spawned process cleans up cleanly");
+
+        let missing = directory.path().join("does-not-exist-binary");
+        assert!(run
+            .host()
+            .start(HarnessLaunch {
+                environment: BTreeMap::new(),
+                here: Some(HereLaunch {
+                    executable: ExecutableUseSnapshot::new(
+                        missing.clone(),
+                        Arc::new(CountingUse {
+                            executable: missing,
+                            admits: admits.clone(),
+                        }),
+                    )
+                    .unwrap(),
+                    arguments: Vec::new(),
+                    workspace: directory.path().to_path_buf(),
+                    environment: BTreeMap::new(),
+                }),
+            })
+            .is_err());
+        assert_eq!(admits.load(Ordering::SeqCst), 0);
+
+        let _ = run.end(LeaseEndCause::Closed).await;
     }
 }

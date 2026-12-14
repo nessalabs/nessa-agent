@@ -46,12 +46,15 @@ pub struct HarnessLaunch {
 }
 
 /// The command a binding starts on this machine, given to a host that runs
-/// its harness here: the executable with its use authority, the arguments,
-/// and the configured variables with the binding's own. Credentials are never
-/// in it: the host supplies the harness's sign-in.
+/// its harness here: the executable, the arguments, and the configured
+/// variables with the binding's own. The binding admits the launch before
+/// calling [`HarnessHost::start`] and owns its [`super::ExecutableUseGuard`];
+/// credentials are never in it because the host supplies the harness's sign-in.
 #[derive(Clone, Debug)]
 pub struct HereLaunch {
-    /// The configured executable, admitted again for each start.
+    /// The configured executable, already admitted by the binding for this
+    /// start. Hosts spawn [`super::ExecutableUseSnapshot::executable`] without
+    /// calling [`super::ExecutableUseSnapshot::admit`] again.
     pub executable: super::ExecutableUseSnapshot,
     /// The staged runtime paths, then the configured arguments.
     pub arguments: Vec<OsString>,

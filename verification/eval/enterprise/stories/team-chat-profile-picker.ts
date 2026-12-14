@@ -94,6 +94,9 @@ export default story(
         `catalog lists a priced model beside ${agentInfo.defaultModel}`,
       )
       const model = modelOption.modelId
+      const modelSupportsAuto = modelOption.approvalModes.some(
+        (mode) => mode.id === "auto",
+      )
 
       const listed = await admin.groups.list()
       const root = listed.groups.find((each) => each.parentId === null)
@@ -158,9 +161,42 @@ export default story(
         assert.equal(first.agent, agents.codex.kind)
         assert.equal(first.model, model)
         assert.equal(first.approvalMode, "auto")
-        await page
-          .locator(`[data-profile-row="${first.profileId}"]`)
-          .waitFor({ timeout: 10_000 })
+        const firstRow = page.locator(`[data-profile-row="${first.profileId}"]`)
+        await firstRow.waitFor({ timeout: 10_000 })
+
+        if (!modelSupportsAuto) {
+          await firstRow
+            .getByRole("button", { name: `Actions for ${firstName}` })
+            .click({ timeout: 10_000 })
+          await page.getByRole("menuitem", { name: "Edit" }).click({ timeout: 10_000 })
+          const editSheet = page.getByRole("dialog", { name: "Edit profile" })
+          await editSheet.waitFor({ timeout: 10_000 })
+          await editSheet
+            .locator(
+              '[data-slot="composer-access-mode"][data-access-mode="auto-approval"]',
+            )
+            .click({ timeout: 10_000 })
+          await page
+            .locator('[data-slot="composer-access-mode-content"]')
+            .getByRole("menuitemradio", { name: "Ask for approval" })
+            .click({ timeout: 10_000 })
+          await editSheet
+            .locator(
+              '[data-slot="composer-access-mode"][data-access-mode="ask-approval"]',
+            )
+            .waitFor({ timeout: 10_000 })
+          await editSheet.getByRole("button", { name: "Save", exact: true }).click()
+          await editSheet.waitFor({ state: "detached", timeout: 10_000 })
+          await waitFor(
+            async () =>
+              (await admin.team.profiles(team.groupId)).profiles.find(
+                (each) => each.profileId === first.profileId,
+              )?.approvalMode,
+            (mode) => mode === "ask",
+            AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+            `profile ${firstName} approvalMode to update to ask`,
+          )
+        }
 
         await closeSettings(page, abort)
 
