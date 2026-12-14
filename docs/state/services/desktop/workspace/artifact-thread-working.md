@@ -20,9 +20,9 @@ model:
 modelCheck:
   sourceRevision: "ce0191f05a9b113cf540fb12854dbcbca670ad6e"
   checker: tlc-1.7.4
-  date: 2026-12-14T06:11:53.677Z
+  date: 2026-12-14T08:13:57.825Z
   config: tla/services/desktop/workspace/ArtifactThreadWorking.cfg
-  modelDigest: bf20c6d43c0dea1cd43bad94993e8d1c9821e63540e76694b323722ca51b3f68
+  modelDigest: 4146a0cae6a75df68c7afdfd62c4dfe66bce08a53f24592ed542a8321ddd5fbb
   states: 1074
   held:
     - KnowsOnlyTruth
@@ -34,7 +34,7 @@ modelCheck:
 
 While the agent works on an ask from a comment thread, the thread shows it
 working. The gateway owns the asks and their turns
-([Ask agent from a comment thread](../../gateway/artifact-ask-thread.md));
+([Ask agent about an artifact](../../gateway/artifact-ask.md));
 the desktop only works out what to show.
 
 ```mermaid

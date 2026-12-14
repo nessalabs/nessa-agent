@@ -30,7 +30,6 @@ import { probes as artifactComments } from "./probes/artifact-comments.mjs"
 import { probes as artifactView } from "./probes/artifact-view.mjs"
 import { probes as artifactDraft } from "./probes/artifact-draft.mjs"
 import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
-import { probes as artifactAskThread } from "./probes/artifact-ask-thread.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as artifactIndex } from "./probes/artifact-index.mjs"
@@ -172,7 +171,6 @@ const probes = [
   ...artifactView,
   ...artifactDraft,
   ...artifactAsk,
-  ...artifactAskThread,
   ...artifactThreadWorking,
   ...namedFileNudge,
   ...artifactIndex,

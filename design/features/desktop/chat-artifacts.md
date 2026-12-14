@@ -123,7 +123,7 @@ Sources, each quoted where a rule below rests on it:
 
 - [ ] E (agents work on artifacts like docs, plan doc
   claude.ai/artifact/T8vB9rVHbVH1xTJTmayvpS, decisions by Saurav 2026-12-13):
-  `model` ArtifactAskThread (ARTIFACT-018) and ArtifactThreadWorking
+  `model` ArtifactAsk extended with the lease and thread (ARTIFACT-018) and ArtifactThreadWorking
   (ARTIFACT-020) with controls; then PR 1 agent side (ARTIFACT-017, -018,
   ARTIFACT-012's send check) and PR 2 desktop (ARTIFACT-012's Ask paths,
   -019, -020); stress steps `artifactCommentAsk`, `artifactAskOnReply`,
@@ -139,7 +139,7 @@ Sources, each quoted where a rule below rests on it:
 
   - `ARTIFACT-017` (proposed): The agent lists the chat's artifacts with `list_artifacts`: each artifact's id, name, media type, newest version and open comment threads, newest change first, in pages that fit one answer, in owner and report-started turns alike.
 
-  - `ARTIFACT-018` (proposed): When an ask names a comment thread, the agent is told to answer in that thread. Its reply and any `edit_artifact` naming the thread (`commentId`) carry the lease of the delivery that made them and are written only while that lease is live (`lease_ended`) and the comment store holds the thread (`comment_target_gone`; a resolved thread takes replies, as for people); asks run oldest first. The edit's version records the thread as its cause, and the thread shows "Edited" for each such version, read from the versions. The agent has no tool to resolve a thread.
+  - `ARTIFACT-018` (proposed): When an ask names a comment thread, the agent is told to answer in that thread. Its reply and any `edit_artifact` naming the thread (`commentId`) carry the lease of the delivery that made them and are written only while that lease is live (`lease_ended`) and the comment store holds the thread (`comment_target_gone`; a resolved thread takes replies, as for people); one turn answers one ask, in the chat's turn order. The edit's version records the thread as its cause, and the thread shows "Edited" for each such version, read from the versions. The agent has no tool to resolve a thread.
 
   - `ARTIFACT-019` (proposed): The chat draws an ask that names a thread, with the agent's turn for it, as one folded row that opens the artifact at that thread, with the agent's closing line under it; opening the row shows the ask and the steps.
 
@@ -149,11 +149,11 @@ Sources, each quoted where a rule below rests on it:
 
 - Models: `docs/state/tla/services/gateway/ArtifactVersions.tla`,
   `ArtifactEdits.tla`, `OutputUnpublish.tla`, `ArtifactComments.tla`,
-  `CommentsChatDelete.tla`, `ArtifactAsk.tla`, `ArtifactAskThread.tla`,
+  `CommentsChatDelete.tla`, `ArtifactAsk.tla`,
   and `docs/state/tla/services/desktop/workspace/ArtifactThreadWorking.tla`; controls in
   `scripts/state-docs/probes/artifact-versions.mjs`, `artifact-edits.mjs`,
   `output-unpublish.mjs`, `artifact-comments.mjs`, `artifact-ask.mjs`,
-  `artifact-ask-thread.mjs`, `artifact-thread-working.mjs`.
+  `artifact-thread-working.mjs`.
 - Tests: `crates/nessa-sdk/tests/application/agent_execution/sessions/artifacts.rs`,
   `crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs`,
   `crates/nessa-conversation/tests/conversation/publish_file.rs`,

@@ -1,7 +1,7 @@
 ---- MODULE ArtifactThreadWorking ----
 \* Whether a comment thread shows the agent working, on the desktop. The
 \* gateway owns the asks that name the thread and their turns
-\* (ArtifactAskThread.tla); here a turn is only unfinished or ended, and a
+\* (ArtifactAsk.tla); here a turn is only unfinished or ended, and a
 \* queued turn may end before it starts. The desktop is its own process: it
 \* learns of asks and turn ends from events that may arrive in any order,
 \* twice, or never, and it can read the chat again. It keeps which asks it
