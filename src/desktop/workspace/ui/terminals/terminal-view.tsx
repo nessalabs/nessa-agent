@@ -3,8 +3,8 @@
  * view the window's terminal source holds for as long as this is mounted.
  * A pane and a Run block's output both draw it.
  */
-import { memo, useEffect, useMemo, useState, type ComponentProps } from "react"
-import type { TerminalView as SourceView } from "../../application/ports"
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from "react"
+import type { TerminalFit, TerminalView as SourceView } from "../../application/ports"
 import { Terminal, type TerminalMessage } from "@nessa-ui/react/terminal"
 import { useTerminalSource } from "./terminal-source"
 
@@ -15,6 +15,7 @@ export const TerminalView = memo(function TerminalView({
   className,
   onCopyText,
   scrollsHistory,
+  ownsSize = false,
 }: {
   terminalId: string
   label: string
@@ -22,6 +23,7 @@ export const TerminalView = memo(function TerminalView({
   className?: string
   onCopyText?: ComponentProps<typeof Terminal>["onCopyText"]
   scrollsHistory?: ComponentProps<typeof Terminal>["scrollsHistory"]
+  ownsSize?: boolean
 }) {
   const source = useTerminalSource()
   // Made in an effect, so a view the page let go of is released, and one
@@ -45,7 +47,36 @@ export const TerminalView = memo(function TerminalView({
         : () => {},
     [view],
   )
-  if (!view) return null
+  const lastFit = useRef<{ view: SourceView; fit: TerminalFit } | null>(null)
+  const pendingClaim = useRef<SourceView | null>(null)
+  const sizing = useMemo(
+    () =>
+      view
+        ? {
+            fit: (fit: TerminalFit) => {
+              lastFit.current = { view, fit }
+              if (pendingClaim.current === view) {
+                pendingClaim.current = null
+                view.focus(fit)
+              } else view.fit(fit)
+            },
+            focus: (fit: TerminalFit) => {
+              lastFit.current = { view, fit }
+              pendingClaim.current = null
+              view.focus(fit)
+            },
+          }
+        : null,
+    [view],
+  )
+  useEffect(() => {
+    pendingClaim.current = null
+    if (!ownsSize || !view) return
+    const last = lastFit.current
+    if (last?.view === view) view.focus(last.fit)
+    else pendingClaim.current = view
+  }, [ownsSize, view])
+  if (!view || !sizing) return null
   // One Terminal per view: a pane switched to another terminal mounts a
   // fresh one, whose first measured fit attaches the new view. Kept, the
   // old one's fit would be unchanged, so the new view would never attach.
@@ -57,8 +88,8 @@ export const TerminalView = memo(function TerminalView({
       autoFocus={autoFocus}
       subscribe={subscribe}
       onInput={view.input}
-      onFit={view.fit}
-      onFocusView={view.focus}
+      onFit={sizing.fit}
+      onFocusView={sizing.focus}
       onHistory={view.history}
       onCopyText={onCopyText}
       scrollsHistory={scrollsHistory}
