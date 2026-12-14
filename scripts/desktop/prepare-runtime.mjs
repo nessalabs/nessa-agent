@@ -108,7 +108,9 @@ export function assembleDesktopRuntime({
   environment = process.env,
   run = execFileSync,
 }) {
-  const host = rustHostTarget(run("rustc", ["-vV"], { encoding: "utf8" }))
+  const host = rustHostTarget(
+    run("rustc", ["-vV"], { encoding: "utf8", env: environment }),
+  )
   if (expectedHostTarget && host !== expectedHostTarget)
     throw new Error(
       `Desktop runtime requires the native Rust target ${expectedHostTarget}`,
@@ -119,19 +121,23 @@ export function assembleDesktopRuntime({
     throw new Error("Desktop runtime output must be an owned directory")
   requireWebBundle(join(root, "dist"))
 
-  // From this point onward a failure belongs to this preparation attempt. An
-  // earlier manifest must not make its old tree look like the result.
+  const terminalHelper = executables.terminalHelper
+  if (terminalHelper && !environment.PTY_RUNTIME_GHOSTTY_SOURCE?.trim())
+    throw new Error(
+      `Desktop runtime requires PTY_RUNTIME_GHOSTTY_SOURCE to build ${terminalHelper}; run \`eval "$(scripts/terminal/ghostty.sh)"\` first`,
+    )
+
   rmSync(join(out, "manifest.json"), { force: true })
 
-  const terminals = Boolean(environment.PTY_RUNTIME_GHOSTTY_SOURCE)
-  if (terminals) {
+  if (terminalHelper) {
     run(
       "cargo",
       ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
-      { cwd: root, stdio: "inherit" },
+      { cwd: root, env: environment, stdio: "inherit" },
     )
     run("scripts/terminal/assert-server-omits-ghostty.sh", [], {
       cwd: root,
+      env: environment,
       stdio: "inherit",
     })
   }
@@ -142,22 +148,26 @@ export function assembleDesktopRuntime({
       "--release",
       "-p",
       "nessa-server",
-      ...(terminals ? ["--features", "nessa-server/terminals"] : []),
+      ...(terminalHelper ? ["--features", "nessa-server/terminals"] : []),
       "-p",
       "nessa-mcp",
     ],
-    { cwd: root, stdio: "inherit" },
+    { cwd: root, env: environment, stdio: "inherit" },
   )
   const metadata = JSON.parse(
     run("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
       cwd: root,
       encoding: "utf8",
+      env: environment,
     }),
   )
   if (typeof metadata.target_directory !== "string")
     throw new Error("cargo metadata did not report its target directory")
-  const produced = [executables.gateway, executables.mcp]
-  if (terminals) produced.push("nessa-terminal-helper")
+  const produced = [
+    executables.gateway,
+    executables.mcp,
+    ...(terminalHelper ? [terminalHelper] : []),
+  ]
   for (const name of produced) {
     if (!existsSync(join(metadata.target_directory, "release", name)))
       throw new Error(`cargo did not produce the desktop runtime executable: ${name}`)
@@ -212,6 +222,7 @@ export function assembleDesktopRuntime({
       claudeAcp: harnesses["claude-acp"],
       codexAcp: harnesses["codex-acp"],
       target: host,
+      executables: staged,
       fingerprint,
     }
     writeFileSync(join(stage, "manifest.json"), JSON.stringify(manifest, null, 2))

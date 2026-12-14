@@ -739,17 +739,6 @@ export type TerminalOpenRequest =
   | { readonly kind: "shell"; readonly channelId?: string }
   | { readonly kind: "run"; readonly conversationId: string; readonly command: string }
 
-/** Why a terminal did not open, in the window's words. */
-export type TerminalOpenFailure =
-  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
-
-export class TerminalOpenError extends Error {
-  constructor(readonly reason: TerminalOpenFailure) {
-    super(`The terminal did not open: ${reason}`)
-    this.name = "TerminalOpenError"
-  }
-}
-
 /** A grid in cells. */
 export interface TerminalFit {
   readonly cols: number

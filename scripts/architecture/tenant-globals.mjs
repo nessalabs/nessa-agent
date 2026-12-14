@@ -189,12 +189,6 @@ export const TENANT_GLOBALS = {
       "per thread, jobs the lane deferred while it was already running an input; emptied before that input ends",
     ),
   },
-  "crates/nessa-gateway/src/terminal/runtime.rs": {
-    UNPREPARED: fixed(
-      "std::sync::OnceLock<String>",
-      "why this process has no terminal helper, said once at start",
-    ),
-  },
   "crates/nessa-placement/src/infrastructure/schema.rs": {
     SCHEMA: fixed("OnceLock<Schema>", "the router wire schema, compiled in"),
   },

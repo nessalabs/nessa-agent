@@ -3,7 +3,8 @@ import { FocusView } from "@nessa-ui/react/focus-view"
 import { useEffect, useRef, useState } from "react"
 import { useRaiseFailure, useResolveFailure } from "../../../toasts"
 import { DesktopIcon } from "../../../ui/icons"
-import { TerminalOpenError, type TerminalFit } from "../../application/ports"
+import type { TerminalFit } from "../../application/ports"
+import { terminalOpenFailureNote } from "../../model/terminal"
 import { useTerminalSource } from "./terminal-source"
 import { TerminalView } from "./terminal-view"
 import "./command-terminal.css"
@@ -15,24 +16,8 @@ type Shown =
   | { readonly kind: "opening"; readonly round: number }
   | { readonly kind: "open"; readonly round: number; readonly terminalId: string }
 
-const openWords: Record<string, string> = {
-  unavailable: "Terminals are not available here",
-  limit: "Too many terminals are open",
-  "start-failed": "The terminal did not start",
-}
-
-function failureOf(error: unknown): { said: string; details: string } {
-  if (error instanceof TerminalOpenError)
-    return {
-      said: Object.hasOwn(openWords, error.reason)
-        ? openWords[error.reason]
-        : "Could not open a terminal",
-      details: error.message,
-    }
-  return {
-    said: "Could not open a terminal",
-    details: error instanceof Error ? error.message : String(error),
-  }
+function failureDetails(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 export function CommandTerminal({
@@ -84,11 +69,12 @@ export function CommandTerminal({
     } catch (error) {
       if (round.current !== mine) return
       setShown({ kind: "closed" })
-      const failure = failureOf(error)
+      const note = terminalOpenFailureNote(error, { key: `command-terminal:${command}` })
       raise({
-        key: `command-terminal:${command}`,
-        title: failure.said,
-        details: failure.details,
+        key: note.key,
+        title: note.title,
+        body: note.body,
+        details: failureDetails(error),
       })
     }
   }

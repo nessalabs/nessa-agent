@@ -80,3 +80,53 @@ it("[TOAST-005|test|hidden-window-holds] holds every countdown while the window 
   expect(toasts.state().holds).toEqual([])
   if (visibility) delete (document as { visibilityState?: unknown }).visibilityState
 })
+
+it("renders an action button when offered, runs it on click, and dismisses the toast", async () => {
+  const { toasts, host } = await mount()
+  let ran = 0
+  await act(async () =>
+    toasts.raise({
+      key: "terminal-open:folder-missing",
+      title: "Couldn’t open a terminal",
+      body: "The chat's folder is gone.",
+      details: "ignored when action is shown",
+      action: {
+        label: "Channel settings",
+        run: () => {
+          ran += 1
+        },
+      },
+    }),
+  )
+  const next = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
+  expect(next?.textContent).toBe("Channel settings")
+  expect(host.querySelector("[data-toast-action='copy']")).toBeNull()
+  await act(async () => next?.click())
+  expect(ran).toBe(1)
+  expect(host.querySelector("[data-toasts]")).toBeNull()
+})
+
+it("dismisses before running the action so a synchronous re-raise on the same key stays visible", async () => {
+  const { toasts, host } = await mount()
+  await act(async () =>
+    toasts.raise({
+      key: "terminal-open:start-failed",
+      title: "Couldn’t open a terminal",
+      body: "First failure.",
+      action: {
+        label: "Try again",
+        run: () => {
+          toasts.raise({
+            key: "terminal-open:start-failed",
+            title: "Couldn’t open a terminal",
+            body: "Second failure.",
+          })
+        },
+      },
+    }),
+  )
+  const next = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
+  await act(async () => next?.click())
+  const shown = host.querySelector("[data-toast]")
+  expect(shown?.textContent).toContain("Second failure.")
+})

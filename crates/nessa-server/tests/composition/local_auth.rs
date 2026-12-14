@@ -1192,3 +1192,72 @@ fn spec_agent_031_agents_list_offers_only_what_the_snapshot_lists() {
     assert_eq!(names, ["codex"]);
     assert_eq!(retired.default_agent, "codex");
 }
+
+#[test]
+fn startup_logs_the_reason_when_terminals_are_unavailable() {
+    use std::io::Write;
+    use std::sync::Mutex;
+
+    #[derive(Clone, Default)]
+    struct BufferWriter(Arc<Mutex<Vec<u8>>>);
+
+    struct Guard(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Guard {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for BufferWriter {
+        type Writer = Guard;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            Guard(Arc::clone(&self.0))
+        }
+    }
+
+    let captured = BufferWriter::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(captured.clone())
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(false)
+        .finish();
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("nessa-terminal-helper");
+    let runtime = tracing::subscriber::with_default(subscriber, || {
+        prepare_terminal_runtime(dir.path(), Some(missing.clone()))
+    });
+    assert!(runtime.is_none());
+    let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        output.contains("terminals unavailable at startup"),
+        "missing startup warning in: {output}"
+    );
+    #[cfg(all(unix, feature = "terminals"))]
+    {
+        assert!(
+            output.contains("reason=\"terminal helper is missing\""),
+            "missing helper reason in: {output}"
+        );
+        assert!(
+            output.contains(&missing.display().to_string()),
+            "missing helper path detail in: {output}"
+        );
+    }
+    #[cfg(all(unix, not(feature = "terminals")))]
+    assert!(
+        output.contains("reason=\"not built with terminals\""),
+        "missing build reason in: {output}"
+    );
+    #[cfg(not(unix))]
+    assert!(
+        output.contains("reason=\"terminals are not supported on this platform\""),
+        "missing platform reason in: {output}"
+    );
+}

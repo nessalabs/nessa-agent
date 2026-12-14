@@ -22,6 +22,36 @@ if [[ "${1:-}" == --pin ]]; then
   exit 0
 fi
 checkout="$root/.vendor/pty-runtime/$rev"
+cache="$checkout/work/experiment-cache"
+
+find_cached_source() {
+  local candidate
+  while IFS= read -r candidate; do
+    if [[ -n "$candidate" && -f "$candidate/zig-out/lib/libghostty-vt.a" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done < <(find "$cache" -maxdepth 1 -type d -name 'ghostty-*' 2>/dev/null | sort || true)
+  return 1
+}
+
+if [[ "${1:-}" == --check ]]; then
+  if [[ -n "${PTY_RUNTIME_GHOSTTY_SOURCE:-}" ]]; then
+    if [[ -f "${PTY_RUNTIME_GHOSTTY_SOURCE}/zig-out/lib/libghostty-vt.a" ]]; then
+      printf '%s\n' "${PTY_RUNTIME_GHOSTTY_SOURCE}"
+      exit 0
+    fi
+    echo "PTY_RUNTIME_GHOSTTY_SOURCE has no zig-out/lib/libghostty-vt.a: ${PTY_RUNTIME_GHOSTTY_SOURCE}" >&2
+    exit 1
+  fi
+  if source="$(find_cached_source)"; then
+    printf '%s\n' "$source"
+    exit 0
+  fi
+  echo "Ghostty terminal library is not prepared for this checkout" >&2
+  exit 1
+fi
+
 if [[ ! -d "$checkout/.git" ]]; then
   rm -rf "$checkout"
   mkdir -p "$checkout"
@@ -30,15 +60,14 @@ if [[ ! -d "$checkout/.git" ]]; then
   git -C "$checkout" fetch -q --depth 1 origin "$rev"
   git -C "$checkout" checkout -q FETCH_HEAD
 fi
-cache="$checkout/work/experiment-cache"
-source="$( (find "$cache" -maxdepth 1 -type d -name 'ghostty-*' 2>/dev/null || true) | head -n 1)"
-if [[ -z "$source" || ! -f "$source/zig-out/lib/libghostty-vt.a" ]]; then
+source="$(find_cached_source || true)"
+if [[ -z "$source" ]]; then
   python3 "$checkout/scripts/native/bootstrap.py" --cache "$cache" \
     --jobs "${NESSA_GHOSTTY_JOBS:-4}" >&2
-  source="$(find "$cache" -maxdepth 1 -type d -name 'ghostty-*' | head -n 1)"
+  source="$(find_cached_source || true)"
 fi
-if [[ ! -f "$source/zig-out/lib/libghostty-vt.a" ]]; then
+if [[ -z "$source" || ! -f "$source/zig-out/lib/libghostty-vt.a" ]]; then
   echo "the Ghostty build left no library under $cache" >&2
   exit 1
 fi
-echo "export PTY_RUNTIME_GHOSTTY_SOURCE=$source"
+printf 'export PTY_RUNTIME_GHOSTTY_SOURCE=%q\n' "$source"

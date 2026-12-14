@@ -34,6 +34,7 @@ export const tabKeys: Readonly<Record<TabKind, readonly Binding<TabCommand>[]>> 
   chats: [],
   artifacts: [],
   chat: [],
+  terminal: [],
   browser: [bind({ code: "KeyL", command: true }, "focusAddress")],
   new: [bind({ code: "KeyL", command: true }, "focusAddress")],
 }

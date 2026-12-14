@@ -6,6 +6,7 @@ import {
   openBeside,
   openChannel,
   openChannelCreation,
+  openTerminalBeside,
   toggleChannel,
   toggleSection,
 } from "../../adapters/store/commands"
@@ -88,8 +89,9 @@ export const SourceList = memo(function SourceList({
       }
     } else if (event.key === "Enter" && besideKey.asks(event)) {
       event.preventDefault()
-      const { sessionRow, channel } = row.dataset
+      const { sessionRow, terminalRow, channel } = row.dataset
       if (sessionRow) dispatch(openBeside({ sessionId: sessionRow }))
+      else if (terminalRow) dispatch(openTerminalBeside({ terminalId: terminalRow }))
       else if (channel) dispatch(openChannel({ channelId: channel, beside: true }))
     }
   }

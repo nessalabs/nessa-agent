@@ -164,9 +164,14 @@ test("the verifier checks only what a build told it it made", () => {
     )
 })
 
-/** A stand-in for `dpkg-deb`: answers `--field` with `depends`, and
- * `--extract` with a runtime tree whose manifest does or does not match. */
-function fakeDpkgDeb({ depends, matching = true, host = true, calls = [] }) {
+function fakeDpkgDeb({
+  depends,
+  matching = true,
+  host = true,
+  helper = true,
+  listedHelper = true,
+  calls = [],
+}) {
   return (command, args) => {
     calls.push([command, ...args])
     if (args[0] === "--field") return `${depends}\n`
@@ -176,10 +181,20 @@ function fakeDpkgDeb({ depends, matching = true, host = true, calls = [] }) {
     }
     const runtime = join(args[2], "usr/lib/Nessa/runtime")
     mkdirSync(runtime, { recursive: true })
-    writeFileSync(join(runtime, "nessa"), "gateway")
+    const executables = ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"]
+    for (const name of executables) {
+      if (!helper && name === "nessa-terminal-helper") continue
+      writeFileSync(join(runtime, name), name, { mode: 0o755 })
+    }
+    const listed = listedHelper
+      ? executables
+      : executables.filter((name) => name !== "nessa-terminal-helper")
     writeFileSync(join(runtime, "manifest.json"), "{}")
     const fingerprint = matching ? runtimeFingerprint(runtime) : "0".repeat(64)
-    writeFileSync(join(runtime, "manifest.json"), JSON.stringify({ fingerprint }))
+    writeFileSync(
+      join(runtime, "manifest.json"),
+      JSON.stringify({ executables: listed, fingerprint }),
+    )
     return ""
   }
 }
@@ -213,6 +228,22 @@ test("a .deb is verified through dpkg-deb: its declarations, then its runtime", 
         run: fakeDpkgDeb({ depends, matching: false }),
       }),
     /does not match its manifest/,
+  )
+  assert.throws(
+    () =>
+      verifyDeb("/out/Nessa_0.1.0_amd64.deb", {
+        productName: "Nessa",
+        run: fakeDpkgDeb({ depends, helper: false }),
+      }),
+    /missing required executable: nessa-terminal-helper/,
+  )
+  assert.throws(
+    () =>
+      verifyDeb("/out/Nessa_0.1.0_amd64.deb", {
+        productName: "Nessa",
+        run: fakeDpkgDeb({ depends, listedHelper: false }),
+      }),
+    /does not list required executable: nessa-terminal-helper/,
   )
   assert.throws(
     () =>

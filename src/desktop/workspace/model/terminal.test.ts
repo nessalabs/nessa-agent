@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest"
 import {
+  firstShellChannel,
   isOverviewTerminalAgent,
+  TERMINAL_OPEN_FAILED_TITLE,
   terminalAgentName,
   terminalAgentOf,
+  TerminalOpenError,
+  terminalOpenFailureKey,
+  terminalOpenFailureNextStep,
+  terminalOpenFailureNote,
+  terminalOpenFailureReason,
+  terminalOpenFailures,
+  terminalOpenFailureWords,
   terminalOverviewGroup,
   terminalRunsOnLabel,
   terminalStatusLine,
@@ -135,5 +144,76 @@ describe("terminal agent and OSC 7501 helpers", () => {
     expect(terminalRunsOnLabel("agent37")).toBe("Agent37 VM")
     expect(terminalRunsOnLabel("devbox")).toBe("devbox")
     expect(terminalRunsOnLabel("toString")).toBe("toString")
+  })
+})
+
+describe("terminal open failure words and next steps", () => {
+  it("maps every TerminalOpenFailure to a sentence, distinct key, and next step", () => {
+    const keys = new Set<string>()
+    for (const reason of terminalOpenFailures) {
+      expect(terminalOpenFailureWords[reason].length).toBeGreaterThan(0)
+      const key = terminalOpenFailureKey(reason)
+      expect(keys.has(key)).toBe(false)
+      keys.add(key)
+      expect(terminalOpenFailureNote(new TerminalOpenError(reason))).toEqual({
+        reason,
+        key,
+        title: TERMINAL_OPEN_FAILED_TITLE,
+        body: terminalOpenFailureWords[reason],
+      })
+    }
+    expect(terminalOpenFailureNextStep).toEqual({
+      unavailable: null,
+      limit: "terminal-list",
+      elsewhere: "channel-settings",
+      "folder-missing": "channel-settings",
+      "not-found": null,
+      "start-failed": "retry",
+    })
+  })
+
+  it("normalizes non-TerminalOpenError failures to unavailable and supports custom keys", () => {
+    for (const error of [new Error("boom"), "failed", null, undefined]) {
+      expect(terminalOpenFailureReason(error)).toBe("unavailable")
+      expect(terminalOpenFailureNote(error)).toEqual({
+        reason: "unavailable",
+        key: "terminal-open:unavailable",
+        title: TERMINAL_OPEN_FAILED_TITLE,
+        body: terminalOpenFailureWords.unavailable,
+      })
+    }
+    expect(
+      terminalOpenFailureNote(new TerminalOpenError("limit"), {
+        key: "command-terminal:ssh gpu",
+      }),
+    ).toEqual({
+      reason: "limit",
+      key: "command-terminal:ssh gpu",
+      title: TERMINAL_OPEN_FAILED_TITLE,
+      body: terminalOpenFailureWords.limit,
+    })
+  })
+
+  it("ignores deleted channels when selecting firstShellChannel", () => {
+    const ghost = makeTerminal({
+      id: "t_ghost",
+      channelId: "gone",
+      startedAtMs: 2_000,
+    })
+    const live = makeTerminal({
+      id: "t_live",
+      channelId: "desktop",
+      startedAtMs: 1_000,
+    })
+    expect(
+      firstShellChannel(
+        { [ghost.id]: ghost, [live.id]: live },
+        "gone",
+        new Set(["desktop"]),
+      ),
+    ).toBe("desktop")
+    expect(
+      firstShellChannel({ [ghost.id]: ghost }, "gone", new Set(["desktop"])),
+    ).toBeUndefined()
   })
 })

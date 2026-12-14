@@ -19,15 +19,17 @@ import {
   type TerminalOutput,
   type TerminalSummary,
 } from "@nessa/client"
+import type {
+  TerminalFit,
+  TerminalProtocolMessage,
+  TerminalSource,
+  TerminalView,
+} from "../../application/ports"
 import {
   TerminalOpenError,
-  type TerminalFit,
+  type TerminalEntry,
   type TerminalOpenFailure,
-  type TerminalProtocolMessage,
-  type TerminalSource,
-  type TerminalView,
-} from "../../application/ports"
-import type { TerminalEntry } from "../../model/terminal"
+} from "../../model/terminal"
 import { channelIdFrom, gatewayChannelId } from "./gateway-views"
 
 /** What terminals ask of the window's gateway client. */
@@ -115,9 +117,21 @@ export function terminalGateway(options: {
     console.warn(`A terminal ${what} was not taken`, error)
   const list = (client: TerminalClient) => {
     const revision = connectionRevision
-    void client.terminals.list().then((entries) => {
-      if (bound === client && revision === connectionRevision) tell(entries)
-    }, warn("list"))
+    void client.terminals.list().then(
+      (entries) => {
+        if (bound === client && revision === connectionRevision) tell(entries)
+      },
+      (error: unknown) => {
+        if (
+          error instanceof NessaRpcError &&
+          (error.code === "terminal_unavailable" || error.code === "method_not_found")
+        ) {
+          if (bound === client && revision === connectionRevision) tell([])
+          return
+        }
+        warn("list")(error)
+      },
+    )
   }
 
   // The gateway runs requests side by side. Serialize view restoration with the
@@ -277,7 +291,9 @@ export function terminalGateway(options: {
         return terminalEntry(summary)
       } catch (error) {
         const code = error instanceof NessaRpcError ? error.code : undefined
-        throw new TerminalOpenError((code && openFailures[code]) || "unavailable")
+        throw new TerminalOpenError(
+          code && Object.hasOwn(openFailures, code) ? openFailures[code] : "unavailable",
+        )
       }
     },
     view(terminalId): TerminalView {

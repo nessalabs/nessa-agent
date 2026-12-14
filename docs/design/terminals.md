@@ -106,10 +106,17 @@ sequenceDiagram
   pty-runtime at the rev the gateway pins, builds the pinned libghostty-vt
   and prints `export PTY_RUNTIME_GHOSTTY_SOURCE=…`. The helper is a separate
   cargo invocation (`-p nessa-terminal-helper --features engine`) from the
-  gateway (`--features nessa-server/terminals`). CI's stress jobs and the app
-  build (`scripts/desktop/prepare-runtime.mjs`, when that variable is set) do
-  both. A gateway built without terminals, or without the helper beside it,
-  answers `terminal_unavailable`, and the window offers no terminal.
+  gateway (`--features nessa-server/terminals`). CI's eval jobs, desktop
+  releases (`.github/workflows/release.yml`), and desktop runtime assembly
+  (`scripts/desktop/prepare-runtime.mjs`) require `PTY_RUNTIME_GHOSTTY_SOURCE`
+  on macOS and Linux, build and bundle `nessa-terminal-helper`, and record it
+  in `manifest.json` (`scripts/desktop/runtime-layout.mjs`). Local dev starts
+  (`just start` and `pnpm server:run`, via `scripts/dev-server.mjs`) detect
+  the prepared Ghostty library automatically, build the helper and enable
+  `nessa-server/terminals`, and print how to run `scripts/terminal/ghostty.sh`
+  when Ghostty is not yet prepared. When a gateway starts without terminals
+  enabled or without its helper, it logs the typed reason on
+  `nessa::terminal` at startup and answers `terminal_unavailable`.
   `ghostty.sh --pin` prints only that rev. CI keys its `.vendor/pty-runtime`
   cache on it, because the build depends on the rev alone: a key that also
   hashed the gateway's Cargo.toml was thrown away by unrelated dependency

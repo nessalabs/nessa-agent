@@ -344,6 +344,19 @@ jobs:
         with:
           name: release-host
           path: src-tauri/host-bundles
+      - id: ghostty-pin
+        run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .vendor/pty-runtime
+          key: ghostty-${{ matrix.target }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
+      - name: Build the Ghostty terminal library
+        run: |
+          set -euo pipefail
+          ghostty="$(scripts/terminal/ghostty.sh)"
+          eval "$ghostty"
+          : "${PTY_RUNTIME_GHOSTTY_SOURCE:?}"
+          echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       # --target is passed although it is always the runner's own architecture,
       # and that is the point: prepare-macos.mjs and prepare-linux.mjs refuse a
       # triple that is not the host's, so if a runner image ever changes

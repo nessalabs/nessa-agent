@@ -34,7 +34,7 @@ import {
   hostTargetOfArch,
 } from "./release-assets.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
-import { runtimeExecutables } from "./runtime-layout.mjs"
+import { verifyRuntimeLayout } from "./runtime-layout.mjs"
 
 export const HOST_MANIFEST_SCHEMA = 1
 
@@ -118,9 +118,7 @@ export function inspectHostRuntime(directory, target) {
     throw new Error(
       `The runtime was prepared for ${runtimeManifest.target}, not ${target}`,
     )
-  for (const name of Object.values(runtimeExecutables("linux")))
-    if (!lstatSync(join(directory, name), { throwIfNoEntry: false })?.isFile())
-      throw new Error(`The runtime has no ${name}`)
+  verifyRuntimeLayout(directory, "linux")
   const requirements = []
   for (const file of regularFiles(directory)) {
     if (!isElf(file)) continue

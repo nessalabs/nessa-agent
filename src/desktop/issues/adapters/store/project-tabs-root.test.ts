@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest"
 import { loadWorkspace, openSession } from "../../../workspace/adapters/store/commands"
-import { selectFocusedSessionId } from "../../../workspace/adapters/store/selectors"
-import { paneIds } from "../../../workspace/application/workspace-state"
+import {
+  selectFocusedSessionId,
+  selectInFront,
+} from "../../../workspace/adapters/store/selectors"
+import { paneIds, paneShowingItem } from "../../../workspace/application/workspace-state"
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
+import { paneItemKey, terminalItem } from "../../../workspace/model/pane-item"
+import type { TerminalEntry } from "../../../workspace/model/terminal"
 import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
-import { leadTab, neighbourOf, type NewTabChoice } from "../../model/project-tabs"
+import {
+  leadTab,
+  neighbourOf,
+  terminalTabId,
+  type NewTabChoice,
+} from "../../model/project-tabs"
 import { issuesActions } from "./issues-store"
 import {
   chooseInNewTab,
@@ -35,6 +45,19 @@ import { panesOf } from "../../../split-panes/model/pane-layout"
 
 const projects = ["desktop", "gateway"] as const
 const lead = (project: string) => `lead-${project}`
+const termId = (n: number) => `t_${n.toString(16).padStart(32, "0")}`
+const shell = (n: number, channelId: string, title = "zsh"): TerminalEntry => ({
+  id: termId(n),
+  title,
+  kind: "shell",
+  channelId,
+  requestId: `req-${n}`,
+  folder: "/tmp/project",
+  shell: "/bin/zsh",
+  runsOn: "here",
+  startedAtMs: 1_000 + n,
+  state: "running",
+})
 
 function random(seed: number) {
   let value = seed >>> 0
@@ -89,6 +112,13 @@ function check(store: Store, step: string) {
     expect(shownIds, `${step}: the chat tab's chat is in no pane`).toContain(
       front.sessionId,
     )
+  if (front?.kind === "terminal")
+    expect(
+      state.workspace.panes
+        ? paneShowingItem(state.workspace.panes, terminalItem(front.terminalId))
+        : undefined,
+      `${step}: the terminal tab's terminal is in no pane`,
+    ).toBeDefined()
   if (front?.kind === "chats" && front.peek !== null)
     expect(shownIds, `${step}: the peeked chat is in no pane`).toContain(front.peek)
   for (const tabs of Object.values(places.projects))
@@ -371,5 +401,89 @@ describe("project tabs against random runs", () => {
     expect(tabs().front).toBe("chat:b")
     fromNewTab(store, "desktop", { kind: "chats" })
     expect(tabs().tabs.find((tab) => tab.kind === "chats")).toMatchObject({ peek: null })
+  })
+
+  it("opens a project terminal as a project tab, restores it on select, and drops it when gone", async () => {
+    const store = await start()
+    store.dispatch(showProject("desktop"))
+    const first = shell(1, "desktop", "dev")
+    const second = shell(2, "desktop", "tests")
+    store.dispatch(
+      workspaceActions.terminalsListed({
+        terminals: { [first.id]: first, [second.id]: second },
+      }),
+    )
+    store.dispatch(workspaceActions.openTerminal({ terminalId: first.id }))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "desktop",
+    })
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      terminalTabId(first.id),
+    )
+    expect(selectInFront(store.getState())).toBe(paneItemKey(terminalItem(first.id)))
+    check(store, "opened first terminal")
+
+    store.dispatch(selectTab("desktop", leadTab))
+    expect(selectFocusedSessionId(store.getState())).toBe(lead("desktop"))
+    check(store, "switched back to lead")
+
+    store.dispatch(selectTab("desktop", terminalTabId(first.id)))
+    expect(selectInFront(store.getState())).toBe(paneItemKey(terminalItem(first.id)))
+    check(store, "selected terminal tab")
+
+    store.dispatch(workspaceActions.openTerminal({ terminalId: second.id }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      terminalTabId(second.id),
+    )
+    check(store, "opened second terminal")
+
+    store.dispatch(workspaceActions.terminalsListed({ terminals: { [first.id]: first } }))
+    expect(
+      tabsOf(store.getState().issues.places, "desktop").tabs.map((tab) => tab.id),
+    ).toEqual([terminalTabId(first.id)])
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      terminalTabId(first.id),
+    )
+    expect(selectInFront(store.getState())).toBe(paneItemKey(terminalItem(first.id)))
+    check(store, "dropped removed terminal tab")
+
+    store.dispatch(workspaceActions.terminalsListed({ terminals: {} }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(leadTab)
+    expect(selectFocusedSessionId(store.getState())).toBe(lead("desktop"))
+    check(store, "fell back to lead after last terminal gone")
+  })
+
+  it("keeps chat and terminal side by side when opened beside each other in a project", async () => {
+    const store = await start()
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    store.dispatch(showLead("desktop"))
+    const first = shell(1, "desktop", "dev")
+    store.dispatch(workspaceActions.terminalsListed({ terminals: { [first.id]: first } }))
+
+    store.dispatch(workspaceActions.openedTerminalBeside({ terminalId: first.id, room }))
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "desktop",
+    })
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(leadTab)
+    const panes = store.getState().workspace.panes!
+    expect(paneIds(panes)).toContain(lead("desktop"))
+    expect(paneShowingItem(panes, terminalItem(first.id))).toBeDefined()
+    check(store, "terminal opened beside lead")
+
+    fromNewTab(store, "desktop", { kind: "terminal", terminalId: first.id })
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      terminalTabId(first.id),
+    )
+    store.dispatch(workspaceActions.openedBeside({ sessionId: "b", room }))
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      terminalTabId(first.id),
+    )
+    const panesAfterChat = store.getState().workspace.panes!
+    expect(paneShowingItem(panesAfterChat, terminalItem(first.id))).toBeDefined()
+    expect(paneIds(panesAfterChat)).toContain("b")
+    check(store, "chat opened beside terminal")
   })
 })

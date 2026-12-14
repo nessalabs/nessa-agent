@@ -672,6 +672,19 @@ jobs:
         run: pnpm build && mkdir -p target/eval && rm -rf target/eval/web && cp -r dist target/eval/web
       - name: Install Playwright Chromium for desktop eval smoke
         run: pnpm exec playwright install chromium
+      - id: ghostty-pin
+        run: echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: .vendor/pty-runtime
+          key: ghostty-${{ runner.os }}-${{ runner.arch }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}
+      - name: Build the Ghostty terminal library
+        run: |
+          set -euo pipefail
+          ghostty="$(scripts/terminal/ghostty.sh)"
+          eval "$ghostty"
+          : "${PTY_RUNTIME_GHOSTTY_SOURCE:?}"
+          echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       - name: Assemble the Linux desktop runtime
         run: node scripts/desktop/prepare.mjs
       # This is the one platform where Tauri has a native WebDriver for the

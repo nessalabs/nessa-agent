@@ -3,15 +3,31 @@
  * channel in front, a pane's close ends one. The gateway owns each terminal
  * and its list; these ask it, then show what it answered.
  */
-import { TerminalOpenError, type TerminalFit } from "../../application/ports"
-import { focusedChannel, paneShowingItem } from "../../application/workspace-state"
+import type { PaneKey } from "../../../split-panes/model/pane-layout"
+import type { TerminalFit } from "../../application/ports"
+import {
+  focusedChannel,
+  paneShowingItem,
+  type WorkspaceState,
+} from "../../application/workspace-state"
 import { terminalItem } from "../../model/pane-item"
-import { terminalsById, type TerminalEntry } from "../../model/terminal"
+import {
+  TerminalOpenError,
+  terminalsById,
+  type TerminalEntry,
+} from "../../model/terminal"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
 /** The fit a terminal starts at, before any view has measured itself. */
 const startFit: TerminalFit = { cols: 100, rows: 30 }
+
+export function terminalTargetChannel(
+  state: WorkspaceState,
+  channelId?: string,
+): string | undefined {
+  return channelId || focusedChannel(state) || state.view.channelId || undefined
+}
 
 /**
  * Opens a new shell in `channelId` — the channel in front when none is
@@ -20,20 +36,30 @@ const startFit: TerminalFit = { cols: 100, rows: 30 }
  * `TerminalOpenError` the caller shows.
  */
 export function newTerminal(
-  options: { channelId?: string; beside?: boolean } = {},
+  options: {
+    channelId?: string
+    beside?: boolean
+    target?: PaneKey
+    isCurrent?: () => boolean
+    show?: (terminalId: string) => void
+  } = {},
 ): WorkspaceCommand<Promise<string | undefined>> {
   return async (dispatch, getState, { terminals, newId }) => {
     if (!terminals) return undefined
-    const state = getState().workspace
-    const channelId =
-      options.channelId || focusedChannel(state) || state.view.channelId || undefined
+    const channelId = terminalTargetChannel(getState().workspace, options.channelId)
     const entry = await terminals.open({ kind: "shell", channelId }, newId(), startFit)
+    if (options.isCurrent && !options.isCurrent()) {
+      void terminals.close(entry.id).catch(() => undefined)
+      return undefined
+    }
     dispatch(listedNow(entry))
-    dispatch(
-      options.beside
-        ? openTerminalBeside({ terminalId: entry.id })
-        : workspaceActions.openTerminal({ terminalId: entry.id }),
-    )
+    if (options.show) options.show(entry.id)
+    else
+      dispatch(
+        options.beside
+          ? openTerminalBeside({ terminalId: entry.id, target: options.target })
+          : workspaceActions.openTerminal({ terminalId: entry.id }),
+      )
     return entry.id
   }
 }
@@ -44,6 +70,7 @@ export function newTerminal(
  */
 export function openTerminalBeside(options: {
   terminalId: string
+  target?: PaneKey
   replace?: boolean
 }): WorkspaceCommand {
   return (dispatch, _getState, { measure }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError } from "@nessa/client"
+import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client"
 import type { TerminalProtocolMessage } from "../../application/ports"
 import type { TerminalEntry } from "../../model/terminal"
 import { settle } from "../../testing"
@@ -243,13 +243,49 @@ describe("the gateway's terminals", () => {
   )
 
   it("say why a terminal did not open", async () => {
+    const cases: readonly [string, string][] = [
+      ["terminal_unavailable", "unavailable"],
+      ["terminal_limit", "limit"],
+      ["terminal_place_unsupported", "elsewhere"],
+      ["terminal_folder_missing", "folder-missing"],
+      ["terminal_start_failed", "start-failed"],
+      ["channel_not_found", "not-found"],
+      ["conversation_not_found", "not-found"],
+      ["unknown_error_code", "unavailable"],
+      ["toString", "unavailable"],
+      ["constructor", "unavailable"],
+      ["__proto__", "unavailable"],
+    ]
+    for (const [code, reason] of cases) {
+      const { gateway, source } = setup()
+      gateway.client.terminals.open = () => Promise.reject(new NessaRpcError(code, code))
+      await expect(
+        source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
+      ).rejects.toMatchObject({ reason })
+    }
     const { gateway, source } = setup()
-    gateway.client.terminals.open = () =>
-      Promise.reject(Object.assign(new Error("x"), { name: "NessaRpcError" }))
+    gateway.client.terminals.open = () => Promise.reject(new Error("transport reset"))
     await expect(
       source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
-    ).rejects.toMatchObject({
-      reason: "unavailable",
-    })
+    ).rejects.toMatchObject({ reason: "unavailable" })
+  })
+
+  it("reports an empty list without warning when the gateway has no terminals", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      for (const code of ["terminal_unavailable", "method_not_found"]) {
+        const { gateway, source } = setup()
+        gateway.client.terminals.list = () =>
+          Promise.reject(new NessaRpcError(code, code))
+        const lists: (readonly TerminalEntry[])[] = []
+        const stop = source.follow((list) => lists.push(list))
+        await settle()
+        expect(lists.at(-1)).toEqual([])
+        stop()
+      }
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

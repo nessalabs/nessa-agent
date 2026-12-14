@@ -10,6 +10,7 @@ import { GroupHeader } from "@nessa-ui/react/group-header"
 import {
   closeTerminal,
   openTerminal,
+  openTerminalBeside,
   renameTerminal,
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -29,6 +30,7 @@ import { useNow } from "../../../../clock"
 import { IconButton } from "../../../ui/icon-button"
 import { ListRow } from "../../../ui/list-row"
 import { WorkingWords } from "../chrome/working-words"
+import { useBesideKey } from "../session-actions"
 import { RenameField } from "../session-row-actions"
 import {
   TerminalIcon,
@@ -70,6 +72,7 @@ export const TerminalRows = memo(function TerminalRows({
 
 const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: string }) {
   const dispatch = useWorkspaceDispatch()
+  const besideKey = useBesideKey()
   const terminal = useWorkspaceSelector((state) => selectTerminal(state, terminalId))
   const shown = useWorkspaceSelector((state) => selectTerminalShown(state, terminalId))
   // The name being typed, while the person renames it here.
@@ -83,6 +86,12 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
   const activeStatus =
     status && status.state !== "idle" ? terminalStatusLine(status) : undefined
   const label = terminalStatusSummary(agent, status)
+  const activate = (event: { metaKey: boolean; ctrlKey: boolean }) =>
+    dispatch(
+      besideKey.asks(event)
+        ? openTerminalBeside({ terminalId: terminal.id })
+        : openTerminal({ terminalId: terminal.id }),
+    )
   return (
     <ListRow
       role="option"
@@ -98,14 +107,14 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
       className="workspace-session workspace-terminal-row"
       data-drag-item={paneItemKey(terminalItem(terminal.id))}
       data-renaming={renaming || undefined}
-      onClick={() => {
-        if (!renaming) dispatch(openTerminal({ terminalId: terminal.id }))
+      onClick={(event) => {
+        if (!renaming) activate(event)
       }}
       onDoubleClick={() => setDraft(terminal.title)}
       onKeyDown={(event) => {
         if (renaming || event.key !== "Enter") return
         event.preventDefault()
-        dispatch(openTerminal({ terminalId: terminal.id }))
+        activate(event)
       }}
       leading={<TerminalIcon agent={agent} size={18} />}
       title={
@@ -198,6 +207,7 @@ const TerminalBranchRow = memo(function TerminalBranchRow({
   channelId: string
 }) {
   const dispatch = useWorkspaceDispatch()
+  const besideKey = useBesideKey()
   const terminal = useWorkspaceSelector((state) => selectTerminal(state, terminalId))
   const shown = useWorkspaceSelector((state) => selectTerminalShown(state, terminalId))
   if (!terminal) return null
@@ -221,7 +231,13 @@ const TerminalBranchRow = memo(function TerminalBranchRow({
         unread={status?.state === "done"}
         aria-label={label ? `${terminal.title}. ${label}.` : terminal.title}
         data-drag-item={paneItemKey(terminalItem(terminal.id))}
-        onClick={() => dispatch(openTerminal({ terminalId: terminal.id }))}
+        onClick={(event) =>
+          dispatch(
+            besideKey.asks(event)
+              ? openTerminalBeside({ terminalId: terminal.id })
+              : openTerminal({ terminalId: terminal.id }),
+          )
+        }
         leading={<TerminalIcon agent={agent} size={16} />}
         title={
           <WorkingWords working={working} spoken>

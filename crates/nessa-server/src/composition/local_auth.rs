@@ -126,9 +126,13 @@ use nessa_sync::replication::domain::Id as RecordId;
 use nessa_webhooks::infrastructure::{HttpsWebhook, SystemResolver};
 #[cfg(unix)]
 use std::collections::HashSet;
-#[cfg(unix)]
-use std::path::PathBuf;
-use std::{collections::HashMap, io, path::Path, sync::Arc, time::UNIX_EPOCH};
+use std::{
+    collections::HashMap,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::UNIX_EPOCH,
+};
 #[cfg(unix)]
 use tokio::runtime::Handle;
 use uuid::Uuid;
@@ -1006,40 +1010,8 @@ pub(super) async fn product_state(
                 .ok()
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
-    if let Some(engine) = crate::terminal::prepared_engine(namespace, helper) {
-        let hub = crate::terminal::TerminalHub::with_resume(
-            Some(engine),
-            Arc::new(crate::terminal::SystemTerminalClock),
-            Some(crate::terminal::ResumeParts {
-                store: Arc::new(crate::terminal::FileResumeStore::new(
-                    namespace.join("terminals"),
-                )),
-                processes: Arc::new(crate::terminal::SystemProcesses),
-            }),
-        );
-        let host = Arc::new(crate::terminal::SystemTerminalHost);
-        if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
-            let resumed = hub.resume_saved(host.as_ref());
-            if resumed > 0 {
-                tracing::info!(target: "nessa::terminal", resumed, "terminal programs resumed after restart");
-            }
-        } else {
-            let later = Arc::clone(&hub);
-            let later_host = Arc::clone(&host);
-            let _ = std::thread::Builder::new()
-                .name("terminal-restore".into())
-                .spawn(move || {
-                    if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
-                        let resumed = later.resume_saved(later_host.as_ref());
-                        if resumed > 0 {
-                            tracing::info!(target: "nessa::terminal", resumed, "terminal programs resumed after restart");
-                        }
-                    }
-                });
-        }
+    if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
         product = product.with_terminals(hub, host);
-    } else if let Some(reason) = crate::terminal::unprepared_reason() {
-        tracing::warn!(reason, "terminals unavailable: pty runtime not built");
     }
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
@@ -2965,4 +2937,65 @@ fn agent_accounts(
             .map_err(|_| RunError::Agent("an account removal could not start".into()))?;
     }
     Ok(accounts)
+}
+
+fn prepare_terminal_runtime(
+    namespace: &Path,
+    helper: Option<PathBuf>,
+) -> Option<(
+    Arc<crate::terminal::TerminalHub>,
+    Arc<crate::terminal::SystemTerminalHost>,
+)> {
+    match crate::terminal::prepared_engine(namespace, helper) {
+        Ok(engine) => {
+            let hub = crate::terminal::TerminalHub::with_resume(
+                Some(engine),
+                Arc::new(crate::terminal::SystemTerminalClock),
+                Some(crate::terminal::ResumeParts {
+                    store: Arc::new(crate::terminal::FileResumeStore::new(
+                        namespace.join("terminals"),
+                    )),
+                    processes: Arc::new(crate::terminal::SystemProcesses),
+                }),
+            );
+            let host = Arc::new(crate::terminal::SystemTerminalHost);
+            if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
+                let resumed = hub.resume_saved(host.as_ref());
+                if resumed > 0 {
+                    tracing::info!(
+                        target: "nessa::terminal",
+                        resumed,
+                        "terminal programs resumed after restart"
+                    );
+                }
+            } else {
+                let later = Arc::clone(&hub);
+                let later_host = Arc::clone(&host);
+                let _ = std::thread::Builder::new()
+                    .name("terminal-restore".into())
+                    .spawn(move || {
+                        if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
+                            let resumed = later.resume_saved(later_host.as_ref());
+                            if resumed > 0 {
+                                tracing::info!(
+                                    target: "nessa::terminal",
+                                    resumed,
+                                    "terminal programs resumed after restart"
+                                );
+                            }
+                        }
+                    });
+            }
+            Some((hub, host))
+        }
+        Err(unavailable) => {
+            tracing::warn!(
+                target: "nessa::terminal",
+                reason = unavailable.reason(),
+                detail = %unavailable,
+                "terminals unavailable at startup"
+            );
+            None
+        }
+    }
 }
