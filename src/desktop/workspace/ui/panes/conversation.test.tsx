@@ -565,9 +565,11 @@ describe("a chat shared with the person opens in the same view, offering only wh
 
   it("names the owner in the comment-only note before typing", async () => {
     await guest("comment", { ownerName: "Alice" })
-    expect(host.querySelector("[data-shared-comment-only]")?.textContent).toBe(
+    const note = host.querySelector("[data-shared-comment-only]")
+    expect(note?.textContent).toBe(
       "You can comment on this chat but not send to it. Ask Alice for use access.",
     )
+    expect(note?.closest('[role="status"][aria-live="polite"]')).not.toBeNull()
   })
 
   it("falls back to the owner when ownerName is blank or unnamed", async () => {

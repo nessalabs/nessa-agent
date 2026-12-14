@@ -314,11 +314,13 @@ function GuestFoot({
   return (
     <>
       {given.send ? <WorkspaceSendRecovery sessionId={sessionId} /> : null}
-      {given.comment && !given.send ? (
-        <QuietNote status={false} data-shared-comment-only>
-          {commentOnlyShareSentence(ownerName)}
-        </QuietNote>
-      ) : null}
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {given.comment && !given.send ? (
+          <QuietNote status={false} data-shared-comment-only>
+            {commentOnlyShareSentence(ownerName)}
+          </QuietNote>
+        ) : null}
+      </div>
       {refused ? (
         <QuietNote data-shared-refused>That didn’t go through. Try again.</QuietNote>
       ) : null}
