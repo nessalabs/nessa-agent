@@ -16,11 +16,11 @@ const machine: DeviceMachine = {
 }
 
 describe("devices model", () => {
-  it("lists a cloud only while its connection is saved", () => {
+  it("lists a cloud only while it is connected", () => {
     const states = ["connected", "locked", "disconnected", null, undefined] as const
     expect(states.map((state) => [state, cloudListed(state)])).toEqual([
       ["connected", true],
-      ["locked", true],
+      ["locked", false],
       ["disconnected", false],
       [null, false],
       [undefined, false],

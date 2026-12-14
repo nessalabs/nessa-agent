@@ -11,6 +11,7 @@ const ADD_DEVICE = '[data-devices-action="add"]'
 const ADD_CLOUD = '[data-devices-add="cloud"]'
 const CLOUD_CHOICE = "[data-devices-add-cloud]"
 const BACK = '[data-devices-action="back"]'
+const ADD_PAGE = '[data-devices-page="add-device"]'
 
 export default story(
   {
@@ -96,9 +97,9 @@ export default story(
       )
       await waitFor(
         async () => agent37Reads,
-        (count) => count > 0,
+        (count) => count > 1,
         abort,
-        "Devices to read Agent37's state",
+        "Devices to read Agent37's state again after its first answer",
       )
       assert.equal(await page.locator(CLOUD_TILE).count(), 0)
 
@@ -118,6 +119,19 @@ export default story(
 
       boatState = "connected"
       await page.locator(BACK).click()
+      await waitFor(
+        () => page.locator(ADD_PAGE).count(),
+        (count) => count === 1,
+        abort,
+        "Back to return to Add device",
+      )
+      await page.locator(BACK).click()
+      await waitFor(
+        () => page.locator(DEVICES_LIST).count(),
+        (count) => count === 1,
+        abort,
+        "Back to return to the device list",
+      )
       await waitFor(
         () =>
           page

@@ -113,6 +113,6 @@ export function statusWord(status: DeviceStatus): string {
 
 export function cloudListed<State extends string>(
   state: State | null | undefined,
-): state is Extract<State, "connected" | "locked"> {
-  return state === "connected" || state === "locked"
+): state is Extract<State, "connected"> {
+  return state === "connected"
 }

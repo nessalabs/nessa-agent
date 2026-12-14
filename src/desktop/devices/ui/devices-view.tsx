@@ -417,16 +417,10 @@ function CloudTiles({
     return (
       <Tile
         key={id}
-        figure={
-          <CloudFigure
-            cloud={id}
-            dimmed={state !== "connected"}
-            className="devices-tile-figure"
-          />
-        }
+        figure={<CloudFigure cloud={id} className="devices-tile-figure" />}
         name={name}
         kind={kind}
-        status={state === "connected" ? "ready" : "offline"}
+        status="ready"
         // One word: where the cloud stands, said once beside its name.
         said={cloudWord(state)}
         onClick={() => onOpen(id)}
