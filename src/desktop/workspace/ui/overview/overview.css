@@ -27,7 +27,7 @@
 
 /* Wide enough, the peek sits beside the list, on a hairline. */
 .agents-overview[data-split] .agents-overview-surface {
-  grid-template-columns: minmax(var(--agents-list-min), 1fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(var(--agents-list-min), 0.55fr) minmax(0, 1.45fr);
 }
 
 /*
@@ -644,6 +644,7 @@ html:not(.dark) .agents-request {
  */
 .agents-overview-peek > .agents-peek {
   width: 100%;
+  max-width: none;
   margin-inline: auto;
 }
 
@@ -992,6 +993,7 @@ html:not(.dark) .agents-request {
 
 .agents-terminal-peek {
   display: flex;
+  max-width: none;
   flex-direction: column;
   height: 100%;
   min-height: 0;
