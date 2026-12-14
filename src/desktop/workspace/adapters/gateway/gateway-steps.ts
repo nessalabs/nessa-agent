@@ -135,7 +135,6 @@ export function shellReason(tool: ConversationTool): string | undefined {
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
 }
 
-/** Nessa's agent tools that are given a thread, or, `create_thread`, answer one. */
 const threadTools = new Set([
   "create_thread",
   "send_message",
@@ -147,14 +146,8 @@ const threadTools = new Set([
   "close_thread",
 ])
 
-/** Claude's harness names an MCP call `mcp__<server>__<tool>`, its server's `-` as `_`. */
 const claudeThreadTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
 
-/**
- * Which of Nessa's thread tools a call went to: by the server and tool the
- * gateway names, or, where the harness named no server, by the call's title,
- * as Nessa's shell is (`isNessaShell`).
- */
 function threadTool(tool: ConversationTool): string | undefined {
   const name = tool.mcp
     ? tool.mcp.server === NESSA_AGENT_TOOLS
@@ -164,13 +157,6 @@ function threadTool(tool: ConversationTool): string | undefined {
   return name !== undefined && threadTools.has(name) ? name : undefined
 }
 
-/**
- * The thread a call to Nessa's thread tools is about, named on its step so the
- * row shows that thread's pill: the `threadId` it was given, or for a
- * `create_thread` that answered, the `threadId` of its structured answer. A
- * harness that does not pass that answer on leaves only its text, where the
- * same field is read. Any other call names none.
- */
 export function namedThread(tool: ConversationTool): string | undefined {
   const name = threadTool(tool)
   if (name === undefined) return undefined
