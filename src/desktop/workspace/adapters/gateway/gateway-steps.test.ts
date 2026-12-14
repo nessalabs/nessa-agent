@@ -364,6 +364,21 @@ describe("a call to Nessa's thread tools names its thread", () => {
     ).toBe(made)
   })
 
+  it("knows a thread tool by its title where the harness named no server", () => {
+    const bare = { mcp: undefined, details: `{"threadId":"${made}"}` }
+    expect(call("create_thread", bare)).toBe(made)
+    expect(
+      call("create_thread", { ...bare, title: "mcp__nessa-agents__create_thread" }),
+    ).toBe(made)
+    expect(
+      call("create_thread", { ...bare, title: "mcp__nessa_agents__create_thread" }),
+    ).toBe(made)
+    expect(
+      call("create_thread", { ...bare, title: "mcp__slack__create_thread" }),
+    ).toBeUndefined()
+    expect(call("create_thread", { ...bare, title: "Read a.ts" })).toBeUndefined()
+  })
+
   it("names none for another server's tool, or an argument that is not a thread id", () => {
     expect(
       call("send_message", {

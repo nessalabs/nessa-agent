@@ -17,6 +17,13 @@ export default story(
     const { conversationId: parentId } = await client.conversation.create({
       agent: "codex",
     })
+    // A chat is listed once it has a turn.
+    await world.agent("codex").queueTurn({
+      steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
+    })
+    const seedPrompt = "seed"
+    await client.conversation.submit(client.conversation.prepare(parentId, seedPrompt))
+    await waitForTurn(client, parentId, new Set(), seedPrompt, abort, "the seed turn")
     const window = await people.owner.window("chromium")
     const dock = await openChat(window.page, parentId)
 
@@ -27,6 +34,15 @@ export default story(
           title: "create_thread",
           call: { server: "nessa-agents", tool: "create_thread", arguments: {} },
           save: "thread",
+        },
+        {
+          do: "tool",
+          title: "send_message",
+          call: {
+            server: "nessa-agents",
+            tool: "send_message",
+            arguments: { threadId: "${thread.threadId}", message: "child task" },
+          },
         },
         { do: "text", chunks: [STARTED, "`${thread.threadId}`", " to do it."] },
         { do: "end" },
@@ -61,12 +77,18 @@ export default story(
     const prose = await message.innerText()
     assert.equal(prose.includes(childId), false, `the id showed as text: ${prose}`)
 
-    // The create_thread step names the thread it made, from its answer alone.
+    // The create_thread step names the thread it made, from its answer alone,
+    // and send_message the thread it was given.
     await message.locator('[data-slot="tool-trace-line"]').click({ timeout: STEP_MS })
     const stepPill = message.locator(
       `[data-slot="tool-trace-step"] ${chat.chatPill(childId)}[data-still]`,
     )
-    await stepPill.first().waitFor({ state: "visible", timeout: STEP_MS })
+    await waitFor(
+      async () => await stepPill.count(),
+      (count) => count === 2,
+      abort,
+      "both thread steps to show the new thread's pill",
+    )
 
     await replyPill.first().click({ timeout: STEP_MS })
     await waitFor(

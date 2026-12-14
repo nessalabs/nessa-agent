@@ -135,6 +135,35 @@ export function shellReason(tool: ConversationTool): string | undefined {
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
 }
 
+/** Nessa's agent tools that are given a thread, or, `create_thread`, answer one. */
+const threadTools = new Set([
+  "create_thread",
+  "send_message",
+  "subscribe",
+  "stop_thread",
+  "open_thread",
+  "focus_pane",
+  "close_pane",
+  "close_thread",
+])
+
+/** Claude's harness names an MCP call `mcp__<server>__<tool>`, its server's `-` as `_`. */
+const claudeThreadTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
+
+/**
+ * Which of Nessa's thread tools a call went to: by the server and tool the
+ * gateway names, or, where the harness named no server, by the call's title,
+ * as Nessa's shell is (`isNessaShell`).
+ */
+function threadTool(tool: ConversationTool): string | undefined {
+  const name = tool.mcp
+    ? tool.mcp.server === NESSA_AGENT_TOOLS
+      ? tool.mcp.tool
+      : undefined
+    : (claudeThreadTool.exec(tool.title)?.[1] ?? tool.title)
+  return name !== undefined && threadTools.has(name) ? name : undefined
+}
+
 /**
  * The thread a call to Nessa's thread tools is about, named on its step so the
  * row shows that thread's pill: the `threadId` it was given, or for a
@@ -143,11 +172,12 @@ export function shellReason(tool: ConversationTool): string | undefined {
  * same field is read. Any other call names none.
  */
 export function namedThread(tool: ConversationTool): string | undefined {
-  if (tool.mcp?.server !== NESSA_AGENT_TOOLS) return undefined
-  const args = jsonObject(tool.mcp.argumentsJson) ?? mcpInput(jsonObject(tool.input))
+  const name = threadTool(tool)
+  if (name === undefined) return undefined
+  const args = jsonObject(tool.mcp?.argumentsJson) ?? mcpInput(jsonObject(tool.input))
   const given = args?.threadId
   if (typeof given === "string" && isChatId(given)) return given
-  if (tool.mcp.tool !== "create_thread" || tool.status !== "completed") return undefined
+  if (name !== "create_thread" || tool.status !== "completed") return undefined
   if (tool.structuredContent !== undefined) {
     const answered = jsonObject(tool.structuredContent)?.threadId
     return typeof answered === "string" && isChatId(answered) ? answered : undefined
