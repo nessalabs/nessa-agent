@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import { makeDesktopStore } from "../../store"
+import { createToasts, Toaster, ToastsProvider } from "../../toasts"
+import { loadWorkspace, terminalsListed } from "../../workspace/adapters/store/commands"
+import type { TerminalSource, TerminalView } from "../../workspace/application/ports"
+import { createQuestionFlights } from "../../workspace/application/question-flights"
+import {
+  TERMINAL_OPEN_FAILED_TITLE,
+  TerminalOpenError,
+  terminalOpenFailureWords,
+  type TerminalEntry,
+} from "../../workspace/model/terminal"
+import {
+  fakeSource,
+  keptFilter,
+  roomyGrid,
+  settle,
+  testIndex,
+} from "../../workspace/testing"
+import { TerminalSourceProvider } from "../../workspace/ui/terminals/terminal-source"
+import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
+import { issuesActions, selectProjectTabs } from "../adapters/store/issues-store"
+import { showProject } from "../adapters/store/project-tabs-commands"
+import { terminalTabId } from "../model/project-tabs"
+import { IssuesProvider } from "./issues-context"
+import { ProjectPage } from "./project-page"
+
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  class Observer {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.assign(globalThis, { ResizeObserver: Observer, IntersectionObserver: Observer })
+  Element.prototype.scrollTo ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia
+  host = document.createElement("div")
+  document.body.append(host)
+})
+
+afterEach(() => host.remove())
+
+const timers = {
+  now: () => 1_700_000_000_000,
+  elapsed: () => 0,
+  after: () => () => undefined,
+}
+const termId = (n: number) => `t_${n.toString(16).padStart(32, "0")}`
+
+const shellEntry = (
+  n: number,
+  channelId: string,
+  title: string,
+  agent?: string,
+): TerminalEntry => ({
+  id: termId(n),
+  title,
+  kind: "shell",
+  channelId,
+  requestId: `req-${n}`,
+  folder: "/tmp/project",
+  shell: "/bin/zsh",
+  runsOn: "here",
+  startedAtMs: 1_000 + n,
+  state: "running",
+  ...(agent
+    ? {
+        programStatus: {
+          state: "working",
+          app: agent,
+          updatedAtMs: 1_000 + n,
+        },
+      }
+    : {}),
+})
+
+function stubTerminalSource(open: TerminalSource["open"]): TerminalSource {
+  return {
+    follow(onList) {
+      onList([])
+      return () => {}
+    },
+    open,
+    view: () =>
+      ({
+        subscribe: () => () => {},
+        fit: () => {},
+        focus: () => {},
+        input: () => {},
+        history: () => {},
+        release: () => {},
+      }) as unknown as TerminalView,
+    input: () => {},
+    close: async () => {},
+    rename: async () => {},
+  }
+}
+
+async function mountProjectPage(terminalSource?: TerminalSource) {
+  let next = 0
+  const store = makeDesktopStore({
+    workspace: fakeSource(testIndex()),
+    terminals: terminalSource,
+    now: () => 1000,
+    newId: () => `id-${++next}`,
+    measure: () => roomyGrid,
+    overviewFilter: keptFilter(),
+    questionFlights: createQuestionFlights(),
+  })
+  await store.dispatch(loadWorkspace())
+  await settle()
+  store.dispatch(showProject("desktop"))
+  const toasts = createToasts(timers)
+  const issues = inMemoryIssues()
+  const root = createRoot(host)
+  await act(async () => {
+    root.render(
+      <ClockProvider now={timers.now} elapsed={timers.elapsed}>
+        <ToastsProvider toasts={toasts}>
+          <Provider store={store}>
+            <TerminalSourceProvider source={terminalSource}>
+              <IssuesProvider
+                source={{ gateway: (id) => (id === "local" ? issues : undefined) }}
+                timers={timers}
+                newId={() => `issue-${++next}`}
+              >
+                <ProjectPage
+                  project="desktop"
+                  panes={<div data-testid="pane-slot">panes</div>}
+                />
+                <Toaster />
+              </IssuesProvider>
+            </TerminalSourceProvider>
+          </Provider>
+        </ToastsProvider>
+      </ClockProvider>,
+    )
+    await settle()
+  })
+  return { store, root, toasts }
+}
+
+describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
+  it("opens a terminal tab from the NewTab Terminal tile and removes the New tab", async () => {
+    const entry = shellEntry(1, "desktop", "dev-shell", "claude")
+    const open = vi.fn<TerminalSource["open"]>(async () => entry)
+    const { store, root } = await mountProjectPage(stubTerminalSource(open))
+    try {
+      await act(async () => {
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const tile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      expect(tile).toBeDefined()
+      await act(async () => {
+        tile?.click()
+        await settle()
+      })
+      expect(open).toHaveBeenCalledWith(
+        expect.objectContaining({ channelId: "desktop", kind: "shell" }),
+        expect.any(String),
+        expect.any(Object),
+      )
+      const tabs = selectProjectTabs(store.getState(), "desktop")
+      expect(tabs.front).toBe(terminalTabId(entry.id))
+      expect(tabs.tabs.some((tab) => tab.kind === "new")).toBe(false)
+      const tabButton = host.querySelector<HTMLElement>(
+        `[role="tab"][data-tab="${CSS.escape(terminalTabId(entry.id))}"]`,
+      )
+      expect(tabButton?.textContent).toContain("dev-shell")
+      expect(host.querySelector('[data-testid="pane-slot"]')).not.toBeNull()
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("keeps the New tab open and raises the failure toast when opening a terminal fails", async () => {
+    const open = vi.fn<TerminalSource["open"]>(async () => {
+      throw new TerminalOpenError("folder-missing")
+    })
+    const { store, root } = await mountProjectPage(stubTerminalSource(open))
+    try {
+      await act(async () => {
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const tile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      expect(tile).toBeDefined()
+      await act(async () => {
+        tile?.click()
+        await settle()
+      })
+      const tabs = selectProjectTabs(store.getState(), "desktop")
+      expect(tabs.tabs.some((tab) => tab.kind === "new")).toBe(true)
+      expect(tabs.front.startsWith("new:")).toBe(true)
+      const toast = host.querySelector<HTMLElement>("[data-toast]")
+      expect(toast?.textContent).toContain(TERMINAL_OPEN_FAILED_TITLE)
+      expect(toast?.textContent).toContain(terminalOpenFailureWords["folder-missing"])
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("hides the Terminal tile when no terminal source is mounted and searches open project terminals", async () => {
+    const { store, root } = await mountProjectPage(undefined)
+    try {
+      const entry = shellEntry(2, "desktop", "build-watch")
+      await act(async () => {
+        store.dispatch(terminalsListed({ terminals: { [entry.id]: entry } }))
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const tile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      expect(tile).toBeUndefined()
+      const newTab = selectProjectTabs(store.getState(), "desktop").front
+      await act(async () => {
+        store.dispatch(
+          issuesActions.newTabTyped({
+            project: "desktop",
+            tab: newTab,
+            query: "build-watch",
+          }),
+        )
+        await settle()
+      })
+      const option = host.querySelector<HTMLElement>('[data-row="terminal"]')
+      expect(option?.textContent).toContain("build-watch")
+      await act(async () => {
+        option?.click()
+        await settle()
+      })
+      expect(selectProjectTabs(store.getState(), "desktop").front).toBe(
+        terminalTabId(termId(2)),
+      )
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+})

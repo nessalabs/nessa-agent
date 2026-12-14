@@ -10,12 +10,13 @@ import {
   terminalOpenFailures,
   type TerminalOpenFailure,
 } from "../../model/terminal"
-import { useWorkspaceFrame, type WorkspaceFrame } from "../workspace-frame"
+import {
+  useWorkspaceFrame,
+  type OpenTerminalOptions,
+  type WorkspaceFrame,
+} from "../workspace-frame"
 
-export interface OpenTerminalOptions {
-  readonly channelId?: string
-  readonly beside?: boolean
-}
+export type { OpenTerminalOptions }
 
 function nextStepAction(
   reason: TerminalOpenFailure,
@@ -55,13 +56,12 @@ export function resolveTerminalOpenFailures(resolve: (key: string) => void): voi
   for (const reason of terminalOpenFailures) resolve(terminalOpenFailureKey(reason))
 }
 
-export function useOpenTerminal(
-  frameOverride?: WorkspaceFrame,
+function useTerminalOpener(
+  frame: WorkspaceFrame,
+  scopedToMount: boolean,
 ): (options?: OpenTerminalOptions) => void {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
-  const contextFrame = useWorkspaceFrame()
-  const frame = frameOverride ?? contextFrame
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const attempt = useRef(0)
@@ -86,12 +86,13 @@ export function useOpenTerminal(
       }
       void dispatch(newTerminal(options)).then(
         (terminalId) => {
-          if (!mounted.current || attempt.current !== mine) return
+          if (scopedToMount && (!mounted.current || attempt.current !== mine)) return
           if (terminalId === undefined) return
           resolveTerminalOpenFailures(resolve)
+          options.onOpened?.(terminalId)
         },
         (error: unknown) => {
-          if (!mounted.current || attempt.current !== mine) return
+          if (scopedToMount && (!mounted.current || attempt.current !== mine)) return
           const note = terminalOpenFailureNote(error)
           const hasChannel =
             channelId !== undefined &&
@@ -111,7 +112,22 @@ export function useOpenTerminal(
         },
       )
     },
-    [dispatch, frame, raise, resolve, store],
+    [dispatch, frame, raise, resolve, scopedToMount, store],
   )
   return open
+}
+
+export function useWindowOpenTerminal(
+  frame: WorkspaceFrame,
+): (options?: OpenTerminalOptions) => void {
+  return useTerminalOpener(frame, true)
+}
+
+export function useOpenTerminal(
+  frameOverride?: WorkspaceFrame,
+): (options?: OpenTerminalOptions) => void {
+  const contextFrame = useWorkspaceFrame()
+  const frame = frameOverride ?? contextFrame
+  const fallback = useTerminalOpener(frame, false)
+  return frame.openTerminal ?? fallback
 }

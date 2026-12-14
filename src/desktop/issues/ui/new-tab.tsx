@@ -17,6 +17,10 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
+import { terminalAgentOf } from "../../workspace/model/terminal"
+import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
+import { useTerminalSource } from "../../workspace/ui/terminals/terminal-source"
+import { useOpenTerminal } from "../../workspace/ui/terminals/use-open-terminal"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
@@ -44,8 +48,11 @@ export function NewTab({
 }) {
   const dispatch = useWorkspaceDispatch()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
+  const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
+  const terminalSource = useTerminalSource()
+  const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
   const [at, setAt] = useState(0)
   const field = useRef<HTMLInputElement>(null)
@@ -61,10 +68,19 @@ export function NewTab({
     [],
   )
   const all = useMemo(() => Object.values(sessions), [sessions])
+  const allTerminals = useMemo(() => Object.values(terminals), [terminals])
   const [engine] = useSearchEngine()
   const rows = useMemo(
-    () => newTabRows(all, { project, lead, query, models, template: templateOf(engine) }),
-    [all, project, lead, query, models, engine],
+    () =>
+      newTabRows(all, {
+        project,
+        lead,
+        query,
+        models,
+        terminals: allTerminals,
+        template: templateOf(engine),
+      }),
+    [all, allTerminals, project, lead, query, models, engine],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))
@@ -72,7 +88,9 @@ export function NewTab({
     choose(
       row.kind === "chat"
         ? { kind: "chat", sessionId: row.sessionId }
-        : { kind: "browser", url: row.url },
+        : row.kind === "terminal"
+          ? { kind: "terminal", terminalId: row.terminalId }
+          : { kind: "browser", url: row.url },
     )
   const rowId = (index: number) => `${list}-${index}`
   return (
@@ -119,7 +137,13 @@ export function NewTab({
           >
             {rows.map((row, index) => (
               <ResultRow
-                key={row.kind === "chat" ? row.sessionId : row.kind}
+                key={
+                  row.kind === "chat"
+                    ? row.sessionId
+                    : row.kind === "terminal"
+                      ? row.terminalId
+                      : row.kind
+                }
                 id={rowId(index)}
                 row={row}
                 selected={index === shown}
@@ -153,6 +177,24 @@ export function NewTab({
                 label="New chat"
                 onOpen={() => dispatch(newChatInNewTab(project, tab))}
               />
+              {terminalSource ? (
+                <Tile
+                  icon={<DesktopIcon name="terminal" />}
+                  label="Terminal"
+                  onOpen={() =>
+                    openTerminal({
+                      channelId: project,
+                      onOpened: (terminalId) =>
+                        dispatch(
+                          chooseInNewTab(project, tab, {
+                            kind: "terminal",
+                            terminalId,
+                          }),
+                        ),
+                    })
+                  }
+                />
+              ) : null}
               <Tile
                 icon={<DesktopIcon name="site" />}
                 label="Browser"
@@ -217,14 +259,23 @@ function ResultRow({
       ? root.workspace.sessions[row.sessionId]
       : undefined,
   )
+  const terminal = useWorkspaceSelector((root) =>
+    row.kind === "terminal" && Object.hasOwn(root.workspace.terminals, row.terminalId)
+      ? root.workspace.terminals[row.terminalId]
+      : undefined,
+  )
   const title =
     row.kind === "chat"
       ? session?.title.trim()
         ? session.title
         : "New chat"
-      : row.kind === "site"
-        ? `Open ${hostOf(row.url)}`
-        : `Search the web for “${row.query}”`
+      : row.kind === "terminal"
+        ? terminal?.title.trim()
+          ? terminal.title
+          : "Terminal"
+        : row.kind === "site"
+          ? `Open ${hostOf(row.url)}`
+          : `Search the web for “${row.query}”`
   return (
     <ListRow
       id={id}
@@ -240,6 +291,8 @@ function ResultRow({
           ) : (
             <DesktopIcon name="newSession" />
           )
+        ) : row.kind === "terminal" ? (
+          <TerminalIcon agent={terminalAgentOf(terminal)} size={18} />
         ) : (
           <DesktopIcon name="site" />
         )

@@ -191,14 +191,24 @@ const placesSlice = createSlice({
 export const placesActions = placesSlice.actions
 export const placesReducer = placesSlice.reducer
 
-export function followed(
-  state: PlacesState,
-  at: { project: string; lead: boolean; sessionId: string } | null,
-): PlacesState {
+export type FollowedTarget =
+  | {
+      readonly kind: "chat"
+      readonly project: string
+      readonly lead: boolean
+      readonly sessionId: string
+    }
+  | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
+
+export function followed(state: PlacesState, at: FollowedTarget | null): PlacesState {
   if (at === null)
     return state.shown.kind === "panes" ? state : { ...state, shown: { kind: "panes" } }
   return change(state, at.project, (tabs) =>
-    at.lead ? tabsModel.toLead(tabs) : tabsModel.followChat(tabs, at.sessionId),
+    at.kind === "terminal"
+      ? tabsModel.followTerminal(tabs, at.terminalId)
+      : at.lead
+        ? tabsModel.toLead(tabs)
+        : tabsModel.followChat(tabs, at.sessionId),
   )
 }
 
@@ -229,6 +239,21 @@ export function sessionsGone(state: PlacesState, gone: ReadonlySet<string>): Pla
       .chatSessions(tabs)
       .filter((id) => gone.has(id))
       .reduce(tabsModel.dropSession, tabs)
+    if (kept !== tabs) projects = { ...projects, [project]: kept }
+  }
+  return projects === state.projects ? state : { ...state, projects }
+}
+
+export function terminalsGone(
+  state: PlacesState,
+  gone: ReadonlySet<string>,
+): PlacesState {
+  let projects = state.projects
+  for (const [project, tabs] of Object.entries(state.projects)) {
+    const kept = tabsModel
+      .terminalTabs(tabs)
+      .filter((id) => gone.has(id))
+      .reduce(tabsModel.dropTerminal, tabs)
     if (kept !== tabs) projects = { ...projects, [project]: kept }
   }
   return projects === state.projects ? state : { ...state, projects }

@@ -42,6 +42,12 @@ export interface ChannelSettingsOpenOptions {
   readonly onClosed?: () => void
 }
 
+export interface OpenTerminalOptions {
+  readonly channelId?: string
+  readonly beside?: boolean
+  readonly onOpened?: (terminalId: string) => void
+}
+
 export interface WorkspaceFrame {
   /** The chord bound to a command in this layout, written out; none when it has none. */
   shortcut(command: ShortcutCommand): string | undefined
@@ -51,6 +57,7 @@ export interface WorkspaceFrame {
   showRow(sessionId: string): void
   openChannelSettings(channelId: string, options?: ChannelSettingsOpenOptions): void
   showTerminals(channelId?: string): void
+  openTerminal?: (options?: OpenTerminalOptions) => void
 }
 
 const FrameContext = createContext<WorkspaceFrame>({

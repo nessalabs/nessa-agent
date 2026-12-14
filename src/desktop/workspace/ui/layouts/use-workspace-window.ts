@@ -98,10 +98,11 @@ import type { ChannelSettingsRequest } from "../channel-settings/channel-setting
 import type { SwitcherMode } from "../quick-switcher/quick-switcher"
 import {
   resolveTerminalOpenFailures,
-  useOpenTerminal,
+  useWindowOpenTerminal,
 } from "../terminals/use-open-terminal"
 import {
   type ChannelSettingsOpenOptions,
+  type OpenTerminalOptions,
   type ShortcutCommand,
   type WorkspaceFrame,
 } from "../workspace-frame"
@@ -115,6 +116,7 @@ function useWindowFrame(
   openSwitcher: (mode: SwitcherMode) => void,
   openChannelSettings: (channelId: string, options?: ChannelSettingsOpenOptions) => void,
   showTerminals: (channelId?: string) => void,
+  openTerminal: RefObject<(options?: OpenTerminalOptions) => void>,
 ): WorkspaceFrame {
   const latest = useRef({ openSwitcher, openChannelSettings, showTerminals })
   latest.current = { openSwitcher, openChannelSettings, showTerminals }
@@ -125,6 +127,7 @@ function useWindowFrame(
       openChannelSettings: (channelId, options) =>
         latest.current.openChannelSettings(channelId, options),
       showTerminals: (channelId) => latest.current.showTerminals(channelId),
+      openTerminal: (options) => openTerminal.current(options),
       showRow: (sessionId) =>
         requestAnimationFrame(() => {
           const scope = root.current
@@ -139,7 +142,7 @@ function useWindowFrame(
           row?.focus({ preventScroll: true })
         }),
     }),
-    [bindings, root],
+    [bindings, openTerminal, root],
   )
 }
 
@@ -586,14 +589,17 @@ function useWorkspaceSwitcher(
     },
     [dispatch, dockPanel, leavePlaces, region, root, store],
   )
+  const openTerminalRef = useRef<(options?: OpenTerminalOptions) => void>(() => undefined)
   const frame = useWindowFrame(
     root,
     workspaceShortcuts,
     setSwitcher,
     openChannelSettings,
     showTerminals,
+    openTerminalRef,
   )
-  const openTerminalShell = useOpenTerminal(frame)
+  const openTerminalShell = useWindowOpenTerminal(frame)
+  openTerminalRef.current = openTerminalShell
   // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
   // On Tasks any window key docks the expanded panel first, one it declines
   // included: a key is the person turning back to the workspace, and what it
