@@ -110,3 +110,9 @@ export function statusWord(status: DeviceStatus): string {
       return "Waiting"
   }
 }
+
+export function cloudListed<State extends string>(
+  state: State | null | undefined,
+): state is Extract<State, "connected"> {
+  return state === "connected"
+}

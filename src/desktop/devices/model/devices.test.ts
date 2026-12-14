@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type DeviceMachine, bytes, hubCard, statusWord } from "./devices"
+import { type DeviceMachine, bytes, cloudListed, hubCard, statusWord } from "./devices"
 
 const GB = 1024 ** 3
 const machine: DeviceMachine = {
@@ -16,6 +16,17 @@ const machine: DeviceMachine = {
 }
 
 describe("devices model", () => {
+  it("lists a cloud only while it is connected", () => {
+    const states = ["connected", "locked", "disconnected", null, undefined] as const
+    expect(states.map((state) => [state, cloudListed(state)])).toEqual([
+      ["connected", true],
+      ["locked", false],
+      ["disconnected", false],
+      [null, false],
+      [undefined, false],
+    ])
+  })
+
   it("reads the hub's usage in people's units", () => {
     const hub = hubCard({
       ...machine,

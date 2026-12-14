@@ -25,7 +25,7 @@ import { clouds, cloudProvider, type Cloud } from "../../clouds/model/clouds"
 import { CloudFigure } from "../../clouds/ui/cloud-figure"
 import { useCloudStates } from "../../clouds/ui/cloud-states"
 import type { CloudState, DevicesGateway } from "../adapters/devices-gateway"
-import { hubCard, type HubCard, type Usage } from "../model/devices"
+import { cloudListed, hubCard, type HubCard, type Usage } from "../model/devices"
 import type { IntroducedPhone } from "../model/introduced-phones"
 import { AllowPhoneDialog } from "./allow-phone-dialog"
 import { Dot, Tile } from "./device-tile"
@@ -401,10 +401,6 @@ function cloudWord(cloud: CloudState | null): string {
         : "Not connected"
 }
 
-/**
- * A tile for each cloud: Boat's state comes with the list's own read; each
- * other cloud's is read beside it, again on each of the list's reads.
- */
 function CloudTiles({
   boat,
   seen,
@@ -417,24 +413,18 @@ function CloudTiles({
   const states = useCloudStates(seen)
   return clouds.map(({ id, name, kind }) => {
     const state = id === "boat" ? boat : states[id]
-    if (state === undefined) return null
+    if (!cloudListed(state)) return null
     return (
       <Tile
         key={id}
-        figure={
-          <CloudFigure
-            cloud={id}
-            dimmed={state !== "connected"}
-            className="devices-tile-figure"
-          />
-        }
+        figure={<CloudFigure cloud={id} className="devices-tile-figure" />}
         name={name}
         kind={kind}
-        status={state === "connected" ? "ready" : "offline"}
+        status="ready"
         // One word: where the cloud stands, said once beside its name.
         said={cloudWord(state)}
         onClick={() => onOpen(id)}
-        data-devices-cloud={state ?? "unknown"}
+        data-devices-cloud={state}
         data-devices-cloud-id={id}
       />
     )

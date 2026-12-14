@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import type { BoatGateway } from "../../settings/adapters/boat-gateway"
 import { BoatProvider } from "../../settings/ui/boat-row"
+import type { Agent37Gateway } from "../../settings/adapters/agent37-gateway"
+import { Agent37Provider } from "../../settings/ui/agent37-row"
 import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -70,6 +72,7 @@ async function mount(
   gateway: DevicesGateway,
   strict = false,
   boat?: BoatGateway,
+  agent37?: Agent37Gateway,
 ): Promise<{ host: HTMLElement; root: Root }> {
   const host = document.createElement("div")
   document.body.append(host)
@@ -77,15 +80,30 @@ async function mount(
   const view = (
     <ClockProvider now={() => 1_000_000} elapsed={() => 1_000_000}>
       <BoatProvider gateway={boat}>
-        <DevicesProvider gateway={gateway}>
-          <DevicesView />
-        </DevicesProvider>
+        <Agent37Provider gateway={agent37}>
+          <DevicesProvider gateway={gateway}>
+            <DevicesView />
+          </DevicesProvider>
+        </Agent37Provider>
       </BoatProvider>
     </ClockProvider>
   )
   await act(async () => root.render(strict ? <StrictMode>{view}</StrictMode> : view))
   await act(async () => {})
   return { host, root }
+}
+
+async function openAddCloud(host: HTMLElement, cloud: string) {
+  await act(async () =>
+    (host.querySelector('[data-devices-action="add"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector('[data-devices-add="cloud"]') as HTMLElement).click(),
+  )
+  await act(async () =>
+    (host.querySelector(`[data-devices-add-cloud="${cloud}"]`) as HTMLElement).click(),
+  )
+  await act(async () => {})
 }
 
 const text = (host: HTMLElement, selector: string) =>
@@ -148,24 +166,14 @@ it("manages Boat from its own page, with no trip to Settings", async () => {
       return { state: "disconnected" }
     },
   }
-  // Not connected is where the list once said "Connect in Settings ›".
   const { gateway, calls: reads } = fakeGateway({
     cloud: async () => ({ ok: true, value: "disconnected" }),
   })
   const { host, root } = await mount(gateway, false, boat)
-  // One word for where Boat stands, not "Offline" and "Not connected" both.
-  expect(text(host, "[data-devices-cloud] .devices-status")).toBe("Not connected")
-  expect(host.querySelector("[data-devices-cloud] .devices-tile-foot")).toBeNull()
-  expect(host.querySelector("[data-devices-cloud]")?.textContent).not.toContain("Offline")
+  expect(host.querySelector("[data-devices-cloud]")).toBeNull()
+  expect(host.textContent).not.toContain("Not connected")
   expect(host.textContent).not.toContain("Settings ›")
-  // Boat is drawn as a boat; one not connected sits still.
-  const tileBoat = host.querySelector("[data-devices-cloud] [data-slot=device-figure]")
-  expect(tileBoat?.getAttribute("data-kind")).toBe("boat")
-  expect(tileBoat?.hasAttribute("data-afloat")).toBe(false)
-  await act(async () =>
-    (host.querySelector("[data-devices-cloud]") as HTMLElement).click(),
-  )
-  await act(async () => {})
+  await openAddCloud(host, "boat")
   expect(host.querySelector('[data-devices-page="cloud"] h1')?.textContent).toBe("Boat")
   expect(text(host, "[data-devices-cloud-state]")).toContain("Connected")
   expect(host.querySelector('input[type="password"]')).toBeNull()
@@ -199,11 +207,8 @@ it("offers Unlock, not Sign in with Boat, while the vault is locked, then reads 
   }
   const { gateway } = fakeGateway({ cloud: async () => ({ ok: true, value: cloud }) })
   const { host, root } = await mount(gateway, false, boat)
-  expect(text(host, "[data-devices-cloud] .devices-status")).toBe("Locked")
-  await act(async () =>
-    (host.querySelector("[data-devices-cloud]") as HTMLElement).click(),
-  )
-  await act(async () => {})
+  expect(host.querySelector("[data-devices-cloud]")).toBeNull()
+  await openAddCloud(host, "boat")
   expect(text(host, "[data-devices-cloud-state]")).toContain("Locked")
   expect(host.querySelector('[data-boat-action="sign-in"]')).toBeNull()
   expect(host.querySelector('[data-boat-action="unlock"]')).not.toBeNull()
@@ -219,11 +224,42 @@ it("offers Unlock, not Sign in with Boat, while the vault is locked, then reads 
 
 it("says Unavailable, not Reading, when there is no Boat to read", async () => {
   const { host, root } = await mount(fakeGateway().gateway)
-  await act(async () =>
-    (host.querySelector("[data-devices-cloud]") as HTMLElement).click(),
-  )
-  await act(async () => {})
+  await openAddCloud(host, "boat")
   expect(text(host, "[data-devices-cloud-state]")).toContain("Unavailable")
+  await act(async () => root.unmount())
+})
+
+it("leaves out a cloud that cannot be read", async () => {
+  const { gateway } = fakeGateway({ cloud: async () => ({ ok: false }) })
+  const { host, root } = await mount(gateway)
+  expect(host.querySelector("[data-devices-cloud]")).toBeNull()
+  expect(host.querySelector('[data-devices-linked="c1"]')).not.toBeNull()
+  await act(async () => root.unmount())
+})
+
+it("lists Agent37 only while it is connected", async () => {
+  let state: "disconnected" | "locked" | "connected" = "disconnected"
+  const agent37 = {
+    read: async () => ({ state }),
+  } as unknown as Agent37Gateway
+  const { gateway } = fakeGateway({
+    cloud: async () => ({ ok: true, value: "disconnected" }),
+  })
+  const { host, root } = await mount(gateway, false, undefined, agent37)
+  expect(host.querySelector('[data-devices-cloud-id="agent37"]')).toBeNull()
+  state = "locked"
+  await act(async () => vi.advanceTimersByTime(5_000))
+  await act(async () => {})
+  expect(host.querySelector('[data-devices-cloud-id="agent37"]')).toBeNull()
+  state = "connected"
+  await act(async () => vi.advanceTimersByTime(5_000))
+  await act(async () => {})
+  expect(
+    host
+      .querySelector('[data-devices-cloud-id="agent37"]')
+      ?.getAttribute("data-devices-cloud"),
+  ).toBe("connected")
+  expect(host.querySelectorAll("[data-devices-cloud-id]")).toHaveLength(1)
   await act(async () => root.unmount())
 })
 
