@@ -187,7 +187,7 @@ async fn uncertain_cleanup_holds_the_registration_until_a_confirmed_retry() {
     for (scenario, expected) in [("read", "Readable"), ("local", "Unavailable")] {
         let (root, probe) = registration(scenario, "organization", "principal");
         let (mut client, _) =
-            start_client(MembershipRole::Admin, probe.first_cleanup_uncertain()).await;
+            start_client(MembershipRole::Admin, probe.uncertain_cleanups(1).0).await;
         assert_eq!(
             call(&mut client).await["error"]["code"],
             "temporarily_unavailable"
@@ -273,4 +273,39 @@ async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
         .iter()
         .any(|r| r["phase"]["Ran"]["cleanup"].get("Confirmed").is_some()));
     client.close().await;
+}
+
+#[tokio::test]
+async fn audit_outage_blocks_launch_but_allows_cleanup_until_release() {
+    for uncertain in [1, 2] {
+        let (root, probe) = registration("read", "organization", "principal");
+        let (probe, cleanups) = probe.uncertain_cleanups(uncertain);
+        let (mut client, _) = start_client(MembershipRole::Admin, probe).await;
+        assert_eq!(
+            call(&mut client).await["error"]["code"],
+            "temporarily_unavailable"
+        );
+        fs::remove_file(root.path().join("started")).unwrap();
+        let audit = root.path().join("audit");
+        let original = root.path().join("original");
+        fs::rename(&audit, &original).unwrap();
+        fs::write(&audit, "occupied").unwrap();
+        assert_eq!(
+            call(&mut client).await["error"]["code"],
+            "audit_unavailable"
+        );
+        assert_eq!(cleanups.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!(!root.path().join("started").exists());
+        fs::remove_file(&audit).unwrap();
+        fs::rename(original, audit).unwrap();
+        if uncertain == 2 {
+            assert_eq!(
+                call(&mut client).await["error"]["code"],
+                "temporarily_unavailable"
+            );
+            assert!(!root.path().join("started").exists());
+        }
+        assert_eq!(call(&mut client).await["payload"], json!({"readable":true}));
+        client.close().await;
+    }
 }

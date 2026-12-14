@@ -2,14 +2,14 @@ use super::*;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, providers::HarnessCleanupFuture,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-struct FirstUncertain(Arc<dyn Host>, AtomicBool);
-struct Retry(Box<dyn HarnessControl>, bool);
+struct FirstUncertain(Arc<dyn Host>, usize, Arc<AtomicUsize>);
+struct Retry(Box<dyn HarnessControl>, usize, Arc<AtomicUsize>);
 
 impl HarnessControl for Retry {
     fn cleanup(&mut self, grace: Duration, kill_timeout: Duration) -> HarnessCleanupFuture<'_> {
-        if std::mem::take(&mut self.1) {
+        if self.2.fetch_add(1, Ordering::SeqCst) < self.1 {
             return Box::pin(async { Err(AgentError::CleanupUncertain) });
         }
         Box::pin(async move {
@@ -23,7 +23,7 @@ impl HarnessControl for Retry {
 impl Host for FirstUncertain {
     fn start(&self) -> Result<HarnessProcess, Unavailable> {
         let mut process = self.0.start()?;
-        process.control = Box::new(Retry(process.control, self.1.swap(false, Ordering::SeqCst)));
+        process.control = Box::new(Retry(process.control, self.1, self.2.clone()));
         Ok(process)
     }
 
@@ -33,8 +33,9 @@ impl Host for FirstUncertain {
 }
 
 impl Probe {
-    pub(crate) fn first_cleanup_uncertain(mut self) -> Self {
-        self.host = Arc::new(FirstUncertain(self.host, AtomicBool::new(true)));
-        self
+    pub(crate) fn uncertain_cleanups(mut self, count: usize) -> (Self, Arc<AtomicUsize>) {
+        let calls = Arc::new(AtomicUsize::new(0));
+        self.host = Arc::new(FirstUncertain(self.host, count, calls.clone()));
+        (self, calls)
     }
 }

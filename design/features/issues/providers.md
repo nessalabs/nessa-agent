@@ -45,7 +45,7 @@ a full reconciliation. The review identified these as host integration tests.
 | Observation | Registration and audit | Product |
 | --- | --- | --- |
 | Busy or wrong identity | Leave ownership unchanged | Unavailable |
-| Start record fails | No process | Audit error |
+| Start record fails | Block new launches. A retained control still gets an authorized cleanup attempt | Audit error |
 | Admission lost before launch | Record no launch | Deny |
 | Start fails | Record start failure | Unavailable |
 | Child starts | Registration holds its control before any wait. The attempt continues if the waiter disconnects. | Wait |

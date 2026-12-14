@@ -39,7 +39,7 @@ struct Evidence {
 }
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq)]
-pub(crate) enum Phase {
+enum Phase {
     Started,
     NotLaunched,
     StartFailed,
@@ -54,20 +54,20 @@ pub(crate) enum Phase {
 }
 
 #[derive(serde::Serialize, Copy, Clone, Debug, PartialEq)]
-pub(crate) enum Exchange {
+enum Exchange {
     Readable,
     Unavailable,
     TimedOut,
 }
 
 #[derive(serde::Serialize, Copy, Clone, Debug, PartialEq)]
-pub(crate) enum Cleanup {
+enum Cleanup {
     Confirmed { forced: bool },
     Uncertain,
 }
 
 impl Phase {
-    pub(crate) fn readable(self) -> bool {
+    fn readable(self) -> bool {
         matches!(
             self,
             Self::Ran {
@@ -78,7 +78,7 @@ impl Phase {
     }
 }
 
-pub(crate) enum Slot {
+enum Slot {
     Idle,
     Opening,
     Running(uuid::Uuid, Box<dyn HarnessControl>),
@@ -102,6 +102,11 @@ impl Slot {
             Err(_) => Cleanup::Uncertain,
         }
     }
+}
+
+pub(crate) enum ProbeError {
+    Busy,
+    Audit,
 }
 
 impl Probe {
@@ -136,14 +141,33 @@ impl Probe {
             && context.principal_id().as_str() == self.principal
     }
 
-    pub(crate) fn reserve(&self) -> Option<tokio::sync::MutexGuard<'_, Slot>> {
-        self.slot
-            .try_lock()
-            .ok()
-            .filter(|slot| !matches!(**slot, Slot::Opening))
+    pub(crate) async fn attempt(
+        &self,
+        session: &AuthenticatedSession,
+        clock: &dyn nessa_auth::application::ports::Clock,
+        admission: impl std::future::Future<Output = Option<AuthenticatedSession>>,
+    ) -> Result<bool, ProbeError> {
+        let mut slot = self.slot.try_lock().map_err(|_| ProbeError::Busy)?;
+        if matches!(*slot, Slot::Opening) || !self.matches(session) {
+            return Err(ProbeError::Busy);
+        }
+        let operation = uuid::Uuid::new_v4();
+        let record = |phase| self.record(operation, session, phase, clock.unix_milliseconds());
+        let intent = record(Phase::Started).await;
+        if intent.is_err() && !matches!(*slot, Slot::Running(..)) {
+            return Err(ProbeError::Audit);
+        }
+        let phase = if admission.await.is_some_and(|caller| self.matches(&caller)) {
+            self.check(&mut slot, operation).await
+        } else {
+            Phase::NotLaunched
+        };
+        record(phase.clone()).await.map_err(|_| ProbeError::Audit)?;
+        intent.map_err(|_| ProbeError::Audit)?;
+        Ok(phase.readable())
     }
 
-    pub(crate) async fn record(
+    async fn record(
         &self,
         operation: uuid::Uuid,
         session: &AuthenticatedSession,
@@ -164,7 +188,7 @@ impl Probe {
             .map_err(|_| Unavailable)?
     }
 
-    pub(crate) async fn check(&self, slot: &mut Slot, operation: uuid::Uuid) -> Phase {
+    async fn check(&self, slot: &mut Slot, operation: uuid::Uuid) -> Phase {
         match slot {
             Slot::Running(original, _) => {
                 return Phase::Retry {
