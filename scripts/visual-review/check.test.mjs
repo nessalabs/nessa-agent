@@ -9,14 +9,14 @@ const reviewed = (sha = A) => `**Reviewed head:** \`${sha.slice(0, 12)}\``
 const ui = ["src/desktop/teams/ui/team-page.tsx", "crates/a/src/lib.rs"]
 const body = (inside, sha = A) =>
   `**Before:** a\n\n## Looks like the app\n\n${inside}\n${sha ? reviewed(sha) : ""}\n\n## Tradeoffs and follow-ups\n\nNone`
-const shot = "![teams, dark](https://example.test/a.png)"
+const shot = "| Teams, dark | nothing open |"
 
 test("a change that no one sees needs no visual review", () => {
   assert.deepEqual(reviewFailures(["crates/a/src/lib.rs", "docs/x.md"], "", A), [])
   assert.deepEqual(reviewFailures(["src/desktop/teams/model/tree.ts"], "", A), [])
 })
 
-test("a UI change needs the section, a screenshot and a clean verdict", () => {
+test("a UI change needs the section and a clean verdict, in text alone", () => {
   assert.match(
     reviewFailures(ui, "**Before:** a", A)[0],
     /no "## Looks like the app" section/,
@@ -33,9 +33,7 @@ test("a UI change needs the section, a screenshot and a clean verdict", () => {
     ),
     [],
   )
-  const noShot = reviewFailures(ui, body("**Verdict:** clean"), A)
-  assert.equal(noShot.length, 1)
-  assert.match(noShot[0], /no screenshot/)
+  assert.deepEqual(reviewFailures(ui, body("**Verdict:** clean"), A), [])
   const open = reviewFailures(ui, body(`${shot}\n\n**Verdict:** 2 findings open`), A)
   assert.equal(open.length, 1)
   assert.match(open[0], /Verdict/)
@@ -43,9 +41,9 @@ test("a UI change needs the section, a screenshot and a clean verdict", () => {
 
 test("the template's comments and other sections do not count", () => {
   const commented = body(`<!-- ${shot}\n**Verdict:** clean -->`)
-  assert.equal(reviewFailures(ui, commented, A).length, 2)
+  assert.equal(reviewFailures(ui, commented, A).length, 1)
   const elsewhere = `## Looks like the app\n\nTODO\n${reviewed()}\n\n## How we checked it\n\n${shot}\n**Verdict:** clean`
-  assert.equal(reviewFailures(ui, elsewhere, A).length, 2)
+  assert.equal(reviewFailures(ui, elsewhere, A).length, 1)
   assert.equal(section("no section here"), null)
 })
 
@@ -67,8 +65,8 @@ test("a verdict must be exactly clean, outside fences, under a heading that may 
     1,
   )
   const fenced = body("```\n![a](https://example.test/a.png)\n**Verdict:** clean\n```")
-  assert.equal(reviewFailures(ui, fenced, A).length, 2)
-  assert.equal(reviewFailures(ui, body(`<!-- ${shot}\n**Verdict:** clean`), A).length, 3)
+  assert.equal(reviewFailures(ui, fenced, A).length, 1)
+  assert.equal(reviewFailures(ui, body(`<!-- ${shot}\n**Verdict:** clean`), A).length, 2)
 })
 
 test("a UI source that changes nothing seen says so, with why", () => {
@@ -76,7 +74,7 @@ test("a UI source that changes nothing seen says so, with why", () => {
     reviewFailures(ui, body("**Verdict:** no visible change: renames a prop"), A),
     [],
   )
-  assert.equal(reviewFailures(ui, body("**Verdict:** no visible change"), A).length, 2)
+  assert.equal(reviewFailures(ui, body("**Verdict:** no visible change"), A).length, 1)
   assert.deepEqual(reviewFailures(["src/desktop/teams/ui/teams-ui.test.tsx"], "", A), [])
   assert.deepEqual(reviewFailures(["src/ui/button.stories.tsx"], "", A), [])
 })
