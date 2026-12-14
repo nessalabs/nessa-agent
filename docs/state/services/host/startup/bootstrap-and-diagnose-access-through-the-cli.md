@@ -6,6 +6,7 @@ status: "implemented"
 summary: "The CLI can diagnose an existing gateway, issue access tokens and
   perform explicit local setup or recovery."
 parent: "host-startup"
+sourceRevision: "c0e293ec3d3ac5b54454cd06144626fe213ff89c"
 sources:
   - "docs/guides/local-auth.md"
   - "crates/nessa-gateway/src/cli/entrypoint/arguments.rs"

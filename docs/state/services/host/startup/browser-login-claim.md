@@ -8,7 +8,7 @@ summary: The gateway mints a two-minute, single-use login code with no
   Origin and Host by the cookie rule, consumes the code once, mints the browser
   credential and sets a session. Bearer clients keep today's Origin rule.
 parent: host-startup
-sourceRevision: "fcb96677e2b857148a6cce5a474906450bbdca8a"
+sourceRevision: "c0e293ec3d3ac5b54454cd06144626fe213ff89c"
 sources:
   - crates/nessa-gateway/src/browser_session/entrypoint/http.rs
   - crates/nessa-gateway/src/browser_session/entrypoint/page_origin.rs
