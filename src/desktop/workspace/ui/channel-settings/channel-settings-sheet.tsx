@@ -93,8 +93,8 @@ export function ChannelCoordinatorControl({ channelId }: { channelId: string }) 
   )
 }
 
-type Page = "general" | "where" | "talk" | "access"
-const pageNames: Record<Page, string> = {
+export type ChannelSettingsPage = "general" | "where" | "talk" | "access"
+const pageNames: Record<ChannelSettingsPage, string> = {
   general: "General",
   where: "Where it runs",
   talk: "How agents talk",
@@ -104,12 +104,14 @@ const pageNames: Record<Page, string> = {
 export default function ChannelSettingsSheet({
   channelId,
   name,
+  initialPage,
   home,
   onClose,
   onClosed,
 }: {
   channelId: string
   name: string
+  initialPage?: ChannelSettingsPage
   home: HTMLElement | null
   onClose: () => void
   onClosed: () => void
@@ -124,13 +126,15 @@ export default function ChannelSettingsSheet({
   const owned = useWorkspaceSelector(
     (state) => selectChannel(state, channelId)?.owner !== undefined,
   )
-  const pages: Page[] = [
+  const pages: ChannelSettingsPage[] = [
     ...(scope === undefined && !switchable && !issues ? [] : (["general"] as const)),
     "where",
     ...(replyStyle ? (["talk"] as const) : []),
     ...(teams && owned && scope !== undefined ? (["access"] as const) : []),
   ]
-  const [page, setPage] = useState<Page>(pages[0] ?? "where")
+  const [page, setPage] = useState<ChannelSettingsPage>(() =>
+    initialPage && pages.includes(initialPage) ? initialPage : (pages[0] ?? "where"),
+  )
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const panelId = useId()
   const walk = (event: React.KeyboardEvent, at: number) => {
@@ -138,7 +142,7 @@ export default function ChannelSettingsSheet({
     if (step === 0) return
     event.preventDefault()
     const next = (at + step + pages.length) % pages.length
-    setPage(pages[next] as Page)
+    setPage(pages[next] as ChannelSettingsPage)
     tabs.current[next]?.focus()
   }
   return (

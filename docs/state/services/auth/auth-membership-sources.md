@@ -24,9 +24,12 @@ sources:
   - crates/nessa-auth/src/adapters/listing/mod.rs
   - crates/nessa-auth/src/adapters/local/registry/external.rs
   - crates/nessa-auth/src/adapters/local/registry/roster.rs
+  - crates/nessa-gateway/src/core/served_origin.rs
+  - crates/nessa-gateway/src/env/environment.rs
   - crates/nessa-gateway/src/env/hosted_identity.rs
   - crates/nessa-server/src/composition/identity.rs
   - crates/nessa-server/src/composition/aws.rs
+  - crates/nessa-aws/src/transport.rs
   - crates/nessa-cognito-aws/src/users.rs
   - crates/nessa-cognito-aws/src/answers.rs
   - crates/nessa-cognito-aws/src/calls.rs
@@ -247,8 +250,8 @@ The parser refuses to start, each with its own message, when:
 - `NESSA_IDENTITY_MEMBERS` is anything but `roster`;
 - the roster has no first admin, the first admin is not one email address (`NormalizedEmail::parse`), or the scopes leave out `email`; or a first admin is named without the roster;
 - `workos` lacks its organization, API key or token audience; `cognito` lacks its user pool id, or its scopes ask for `offline_access`, which Cognito does not issue;
-- under `cognito` the pool id is not a region, an underscore and letters or digits (at most 55 bytes), or the issuer is not exactly `https://cognito-idp.<region>.amazonaws.com/<pool id>` for that pool. The region the calls are signed for comes from the pool id, so the tokens and the member list can only be the same pool's;
-- a preset is given a setting it does not read (a roster or claim name under `workos` or `cognito`, a pool id or API key under `oidc`), so a setting that would do nothing is never taken for one that does;
+- under `cognito` the pool id is not a region, an underscore and letters or digits (at most 55 bytes), or the issuer is not exactly `https://cognito-idp.<region>.amazonaws.com/<pool id>` for that pool (or `<AWS_ENDPOINT_URL>/<pool id>` when a loopback `AWS_ENDPOINT_URL` is set without `NESSA_PUBLIC_ORIGIN`). The region the calls are signed for comes from the pool id, so the tokens and the member list can only be the same pool's;
+- a preset is given a setting it does not read (a roster or claim name under `workos` or `cognito`, a pool id or API key under `oidc`), or `AWS_ENDPOINT_URL` is combined with `NESSA_PUBLIC_ORIGIN`, `NESSA_KMS_ENDPOINT`, `NESSA_EC2_ENDPOINT`, `NESSA_AWS_*` fake keys, Cognito `NESSA_IDENTITY_API_URL`, or `NESSA_BLOB_ENDPOINT` under `ec2`, so a setting that would do nothing or quietly mix endpoints is never accepted;
 - the scopes are not scope names separated by single spaces.
 
 What the parser returns (`HostedIdentity`) holds one `HostedMembership` value, and each variant carries only what its source needs: `Token` its organization claim, `Roster` its tenancy and first admin, `Feed` the WorkOS directory, `Listing` the pool. A `Token` source without an organization claim, or a roster without a first admin, cannot be written down.
@@ -257,7 +260,7 @@ Composition (`nessa-server`, `composition/identity.rs`) takes the source, tenanc
 
 ### Cognito
 
-The adapter calls the Cognito user pool API directly: a signed JSON `POST` per call, with no AWS SDK. It signs with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when both are set, and with the instance role otherwise; one of the two key settings without the other refuses to start. These are the same settings and the same rule the KMS adapter uses (`composition/aws.rs`).
+The adapter calls the Cognito user pool API directly: a signed JSON `POST` per call, with no AWS SDK. It signs with `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when both are set, and with the instance role otherwise; one of the two key settings without the other refuses to start. These are the same settings and the same rule the KMS adapter uses (`composition/aws.rs`). When a loopback `AWS_ENDPOINT_URL` is set (only allowed without `NESSA_PUBLIC_ORIGIN`), hosted gateway AWS runtime clients (Cognito, KMS, S3, and EC2; not desktop `cloud.aws.*` stack setup) derive their API endpoint from it, and Cognito expects `<AWS_ENDPOINT_URL>/<pool id>` as its issuer; non-AWS providers (`oidc`, `workos`, `boat`) are unaffected.
 
 The gateway's role needs these actions on the user pool and nothing else: `cognito-idp:ListUsers`, `cognito-idp:ListUsersInGroup`, `cognito-idp:AdminCreateUser`, `cognito-idp:AdminAddUserToGroup`, `cognito-idp:AdminRemoveUserFromGroup`, `cognito-idp:AdminDisableUser`, `cognito-idp:AdminEnableUser`, `cognito-idp:AdminUserGlobalSignOut`, `cognito-idp:AdminDeleteUser`.
 

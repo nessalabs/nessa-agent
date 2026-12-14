@@ -25,7 +25,7 @@ use crate::domain::agent_execution::permissions::{
     PermissionCancellationReason, PermissionOfferPolicy, PermissionOptionId,
 };
 use crate::domain::agent_execution::prompts::{PromptText, UserMessage};
-use crate::domain::agent_execution::tools::ToolCallUpdate;
+use crate::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
 use crate::domain::common::value_objects::TokenLimits;
 use crate::domain::effective_capabilities::value_objects::{
     BindingRestrictions, EffectiveCapabilities,
@@ -360,6 +360,9 @@ impl AcpProfile for ProvenStopProfile {
     }
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
         self.inner.tool_call(value)
+    }
+    fn parent_tool_id(&self, id: &str) -> Option<ToolCallId> {
+        self.inner.parent_tool_id(id)
     }
     fn permission_input(&self, request: &Value) -> Result<ToolReviewInput, AgentError> {
         self.inner.permission_input(request)

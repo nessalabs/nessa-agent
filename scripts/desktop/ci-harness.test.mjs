@@ -1189,3 +1189,46 @@ test("the eval checks job uses the shared eval-world setup and runs each check o
     /shared-key: conversation-stress\r?\n\s+save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/,
   )
 })
+
+test("desktop release and Linux native smoke jobs build and cache Ghostty before runtime assembly", () => {
+  const release = readFileSync(".github/workflows/release.yml", "utf8")
+  const releaseBuild = Object.fromEntries(workflowJobs(release)).build
+  assert.ok(releaseBuild, "release build job exists")
+  const releasePin = releaseBuild.indexOf(
+    'echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"',
+  )
+  const releaseCache = releaseBuild.indexOf(
+    "key: ghostty-${{ matrix.target }}-${{ steps.ghostty-pin.outputs.rev }}-${{ hashFiles('scripts/terminal/ghostty.sh') }}",
+  )
+  const releaseExport = releaseBuild.indexOf(
+    'echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"',
+  )
+  const releaseAppBuild = releaseBuild.indexOf("pnpm app:build")
+  assert.ok(
+    releasePin >= 0 &&
+      releaseCache > releasePin &&
+      releaseExport > releaseCache &&
+      releaseAppBuild > releaseExport,
+    "release build job must pin, cache per target, and export Ghostty before pnpm app:build",
+  )
+  assert.match(releaseBuild, /path: \.vendor\/pty-runtime/)
+
+  const integration = readFileSync(".github/workflows/local-auth.yml", "utf8")
+  const linuxDesktop = Object.fromEntries(workflowJobs(integration))["linux-desktop"]
+  assert.ok(linuxDesktop, "linux-desktop job exists")
+  const smokePin = linuxDesktop.indexOf(
+    'echo "rev=$(scripts/terminal/ghostty.sh --pin)" >> "$GITHUB_OUTPUT"',
+  )
+  const smokeCache = linuxDesktop.indexOf("path: .vendor/pty-runtime")
+  const smokeExport = linuxDesktop.indexOf(
+    'echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"',
+  )
+  const smokePrepare = linuxDesktop.indexOf("node scripts/desktop/prepare.mjs")
+  assert.ok(
+    smokePin >= 0 &&
+      smokeCache > smokePin &&
+      smokeExport > smokeCache &&
+      smokePrepare > smokeExport,
+    "linux-desktop job must pin, cache, and export Ghostty before prepare.mjs",
+  )
+})

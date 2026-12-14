@@ -22,6 +22,7 @@ import { basename, dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { linuxBundleArchitecture, linuxBundles } from "./bundle-architecture.mjs"
 import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
+import { verifyRuntimeLayout } from "./runtime-layout.mjs"
 
 /** What an installed `.deb` cannot run without, stated here rather than read
  * from the config under test: the WebKitGTK the app links (wry's
@@ -136,8 +137,9 @@ export function verifyDeb(path, { productName, run = execFileSync }) {
     )
   withScratch((scratch) => {
     dpkgDeb(run, ["--extract", path, scratch], { stdio: "inherit" })
-    verifyRuntimeFingerprint(join(scratch, "usr/lib", productName, "runtime"))
-    // Each installed app runs in its own copy of this (`app_launchers.rs`).
+    const runtime = join(scratch, "usr/lib", productName, "runtime")
+    verifyRuntimeFingerprint(runtime)
+    verifyRuntimeLayout(runtime, "linux")
     if (!existsSync(join(scratch, "usr/bin", APP_HOST)))
       throw new Error(`${path} does not hold usr/bin/${APP_HOST}`)
   })

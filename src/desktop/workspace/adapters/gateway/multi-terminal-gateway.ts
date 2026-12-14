@@ -12,14 +12,13 @@ import {
   qualifyEntityId,
   type GatewayConnectionState,
 } from "../../model/gateway-id"
-import type { TerminalEntry } from "../../model/terminal"
-import {
-  TerminalOpenError,
-  type TerminalFit,
-  type TerminalOpenRequest,
-  type TerminalProtocolMessage,
-  type TerminalSource,
-  type TerminalView,
+import { TerminalOpenError, type TerminalEntry } from "../../model/terminal"
+import type {
+  TerminalFit,
+  TerminalOpenRequest,
+  TerminalProtocolMessage,
+  TerminalSource,
+  TerminalView,
 } from "../../application/ports"
 
 export interface ManagedTerminalGateway {

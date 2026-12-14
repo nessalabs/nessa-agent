@@ -21,6 +21,7 @@ on:
       - scripts/desktop/prepare-node.mjs
       - scripts/desktop/prepare-runtime.mjs
       - scripts/desktop/release-assets.mjs
+      - scripts/desktop/runtime-layout.mjs
       - scripts/terminal/ghostty.sh
   workflow_call:
     inputs:

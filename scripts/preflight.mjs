@@ -41,6 +41,7 @@ import {
   installedAgents,
   namespaceRoot,
 } from "./dev-agent-config.mjs"
+import { buildDevGateway } from "./dev-server.mjs"
 import { gatewayPort, selectedPort } from "./gateway-port.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
@@ -194,15 +195,14 @@ function checkAgent(stage) {
  * server that would not start. Building first makes the wait mean what it says.
  */
 function checkServer() {
-  // Built every time, not checked for existence. A binary that is present can
-  // still be older than the source, and `cargo run` would then rebuild it
-  // inside the health wait — which is the timeout this check exists to
-  // prevent. Cargo answers in well under a second when there is nothing to do.
   say("building the gateway, so nothing waits on a compile")
   try {
-    execFileSync("cargo", ["build", "-p", "nessa-server"], {
-      stdio: "inherit",
-      cwd: root,
+    buildDevGateway({
+      root,
+      environment: process.env,
+      platform: process.platform,
+      run: execFileSync,
+      report: (line) => process.stderr.write(`${line}\n`),
     })
   } catch {
     fail(

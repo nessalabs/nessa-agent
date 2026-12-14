@@ -7,7 +7,7 @@ use nessa_protocol::conversation::domain::{
 };
 use nessa_protocol::conversation::view::{
     MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
-    MAX_TOOL_CHANGE_SIDE_BYTES,
+    MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
 use nessa_sdk::domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
 use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
@@ -117,6 +117,10 @@ fn a_tool_states_the_mcp_name_and_structured_result_bounds_the_view_keeps() {
     assert_eq!(
         tool["changes"]["maxItems"].as_u64(),
         Some(MAX_TOOL_CHANGES as u64)
+    );
+    assert_eq!(
+        tool["steps"]["maxItems"].as_u64(),
+        Some(MAX_TOOL_STEPS as u64)
     );
     let change = &schema["$defs"]["ConversationToolChange"]["properties"];
     assert_eq!(

@@ -232,7 +232,7 @@ test("preflight performs the gateway build synchronously", () => {
   assert.ok(preflight >= 0 && preflight < server && server < health)
 
   const preparation = readFileSync("scripts/preflight.mjs", "utf8")
-  assert.match(preparation, /execFileSync\("cargo", \["build", "-p", "nessa-server"\]/)
+  assert.match(preparation, /buildDevGateway\(\{[\s\S]*?run: execFileSync/)
 })
 
 test(

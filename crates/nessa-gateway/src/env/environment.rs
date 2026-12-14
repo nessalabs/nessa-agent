@@ -4,7 +4,7 @@ use super::hosted_identity::HostedIdentity;
 use super::source::EnvSource;
 use super::stage::Stage;
 use super::stage_port::stage_port;
-use crate::core::served_origin::{PublicOrigin, ServedOrigin};
+use crate::core::served_origin::{LoopbackOrigin, PublicOrigin, ServedOrigin};
 use std::{path::PathBuf, time::Duration};
 
 /// The longest unix socket path this platform binds: `sun_path` less its
@@ -34,6 +34,7 @@ pub struct Environment {
     local_lease_ttl: Duration,
     hosted_identity: Option<HostedIdentity>,
     public_origin: Option<PublicOrigin>,
+    kms_endpoint: Option<String>,
     sandbox_provider: Option<SandboxProviderConfig>,
 }
 
@@ -90,9 +91,25 @@ pub enum SandboxCompute {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ec2Endpoint {
+    Aws,
+    Fake(String),
+    Emulated(String),
+}
+
+impl Ec2Endpoint {
+    pub fn url(&self) -> Option<&str> {
+        match self {
+            Self::Aws => None,
+            Self::Fake(url) | Self::Emulated(url) => Some(url),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ec2Compute {
     pub region: String,
-    pub endpoint: Option<String>,
+    pub endpoint: Ec2Endpoint,
     pub launch_template: String,
     pub launch_template_version: Option<String>,
     pub subnets: Vec<String>,
@@ -116,9 +133,13 @@ pub struct BlobSettings {
 impl SandboxCompute {
     pub fn faked(&self) -> bool {
         match self {
-            Self::Ec2(ec2) => ec2.endpoint.is_some(),
+            Self::Ec2(ec2) => matches!(ec2.endpoint, Ec2Endpoint::Fake(_)),
             Self::Boat(boat) => boat.endpoint.is_some(),
         }
+    }
+
+    pub fn emulated(&self) -> bool {
+        matches!(self, Self::Ec2(ec2) if matches!(ec2.endpoint, Ec2Endpoint::Emulated(_)))
     }
 }
 
@@ -280,8 +301,13 @@ impl Environment {
                 "NESSA_LOCAL_LEASE_TTL_MS is set with NESSA_DEPLOYMENT_DATABASE_URL",
             ));
         }
-        let hosted_identity = super::hosted_identity::load(source)?;
-        let sandbox_provider = load_sandbox_provider(source, stage)?;
+        let (aws_endpoint, kms_endpoint) =
+            load_aws_and_kms_endpoints(source, public_origin.is_some())?;
+        let hosted_identity = super::hosted_identity::load(
+            source,
+            aws_endpoint.as_ref().map(LoopbackOrigin::as_str),
+        )?;
+        let sandbox_provider = load_sandbox_provider(source, stage, aws_endpoint.as_ref())?;
 
         Ok(Self {
             stage,
@@ -298,6 +324,7 @@ impl Environment {
             local_lease_ttl,
             hosted_identity,
             public_origin,
+            kms_endpoint,
             sandbox_provider,
         })
     }
@@ -390,15 +417,66 @@ impl Environment {
         self.hosted_identity.as_ref()
     }
 
+    pub fn kms_endpoint(&self) -> Option<&str> {
+        self.kms_endpoint.as_deref()
+    }
+
     /// The already-resolved instance shared by service-owned adapters.
     pub fn instance(&self) -> Option<&str> {
         self.instance.as_deref()
     }
 }
 
+fn read_trimmed(
+    source: &impl EnvSource,
+    name: &'static str,
+) -> Result<Option<String>, EnvironmentError> {
+    Ok(read_optional(source, name)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty()))
+}
+
+fn load_aws_and_kms_endpoints(
+    source: &impl EnvSource,
+    has_public_origin: bool,
+) -> Result<(Option<LoopbackOrigin>, Option<String>), EnvironmentError> {
+    let explicit_kms = read_trimmed(source, key::KMS_ENDPOINT)?;
+    let Some(raw) = read_optional(source, key::AWS_ENDPOINT_URL)? else {
+        return Ok((None, explicit_kms));
+    };
+    let parsed = LoopbackOrigin::parse(&raw).ok_or(EnvironmentError::Backend(
+        "AWS_ENDPOINT_URL must be a loopback http or https origin with no path",
+    ))?;
+    if has_public_origin {
+        return Err(EnvironmentError::Backend(
+            "AWS_ENDPOINT_URL cannot be set with NESSA_PUBLIC_ORIGIN",
+        ));
+    }
+    if explicit_kms.is_some() {
+        return Err(EnvironmentError::Backend(
+            "AWS_ENDPOINT_URL cannot be combined with NESSA_KMS_ENDPOINT",
+        ));
+    }
+    if read_optional(source, key::EC2_ENDPOINT)?.is_some() {
+        return Err(EnvironmentError::Backend(
+            "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT",
+        ));
+    }
+    if read_optional(source, key::AWS_ACCESS_KEY_ID)?.is_some()
+        || read_optional(source, key::AWS_SECRET_ACCESS_KEY)?.is_some()
+    {
+        return Err(EnvironmentError::Backend(
+            "AWS_ENDPOINT_URL cannot be combined with NESSA_AWS_ACCESS_KEY_ID or NESSA_AWS_SECRET_ACCESS_KEY",
+        ));
+    }
+    let kms = parsed.as_str().to_owned();
+    Ok((Some(parsed), Some(kms)))
+}
+
 fn load_sandbox_provider(
     source: &impl EnvSource,
     stage: Stage,
+    aws_endpoint: Option<&LoopbackOrigin>,
 ) -> Result<Option<SandboxProviderConfig>, EnvironmentError> {
     match read_optional(source, key::SANDBOX_PROVIDER)?.as_deref() {
         None => Ok(None),
@@ -443,7 +521,7 @@ fn load_sandbox_provider(
                 "NESSA_SANDBOX_PROVIDER=local-process needs an absolute NESSA_SANDBOX_RUNNER",
             )),
         },
-        Some(provider @ ("ec2" | "boat")) => load_hosted(source, stage, provider)
+        Some(provider @ ("ec2" | "boat")) => load_hosted(source, stage, provider, aws_endpoint)
             .map(|hosted| Some(SandboxProviderConfig::Hosted(Box::new(hosted)))),
         Some(_) => Err(EnvironmentError::Backend(
             "NESSA_SANDBOX_PROVIDER must be ec2, boat or local-process",
@@ -455,6 +533,7 @@ fn load_hosted(
     source: &impl EnvSource,
     stage: Stage,
     provider: &str,
+    aws_endpoint: Option<&LoopbackOrigin>,
 ) -> Result<HostedSandboxes, EnvironmentError> {
     const INCOMPLETE: EnvironmentError = EnvironmentError::Backend(
         "NESSA_SANDBOX_PROVIDER=ec2 or boat needs NESSA_SANDBOX_IMAGE, NESSA_BLOB_REGION, NESSA_BLOB_BUCKET and NESSA_BLOB_PREFIX; ec2 also needs NESSA_EC2_REGION, NESSA_EC2_LAUNCH_TEMPLATE and NESSA_EC2_SUBNETS",
@@ -465,6 +544,12 @@ fn load_hosted(
         );
     const OTHER_PROVIDER: EnvironmentError = EnvironmentError::Backend(
         "the NESSA_EC2_ names go with NESSA_SANDBOX_PROVIDER=ec2 and the NESSA_BOAT_ names with boat",
+    );
+    const ENDPOINT_CONFLICT: EnvironmentError = EnvironmentError::Backend(
+        "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT or NESSA_BLOB_ENDPOINT under NESSA_SANDBOX_PROVIDER=ec2",
+    );
+    const EC2_IPV6_LOOPBACK: EnvironmentError = EnvironmentError::Backend(
+        "AWS_ENDPOINT_URL with NESSA_SANDBOX_PROVIDER=ec2 needs an IPv4 or hostname loopback origin (127.0.0.1 or localhost)",
     );
     let required = |name| match read_optional(source, name)? {
         Some(value) if !value.trim().is_empty() => Ok(value.trim().to_owned()),
@@ -526,7 +611,7 @@ fn load_hosted(
         key::EC2_INSTANCE_TYPES,
     ];
     let boat_names = [key::BOAT_ENDPOINT, key::BOAT_MACHINE_TYPES];
-    let compute = if provider == "ec2" {
+    let (compute, blob_endpoint) = if provider == "ec2" {
         if names_of(&boat_names)? {
             return Err(OTHER_PROVIDER);
         }
@@ -534,22 +619,46 @@ fn load_hosted(
         if subnets.is_empty() {
             return Err(INCOMPLETE);
         }
-        SandboxCompute::Ec2(Ec2Compute {
-            region: required(key::EC2_REGION)?,
-            endpoint: fake(key::EC2_ENDPOINT)?,
-            launch_template: required(key::EC2_LAUNCH_TEMPLATE)?,
-            launch_template_version: read_optional(source, key::EC2_LAUNCH_TEMPLATE_VERSION)?,
-            subnets,
-            instance_types: list(key::EC2_INSTANCE_TYPES)?,
-        })
+        let (ec2_endpoint, blob_endpoint) = match aws_endpoint {
+            Some(endpoint) => {
+                if endpoint.is_ipv6() {
+                    return Err(EC2_IPV6_LOOPBACK);
+                }
+                if read_optional(source, key::BLOB_ENDPOINT)?.is_some() {
+                    return Err(ENDPOINT_CONFLICT);
+                }
+                (
+                    Ec2Endpoint::Emulated(endpoint.as_str().to_owned()),
+                    Some(endpoint.as_str().to_owned()),
+                )
+            }
+            None => (
+                fake(key::EC2_ENDPOINT)?.map_or(Ec2Endpoint::Aws, Ec2Endpoint::Fake),
+                fake(key::BLOB_ENDPOINT)?,
+            ),
+        };
+        (
+            SandboxCompute::Ec2(Ec2Compute {
+                region: required(key::EC2_REGION)?,
+                endpoint: ec2_endpoint,
+                launch_template: required(key::EC2_LAUNCH_TEMPLATE)?,
+                launch_template_version: read_optional(source, key::EC2_LAUNCH_TEMPLATE_VERSION)?,
+                subnets,
+                instance_types: list(key::EC2_INSTANCE_TYPES)?,
+            }),
+            blob_endpoint,
+        )
     } else {
         if names_of(&ec2_names)? {
             return Err(OTHER_PROVIDER);
         }
-        SandboxCompute::Boat(BoatCompute {
-            endpoint: fake(key::BOAT_ENDPOINT)?,
-            machine_types: list(key::BOAT_MACHINE_TYPES)?,
-        })
+        (
+            SandboxCompute::Boat(BoatCompute {
+                endpoint: fake(key::BOAT_ENDPOINT)?,
+                machine_types: list(key::BOAT_MACHINE_TYPES)?,
+            }),
+            fake(key::BLOB_ENDPOINT)?,
+        )
     };
     Ok(HostedSandboxes {
         compute,
@@ -560,7 +669,7 @@ fn load_hosted(
             region: required(key::BLOB_REGION)?,
             bucket: required(key::BLOB_BUCKET)?,
             prefix: blob_prefix,
-            endpoint: fake(key::BLOB_ENDPOINT)?,
+            endpoint: blob_endpoint,
         },
         fake_keys,
         mcp_stand_in,
@@ -1035,7 +1144,7 @@ mod tests {
             Some(&SandboxProviderConfig::Hosted(Box::new(HostedSandboxes {
                 compute: SandboxCompute::Ec2(Ec2Compute {
                     region: "us-east-1".to_owned(),
-                    endpoint: None,
+                    endpoint: Ec2Endpoint::Aws,
                     launch_template: "lt-1".to_owned(),
                     launch_template_version: None,
                     subnets: vec!["subnet-a".to_owned(), "subnet-b".to_owned()],
@@ -1147,6 +1256,149 @@ mod tests {
             panic!("a faked Boat cell is hosted");
         };
         assert_eq!(hosted.mcp_stand_in, stand_in);
+    }
+
+    #[test]
+    fn aws_endpoint_url_routes_ec2_and_s3_refuses_conflicts_and_leaves_boat_alone() {
+        let ec2_cell = || {
+            MockEnv::new()
+                .set(STAGE, "prod")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566/")
+                .set(key::SANDBOX_PROVIDER, "ec2")
+                .set(key::EC2_REGION, "us-east-1")
+                .set(key::EC2_LAUNCH_TEMPLATE, "lt-12345678")
+                .set(key::EC2_SUBNETS, "subnet-a,subnet-b")
+                .set(
+                    key::SANDBOX_IMAGE,
+                    format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+                )
+                .set(key::BLOB_REGION, "us-east-1")
+                .set(key::BLOB_BUCKET, "blobs")
+                .set(key::BLOB_PREFIX, "d_acme/")
+        };
+        let loaded = Environment::load(&ec2_cell()).unwrap();
+        assert_eq!(loaded.kms_endpoint(), Some("http://127.0.0.1:4566"));
+        let Some(SandboxProviderConfig::Hosted(hosted)) = loaded.sandbox_provider() else {
+            panic!("ec2 is hosted");
+        };
+        assert!(!hosted.compute.faked());
+        assert!(hosted.compute.emulated());
+        let SandboxCompute::Ec2(ec2) = &hosted.compute else {
+            panic!("compute is ec2");
+        };
+        assert_eq!(
+            ec2.endpoint,
+            Ec2Endpoint::Emulated("http://127.0.0.1:4566".to_owned())
+        );
+        assert_eq!(
+            hosted.blobs.endpoint.as_deref(),
+            Some("http://127.0.0.1:4566")
+        );
+
+        let kms_only =
+            Environment::load(&MockEnv::new().set(key::KMS_ENDPOINT, "  http://127.0.0.1:4567  "))
+                .unwrap();
+        assert_eq!(kms_only.kms_endpoint(), Some("http://127.0.0.1:4567"));
+
+        let blank_kms = Environment::load(
+            &MockEnv::new()
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+                .set(key::KMS_ENDPOINT, "   "),
+        )
+        .unwrap();
+        assert_eq!(blank_kms.kms_endpoint(), Some("http://127.0.0.1:4566"));
+
+        for (conflict, expected) in [
+            (
+                ec2_cell().set(key::KMS_ENDPOINT, "http://127.0.0.1:4567"),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_KMS_ENDPOINT",
+            ),
+            (
+                ec2_cell().set(key::EC2_ENDPOINT, "http://127.0.0.1:4567"),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT",
+            ),
+            (
+                ec2_cell().set(key::EC2_ENDPOINT, "   "),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT",
+            ),
+            (
+                MockEnv::new()
+                    .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+                    .set(key::EC2_ENDPOINT, "http://127.0.0.1:4567"),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT",
+            ),
+            (
+                ec2_cell().set(key::BLOB_ENDPOINT, "http://127.0.0.1:4567"),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT or NESSA_BLOB_ENDPOINT under NESSA_SANDBOX_PROVIDER=ec2",
+            ),
+            (
+                ec2_cell().set(key::BLOB_ENDPOINT, "   "),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT or NESSA_BLOB_ENDPOINT under NESSA_SANDBOX_PROVIDER=ec2",
+            ),
+            (
+                ec2_cell()
+                    .set(STAGE, "ci")
+                    .set(key::BLOB_ENDPOINT, "http://127.0.0.1:4567"),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_EC2_ENDPOINT or NESSA_BLOB_ENDPOINT under NESSA_SANDBOX_PROVIDER=ec2",
+            ),
+            (
+                ec2_cell()
+                    .set(STAGE, "ci")
+                    .set(key::AWS_ACCESS_KEY_ID, "fake")
+                    .set(key::AWS_SECRET_ACCESS_KEY, "secret"),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_AWS_ACCESS_KEY_ID or NESSA_AWS_SECRET_ACCESS_KEY",
+            ),
+            (
+                ec2_cell()
+                    .set(STAGE, "ci")
+                    .set(key::AWS_ACCESS_KEY_ID, "   ")
+                    .set(key::AWS_SECRET_ACCESS_KEY, "   "),
+                "AWS_ENDPOINT_URL cannot be combined with NESSA_AWS_ACCESS_KEY_ID or NESSA_AWS_SECRET_ACCESS_KEY",
+            ),
+            (
+                ec2_cell().set(key::PUBLIC_ORIGIN, "https://team.example.com"),
+                "AWS_ENDPOINT_URL cannot be set with NESSA_PUBLIC_ORIGIN",
+            ),
+            (
+                ec2_cell().set(key::AWS_ENDPOINT_URL, "http://[::1]:4566"),
+                "AWS_ENDPOINT_URL with NESSA_SANDBOX_PROVIDER=ec2 needs an IPv4 or hostname loopback origin (127.0.0.1 or localhost)",
+            ),
+        ] {
+            let err = Environment::load(&conflict).unwrap_err();
+            assert_eq!(err, EnvironmentError::Backend(expected));
+        }
+
+        let boat = Environment::load(
+            &MockEnv::new()
+                .set(STAGE, "ci")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+                .set(key::SANDBOX_PROVIDER, "boat")
+                .set(key::BOAT_ENDPOINT, "http://127.0.0.1:8080")
+                .set(key::BLOB_ENDPOINT, "http://127.0.0.1:9000")
+                .set(
+                    key::SANDBOX_IMAGE,
+                    format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+                )
+                .set(key::BLOB_REGION, "auto")
+                .set(key::BLOB_BUCKET, "blobs")
+                .set(key::BLOB_PREFIX, "d_acme/"),
+        )
+        .unwrap();
+        let Some(SandboxProviderConfig::Hosted(boat_hosted)) = boat.sandbox_provider() else {
+            panic!("boat is hosted");
+        };
+        assert!(boat_hosted.compute.faked());
+        let SandboxCompute::Boat(boat_compute) = &boat_hosted.compute else {
+            panic!("compute is boat");
+        };
+        assert_eq!(
+            boat_compute.endpoint.as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
+        assert_eq!(
+            boat_hosted.blobs.endpoint.as_deref(),
+            Some("http://127.0.0.1:9000")
+        );
     }
 
     #[test]

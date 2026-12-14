@@ -28,6 +28,8 @@ import {
 } from "../../../ui/menu"
 import { useTranscriptViewPreference } from "../../adapters/storage/transcript-view-preference"
 import { transcriptViews, type TranscriptView } from "../../model/transcript-view"
+import { useTerminalSource } from "../terminals/terminal-source"
+import { useOpenTerminal } from "../terminals/use-open-terminal"
 import { useWorkspaceFrame, type ShortcutCommand } from "../workspace-frame"
 
 const viewIcons: Record<TranscriptView, DesktopIconRole> = {
@@ -72,10 +74,19 @@ export function PaneMenuItems({
   const [view, chooseView] = useTranscriptViewPreference()
   const dispatch = useWorkspaceDispatch()
   const frame = useWorkspaceFrame()
+  const terminals = useTerminalSource()
+  const openTerminal = useOpenTerminal()
   const count = useWorkspaceSelector(selectPaneCount)
   const listed = useWorkspaceSelector(
     (state) => selectSession(state, sessionId) !== undefined,
   )
+  const sessionChannelId = useWorkspaceSelector((state) => {
+    const session = selectSession(state, sessionId)
+    if (session) return session.channelId
+    return Object.hasOwn(state.workspace.drafts, sessionId)
+      ? state.workspace.drafts[sessionId]?.channelId
+      : undefined
+  })
   const multi = count > 1
   const closable = useWorkspaceSelector((state) => selectPaneClosable(state, pane))
   const shortcut = (command: ShortcutCommand): ReactNode => {
@@ -112,6 +123,22 @@ export function PaneMenuItems({
         {besideFits ? "Open Beside…" : "Open Here…"}
         {besideFits ? shortcut("openBeside") : null}
       </MenuItem>
+      {terminals ? (
+        <MenuItem
+          data-open-terminal-beside=""
+          onSelect={() => {
+            dispatch(focusPane({ pane }))
+            openTerminal({
+              ...(sessionChannelId ? { channelId: sessionChannelId } : {}),
+              beside: besideFits,
+              ...(besideFits ? { target: pane } : {}),
+            })
+          }}
+        >
+          <DesktopIcon name="terminal" />
+          {besideFits ? "Open Terminal Beside" : "Open Terminal"}
+        </MenuItem>
+      ) : null}
       {openBrowser && (
         <MenuItem onSelect={openBrowser}>
           <DesktopIcon name="openBeside" />

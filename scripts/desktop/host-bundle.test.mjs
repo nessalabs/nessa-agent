@@ -49,18 +49,25 @@ function write(root, name, contents, mode = 0o644) {
   writeFileSync(path, contents, { mode })
 }
 
-function seal(root, target = TARGET) {
+const RUNTIME_EXECUTABLES = ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"]
+
+function seal(root, target = TARGET, executables = RUNTIME_EXECUTABLES) {
   rmSync(join(root, "manifest.json"), { force: true })
   writeFileSync(
     join(root, "manifest.json"),
-    JSON.stringify({ target, fingerprint: runtimeFingerprint(root) }),
+    JSON.stringify({ target, executables, fingerprint: runtimeFingerprint(root) }),
   )
 }
 
-function runtime(t, { nessa, extra = {}, target, machine = "x86_64" } = {}) {
+function runtime(
+  t,
+  { nessa, extra = {}, target, machine = "x86_64", helper = true, executables } = {},
+) {
   const root = scratch(t, "nessa-host-runtime-")
   write(root, "nessa", elfBytes(nessa ?? { ...GLIBC_228, machine }), 0o755)
   write(root, "nessa-mcp", elfBytes({ ...GLIBC_228, machine }), 0o755)
+  if (helper)
+    write(root, "nessa-terminal-helper", elfBytes({ ...GLIBC_228, machine }), 0o755)
   write(
     root,
     "node",
@@ -77,7 +84,7 @@ function runtime(t, { nessa, extra = {}, target, machine = "x86_64" } = {}) {
   write(root, "web/desktop.html", "<!doctype html>")
   write(root, "claude-acp/node_modules/.bin/agent", "#!/usr/bin/env node\n", 0o755)
   for (const [name, contents] of Object.entries(extra)) write(root, name, contents, 0o755)
-  seal(root, target)
+  seal(root, target, executables)
   return root
 }
 
@@ -304,6 +311,11 @@ test("refuses a runtime the promised hosts could not load", (t) => {
       /GLIBCXX_3\.4\.30, newer than GLIBCXX_3\.4\.25/,
     ],
     [{ target: "aarch64-unknown-linux-gnu" }, /prepared for aarch64-unknown-linux-gnu/],
+    [{ helper: false }, /missing required executable: nessa-terminal-helper/],
+    [
+      { executables: ["node", "nessa", "nessa-mcp"] },
+      /does not list required executable: nessa-terminal-helper/,
+    ],
   ]
   for (const [options, refusal] of refusals)
     assert.throws(() => inspectHostRuntime(runtime(t, options), TARGET), refusal)

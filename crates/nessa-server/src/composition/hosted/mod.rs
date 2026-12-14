@@ -282,7 +282,10 @@ pub(super) fn offered<T: Clone>(
     Ok(offered)
 }
 
-fn credentials(hosted: &HostedSandboxes) -> Result<Arc<dyn AwsCredentials>, String> {
+fn credentials_with(
+    hosted: &HostedSandboxes,
+    read_aws_env: impl Fn(&str) -> Option<String>,
+) -> Result<Arc<dyn AwsCredentials>, String> {
     if let Some(fake) = &hosted.fake_keys {
         return Ok(Arc::new(StaticKeys(AwsKeys {
             access_key: fake.access_key.clone(),
@@ -291,6 +294,10 @@ fn credentials(hosted: &HostedSandboxes) -> Result<Arc<dyn AwsCredentials>, Stri
             expires_at_ms: None,
         })));
     }
+    if hosted.compute.emulated() {
+        return super::aws::credentials_from(read_aws_env)
+            .map_err(|none| format!("{}: {}", none.what, none.why));
+    }
     InstanceRoleKeys::new(METADATA_SERVICE, AWS_CALL)
         .map(|keys| Arc::new(keys) as Arc<dyn AwsCredentials>)
         .map_err(|error| error.0)
@@ -298,11 +305,15 @@ fn credentials(hosted: &HostedSandboxes) -> Result<Arc<dyn AwsCredentials>, Stri
 
 fn reached(address: &str, default_port: u16) -> Result<EgressRule, String> {
     let (host, port) = match address.rsplit_once(':') {
-        Some((host, port)) if port.bytes().all(|byte| byte.is_ascii_digit()) => (
-            host,
-            port.parse()
-                .map_err(|_| format!("{address} has no usable port"))?,
-        ),
+        Some((host, port))
+            if !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            (
+                host,
+                port.parse()
+                    .map_err(|_| format!("{address} has no usable port"))?,
+            )
+        }
         _ => (address, default_port),
     };
     Ok(EgressRule::Allow {
@@ -316,7 +327,16 @@ pub(crate) fn compose(
     hosted: &HostedSandboxes,
     secrets: Arc<dyn SandboxSecrets>,
 ) -> Result<Hosted, RunError> {
-    let keys = credentials(hosted).map_err(failed("AWS keys"))?;
+    compose_with(config, hosted, secrets, |name| std::env::var(name).ok())
+}
+
+fn compose_with(
+    config: &Environment,
+    hosted: &HostedSandboxes,
+    secrets: Arc<dyn SandboxSecrets>,
+    read_aws_env: impl Fn(&str) -> Option<String>,
+) -> Result<Hosted, RunError> {
+    let keys = credentials_with(hosted, read_aws_env).map_err(failed("AWS keys"))?;
     let bucket = S3Bucket::new(
         &hosted.blobs.bucket,
         &hosted.blobs.region,
@@ -326,6 +346,7 @@ pub(crate) fn compose(
     )
     .map_err(failed("blob bucket"))?;
     let blob_host = bucket.host().to_owned();
+    let blob_default_port = bucket.default_port();
     let snapshots = Arc::new(S3Snapshots {
         bucket,
         prefix: hosted.blobs.prefix.clone(),
@@ -351,7 +372,7 @@ pub(crate) fn compose(
             format!("{}{SANDBOX_RUNNER_PATH}", origin.socket()),
             reached(origin.authority(), 443),
         ),
-        None if hosted.compute.faked() => (
+        None if hosted.compute.faked() || hosted.compute.emulated() => (
             format!("ws://{}{SANDBOX_RUNNER_PATH}", config.listen_addr()),
             reached(&config.listen_addr(), 80),
         ),
@@ -376,7 +397,7 @@ pub(crate) fn compose(
             runner_url,
             outside: vec![
                 leader.map_err(failed("runner address"))?,
-                reached(&blob_host, 443).map_err(failed("blob bucket"))?,
+                reached(&blob_host, blob_default_port).map_err(failed("blob bucket"))?,
             ],
         },
         runners,
@@ -385,8 +406,28 @@ pub(crate) fn compose(
 
 #[cfg(test)]
 mod tests {
+    use super::super::{identity::cognito_config, stores::secrets::kms_config};
     use super::*;
-    use nessa_sandbox::{Generation, SandboxId};
+    use nessa_aws::SecretValue;
+    use nessa_gateway::env::{HostedMembership, MockEnv, SandboxProviderConfig};
+    use nessa_sandbox::{application::SecretError, domain::SecretRef, Generation, SandboxId};
+    use zeroize::Zeroizing;
+
+    struct NoopSecrets;
+
+    impl SandboxSecrets for NoopSecrets {
+        fn read(&self, _: &SecretRef) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+            Ok(None)
+        }
+
+        fn write(&self, _: &SecretRef, _: &[u8]) -> Result<(), SecretError> {
+            Ok(())
+        }
+
+        fn delete(&self, _: &SecretRef) -> Result<(), SecretError> {
+            Ok(())
+        }
+    }
 
     struct Runners(Option<(String, RunnerSnapshot)>);
 
@@ -563,6 +604,210 @@ mod tests {
             EgressRule::Allow {
                 host: HostName::new("127.0.0.1").unwrap(),
                 port: 9000
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn aws_endpoint_url_routes_every_composed_aws_client_to_one_base() {
+        let base = "http://127.0.0.1:4566";
+        let pool_id = "us-east-1_Emulated0";
+        let issuer = format!("{base}/{pool_id}");
+        let env = MockEnv::new()
+            .set("NESSA_STAGE", "prod")
+            .set("AWS_ENDPOINT_URL", base)
+            .set("NESSA_IDENTITY_PROVIDER", "cognito")
+            .set("NESSA_IDENTITY_ISSUER", &issuer)
+            .set("NESSA_IDENTITY_CLIENT_ID", "client-1")
+            .set("NESSA_IDENTITY_USER_POOL_ID", pool_id)
+            .set("NESSA_IDENTITY_ADMIN_ROLE", "admins")
+            .set("NESSA_SANDBOX_PROVIDER", "ec2")
+            .set("NESSA_EC2_REGION", "us-east-1")
+            .set("NESSA_EC2_LAUNCH_TEMPLATE", "lt-12345678")
+            .set("NESSA_EC2_SUBNETS", "subnet-a")
+            .set(
+                "NESSA_SANDBOX_IMAGE",
+                format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+            )
+            .set("NESSA_BLOB_REGION", "us-east-1")
+            .set("NESSA_BLOB_BUCKET", "team-blobs")
+            .set("NESSA_BLOB_PREFIX", "d_nessa/");
+        let config = Environment::load(&env).unwrap();
+
+        let kms = kms_config(&config, "us-east-1".into());
+        assert_eq!(kms.endpoint.as_deref(), Some(base));
+
+        let kms_explicit =
+            Environment::load(&MockEnv::new().set("NESSA_KMS_ENDPOINT", "http://127.0.0.1:4599"))
+                .unwrap();
+        assert_eq!(
+            kms_config(&kms_explicit, "us-east-1".into())
+                .endpoint
+                .as_deref(),
+            Some("http://127.0.0.1:4599")
+        );
+
+        let identity = config.hosted_identity().unwrap();
+        let HostedMembership::Listing(pool) = identity.membership() else {
+            panic!("cognito is a listing");
+        };
+        let cognito = cognito_config(pool, identity);
+        assert_eq!(cognito.endpoint.as_deref(), Some(base));
+        assert_eq!(cognito.issuer, issuer);
+
+        let Some(SandboxProviderConfig::Hosted(hosted)) = config.sandbox_provider() else {
+            panic!("ec2 is hosted");
+        };
+        let SandboxCompute::Ec2(ec2_settings) = &hosted.compute else {
+            panic!("compute is ec2");
+        };
+        let (ec2_launch, _) = ec2::config(ec2_settings).unwrap();
+        assert_eq!(ec2_launch.endpoint, base);
+
+        let keys = Arc::new(StaticKeys(AwsKeys {
+            access_key: "test".into(),
+            secret_key: SecretValue::new("secret"),
+            session_token: None,
+            expires_at_ms: None,
+        }));
+        let bucket = S3Bucket::new(
+            &hosted.blobs.bucket,
+            &hosted.blobs.region,
+            hosted.blobs.endpoint.as_deref(),
+            keys,
+            AWS_CALL,
+        )
+        .unwrap();
+        assert_eq!(bucket.host(), "127.0.0.1:4566");
+        let signed = bucket
+            .presigned("GET", "d_nessa/sandbox-snapshots/s1", DOWNLOAD_TTL)
+            .await
+            .unwrap();
+        assert!(signed.url.starts_with(&format!("{base}/team-blobs/")));
+
+        for endpoint in [
+            kms.endpoint.as_deref().unwrap(),
+            cognito.endpoint.as_deref().unwrap(),
+            cognito.issuer.as_str(),
+            ec2_launch.endpoint.as_str(),
+            bucket.host(),
+            signed.url.as_str(),
+        ] {
+            assert!(!endpoint.contains("amazonaws.com"), "{endpoint}");
+        }
+
+        let emulator_keys = |name: &str| match name {
+            "AWS_ACCESS_KEY_ID" => Some("AKIAEMULATOR".to_owned()),
+            "AWS_SECRET_ACCESS_KEY" => Some("emulator-secret".to_owned()),
+            _ => None,
+        };
+        let half_set_key =
+            |name: &str| (name == "AWS_ACCESS_KEY_ID").then(|| "AKIAONLY".to_owned());
+
+        let selected_keys = credentials_with(hosted, emulator_keys).unwrap();
+        assert_eq!(
+            selected_keys.keys().await.unwrap().access_key,
+            "AKIAEMULATOR"
+        );
+        let bucket_with_selected = S3Bucket::new(
+            &hosted.blobs.bucket,
+            &hosted.blobs.region,
+            hosted.blobs.endpoint.as_deref(),
+            selected_keys,
+            AWS_CALL,
+        )
+        .unwrap();
+        let selected_signed = bucket_with_selected
+            .presigned("PUT", "d_nessa/sandbox-snapshots/s1", UPLOAD_TTL)
+            .await
+            .unwrap();
+        assert!(
+            selected_signed
+                .url
+                .starts_with(&format!("{base}/team-blobs/")),
+            "{}",
+            selected_signed.url
+        );
+        assert!(
+            selected_signed
+                .url
+                .contains("X-Amz-Credential=AKIAEMULATOR%2F"),
+            "{}",
+            selected_signed.url
+        );
+
+        let composed = compose_with(&config, hosted, Arc::new(NoopSecrets), emulator_keys).unwrap();
+        assert_eq!(
+            composed.template.outside,
+            vec![
+                EgressRule::Allow {
+                    host: HostName::new("127.0.0.1").unwrap(),
+                    port: config.port,
+                },
+                EgressRule::Allow {
+                    host: HostName::new("127.0.0.1").unwrap(),
+                    port: 4566,
+                },
+            ]
+        );
+        assert!(compose_with(&config, hosted, Arc::new(NoopSecrets), half_set_key).is_err());
+
+        let port_80_env = env.set("AWS_ENDPOINT_URL", "http://127.0.0.1:80").set(
+            "NESSA_IDENTITY_ISSUER",
+            format!("http://127.0.0.1/{pool_id}"),
+        );
+        let port_80_config = Environment::load(&port_80_env).unwrap();
+        let Some(SandboxProviderConfig::Hosted(port_80_hosted)) = port_80_config.sandbox_provider()
+        else {
+            panic!("ec2 is hosted");
+        };
+        let port_80_composed = compose_with(
+            &port_80_config,
+            port_80_hosted,
+            Arc::new(NoopSecrets),
+            emulator_keys,
+        )
+        .unwrap();
+        assert_eq!(
+            port_80_composed.template.outside[1],
+            EgressRule::Allow {
+                host: HostName::new("127.0.0.1").unwrap(),
+                port: 80,
+            }
+        );
+
+        let boat_config = Environment::load(
+            &MockEnv::new()
+                .set("NESSA_STAGE", "ci")
+                .set("AWS_ENDPOINT_URL", "http://127.0.0.1:4566")
+                .set("NESSA_SANDBOX_PROVIDER", "boat")
+                .set("NESSA_BOAT_ENDPOINT", "http://127.0.0.1:8080")
+                .set("NESSA_BLOB_ENDPOINT", "http://127.0.0.1:9000")
+                .set(
+                    "NESSA_SANDBOX_IMAGE",
+                    format!("nessa/sandbox@sha256:{}", "ab".repeat(32)),
+                )
+                .set("NESSA_BLOB_REGION", "auto")
+                .set("NESSA_BLOB_BUCKET", "team-blobs")
+                .set("NESSA_BLOB_PREFIX", "d_nessa/"),
+        )
+        .unwrap();
+        let Some(SandboxProviderConfig::Hosted(boat_hosted)) = boat_config.sandbox_provider()
+        else {
+            panic!("boat is hosted");
+        };
+        let boat_composed = compose_with(
+            &boat_config,
+            boat_hosted,
+            Arc::new(NoopSecrets),
+            half_set_key,
+        )
+        .unwrap();
+        assert_eq!(
+            boat_composed.template.outside[1],
+            EgressRule::Allow {
+                host: HostName::new("127.0.0.1").unwrap(),
+                port: 9000,
             }
         );
     }

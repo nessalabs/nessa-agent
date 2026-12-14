@@ -1,5 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
+use nessa_types::http_origin::HttpOrigin;
+
 use crate::{
     credentials::wall_ms,
     install_tls_backend,
@@ -27,17 +29,28 @@ impl Answered {
     }
 }
 
-pub fn host_of(endpoint: &str) -> Option<&str> {
-    let rest = endpoint
-        .strip_prefix("https://")
-        .or_else(|| endpoint.strip_prefix("http://"))?;
-    let default_port = if endpoint.starts_with("https://") {
-        ":443"
-    } else {
-        ":80"
-    };
-    let rest = rest.strip_suffix(default_port).unwrap_or(rest);
-    (!rest.is_empty() && !rest.contains(['/', '@', '?', '#'])).then_some(rest)
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AwsEndpoint(HttpOrigin);
+
+impl AwsEndpoint {
+    pub fn parse(endpoint: &str) -> Result<Self, String> {
+        let origin = HttpOrigin::parse(endpoint)
+            .filter(|origin| origin.is_https() || origin.is_loopback())
+            .ok_or_else(|| format!("{endpoint:?} is not an AWS endpoint"))?;
+        Ok(Self(origin))
+    }
+
+    pub fn origin(&self) -> &str {
+        self.0.as_str()
+    }
+
+    pub fn host(&self) -> &str {
+        self.0.host()
+    }
+
+    pub fn default_port(&self) -> u16 {
+        self.0.default_port()
+    }
 }
 
 fn error_kind(error: &reqwest::Error) -> String {
@@ -107,10 +120,7 @@ impl SignedCalls {
         call_timeout: Duration,
     ) -> Result<Self, String> {
         install_tls_backend();
-        let endpoint = endpoint.trim_end_matches('/').to_owned();
-        let host = host_of(&endpoint)
-            .ok_or_else(|| format!("{endpoint:?} is not an AWS endpoint"))?
-            .to_owned();
+        let parsed = AwsEndpoint::parse(endpoint)?;
         let client = reqwest::Client::builder()
             .connect_timeout(connect_timeout.min(call_timeout))
             .timeout(call_timeout)
@@ -120,8 +130,8 @@ impl SignedCalls {
         Ok(Self {
             client,
             service: service.to_owned(),
-            endpoint,
-            host,
+            endpoint: parsed.origin().to_owned(),
+            host: parsed.host().to_owned(),
             region: region.to_owned(),
             credentials,
             answer_limit: None,
@@ -252,19 +262,122 @@ struct Sent<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{AwsKeys, SecretValue, StaticKeys};
+
+    fn host_of(endpoint: &str) -> Option<String> {
+        AwsEndpoint::parse(endpoint)
+            .ok()
+            .map(|parsed| parsed.host().to_owned())
+    }
 
     #[test]
     fn an_endpoint_names_its_host_without_the_default_port() {
         assert_eq!(
-            host_of("https://ec2.us-east-1.amazonaws.com"),
+            host_of("https://ec2.us-east-1.amazonaws.com").as_deref(),
             Some("ec2.us-east-1.amazonaws.com")
         );
-        assert_eq!(host_of("https://kms.example:443"), Some("kms.example"));
-        assert_eq!(host_of("http://127.0.0.1:80"), Some("127.0.0.1"));
-        assert_eq!(host_of("http://127.0.0.1:443"), Some("127.0.0.1:443"));
-        assert_eq!(host_of("http://127.0.0.1:4010"), Some("127.0.0.1:4010"));
+        assert_eq!(
+            host_of("https://kms.example:443").as_deref(),
+            Some("kms.example")
+        );
+        assert_eq!(host_of("http://127.0.0.1:80").as_deref(), Some("127.0.0.1"));
+        assert_eq!(
+            host_of("http://127.0.0.1:443").as_deref(),
+            Some("127.0.0.1:443")
+        );
+        assert_eq!(
+            host_of("http://127.0.0.1:4010").as_deref(),
+            Some("127.0.0.1:4010")
+        );
+        assert_eq!(
+            host_of("HTTP://LOCALHOST:4566").as_deref(),
+            Some("localhost:4566")
+        );
         assert_eq!(host_of("ec2.amazonaws.com"), None);
         assert_eq!(host_of("https://user@evil"), None);
         assert_eq!(host_of("https://kms.example/path"), None);
+        assert_eq!(host_of("http://localhost:"), None);
+        assert_eq!(host_of("http://127.0.0.1:0"), None);
+        assert_eq!(host_of("https://kms.example:0"), None);
+        assert_eq!(host_of("https://kms.example\\injected"), None);
+        assert_eq!(host_of("https://kms.example\r\nX-Foo:bar"), None);
+    }
+
+    #[test]
+    fn non_loopback_http_endpoints_are_refused() {
+        for (endpoint, safe) in [
+            ("https://kms.us-east-1.amazonaws.com", true),
+            ("http://127.0.0.1:4566", true),
+            ("http://127.0.0.1", true),
+            ("http://localhost:4566", true),
+            ("http://LOCALHOST:4566", true),
+            ("http://[::1]:4566", true),
+            ("http://kms.us-east-1.amazonaws.com", false),
+            ("http://127.0.0.1.example:4566", false),
+            ("http://127.0.0.2:4566", false),
+            ("http://10.0.0.5:4566", false),
+            ("http://localhost:", false),
+            ("http://127.0.0.1:0", false),
+            ("https://kms.example:0", false),
+            ("https://kms.example\\injected", false),
+            ("https://kms.example\r\nX-Foo:bar", false),
+            ("https://:pass@kms.example", false),
+            ("https://@kms.example", false),
+            ("http://@127.0.0.1:4566", false),
+            ("http://127.0.0.1:4566#frag", false),
+        ] {
+            assert_eq!(AwsEndpoint::parse(endpoint).is_ok(), safe, "{endpoint}");
+        }
+        assert_eq!(
+            AwsEndpoint::parse("http://127.0.0.1")
+                .unwrap()
+                .default_port(),
+            80
+        );
+        assert_eq!(
+            AwsEndpoint::parse("https://kms.us-east-1.amazonaws.com")
+                .unwrap()
+                .default_port(),
+            443
+        );
+        for endpoint in [
+            "https://[::ffff:127.0.0.1]:4443",
+            "https://[::ffff:7f00:1]:4443",
+            "https://[2001:DB8::A]:443",
+            "http://[0:0:0:0:0:0:0:1]:4566",
+        ] {
+            let parsed = AwsEndpoint::parse(endpoint).unwrap();
+            let reqwest_url = reqwest::Url::parse(endpoint).unwrap();
+            assert_eq!(
+                parsed.origin(),
+                reqwest_url.origin().ascii_serialization(),
+                "{endpoint}"
+            );
+        }
+        assert!(AwsEndpoint::parse("http://[::ffff:127.0.0.1]:4566").is_err());
+        let keys = Arc::new(StaticKeys(AwsKeys {
+            access_key: "test".into(),
+            secret_key: SecretValue::new("secret"),
+            session_token: None,
+            expires_at_ms: None,
+        }));
+        assert!(SignedCalls::new(
+            "kms",
+            "http://kms.example",
+            "us-east-1",
+            keys.clone(),
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .is_err());
+        assert!(SignedCalls::new(
+            "kms",
+            "http://127.0.0.1:4566",
+            "us-east-1",
+            keys,
+            Duration::from_secs(1),
+            Duration::from_secs(1),
+        )
+        .is_ok());
     }
 }

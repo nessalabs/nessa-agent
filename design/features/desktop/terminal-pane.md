@@ -25,13 +25,19 @@ Sources, each quoted where a rule below rests on it:
 
 - **TERM-001**: Opening a terminal with `ControlOrMeta+KeyJ` starts a live shell that reflows without scaling, executes typed commands, lists without its folder path, switches back from a second shell, reports folder and shell in Terminal Details, renames across row/pane/gateway, opens a new terminal via Open beside, and ends cleanly.
   Required scenarios: terminal-pane-shell-reflow-switch-details-rename-beside-and-end
+- **TERM-002**: When opening a terminal fails from `ControlOrMeta+KeyJ`, the `+` menu, or the switcher, the window raises a deduplicated failure toast with the shared sentence for that `TerminalOpenFailure`, offers any actionable next step (channel settings, terminal list, or retry), and logs nothing to the console (`#2231`).
+  Required scenarios: terminal-open-unavailable-raises-toast-and-logs-nothing
 
 ## Plan
 
 - [x] `eval` Story `verification/eval/desktop/stories/terminal-pane.ts` on a local
   world with the Chromium window and mock Codex. It replaces the stress step
   `terminal`.
+- [x] `eval` Story `verification/eval/desktop/stories/terminal-open-unavailable-toast.ts`
+  against a scripted gateway without terminals (`#2231`).
 
 ## Verification
 
 - `verification/eval/desktop/stories/terminal-pane.ts`
+- `verification/eval/desktop/stories/terminal-open-unavailable-toast.ts`
+- `src/desktop/workspace/ui/terminals/terminal-open-feedback.test.tsx`

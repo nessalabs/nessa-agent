@@ -16,7 +16,9 @@ sources:
   - src/desktop/dependencies.ts
   - src/desktop/workspace/application/ssh-hosts.ts
   - src/desktop/workspace/model/ssh-hosts.ts
+  - src/desktop/workspace/model/terminal.ts
   - src/desktop/workspace/ui/terminals/command-terminal.tsx
+  - src/desktop/workspace/ui/terminals/use-open-terminal.ts
   - src/desktop/workspace/ui/chat-views/outputs-menu.tsx
 diagramLinks: {}
 model:
@@ -44,15 +46,19 @@ modelCheck:
 A failure used to be said where it happened, as a line under a row. Now
 every failure the window reports is raised as a toast: a small card in the
 bottom-right corner with a mark, a short title and, when there is one, a
-short reason. Pointing at or focusing a card shows a copy button (the full details) and a
-close badge. Up to three cards stack; pointing at or focusing the stack fans them out.
+short reason. When the failure has a next step in the person's hands (such as
+opening channel settings for a missing folder or showing open terminals at the
+terminal limit), the card offers one action button that takes that step and
+closes the card. Otherwise, pointing at or focusing a card shows a copy button
+(the full details) and a close badge. Up to three cards stack; pointing at or
+focusing the stack fans them out.
 
 ## Who owns what
 
 | Fact | Owner | How others learn it |
 | --- | --- | --- |
 | Which toasts are shown, in what order, and each one's countdown | the window's one toast store (`createToasts`, `toasts/application/toasts.ts`), made in `dependencies.ts` | `subscribe`; the `Toaster` draws what it says |
-| What a failure says | the place that failed: `failureNote` for SSH hosts, the terminal's own words, the Outputs menu's | `raise(failure)` with a key that names the failing thing |
+| What a failure says | the place that failed: `failureNote` for SSH hosts, `terminalOpenFailureNote` (`model/terminal.ts`) for terminal opens, the Outputs menu's | `raise(failure)` with a key that names the failing thing |
 | Whether the countdowns stand still | the `Toaster`: `pointer` while the pointer is over the stack, `focus` while focus is inside it (checked again whenever a card leaves), `hidden` while the document is hidden | `hold` / `release`; the stack fans out while `pointer` or `focus` holds |
 | The clock and timers | injected `now` and `after` | the store reads the time only through them |
 

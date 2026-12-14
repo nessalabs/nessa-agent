@@ -8,9 +8,19 @@ import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
+import { isMac } from "../../../adapters/platform"
 import { useEdgePeek, type EdgePeekControls } from "../../../adapters/use-edge-peek"
-import { loadWorkspace } from "../../adapters/store/commands"
-import { testStore } from "../../testing"
+import { panesOf } from "../../../split-panes/model/pane-layout"
+import {
+  loadWorkspace,
+  terminalsListed,
+  toggleChannel,
+} from "../../adapters/store/commands"
+import { selectPanes } from "../../adapters/store/selectors"
+import { paneShowingItem } from "../../application/workspace-state"
+import { terminalItem } from "../../model/pane-item"
+import type { TerminalEntry } from "../../model/terminal"
+import { fakeSource, testIndex, testStore } from "../../testing"
 import { SidebarPeekProvider } from "../workspace-frame"
 import { OverviewQuietProvider } from "./overview-quiet"
 import { SourceList } from "./source-list"
@@ -29,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => react.unmount())
   host.remove()
+  window.localStorage.removeItem("nessa.desktop.beside")
   vi.useRealTimers()
 })
 
@@ -82,4 +93,58 @@ it("reveals again after Escape dismissed a reveal that held focus", async () => 
   act(() => peek.enter(free))
   await wait(200)
   expect(peek.shown).toBe(true)
+})
+
+it("opens a focused TerminalBranchRow beside on modifier-Enter in the sidebar tree", async () => {
+  window.localStorage.setItem("nessa.desktop.beside", "on")
+  const store = testStore(fakeSource(testIndex()), () => ({
+    width: 1400,
+    height: 900,
+    spare: 240,
+  }))
+  await store.dispatch(loadWorkspace())
+  const entry: TerminalEntry = {
+    id: "t_00000000000000000000000000000011",
+    title: "tree-shell",
+    kind: "shell",
+    channelId: "desktop",
+    requestId: "req-tree",
+    folder: "/tmp/project",
+    shell: "/bin/zsh",
+    runsOn: "here",
+    startedAtMs: 2_000,
+    state: "running",
+  }
+  store.dispatch(terminalsListed({ terminals: { [entry.id]: entry } }))
+  store.dispatch(toggleChannel({ channelId: "desktop", open: true }))
+  act(() =>
+    react.render(
+      <ClockProvider now={() => 0} elapsed={() => 0}>
+        <Provider store={store}>
+          <OverviewQuietProvider store={store} root={{ current: host }}>
+            <SourceList variant="tree" open />
+          </OverviewQuietProvider>
+        </Provider>
+      </ClockProvider>,
+    ),
+  )
+  const branch = host.querySelector<HTMLElement>(
+    `.workspace-terminal-branch-row[data-terminal-row="${entry.id}"]`,
+  )
+  if (!branch) throw new Error("expected terminal branch row")
+  act(() => {
+    branch.focus()
+    branch.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+        ...(isMac ? { metaKey: true } : { ctrlKey: true }),
+      }),
+    )
+  })
+  const panes = selectPanes(store.getState())
+  if (!panes) throw new Error("expected panes after modifier-Enter")
+  expect(panesOf(panes)).toHaveLength(2)
+  expect(paneShowingItem(panes, terminalItem(entry.id))).toBeDefined()
 })

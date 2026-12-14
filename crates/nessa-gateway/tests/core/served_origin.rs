@@ -579,3 +579,45 @@ fn public_bearer_admits_native_local_and_the_configured_origin() {
         }
     }
 }
+
+#[test]
+fn loopback_origin_canonicalizes_and_refuses_invalid_inputs() {
+    let ipv4 = LoopbackOrigin::parse("http://127.0.0.1:4566/").unwrap();
+    assert_eq!(ipv4.as_str(), "http://127.0.0.1:4566");
+    assert!(!ipv4.is_ipv6());
+
+    let default_port = LoopbackOrigin::parse("http://127.0.0.1:80").unwrap();
+    assert_eq!(default_port.as_str(), "http://127.0.0.1");
+    assert!(!default_port.is_ipv6());
+
+    let upper_host = LoopbackOrigin::parse("HTTPS://LOCALHOST:8443").unwrap();
+    assert_eq!(upper_host.as_str(), "https://localhost:8443");
+    assert!(!upper_host.is_ipv6());
+
+    let ipv6 = LoopbackOrigin::parse("http://[::1]:4566").unwrap();
+    assert_eq!(ipv6.as_str(), "http://[::1]:4566");
+    assert!(ipv6.is_ipv6());
+
+    for bad in [
+        "",
+        "http://127.0.0.1:0",
+        "https://localhost:0",
+        "http://[::1]:0",
+        "http://localhost:",
+        "http://127.0.0.2:4566",
+        "http://[::2]:4566",
+        "http://localhost.:4566",
+        "https://example.com",
+        "http://127.0.0.1:4566/path",
+        "http://127.0.0.1:4566?query=1",
+        "http://127.0.0.1:4566#frag",
+        "http://user@127.0.0.1:4566",
+        "http://:pass@127.0.0.1:4566",
+        "http://@127.0.0.1:4566",
+        "http://127.0.0.1:4566\\injected",
+        "http://127.0.0.1:4566\r\n",
+        "ws://127.0.0.1:4566",
+    ] {
+        assert_eq!(LoopbackOrigin::parse(bad), None, "{bad}");
+    }
+}

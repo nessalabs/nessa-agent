@@ -6,6 +6,7 @@ export type ProjectTab =
   | { readonly kind: "chats"; readonly id: "chats"; readonly peek: string | null }
   | { readonly kind: "artifacts"; readonly id: "artifacts" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
+  | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
   | {
       readonly kind: "browser"
       readonly id: string
@@ -21,6 +22,7 @@ export type NewTabChoice =
   | { readonly kind: "chats" }
   | { readonly kind: "artifacts" }
   | { readonly kind: "chat"; readonly sessionId: string }
+  | { readonly kind: "terminal"; readonly terminalId: string }
   | { readonly kind: "browser"; readonly url: string }
 
 export interface ProjectTabs {
@@ -32,6 +34,7 @@ export const noTabs: ProjectTabs = { tabs: [], front: leadTab }
 
 export const taskTabId = (issueId: string) => `task:${issueId}`
 export const chatTabId = (sessionId: string) => `chat:${sessionId}`
+export const terminalTabId = (terminalId: string) => `terminal:${terminalId}`
 export const browserTabId = (seq: number) => `web:${seq}`
 export const newTabId = (seq: number) => `new:${seq}`
 
@@ -157,6 +160,12 @@ function chosenTab(
         id: chatTabId(choice.sessionId),
         sessionId: choice.sessionId,
       }
+    case "terminal":
+      return {
+        kind: "terminal",
+        id: terminalTabId(choice.terminalId),
+        terminalId: choice.terminalId,
+      }
     case "browser":
       return { kind: "browser", id: browserTabId(seq), url: choice.url, title: null }
   }
@@ -265,4 +274,18 @@ export function chatSessions(state: ProjectTabs): readonly string[] {
         ? [tab.peek]
         : [],
   )
+}
+
+export function followTerminal(state: ProjectTabs, terminalId: string): ProjectTabs {
+  const id = terminalTabId(terminalId)
+  const next = ensure(state, { kind: "terminal", id, terminalId })
+  return next.front === id ? next : { ...next, front: id }
+}
+
+export function dropTerminal(state: ProjectTabs, terminalId: string): ProjectTabs {
+  return close(state, terminalTabId(terminalId))
+}
+
+export function terminalTabs(state: ProjectTabs): readonly string[] {
+  return state.tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.terminalId] : []))
 }

@@ -1,16 +1,42 @@
 import { describe, expect, it } from "vitest"
+import type { TerminalEntry } from "../../workspace/model/terminal"
 import { summary } from "../../workspace/testing"
 import { newTabRows, searchUrl, siteOf } from "./new-tab"
 import {
   addNewTab,
+  dropTerminal,
+  followTerminal,
   fromNewTab,
   leadTab,
   noTabs,
+  terminalTabId,
+  terminalTabs,
   type NewTabChoice,
   type ProjectTab,
   type ProjectTabs,
   typeInNewTab,
 } from "./project-tabs"
+
+const terminalId = (n: number) => `t_${n.toString(16).padStart(32, "0")}`
+
+const shellEntry = (
+  n: number,
+  channelId: string,
+  title: string,
+  startedAtMs: number,
+  kind: "shell" | "run" = "shell",
+): TerminalEntry => ({
+  id: terminalId(n),
+  title,
+  kind,
+  channelId,
+  requestId: `req-${n}`,
+  folder: "/tmp/project",
+  shell: "/bin/zsh",
+  runsOn: "here",
+  startedAtMs,
+  state: "running",
+})
 
 describe("what the New tab's field reads as", () => {
   it("opens an address as a site and anything else as a search", () => {
@@ -26,11 +52,17 @@ describe("what the New tab's field reads as", () => {
     )
   })
 
-  it("lists the project's matching chats, then the web", () => {
+  it("lists the project's matching chats, matching shell terminals, then the web", () => {
     const sessions = [
       summary("a", "p", 3, "idle", { title: "Ship the release" }),
       summary("b", "other", 2, "idle", { title: "Release notes" }),
       summary("c", "p", 1, "idle", { title: "Lunch" }),
+    ]
+    const terminals = [
+      shellEntry(1, "p", "release-runner", 200),
+      shellEntry(2, "p", "Release shell", 300),
+      shellEntry(3, "other", "release-other", 400),
+      shellEntry(4, "p", "release-cmd", 500, "run"),
     ]
     expect(
       newTabRows(sessions, {
@@ -38,9 +70,12 @@ describe("what the New tab's field reads as", () => {
         lead: undefined,
         query: "release",
         models: [],
+        terminals,
       }),
     ).toEqual([
       { kind: "chat", sessionId: "a" },
+      { kind: "terminal", terminalId: terminalId(2) },
+      { kind: "terminal", terminalId: terminalId(1) },
       { kind: "search", query: "release", url: searchUrl("release") },
     ])
     expect(
@@ -49,6 +84,7 @@ describe("what the New tab's field reads as", () => {
         lead: undefined,
         query: "example.com",
         models: [],
+        terminals,
       }),
     ).toEqual([{ kind: "site", url: "https://example.com/" }])
     expect(
@@ -76,13 +112,18 @@ describe("what the New tab's field reads as", () => {
 const tasks: ProjectTab = { kind: "tasks", id: "tasks", page: "i1" }
 const chats: ProjectTab = { kind: "chats", id: "chats", peek: null }
 const chatA: ProjectTab = { kind: "chat", id: "chat:a", sessionId: "a" }
+const term1: ProjectTab = {
+  kind: "terminal",
+  id: terminalTabId(terminalId(1)),
+  terminalId: terminalId(1),
+}
 const web: ProjectTab = { kind: "browser", id: "web:1", url: "", title: null }
 
 const starts: readonly ProjectTabs[] = [
   noTabs,
   { tabs: [tasks], front: "tasks" },
-  { tabs: [chats, chatA], front: leadTab },
-  { tabs: [tasks, chats, chatA, web], front: "chat:a" },
+  { tabs: [chats, chatA, term1], front: leadTab },
+  { tabs: [tasks, chats, chatA, term1, web], front: "chat:a" },
 ]
 
 const choices: readonly NewTabChoice[] = [
@@ -91,6 +132,8 @@ const choices: readonly NewTabChoice[] = [
   { kind: "chats" },
   { kind: "chat", sessionId: "a" },
   { kind: "chat", sessionId: "b" },
+  { kind: "terminal", terminalId: terminalId(1) },
+  { kind: "terminal", terminalId: terminalId(2) },
   { kind: "browser", url: "" },
   { kind: "browser", url: "https://example.com/" },
 ]
@@ -112,9 +155,11 @@ describe("a New tab becomes what is chosen in it", () => {
             ? leadTab
             : choice.kind === "chat"
               ? `chat:${choice.sessionId}`
-              : choice.kind === "browser"
-                ? "web:9"
-                : choice.kind
+              : choice.kind === "terminal"
+                ? terminalTabId(choice.terminalId)
+                : choice.kind === "browser"
+                  ? "web:9"
+                  : choice.kind
         expect(after.front).toBe(want)
         if (!ids(start).includes(want) && want !== leadTab)
           expect(ids(after)[at]).toBe(want)
@@ -146,5 +191,17 @@ describe("a New tab becomes what is chosen in it", () => {
       for (const tab of ids(start))
         for (const choice of choices)
           expect(fromNewTab(start, tab, choice, 9)).toBe(start)
+  })
+
+  it("follows, lists, and drops terminal tabs without duplicating", () => {
+    const first = followTerminal(noTabs, terminalId(1))
+    expect(first).toEqual({ tabs: [term1], front: term1.id })
+    expect(followTerminal(first, terminalId(1))).toBe(first)
+    const second = followTerminal(first, terminalId(2))
+    expect(terminalTabs(second)).toEqual([terminalId(1), terminalId(2)])
+    const dropped = dropTerminal(second, terminalId(2))
+    expect(dropped.front).toBe(term1.id)
+    expect(terminalTabs(dropped)).toEqual([terminalId(1)])
+    expect(dropTerminal(dropped, terminalId(1))).toEqual(noTabs)
   })
 })

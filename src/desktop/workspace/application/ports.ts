@@ -248,14 +248,6 @@ export interface WorkspaceSource {
    * after a view leaves it out.
    */
   retryReview?(sessionId: string, approvalId: string): void
-  /**
-   * Reads turns of the session's transcript not read yet
-   * (`Transcript.unread`), nearest the places `wanted` that the reader has
-   * reached: one page, joined into the transcript by its next update.
-   * Resolves once that page is in: true when a read went through, false
-   * when none of `wanted` is unread or the read failed. A source whose
-   * transcripts are whole leaves it out.
-   */
   loadEarlier?(sessionId: string, wanted: readonly number[]): Promise<boolean>
   /**
    * Answers a question the session's agent is waiting on, or declines it
@@ -738,17 +730,6 @@ export interface WorkspaceDependencies {
 export type TerminalOpenRequest =
   | { readonly kind: "shell"; readonly channelId?: string }
   | { readonly kind: "run"; readonly conversationId: string; readonly command: string }
-
-/** Why a terminal did not open, in the window's words. */
-export type TerminalOpenFailure =
-  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
-
-export class TerminalOpenError extends Error {
-  constructor(readonly reason: TerminalOpenFailure) {
-    super(`The terminal did not open: ${reason}`)
-    this.name = "TerminalOpenError"
-  }
-}
 
 /** A grid in cells. */
 export interface TerminalFit {

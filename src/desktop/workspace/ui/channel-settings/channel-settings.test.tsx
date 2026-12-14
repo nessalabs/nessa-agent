@@ -13,7 +13,9 @@ import { createQuestionFlights } from "../../application/question-flights"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import type { Channel } from "../../model/workspace-index"
 import { loadWorkspace } from "../../adapters/store/commands"
+import { workspaceActions } from "../../adapters/store/slice"
 import { fakeSource, keptFilter, roomyGrid, settle, testIndex } from "../../testing"
+import { ChannelSettingsHost } from "./channel-settings"
 import { ChannelCoordinatorControl } from "./channel-settings-sheet"
 
 let root: Root
@@ -128,4 +130,47 @@ it("says a refused switch is not the person's to make", async () => {
   expect(
     host.querySelector("[data-channel-coordinator]")?.getAttribute("data-coordinator-on"),
   ).toBe("true")
+})
+
+it("clears the host request when its channel disappears from the workspace", async () => {
+  const initial = testIndex()
+  const target = initial.channels[0] as Channel
+  let next = 0
+  const store = makeDesktopStore({
+    workspace: fakeSource(initial),
+    now: () => 1000,
+    newId: () => `id-${++next}`,
+    measure: () => roomyGrid,
+    overviewFilter: keptFilter(),
+    questionFlights: createQuestionFlights(),
+  })
+  await store.dispatch(loadWorkspace())
+  await settle()
+  let closed = 0
+  await act(async () => {
+    root.render(
+      <Provider store={store}>
+        <ChannelSettingsHost
+          request={{ opening: 1, channelId: target.id }}
+          onClose={() => {
+            closed += 1
+          }}
+        />
+      </Provider>,
+    )
+  })
+  expect(closed).toBe(0)
+  await act(async () => {
+    store.dispatch(
+      workspaceActions.indexLoaded({
+        index: {
+          ...initial,
+          channels: initial.channels.filter((each) => each.id !== target.id),
+        },
+        draftId: "draft-after-removal",
+        read: "read-after-removal",
+      }),
+    )
+  })
+  expect(closed).toBe(1)
 })

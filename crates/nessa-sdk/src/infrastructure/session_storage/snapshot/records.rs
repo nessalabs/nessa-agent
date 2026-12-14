@@ -345,6 +345,10 @@ pub(super) enum Update<T = String> {
     Text(T),
     Thought(T),
     Tool(Tool),
+    SubagentTool {
+        parent_id: String,
+        tool: Tool,
+    },
     PermissionCancelled(Cancellation),
     ReviewDeclined {
         id: String,
@@ -660,6 +664,10 @@ impl<'a> From<&'a ExecutionEvent> for Event<&'a str> {
                     MessageKind::Thought => Update::Thought(chunk.as_str()),
                 },
                 ExecutionUpdate::Tool(tool) => Update::Tool(tool.into()),
+                ExecutionUpdate::SubagentTool { parent_id, update } => Update::SubagentTool {
+                    parent_id: parent_id.as_str().into(),
+                    tool: update.into(),
+                },
                 ExecutionUpdate::PermissionCancelled(cancellation) => {
                     Update::PermissionCancelled(cancellation.into())
                 }
@@ -888,6 +896,15 @@ impl Event {
             Update::Text(text) => ExecutionUpdate::Message(MessageChunk::text(text)),
             Update::Thought(text) => ExecutionUpdate::Message(MessageChunk::thought(text)),
             Update::Tool(tool) => ExecutionUpdate::Tool(tool.decode()?),
+            Update::SubagentTool { parent_id, tool } => {
+                validate_observation_id(&parent_id).map_err(corrupt)?;
+                let parent_id = ToolCallId::new(parent_id).map_err(corrupt)?;
+                let update = tool.decode()?;
+                if parent_id == *update.id() {
+                    return Err(corrupt("subagent tool cannot be its own parent"));
+                }
+                ExecutionUpdate::SubagentTool { parent_id, update }
+            }
             Update::PermissionCancelled(cancellation) => {
                 let cancellation = cancellation.decode()?;
                 let named = match provider_context {

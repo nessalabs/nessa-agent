@@ -84,6 +84,56 @@ async function load() {
   return import("playwright")
 }
 
+export type OpenWindowOptions = {
+  readonly bypassCSP?: boolean
+  readonly userAgent?: string
+  readonly onContextOpen?: (context: BrowserContext) => void
+  readonly onContextClose?: (context: BrowserContext) => void
+}
+
+export async function openWindowOn(
+  browser: Browser,
+  engine: WindowEngine,
+  signIn: SignIn,
+  openOptions?: OpenWindowOptions,
+): Promise<Window> {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+    ...(openOptions?.bypassCSP ? { bypassCSP: true } : {}),
+    ...(openOptions?.userAgent ? { userAgent: openOptions.userAgent } : {}),
+  })
+  openOptions?.onContextOpen?.(context)
+  const errors: string[] = []
+  try {
+    const page = await context.newPage()
+    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("console", (message) => {
+      if (message.type() !== "error") return
+      const url = message.location().url
+      if (url && isFaviconUrl(url)) return
+      errors.push(
+        url && message.text().startsWith("Failed to load resource:")
+          ? `${message.text()} (${url})`
+          : message.text(),
+      )
+    })
+    await signIn(page)
+    return {
+      engine,
+      page,
+      errors: () => [...errors],
+      close: async () => {
+        openOptions?.onContextClose?.(context)
+        await context.close()
+      },
+    }
+  } catch (error) {
+    openOptions?.onContextClose?.(context)
+    await context.close().catch(() => {})
+    throw error
+  }
+}
+
 export function windows(controlDir: string): Windows {
   const browsers = new Map<WindowEngine, Promise<Browser>>()
   const contexts = new Set<BrowserContext>()
@@ -111,43 +161,11 @@ export function windows(controlDir: string): Windows {
   return {
     async open(engine, signIn, openOptions) {
       if (closed) throw new WorldStopping()
-      const context = await (
-        await browser(engine)
-      ).newContext({
-        viewport: { width: 1280, height: 800 },
-        ...(openOptions?.bypassCSP ? { bypassCSP: true } : {}),
-        ...(openOptions?.userAgent ? { userAgent: openOptions.userAgent } : {}),
+      return openWindowOn(await browser(engine), engine, signIn, {
+        ...openOptions,
+        onContextOpen: (context) => contexts.add(context),
+        onContextClose: (context) => contexts.delete(context),
       })
-      contexts.add(context)
-      const errors: string[] = []
-      try {
-        const page = await context.newPage()
-        page.on("pageerror", (error) => errors.push(error.message))
-        page.on("console", (message) => {
-          if (message.type() !== "error") return
-          const url = message.location().url
-          if (url && isFaviconUrl(url)) return
-          errors.push(
-            url && message.text().startsWith("Failed to load resource:")
-              ? `${message.text()} (${url})`
-              : message.text(),
-          )
-        })
-        await signIn(page)
-        return {
-          engine,
-          page,
-          errors: () => [...errors],
-          close: async () => {
-            contexts.delete(context)
-            await context.close()
-          },
-        }
-      } catch (error) {
-        contexts.delete(context)
-        await context.close().catch(() => {})
-        throw error
-      }
     },
     async close() {
       closed = true

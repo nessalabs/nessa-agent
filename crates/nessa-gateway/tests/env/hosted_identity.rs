@@ -409,3 +409,105 @@ fn oidc_refuses_the_settings_of_another_preset() {
         );
     }
 }
+
+#[test]
+fn cognito_follows_aws_endpoint_url_for_issuer_and_api_url() {
+    for (raw_endpoint, canonical) in [
+        ("http://127.0.0.1:4566", "http://127.0.0.1:4566"),
+        ("http://localhost:4566/", "http://localhost:4566"),
+        ("http://[::1]:4566", "http://[::1]:4566"),
+        ("https://127.0.0.1:4566", "https://127.0.0.1:4566"),
+    ] {
+        let issuer = format!("{canonical}/eu-west-1_pool");
+        let env = base(Some("cognito"))
+            .set(key::AWS_ENDPOINT_URL, raw_endpoint)
+            .set(key::IDENTITY_ISSUER, &issuer)
+            .set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool");
+        let identity = loaded(&env);
+        assert_eq!(identity.issuer(), issuer);
+        assert_eq!(
+            identity.membership(),
+            &HostedMembership::Listing(CognitoPool {
+                organization: "eu-west-1_pool".into(),
+                user_pool_id: "eu-west-1_pool".into(),
+                region: "eu-west-1".into(),
+                api_url: Some(canonical.into()),
+            })
+        );
+    }
+
+    for bad_issuer in [
+        POOL_ISSUER,
+        "http://127.0.0.1:4566/eu-west-1_other",
+        "http://localhost:4566/eu-west-1_pool",
+        "http://127.0.0.1:4566/eu-west-1_pool/",
+        "https://id.example/eu-west-1_pool",
+    ] {
+        let env = base(Some("cognito"))
+            .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+            .set(key::IDENTITY_ISSUER, bad_issuer)
+            .set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool");
+        assert!(
+            refusal(&env).starts_with("NESSA_IDENTITY_ISSUER must be the user pool's own issuer"),
+            "{bad_issuer}"
+        );
+    }
+
+    assert_eq!(
+        refusal(
+            &base(Some("cognito"))
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+                .set(key::IDENTITY_ISSUER, "http://127.0.0.1:4566/eu-west-1_pool")
+                .set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool")
+                .set(key::IDENTITY_API_URL, "http://127.0.0.1:4566")
+        ),
+        "AWS_ENDPOINT_URL cannot be combined with NESSA_IDENTITY_API_URL under NESSA_IDENTITY_PROVIDER=cognito"
+    );
+
+    assert_eq!(
+        refusal(
+            &base(Some("cognito"))
+                .set(key::PUBLIC_ORIGIN, "https://team.example.com")
+                .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+                .set(key::IDENTITY_ISSUER, "http://127.0.0.1:4566/eu-west-1_pool")
+                .set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool")
+        ),
+        "AWS_ENDPOINT_URL cannot be set with NESSA_PUBLIC_ORIGIN"
+    );
+
+    for bad_endpoint in [
+        "http://floci:4566",
+        "http://10.0.0.5:4566",
+        "http://127.0.0.2:4566",
+        "http://[::2]:4566",
+        "http://localhost.:4566",
+        "https://cognito-idp.eu-west-1.amazonaws.com",
+        "http://127.0.0.1:4566/prefix",
+        "http://127.0.0.1:4566?x=1",
+        "http://127.0.0.1:4566#frag",
+        "http://user@127.0.0.1:4566",
+        "http://:pass@127.0.0.1:4566",
+        "http://localhost:",
+        "http://127.0.0.1\\injected",
+        "ftp://127.0.0.1:4566",
+    ] {
+        let env = base(Some("cognito"))
+            .set(key::AWS_ENDPOINT_URL, bad_endpoint)
+            .set(key::IDENTITY_ISSUER, "http://127.0.0.1:4566/eu-west-1_pool")
+            .set(key::IDENTITY_USER_POOL_ID, "eu-west-1_pool");
+        assert_eq!(
+            refusal(&env),
+            "AWS_ENDPOINT_URL must be a loopback http or https origin with no path",
+            "{bad_endpoint}"
+        );
+    }
+
+    let workos = loaded(
+        &workos_env()
+            .set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566")
+            .set(key::IDENTITY_API_URL, "http://127.0.0.1:4010"),
+    );
+    assert_eq!(workos.issuer(), "https://id.example");
+    let oidc = loaded(&roster_env().set(key::AWS_ENDPOINT_URL, "http://127.0.0.1:4566"));
+    assert_eq!(oidc.issuer(), "https://id.example");
+}

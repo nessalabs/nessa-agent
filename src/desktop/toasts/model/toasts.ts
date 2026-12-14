@@ -1,8 +1,14 @@
+export interface ToastAction {
+  readonly label: string
+  readonly run: () => void
+}
+
 export interface Failure {
   readonly key: string
   readonly title: string
   readonly body?: string
   readonly details?: string
+  readonly action?: ToastAction
 }
 
 export interface Toast extends Failure {

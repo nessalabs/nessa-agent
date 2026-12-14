@@ -72,6 +72,8 @@ function surfaceOf(page: HTMLElement | null): TabSurface {
     : "window"
 }
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
+import { terminalAgentOf } from "../../workspace/model/terminal"
+import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import {
@@ -208,7 +210,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         id={panelId(project)}
         aria-labelledby={tabId(project, state.front)}
       >
-        {front === null || front.kind === "chat" ? (
+        {front === null || front.kind === "chat" || front.kind === "terminal" ? (
           <div className="project-chat">{panes}</div>
         ) : front.kind === "new" ? (
           <NewTab
@@ -784,6 +786,11 @@ function useTabLabel(
       ? root.workspace.sessions[tab.sessionId]
       : undefined,
   )
+  const terminal = useWorkspaceSelector((root) =>
+    tab.kind === "terminal" && Object.hasOwn(root.workspace.terminals, tab.terminalId)
+      ? root.workspace.terminals[tab.terminalId]
+      : undefined,
+  )
   if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
     return placeTabLabel(tab.kind)
   if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
@@ -805,6 +812,13 @@ function useTabLabel(
       ) : (
         <DesktopIcon name="newSession" />
       ),
+    }
+  }
+  if (tab.kind === "terminal") {
+    const text = terminal?.title.trim() ? terminal.title : "Terminal"
+    return {
+      text,
+      icon: <TerminalIcon agent={terminalAgentOf(terminal)} size={18} />,
     }
   }
   const icon =

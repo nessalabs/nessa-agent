@@ -59,6 +59,14 @@ impl Observations {
                     _ => ObservationUndo::None,
                 }
             }
+            ExecutionUpdate::SubagentTool { parent_id, update } => {
+                validate_observation_id(parent_id.as_str()).map_err(corrupt)?;
+                validate_observation_id(update.id().as_str()).map_err(corrupt)?;
+                if parent_id == update.id() {
+                    return Err(corrupt("subagent tool cannot be its own parent"));
+                }
+                ObservationUndo::None
+            }
             ExecutionUpdate::PermissionRequested { id, tool_id, .. } => {
                 validate_observation_id(id.as_str()).map_err(corrupt)?;
                 validate_observation_id(tool_id.as_str()).map_err(corrupt)?;

@@ -501,7 +501,9 @@ pub(super) fn calls_in(record: &InvocationRecord) -> Vec<Call> {
     let mut calls: HashMap<String, Call> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     for event in &record.events {
-        if let ExecutionUpdate::Tool(update) = event.update() {
+        if let ExecutionUpdate::Tool(update) | ExecutionUpdate::SubagentTool { update, .. } =
+            event.update()
+        {
             let id = update.id().as_str().to_owned();
             let call = calls.entry(id.clone()).or_insert_with(|| {
                 order.push(id);

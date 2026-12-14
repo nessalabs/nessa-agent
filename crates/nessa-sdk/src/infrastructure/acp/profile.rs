@@ -9,7 +9,7 @@ use crate::application::agent_execution::providers::{
 };
 use crate::application::agent_execution::tools::ToolReviewInput;
 use crate::domain::agent_execution::permissions::DeadlineDenyPreference;
-use crate::domain::agent_execution::tools::ToolCallUpdate;
+use crate::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
 use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
 use serde_json::Value;
@@ -256,6 +256,11 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     ) -> Result<(), AgentError>;
     fn begin_execution(&mut self);
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError>;
+    /// Top-level parent tool identity that owns `id` when this profile attributed
+    /// `id` to a subagent step rather than the main turn.
+    fn parent_tool_id(&self, _id: &str) -> Option<ToolCallId> {
+        None
+    }
     /// Provider tool name retained for `id`, when this profile kept one.
     ///
     /// The shared runtime uses it as `gen_ai.tool.name`. The default is that

@@ -25,7 +25,7 @@
 mod audit;
 mod controller;
 pub(crate) use controller::{
-    HistoricalReviewCost, RetentionControllerUndo, MAX_EXECUTION_PERMISSIONS,
+    HistoricalReviewCost, RetentionControllerUndo, MAX_EXECUTION_PERMISSIONS, MAX_TOOLS,
 };
 mod configuration;
 mod events;

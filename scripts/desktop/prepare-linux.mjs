@@ -48,6 +48,13 @@ export function verifyLinuxRuntimeExecutables({ executables, out, probe = spawnS
   const mcp = completedProbe(probe(join(out, mcpName), ["--help"], options), mcpName)
   if (mcp.status === 0 || !mcp.stderr.includes("expected --workspace PATH"))
     throw new Error(`runtime/${mcpName} did not answer its argument probe`)
+
+  const helperName = stagedName(executables, "nessa-terminal-helper")
+  const helper = completedProbe(probe(join(out, helperName), [], options), helperName)
+  if (helper.status !== 2)
+    throw new Error(
+      `runtime/${helperName} did not answer its engine probe (exit ${helper.status})`,
+    )
 }
 
 export function prepareLinuxRuntime({

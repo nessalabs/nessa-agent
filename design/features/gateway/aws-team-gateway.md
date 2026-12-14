@@ -66,7 +66,8 @@ The app deploys its synthesized template as a change set.
 - [x] `setup` AWS setup in the app: the gateway methods the window calls (`cloud.aws.*`), and `verification/eval/enterprise/stories/aws-team-gateway-setup.ts`.
 - [x] `desktop` The desktop flow: Devices, Add a cloud, AWS: profile, what is created, the changes first, the work, and Connect, which hands the address to Join an organization. Inviting is the Team page of the gateway that was made.
 - [x] `zone` The app finds the Route 53 zone itself and says where to point a name it made no record for; the Devices list shows the setup the gateway has open.
-- [ ] `live-run` A run against a real account.
+- [x] `emulator-run` An end-to-end run against a local AWS emulator (`just aws-mock`, `verification/eval/enterprise/aws-emulator/suite.e2e.ts`): deploys `template/nessa.template.json`, fetches DB credentials from Secrets Manager, runs `nessa deployment check`, `nessa deployment import-sandbox-ca --if-absent`, and `nessa server --web` with `AWS_ENDPOINT_URL`, drives chat creation, sharing (`read`/`comment`/`use`), commenting, and team budget/egress turns through the Chromium web window, and verifies Cognito (PKCE sign-in, invites, teams, removal), KMS, S3, and EC2 composition together. Desktop-shell organization sign-in and workspace management against exact-match providers remain tracked in #2236 and #2242.
+- [ ] `live-run` A run against a real AWS account for what an emulator cannot prove: TLS/ACME through Caddy with a real certificate, public Route 53 DNS, the NAT instance, real Amazon Linux boot / `cloud-init` / SSM, and real IAM policy enforcement.
 
 ## Verification
 
@@ -81,10 +82,13 @@ The app deploys its synthesized template as a change set.
 
 ## What a run against a real account still has to show
 
-The stand-in is written from CloudFormation's documentation. These are the
-places where the client depends on what CloudFormation answers, and the first
-run against a real account checks each:
+A local emulator (`just aws-mock`) exercises template deployment, Secrets Manager, RDS Postgres, KMS, Cognito OIDC/JWKS and user management, S3, and EC2 launch template calls. These are the places where a real AWS account is still required:
 
+- TLS certificate issuance and renewal through Caddy with a real public certificate.
+- Public Route 53 DNS resolution and delegation.
+- The NAT instance routing outbound traffic for private subnets.
+- Real Amazon Linux 2023 boot, `cloud-init`, `systemd`, and Session Manager (`ssm`).
+- Real IAM policy enforcement (local emulators do not enforce full IAM condition keys and resource policies).
 - A stack that is not there answers `ValidationError` with "does not exist".
 - Executing a change set that already ran, or that an update made obsolete,
   answers `InvalidChangeSetStatus` or `ChangeSetNotFound`, and the stack names

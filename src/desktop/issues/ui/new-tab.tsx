@@ -1,6 +1,7 @@
 import {
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,8 +16,13 @@ import { ListRow } from "../../ui/list-row"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
+  useWorkspaceStore,
 } from "../../workspace/adapters/store/hooks"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
+import { terminalAgentOf } from "../../workspace/model/terminal"
+import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
+import { useTerminalSource } from "../../workspace/ui/terminals/terminal-source"
+import { useOpenTerminal } from "../../workspace/ui/terminals/use-open-terminal"
 import { boardCards, shownStatus } from "../model/issue-copy"
 import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
@@ -25,7 +31,9 @@ import { modelsWhere } from "../../workspace/application/workspace-state"
 import { chooseInNewTab, newChatInNewTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
+  selectIssuesShown,
   selectProjectCopy,
+  selectProjectTabs,
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
@@ -43,11 +51,25 @@ export function NewTab({
   controlRef?: Ref<BrowserControls>
 }) {
   const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
+  const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
+  const terminalSource = useTerminalSource()
+  const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
   const [at, setAt] = useState(0)
+  const [openingTerminal, setOpeningTerminal] = useState(false)
+  const openingTerminalRef = useRef(false)
+  const openingTokenRef = useRef(0)
+  const mountedRef = useRef(true)
+  useLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
   useImperativeHandle(
@@ -61,10 +83,19 @@ export function NewTab({
     [],
   )
   const all = useMemo(() => Object.values(sessions), [sessions])
+  const allTerminals = useMemo(() => Object.values(terminals), [terminals])
   const [engine] = useSearchEngine()
   const rows = useMemo(
-    () => newTabRows(all, { project, lead, query, models, template: templateOf(engine) }),
-    [all, project, lead, query, models, engine],
+    () =>
+      newTabRows(all, {
+        project,
+        lead,
+        query,
+        models,
+        terminals: allTerminals,
+        template: templateOf(engine),
+      }),
+    [all, allTerminals, project, lead, query, models, engine],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))
@@ -72,7 +103,9 @@ export function NewTab({
     choose(
       row.kind === "chat"
         ? { kind: "chat", sessionId: row.sessionId }
-        : { kind: "browser", url: row.url },
+        : row.kind === "terminal"
+          ? { kind: "terminal", terminalId: row.terminalId }
+          : { kind: "browser", url: row.url },
     )
   const rowId = (index: number) => `${list}-${index}`
   return (
@@ -119,7 +152,13 @@ export function NewTab({
           >
             {rows.map((row, index) => (
               <ResultRow
-                key={row.kind === "chat" ? row.sessionId : row.kind}
+                key={
+                  row.kind === "chat"
+                    ? `chat:${row.sessionId}`
+                    : row.kind === "terminal"
+                      ? `terminal:${row.terminalId}`
+                      : row.kind
+                }
                 id={rowId(index)}
                 row={row}
                 selected={index === shown}
@@ -153,6 +192,47 @@ export function NewTab({
                 label="New chat"
                 onOpen={() => dispatch(newChatInNewTab(project, tab))}
               />
+              {terminalSource ? (
+                <Tile
+                  icon={<DesktopIcon name="terminal" />}
+                  label="Terminal"
+                  disabled={openingTerminal}
+                  onOpen={() => {
+                    if (openingTerminalRef.current) return
+                    const token = (openingTokenRef.current += 1)
+                    openingTerminalRef.current = true
+                    setOpeningTerminal(true)
+                    openTerminal({
+                      channelId: project,
+                      isCurrent: () => {
+                        if (!mountedRef.current) return false
+                        const state = store.getState() as unknown as {
+                          issues: IssuesState
+                        }
+                        const activeShown = selectIssuesShown(state)
+                        return (
+                          activeShown.kind === "project" &&
+                          activeShown.project === project &&
+                          selectProjectTabs(state, project).front === tab
+                        )
+                      },
+                      show: (terminalId) =>
+                        dispatch(
+                          chooseInNewTab(project, tab, {
+                            kind: "terminal",
+                            terminalId,
+                          }),
+                        ),
+                      onSettled: () => {
+                        if (openingTokenRef.current !== token || !mountedRef.current)
+                          return
+                        openingTerminalRef.current = false
+                        setOpeningTerminal(false)
+                      },
+                    })
+                  }}
+                />
+              ) : null}
               <Tile
                 icon={<DesktopIcon name="site" />}
                 label="Browser"
@@ -183,15 +263,22 @@ function Tile({
   icon,
   label,
   detail,
+  disabled,
   onOpen,
 }: {
   icon: ReactNode
   label: string
   detail?: string
+  disabled?: boolean
   onOpen: () => void
 }) {
   return (
-    <button type="button" className="project-new-tab-tile" onClick={onOpen}>
+    <button
+      type="button"
+      className="project-new-tab-tile"
+      disabled={disabled}
+      onClick={onOpen}
+    >
       <span className="project-new-tab-tile-icon">{icon}</span>
       <span className="project-new-tab-tile-label">{label}</span>
       {detail ? <span className="project-new-tab-tile-detail">{detail}</span> : null}
@@ -217,14 +304,23 @@ function ResultRow({
       ? root.workspace.sessions[row.sessionId]
       : undefined,
   )
+  const terminal = useWorkspaceSelector((root) =>
+    row.kind === "terminal" && Object.hasOwn(root.workspace.terminals, row.terminalId)
+      ? root.workspace.terminals[row.terminalId]
+      : undefined,
+  )
   const title =
     row.kind === "chat"
       ? session?.title.trim()
         ? session.title
         : "New chat"
-      : row.kind === "site"
-        ? `Open ${hostOf(row.url)}`
-        : `Search the web for “${row.query}”`
+      : row.kind === "terminal"
+        ? terminal?.title.trim()
+          ? terminal.title
+          : "Terminal"
+        : row.kind === "site"
+          ? `Open ${hostOf(row.url)}`
+          : `Search the web for “${row.query}”`
   return (
     <ListRow
       id={id}
@@ -240,6 +336,8 @@ function ResultRow({
           ) : (
             <DesktopIcon name="newSession" />
           )
+        ) : row.kind === "terminal" ? (
+          <TerminalIcon agent={terminalAgentOf(terminal)} size={18} />
         ) : (
           <DesktopIcon name="site" />
         )

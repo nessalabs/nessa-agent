@@ -12,6 +12,10 @@ import { ClipboardProvider } from "../../../conversation"
 import { SshHostsProvider } from "../../settings/ui/settings-wiring"
 import { createToasts, Toaster, ToastsProvider, type Failure } from "../../toasts"
 import type { SshHostRow, SshHostsController } from "../../workspace"
+import {
+  TerminalOpenError,
+  terminalOpenFailureNote,
+} from "../../workspace/model/terminal"
 
 const params = new URLSearchParams(window.location.search)
 const answer = params.get("answer")
@@ -142,6 +146,12 @@ const toastSets: Record<string, readonly Failure[]> = {
       title: "Couldn’t save the tunnel",
       body: "Another program is using its port.",
       details: "address_in_use",
+    },
+  ],
+  action: [
+    {
+      ...terminalOpenFailureNote(new TerminalOpenError("folder-missing")),
+      action: { label: "Channel settings", run: () => {} },
     },
   ],
 }

@@ -89,9 +89,6 @@ function latestTurn(messages: readonly MessageValue[]) {
   return undefined
 }
 
-/** How long after a failed read of earlier turns the place asks again. */
-const earlierRetryMs = 2_000
-
 /** How close to the end the reader must be for a growing reply to keep them there. */
 const pinnedWithin = 24
 
@@ -554,41 +551,149 @@ export const Transcript = memo(function Transcript({
   const rows = useMemo(() => shownRows(messages, unread), [messages, unread])
   const edge = newestUnread(unread)
 
+  const edgeKey = useMemo(() => {
+    if (edge === null) return null
+    const headStarts = unread?.headStarts
+    const headStart =
+      headStarts !== undefined && Object.hasOwn(headStarts, edge) ? headStarts[edge] : ""
+    const state = messages
+      .filter(
+        (message) =>
+          (message.role === "user" || message.role === "agent") && message.turn === edge,
+      )
+      .map((message) => {
+        const status =
+          message.role === "agent"
+            ? `${message.working ? "w" : "s"}:${message.terminal?.status ?? ""}`
+            : ""
+        return `${message.role}:${message.id}:${status}`
+      })
+      .join(",")
+    const kind = unread?.heads.includes(edge) ? "h" : "r"
+    return `${edge}|${kind}|${headStart}|${state}`
+  }, [edge, messages, unread])
+
+  const sessionRef = useRef(sessionId)
   const unreadRef = useRef(unread)
   unreadRef.current = unread
+  const edgeRef = useRef(edge)
+  edgeRef.current = edge
+  const edgeKeyRef = useRef(edgeKey)
+  edgeKeyRef.current = edgeKey
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   const wanted = useRef(new Set<number>())
+  const nearRef = useRef(false)
   const readingRef = useRef(false)
+  const stalledKeyRef = useRef<string | null>(null)
+  const attemptRef = useRef(0)
+  const earlierFrameRef = useRef<number | null>(null)
+  if (sessionRef.current !== sessionId) {
+    sessionRef.current = sessionId
+    attemptRef.current += 1
+    if (earlierFrameRef.current !== null) {
+      cancelAnimationFrame(earlierFrameRef.current)
+      earlierFrameRef.current = null
+    }
+    nearRef.current = false
+    readingRef.current = false
+    stalledKeyRef.current = null
+    wanted.current = new Set()
+  }
+  const [earlierLoading, setEarlierLoading] = useState(false)
   const [growsUp, setGrowsUp] = useState<string | null>(null)
-  const retryEarlier = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pumpRef = useRef<() => void>(() => {})
   const pump = useCallback(() => {
     const places = [...wanted.current]
     const now = unreadRef.current
     if (readingRef.current || !now || !places.some((place) => isUnread(now, place)))
       return
+    const startedKey = edgeKeyRef.current
+    if (stalledKeyRef.current !== null && startedKey === stalledKeyRef.current) return
+    const attempt = (attemptRef.current += 1)
     readingRef.current = true
+    setEarlierLoading(true)
     const growing = growingRow(rowsRef.current, now, places)
     if (growing) flushSync(() => setGrowsUp(growing))
-    void dispatch(loadEarlier({ sessionId, wanted: places })).then((read) =>
-      requestAnimationFrame(() => {
+    void dispatch(loadEarlier({ sessionId, wanted: places })).then((read) => {
+      if (attemptRef.current !== attempt) return
+      earlierFrameRef.current = requestAnimationFrame(() => {
+        earlierFrameRef.current = null
+        if (attemptRef.current !== attempt) return
         readingRef.current = false
         setGrowsUp(null)
-        if (read) pumpRef.current()
-        else retryEarlier.current = setTimeout(() => pumpRef.current(), earlierRetryMs)
-      }),
-    )
+        if (read) {
+          stalledKeyRef.current = null
+          const nextEdge = edgeRef.current
+          if (nearRef.current && nextEdge !== null) wanted.current = new Set([nextEdge])
+          const nextUnread = unreadRef.current
+          if (
+            nextUnread &&
+            [...wanted.current].some((place) => isUnread(nextUnread, place))
+          ) {
+            pumpRef.current()
+            return
+          }
+          setEarlierLoading(false)
+          return
+        }
+        if (edgeKeyRef.current !== startedKey) {
+          stalledKeyRef.current = null
+          const nextEdge = edgeRef.current
+          if (nearRef.current && nextEdge !== null) {
+            wanted.current = new Set([nextEdge])
+            pumpRef.current()
+            return
+          }
+          setEarlierLoading(false)
+          return
+        }
+        stalledKeyRef.current = startedKey
+        setEarlierLoading(false)
+      })
+    })
   }, [dispatch, sessionId])
   pumpRef.current = pump
-  useEffect(() => () => clearTimeout(retryEarlier.current), [])
+  useLayoutEffect(() => {
+    setEarlierLoading(false)
+    setGrowsUp(null)
+  }, [sessionId])
+  useLayoutEffect(
+    () => () => {
+      attemptRef.current += 1
+      if (earlierFrameRef.current !== null) {
+        cancelAnimationFrame(earlierFrameRef.current)
+        earlierFrameRef.current = null
+      }
+      nearRef.current = false
+      readingRef.current = false
+      stalledKeyRef.current = null
+      wanted.current = new Set()
+    },
+    [],
+  )
+  useEffect(() => {
+    if (edgeKey !== stalledKeyRef.current) stalledKeyRef.current = null
+    if (!nearRef.current || edge === null) return
+    wanted.current = new Set([edge])
+    if (stalledKeyRef.current !== edgeKey) queueMicrotask(() => pumpRef.current())
+  }, [edge, edgeKey])
   nearFirstShown.current = (near: boolean) => {
+    nearRef.current = near
     const place = near ? edge : null
     const now = wanted.current
     if (place === null ? now.size === 0 : now.size === 1 && now.has(place)) return
     wanted.current = new Set(place === null ? [] : [place])
-    if (place !== null) queueMicrotask(() => pumpRef.current())
+    if (place !== null && stalledKeyRef.current !== edgeKeyRef.current)
+      queueMicrotask(() => pumpRef.current())
   }
+  const loadEarlierNow = useCallback(() => {
+    const place = edgeRef.current
+    if (place === null || readingRef.current) return
+    stalledKeyRef.current = null
+    wanted.current = new Set([place])
+    pumpRef.current()
+  }, [])
 
   const sizes = useMemo(() => sizesFor(`${sessionId}\u0000${view}`), [sessionId, view])
   const holdEnd = useCallback(
@@ -663,6 +768,28 @@ export const Transcript = memo(function Transcript({
               <p>{notice.text}</p>
             </div>
           ))}
+          {edge !== null ? (
+            <div
+              className="workspace-transcript-note"
+              role="status"
+              data-earlier-turns={earlierLoading ? "loading" : "load"}
+            >
+              {earlierLoading ? (
+                <p>Loading earlier turns…</p>
+              ) : (
+                <>
+                  <p>Earlier turns haven’t loaded yet.</p>
+                  <button
+                    type="button"
+                    className="workspace-button"
+                    onClick={loadEarlierNow}
+                  >
+                    Load Earlier
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
           <VirtualStack
             items={rows}
             getKey={rowKey}

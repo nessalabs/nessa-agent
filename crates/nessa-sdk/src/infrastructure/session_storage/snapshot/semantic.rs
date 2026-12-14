@@ -913,6 +913,24 @@ mod tests {
                 .contains("InvalidMcpCallArguments"),
             "{not_an_object}"
         );
+        let subagent = ExecutionEvent::new(
+            ExecutionId::new("one").unwrap(),
+            ExecutionUpdate::SubagentTool {
+                parent_id: ToolCallId::new("parent").unwrap(),
+                update: bare(),
+            },
+        );
+        let subagent_text = round_trip(&subagent);
+        assert!(subagent_text.contains(r#""parent_id":"parent""#));
+        let self_parent =
+            subagent_text.replacen(r#""parent_id":"parent""#, r#""parent_id":"t""#, 1);
+        assert!(decode_one(self_parent.as_bytes(), &context).is_err());
+        let oversized_parent = subagent_text.replacen(
+            r#""parent_id":"parent""#,
+            &format!(r#""parent_id":"{}""#, "p".repeat(257)),
+            1,
+        );
+        assert!(decode_one(oversized_parent.as_bytes(), &context).is_err());
         // A saved identity or result the domain would refuse is corrupt, and a
         // name past its bound is refused before it is decoded.
         // Which refuses is part of the rule: past its bound, or with a field

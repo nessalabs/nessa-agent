@@ -60,6 +60,13 @@ impl Witness {
                         .retain_historical_tool(event.execution_id(), update.clone())?,
                 );
             }
+            ExecutionUpdate::SubagentTool { parent_id, update } => {
+                undo.controller = Some(self.controller.retain_historical_subagent_tool(
+                    event.execution_id(),
+                    parent_id,
+                    update.clone(),
+                )?);
+            }
             ExecutionUpdate::PermissionRequested {
                 id,
                 tool_id,
@@ -144,7 +151,7 @@ mod tests {
             PermissionRequest, PermissionScope,
         },
         sessions::ExecutionSession,
-        tools::{ToolCallId, ToolCallUpdate, ToolObservation},
+        tools::{ToolCallId, ToolCallUpdate, ToolKind, ToolObservation, ToolStatus},
     };
     fn execution() -> ExecutionId {
         ExecutionId::new("execution").unwrap()
@@ -257,5 +264,65 @@ mod tests {
         fitting.observe(&b).unwrap();
         fitting.observe(&cancellation(&b)).unwrap();
         fitting.observe(&cancellation(&a)).unwrap();
+    }
+
+    #[test]
+    fn subagent_tool_retention_and_rollback_match_live_controller() {
+        let parent = ToolCallId::new("agent-1").unwrap();
+        let make = |id: &str, size: usize| {
+            ExecutionEvent::new(
+                execution(),
+                ExecutionUpdate::SubagentTool {
+                    parent_id: parent.clone(),
+                    update: ToolCallUpdate::new(
+                        ToolCallId::new(id).unwrap(),
+                        Some("x".repeat(size)),
+                        Some(ToolKind::Read),
+                        Some(ToolStatus::Running),
+                        None,
+                        None,
+                    ),
+                },
+            )
+        };
+        let mut witness = Witness::new(context(), execution()).unwrap();
+        let first = make("sub-1", 20 * 1024 * 1024);
+        let second = make("sub-2", 20 * 1024 * 1024);
+        let undo = witness.observe(&first).unwrap();
+        assert!(witness.observe(&second).is_err());
+        witness.restore(undo);
+        witness.observe(&second).unwrap();
+    }
+
+    #[test]
+    fn witness_rejects_top_level_tool_after_subagent_tool() {
+        let mut witness = Witness::new(context(), execution()).unwrap();
+        let sub = ExecutionEvent::new(
+            execution(),
+            ExecutionUpdate::SubagentTool {
+                parent_id: ToolCallId::new("agent-1").unwrap(),
+                update: ToolCallUpdate::new(
+                    ToolCallId::new("sub-1").unwrap(),
+                    Some("Read".into()),
+                    Some(ToolKind::Read),
+                    Some(ToolStatus::Running),
+                    None,
+                    None,
+                ),
+            },
+        );
+        let top = ExecutionEvent::new(
+            execution(),
+            ExecutionUpdate::Tool(ToolCallUpdate::new(
+                ToolCallId::new("sub-1").unwrap(),
+                Some("Hijack".into()),
+                Some(ToolKind::Execute),
+                Some(ToolStatus::Completed),
+                None,
+                None,
+            )),
+        );
+        witness.observe(&sub).unwrap();
+        assert!(witness.observe(&top).is_err());
     }
 }

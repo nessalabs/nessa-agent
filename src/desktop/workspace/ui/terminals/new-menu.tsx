@@ -4,7 +4,7 @@
  * the + is the plain New Session button it always was.
  */
 import { useState, type ComponentProps, type ReactNode } from "react"
-import { newSession, newTerminal } from "../../adapters/store/commands"
+import { newSession } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 import { DesktopIcon } from "../../../ui/icons"
 import { IconButton } from "../../../ui/icon-button"
@@ -17,6 +17,7 @@ import {
 } from "../../../ui/menu"
 import { useWorkspaceFrame } from "../workspace-frame"
 import { useTerminalSource } from "./terminal-source"
+import { useOpenTerminal } from "./use-open-terminal"
 
 export function NewInChannelButton({
   channelId,
@@ -31,6 +32,7 @@ export function NewInChannelButton({
   const dispatch = useWorkspaceDispatch()
   const frame = useWorkspaceFrame()
   const terminals = useTerminalSource()
+  const openTerminal = useOpenTerminal()
   const [open, setOpen] = useState(false)
   const startSession = () => dispatch(newSession(channelId ? { channelId } : {}))
   if (!terminals)
@@ -58,11 +60,7 @@ export function NewInChannelButton({
         </MenuItem>
         <MenuItem
           data-new-terminal
-          onSelect={() =>
-            void dispatch(newTerminal(channelId ? { channelId } : {})).catch(
-              (error: unknown) => console.warn("A terminal did not open", error),
-            )
-          }
+          onSelect={() => openTerminal(channelId ? { channelId } : {})}
         >
           <DesktopIcon name="terminal" />
           New Terminal

@@ -197,3 +197,110 @@ it("shows at once what a reply already said when it is opened mid-stream", async
   expect(view.prose()).toBe("Three places worth a day.")
   await view.done()
 })
+
+it("draws one prose block across an invisible tool part in both Detailed and Compact views", async () => {
+  const transcript = transcriptFrom(
+    view("c", {
+      messages: [
+        {
+          turn: 0,
+          executionId: "e1",
+          userText: "Explain",
+          attachments: [],
+          files: [],
+          status: "completed",
+          parts: [
+            {
+              offset: 0,
+              kind: "text",
+              text: "The sentence stays ",
+              toolId: "",
+              noticeId: "",
+              messageId: "m1",
+            },
+            {
+              offset: 1,
+              kind: "tool",
+              text: "",
+              toolId: "missing-tool",
+              noticeId: "",
+            },
+            {
+              offset: 2,
+              kind: "text",
+              text: "in one paragraph.",
+              toolId: "",
+              noticeId: "",
+              messageId: "m1",
+            },
+          ],
+        },
+      ],
+    }),
+    1,
+    () => 1,
+    1000,
+  )
+  const agent = transcript.messages.find((message) => message.role === "agent")
+  if (!agent) throw new Error("no agent message")
+  for (const mode of ["detailed", "compact"] as const) {
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    try {
+      await act(async () =>
+        root.render(<Message sessionId="c" message={agent} isNew={false} view={mode} />),
+      )
+      const blocks = [...host.querySelectorAll("[data-slot=reply-markdown]")]
+      expect(blocks).toHaveLength(1)
+      expect(blocks[0]?.querySelectorAll("p")).toHaveLength(1)
+      expect(blocks[0]?.textContent?.trim()).toBe("The sentence stays in one paragraph.")
+    } finally {
+      await act(async () => root.unmount())
+      host.remove()
+    }
+  }
+})
+
+it("merges same-messageId text in Compact view when steps are hidden, and keeps distinct messages separate", async () => {
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia
+  const agent = {
+    id: "r1",
+    role: "agent" as const,
+    at: 1,
+    parts: [
+      { kind: "text" as const, text: "First half ", messageId: "m1" },
+      { kind: "step" as const, step: "read" as const, label: "Read", id: "t1" },
+      { kind: "text" as const, text: "second half.", messageId: "m1" },
+      { kind: "step" as const, step: "read" as const, label: "Read 2", id: "t2" },
+      { kind: "text" as const, text: "Next message.", messageId: "m2" },
+    ],
+  }
+  const host = document.createElement("div")
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    await act(async () =>
+      root.render(
+        <Message sessionId="c" message={agent} isNew={false} view="detailed" />,
+      ),
+    )
+    expect(host.querySelectorAll("[data-slot=reply-markdown]")).toHaveLength(3)
+
+    await act(async () =>
+      root.render(<Message sessionId="c" message={agent} isNew={false} view="compact" />),
+    )
+    const compactBlocks = [...host.querySelectorAll("[data-slot=reply-markdown]")]
+    expect(compactBlocks).toHaveLength(2)
+    expect(compactBlocks[0]?.textContent?.trim()).toBe("First half second half.")
+    expect(compactBlocks[1]?.textContent?.trim()).toBe("Next message.")
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})

@@ -8,6 +8,7 @@ use super::super::test_support::{
     turn, DRAWN, STEERED,
 };
 use super::*;
+use crate::application::agent_execution::executions::ExecutionEvent;
 use crate::application::agent_execution::sessions::{
     records::fold_changes, validation, SessionChange, StorageError,
 };
@@ -432,4 +433,28 @@ fn no_durable_history_holds_one_call_as_two_mcp_tools() {
         different(validation::validate(&restored));
         different(fold_changes(None, &record_log(&restored)).map(drop));
     }
+}
+
+#[test]
+fn subagent_mcp_tool_call_draws_no_app() {
+    let mut record = turn(DRAWN, text(), vec![tool_call("agent-1")]);
+    let finished = record.events.pop().unwrap();
+    record.events.push(ExecutionEvent::new(
+        record.request.execution_id.clone(),
+        ExecutionUpdate::SubagentTool {
+            parent_id: ToolCallId::new("agent-1").unwrap(),
+            update: tool_call("call-1").with_mcp_tool(mcp("charts", "show")),
+        },
+    ));
+    record.events.push(finished);
+    judged(
+        vec![record.clone()],
+        from(drawn()),
+        Err(UnknownApp::NoMcpToolCall),
+    );
+    judged(
+        vec![record],
+        carrying([drawn()]),
+        Err(UnknownApp::NoMcpToolCall),
+    );
 }

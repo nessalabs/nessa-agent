@@ -1,7 +1,8 @@
+import { Button } from "@nessa-ui/react/button"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useClipboardWrite } from "../../../conversation"
 import { IconButton } from "../../ui/icon-button"
-import { STACKED } from "../model/toasts"
+import { STACKED, type ToastAction } from "../model/toasts"
 import { DesktopIcon } from "../../ui/icons"
 import "../../ui/notice-card.css"
 import "./toast-stack.css"
@@ -11,6 +12,7 @@ export interface ToastView {
   readonly title: string
   readonly body?: string
   readonly details?: string
+  readonly action?: ToastAction
   readonly repeats?: number
 }
 
@@ -102,7 +104,20 @@ function Toast({
           <p className="desktop-notice-body desktop-toast-body">{toast.body}</p>
         ) : null}
       </div>
-      {toast.details && write ? (
+      {toast.action ? (
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            const action = toast.action
+            onDismiss()
+            action?.run()
+          }}
+          data-toast-action="next"
+        >
+          {toast.action.label}
+        </Button>
+      ) : toast.details && write ? (
         <IconButton
           className="desktop-toast-copy"
           icon={copied ? "check" : "copy"}

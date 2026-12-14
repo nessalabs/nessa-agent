@@ -6,9 +6,15 @@ import {
 } from "../../../workspace/adapters/store/selectors"
 import {
   paneIds,
+  paneShowingItem,
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
-import { chatSessions, frontTab, leadTab } from "../../model/project-tabs"
+import {
+  paneItemOf,
+  terminalItem,
+  type PaneItem,
+} from "../../../workspace/model/pane-item"
+import { chatSessions, frontTab, leadTab, terminalTabs } from "../../model/project-tabs"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { IssuesState } from "./issues-store"
 import {
@@ -18,6 +24,8 @@ import {
   sessionsGone,
   sessionsRenamed,
   tabsOf,
+  terminalsGone,
+  type FollowedTarget,
   type PlacesState,
 } from "./places-slice"
 
@@ -50,6 +58,7 @@ const opens = isAnyOf(
 type Drawn =
   | { readonly kind: "lead"; readonly project: string }
   | { readonly kind: "chat"; readonly project: string; readonly sessionId: string }
+  | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
 
 export function drawnConversation(places: PlacesState): Drawn | null {
   if (places.shown.kind !== "project") return null
@@ -59,6 +68,8 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   const tab = frontTab(tabs)
   if (tab?.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
+  if (tab?.kind === "terminal")
+    return { kind: "terminal", project, terminalId: tab.terminalId }
   return tab?.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
 }
 
@@ -73,11 +84,32 @@ export function leadOf(workspace: WorkspaceState, project: string): string | und
   return channel?.coordinatorOn === false ? undefined : channel?.coordinatorConversationId
 }
 
-function whereIs(workspace: WorkspaceState, item: string) {
-  const project = channelOfItem(workspace, item)
-  if (project === undefined || !workspace.channels.some((each) => each.id === project))
-    return null
-  return { project, lead: leadOf(workspace, project) === item, sessionId: item }
+function focusedPaneItem(root: Root): PaneItem | null {
+  const inFront = selectInFront(root)
+  return inFront ? paneItemOf(inFront) : null
+}
+
+function whereIs(workspace: WorkspaceState, item: PaneItem): FollowedTarget | null {
+  if (item.kind === "session") {
+    const project = channelOfItem(workspace, item.sessionId)
+    if (project === undefined || !workspace.channels.some((each) => each.id === project))
+      return null
+    return {
+      kind: "chat",
+      project,
+      lead: leadOf(workspace, project) === item.sessionId,
+      sessionId: item.sessionId,
+    }
+  }
+  if (item.kind === "terminal") {
+    const project = Object.hasOwn(workspace.terminals, item.terminalId)
+      ? workspace.terminals[item.terminalId]?.channelId
+      : undefined
+    if (project === undefined || !workspace.channels.some((each) => each.id === project))
+      return null
+    return { kind: "terminal", project, terminalId: item.terminalId }
+  }
+  return null
 }
 
 function withPlaces(root: Root, places: PlacesState): Root {
@@ -87,6 +119,10 @@ function withPlaces(root: Root, places: PlacesState): Root {
 }
 
 function showsIt(root: Root, drawn: Drawn): boolean {
+  if (drawn.kind === "terminal") {
+    const focused = focusedPaneItem(root)
+    return focused?.kind === "terminal" && focused.terminalId === drawn.terminalId
+  }
   const inFront = selectFocusedSessionId(root) ?? ""
   if (inFront === "") return false
   if (drawn.kind === "chat") return inFront === drawn.sessionId
@@ -97,6 +133,11 @@ function showsIt(root: Root, drawn: Drawn): boolean {
 }
 
 function stillShown(root: Root, drawn: Drawn): boolean {
+  if (drawn.kind === "terminal")
+    return (
+      root.workspace.panes !== null &&
+      paneShowingItem(root.workspace.panes, terminalItem(drawn.terminalId)) !== undefined
+    )
   const shown = paneIds(root.workspace.panes)
   if (drawn.kind === "chat") return shown.includes(drawn.sessionId)
   const lead = leadOf(root.workspace, drawn.project)
@@ -112,10 +153,15 @@ function openDrawn(
   draftId: string | undefined,
 ): Root {
   if (showsIt(root, drawn)) return root
+  if (drawn.kind === "terminal")
+    return reducer(root, workspaceActions.openTerminal({ terminalId: drawn.terminalId }))
   if (drawn.kind === "lead")
     return reducer(
       root,
-      workspaceActions.channelOpened({ channelId: drawn.project, draftId }),
+      workspaceActions.channelOpened({
+        channelId: drawn.project,
+        draftId: draftId ?? leadOf(root.workspace, drawn.project),
+      }),
     )
   const listed =
     Object.hasOwn(root.workspace.sessions, drawn.sessionId) ||
@@ -168,6 +214,18 @@ function forgetGone(before: Root, after: Root): Root {
     )
     if (gone.size > 0) places = sessionsGone(places, gone)
   }
+  if (workspace.terminals !== before.workspace.terminals) {
+    const gone = new Set(
+      Object.values(places.projects)
+        .flatMap(terminalTabs)
+        .filter(
+          (id) =>
+            Object.hasOwn(before.workspace.terminals, id) &&
+            !Object.hasOwn(workspace.terminals, id),
+        ),
+    )
+    if (gone.size > 0) places = terminalsGone(places, gone)
+  }
   return withPlaces(after, places)
 }
 
@@ -183,7 +241,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const next = forgetGone(state, reduced)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
-    const session = selectFocusedSessionId(next)
+    const focused = focusedPaneItem(next)
     const paneMoved = selectInFront(next) !== selectInFront(state)
     const opened =
       opens(action) || (workspaceActions.channelMade.match(action) && paneMoved)
@@ -196,7 +254,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
     else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
     return withPlaces(
       next,
-      followed(next.issues.places, session ? whereIs(next.workspace, session) : null),
+      followed(next.issues.places, focused ? whereIs(next.workspace, focused) : null),
     )
   }
 }

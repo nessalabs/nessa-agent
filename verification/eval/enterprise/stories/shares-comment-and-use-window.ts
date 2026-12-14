@@ -11,7 +11,12 @@ import {
   waitFor,
 } from "../../src/index.ts"
 import { defaultModelOf } from "../group-turns.ts"
-import { clickSharedWithYou, lookAgain, shareFromWindow } from "../share-window.ts"
+import {
+  clickSharedWithYou,
+  lookAgain,
+  openSharedChat,
+  shareFromWindow,
+} from "../share-window.ts"
 
 const UI_TIMEOUT_MS = 30_000
 
@@ -21,39 +26,6 @@ function refusalOf(promise: Promise<unknown>): Promise<string> {
     (error: { code?: string; cause?: { code?: string }; message?: string }) =>
       error.code ?? error.cause?.code ?? error.message ?? "refused",
   )
-}
-
-async function openSharedChat(
-  page: Page,
-  conversationId: string,
-  access: "read" | "comment" | "use",
-  abort: AbortSignal,
-): Promise<Locator> {
-  await lookAgain(page)
-  const entry = page.locator(".shared-with-you-entry")
-  await entry.waitFor({ timeout: UI_TIMEOUT_MS })
-  const chat = page.locator("[data-pane-key][data-pane-focused] .workspace-conversation")
-  const at = page.locator(
-    `[data-pane-key][data-pane-focused] .workspace-conversation[data-viewer="${access}"]`,
-  )
-  const list = page.locator("[data-shared-with-you]")
-  await waitFor(
-    async () => {
-      if ((await at.count()) > 0 && !(await list.isVisible())) return true
-      await lookAgain(page)
-      const blocked = await clickSharedWithYou(page)
-      if (blocked) return false
-      await page
-        .locator(`[data-shared-row="conversation:${conversationId}"]`)
-        .click({ timeout: 5_000 })
-        .catch(() => {})
-      return (await at.count()) > 0 && !(await list.isVisible())
-    },
-    (shown) => shown,
-    AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-    `shared chat ${conversationId} to open as ${access}`,
-  )
-  return chat
 }
 
 async function assertNoOwnerControls(page: Page, chat: Locator, access: string) {
