@@ -398,6 +398,9 @@ function CommentBody({
   )
 }
 
+const SELECTION_ACTIONS_ROOM = 48
+const SELECTION_ACTIONS_HALF = 110
+
 export function SelectionActions({
   surface,
   onComment,
@@ -405,7 +408,12 @@ export function SelectionActions({
   surface: RefObject<HTMLElement | null>
   onComment: (draft: CommentDraft) => void
 }) {
-  const [place, setPlace] = useState<{ quote: string; left: number; top: number }>()
+  const [place, setPlace] = useState<{
+    quote: string
+    left: number
+    top: number
+    below: boolean
+  }>()
   useEffect(() => {
     const root = surface.current
     if (!root) return
@@ -423,10 +431,16 @@ export function SelectionActions({
       if (!quote) return setPlace(undefined)
       const range = selection.getRangeAt(0).getBoundingClientRect()
       const box = root.getBoundingClientRect()
+      const below = range.top - box.top < SELECTION_ACTIONS_ROOM
+      const middle = range.left + range.width / 2 - box.left
       setPlace({
         quote,
-        left: range.left + range.width / 2 - box.left,
-        top: range.top - box.top + root.scrollTop,
+        left: Math.min(
+          Math.max(middle, SELECTION_ACTIONS_HALF),
+          Math.max(box.width - SELECTION_ACTIONS_HALF, SELECTION_ACTIONS_HALF),
+        ),
+        top: (below ? range.bottom : range.top) - box.top + root.scrollTop,
+        below,
       })
     }
     const clear = (event: Event) => {
@@ -447,6 +461,7 @@ export function SelectionActions({
   return (
     <div
       className="artifact-selection-actions"
+      data-below={place.below || undefined}
       style={{ left: place.left, top: place.top }}
       onPointerDown={(event) => event.stopPropagation()}
     >

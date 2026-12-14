@@ -1,19 +1,25 @@
-/**
- * Settings › Connections › Gateways (ADR 1417, #1419, #1420).
- *
- * The machines this window reaches, as a list: this computer and any cloud
- * box, with wake, sleep, delete and remove. Nobody makes a box or types an
- * address here: picking Cloud box for a project signs in to Boat and makes
- * the box (project-place.md). Connecting a gateway by address stays as an
- * escape hatch, folded away under Advanced. The SSH hosts are their own
- * list under it (`SshHostsGroup`), shown in Advanced mode.
- */
-import { useContext, useEffect, useState, type FormEvent } from "react"
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react"
+import { Button } from "@nessa-ui/react/button"
+import { Dialog } from "@nessa-ui/react/dialog"
+import { attempts } from "../../devices/ui/attempts"
 import { gatewayStatusLabel, type GatewaySnapshot } from "../../workspace"
+import { DialogAlert } from "../../ui/dialog-alert"
 import { DesktopIcon } from "../../ui/icons"
 import { Group, ItemRow, RowAction } from "./settings-controls"
 import { MachineGlyph, SshHostsGroup } from "./ssh-hosts-group"
 import { GatewayRegistryContext } from "./settings-wiring"
+
+function keepEscape(event: KeyboardEvent) {
+  if (event.key === "Escape") event.stopPropagation()
+}
 
 export function GatewaysTab() {
   const registry = useContext(GatewayRegistryContext)
@@ -26,19 +32,56 @@ export function GatewaysTab() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rowError, setRowError] = useState<string | null>(null)
-  const [advanced, setAdvanced] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
+  const [connectTracker] = useState(attempts)
+  const submittingRef = useRef(false)
+  const pendingRef = useRef(new Set<string>())
+  const mountedRef = useRef(true)
+  const registryGenerationRef = useRef(0)
+  const connectButtonRef = useRef<HTMLButtonElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const ids = {
+    form: useId(),
+    name: useId(),
+    url: useId(),
+    credential: useId(),
+  }
 
   useEffect(() => {
-    if (!registry) return
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      connectTracker.end()
+    }
+  }, [connectTracker])
+
+  useEffect(() => {
+    registryGenerationRef.current += 1
+    connectTracker.end()
+    submittingRef.current = false
+    pendingRef.current.clear()
+    setBusy(false)
+    setError(null)
+    setRowError(null)
+    setConnectOpen(false)
+    setLabel("")
+    setUrl("")
+    setCredential("")
+    setPendingIds(new Set())
+    if (!registry) {
+      setGateways([])
+      return
+    }
+    setGateways(registry.list())
     return registry.subscribe(setGateways)
-  }, [registry])
+  }, [registry, connectTracker])
 
   if (!registry) {
     return (
       <div className="settings-empty">
         <DesktopIcon name="connections" />
-        <p>Connect to a gateway to manage additional remote gateways.</p>
+        <p>Connect a gateway to manage remote gateways.</p>
       </div>
     )
   }
@@ -48,38 +91,72 @@ export function GatewaysTab() {
     action: () => Promise<void>,
     fallbackError: string,
   ) => {
-    if (pendingIds.has(gatewayId)) return
+    if (pendingRef.current.has(gatewayId)) return
+    const generation = registryGenerationRef.current
+    pendingRef.current.add(gatewayId)
     setRowError(null)
-    setPendingIds((prev) => new Set(prev).add(gatewayId))
+    setPendingIds(new Set(pendingRef.current))
     try {
       await action()
     } catch (err) {
+      if (!mountedRef.current || registryGenerationRef.current !== generation) return
       // A cloud's refusal is said on the box's own row; anything else here.
       if (!(typeof err === "object" && err !== null && "refusal" in err))
         setRowError(err instanceof Error ? err.message : fallbackError)
     } finally {
-      setPendingIds((prev) => {
-        const next = new Set(prev)
-        next.delete(gatewayId)
-        return next
-      })
+      if (mountedRef.current && registryGenerationRef.current === generation) {
+        pendingRef.current.delete(gatewayId)
+        setPendingIds(new Set(pendingRef.current))
+      }
     }
   }
 
+  const resetConnectDraft = () => {
+    setLabel("")
+    setUrl("")
+    setCredential("")
+    setError(null)
+  }
+
+  const openConnect = () => {
+    resetConnectDraft()
+    setConnectOpen(true)
+  }
+
+  const closeConnect = () => {
+    if (submittingRef.current) return
+    setConnectOpen(false)
+    resetConnectDraft()
+  }
+
+  const canConnect =
+    !busy && label.trim() !== "" && url.trim() !== "" && credential.trim() !== ""
+
   const submitAdd = async () => {
-    if (busy) return
-    if (label.trim() === "" || url.trim() === "" || credential.trim() === "") return
+    if (submittingRef.current || !canConnect) return
+    const attempt = connectTracker.begin()
+    submittingRef.current = true
     setError(null)
     setBusy(true)
     try {
-      await registry.add({ label, url, credential })
-      setLabel("")
-      setUrl("")
-      setCredential("")
+      await attempt.step(
+        registry.add({
+          label,
+          url,
+          credential,
+          wanted: attempt.live,
+        }),
+      )
+      setConnectOpen(false)
+      resetConnectDraft()
     } catch (err) {
+      if (!attempt.live()) return
       setError(err instanceof Error ? err.message : "Could not connect to gateway.")
     } finally {
-      setBusy(false)
+      if (attempt.live()) {
+        submittingRef.current = false
+        setBusy(false)
+      }
     }
   }
 
@@ -90,7 +167,20 @@ export function GatewaysTab() {
 
   return (
     <>
-      <Group title="Gateways" note={rowError ?? undefined} leading>
+      <div className="settings-page-actions">
+        <Button
+          ref={connectButtonRef}
+          type="button"
+          variant="tinted"
+          size="28"
+          data-gateway-connect=""
+          onClick={openConnect}
+        >
+          Connect
+        </Button>
+      </div>
+
+      <Group note={rowError ?? undefined} leading>
         {gateways
           .filter((gateway) => !gateway.sshHost)
           .map((gateway) => {
@@ -122,7 +212,7 @@ export function GatewaysTab() {
                       }`
                 }
                 control={
-                  <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                  <div className="settings-row-actions">
                     {cloudBox &&
                       wake &&
                       gateway.status !== "connected" &&
@@ -200,73 +290,88 @@ export function GatewaysTab() {
 
       <SshHostsGroup />
 
-      {!advanced ? (
-        <div className="settings-advanced">
-          <RowAction onClick={() => setAdvanced(true)} data-gateway-advanced="">
-            Connect a gateway by address…
-          </RowAction>
-        </div>
-      ) : (
-        <Group title="Connect by address" note={error ?? undefined}>
-          <form onSubmit={handleSubmit} data-gateway-add="">
-            <ItemRow
-              label="Name"
-              control={
-                <input
-                  type="text"
-                  aria-label="Gateway name"
-                  placeholder="Work Devbox"
-                  value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  disabled={busy}
-                />
-              }
-            />
-            <ItemRow
-              label="Address"
-              control={
-                <input
-                  type="url"
-                  aria-label="Gateway address"
-                  placeholder="wss://box.example.com"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                  disabled={busy}
-                />
-              }
-            />
-            <ItemRow
-              label="Credential"
-              control={
-                <input
-                  type="password"
-                  aria-label="Gateway credential"
-                  placeholder="Device or owner token"
-                  value={credential}
-                  onChange={(event) => setCredential(event.target.value)}
-                  disabled={busy}
-                />
-              }
-            />
-            <ItemRow
-              label=""
-              control={
-                <RowAction
-                  disabled={
-                    busy ||
-                    label.trim() === "" ||
-                    url.trim() === "" ||
-                    credential.trim() === ""
-                  }
-                  onClick={() => void submitAdd()}
-                >
-                  {busy ? "Connecting…" : "Connect"}
-                </RowAction>
-              }
-            />
-          </form>
-        </Group>
-      )}
+      <Dialog
+        open={connectOpen}
+        size="md"
+        title="Connect gateway"
+        initialFocus={nameRef}
+        onReturnFocus={() => connectButtonRef.current?.focus()}
+        onKeyDown={keepEscape}
+        onOpenChange={(open) => {
+          if (!open) closeConnect()
+        }}
+        className="settings-mcp-dialog"
+        data-gateway-dialog=""
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={closeConnect}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={ids.form}
+              disabled={!canConnect}
+              data-gateway-submit=""
+            >
+              {busy ? "Connecting…" : "Connect"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={ids.form}
+          noValidate
+          className="settings-form"
+          onSubmit={handleSubmit}
+          data-gateway-add=""
+        >
+          {error ? <DialogAlert>{error}</DialogAlert> : null}
+          <div className="settings-form-section">
+            <div className="settings-field">
+              <label htmlFor={ids.name}>Name</label>
+              <input
+                ref={nameRef}
+                id={ids.name}
+                type="text"
+                className="settings-input"
+                placeholder="Work Devbox"
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                disabled={busy}
+              />
+            </div>
+            <div className="settings-field">
+              <label htmlFor={ids.url}>Address</label>
+              <input
+                id={ids.url}
+                type="url"
+                className="settings-input settings-input-mono"
+                placeholder="wss://box.example.com"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                disabled={busy}
+              />
+            </div>
+            <div className="settings-field">
+              <label htmlFor={ids.credential}>Credential</label>
+              <input
+                id={ids.credential}
+                type="password"
+                className="settings-input"
+                placeholder="Device or owner token"
+                value={credential}
+                onChange={(event) => setCredential(event.target.value)}
+                disabled={busy}
+              />
+            </div>
+          </div>
+        </form>
+      </Dialog>
     </>
   )
 }

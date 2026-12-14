@@ -146,17 +146,27 @@ export const LaunchSourcesContext = createContext<LaunchSourcesGateway | undefin
   undefined,
 )
 
+const MockAgentsAvailableContext = createContext<boolean>(false)
+
+export function useMockAgentsAvailable(): boolean {
+  return useContext(MockAgentsAvailableContext)
+}
+
 export function LaunchSourcesProvider({
   gateway,
+  available = gateway !== undefined,
   children,
 }: {
   gateway: LaunchSourcesGateway | undefined
+  available?: boolean
   children: ReactNode
 }) {
   return (
-    <LaunchSourcesContext.Provider value={gateway}>
-      {children}
-    </LaunchSourcesContext.Provider>
+    <MockAgentsAvailableContext.Provider value={available}>
+      <LaunchSourcesContext.Provider value={available ? gateway : undefined}>
+        {children}
+      </LaunchSourcesContext.Provider>
+    </MockAgentsAvailableContext.Provider>
   )
 }
 

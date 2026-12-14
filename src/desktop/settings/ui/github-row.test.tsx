@@ -261,7 +261,7 @@ it("keeps the code shown, and polling, when one read fails while it waits", asyn
   await act(async () => vi.advanceTimersByTime(2_000))
   expect(state()).toBe("connecting")
   expect(row()?.textContent).not.toContain("The gateway is busy.")
-  expect(row()?.textContent).toContain("Enter this code on GitHub to sign in.")
+  expect(row()?.textContent).toContain("Enter this code on GitHub.")
   github.set(connected)
   await act(async () => vi.advanceTimersByTime(2_000))
   expect(state()).toBe("connected")

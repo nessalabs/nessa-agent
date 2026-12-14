@@ -107,7 +107,7 @@ it("is off until the person turns it on, and says nothing comes back without a r
   await settle()
   expect(gateway.set).toHaveBeenCalledWith({ enabled: true, rules: [] })
   expect(toggle()?.getAttribute("aria-checked")).toBe("true")
-  expect(container.textContent).toContain("Nothing comes back until you add one.")
+  expect(container.textContent).toContain("Add a program below.")
 })
 
 it("adds a program rule with its folder and arguments, and removes it", async () => {

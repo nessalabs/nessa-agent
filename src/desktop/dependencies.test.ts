@@ -628,4 +628,20 @@ describe("the window's workspace", () => {
       }).workspace,
     ).toBe(named)
   })
+
+  it("omits launchSources when mockAgents is disabled", () => {
+    const gateway = fakeGateway()
+    const connect = () =>
+      Promise.resolve({
+        ...gateway.client,
+        mcpApps: {} as McpAppsApi,
+        ...settingsParts,
+      })
+    expect(
+      createDesktopDependencies({ gateway: connect, mockAgents: false }).launchSources,
+    ).toBeUndefined()
+    expect(
+      createDesktopDependencies({ gateway: connect, mockAgents: true }).launchSources,
+    ).toBeDefined()
+  })
 })

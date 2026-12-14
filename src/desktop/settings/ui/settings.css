@@ -742,15 +742,19 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   border-top: 0;
 }
 
+:is(.settings, .settings-surface) [data-slot="settings-row-content"]:empty {
+  display: none;
+}
+
 .settings
   [data-slot="settings-group-card"]
   > :not(.settings-notices:empty)
   + .settings-row::before,
-.settings
+:is(.settings, .settings-surface)
   [data-slot="settings-group-card"]
-  .settings-reply-style
-  > .settings-row
-  + .settings-row::before,
+  .settings-reply-style-role
+  + .settings-reply-style-role
+  > .settings-row::before,
 .settings
   [data-slot="settings-group-card"]
   > .settings-row
@@ -1069,6 +1073,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
 .settings-servers-add {
   position: relative;
   display: flex;
+  padding: 4px;
 }
 
 .settings-server-add-button {
@@ -1076,20 +1081,21 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   flex: 1;
   align-items: center;
   gap: 12px;
-  min-height: 52px;
-  padding: 10px 16px;
+  min-height: 44px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: inherit;
+  border-radius: var(--desktop-radius-sm);
   background: none;
   color: var(--foreground);
   font: inherit;
   font-size: var(--desktop-text-body);
   text-align: start;
   cursor: default;
+  transition: background-color var(--desktop-fast) ease;
 }
 
 .settings-server-add-button:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  background: var(--settings-hover);
 }
 
 .settings-server-add-button:focus-visible {
@@ -1152,27 +1158,33 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 20px;
+  gap: 24px;
   margin: 0;
-  padding: 0;
+  padding: 4px 0;
   border: 0;
 }
 
 .settings-form-short {
-  width: 15rem;
+  width: min(22rem, 100%);
 }
 
 .settings-form-section {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .settings-form-section > h3 {
   margin: 0;
   padding: 0 4px;
   font-weight: 500;
+}
+
+.settings-mcp-dialog .settings-input {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 13px;
 }
 
 /* The command on its own line, in mono, above where to change it. */
@@ -1202,7 +1214,7 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   min-width: 0;
   box-sizing: border-box;
   width: 100%;
-  padding: 5px 8px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 7px;
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
@@ -1647,6 +1659,10 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   gap: 32px;
 }
 
+.linked-devices > .settings-group + .settings-group {
+  margin-top: 0;
+}
+
 /*
  * The pairing modal: the orb on the left and the code beside it, wrapping
  * under it when the window is too narrow for both. A waiting device's
@@ -1993,4 +2009,16 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   display: flex;
   justify-content: flex-start;
   padding: 4px 0 16px;
+}
+
+.settings-cookie-helper-state[data-problem] {
+  color: var(--destructive);
+}
+
+.settings-page-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
 }

@@ -184,6 +184,26 @@ export const screens = [
     sources: artifactSources,
   },
   {
+    name: "artifact-title-selection",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      const title = page.locator(".nessa-document-content h1").first()
+      await title.waitFor()
+      const box = await title.boundingBox()
+      await page.mouse.move(box.x + 4, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+      await page.mouse.up()
+      await page.locator(".artifact-selection-actions[data-below]").waitFor()
+      await page.waitForTimeout(300)
+    },
+    sources: ["src/desktop/workspace/ui/artifacts/artifact-comments.tsx"],
+  },
+  {
     name: "artifact-page",
     page: "/desktop.html",
     ready: css.workspace,
@@ -483,18 +503,16 @@ export const screens = [
   })),
   {
     name: "settings-terminal-overflow",
-    page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
+    page: "/settings-preview.html?view=terminal-overflow",
     ready: ".settings",
     size: { width: 1280, height: 900 },
     open: async (page) => {
+      await page.getByText("Older kept programs are hidden.", { exact: true }).waitFor()
       await page
         .getByText("Older kept programs are hidden.", { exact: true })
         .scrollIntoViewIfNeeded()
     },
-    sources: [
-      "verification/desktop/fixtures/terminal-resume/",
-      "src/desktop/settings/ui/terminal-resume-rows.tsx",
-    ],
+    sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
   },
   {
     name: "settings-mcp-loading",
@@ -765,8 +783,60 @@ export const screens = [
     sources: [
       "src/desktop/settings/ui/nessa-cloud-row.tsx",
       "src/desktop/settings/ui/nessa-cloud-row.css",
+      "src/desktop/settings/ui/agent37-row.tsx",
+      "src/desktop/settings/ui/github-row.tsx",
       "src/desktop/settings/ui/settings-wiring.tsx",
     ],
+  },
+  {
+    name: "settings-accounts-clouds",
+    page: "/settings-preview.html?view=accounts-clouds",
+    ready: '[data-setting="cloud-choice"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/clouds/ui/default-cloud-row.tsx"],
+  },
+  {
+    name: "settings-gateways",
+    page: "/settings-preview.html?view=gateways",
+    ready: "[data-gateway-connect]",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
+  },
+  {
+    name: "settings-gateways-dialog",
+    page: "/settings-preview.html?view=gateways",
+    ready: "[data-gateway-connect]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-gateway-connect]").click()
+      await page.locator("[data-gateway-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
+  },
+  {
+    name: "settings-mcp-dialog",
+    page: "/settings-preview.html?view=mcp",
+    ready: ".settings-server-add-button",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-server-add-button").click()
+      await page.locator(".settings-mcp-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/integrations-tab.tsx"],
+  },
+  {
+    name: "settings-privacy",
+    page: "/settings-preview.html?view=privacy",
+    ready: '[data-section="access"] .settings-button',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/permission-rule-rows.tsx"],
+  },
+  {
+    name: "settings-advanced",
+    page: "/settings-preview.html?view=advanced",
+    ready: '[data-section="mock-agents"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/launch-source-rows.tsx"],
   },
   {
     name: "settings-nessa-cloud-sign-in",
@@ -820,6 +890,44 @@ export const screens = [
     page: "/settings-preview.html?view=browser",
     ready: '[aria-label="Search with: Google"]',
     size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/browser-settings.tsx"],
+  },
+  {
+    name: "settings-browser-helpers",
+    page: "/settings-preview.html?view=browser",
+    ready: '[aria-label="Search with: Google"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.addInitScript(() => {
+        let callbacks = 0
+        window.__TAURI_INTERNALS__ = {
+          transformCallback: () => ++callbacks,
+          invoke: (command, args) => {
+            if (command !== "browser_profile")
+              return Promise.reject(new Error(`no host for ${command}`))
+            if (args.query.kind === "helpers")
+              return Promise.resolve({
+                kind: "helpers",
+                helpers: [
+                  { hosts: ["sso.example.com"], state: "ready" },
+                  { hosts: ["login.example.org", "id.example.org"], state: "missing" },
+                  { hosts: ["auth.example.net"], state: "failed" },
+                ],
+              })
+            return Promise.resolve({ kind: "kept" })
+          },
+        }
+      })
+      const dark = await page.evaluate(() =>
+        document.documentElement.classList.contains("dark"),
+      )
+      await page.reload()
+      await page.evaluate(
+        (on) => document.documentElement.classList.toggle("dark", on),
+        dark,
+      )
+      await page.locator("[data-cookie-helper]").nth(2).waitFor()
+    },
     sources: ["src/desktop/settings/ui/browser-settings.tsx"],
   },
   {
@@ -1092,6 +1200,18 @@ export const screens = [
     ],
   },
   {
+    name: "project-new-tab-suggestions",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectNewTab(page)
+      await page.locator(".project-new-tab-field input").fill("example.com")
+      await page.locator(".project-new-tab-row").first().waitFor()
+    },
+    sources: ["src/desktop/issues/ui/new-tab."],
+  },
+  {
     name: "library-grid",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1144,22 +1264,46 @@ export const screens = [
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
-    open: async (page) => {
-      await openProjectNewTab(page)
-      await answerBrowserPane(page)
-      await page.locator(".project-new-tab-field input").fill("example.com")
-      await page.keyboard.press("Enter")
-      const address = page.locator('.project-browser input[aria-label="Web address"]')
-      await address.waitFor()
-      await page.waitForFunction(
-        (input) => input?.value === "https://example.com/",
-        await address.elementHandle(),
-      )
-    },
+    open: openProjectBrowser,
     sources: [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/browser/browser-view.css",
       "src/desktop/browser/browser-view.tsx",
+    ],
+  },
+  {
+    name: "project-browser-downloads",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "Downloads" }).click()
+      await page
+        .getByRole("dialog", { name: "Downloads" })
+        .getByText("installer.dmg")
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-downloads.tsx",
+      "src/desktop/browser/browser-surface.tsx",
+      "src/desktop/browser/browser-view.css",
+    ],
+  },
+  {
+    name: "project-browser-private",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "Private browsing" }).click()
+      await page.locator(".project-tab[data-private]").waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-surface.tsx",
+      "src/desktop/issues/ui/project-page.css",
+      "src/desktop/issues/ui/project-page.tsx",
     ],
   },
   {
@@ -1476,12 +1620,34 @@ async function openProjectNewTab(page) {
   await page.locator(".project-new-tab-field input").waitFor()
 }
 
+async function openProjectBrowser(page) {
+  await openProjectNewTab(page)
+  await answerBrowserPane(page)
+  await page.locator(".project-new-tab-field input").fill("example.com")
+  await page.keyboard.press("Enter")
+  const address = page.locator('.project-browser input[aria-label="Web address"]')
+  await address.waitFor()
+  await page.waitForFunction(
+    (input) => input?.value === "https://example.com/",
+    await address.elementHandle(),
+  )
+}
+
 async function answerBrowserPane(page) {
   await page.evaluate(() => {
     let callbacks = 0
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => ++callbacks,
       invoke: (command, args) => {
+        if (command === "browser_everyday" && args.query.kind === "downloads")
+          return Promise.resolve({
+            kind: "downloads",
+            rows: [
+              { id: "d1", name: "quarterly-report.pdf", state: "saved", canOpen: true },
+              { id: "d2", name: "design-assets.zip", state: "saving", canOpen: false },
+              { id: "d3", name: "installer.dmg", state: "failed", canOpen: false },
+            ],
+          })
         if (command !== "preview_pane")
           return Promise.reject(new Error(`no host for ${command}`))
         if (args.action.kind === "close" || args.action.kind === "place")

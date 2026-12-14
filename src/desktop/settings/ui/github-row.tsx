@@ -162,7 +162,7 @@ export function GithubRow() {
         setting="github"
         found={found}
         label={entry.label}
-        detail={gateway ? "Reading the sign-in." : "Not available in this window."}
+        detail={gateway ? "Loading…" : "Not available in this window."}
         unavailable
         data-github-state={gateway ? "reading" : "absent"}
       />
@@ -202,7 +202,7 @@ export function GithubRow() {
           setting="github"
           found={found}
           label={entry.label}
-          detail={failed ?? "Enter this code on GitHub to sign in."}
+          detail={failed ?? "Enter this code on GitHub."}
           data-github-state="connecting"
           control={
             <RowAction disabled={busy} onClick={() => act((each) => each.cancel())}>
@@ -271,7 +271,7 @@ export function GithubRow() {
             detail={
               view.liveEvents
                 ? view.liveEvents.gaps
-                  ? "Some offline history expired. Continue with retained events to resume."
+                  ? "Offline history expired. Resume with retained events."
                   : `PR, issue and CI updates.${view.liveEvents.enabled ? ` ${view.liveEvents.repositories} ${view.liveEvents.repositories === 1 ? "repository" : "repositories"}.` : ""}`
                 : "Not available in this build."
             }
@@ -296,14 +296,14 @@ export function GithubRow() {
               </>
             }
           >
-            {Boolean(view.liveEvents?.gaps) && (
+            {view.liveEvents?.gaps ? (
               <RowAction
                 disabled={busy}
                 onClick={() => act((each) => each.liveEvents(true, true))}
               >
                 Continue with retained events
               </RowAction>
-            )}
+            ) : undefined}
           </ItemRow>
         </>
       )

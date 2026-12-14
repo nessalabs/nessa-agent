@@ -8,7 +8,13 @@ import { TeamsTab } from "./teams-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
 import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
-import { useCallback, useState, type ComponentType, type ReactNode } from "react"
+import {
+  useCallback,
+  useContext,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react"
 import { hasNativeHost, replayOnboarding } from "../../../host"
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
@@ -17,7 +23,12 @@ import { useSwitchSurface } from "../../ui/surface-switch"
 import { iconFamilies } from "../../model/icon-family"
 import { chordLabel } from "../../model/keyboard"
 import { isMac } from "../../adapters/platform"
-import type { SettingsCategoryId, SettingsTabId } from "../model/settings-catalogue"
+import {
+  setting,
+  settingsTab,
+  type SettingsCategoryId,
+  type SettingsTabId,
+} from "../model/settings-catalogue"
 import { version as appVersion } from "../../../../package.json"
 import { desktopThemes } from "../../model/theme"
 import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
@@ -55,12 +66,14 @@ import {
 } from "../../ui/icons"
 import {
   Choices,
+  FoundSetting,
   Group,
   ItemRow,
   Row,
   RowAction,
   Segmented,
   SettingGroup,
+  SettingsGateOpen,
   Toggle,
 } from "./settings-controls"
 import { GithubRow } from "./github-row"
@@ -107,6 +120,9 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
 }
 
 function Section({ id, children }: { id: SettingsTabId; children: ReactNode }) {
+  const gateOpen = useContext(SettingsGateOpen)
+  const gate = settingsTab(id).gate
+  if (gate !== undefined && !gateOpen(gate)) return null
   return (
     <div className="settings-section" data-section={id}>
       {children}
@@ -171,7 +187,7 @@ function ThemeTab() {
           )}
         />
       </SettingGroup>
-      <SettingGroup id="icon-family" note="Used for the window's own controls.">
+      <SettingGroup id="icon-family">
         <Choices
           options={iconFamilies}
           value={family}
@@ -212,10 +228,7 @@ function HeaderTab() {
   const [greeting, setGreeting] = useGreetingPreference()
   const [inConversations, setInConversations] = usePictureInConversationsPreference()
   return (
-    <Group
-      title="Header picture"
-      note="Choose or frame the picture from Customize on the home header."
-    >
+    <Group title="Header picture" note="Change the picture from Customize on Home.">
       <Row id="tint-from-picture">
         <Toggle checked={tint} onChange={setTint} />
       </Row>
@@ -239,10 +252,7 @@ function MotionTab() {
   const [motion, setMotion] = useMotionPreference()
   const [drift, setDrift] = useDriftPreference()
   return (
-    <Group
-      title="Motion"
-      note="System follows Reduce motion in macOS Accessibility settings."
-    >
+    <Group title="Motion" note="System follows your OS Reduce motion setting.">
       <Row id="animations">
         <Segmented value={motion} onChange={setMotion} options={motionChoices} />
       </Row>
@@ -293,7 +303,7 @@ function WorkspacePage() {
         </SettingGroup>
       </Section>
       <Section id="sessions">
-        <Group>
+        <Group title="Sessions">
           <Row id="show-session-list">
             <Toggle
               checked={list}
@@ -436,17 +446,25 @@ function SecurityPage() {
 
 function TouchIdRow() {
   const touchId = useVaultTouchId()
+  const found = useContext(FoundSetting) === "vault-touch-id"
+  const entry = setting("vault-touch-id")
   if (!touchId?.available) return null
   return (
-    <Row id="vault-touch-id">
-      <Toggle
-        checked={touchId.saved}
-        disabled={!touchId.saved || touchId.busy}
-        onChange={(on) => {
-          if (!on) void touchId.forget()
-        }}
-      />
-    </Row>
+    <ItemRow
+      setting="vault-touch-id"
+      found={found}
+      label={entry.label}
+      detail={touchId.saved ? undefined : entry.detail}
+      control={
+        <Toggle
+          checked={touchId.saved}
+          disabled={!touchId.saved || touchId.busy}
+          onChange={(on) => {
+            if (!on) void touchId.forget()
+          }}
+        />
+      }
+    />
   )
 }
 

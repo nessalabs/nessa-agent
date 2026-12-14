@@ -41,10 +41,7 @@ export function DefaultCloudRow({ seen }: { seen?: unknown }) {
       setting="cloud-choice"
       found={found}
       label={entry.label}
-      detail={
-        error ||
-        "For a thread whose channel names no cloud. A channel picks its own in its settings; a thread whose VM exists stays on the cloud it was made on."
-      }
+      detail={error || entry.detail}
       unavailable={cloud === undefined || busy}
       data-cloud-choice={cloud ?? "reading"}
       control={

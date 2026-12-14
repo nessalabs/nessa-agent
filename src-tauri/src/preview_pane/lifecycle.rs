@@ -133,6 +133,10 @@ impl<B: NativeBrowser> Children<B> {
         self.live.get(key).map(visit)
     }
 
+    pub(super) fn keys(&self) -> Vec<String> {
+        self.live.keys().cloned().collect()
+    }
+
     pub(super) fn contains(&self, key: &str) -> bool {
         self.live.contains_key(key)
     }

@@ -18,17 +18,43 @@ it("lists a download in plain text", () => {
   const host = render(
     <DownloadList
       rows={[{ id: "d1", name: "notes.pdf", state: "saving", canOpen: false }]}
+      onClose={() => undefined}
       onOpen={() => undefined}
       onReveal={() => undefined}
       onClear={() => undefined}
       onClearAll={() => undefined}
     />,
   )
-  expect(host.textContent).toContain("notes.pdf")
-  expect(host.textContent).toContain("Saving")
+  void host
+  const dialog = document.querySelector(".workspace-browser-downloads")
+  expect(dialog?.textContent).toContain("Downloads")
+  expect(dialog?.textContent).toContain("notes.pdf")
+  expect(dialog?.textContent).toContain("Saving")
   expect(
-    host.querySelector("[class*='badge'], [class*='pill'], [class*='chip']"),
+    dialog?.querySelector("[class*='badge'], [class*='pill'], [class*='chip']"),
   ).toBeNull()
+})
+
+it("opens a saved download from its name and keeps two tools in the row", () => {
+  const calls: string[] = []
+  render(
+    <DownloadList
+      rows={[{ id: "d2", name: "report.pdf", state: "saved", canOpen: true }]}
+      onClose={() => undefined}
+      onOpen={(id) => calls.push(`open:${id}`)}
+      onReveal={(id) => calls.push(`reveal:${id}`)}
+      onClear={(id) => calls.push(`clear:${id}`)}
+      onClearAll={() => calls.push("clearAll")}
+    />,
+  )
+  const dialog = document.querySelectorAll(".workspace-browser-downloads")
+  const row = dialog[dialog.length - 1]?.querySelector(".workspace-browser-download")
+  const tools = row?.querySelectorAll(".desktop-icon-button") ?? []
+  expect(tools).toHaveLength(2)
+  act(() => (row as HTMLElement).click())
+  act(() => (tools[0] as HTMLElement).click())
+  act(() => (tools[1] as HTMLElement).click())
+  expect(calls).toEqual(["open:d2", "reveal:d2", "clear:d2"])
 })
 
 it("asks for one site permission in a sentence", () => {

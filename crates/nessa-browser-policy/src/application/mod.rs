@@ -10,8 +10,13 @@
 //! An arrow is a call on the gate. `decide` appends before it returns.
 //! A stale revision does not replace the published policy.
 
+mod cookie_helper;
 mod enforcement;
 
+pub use cookie_helper::{
+    Finished, HelperDesk, HelperRun, HelperStatus, Injection, Navigated, RunFault, RunId,
+    HELPER_RETRY_MS,
+};
 pub use enforcement::{
     blocked_document, blocked_page_url, Cause, Decision, EnforcementGate, EnforcementRecord,
     InstallFault, Surface, AUDIT_CAP, BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,

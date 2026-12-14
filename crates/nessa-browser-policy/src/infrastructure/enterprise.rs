@@ -8,7 +8,7 @@ use std::fmt;
 use serde_json::{Map, Value};
 
 use crate::domain::{
-    ClientOffer, EnterpriseAuth, Fingerprint, SubjectName, MAX_CLIENT_CERTIFICATES,
+    ClientOffer, CookieHelpers, EnterpriseAuth, Fingerprint, SubjectName, MAX_CLIENT_CERTIFICATES,
     MAX_KERBEROS_HOSTS, MAX_SUBJECT_BYTES,
 };
 use nessa_host_pattern::{HostPattern, PatternSet, MAX_PATTERNS};
@@ -58,6 +58,19 @@ pub enum EnterpriseFault {
     },
     /// `kerberosHosts` is longer than [`MAX_KERBEROS_HOSTS`].
     TooManyKerberosHosts,
+    /// `cookieHelpers` is not an array, or is longer than
+    /// [`crate::domain::MAX_COOKIE_HELPERS`].
+    CookieHelpersShape,
+    /// One cookie helper entry did not have the expected shape.
+    CookieHelper {
+        /// Index in `cookieHelpers`.
+        index: usize,
+    },
+    /// One cookie helper lists a host an earlier helper lists.
+    CookieHelperRepeatsHost {
+        /// Index in `cookieHelpers`.
+        index: usize,
+    },
 }
 
 impl fmt::Display for EnterpriseFault {
@@ -74,6 +87,9 @@ impl fmt::Display for EnterpriseFault {
             Self::KerberosShape => "kerberos hosts",
             Self::KerberosHost { .. } => "kerberos host",
             Self::TooManyKerberosHosts => "too many kerberos hosts",
+            Self::CookieHelpersShape => "cookie helpers",
+            Self::CookieHelper { .. } => "cookie helper",
+            Self::CookieHelperRepeatsHost { .. } => "cookie helper host repeated",
         };
         formatter.write_str(text)
     }
@@ -86,6 +102,7 @@ impl std::error::Error for EnterpriseFault {}
 pub struct DecodedEnterpriseAuth {
     auth: EnterpriseAuth,
     kerberos: Vec<HostPattern>,
+    helpers: CookieHelpers,
     faults: Vec<EnterpriseFault>,
 }
 
@@ -100,6 +117,11 @@ impl DecodedEnterpriseAuth {
         &self.kerberos
     }
 
+    /// Cookie helpers that parsed.
+    pub fn cookie_helpers(&self) -> &CookieHelpers {
+        &self.helpers
+    }
+
     /// Faults, in the order they were found.
     pub fn faults(&self) -> &[EnterpriseFault] {
         &self.faults
@@ -109,6 +131,7 @@ impl DecodedEnterpriseAuth {
         Self {
             auth: EnterpriseAuth::empty(),
             kerberos: Vec::new(),
+            helpers: CookieHelpers::empty(),
             faults: vec![fault],
         }
     }
@@ -131,7 +154,7 @@ pub fn decode_enterprise_auth(text: &str) -> DecodedEnterpriseAuth {
         _ => return DecodedEnterpriseAuth::empty(EnterpriseFault::Document),
     };
     for key in object.keys() {
-        if key != "clientCertificates" && key != "kerberosHosts" {
+        if key != "clientCertificates" && key != "kerberosHosts" && key != "cookieHelpers" {
             return DecodedEnterpriseAuth::empty(EnterpriseFault::UnknownField);
         }
     }
@@ -144,9 +167,14 @@ pub fn decode_enterprise_auth(text: &str) -> DecodedEnterpriseAuth {
         None | Some(Value::Null) => Vec::new(),
         Some(value) => kerberos_of(value, &mut faults),
     };
+    let helpers = match object.get("cookieHelpers") {
+        None | Some(Value::Null) => CookieHelpers::empty(),
+        Some(value) => super::cookie_helper::helpers_of(value, &mut faults),
+    };
     DecodedEnterpriseAuth {
         auth,
         kerberos,
+        helpers,
         faults,
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useReducer, useRef } from "react"
+import { useContext, useEffect, useId, useReducer, useRef } from "react"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -6,7 +6,7 @@ import {
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
-import { RowAction } from "./settings-controls"
+import { RowAction, SettingsGroupSurface } from "./settings-controls"
 import {
   canApply,
   canChange,
@@ -108,6 +108,7 @@ export function TunnelGroup({
     focusOnOpen.current = false
     group.current?.focus()
   }, [open])
+  const surface = useContext(SettingsGroupSurface)
   const read = state.read
   if (!open)
     return (
@@ -133,7 +134,8 @@ export function TunnelGroup({
         ref={group}
         id={ids.group}
         tabIndex={-1}
-        surface="flat"
+        surface={surface}
+        className="settings-group"
         footnote={tunnelFootnote(state)}
         data-tunnel
         data-tunnel-status={read?.status ?? "unknown"}
@@ -141,6 +143,7 @@ export function TunnelGroup({
         aria-busy={state.pending !== null || undefined}
       >
         <SettingsRow
+          className="settings-row"
           label={tunnelSentences.title}
           detail={tunnelDetail(state)}
           pending={state.pending?.kind === "set" || state.switching !== null}
@@ -156,6 +159,7 @@ export function TunnelGroup({
         />
         {read?.status === "ready" && read.address ? (
           <SettingsRow
+            className="settings-row"
             label={tunnelSentences.address}
             control={
               <span className="tunnel-address" data-tunnel-address>
@@ -165,6 +169,7 @@ export function TunnelGroup({
           />
         ) : null}
         <SettingsRow
+          className="settings-row"
           label={tunnelSentences.mode}
           control={
             <SegmentedControl
@@ -193,6 +198,7 @@ export function TunnelGroup({
         {named ? (
           <>
             <SettingsRow
+              className="settings-row"
               label={tunnelSentences.hostname}
               detail={read ? tunnelSentences.route(read.ingress) : undefined}
               control={
@@ -213,6 +219,7 @@ export function TunnelGroup({
               }
             />
             <SettingsRow
+              className="settings-row"
               label={tunnelSentences.token}
               control={
                 <input
@@ -240,6 +247,7 @@ export function TunnelGroup({
         ) : null}
         {read?.enabled && dirty(state) ? (
           <SettingsRow
+            className="settings-row"
             label={tunnelSentences.unapplied}
             control={
               <button

@@ -389,6 +389,7 @@ export function createDesktopDependencies(
     /** Injectable connector for remote gateways (tests). */
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
+    mockAgents?: boolean
   } = {},
 ): DesktopDependencies {
   // The real clock and timers; tests pass their own. The clock is a steady
@@ -664,9 +665,10 @@ export function createDesktopDependencies(
     nativeHooks: source
       ? nativeHooksGateway({ connected: () => source.connected() })
       : undefined,
-    launchSources: source
-      ? launchSourcesGateway({ connected: () => source.connected() })
-      : undefined,
+    launchSources:
+      source && options.mockAgents !== false
+        ? launchSourcesGateway({ connected: () => source.connected() })
+        : undefined,
     agentRuntimes: source
       ? agentRuntimesGateway({ connected: () => source.connected() })
       : undefined,

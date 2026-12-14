@@ -127,6 +127,8 @@ Sources this file rests on:
   Required scenarios: agent-opens-tab, agent-follows-popup, agent-uploads-chat-file, download-handed-to-chat, page-dialog-shown-to-person
 - **BROWSER-034**: A WebRTC or service-worker fetch that skips the navigation rules still goes through the proxy.
   Required scenarios: webrtc-uses-proxy
+- **BROWSER-035**: In a project tab that shows a page, the Private button opens a new private tab and leaves the page as it is. On a tab with no page yet it turns that tab private in place, and the project tab shows purple while it is private.
+  Required scenarios: private-button-new-tab
 
 ## Everyday browsing
 

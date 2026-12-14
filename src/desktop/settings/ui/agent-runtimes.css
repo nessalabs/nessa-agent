@@ -6,26 +6,51 @@
 
 .agent-runtimes-foot {
   display: flex;
-  margin-inline-start: -12px;
 }
 
 .agent-runtimes-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0 -10px;
+  margin: 0;
   padding: 0;
   list-style: none;
+  overflow: hidden;
+  border-radius: var(--desktop-radius-md);
+  background: var(--settings-fill);
+  box-shadow: inset 0 0 0 1px var(--settings-hairline);
+}
+
+html:not(.dark) .agent-runtimes-list {
+  background: color-mix(in oklab, var(--background) 70%, white);
+  box-shadow:
+    inset 0 0 0 1px var(--settings-hairline),
+    0 1px 2px rgb(0 0 0 / 4%);
+}
+
+.agent-runtimes-list > li + li {
+  position: relative;
+}
+
+.agent-runtimes-list > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--settings-hairline);
+  pointer-events: none;
 }
 
 .agent-runtime-row {
   display: flex;
   width: 100%;
+  min-height: 52px;
   align-items: center;
   gap: 12px;
-  padding: 10px;
+  padding: 10px 16px;
   border: 0;
-  border-radius: var(--desktop-radius-md);
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -43,11 +68,12 @@
 }
 
 .agent-runtime-row:active {
-  transform: scale(0.99);
+  transform: scale(0.995);
 }
 
 .agent-runtime-row:focus-visible {
   outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
 }
 
 .agent-runtime-mark {

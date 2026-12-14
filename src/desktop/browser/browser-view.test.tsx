@@ -621,9 +621,7 @@ it("drops the private page instead of opening it in the normal view", async () =
   const changed = vi.fn()
   await act(async () => show(<BrowserView initialUrl={url} onLocationChange={changed} />))
   const press = () => {
-    const button = [...host.querySelectorAll("button")].find(
-      (node) => node.textContent === "Private",
-    )
+    const button = host.querySelector<HTMLButtonElement>(".workspace-browser-private")
     if (!button) throw Error("Private is missing")
     button.click()
   }

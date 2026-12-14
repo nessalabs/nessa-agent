@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries(process.env))
 const result = systemProcesses().run(
   "pnpm",
   ["--dir", repoRoot, "exec", "vite", "build", "--outDir", out, "--emptyOutDir"],
-  { ...env, NESSA_STAGE: "prod", VITE_NESSA_STAGE: "prod" },
+  { ...env, NESSA_STAGE: "ci", VITE_NESSA_STAGE: "ci" },
   `eval-web-${process.pid}`,
 )
 process.stdout.write(result.stdout)
