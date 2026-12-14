@@ -170,3 +170,78 @@ export function channelShells(
     .filter((terminal) => terminal.kind === "shell" && terminal.channelId === channelId)
     .sort((a, b) => b.startedAtMs - a.startedAtMs)
 }
+
+export function firstShellChannel(
+  terminals: Readonly<Record<string, TerminalEntry>>,
+  preferredChannelId?: string,
+): string | undefined {
+  if (preferredChannelId && channelShells(terminals, preferredChannelId).length > 0)
+    return preferredChannelId
+  return Object.values(terminals)
+    .filter((terminal) => terminal.kind === "shell")
+    .sort((a, b) => b.startedAtMs - a.startedAtMs)[0]?.channelId
+}
+
+export type TerminalOpenFailure =
+  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
+
+export class TerminalOpenError extends Error {
+  constructor(readonly reason: TerminalOpenFailure) {
+    super(`The terminal did not open: ${reason}`)
+    this.name = "TerminalOpenError"
+  }
+}
+
+export const TERMINAL_OPEN_FAILED_TITLE = "Couldn’t open a terminal"
+
+export const terminalOpenFailureWords: Readonly<Record<TerminalOpenFailure, string>> = {
+  unavailable: "Terminals aren't available on this computer.",
+  limit: "Too many terminals are open. Close one and try again.",
+  elsewhere: "This chat runs elsewhere, so it can't run here yet.",
+  "folder-missing": "The chat's folder is gone.",
+  "not-found": "This chat is gone.",
+  "start-failed": "The shell didn't start.",
+}
+
+export const terminalOpenFailures = Object.keys(
+  terminalOpenFailureWords,
+) as readonly TerminalOpenFailure[]
+
+export type TerminalOpenNextStep = "channel-settings" | "terminal-list" | "retry"
+
+export const terminalOpenFailureNextStep: Readonly<
+  Record<TerminalOpenFailure, TerminalOpenNextStep | null>
+> = {
+  unavailable: null,
+  limit: "terminal-list",
+  elsewhere: "channel-settings",
+  "folder-missing": "channel-settings",
+  "not-found": null,
+  "start-failed": "retry",
+}
+
+export function terminalOpenFailureReason(error: unknown): TerminalOpenFailure {
+  return error instanceof TerminalOpenError ? error.reason : "unavailable"
+}
+
+export function terminalOpenFailureKey(reason: TerminalOpenFailure): string {
+  return `terminal-open:${reason}`
+}
+
+export function terminalOpenFailureNote(
+  error: unknown,
+  options: { readonly key?: string } = {},
+): {
+  readonly reason: TerminalOpenFailure
+  readonly key: string
+  readonly title: string
+  readonly body: string
+} {
+  const reason = terminalOpenFailureReason(error)
+  return {
+    reason,
+    key: options.key ?? terminalOpenFailureKey(reason),
+    title: TERMINAL_OPEN_FAILED_TITLE,
+    body: terminalOpenFailureWords[reason],
+  }
+}

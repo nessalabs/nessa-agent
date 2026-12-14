@@ -80,3 +80,28 @@ it("[TOAST-005|test|hidden-window-holds] holds every countdown while the window 
   expect(toasts.state().holds).toEqual([])
   if (visibility) delete (document as { visibilityState?: unknown }).visibilityState
 })
+
+it("renders an action button when offered, runs it on click, and dismisses the toast", async () => {
+  const { toasts, host } = await mount()
+  let ran = 0
+  await act(async () =>
+    toasts.raise({
+      key: "terminal-open:folder-missing",
+      title: "Couldn’t open a terminal",
+      body: "The chat's folder is gone.",
+      details: "ignored when action is shown",
+      action: {
+        label: "Channel settings",
+        run: () => {
+          ran += 1
+        },
+      },
+    }),
+  )
+  const next = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
+  expect(next?.textContent).toBe("Channel settings")
+  expect(host.querySelector("[data-toast-action='copy']")).toBeNull()
+  await act(async () => next?.click())
+  expect(ran).toBe(1)
+  expect(host.querySelector("[data-toasts]")).toBeNull()
+})

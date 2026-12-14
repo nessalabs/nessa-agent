@@ -3,15 +3,30 @@
  * channel in front, a pane's close ends one. The gateway owns each terminal
  * and its list; these ask it, then show what it answered.
  */
-import { TerminalOpenError, type TerminalFit } from "../../application/ports"
-import { focusedChannel, paneShowingItem } from "../../application/workspace-state"
+import type { TerminalFit } from "../../application/ports"
+import {
+  focusedChannel,
+  paneShowingItem,
+  type WorkspaceState,
+} from "../../application/workspace-state"
 import { terminalItem } from "../../model/pane-item"
-import { terminalsById, type TerminalEntry } from "../../model/terminal"
+import {
+  TerminalOpenError,
+  terminalsById,
+  type TerminalEntry,
+} from "../../model/terminal"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
 
 /** The fit a terminal starts at, before any view has measured itself. */
 const startFit: TerminalFit = { cols: 100, rows: 30 }
+
+export function terminalTargetChannel(
+  state: WorkspaceState,
+  channelId?: string,
+): string | undefined {
+  return channelId || focusedChannel(state) || state.view.channelId || undefined
+}
 
 /**
  * Opens a new shell in `channelId` — the channel in front when none is
@@ -24,9 +39,7 @@ export function newTerminal(
 ): WorkspaceCommand<Promise<string | undefined>> {
   return async (dispatch, getState, { terminals, newId }) => {
     if (!terminals) return undefined
-    const state = getState().workspace
-    const channelId =
-      options.channelId || focusedChannel(state) || state.view.channelId || undefined
+    const channelId = terminalTargetChannel(getState().workspace, options.channelId)
     const entry = await terminals.open({ kind: "shell", channelId }, newId(), startFit)
     dispatch(listedNow(entry))
     dispatch(

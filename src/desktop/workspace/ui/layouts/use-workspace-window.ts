@@ -47,7 +47,6 @@ import {
   closeInFront,
   focusPane,
   newSession,
-  newTerminal,
   openTerminal,
   openTerminalBeside,
   nudgePane,
@@ -56,8 +55,10 @@ import {
   openSession,
   resizeSessionList,
   resizeSidebar,
+  selectChannel as chooseChannel,
   sendMessage,
   showContent,
+  toggleChannel,
   toggleChatDetails,
   toggleSessionList,
   toggleSidebar,
@@ -71,6 +72,7 @@ import { reviewToOpen, reviewWaitsIn } from "../../adapters/gateway/review-notic
 import { paneBoxFrame, usePaintedWithPanes } from "../../adapters/store/paint-with-panes"
 import {
   selectWorkspaceKeysSuspended,
+  selectChannel,
   selectChrome,
   selectDraft,
   selectFocusedPaneKey,
@@ -87,11 +89,22 @@ import { workspaceSplitPanes } from "../../adapters/store/split-panes-source"
 import { onPageView, pageKey, type PageKeyContext } from "../../model/sidebar-view"
 import { useSidebarViewState, type SidebarView } from "../chrome/sidebar-view"
 import { panesOf, type Direction } from "../../../split-panes/model/pane-layout"
+import { useResolveFailure } from "../../../toasts"
 import { sameContent } from "../../application/workspace-state"
 import type { SwitcherRow } from "../../model/session-search"
+import { firstShellChannel } from "../../model/terminal"
 import { columnWidth, sessionListLimits } from "../../model/window-fit"
+import type { ChannelSettingsRequest } from "../channel-settings/channel-settings"
 import type { SwitcherMode } from "../quick-switcher/quick-switcher"
-import { type ShortcutCommand, type WorkspaceFrame } from "../workspace-frame"
+import {
+  resolveTerminalOpenFailures,
+  useOpenTerminal,
+} from "../terminals/use-open-terminal"
+import {
+  type ChannelSettingsOpenOptions,
+  type ShortcutCommand,
+  type WorkspaceFrame,
+} from "../workspace-frame"
 import { workspaceShortcuts } from "./shortcuts"
 import type { SidebarRegion } from "./workspace-layout"
 
@@ -100,13 +113,18 @@ function useWindowFrame(
   root: RefObject<HTMLElement | null>,
   bindings: readonly Binding<ShortcutCommand>[],
   openSwitcher: (mode: SwitcherMode) => void,
+  openChannelSettings: (channelId: string, options?: ChannelSettingsOpenOptions) => void,
+  showTerminals: (channelId?: string) => void,
 ): WorkspaceFrame {
-  const latest = useRef(openSwitcher)
-  latest.current = openSwitcher
+  const latest = useRef({ openSwitcher, openChannelSettings, showTerminals })
+  latest.current = { openSwitcher, openChannelSettings, showTerminals }
   return useMemo<WorkspaceFrame>(
     () => ({
       shortcut: (command) => labelOf(bindings, command),
-      openSwitcher: (mode) => latest.current(mode),
+      openSwitcher: (mode) => latest.current.openSwitcher(mode),
+      openChannelSettings: (channelId, options) =>
+        latest.current.openChannelSettings(channelId, options),
+      showTerminals: (channelId) => latest.current.showTerminals(channelId),
       showRow: (sessionId) =>
         requestAnimationFrame(() => {
           const scope = root.current
@@ -158,6 +176,7 @@ function useWorkspaceKeys(
   onPage: () => boolean,
   /** What the layout has that changes a key's role on a page. */
   pageContext: PageKeyContext,
+  openTerminalShell: () => void,
 ) {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -214,9 +233,7 @@ function useWorkspaceKeys(
         dispatch(newSession())
         return
       case "newTerminal":
-        void dispatch(newTerminal()).catch((error: unknown) =>
-          console.warn("A terminal did not open", error),
-        )
+        openTerminalShell()
         return
       case "newSessionBeside":
       case "splitRight":
@@ -498,8 +515,85 @@ function useWorkspaceSwitcher(
   onPage: () => boolean,
 ) {
   const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
+  const resolveFailure = useResolveFailure()
   const [switcher, setSwitcher] = useState<SwitcherMode | null>(null)
-  const frame = useWindowFrame(root, workspaceShortcuts, setSwitcher)
+  const [channelSettings, setChannelSettings] = useState<ChannelSettingsRequest | null>(
+    null,
+  )
+  const channelSettingsOpening = useRef(0)
+  useEffect(() => () => resolveTerminalOpenFailures(resolveFailure), [resolveFailure])
+  const openChannelSettings = useCallback(
+    (channelId: string, options: ChannelSettingsOpenOptions = {}) => {
+      if (!selectChannel(store.getState(), channelId)) return
+      channelSettingsOpening.current += 1
+      setChannelSettings({
+        opening: channelSettingsOpening.current,
+        channelId,
+        page: options.page,
+        home:
+          options.home ?? root.current?.closest<HTMLElement>("[data-surface]") ?? null,
+        onClosed: options.onClosed,
+      })
+    },
+    [root, store],
+  )
+  const showTerminals = useCallback(
+    (channelId?: string) => {
+      leavePlaces()
+      dockPanel()
+      const targetChannel = firstShellChannel(
+        store.getState().workspace.terminals,
+        channelId,
+      )
+      if (region.sessionList && targetChannel !== undefined) {
+        dispatch(showContent({ content: "panes" }))
+        dispatch(chooseChannel({ channelId: targetChannel }))
+        requestAnimationFrame(() => {
+          const row = root.current?.querySelector<HTMLElement>(
+            '[data-list-group="terminals"] [data-terminal-row], [data-terminal-row]',
+          )
+          row?.scrollIntoView({
+            block: "nearest",
+            behavior: reducedMotion() ? "auto" : "smooth",
+          })
+          row?.focus({ preventScroll: true })
+        })
+        return
+      }
+      if (
+        !region.sessionList &&
+        region.sidebar.variant === "tree" &&
+        region.sidebar.view === undefined &&
+        targetChannel !== undefined
+      ) {
+        dispatch(toggleSidebar({ open: true }))
+        dispatch(toggleChannel({ channelId: targetChannel, open: true }))
+        requestAnimationFrame(() => {
+          const row =
+            root.current?.querySelector<HTMLElement>(
+              `[data-terminal-row][data-parent="${CSS.escape(targetChannel)}"]`,
+            ) ?? root.current?.querySelector<HTMLElement>("[data-terminal-row]")
+          row?.scrollIntoView({
+            block: "nearest",
+            behavior: reducedMotion() ? "auto" : "smooth",
+          })
+          row?.focus({ preventScroll: true })
+        })
+        return
+      }
+      setSwitcher("open")
+    },
+    [dispatch, dockPanel, leavePlaces, region, root, store],
+  )
+  const frame = useWindowFrame(
+    root,
+    workspaceShortcuts,
+    setSwitcher,
+    openChannelSettings,
+    showTerminals,
+  )
+  const openTerminalShell = useOpenTerminal(frame)
   // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
   // On Tasks any window key docks the expanded panel first, one it declines
   // included: a key is the person turning back to the workspace, and what it
@@ -553,6 +647,7 @@ function useWorkspaceSwitcher(
     leavePlaces,
     onPage,
     { sessionList: region.sessionList },
+    openTerminalShell,
   )
   // Beside where the room allows it, in the focused pane's place where not —
   // what ⌘-click does — so a pick never goes nowhere, and a typed message is
@@ -576,9 +671,7 @@ function useWorkspaceSwitcher(
           : openTerminal({ terminalId: row.terminal.id }),
       )
     } else if (row.kind === "newTerminal") {
-      void dispatch(newTerminal({ channelId: row.channelId, beside })).catch(
-        (error: unknown) => console.warn("A terminal did not open", error),
-      )
+      openTerminalShell({ channelId: row.channelId, beside })
     } else {
       const draftId = dispatch(
         // Its own first message goes in a blank draft, never one left with typing.
@@ -594,7 +687,14 @@ function useWorkspaceSwitcher(
         )
     }
   }
-  return { switcher, setSwitcher, frame, onPickSwitcher }
+  return {
+    switcher,
+    setSwitcher,
+    channelSettings,
+    setChannelSettings,
+    frame,
+    onPickSwitcher,
+  }
 }
 
 export interface WorkspaceWindowModel {
@@ -623,10 +723,12 @@ export interface WorkspaceWindowModel {
   /** The whole window, the right panel's room included: what a page is fitted to. */
   fullWidth: number
   switcher: SwitcherMode | null
+  channelSettings: ChannelSettingsRequest | null
   onToggleSidebar: () => void
   onToggleSessionList: () => void
   onRevealSidebar: () => void
   onCloseSwitcher: () => void
+  onCloseChannelSettings: () => void
   onPickSwitcher: (row: SwitcherRow, beside: boolean) => void
   onSidebarDragStart: () => void
   onSidebarDragMove: (delta: number) => void
@@ -705,8 +807,12 @@ export function useWorkspaceWindow({
     () => dispatch(toggleSidebar({ open: true })),
     [dispatch],
   )
-  const { setSwitcher } = switching
+  const { setSwitcher, setChannelSettings } = switching
   const onCloseSwitcher = useCallback(() => setSwitcher(null), [setSwitcher])
+  const onCloseChannelSettings = useCallback(
+    () => setChannelSettings(null),
+    [setChannelSettings],
+  )
   return {
     region,
     hostKind,
@@ -729,10 +835,12 @@ export function useWorkspaceWindow({
     windowWidth: chrome.windowWidth,
     fullWidth: chrome.fullWidth,
     switcher: switching.switcher,
+    channelSettings: switching.channelSettings,
     onToggleSidebar,
     onToggleSessionList,
     onRevealSidebar,
     onCloseSwitcher,
+    onCloseChannelSettings,
     onPickSwitcher: switching.onPickSwitcher,
     panelOpen: chrome.panelOpen,
     panelMaximized: chrome.panelMaximized,

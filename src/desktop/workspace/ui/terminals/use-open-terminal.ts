@@ -1,0 +1,117 @@
+import { useCallback, useEffect, useRef } from "react"
+import { useRaiseFailure, useResolveFailure, type ToastAction } from "../../../toasts"
+import { newTerminal, terminalTargetChannel } from "../../adapters/store/commands"
+import { useWorkspaceDispatch, useWorkspaceStore } from "../../adapters/store/hooks"
+import { selectChannel } from "../../adapters/store/selectors"
+import {
+  terminalOpenFailureKey,
+  terminalOpenFailureNextStep,
+  terminalOpenFailureNote,
+  terminalOpenFailures,
+  type TerminalOpenFailure,
+} from "../../model/terminal"
+import { useWorkspaceFrame, type WorkspaceFrame } from "../workspace-frame"
+
+export interface OpenTerminalOptions {
+  readonly channelId?: string
+  readonly beside?: boolean
+}
+
+function nextStepAction(
+  reason: TerminalOpenFailure,
+  context: {
+    readonly channelId: string | undefined
+    readonly hasChannel: boolean
+    readonly frame: WorkspaceFrame
+    readonly retry: () => void
+  },
+): ToastAction | undefined {
+  const step = terminalOpenFailureNextStep[reason]
+  switch (step) {
+    case "channel-settings": {
+      if (!context.channelId || !context.hasChannel) return undefined
+      const targetChannelId = context.channelId
+      return {
+        label: "Channel settings",
+        run: () => context.frame.openChannelSettings(targetChannelId, { page: "where" }),
+      }
+    }
+    case "terminal-list":
+      return {
+        label: "Show terminals",
+        run: () => context.frame.showTerminals(context.channelId),
+      }
+    case "retry":
+      return {
+        label: "Try again",
+        run: context.retry,
+      }
+    case null:
+      return undefined
+  }
+}
+
+export function resolveTerminalOpenFailures(resolve: (key: string) => void): void {
+  for (const reason of terminalOpenFailures) resolve(terminalOpenFailureKey(reason))
+}
+
+export function useOpenTerminal(
+  frameOverride?: WorkspaceFrame,
+): (options?: OpenTerminalOptions) => void {
+  const dispatch = useWorkspaceDispatch()
+  const store = useWorkspaceStore()
+  const contextFrame = useWorkspaceFrame()
+  const frame = frameOverride ?? contextFrame
+  const raise = useRaiseFailure()
+  const resolve = useResolveFailure()
+  const attempt = useRef(0)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      attempt.current += 1
+    }
+  }, [])
+  const open = useCallback(
+    (options: OpenTerminalOptions = {}) => {
+      const mine = (attempt.current += 1)
+      const channelId = terminalTargetChannel(
+        store.getState().workspace,
+        options.channelId,
+      )
+      const retryOptions: OpenTerminalOptions = {
+        ...options,
+        ...(channelId ? { channelId } : {}),
+      }
+      void dispatch(newTerminal(options)).then(
+        (terminalId) => {
+          if (!mounted.current || attempt.current !== mine) return
+          if (terminalId === undefined) return
+          resolveTerminalOpenFailures(resolve)
+        },
+        (error: unknown) => {
+          if (!mounted.current || attempt.current !== mine) return
+          const note = terminalOpenFailureNote(error)
+          const hasChannel =
+            channelId !== undefined &&
+            selectChannel(store.getState(), channelId) !== undefined
+          const action = nextStepAction(note.reason, {
+            channelId,
+            hasChannel,
+            frame,
+            retry: () => open(retryOptions),
+          })
+          raise({
+            key: note.key,
+            title: note.title,
+            body: note.body,
+            ...(action ? { action } : {}),
+          })
+        },
+      )
+    },
+    [dispatch, frame, raise, resolve, store],
+  )
+  return open
+}

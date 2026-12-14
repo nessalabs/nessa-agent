@@ -19,6 +19,7 @@ import { OverviewLayer } from "../overview/overview-layer"
 import { PaneGrid } from "../panes/pane-grid"
 import { SessionList } from "../session-list/session-list"
 import { ShareDialogHost } from "../share/share-dialog-host"
+import { ChannelSettingsHost } from "../channel-settings/channel-settings"
 import { ChatViews } from "../chat-views/chat-views"
 import { NewChannelHost } from "../channel-creation/new-channel-host"
 import { onPageView } from "../../model/sidebar-view"
@@ -88,10 +89,12 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
     windowWidth,
     fullWidth,
     switcher,
+    channelSettings,
     onToggleSidebar,
     onToggleSessionList,
     onRevealSidebar,
     onCloseSwitcher,
+    onCloseChannelSettings,
     onPickSwitcher,
     onSidebarDragStart,
     onSidebarDragMove,
@@ -247,6 +250,10 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         <PlaceView />
                       </Covered>
                       <ShareDialogHost />
+                      <ChannelSettingsHost
+                        request={channelSettings}
+                        onClose={onCloseChannelSettings}
+                      />
                       <ChatViews />
                       <DeleteSessionHost />
                       {switcher ? (

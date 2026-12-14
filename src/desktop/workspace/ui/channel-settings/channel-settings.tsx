@@ -1,11 +1,53 @@
-import { Suspense, useRef, useState } from "react"
+import { Suspense, useRef } from "react"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { IconButton } from "../../../ui/icon-button"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectChannel } from "../../adapters/store/selectors"
+import { useWorkspaceFrame } from "../workspace-frame"
+import type { ChannelSettingsPage } from "./channel-settings-sheet"
+
+export type { ChannelSettingsPage }
+
+export interface ChannelSettingsRequest {
+  readonly opening: number
+  readonly channelId: string
+  readonly page?: ChannelSettingsPage
+  readonly home?: HTMLElement | null
+  readonly onClosed?: () => void
+}
 
 export const channelSettingsSurface = lazySurface(
   "Channel settings",
   () => import("./channel-settings-sheet"),
 )
+
+export function ChannelSettingsHost({
+  request,
+  onClose,
+}: {
+  request: ChannelSettingsRequest | null
+  onClose: () => void
+}) {
+  const channel = useWorkspaceSelector((state) =>
+    request ? selectChannel(state, request.channelId) : undefined,
+  )
+  if (!request || !channel) return null
+  return (
+    <SurfaceBoundary place="overlay" onClose={onClose}>
+      <Suspense fallback={null}>
+        <channelSettingsSurface.Surface
+          key={request.opening}
+          channelId={channel.id}
+          name={channel.name}
+          initialPage={request.page}
+          home={request.home ?? null}
+          onClose={onClose}
+          onClosed={() => request.onClosed?.()}
+        />
+      </Suspense>
+    </SurfaceBoundary>
+  )
+}
 
 export function ChannelSettingsButton({
   channelId,
@@ -14,36 +56,22 @@ export function ChannelSettingsButton({
   channelId: string
   name: string
 }) {
-  const [open, setOpen] = useState(false)
-  const [home, setHome] = useState<HTMLElement | null>(null)
+  const frame = useWorkspaceFrame()
   const trigger = useRef<HTMLButtonElement>(null)
   return (
-    <>
-      <IconButton
-        ref={trigger}
-        data-channel-settings-open={channelId}
-        icon="preferences"
-        label={`Settings for #${name}`}
-        size="sm"
-        onClick={(event) => {
-          event.stopPropagation()
-          setHome(event.currentTarget.closest<HTMLElement>("[data-surface]"))
-          setOpen(true)
-        }}
-      />
-      {open && (
-        <SurfaceBoundary place="overlay" onClose={() => setOpen(false)}>
-          <Suspense fallback={null}>
-            <channelSettingsSurface.Surface
-              channelId={channelId}
-              name={name}
-              home={home}
-              onClose={() => setOpen(false)}
-              onClosed={() => trigger.current?.focus()}
-            />
-          </Suspense>
-        </SurfaceBoundary>
-      )}
-    </>
+    <IconButton
+      ref={trigger}
+      data-channel-settings-open={channelId}
+      icon="preferences"
+      label={`Settings for #${name}`}
+      size="sm"
+      onClick={(event) => {
+        event.stopPropagation()
+        frame.openChannelSettings(channelId, {
+          home: event.currentTarget.closest<HTMLElement>("[data-surface]"),
+          onClosed: () => trigger.current?.focus(),
+        })
+      }}
+    />
   )
 }

@@ -18,7 +18,11 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { Button } from "@nessa-ui/react/button"
 import { CodeBlock } from "@nessa-ui/react/code-block"
 import type { ReplyFence } from "@nessa-ui/react/reply-markdown"
-import { TerminalOpenError, type TerminalOpenFailure } from "../../application/ports"
+import {
+  terminalOpenFailureReason,
+  terminalOpenFailureWords,
+  type TerminalOpenFailure,
+} from "../../model/terminal"
 import {
   interruptTerminal,
   openTerminalBeside,
@@ -36,12 +40,7 @@ import "./run-block.css"
 const runFit = { cols: 100, rows: 10 }
 
 const failureWords: Record<TerminalOpenFailure | "too-long" | "empty", string> = {
-  unavailable: "Terminals aren't available on this computer.",
-  limit: "Too many terminals are open. Close one and try again.",
-  elsewhere: "This chat runs elsewhere, so it can't run here yet.",
-  "folder-missing": "The chat's folder is gone.",
-  "not-found": "This chat is gone.",
-  "start-failed": "The shell didn't start.",
+  ...terminalOpenFailureWords,
   "too-long": "This is too long to run. Copy it into a terminal instead.",
   empty: "There's nothing to run here.",
 }
@@ -79,7 +78,7 @@ export const RunBlock = memo(function RunBlock({
       }),
     )
       .catch((error: unknown) => {
-        setFailure(error instanceof TerminalOpenError ? error.reason : "unavailable")
+        setFailure(terminalOpenFailureReason(error))
       })
       .finally(() => setStarting(false))
   }, [dispatch, conversationId, base, fence.code, fence.language])

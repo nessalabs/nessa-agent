@@ -615,6 +615,14 @@ export const screens = [
     sources: TOASTS,
   },
   {
+    name: "toast-action",
+    page: "/devices-preview.html?ssh=add&toast=action",
+    ready: "[data-toast]",
+    size: { width: 1280, height: 860 },
+    scope: "[data-toasts]",
+    sources: TOASTS,
+  },
+  {
     name: "devices-ssh-add",
     page: "/devices-preview.html?ssh=add",
     ready: '[data-devices-action="add"]',

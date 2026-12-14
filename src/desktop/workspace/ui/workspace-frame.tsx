@@ -7,6 +7,7 @@
  */
 import { createContext, useContext } from "react"
 import type { EdgePeekControls } from "../../adapters/use-edge-peek"
+import type { ChannelSettingsPage } from "./channel-settings/channel-settings-sheet"
 
 /** Everything a key or a menu can ask of a layout. */
 export type ShortcutCommand =
@@ -35,6 +36,12 @@ export type ShortcutCommand =
   | "showOverview"
   | "toggleChatDetails"
 
+export interface ChannelSettingsOpenOptions {
+  readonly page?: ChannelSettingsPage
+  readonly home?: HTMLElement | null
+  readonly onClosed?: () => void
+}
+
 export interface WorkspaceFrame {
   /** The chord bound to a command in this layout, written out; none when it has none. */
   shortcut(command: ShortcutCommand): string | undefined
@@ -42,12 +49,16 @@ export interface WorkspaceFrame {
   openSwitcher: (mode: "open" | "split") => void
   /** Brings a session's row into view and focus, once a reveal has opened its channel. */
   showRow(sessionId: string): void
+  openChannelSettings(channelId: string, options?: ChannelSettingsOpenOptions): void
+  showTerminals(channelId?: string): void
 }
 
 const FrameContext = createContext<WorkspaceFrame>({
   shortcut: () => undefined,
   openSwitcher: () => undefined,
   showRow: () => undefined,
+  openChannelSettings: () => undefined,
+  showTerminals: () => undefined,
 })
 
 export const WorkspaceFrameProvider = FrameContext.Provider

@@ -2,8 +2,13 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it } from "vitest"
-import { TerminalOpenError, type TerminalSource } from "../../application/ports"
-import type { TerminalEntry } from "../../model/terminal"
+import type { TerminalSource } from "../../application/ports"
+import {
+  TERMINAL_OPEN_FAILED_TITLE,
+  TerminalOpenError,
+  terminalOpenFailureWords,
+  type TerminalEntry,
+} from "../../model/terminal"
 import { createToasts, ToastsProvider, type Failure } from "../../../toasts"
 import { CommandTerminal } from "./command-terminal"
 import { TerminalSourceProvider } from "./terminal-source"
@@ -93,7 +98,11 @@ it("[TOAST-004|test|terminal-does-not-open] a terminal that does not open raises
   const { host, root } = await mount(fake.source, () => (calledBack += 1))
   await start(host)
   expect(raised).toMatchObject([
-    { key: "command-terminal:ssh gpu", title: "Too many terminals are open" },
+    {
+      key: "command-terminal:ssh gpu",
+      title: TERMINAL_OPEN_FAILED_TITLE,
+      body: terminalOpenFailureWords.limit,
+    },
   ])
   expect(host.textContent).not.toContain("Too many terminals")
   expect(peek()).toBeNull()
