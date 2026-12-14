@@ -175,6 +175,10 @@
                       "path": "one.txt",
                       "source": {
                         "kind": "diff",
+                        "origin": {
+                          "kind": "snapshot",
+                          "handle": "upload-1"
+                        },
                         "patch": "@@ -1 +1 @@\n-old\n+new\n"
                       }
                     },
@@ -187,6 +191,18 @@
                         "base": "1111111111111111111111111111111111111111",
                         "head": "2222222222222222222222222222222222222222"
                       }
+                    },
+                    {
+                      "file": "f-three",
+                      "path": "one.txt",
+                      "source": {
+                        "kind": "diff",
+                        "origin": {
+                          "kind": "repository",
+                          "handle": "repo-three"
+                        },
+                        "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                      }
                     }
                   ]
                 },
@@ -198,6 +214,10 @@
                       "path": "one.txt",
                       "source": {
                         "kind": "diff",
+                        "origin": {
+                          "kind": "snapshot",
+                          "handle": "upload-1"
+                        },
                         "patch": "@@ -1 +1 @@\n-old\n+new\n"
                       }
                     }
@@ -207,6 +227,23 @@
               "threads": [
                 {
                   "thread": "t-1",
+                  "anchor": {
+                    "revision": "r-one",
+                    "file": "f-one",
+                    "side": "after",
+                    "line": 2
+                  },
+                  "resolved": false,
+                  "comments": [
+                    {
+                      "comment": "c-2",
+                      "author": "user-1",
+                      "body": "Synthetic"
+                    }
+                  ]
+                },
+                {
+                  "thread": "t-2",
                   "anchor": {
                     "revision": "r-one",
                     "file": "f-one",
@@ -272,6 +309,25 @@
         "handle": "item-lifetime-8",
         "edit": {
           "kind": "comment",
+          "body": "Fixture reply"
+        }
+      }
+    }
+  },
+  {
+    "name": "reply-to-second-thread",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "append",
+      "id": "client-7",
+      "body": {
+        "operation": "op-3",
+        "handle": "review-1",
+        "edit": {
+          "kind": "reply",
+          "thread": "t-2",
           "body": "Fixture reply"
         }
       }
@@ -513,6 +569,23 @@
               "threads": [
                 {
                   "thread": "t-1",
+                  "anchor": {
+                    "revision": "r-one",
+                    "file": "f-one",
+                    "side": "after",
+                    "line": 2
+                  },
+                  "resolved": false,
+                  "comments": [
+                    {
+                      "comment": "c-2",
+                      "author": "user-1",
+                      "body": "Synthetic"
+                    }
+                  ]
+                },
+                {
+                  "thread": "t-2",
                   "anchor": {
                     "revision": "r-one",
                     "file": "f-one",

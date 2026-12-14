@@ -66,7 +66,7 @@ Rate limiting retains the checkpoint and enters bounded exponential backoff.
 **Workflow and mutations.** Nessa's board uses the fixed state referenced
 by the schema. Native workflow name and labels accompany it on reads and
 writes. Preserve unrelated native fields on a write. On a mapping the adapter
-cannot round-trip, return unsupported before acting. Comment and thread
+cannot round-trip, return unsupported before acting. Comment, thread and reply
 require comment, workflow requires writeBack, assign requires assign,
 linkChange requires linkChange, and verdict requires verdict. Read alone
 is read-only. Append carries an operation ID. Appending a comment changes no existing
@@ -87,9 +87,9 @@ when both adapters run on the originating machine.
 
 **Review.** The revisions array is in publication order, oldest first.
 Revision and file handles are scoped to the review and revision respectively.
-A host rejects duplicate members by identity and dangling anchors or verdicts.
+Replies address a thread by its thread handle within the review. A host rejects duplicate members by identity and dangling anchors or verdicts.
 Old anchors stay on their original revision. Each file carries either a
-provider patch (including uploaded snapshots), or a declared local repository
+provider patch with an explicit repository or uploaded-snapshot origin, or a declared local repository
 binding and immutable base/head revisions. Resolve checkout only against a
 locally registered repository and verified immutable object IDs. Read objects
 through the host's git adapter without external helpers, hooks or checkout of

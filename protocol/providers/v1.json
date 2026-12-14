@@ -121,10 +121,40 @@
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind", "patch"],
+          "required": ["kind", "origin", "patch"],
           "properties": {
             "kind": {
               "const": "diff"
+            },
+            "origin": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "handle"],
+                  "properties": {
+                    "kind": {
+                      "const": "repository"
+                    },
+                    "handle": {
+                      "$ref": "#/$defs/key"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "handle"],
+                  "properties": {
+                    "kind": {
+                      "const": "snapshot"
+                    },
+                    "handle": {
+                      "$ref": "#/$defs/key"
+                    }
+                  }
+                }
+              ]
             },
             "patch": {
               "type": "string"
@@ -360,6 +390,22 @@
             },
             "anchor": {
               "$ref": "#/$defs/anchor"
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "thread", "body"],
+          "properties": {
+            "kind": {
+              "const": "reply"
+            },
+            "thread": {
+              "$ref": "#/$defs/key"
             },
             "body": {
               "type": "string"
