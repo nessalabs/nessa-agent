@@ -985,3 +985,25 @@ fn an_ask_measured_before_it_is_resolved_is_measured_at_its_largest_resolution()
         );
     }
 }
+
+#[test]
+fn an_ask_from_a_comment_thread_tells_the_agent_to_reply_there() {
+    let ask = ArtifactAsk::new(
+        "0123456789abcdef0123456789abcdef",
+        1,
+        None,
+        Some("fedcba9876543210fedcba9876543210"),
+    )
+    .unwrap();
+    let asked = UserMessage::text_only(PromptText::new("make it blue").unwrap()).asking(Some(ask));
+    let blocks = content_blocks(&asked, ImageBlocks::none()).unwrap();
+    let text = blocks[0]["text"].as_str().unwrap();
+    assert!(text.contains(
+        "commentId means the person asked from that comment thread: when you are done, \
+         reply in the thread with reply_to_artifact_comment"
+    ));
+    assert_eq!(
+        artifact_in(&blocks[0])["commentId"],
+        "fedcba9876543210fedcba9876543210"
+    );
+}

@@ -93,13 +93,19 @@ export function ChatOutputs({
         label="Outputs"
       >
         {({ preview }) => {
-          const view = (heading: ReactNode, end: ReactNode, body: ReactNode) => (
+          const view = (
+            heading: ReactNode,
+            end: ReactNode,
+            body: ReactNode,
+            onEscape?: (event: KeyboardEvent) => void,
+          ) => (
             <FocusView
               container={frame.container}
               open
               onOpenChange={(next) => {
                 if (!next) frame.onClose()
               }}
+              onEscapeKeyDown={onEscape}
               title="Outputs"
               className="chat-outputs-view"
               data-outputs-view=""
@@ -145,7 +151,7 @@ export function ChatOutputs({
                 choices={choices}
                 onChoices={onChoices}
               >
-                {({ title: heading, actions, body, note }) =>
+                {({ title: heading, actions, body, note, onEscape }) =>
                   view(
                     <span className="artifact-toolbar-title">{heading}</span>,
                     <>
@@ -153,6 +159,7 @@ export function ChatOutputs({
                       {actions}
                     </>,
                     body,
+                    onEscape,
                   )
                 }
               </ArtifactDocument>

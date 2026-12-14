@@ -39,6 +39,7 @@ export function CommentsRail({
   onHover,
   onQuote,
   onClose,
+  onUnsent,
   onPost,
   onResolve,
   quotable,
@@ -55,6 +56,7 @@ export function CommentsRail({
   onHover: (thread?: string) => void
   onQuote: (quote?: string) => void
   onClose: () => void
+  onUnsent: (unsent: boolean) => void
   onPost: (post: CommentPost) => Promise<ArtifactRefusal | undefined>
   onResolve: (commentId: string, resolved: boolean) => void
   quotable: boolean
@@ -89,6 +91,11 @@ export function CommentsRail({
     setReplyTo(undefined)
     field.current?.focus()
   }, [draft])
+  const unsent = text.trim() !== "" || sending
+  useEffect(() => {
+    onUnsent(unsent)
+  }, [unsent, onUnsent])
+  useEffect(() => () => onUnsent(false), [onUnsent])
   const shown = comments.filter((thread) => !thread.resolved)
   const newThreads = pending.filter((row) => row.replyTo === undefined)
   const repliesTo = (commentId: string) =>
@@ -495,6 +502,7 @@ const strongHighlight = "artifact-comment-active"
 
 export function useCommentHighlights(
   surface: RefObject<HTMLElement | null>,
+  hit: RefObject<((x: number, y: number) => boolean) | undefined>,
   comments: readonly ArtifactComment[],
   rangesOf: (comment: ArtifactComment) => readonly Range[],
   marked: { readonly active: string | undefined; readonly pending: string | undefined },
@@ -540,18 +548,23 @@ export function useCommentHighlights(
     const root = surface.current
     if (!root) return
     let hovered: string | undefined
-    const threadAt = (event: PointerEvent) =>
+    const inside = (x: number, y: number) => {
+      const box = root.getBoundingClientRect()
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    }
+    const threadAtPoint = (x: number, y: number) =>
+      inside(x, y) ? findThread(x, y) : undefined
+    const findThread = (x: number, y: number) =>
       [...ranges.current.entries()].find(([, list]) =>
         list.some((range) =>
           [...range.getClientRects()].some(
             (rect) =>
-              event.clientX >= rect.left &&
-              event.clientX <= rect.right &&
-              event.clientY >= rect.top &&
-              event.clientY <= rect.bottom,
+              x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
           ),
         ),
       )?.[0]
+    const threadAt = (event: PointerEvent) => threadAtPoint(event.clientX, event.clientY)
+    hit.current = (x, y) => threadAtPoint(x, y) !== undefined
     const move = (event: PointerEvent) => {
       const thread = threadAt(event)
       root.toggleAttribute("data-comment-hover", thread !== undefined)
@@ -577,8 +590,9 @@ export function useCommentHighlights(
       root.removeEventListener("pointermove", move)
       root.removeEventListener("pointerleave", leave)
       root.removeEventListener("pointerup", up)
+      hit.current = undefined
     }
-  }, [surface])
+  }, [surface, hit])
 }
 
 export function findText(root: Element, quote: string): Range[] {
