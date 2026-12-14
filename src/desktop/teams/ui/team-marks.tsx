@@ -1,4 +1,6 @@
 import { RandomAvatar } from "@nessa-ui/react/random-avatar"
+import type { AgentId } from "../../../onboarding/model/onboarding"
+import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import type { TeamOwner } from "../model/owner"
 
 const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" })
@@ -16,6 +18,14 @@ export function TeamMark({ name, small }: { name: string; small?: boolean }) {
       aria-hidden="true"
     >
       {firstCharacter(name)}
+    </span>
+  )
+}
+
+export function AgentTeamMark({ id, name }: { id: AgentId; name: string }) {
+  return (
+    <span className="teams-mark" data-agent={id}>
+      <AgentMark id={id} name={name} />
     </span>
   )
 }

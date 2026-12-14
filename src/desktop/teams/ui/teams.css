@@ -629,18 +629,14 @@ button.teams-item,
   gap: 8px;
 }
 
-.teams-key-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--desktop-radius-sm);
-  background: var(--teams-mark-fill);
-  color: var(--foreground);
-  font-size: 16px;
+.teams-mark[data-agent] {
+  font-size: var(--desktop-text-footnote);
 }
 
-.teams-item:has(> .teams-key-tile) {
+.teams-item:has(> .teams-mark[data-agent]) {
   align-items: center;
+}
+
+.teams-item:has(> .teams-mark[data-agent]) > .teams-mark {
+  margin-block-start: 0;
 }

@@ -3,7 +3,6 @@ import { ModelProviderName } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
-import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import { DesktopIcon } from "../../ui/icons"
 import {
   DropdownMenu,
@@ -22,6 +21,7 @@ import {
 import type { Shown } from "../model/team-reads"
 import { ReadFailure } from "./read-failure"
 import { chatsOf, providerName } from "./provider-names"
+import { AgentTeamMark } from "./team-marks"
 import { keyRefusalText } from "./refusal-text"
 
 const keyProviders: readonly ModelProviderName[] = Object.values(ModelProviderName)
@@ -88,9 +88,7 @@ export function ModelKeysSection({
                   data-model-key={provider}
                   data-key-held={held || undefined}
                 >
-                  <span className="teams-key-tile">
-                    <AgentMark id={chatsOf(provider).agent} name={name} />
-                  </span>
+                  <AgentTeamMark id={chatsOf(provider).agent} name={name} />
                   <span className="teams-row-text">
                     <span className="teams-row-name">{name}</span>
                     <span className="teams-row-detail">{chatsOf(provider).words}</span>
