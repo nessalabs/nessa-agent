@@ -311,21 +311,12 @@ pub(super) async fn product_state(
         .ok_or_else(|| setup_error("invalid data root"))?;
     // The leader already started older conversation stores again.
     if let Some(live) = accepted_restore_live(namespace) {
-        if super::serving_restore::restore_install_matches(namespace, &live) {
-            let (organization_id, principal_id) = store.catalogue_owner().map_err(|error| {
-                RunError::Authentication(format!("the local owner could not be read: {error}"))
-            })?;
-            super::serving_restore::bind_installed_owner(
-                namespace,
-                &organization_id,
-                &principal_id,
-            )
-            .map_err(|error| {
-                RunError::Restore(format!(
-                    "restored conversations were not bound to this owner: {error}"
-                ))
-            })?;
-        }
+        bind_restored_catalogue_owner(
+            &store,
+            namespace,
+            &live,
+            config.hosted_identity().is_some(),
+        )?;
     }
     let vault = super::vault::compose(namespace);
     #[cfg(unix)]
@@ -3021,5 +3012,35 @@ fn prepare_terminal_runtime(
             );
             None
         }
+    }
+}
+
+fn bind_restored_catalogue_owner(
+    store: &LocalCredentialStore,
+    namespace: &Path,
+    live: &Path,
+    hosted_identity_configured: bool,
+) -> Result<(), RunError> {
+    if !super::serving_restore::restore_install_matches(namespace, live) {
+        return Ok(());
+    }
+    match store.catalogue_owner() {
+        Ok((organization_id, principal_id)) => {
+            super::serving_restore::bind_installed_owner(namespace, &organization_id, &principal_id)
+                .map_err(|error| {
+                    RunError::Restore(format!(
+                        "restored conversations were not bound to this owner: {error}"
+                    ))
+                })
+        }
+        Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
+            tracing::info!(
+                "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
+            );
+            Ok(())
+        }
+        Err(error) => Err(RunError::Authentication(format!(
+            "the local owner could not be read: {error}"
+        ))),
     }
 }
