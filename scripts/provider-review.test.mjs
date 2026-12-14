@@ -1,24 +1,10 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
-import Ajv2020 from "ajv/dist/2020.js"
+import { content, frame, validateContent, validateFrame } from "./providers/wire.mjs"
 
-function load(path) {
-  return JSON.parse(readFileSync(new URL("../protocol/" + path, import.meta.url), "utf8"))
-}
-
-const ajv = new Ajv2020({ strict: false })
-ajv.addSchema(load("product/v1.json"))
-const validateFrame = ajv.compile(load("providers/v1.json"))
-const validateContent = ajv.getSchema("nessa://protocol/providers/v1#/$defs/content")
-const { frames, content } = load("providers/vectors.json")
 const review = content.find(
   (entry) => entry.name === "snapshot-and-checkout-review",
 ).value
-
-function frame(name) {
-  return structuredClone(frames.find((entry) => entry.name === name).frame)
-}
 
 function roundTrip(version, status) {
   const page = frame("multiple-descriptors")

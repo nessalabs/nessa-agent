@@ -152,6 +152,22 @@ conflict. A positive readiness indication requires an open review, passing
 checks, known mergeability of mergeable and current approval under host rules.
 An uploaded snapshot can have unavailable mergeability throughout its lifetime.
 
+### Synthetic polling history
+
+Run `node scripts/providers/polling-fake.mjs` from the checkout. Send the
+`open-scope` and `start-scan` requests from [vectors.json](vectors.json),
+then send `changed` with the cursor returned by the preceding complete reply.
+The fake accepts the same cursor after a fresh open in another process.
+The second page renames an issue and reuses its original address. Polling
+the terminal cursor returns an empty page. All successful replies are local-only.
+
+For a fault on the second page, start the fake with one argument from
+`truncate`, `rateLimited` or `revoked`. Restart without the argument to replay.
+These are test harness controls outside the wire protocol. The fixture accepts
+trusted synthetic input and exercises only open and changed. It cannot serve
+live data or certify an adapter. Run the process tests with
+`node --test scripts/provider-polling.test.mjs`.
+
 ### Gateway probe
 
 On Unix, configure one trusted executable in the environment used to start the local
