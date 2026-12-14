@@ -56,7 +56,7 @@ impl Probe {
             || !executable.is_absolute()
             || organization.is_empty()
             || principal.is_empty()
-            || !(1..=2048).contains(&scope.chars().count())
+            || !validator("#/$defs/key")?.is_valid(&json!(scope))
         {
             return None;
         }
@@ -115,17 +115,18 @@ impl Probe {
     }
 }
 
+fn validator(reference: &str) -> Option<jsonschema::Validator> {
+    let schema: Value =
+        serde_json::from_str(include_str!("../../../../protocol/providers/v1.json")).ok()?;
+    let selected = json!({"$defs":schema["$defs"], "$ref":reference});
+    jsonschema::options().offline().build(&selected).ok()
+}
+
 fn valid_reply(value: &Value) -> bool {
     static VALIDATOR: std::sync::OnceLock<Option<jsonschema::Validator>> =
         std::sync::OnceLock::new();
     VALIDATOR
-        .get_or_init(|| {
-            let schema: Value =
-                serde_json::from_str(include_str!("../../../../protocol/providers/v1.json"))
-                    .ok()?;
-            let replies = json!({"$defs":schema["$defs"], "$ref":"#/$defs/reply"});
-            jsonschema::options().offline().build(&replies).ok()
-        })
+        .get_or_init(|| validator("#/$defs/reply"))
         .as_ref()
         .is_some_and(|validator| validator.is_valid(value))
 }

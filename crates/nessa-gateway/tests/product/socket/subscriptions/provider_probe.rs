@@ -4,6 +4,15 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 async fn configured(role: MembershipRole, scenario: &str) -> (TempDir, Client, Arc<Authority>) {
+    bound(role, scenario, "organization", "principal").await
+}
+
+async fn bound(
+    role: MembershipRole,
+    scenario: &str,
+    organization: &str,
+    principal: &str,
+) -> (TempDir, Client, Arc<Authority>) {
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("provider");
     fs::write(&executable, include_str!("../../../providers/fake.py")).unwrap();
@@ -12,8 +21,8 @@ async fn configured(role: MembershipRole, scenario: &str) -> (TempDir, Client, A
     let probe = Probe::local(
         executable,
         "synthetic-team-42".into(),
-        "organization".into(),
-        "principal".into(),
+        organization.into(),
+        principal.into(),
         root.path().join("audit"),
     )
     .unwrap();
@@ -140,4 +149,18 @@ async fn a_failed_audit_prevents_starting_the_provider() {
     );
     assert!(!root.path().join("started").exists());
     client.close().await;
+}
+
+#[tokio::test]
+async fn spec_provider_007_admin_must_match_both_registration_identifiers() {
+    for (organization, principal) in [("other", "principal"), ("organization", "other")] {
+        let (root, mut client, _) =
+            bound(MembershipRole::Admin, "read", organization, principal).await;
+        assert_eq!(
+            call(&mut client).await["error"]["code"],
+            "temporarily_unavailable"
+        );
+        assert!(!root.path().join("started").exists());
+        client.close().await;
+    }
 }
