@@ -109,8 +109,9 @@ function Toast({
           type="button"
           size="sm"
           onClick={() => {
-            toast.action?.run()
+            const action = toast.action
             onDismiss()
+            action?.run()
           }}
           data-toast-action="next"
         >

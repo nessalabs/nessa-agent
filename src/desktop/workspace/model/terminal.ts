@@ -174,11 +174,18 @@ export function channelShells(
 export function firstShellChannel(
   terminals: Readonly<Record<string, TerminalEntry>>,
   preferredChannelId?: string,
+  liveChannels?: ReadonlySet<string>,
 ): string | undefined {
-  if (preferredChannelId && channelShells(terminals, preferredChannelId).length > 0)
+  const live = (channelId: string) =>
+    liveChannels === undefined || liveChannels.has(channelId)
+  if (
+    preferredChannelId &&
+    live(preferredChannelId) &&
+    channelShells(terminals, preferredChannelId).length > 0
+  )
     return preferredChannelId
   return Object.values(terminals)
-    .filter((terminal) => terminal.kind === "shell")
+    .filter((terminal) => terminal.kind === "shell" && live(terminal.channelId))
     .sort((a, b) => b.startedAtMs - a.startedAtMs)[0]?.channelId
 }
 

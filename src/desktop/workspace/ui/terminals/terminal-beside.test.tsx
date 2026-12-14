@@ -9,7 +9,12 @@ import { panesOf } from "../../../split-panes/model/pane-layout"
 import { makeDesktopStore } from "../../../store"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../../ui/menu"
 import { createToasts, Toaster, ToastsProvider } from "../../../toasts"
-import { loadWorkspace, terminalsListed } from "../../adapters/store/commands"
+import {
+  focusPane,
+  loadWorkspace,
+  openBeside,
+  terminalsListed,
+} from "../../adapters/store/commands"
 import { selectPanes } from "../../adapters/store/selectors"
 import type { TerminalSource, TerminalView } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -281,6 +286,87 @@ describe("opening terminals beside chats", () => {
       const afterPlain = selectPanes(store.getState())
       if (!afterPlain) throw new Error("expected panes after plain click")
       expect(panesOf(afterPlain).length).toBe(3)
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("splits beside the clicked pane even if focus moves while terminals.open is in flight", async () => {
+    const entry = shellEntry(3, "desktop", "targeted-shell")
+    let resolveOpen: ((value: TerminalEntry) => void) | undefined
+    const open = vi.fn<TerminalSource["open"]>(
+      () =>
+        new Promise<TerminalEntry>((resolve) => {
+          resolveOpen = resolve
+        }),
+    )
+    const terminalSource = stubTerminalSource(open)
+    let next = 0
+    const store = makeDesktopStore({
+      workspace: fakeSource(testIndex()),
+      terminals: terminalSource,
+      now: () => 1000,
+      newId: () => `id-${++next}`,
+      measure: () => ({ width: 2000, height: 1200, spare: 240 }),
+      overviewFilter: keptFilter(),
+      questionFlights: createQuestionFlights(),
+    })
+    await store.dispatch(loadWorkspace())
+    await settle()
+    const firstPane = selectPanes(store.getState())?.focused
+    if (firstPane === undefined) throw new Error("expected first pane")
+    store.dispatch(openBeside({ sessionId: "b" }))
+    const twoPanes = selectPanes(store.getState())
+    if (!twoPanes) throw new Error("expected two panes")
+    const secondPane = twoPanes.focused
+    expect(secondPane).not.toBe(firstPane)
+    const toasts = createToasts(timers)
+    const root = createRoot(host)
+    try {
+      await act(async () => {
+        root.render(
+          <ClockProvider now={timers.now} elapsed={timers.elapsed}>
+            <ToastsProvider toasts={toasts}>
+              <Provider store={store}>
+                <TerminalSourceProvider source={terminalSource}>
+                  <PaneMenuHarness pane={firstPane} sessionId="a" />
+                  <Toaster />
+                </TerminalSourceProvider>
+              </Provider>
+            </ToastsProvider>
+          </ClockProvider>,
+        )
+        await settle()
+      })
+      const trigger = host.querySelector<HTMLButtonElement>("[data-menu-trigger]")
+      if (!trigger) throw new Error("expected menu trigger")
+      await act(async () => {
+        trigger.focus()
+        trigger.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+        )
+        await settle()
+      })
+      const item = document.querySelector<HTMLElement>("[data-open-terminal-beside]")
+      await act(async () => {
+        item?.click()
+        await settle()
+      })
+      store.dispatch(focusPane({ pane: secondPane }))
+      expect(selectPanes(store.getState())?.focused).toBe(secondPane)
+      await act(async () => {
+        resolveOpen?.(entry)
+        await settle()
+      })
+      const after = selectPanes(store.getState())
+      if (!after) throw new Error("expected panes after split")
+      const ordered = panesOf(after)
+      expect(ordered).toHaveLength(3)
+      const firstIndex = ordered.findIndex((each) => each.key === firstPane)
+      const termIndex = ordered.findIndex(
+        (each) => each.item === paneItemKey(terminalItem(entry.id)),
+      )
+      expect(termIndex).toBe(firstIndex + 1)
     } finally {
       await act(async () => root.unmount())
     }

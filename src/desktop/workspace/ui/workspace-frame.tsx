@@ -6,6 +6,7 @@
  * context, so a change of view renders only the headings.
  */
 import { createContext, useContext } from "react"
+import type { PaneKey } from "../../split-panes/model/pane-layout"
 import type { EdgePeekControls } from "../../adapters/use-edge-peek"
 import type { ChannelSettingsPage } from "./channel-settings/channel-settings-sheet"
 
@@ -45,7 +46,9 @@ export interface ChannelSettingsOpenOptions {
 export interface OpenTerminalOptions {
   readonly channelId?: string
   readonly beside?: boolean
+  readonly target?: PaneKey
   readonly onOpened?: (terminalId: string) => void
+  readonly onSettled?: () => void
 }
 
 export interface WorkspaceFrame {

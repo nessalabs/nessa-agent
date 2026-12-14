@@ -1,4 +1,4 @@
-import { Suspense, useRef } from "react"
+import { Suspense, useEffect, useRef } from "react"
 import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { IconButton } from "../../../ui/icon-button"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
@@ -31,6 +31,9 @@ export function ChannelSettingsHost({
   const channel = useWorkspaceSelector((state) =>
     request ? selectChannel(state, request.channelId) : undefined,
   )
+  useEffect(() => {
+    if (request && !channel) onClose()
+  }, [channel, onClose, request])
   if (!request || !channel) return null
   return (
     <SurfaceBoundary place="overlay" onClose={onClose}>

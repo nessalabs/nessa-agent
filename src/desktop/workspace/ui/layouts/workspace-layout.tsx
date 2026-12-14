@@ -64,6 +64,7 @@ export interface SidebarRegion {
   readonly showAgents?: () => UnknownAction
   readonly titlebarNewSession?: boolean
   readonly newItem?: () => UnknownAction
+  readonly activeChannel?: (state: unknown) => string | undefined
 }
 
 export function WorkspaceLayout(model: WorkspaceWindowModel) {

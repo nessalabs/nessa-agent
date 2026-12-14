@@ -21,10 +21,13 @@ import {
 } from "../../adapters/store/commands"
 import {
   selectChannelExpanded,
+  selectPanes,
   selectSessionListOpen,
   selectSidebarOpen,
   selectView,
 } from "../../adapters/store/selectors"
+import { paneShowingItem } from "../../application/workspace-state"
+import { terminalItem } from "../../model/pane-item"
 import {
   TERMINAL_OPEN_FAILED_TITLE,
   TerminalOpenError,
@@ -40,6 +43,7 @@ import { workspaceShortcuts } from "../layouts/shortcuts"
 import { ThreeColumns } from "../layouts/three-columns"
 import { NewInChannelButton } from "./new-menu"
 import { TerminalSourceProvider } from "./terminal-source"
+import { useOpenTerminal } from "./use-open-terminal"
 import { WorkspaceFrameProvider, type WorkspaceFrame } from "../workspace-frame"
 
 let host: HTMLDivElement
@@ -89,6 +93,7 @@ const shellEntry = (id: string, channelId: string): TerminalEntry => ({
 function failingTerminals(
   open: TerminalSource["open"],
   listed: readonly TerminalEntry[] = [],
+  close: TerminalSource["close"] = async () => {},
 ): TerminalSource {
   return {
     follow(onList) {
@@ -106,7 +111,7 @@ function failingTerminals(
         release: () => {},
       }) as unknown as TerminalView,
     input: () => {},
-    close: async () => {},
+    close,
     rename: async () => {},
   }
 }
@@ -117,7 +122,8 @@ async function mountWorkspace(
   listed: readonly TerminalEntry[] = [],
 ) {
   let next = 0
-  const terminals = failingTerminals(open, listed)
+  const close = vi.fn<TerminalSource["close"]>(async () => {})
+  const terminals = failingTerminals(open, listed, close)
   const index = testIndex()
   const store = makeDesktopStore({
     workspace: fakeSource(index),
@@ -161,7 +167,7 @@ async function mountWorkspace(
   const cleanup = async () => {
     await act(async () => root.unmount())
   }
-  return { store, toasts, index, cleanup }
+  return { store, toasts, index, close, cleanup }
 }
 
 function pressShortcut(command: "newTerminal" | "switcher") {
@@ -461,6 +467,7 @@ describe("terminal open failure feedback", () => {
       resolve: (entry: TerminalEntry) => void
       reject: (error: unknown) => void
     }> = []
+    const staleId = "t_00000000000000000000000000000009"
     const mounted = await mountWorkspace(
       ThreeColumns,
       () =>
@@ -479,16 +486,113 @@ describe("terminal open failure feedback", () => {
       ])
       await act(async () =>
         pending[0]?.resolve(
-          shellEntry("t_stale", mounted.index.channels[0]?.id ?? "default"),
+          shellEntry(staleId, mounted.index.channels[0]?.id ?? "default"),
         ),
       )
       await act(settle)
       expect(mounted.toasts.state().toasts).toMatchObject([
         { key: "terminal-open:limit" },
       ])
+      expect(mounted.close).toHaveBeenCalledWith(staleId)
+      expect(mounted.store.getState().workspace.terminals[staleId]).toBeUndefined()
+      const panes = selectPanes(mounted.store.getState())
+      expect(
+        panes ? paneShowingItem(panes, terminalItem(staleId)) : undefined,
+      ).toBeUndefined()
     } finally {
       await mounted.cleanup()
     }
     expect(mounted.toasts.state().toasts).toEqual([])
+  })
+
+  it("falls back to Quick Switcher for Show terminals when listed shells belong only to removed channels", async () => {
+    const mounted = await mountWorkspace(ThreeColumns, async () => {
+      throw new TerminalOpenError("limit")
+    }, [shellEntry("t_ghost", "removed-channel")])
+    try {
+      await act(async () => pressShortcut("newTerminal"))
+      await act(settle)
+      const action = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
+      expect(action?.textContent).toBe("Show terminals")
+      await act(async () => action?.click())
+      await act(settle)
+      expect(document.querySelector('[role="combobox"]')).not.toBeNull()
+    } finally {
+      await mounted.cleanup()
+    }
+  })
+
+  it("still enforces latest-attempt-wins in standalone useOpenTerminal fallback without WorkspaceFrameProvider", async () => {
+    const pending: Array<{
+      resolve: (entry: TerminalEntry) => void
+      reject: (error: unknown) => void
+    }> = []
+    const close = vi.fn<TerminalSource["close"]>(async () => {})
+    const terminals = failingTerminals(
+      () =>
+        new Promise<TerminalEntry>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        }),
+      [],
+      close,
+    )
+    let next = 0
+    const store = makeDesktopStore({
+      workspace: fakeSource(testIndex()),
+      now: () => 1_000,
+      newId: () => `id-${++next}`,
+      measure: () => roomyGrid,
+      overviewFilter: keptFilter(),
+      questionFlights: createQuestionFlights(),
+      terminals,
+    })
+    await store.dispatch(loadWorkspace())
+    await settle()
+    const toasts = createToasts({ now: () => 0, after: () => () => {} })
+    const onOpened = vi.fn()
+    function Trigger() {
+      const open = useOpenTerminal()
+      return (
+        <button type="button" data-standalone-open="" onClick={() => open({ onOpened })}>
+          Open
+        </button>
+      )
+    }
+    const root = createRoot(host)
+    try {
+      await act(async () => {
+        root.render(
+          <ClockProvider now={() => 1_000} elapsed={() => 0}>
+            <ClipboardProvider write={async () => {}}>
+              <Provider store={store}>
+                <ToastsProvider toasts={toasts}>
+                  <TerminalSourceProvider source={terminals}>
+                    <Trigger />
+                    <Toaster />
+                  </TerminalSourceProvider>
+                </ToastsProvider>
+              </Provider>
+            </ClipboardProvider>
+          </ClockProvider>,
+        )
+        await settle()
+      })
+      const button = host.querySelector<HTMLButtonElement>("[data-standalone-open]")
+      await act(async () => {
+        button?.click()
+        button?.click()
+      })
+      expect(pending).toHaveLength(2)
+      await act(async () => pending[1]?.reject(new TerminalOpenError("limit")))
+      await act(settle)
+      const staleId = "t_0000000000000000000000000000000a"
+      await act(async () => pending[0]?.resolve(shellEntry(staleId, "desktop")))
+      await act(settle)
+      expect(close).toHaveBeenCalledWith(staleId)
+      expect(onOpened).not.toHaveBeenCalled()
+      expect(toasts.state().toasts).toMatchObject([{ key: "terminal-open:limit" }])
+    } finally {
+      await act(async () => root.unmount())
+    }
   })
 })

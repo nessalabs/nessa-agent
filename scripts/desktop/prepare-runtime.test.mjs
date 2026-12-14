@@ -124,6 +124,18 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
     assert.ok(call.args.includes("--omit=optional"))
     assert.ok(call.args.includes("--ignore-scripts"))
   }
+  const envCalls = calls.filter(
+    ({ args, command }) =>
+      (command === "cargo" && args[0] === "build") ||
+      command === "scripts/terminal/assert-server-omits-ghostty.sh",
+  )
+  assert.equal(envCalls.length, 3)
+  for (const call of envCalls) {
+    assert.equal(
+      call.options.env?.PTY_RUNTIME_GHOSTTY_SOURCE,
+      GHOSTTY_ENV.PTY_RUNTIME_GHOSTTY_SOURCE,
+    )
+  }
   assert.deepEqual(manifest, {
     node: "26.8.1",
     claudeAcp: "0.76.0",

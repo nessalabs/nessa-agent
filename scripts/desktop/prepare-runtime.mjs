@@ -131,10 +131,11 @@ export function assembleDesktopRuntime({
     run(
       "cargo",
       ["build", "--release", "-p", "nessa-terminal-helper", "--features", "engine"],
-      { cwd: root, stdio: "inherit" },
+      { cwd: root, env: environment, stdio: "inherit" },
     )
     run("scripts/terminal/assert-server-omits-ghostty.sh", [], {
       cwd: root,
+      env: environment,
       stdio: "inherit",
     })
   }
@@ -149,7 +150,7 @@ export function assembleDesktopRuntime({
       "-p",
       "nessa-mcp",
     ],
-    { cwd: root, stdio: "inherit" },
+    { cwd: root, env: environment, stdio: "inherit" },
   )
   const metadata = JSON.parse(
     run("cargo", ["metadata", "--no-deps", "--format-version", "1"], {

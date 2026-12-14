@@ -3,6 +3,7 @@
  * channel in front, a pane's close ends one. The gateway owns each terminal
  * and its list; these ask it, then show what it answered.
  */
+import type { PaneKey } from "../../../split-panes/model/pane-layout"
 import type { TerminalFit } from "../../application/ports"
 import {
   focusedChannel,
@@ -35,16 +36,25 @@ export function terminalTargetChannel(
  * `TerminalOpenError` the caller shows.
  */
 export function newTerminal(
-  options: { channelId?: string; beside?: boolean } = {},
+  options: {
+    channelId?: string
+    beside?: boolean
+    target?: PaneKey
+    isCurrent?: () => boolean
+  } = {},
 ): WorkspaceCommand<Promise<string | undefined>> {
   return async (dispatch, getState, { terminals, newId }) => {
     if (!terminals) return undefined
     const channelId = terminalTargetChannel(getState().workspace, options.channelId)
     const entry = await terminals.open({ kind: "shell", channelId }, newId(), startFit)
+    if (options.isCurrent && !options.isCurrent()) {
+      void terminals.close(entry.id).catch(() => undefined)
+      return undefined
+    }
     dispatch(listedNow(entry))
     dispatch(
       options.beside
-        ? openTerminalBeside({ terminalId: entry.id })
+        ? openTerminalBeside({ terminalId: entry.id, target: options.target })
         : workspaceActions.openTerminal({ terminalId: entry.id }),
     )
     return entry.id
@@ -57,6 +67,7 @@ export function newTerminal(
  */
 export function openTerminalBeside(options: {
   terminalId: string
+  target?: PaneKey
   replace?: boolean
 }): WorkspaceCommand {
   return (dispatch, _getState, { measure }) => {

@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
+import { ClipboardProvider } from "../../../conversation"
+import { isMac } from "../../adapters/platform"
+import { chordEvent } from "../../model/keyboard"
 import { makeDesktopStore } from "../../store"
 import { createToasts, Toaster, ToastsProvider } from "../../toasts"
 import { loadWorkspace, terminalsListed } from "../../workspace/adapters/store/commands"
@@ -22,12 +25,19 @@ import {
   settle,
   testIndex,
 } from "../../workspace/testing"
+import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
+import { workspaceShortcuts } from "../../workspace/ui/layouts/shortcuts"
 import { TerminalSourceProvider } from "../../workspace/ui/terminals/terminal-source"
 import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
-import { issuesActions, selectProjectTabs } from "../adapters/store/issues-store"
-import { showProject } from "../adapters/store/project-tabs-commands"
+import {
+  issuesActions,
+  selectIssuesShown,
+  selectProjectTabs,
+} from "../adapters/store/issues-store"
+import { chooseInNewTab, showProject } from "../adapters/store/project-tabs-commands"
 import { terminalTabId } from "../model/project-tabs"
 import { IssuesProvider } from "./issues-context"
+import { IssuesLayout } from "./issues-layout"
 import { ProjectPage } from "./project-page"
 
 let host: HTMLDivElement
@@ -251,6 +261,139 @@ describe("ProjectPage terminal tabs and NewTab terminal tile", () => {
       })
       expect(selectProjectTabs(store.getState(), "desktop").front).toBe(
         terminalTabId(termId(2)),
+      )
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("ignores repeat clicks on the NewTab Terminal tile while an open is in flight", async () => {
+    const pending: Array<{
+      resolve: (entry: TerminalEntry) => void
+      reject: (error: unknown) => void
+    }> = []
+    const open = vi.fn<TerminalSource["open"]>(
+      () =>
+        new Promise<TerminalEntry>((resolve, reject) => {
+          pending.push({ resolve, reject })
+        }),
+    )
+    const { store, root } = await mountProjectPage(stubTerminalSource(open))
+    try {
+      await act(async () => {
+        store.dispatch(issuesActions.newTabAdded({ project: "desktop" }))
+        await settle()
+      })
+      const tile = [
+        ...host.querySelectorAll<HTMLButtonElement>(".project-new-tab-tile"),
+      ].find((button) => button.textContent?.includes("Terminal"))
+      expect(tile).toBeDefined()
+      await act(async () => {
+        tile?.click()
+        tile?.click()
+        await settle()
+      })
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(tile?.disabled).toBe(true)
+      await act(async () => {
+        pending[0]?.reject(new TerminalOpenError("start-failed"))
+        await settle()
+      })
+      expect(tile?.disabled).toBe(false)
+      await act(async () => {
+        tile?.click()
+        await settle()
+      })
+      expect(open).toHaveBeenCalledTimes(2)
+    } finally {
+      await act(async () => root.unmount())
+    }
+  })
+
+  it("opens ⌘J in the active project when viewing a non-chat tab whose panes still hold another project", async () => {
+    const entry = shellEntry(9, "gateway", "gw-shell")
+    const open = vi.fn<TerminalSource["open"]>(async () => entry)
+    const terminalSource = stubTerminalSource(open)
+    let next = 0
+    const store = makeDesktopStore({
+      workspace: fakeSource(testIndex()),
+      terminals: terminalSource,
+      now: () => 1000,
+      newId: () => `id-${++next}`,
+      measure: () => roomyGrid,
+      overviewFilter: keptFilter(),
+      questionFlights: createQuestionFlights(),
+    })
+    await store.dispatch(loadWorkspace())
+    await settle()
+    const toasts = createToasts(timers)
+    const issues = inMemoryIssues()
+    const root = createRoot(host)
+    try {
+      await act(async () => {
+        root.render(
+          <ClockProvider now={timers.now} elapsed={timers.elapsed}>
+            <ClipboardProvider write={async () => {}}>
+              <ToastsProvider toasts={toasts}>
+                <Provider store={store}>
+                  <DecisionAnswersProvider>
+                    <TerminalSourceProvider source={terminalSource}>
+                      <IssuesProvider
+                        source={{
+                          gateway: (id) => (id === "local" ? issues : undefined),
+                        }}
+                        timers={timers}
+                        newId={() => `issue-${++next}`}
+                      >
+                        <div data-surface="window">
+                          <IssuesLayout hostKind="browser" browserSurface />
+                          <Toaster />
+                        </div>
+                      </IssuesProvider>
+                    </TerminalSourceProvider>
+                  </DecisionAnswersProvider>
+                </Provider>
+              </ToastsProvider>
+            </ClipboardProvider>
+          </ClockProvider>,
+        )
+        await settle()
+      })
+      await act(async () => {
+        store.dispatch(showProject("desktop"))
+        store.dispatch(issuesActions.newTabAdded({ project: "gateway" }))
+        const newTab = selectProjectTabs(store.getState(), "gateway").front
+        store.dispatch(chooseInNewTab("gateway", newTab, { kind: "tasks" }))
+        await settle()
+      })
+      expect(selectIssuesShown(store.getState())).toEqual({
+        kind: "project",
+        project: "gateway",
+      })
+      expect(selectProjectTabs(store.getState(), "gateway").front).toBe("tasks")
+      const binding = workspaceShortcuts.find((each) => each.command === "newTerminal")
+      if (!binding) throw new Error("missing newTerminal shortcut")
+      await act(async () => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            ...chordEvent(binding.chord, isMac),
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+        await settle()
+      })
+      expect(open).toHaveBeenCalledWith(
+        expect.objectContaining({ channelId: "gateway", kind: "shell" }),
+        expect.any(String),
+        expect.any(Object),
+      )
+      expect(selectIssuesShown(store.getState())).toEqual({
+        kind: "project",
+        project: "gateway",
+      })
+      expect(selectProjectTabs(store.getState(), "gateway").front).toBe(
+        terminalTabId(entry.id),
       )
     } finally {
       await act(async () => root.unmount())

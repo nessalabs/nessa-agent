@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  firstShellChannel,
   isOverviewTerminalAgent,
   TERMINAL_OPEN_FAILED_TITLE,
   terminalAgentName,
@@ -191,5 +192,28 @@ describe("terminal open failure words and next steps", () => {
       title: TERMINAL_OPEN_FAILED_TITLE,
       body: terminalOpenFailureWords.limit,
     })
+  })
+
+  it("ignores deleted channels when selecting firstShellChannel", () => {
+    const ghost = makeTerminal({
+      id: "t_ghost",
+      channelId: "gone",
+      startedAtMs: 2_000,
+    })
+    const live = makeTerminal({
+      id: "t_live",
+      channelId: "desktop",
+      startedAtMs: 1_000,
+    })
+    expect(
+      firstShellChannel(
+        { [ghost.id]: ghost, [live.id]: live },
+        "gone",
+        new Set(["desktop"]),
+      ),
+    ).toBe("desktop")
+    expect(
+      firstShellChannel({ [ghost.id]: ghost }, "gone", new Set(["desktop"])),
+    ).toBeUndefined()
   })
 })

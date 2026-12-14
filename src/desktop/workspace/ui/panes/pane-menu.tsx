@@ -131,6 +131,7 @@ export function PaneMenuItems({
             openTerminal({
               ...(sessionChannelId ? { channelId: sessionChannelId } : {}),
               beside: besideFits,
+              ...(besideFits ? { target: pane } : {}),
             })
           }}
         >

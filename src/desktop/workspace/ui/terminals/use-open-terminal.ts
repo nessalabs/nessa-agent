@@ -59,6 +59,7 @@ export function resolveTerminalOpenFailures(resolve: (key: string) => void): voi
 function useTerminalOpener(
   frame: WorkspaceFrame,
   scopedToMount: boolean,
+  defaultChannel?: () => string | undefined,
 ): (options?: OpenTerminalOptions) => void {
   const dispatch = useWorkspaceDispatch()
   const store = useWorkspaceStore()
@@ -66,51 +67,67 @@ function useTerminalOpener(
   const resolve = useResolveFailure()
   const attempt = useRef(0)
   const mounted = useRef(true)
+  const latestDefaultChannel = useRef(defaultChannel)
+  latestDefaultChannel.current = defaultChannel
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
-      attempt.current += 1
+      if (scopedToMount) attempt.current += 1
     }
-  }, [])
+  }, [scopedToMount])
   const open = useCallback(
     (options: OpenTerminalOptions = {}) => {
       const mine = (attempt.current += 1)
+      const isCurrent = () =>
+        attempt.current === mine && (!scopedToMount || mounted.current)
+      const preferredChannel = options.channelId ?? latestDefaultChannel.current?.()
       const channelId = terminalTargetChannel(
         store.getState().workspace,
-        options.channelId,
+        preferredChannel,
       )
       const retryOptions: OpenTerminalOptions = {
         ...options,
         ...(channelId ? { channelId } : {}),
       }
-      void dispatch(newTerminal(options)).then(
-        (terminalId) => {
-          if (scopedToMount && (!mounted.current || attempt.current !== mine)) return
-          if (terminalId === undefined) return
-          resolveTerminalOpenFailures(resolve)
-          options.onOpened?.(terminalId)
-        },
-        (error: unknown) => {
-          if (scopedToMount && (!mounted.current || attempt.current !== mine)) return
-          const note = terminalOpenFailureNote(error)
-          const hasChannel =
-            channelId !== undefined &&
-            selectChannel(store.getState(), channelId) !== undefined
-          const action = nextStepAction(note.reason, {
-            channelId,
-            hasChannel,
-            frame,
-            retry: () => open(retryOptions),
-          })
-          raise({
-            key: note.key,
-            title: note.title,
-            body: note.body,
-            ...(action ? { action } : {}),
-          })
-        },
+      void dispatch(
+        newTerminal({
+          ...(channelId ? { channelId } : {}),
+          beside: options.beside,
+          target: options.target,
+          isCurrent,
+        }),
       )
+        .then(
+          (terminalId) => {
+            if (!isCurrent()) return
+            if (terminalId === undefined) return
+            resolveTerminalOpenFailures(resolve)
+            options.onOpened?.(terminalId)
+          },
+          (error: unknown) => {
+            if (!isCurrent()) return
+            const note = terminalOpenFailureNote(error)
+            const hasChannel =
+              channelId !== undefined &&
+              selectChannel(store.getState(), channelId) !== undefined
+            const action = nextStepAction(note.reason, {
+              channelId,
+              hasChannel,
+              frame,
+              retry: () => open(retryOptions),
+            })
+            raise({
+              key: note.key,
+              title: note.title,
+              body: note.body,
+              ...(action ? { action } : {}),
+            })
+          },
+        )
+        .finally(() => {
+          options.onSettled?.()
+        })
     },
     [dispatch, frame, raise, resolve, scopedToMount, store],
   )
@@ -119,8 +136,9 @@ function useTerminalOpener(
 
 export function useWindowOpenTerminal(
   frame: WorkspaceFrame,
+  defaultChannel?: () => string | undefined,
 ): (options?: OpenTerminalOptions) => void {
-  return useTerminalOpener(frame, true)
+  return useTerminalOpener(frame, true, defaultChannel)
 }
 
 export function useOpenTerminal(

@@ -55,6 +55,8 @@ export function NewTab({
   const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
   const [at, setAt] = useState(0)
+  const [openingTerminal, setOpeningTerminal] = useState(false)
+  const openingTerminalRef = useRef(false)
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
   useImperativeHandle(
@@ -139,9 +141,9 @@ export function NewTab({
               <ResultRow
                 key={
                   row.kind === "chat"
-                    ? row.sessionId
+                    ? `chat:${row.sessionId}`
                     : row.kind === "terminal"
-                      ? row.terminalId
+                      ? `terminal:${row.terminalId}`
                       : row.kind
                 }
                 id={rowId(index)}
@@ -181,7 +183,11 @@ export function NewTab({
                 <Tile
                   icon={<DesktopIcon name="terminal" />}
                   label="Terminal"
-                  onOpen={() =>
+                  disabled={openingTerminal}
+                  onOpen={() => {
+                    if (openingTerminalRef.current) return
+                    openingTerminalRef.current = true
+                    setOpeningTerminal(true)
                     openTerminal({
                       channelId: project,
                       onOpened: (terminalId) =>
@@ -191,8 +197,12 @@ export function NewTab({
                             terminalId,
                           }),
                         ),
+                      onSettled: () => {
+                        openingTerminalRef.current = false
+                        setOpeningTerminal(false)
+                      },
                     })
-                  }
+                  }}
                 />
               ) : null}
               <Tile
@@ -225,15 +235,22 @@ function Tile({
   icon,
   label,
   detail,
+  disabled,
   onOpen,
 }: {
   icon: ReactNode
   label: string
   detail?: string
+  disabled?: boolean
   onOpen: () => void
 }) {
   return (
-    <button type="button" className="project-new-tab-tile" onClick={onOpen}>
+    <button
+      type="button"
+      className="project-new-tab-tile"
+      disabled={disabled}
+      onClick={onOpen}
+    >
       <span className="project-new-tab-tile-icon">{icon}</span>
       <span className="project-new-tab-tile-label">{label}</span>
       {detail ? <span className="project-new-tab-tile-detail">{detail}</span> : null}

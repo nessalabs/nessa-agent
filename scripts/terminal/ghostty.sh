@@ -70,4 +70,4 @@ if [[ -z "$source" || ! -f "$source/zig-out/lib/libghostty-vt.a" ]]; then
   echo "the Ghostty build left no library under $cache" >&2
   exit 1
 fi
-echo "export PTY_RUNTIME_GHOSTTY_SOURCE=$source"
+printf 'export PTY_RUNTIME_GHOSTTY_SOURCE=%q\n' "$source"

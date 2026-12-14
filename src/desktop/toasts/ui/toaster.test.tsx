@@ -105,3 +105,28 @@ it("renders an action button when offered, runs it on click, and dismisses the t
   expect(ran).toBe(1)
   expect(host.querySelector("[data-toasts]")).toBeNull()
 })
+
+it("dismisses before running the action so a synchronous re-raise on the same key stays visible", async () => {
+  const { toasts, host } = await mount()
+  await act(async () =>
+    toasts.raise({
+      key: "terminal-open:start-failed",
+      title: "Couldn’t open a terminal",
+      body: "First failure.",
+      action: {
+        label: "Try again",
+        run: () => {
+          toasts.raise({
+            key: "terminal-open:start-failed",
+            title: "Couldn’t open a terminal",
+            body: "Second failure.",
+          })
+        },
+      },
+    }),
+  )
+  const next = host.querySelector<HTMLButtonElement>("[data-toast-action='next']")
+  await act(async () => next?.click())
+  const shown = host.querySelector("[data-toast]")
+  expect(shown?.textContent).toContain("Second failure.")
+})

@@ -545,9 +545,12 @@ function useWorkspaceSwitcher(
     (channelId?: string) => {
       leavePlaces()
       dockPanel()
+      const workspace = store.getState().workspace
+      const liveChannels = new Set(workspace.channels.map((channel) => channel.id))
       const targetChannel = firstShellChannel(
-        store.getState().workspace.terminals,
+        workspace.terminals,
         channelId,
+        liveChannels,
       )
       if (region.sessionList && targetChannel !== undefined) {
         dispatch(showContent({ content: "panes" }))
@@ -598,7 +601,9 @@ function useWorkspaceSwitcher(
     showTerminals,
     openTerminalRef,
   )
-  const openTerminalShell = useWindowOpenTerminal(frame)
+  const openTerminalShell = useWindowOpenTerminal(frame, () =>
+    region.activeChannel?.(store.getState()),
+  )
   openTerminalRef.current = openTerminalShell
   // While the switcher is up it has the keyboard, but for ⌘K, which closes it.
   // On Tasks any window key docks the expanded panel first, one it declines

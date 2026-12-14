@@ -1,7 +1,11 @@
 import type { HostKind } from "../../../host/features"
 import { sidebarLimits } from "../../workspace/model/window-fit"
 import { WorkspaceShell, type SidebarRegion } from "../../workspace"
-import { issuesActions } from "../adapters/store/issues-store"
+import {
+  issuesActions,
+  selectIssuesShown,
+  type IssuesState,
+} from "../adapters/store/issues-store"
 import { IssuesContent } from "./issues-view"
 import { IssuesSidebar } from "./issues-sidebar"
 
@@ -19,6 +23,11 @@ const region: SidebarRegion = {
   showAgents: () => issuesActions.allShown(),
   titlebarNewSession: false,
   newItem: () => issuesActions.newTaskAsked(),
+  activeChannel: (state) => {
+    const shown = selectIssuesShown(state as { issues: IssuesState })
+    if (shown.kind === "project" || shown.kind === "page") return shown.project
+    return undefined
+  },
 }
 
 export function IssuesLayout(props: { hostKind: HostKind; browserSurface: boolean }) {
