@@ -298,8 +298,7 @@ async fn source_visible_commit_before_lost_ack_retries_same_generation_once() {
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     });
     manager.begin_dispatch(&active_id);
     let waiting = manager.clone();
@@ -404,8 +403,7 @@ async fn measure_growing_history_message_commit_latency() {
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     let mut latencies = Vec::new();
@@ -570,8 +568,7 @@ async fn measure_save_cost_as_history_grows() {
             attachment: Arc::new(AttachmentLease::empty()),
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
-            switching: std::sync::Mutex::new(None),
-            restarting: std::sync::Mutex::new(None),
+            expected: std::sync::Mutex::new(None),
         };
         manager.begin_dispatch(&active_id);
         let mut saves = Vec::new();
@@ -663,8 +660,7 @@ async fn dense_control_output_flushes_before_the_record_body_limit_and_reopens()
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     for _ in 0..7 {
@@ -923,8 +919,7 @@ async fn manager_asked(
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     (manager, lease, active_id)
@@ -3600,16 +3595,117 @@ async fn lease_record_preparation_preserves_a_pending_and_selected_switch() {
         "cleanup must leave the requested provider switch available"
     );
     assert!(manager.open_fresh_context.load(Ordering::Relaxed));
+    assert!(manager.switching());
     assert_eq!(
-        *manager.switching.lock().unwrap(),
-        Some((actor.clone(), at_ms))
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Switch {
+            actor: actor.clone(),
+            at_ms,
+        })
     );
     manager
         .prepare_for_lease_record(&RecordOnlyProvider)
         .await
         .unwrap();
     assert!(manager.open_fresh_context.load(Ordering::Relaxed));
-    assert_eq!(*manager.switching.lock().unwrap(), Some((actor, at_ms)));
+    assert!(manager.switching());
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Switch { actor, at_ms })
+    );
+    assert_eq!(lease.load().await.unwrap().snapshot().unwrap(), &before);
+}
+
+#[tokio::test]
+async fn expected_handoff_slot_holds_at_most_one_kind_and_preserves_restart_across_cleanup() {
+    struct SameProvider;
+    impl AgentProvider for SameProvider {
+        fn harness_host_identity(
+            &self,
+        ) -> crate::application::agent_execution::providers::HarnessHostIdentity<'_> {
+            panic!("evidence preparation does not acquire a host")
+        }
+        fn identity(&self) -> ProviderIdentity {
+            ProviderIdentity::new("fixture", "model", "workspace").unwrap()
+        }
+        fn capabilities(
+            &self,
+        ) -> &crate::domain::effective_capabilities::value_objects::EffectiveCapabilities {
+            panic!("evidence preparation does not inspect capabilities")
+        }
+        fn open(
+            &self,
+            _: ProviderOpenRequest,
+        ) -> crate::application::agent_execution::providers::ProviderOpenFuture<'_> {
+            panic!("evidence preparation does not open a provider")
+        }
+    }
+    let (mut manager, lease, _) = manager(1).await;
+    let before = lease.load().await.unwrap().snapshot().unwrap().clone();
+    let switch_actor = ActionContext::new("person", "panel", "switch-req").unwrap();
+    manager.expect_handoff(HandoffIntent::Switch {
+        actor: switch_actor.clone(),
+        at_ms: 100,
+    });
+    assert_eq!(
+        manager.prepare(&RecordOnlyProvider).await.unwrap(),
+        ProviderContext::Absent
+    );
+    assert!(manager.switching());
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Switch {
+            actor: switch_actor,
+            at_ms: 100,
+        })
+    );
+
+    // Preparing a restart replaces the single slot rather than keeping both
+    // switch and restart active at once.
+    let restart_actor = ActionContext::new("person", "panel", "restart-req").unwrap();
+    manager.expect_handoff(HandoffIntent::Restart {
+        actor: restart_actor.clone(),
+        at_ms: 200,
+    });
+    // Cleanup-only preparation leaves the queued restart intent and current
+    // selected slot untouched.
+    manager
+        .prepare_for_lease_record(&SameProvider)
+        .await
+        .unwrap();
+    assert!(manager.switching());
+    assert_eq!(
+        manager.prepare(&SameProvider).await.unwrap(),
+        ProviderContext::Absent
+    );
+    assert!(!manager.switching());
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Restart {
+            actor: restart_actor.clone(),
+            at_ms: 200,
+        })
+    );
+    // Cleanup-only preparation also preserves the selected restart with its
+    // original actor and timestamp.
+    manager
+        .prepare_for_lease_record(&RecordOnlyProvider)
+        .await
+        .unwrap();
+    assert!(manager.open_fresh_context.load(Ordering::Relaxed));
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Restart {
+            actor: restart_actor,
+            at_ms: 200,
+        })
+    );
+
+    // A normal provider preparation without a handoff intent clears the slot.
+    let _ = manager.prepare(&SameProvider).await.unwrap();
+    assert!(!manager.open_fresh_context.load(Ordering::Relaxed));
+    assert!(!manager.switching());
+    assert_eq!(*manager.expected.lock().unwrap(), None);
     assert_eq!(lease.load().await.unwrap().snapshot().unwrap(), &before);
 }
 

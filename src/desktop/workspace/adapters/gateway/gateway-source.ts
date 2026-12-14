@@ -1822,7 +1822,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
    * let go past the published limit (D7), and an open already on its way is
    * joined (D14).
    */
-  const follow = (sessionId: string, who: Caller): Followed<Transcript> => {
+  const follow = (
+    sessionId: string,
+    who: Caller,
+    snapshot = false,
+  ): Followed<Transcript> => {
     let follow = views.get(sessionId)
     if (follow) views.delete(sessionId)
     else {
@@ -1851,7 +1855,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       }
     }
     views.set(sessionId, follow)
-    open(sessionId, follow, who)
+    if (snapshot) letGo(follow)
+    open(sessionId, follow, who, snapshot)
     return follow
   }
 
@@ -1865,11 +1870,15 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
   const notCreated = new Set<string>()
 
   /** The conversation as its subscription last said it, waiting for the first frame when none is held (D20). */
-  const transcriptOf = (sessionId: string, who: Caller): Promise<Transcript> => {
+  const transcriptOf = (
+    sessionId: string,
+    who: Caller,
+    snapshot = false,
+  ): Promise<Transcript> => {
     held(sessionId)
     if (onlyGuest(sessionId) && !guestOpen(sessionId))
       return Promise.reject(new WorkspaceSourceError("unavailable"))
-    const followedNow = follow(sessionId, who)
+    const followedNow = follow(sessionId, who, snapshot)
     const last = reads.get(sessionId)
     if (followedNow.applied && last) return Promise.resolve(last.transcript)
     return new Promise<Transcript>((resolve, reject) =>
@@ -1995,7 +2004,8 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     // A transcript sends no `create`. The session is followed from now on —
     // a subscription that fails is opened again on the retry clock — unless
     // it is gone or refused for good (R3, R8, R11).
-    transcript: (sessionId) => within(() => transcriptOf(sessionId, "person")),
+    transcript: (sessionId, freshness) =>
+      within(() => transcriptOf(sessionId, "person", freshness === "fresh")),
     subscribe(listener) {
       if (disposed) return noop
       listeners.add(listener)
@@ -2027,7 +2037,11 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const images = drafts.filter((draft) => draft.kind === "image")
       const files = drafts.filter((draft) => draft.kind === "file")
       const known = reads.get(sessionId)?.view
+      const agent = message.selection?.agent ?? agentForProvider(model.provider)
+      if (!agent) return Promise.reject(new WorkspaceSourceError("not-supported"))
+      const modelId = message.selection?.modelId ?? model.modelId
       const mode =
+        !message.queued &&
         !start &&
         known !== undefined &&
         known.messages.some((turn) => turn.status === "running") &&
@@ -2045,6 +2059,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             // The message's id is its turn's: a message the gateway already
             // took is answered from that turn, never taken twice.
             executionId: messageId,
+            expectedSelection: { agent, model: modelId },
             // Each send is a command of its own. A command the gateway refused
             // keeps that answer, and one whose answer was lost reads as
             // unresolved for good, so sending again under it could never send.
@@ -2091,7 +2106,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       }
       const create = async (live: () => boolean) => {
         if (!start) return
-        const agent = agentForProvider(model.provider)
         // A chat on a cloud machine answers its creation only once the
         // machine is made and its agent started, a minute or more on. It is
         // followed while it waits, once a retry's wait has let its record be
@@ -2108,7 +2122,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             held(sessionId)
             return connected.conversation.create({
               conversationId: sessionId,
-              ...(agent ? { agent } : {}),
+              agent,
               model: model.modelId,
               // The access chosen in the home; the gateway asks when told none,
               // or starts as the channel says.
@@ -2129,16 +2143,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const submit = async (live: () => boolean, submitted: PreparedSubmission) => {
         await dispatch(live, (connected) => {
           held(submitted.conversationId)
-          // The gateway keeps a conversation on the model it was created with:
-          // a message asking for another than the one it says it runs is
-          // refused rather than sent on the old one, checked here, at the
-          // send (W8). Not said yet, it cannot be told.
-          const known = knownModel(submitted.conversationId)
-          if (
-            known &&
-            (known.provider !== model.provider || known.modelId !== model.modelId)
-          )
-            throw new WorkspaceSourceError("not-supported")
           try {
             return connected.conversation.submit(
               submitted,
@@ -2384,91 +2388,37 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           }),
         )
       }),
-    setModel: (sessionId, { provider, modelId }, requestId, _initiator) =>
+    setModel: (sessionId, { agent, modelId }, { requestId, method }, _initiator) =>
       within(async (live) => {
-        await transcriptOf(sessionId, "person")
-        const shown = reads.get(sessionId)?.view
-        const current = knownModel(sessionId)
-        if (!current) {
-          if (!shown?.model)
-            throw new WorkspaceModelError("not-supported", false, {
-              message: "conversation_configuration_changed",
-              code: "conversation_configuration_changed",
-            })
-          throw new WorkspaceModelError("unavailable", true)
-        }
-        // Another provider is another agent: the gateway carries the
-        // conversation on under it (`conversation.switchAgent`), and the
-        // transcript draws the line where it did.
-        const switching = current.provider !== provider
-        const agent = switching ? agentForProvider(provider) : undefined
-        if (switching && !agent) throw new WorkspaceModelError("not-supported", false)
-        // Read reconciles a lost native receipt. Refollow uses the existing
-        // bounded frame owner; the read or ACK does not fabricate a frame.
-        const reconcile = async () => {
-          const fresh = await dispatch(live, (connected) =>
-            connected.conversation.read(sessionId),
-          )
-          if (fresh.modelChange || fresh.approvalModeChange)
-            throw new WorkspaceModelError("unavailable", true)
-          const following = views.get(sessionId)
-          if (following) letGo(following)
-          await transcriptOf(sessionId, "person")
-          const applied = reads.get(sessionId)?.view
-          if (
-            !applied ||
-            !runsOn(applied) ||
-            applied.modelChange ||
-            applied.approvalModeChange
-          )
-            throw new WorkspaceModelError("unavailable", true)
-        }
-        let sourceReconciled: boolean
-        let receipt: Awaited<ReturnType<GatewayClient["conversation"]["setModel"]>>
         try {
-          await reconcile()
-          // Already what the conversation runs, read fresh just now (a pick
-          // applied once, sent again before the summary said so): nothing
-          // is asked again.
-          const fresh = reads.get(sessionId)?.view
-          const running = knownModel(sessionId)
-          if (fresh && running?.provider === provider && running.modelId === modelId)
-            receipt = {
-              requestId,
-              model: modelId,
-              approvalMode: fresh.approvalMode,
-              effect: "nextTurn",
-            }
-          else if (agent) {
-            const switched = await dispatch(live, (connected) => {
-              held(sessionId)
-              return connected.conversation.switchAgent(sessionId, agent, modelId, {
+          return await dispatch(live, async (connected) => {
+            held(sessionId)
+            if (method === "setModel")
+              return connected.conversation.setModel(sessionId, modelId, {
                 requestId,
+                agent,
               })
-            })
-            // The gateway answers once the switch was made or found not to
-            // be: one not made leaves the conversation on its agent.
+            const switched = await connected.conversation.switchAgent(
+              sessionId,
+              agent,
+              modelId,
+              { requestId },
+            )
+            if (switched.requestId !== requestId)
+              throw new WorkspaceModelError("unavailable", true)
             if (!switched.applied)
               throw new WorkspaceModelError("not-supported", false, {
                 message: "model_change_not_applied",
                 code: "model_change_not_applied",
               })
-            // The receipt carries the approval mode the session already
-            // had: a switch keeps it. With no view to say what that is,
-            // the change is not confirmed.
-            const approvalMode = reads.get(sessionId)?.view?.approvalMode
-            if (!approvalMode) throw new WorkspaceModelError("unavailable", true)
-            receipt = {
-              requestId: switched.requestId,
+            if (!switched.approvalMode) throw new WorkspaceModelError("unavailable", true)
+            return {
+              requestId,
               model: modelId,
-              approvalMode,
-              effect: "nextTurn",
+              approvalMode: switched.approvalMode,
+              effect: "nextTurn" as const,
             }
-          } else
-            receipt = await dispatch(live, (connected) => {
-              held(sessionId)
-              return connected.conversation.setModel(sessionId, modelId, { requestId })
-            })
+          })
         } catch (error) {
           if (error instanceof WorkspaceModelError) throw error
           const refused = refusalOf(error)
@@ -2477,13 +2427,7 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
             !(error instanceof NessaConversationControlError) || error.uncertain,
             refused instanceof WorkspaceSourceError ? refused.diagnostic : undefined,
           )
-        } finally {
-          sourceReconciled = await reconcile().then(
-            () => true,
-            () => false,
-          )
         }
-        return { ...receipt, sourceReconciled }
       }),
     // The gateway keeps no pin.
     setPinned: () => Promise.reject(new WorkspaceSourceError("not-supported")),
@@ -3098,6 +3042,8 @@ function reasonFor(
     case ConversationErrorCode.ConversationsNotConfigured:
     case ConversationErrorCode.ChannelNotFound:
     case ConversationErrorCode.EnvironmentNotConfigured:
+    case ConversationErrorCode.ModelChangeNotApplied:
+    case ConversationErrorCode.SelectionChanged:
     case ConversationErrorCode.ModelUnavailable:
     case ConversationErrorCode.ImageInputUnsupported:
     case ConversationErrorCode.ApprovalModeUnavailable:
@@ -3129,7 +3075,6 @@ function reasonFor(
     // audit that did not answer, an outcome the gateway could not settle.
     case ConversationErrorCode.ApprovalModeNotApplied:
     case ConversationErrorCode.ApprovalModeUncertain:
-    case ConversationErrorCode.ModelChangeNotApplied:
     case ConversationErrorCode.ModelChangeUncertain:
     case ConversationErrorCode.ApprovalRequestConflict:
     case ConversationErrorCode.TurnRunning:

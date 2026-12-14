@@ -125,6 +125,7 @@ export {
   retryOpening,
   retryReview,
   sendMessage,
+  sendWaitingMessage,
   commentOn,
   signInToProvider,
   stopTurn,

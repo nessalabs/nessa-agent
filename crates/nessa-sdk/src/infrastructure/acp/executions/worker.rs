@@ -45,7 +45,7 @@ use crate::application::agent_execution::permissions::{
     ReviewDeclineRecord, ReviewNotice, StopKind,
 };
 use crate::application::agent_execution::providers::{
-    ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange,
+    ApprovalMode, CleanupReport, ExecutionReport, ImageInputRefusal, ModelChange, ModelChangeCause,
     ModelChangeEffect, NativeExecutionHandoff, ObservationFailureCause, OperationCapabilities,
     PromptUsage, ProviderExecutionReply, ProviderOperationCapabilities, ProviderOperationFailure,
     ProviderOperationResult, ProviderSessionState, ReportedVersion, ResourceCleanup,
@@ -397,6 +397,35 @@ fn merge_failure(
         (Ok(()), Ok(())) => Ok(()),
         (Err(first), Err(second)) => Err(first.combine(second)),
         (Err(failure), Ok(())) | (Ok(()), Err(failure)) => Err(failure),
+    }
+}
+enum RpcFailure {
+    Request(AgentError),
+    Interleaved(AgentError),
+    ActiveTurn(WorkerFailure),
+}
+impl From<AgentError> for RpcFailure {
+    fn from(error: AgentError) -> Self {
+        Self::Request(error)
+    }
+}
+impl RpcFailure {
+    fn model_cause(&self) -> ModelChangeCause {
+        match self {
+            Self::ActiveTurn(failure) if matches!(failure.error(), AgentError::AuditFailure) => {
+                ModelChangeCause::Audit
+            }
+            Self::ActiveTurn(_) | Self::Interleaved(_) | Self::Request(AgentError::Closed) => {
+                ModelChangeCause::Interrupted
+            }
+            Self::Request(_) => ModelChangeCause::ProviderAnswer,
+        }
+    }
+    fn into_worker(self) -> WorkerFailure {
+        match self {
+            Self::Request(error) | Self::Interleaved(error) => error.into(),
+            Self::ActiveTurn(failure) => failure,
+        }
     }
 }
 /// The provider's prompt result, split the way the active turn records it.
@@ -1208,6 +1237,18 @@ impl<P: AcpProfile> Worker<P> {
         deadline: ClockInstant,
         execution: Option<&mut ExecutionController>,
     ) -> Result<Value, AgentError> {
+        self.control_rpc(method, params, deadline, execution)
+            .await
+            .map_err(|failure| failure.into_worker().into_error())
+    }
+
+    async fn control_rpc(
+        &mut self,
+        method: &str,
+        params: Value,
+        deadline: ClockInstant,
+        execution: Option<&mut ExecutionController>,
+    ) -> Result<Value, RpcFailure> {
         let started = self.config.clock.now();
         tracing::info!(target: "nessa_sdk::timing", phase = method, "agent startup phase started");
         let result = self.rpc_exchange(method, params, deadline, execution).await;
@@ -1224,7 +1265,7 @@ impl<P: AcpProfile> Worker<P> {
         params: Value,
         deadline: ClockInstant,
         mut execution: Option<&mut ExecutionController>,
-    ) -> Result<Value, AgentError> {
+    ) -> Result<Value, RpcFailure> {
         let id = self.next_id()?;
         let frame = json_rpc::encode(
             json_rpc::request(id, method, params),
@@ -1244,22 +1285,22 @@ impl<P: AcpProfile> Worker<P> {
             if let Some(request) = self.close_requested.borrow().clone() {
                 self.cancellation_cause =
                     Some((requested_close_reason(&request, false), request.origin()));
-                return Err(AgentError::Closed);
+                return Err(AgentError::Closed.into());
             }
             let message = tokio::select! { biased;
                 _ = self.close_requested.changed() => {
                     let request = self.close_requested.borrow().clone()
                         .unwrap_or(SessionCloseRequest::SessionHandlesDropped);
                     self.cancellation_cause = Some((requested_close_reason(&request, false), request.origin()));
-                    return Err(AgentError::Closed);
+                    return Err(AgentError::Closed.into());
                 },
-                _ = wait_for_deadline(&*self.config.clock, Some(deadline)) => { self.failure_cause = ObservationFailureCause::DeadlineExceeded; self.cancellation_cause = Some((PermissionCancellationReason::deadline_exceeded(), CancellationOrigin::Runtime)); return Err(AgentError::Deadline); },
+                _ = wait_for_deadline(&*self.config.clock, Some(deadline)) => { self.failure_cause = ObservationFailureCause::DeadlineExceeded; self.cancellation_cause = Some((PermissionCancellationReason::deadline_exceeded(), CancellationOrigin::Runtime)); return Err(AgentError::Deadline.into()); },
                 message = next_with_room(
                     &self.events,
                     &mut self.reader,
                     self.config.max_frame_bytes,
                     &*self.config.clock,
-                ) => message?,
+                ) => message.map_err(RpcFailure::Interleaved)?,
             };
             if first_frame {
                 tracing::info!(target: "nessa_sdk::timing", phase = method, request_id = id,
@@ -1267,44 +1308,60 @@ impl<P: AcpProfile> Worker<P> {
                     "agent startup first frame received");
                 first_frame = false;
             }
-            if let Some(method) = message.method {
-                if let Some(id) = message.id {
-                    let response = if method == "session/request_permission" {
-                        permission_wire::permission_cancel(&id)
-                    } else {
-                        json_rpc::unsupported(&id)
-                    };
-                    let frame = json_rpc::encode(response, self.config.max_frame_bytes)?;
-                    self.send_encoded(frame, Some(deadline)).await?;
-                } else if method == "session/request_permission" {
-                    return Err(json_rpc::protocol(
-                        "permission request requires an RPC identifier",
-                    ));
-                } else if method == "session/update" {
-                    let params = message
-                        .params
-                        .ok_or_else(|| json_rpc::protocol("missing session update params"))?;
-                    if let Some(execution) = execution.as_deref_mut() {
-                        // Startup configuration cannot hide drift that the live
-                        // update path rejects. This also checks session correlation
-                        // and refuses execution output before a prompt is active.
-                        self.update(execution, params)?;
-                    } else {
-                        self.accept_startup_advisory(&params)?;
-                    }
+            if message.method.is_none() && message.id == Some(RpcId::Number(id)) {
+                if let Some(error) = message.error {
+                    return Err(provider_failure(method, error).into());
                 }
-                continue;
+                return message
+                    .result
+                    .ok_or_else(|| json_rpc::protocol("missing response result").into());
             }
-            if message.id != Some(RpcId::Number(id)) {
-                return Err(json_rpc::protocol("unexpected startup response"));
+            if self.active.is_some() {
+                if let Some(execution) = execution.as_deref_mut() {
+                    self.message(execution, message, Some(deadline))
+                        .await
+                        .map_err(RpcFailure::ActiveTurn)?;
+                    continue;
+                }
             }
-            if let Some(error) = message.error {
-                return Err(provider_failure("startup", error));
-            }
-            return message
-                .result
-                .ok_or_else(|| json_rpc::protocol("missing response result"));
+            self.control_advisory(message, deadline, execution.as_deref_mut())
+                .await
+                .map_err(RpcFailure::Interleaved)?;
         }
+    }
+
+    async fn control_advisory(
+        &mut self,
+        message: Envelope,
+        deadline: ClockInstant,
+        execution: Option<&mut ExecutionController>,
+    ) -> Result<(), AgentError> {
+        let method = message
+            .method
+            .ok_or_else(|| json_rpc::protocol("unexpected control response"))?;
+        if let Some(id) = message.id {
+            let response = if method == "session/request_permission" {
+                permission_wire::permission_cancel(&id)
+            } else {
+                json_rpc::unsupported(&id)
+            };
+            self.send_before(response, Some(deadline)).await?;
+        } else if method == "session/request_permission" {
+            return Err(json_rpc::protocol(
+                "permission request requires an RPC identifier",
+            ));
+        } else if method == "session/update" {
+            let params = message
+                .params
+                .ok_or_else(|| json_rpc::protocol("missing session update params"))?;
+            if let Some(execution) = execution {
+                // Check session correlation and reject output before a prompt is active.
+                self.update(execution, params)?;
+            } else {
+                self.accept_startup_advisory(&params)?;
+            }
+        }
+        Ok(())
     }
     async fn startup(
         &mut self,
@@ -1783,7 +1840,11 @@ impl<P: AcpProfile> Worker<P> {
                     )));
                 }
                 Command::SetModel(_, reply) => {
-                    let _ = reply.send(Err(AgentError::Closed));
+                    let _ = reply.send(Err(ProviderOperationFailure::new(
+                        AgentError::Closed,
+                        ProviderSessionState::CleanupRequired,
+                    )
+                    .with_model_change_cause(ModelChangeCause::Interrupted)));
                 }
                 Command::SetApprovalMode(_, reply) | Command::SetEffortLevel(_, reply) => {
                     let _ = reply.send(Err(AgentError::Closed));
@@ -2050,7 +2111,7 @@ impl<P: AcpProfile> Worker<P> {
         &mut self,
         execution: &mut ExecutionController,
         target: (ModelChange, EffectiveCapabilities),
-        reply: tokio::sync::oneshot::Sender<Result<ModelChangeEffect, AgentError>>,
+        reply: tokio::sync::oneshot::Sender<ProviderOperationResult<ModelChangeEffect>>,
     ) -> Result<(), WorkerFailure> {
         let (change, capabilities) = target;
         let params = match self
@@ -2059,7 +2120,7 @@ impl<P: AcpProfile> Worker<P> {
         {
             Ok(params) => params,
             Err(error) => {
-                let _ = reply.send(Err(error));
+                let _ = reply.send(Err(change.declined_before_send(error)));
                 return Ok(());
             }
         };
@@ -2068,12 +2129,12 @@ impl<P: AcpProfile> Worker<P> {
         // must establish one complete confirmed configuration.
         self.capabilities = capabilities.clone();
         self.configured = false;
-        let deadline = self.config.clock.now() + super::steering::RESPONSE_TIMEOUT;
+        let model_deadline = self.config.clock.now() + super::steering::MODEL_CHANGE_TIMEOUT;
         let confirmed = self
-            .rpc(
+            .control_rpc(
                 self.profile.configuration_method(),
                 params,
-                deadline,
+                model_deadline,
                 Some(execution),
             )
             .await
@@ -2081,27 +2142,29 @@ impl<P: AcpProfile> Worker<P> {
                 let (mode, effort, timing) = self.profile.confirm_model(&result, &capabilities)?;
                 let levels =
                     thought_level::offered(&result, &capabilities, self.profile.effort_option())?;
-                self.operation_capabilities
-                    .send_modify(|published| published.effort_levels = levels);
-                Ok((mode, effort, timing))
+                Ok((mode, effort, timing, levels))
             });
         let result = match confirmed {
             // The agent kept a preset this binding has not verified for the
             // new model: step it down to Ask, which every model takes, rather
             // than leave the change unconfirmable. Only between turns, as any
             // preset change is; during one the change stays unconfirmed.
-            Ok((mode, effort, timing))
+            Ok((mode, effort, timing, levels))
                 if !self.profile.verified_approval_mode(&capabilities, mode)
                     && self.active.is_none()
                     && self.permissions.is_empty() =>
             {
-                self.step_down_to_ask(execution, deadline)
+                let step_down_deadline =
+                    self.config.clock.now() + super::steering::STEP_DOWN_TIMEOUT;
+                self.step_down_to_ask(execution, step_down_deadline)
                     .await
-                    .map(|()| (ApprovalMode::Ask, effort, timing))
+                    .map(|()| (ApprovalMode::Ask, effort, timing, levels))
             }
             other => other,
         }
-        .map(|(mode, effort, timing)| {
+        .map(|(mode, effort, timing, levels)| {
+            self.operation_capabilities
+                .send_modify(|published| published.effort_levels = levels);
             self.configured = true;
             ModelChangeEffect::new(
                 change.after().clone(),
@@ -2111,8 +2174,22 @@ impl<P: AcpProfile> Worker<P> {
                 timing,
             )
         });
-        let _ = reply.send(result.clone());
-        result.map(|_| ()).map_err(WorkerFailure::from)
+        match result {
+            Ok(effect) => {
+                let _ = reply.send(Ok(effect));
+                Ok(())
+            }
+            Err(failure) => {
+                let cause = failure.model_cause();
+                let failure = failure.into_worker();
+                let _ = reply.send(Err(ProviderOperationFailure::new(
+                    failure.error().clone(),
+                    ProviderSessionState::CleanupRequired,
+                )
+                .with_model_change_cause(cause)));
+                Err(failure)
+            }
+        }
     }
     /// The preset change a model change ends with when the agent kept a preset
     /// the new model is not verified for.
@@ -2120,12 +2197,12 @@ impl<P: AcpProfile> Worker<P> {
         &mut self,
         execution: &mut ExecutionController,
         deadline: ClockInstant,
-    ) -> Result<(), AgentError> {
+    ) -> Result<(), RpcFailure> {
         let params = self
             .profile
             .change_approval_mode(execution.id().as_str(), ApprovalMode::Ask)?;
         let result = self
-            .rpc(
+            .control_rpc(
                 "session/set_config_option",
                 params,
                 deadline,
@@ -2134,6 +2211,7 @@ impl<P: AcpProfile> Worker<P> {
             .await?;
         self.profile
             .verify_session(&result, &self.capabilities, true)
+            .map_err(Into::into)
     }
     async fn set_approval_mode(
         &mut self,
@@ -2153,19 +2231,26 @@ impl<P: AcpProfile> Worker<P> {
         };
         let deadline = self.config.clock.now() + super::steering::RESPONSE_TIMEOUT;
         let result = self
-            .rpc(
+            .control_rpc(
                 "session/set_config_option",
                 params,
                 deadline,
                 Some(execution),
             )
             .await
+            .map_err(RpcFailure::into_worker)
             .and_then(|result| {
                 self.profile
                     .verify_session(&result, &self.capabilities, true)
+                    .map_err(WorkerFailure::from)
             });
-        let _ = reply.send(result.clone());
-        result.map_err(WorkerFailure::from)
+        let _ = reply.send(
+            result
+                .as_ref()
+                .map(|_| ())
+                .map_err(|failure| failure.error().clone()),
+        );
+        result
     }
     /// Apply and verify one reasoning effort level on an idle session, as
     /// [`Self::set_approval_mode`] does for a preset.
@@ -2191,19 +2276,26 @@ impl<P: AcpProfile> Worker<P> {
         };
         let deadline = self.config.clock.now() + super::steering::RESPONSE_TIMEOUT;
         let result = self
-            .rpc(
+            .control_rpc(
                 "session/set_config_option",
                 params,
                 deadline,
                 Some(execution),
             )
             .await
+            .map_err(RpcFailure::into_worker)
             .and_then(|result| {
                 self.profile
                     .verify_session(&result, &self.capabilities, true)
+                    .map_err(WorkerFailure::from)
             });
-        let _ = reply.send(result.clone());
-        result.map_err(WorkerFailure::from)
+        let _ = reply.send(
+            result
+                .as_ref()
+                .map(|_| ())
+                .map_err(|failure| failure.error().clone()),
+        );
+        result
     }
     /// Send one `session/prompt` for `prompt`, after applying provider evidence
     /// that is already readable. Every refusal reaches `reply` and writes
@@ -2859,7 +2951,13 @@ impl<P: AcpProfile> Worker<P> {
                     // Left open, a surface would keep offering it, and a later
                     // answer would be written into a request nobody is waiting on.
                     let open = self.questions.remove(&id).expect("question found above");
-                    let delivery = self.send(question_wire::cancelled(&open.wire_id)).await;
+                    let deadline = response_deadline
+                        .into_iter()
+                        .chain(self.current_deadline())
+                        .min();
+                    let delivery = self
+                        .send_before(question_wire::cancelled(&open.wire_id), deadline)
+                        .await;
                     let closed = self
                         .close_question(
                             open,

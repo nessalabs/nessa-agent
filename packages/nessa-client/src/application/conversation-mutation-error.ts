@@ -70,6 +70,7 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
     "The message was saved, then refused because its access changed before it reached the agent. Sending it again needs a new message.",
   unavailable_after_save:
     "The message was saved, then could not be checked because its access record could not be read. Sending it again needs a new message.",
+  selection_changed: "The model changed in another window.",
   share_comment_only:
     "You can comment on this chat but not send to it. Ask the owner for use access.",
 }
@@ -157,6 +158,7 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.ApprovalModeUnavailable:
     case ConversationErrorCode.ApprovalRequestConflict:
     case ConversationErrorCode.ModelChangeNotApplied:
+    case ConversationErrorCode.SelectionChanged:
     case ConversationErrorCode.TurnRunning:
       return true
     // No lease was granted for the agent's run, so the gateway never opened a
@@ -346,7 +348,7 @@ export class NessaConversationMutationError<T> extends Error {
 
 /** A conversation control failed. Read current state before deliberately choosing another action; replaying close could stop newer work. Permission answers retain the gateway's separate selection-state evidence. */
 export class NessaConversationControlError extends Error {
-  /** False when the gateway explicitly rejected the command before applying it. */
+  /** False when the gateway confirms the command did not apply. */
   readonly uncertain: boolean
   /** Typed conversation rejection code, with the same meaning and the same limits as NessaConversationMutationError.code. */
   readonly code: ConversationErrorCode | undefined
@@ -363,6 +365,8 @@ export class NessaConversationControlError extends Error {
     cause: unknown,
     /** Whether this command is a permission answer whose validated error details carry selection state. @internal */
     permissionAnswer = false,
+    /** @internal */
+    selectionControl = false,
   ) {
     // The same refusal, said the same way. `close`, `remove`, `answer`,
     // `cancel` and `reorder` all resolve the conversation before the control is
@@ -377,11 +381,13 @@ export class NessaConversationControlError extends Error {
     )
     this.permissionSelection = permissionAnswer ? permissionSelection(cause) : undefined
     this.code = rejectionCode(cause)
-    // Still only `pending` and an outright refusal make a control certain. A
-    // refusal is stated before the control is applied, which is why it counts;
-    // anything else may have been applied already, and replaying a close is
-    // what that warns about.
+    const settledRefusal =
+      selectionControl &&
+      this.code !== undefined &&
+      cause instanceof NessaRpcError &&
+      fitsProductShape(cause.details, "ConversationSelectionErrorDetails")
     this.uncertain =
+      !settledRefusal &&
       this.permissionSelection !== "pending" &&
       !(this.code !== undefined && rejectedBeforeDispatch(this.code))
     this.name = "NessaConversationControlError"

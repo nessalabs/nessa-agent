@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest"
 import { NessaRpcError } from "@nessa/client"
-import { fakeGateway } from "./fake-gateway"
+import { fakeGateway, row, view } from "./fake-gateway"
+import { fixtureListing } from "../in-memory/fixture-catalog"
+import { testStore } from "../../testing"
+import {
+  followWorkspace,
+  loadWorkspace,
+  pickProfile,
+  readChatProfiles,
+  resendMessage,
+  sendMessage,
+} from "../store/commands"
 import { gatewaySource, type GatewayClock } from "./gateway-source"
 
 const clock: GatewayClock = { now: () => 1_000_000, after: () => () => {} }
@@ -47,6 +57,60 @@ const first = {
 }
 
 describe("team chat profiles", () => {
+  it.each([false, true])(
+    "sends once on a different profile in an existing chat, lost bind answer %s",
+    async (lost) => {
+      const { gateway, source } = ready()
+      gateway.agentsCatalog = fixtureListing
+      const { channelId } = await gateway.client.channels.create({
+        requestId: "team",
+        name: "team",
+        owner: { kind: "group", id: "g_team" },
+        agent: "claude",
+        model: first.model.modelId,
+      })
+      gateway.rows.set(chat, { ...row(chat), channelId })
+      gateway.views.set(chat, view(chat, { model: first.model.modelId }))
+      gateway.profileBindings.set(chat, "pf_one")
+      const store = testStore(source)
+      store.dispatch(followWorkspace())
+      await store.dispatch(loadWorkspace())
+      await source.transcript(chat)
+      await store.dispatch(readChatProfiles(chat))
+      store.dispatch(pickProfile({ sessionId: chat, profileId: "pf_two" }))
+      if (lost)
+        gateway.once("setProfile", async (normal) => {
+          normal()
+          throw new Error("lost binding reply")
+        })
+      const message = { sessionId: chat, messageId: "m", initiator: "person" as const }
+      const result = await store.dispatch(sendMessage({ ...message, text: "Build" }))
+      if (lost) {
+        expect(result).toBe("unknown")
+        expect(gateway.count("send")).toBe(0)
+        expect(await store.dispatch(resendMessage(message))).toBe("sent")
+      } else expect(result).toBe("sent")
+      const binds = gateway.calls.filter((call) => call.method === "setProfile")
+      expect(binds).toHaveLength(lost ? 2 : 1)
+      expect(binds[0].args).toEqual([
+        chat,
+        "pf_two",
+        { requestId: expect.any(String), ifUnbound: false },
+      ])
+      if (lost) expect(binds[1].args).toEqual(binds[0].args)
+      expect(gateway.profileBindings.get(chat)).toBe("pf_two")
+      expect(gateway.count("switchAgent")).toBe(0)
+      expect(gateway.count("setModel")).toBe(0)
+      expect(gateway.count("send")).toBe(1)
+      expect(gateway.calls.find((call) => call.method === "send")?.args[4]).toMatchObject(
+        {
+          expectedSelection: { agent: "codex", model: "gpt-5" },
+        },
+      )
+      source.dispose()
+    },
+  )
+
   it("binds the chosen profile between opening the chat and sending its first turn", async () => {
     const { gateway, source } = ready()
     const bound: string[] = []

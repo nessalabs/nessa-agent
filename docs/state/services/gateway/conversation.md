@@ -115,7 +115,18 @@ sequenceDiagram
 
 ## Live model selection
 
-A same-provider model choice keeps the current native session and turn. The
+A same-agent choice first asks whether the provider supports a live change.
+An idle conversation with history can instead open a new session on the
+same agent, as described in [model change settlement](model-change-settle.md).
+The public `switchAgent` method requires a different agent. Both commands
+use the same request identity and check the caller before replay.
+
+A new send or steer can name an expected agent and model. Under the submission
+lock the gateway settles outstanding changes and checks the committed selection
+before admitting new work. A mismatch returns `selection_changed`. Saved
+submissions retain their original receipts.
+
+A live change keeps the current native session and turn. The
 provider acknowledges the application boundary: subsequent responses or the
 next turn. The current turn's recorded model and permission decisions remain
 historical facts.

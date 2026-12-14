@@ -21,6 +21,7 @@ pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
         files: Vec::new(),
         spoken: None,
         artifact: None,
+        expected_selection: None,
     }
 }
 

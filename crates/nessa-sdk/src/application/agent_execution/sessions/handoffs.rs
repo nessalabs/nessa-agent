@@ -95,8 +95,9 @@ pub enum HandoffKind {
         after: ProviderIdentity,
     },
     /// The conversation goes on under the same provider in a new native
-    /// session, because the agent refused to restore the saved one and the
-    /// person asked to start fresh.
+    /// session, because the agent refused to restore the saved one — either
+    /// once automatically in the same opening or when the person asked to
+    /// start fresh.
     Restart {
         /// The identity the history held, and goes on under.
         identity: ProviderIdentity,
@@ -135,10 +136,92 @@ impl HandoffRecord {
     /// holds exactly.
     pub const MAX_AT_MS: u64 = (1 << 53) - 1;
 
+    /// Build a handoff record following `saved`, or starting a new conversation
+    /// when `saved` is `None`.
+    ///
+    /// Derives [`Self::id`] from `actor` via [`HandoffId::of_request`], clamps
+    /// `at_ms` to [`Self::MAX_AT_MS`], and sets [`Self::after_execution`] to
+    /// `saved`'s last invocation execution id (`None` when `saved` is `None` or
+    /// holds no invocations).
+    pub fn following(
+        saved: Option<&SessionSnapshot>,
+        kind: HandoffKind,
+        actor: ActionContext,
+        at_ms: u64,
+    ) -> Self {
+        Self {
+            id: HandoffId::of_request(&actor),
+            kind,
+            actor,
+            at_ms: at_ms.min(Self::MAX_AT_MS),
+            after_execution: saved
+                .and_then(|snapshot| snapshot.invocations.last())
+                .map(|turn| turn.request.execution_id.clone()),
+        }
+    }
+
     /// Whether this handoff answers `principal`'s request `request`.
     pub fn answers(&self, principal: &str, request: &str) -> bool {
         self.actor.principal_id() == principal && self.actor.request_id() == request
     }
+
+    /// Whether this handoff answers `principal`'s request `request` from
+    /// `surface`.
+    pub fn answers_from(&self, principal: &str, surface: &str, request: &str) -> bool {
+        self.answers(principal, request) && self.actor.surface_id() == surface
+    }
+
+    /// Borrowed correlation summary of this committed handoff record: its id,
+    /// kind, full actor triple, timestamp, and before/after provider
+    /// identities when the kind names them.
+    pub fn correlated(&self) -> CommittedHandoff<'_> {
+        let (before, after) = match &self.kind {
+            HandoffKind::Switch { before, after } => (Some(before), Some(after)),
+            HandoffKind::Restart { identity } => (Some(identity), Some(identity)),
+            HandoffKind::Fork { .. } => (None, None),
+        };
+        CommittedHandoff {
+            id: &self.id,
+            kind: &self.kind,
+            principal_id: self.actor.principal_id(),
+            surface_id: self.actor.surface_id(),
+            request_id: self.actor.request_id(),
+            at_ms: self.at_ms,
+            before,
+            after,
+        }
+    }
+}
+
+/// Borrowed correlation view of a committed [`HandoffRecord`] in a
+/// [`SessionSnapshot`].
+///
+/// Returned by [`SessionSnapshot::correlate_handoff`] and
+/// [`SessionSnapshot::correlate_handoff_by_id`] so hosts can verify exact
+/// agreement with their own journal (kind, full actor triple, and before/after
+/// provider identities) without duplicating lookup or pattern-matching logic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommittedHandoff<'a> {
+    /// The handoff's stable id.
+    pub id: &'a HandoffId,
+    /// What kind of handoff was recorded.
+    pub kind: &'a HandoffKind,
+    /// The principal that initiated the handoff.
+    pub principal_id: &'a str,
+    /// The surface from which the handoff was initiated.
+    pub surface_id: &'a str,
+    /// The request id under which the handoff was initiated.
+    pub request_id: &'a str,
+    /// When the handoff was recorded, in milliseconds since the Unix epoch.
+    pub at_ms: u64,
+    /// The provider identity the history held before the handoff: `Some` for
+    /// [`HandoffKind::Switch`] and [`HandoffKind::Restart`], `None` for
+    /// [`HandoffKind::Fork`].
+    pub before: Option<&'a ProviderIdentity>,
+    /// The provider identity the conversation runs under after the handoff:
+    /// `Some` for [`HandoffKind::Switch`] and [`HandoffKind::Restart`], `None`
+    /// for [`HandoffKind::Fork`].
+    pub after: Option<&'a ProviderIdentity>,
 }
 
 /// What the host asks of the next preparation of a conversation, besides
@@ -191,11 +274,42 @@ impl HandoffIntent {
 
 impl SessionSnapshot {
     /// The handoff `principal` asked for under request `request`, if one was
-    /// recorded: how a host finds its switch or fork again.
+    /// recorded: how a host finds its switch, restart, or fork again.
     pub fn handoff(&self, principal: &str, request: &str) -> Option<&HandoffRecord> {
         self.handoffs
             .iter()
             .find(|handoff| handoff.answers(principal, request))
+    }
+
+    /// Correlate a committed handoff by its full actor triple: `principal`,
+    /// `surface`, and `request`.
+    ///
+    /// Unlike [`Self::handoff`], which matches only `principal` and `request`,
+    /// this also requires `surface` to match and returns a [`CommittedHandoff`]
+    /// carrying the handoff's kind, actor triple, and before/after provider
+    /// identities. Returns `None` when no committed handoff matches all three.
+    pub fn correlate_handoff(
+        &self,
+        principal: &str,
+        surface: &str,
+        request: &str,
+    ) -> Option<CommittedHandoff<'_>> {
+        self.handoffs
+            .iter()
+            .find(|handoff| handoff.answers_from(principal, surface, request))
+            .map(HandoffRecord::correlated)
+    }
+
+    /// Correlate a committed handoff by its [`HandoffId`].
+    ///
+    /// Returns a [`CommittedHandoff`] carrying the handoff's kind, actor
+    /// triple, and before/after provider identities, or `None` when no
+    /// committed handoff has `id`.
+    pub fn correlate_handoff_by_id(&self, id: &HandoffId) -> Option<CommittedHandoff<'_>> {
+        self.handoffs
+            .iter()
+            .find(|handoff| &handoff.id == id)
+            .map(HandoffRecord::correlated)
     }
 
     /// Everything this conversation holds, as a native session that never saw

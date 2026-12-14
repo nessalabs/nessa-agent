@@ -1,6 +1,6 @@
 import type { ComposerNote } from "../../../ui/composer"
 import type { ModelChoice, ModelControl } from "../../model/model-choice"
-import { agentName, agentOf } from "../../model/workspace-index"
+import { agentName } from "../../model/workspace-index"
 import { composerModelById, type ComposerModel } from "../../../model/composer-options"
 
 /**
@@ -19,21 +19,20 @@ export function modelPickerNote(
 ): ComposerNote | undefined {
   if (
     choice &&
-    (choice.state === "refused" || choice.state === "recovery_required") &&
+    (choice.state === "refused" || choice.state === "unknown") &&
     choice.code === "conversation_configuration_changed"
   )
     return { tone: "warning", text: "This chat can’t be reopened." }
   if (busy) return undefined
-  if (choice?.state === "refused")
+  if (choice?.state === "superseded")
+    return { tone: "warning", text: "The model changed in another window." }
+  if (choice?.state === "unknown" && choice.code !== "turn_running")
     return {
       tone: "warning",
-      text:
-        choice.code === "agent_sign_in_required"
-          ? `${agentName(agentOf(choice.model))} isn’t signed in where this chat runs. Sign it in there, then choose it again.`
-          : choice.code === "model_change_not_applied"
-            ? "Model didn’t change. Choose again to try."
-            : "The model change wasn’t made. Choose again to try.",
+      text: "The model change isn’t confirmed. Sending checks it first.",
     }
+  if (choice?.state === "refused")
+    return { tone: "warning", text: refusalNote(choice.code, choice.selection.agent) }
   if (control?.pending?.status === "recovery_required") {
     const asked = composerModelById(models, control.pending.requestedModel)
     return {
@@ -51,4 +50,22 @@ export function modelPickerNote(
       text: "Model and thinking. Applies to subsequent responses.",
     }
   return undefined
+}
+
+function refusalNote(code: string | undefined, agent: string): string {
+  switch (code) {
+    case "agent_sign_in_required":
+      return `${agentName(agent)} isn’t signed in where this chat runs. Sign it in there, then choose it again.`
+    case "model_unavailable":
+      return "This model isn’t available. Choose another model."
+    case "approval_mode_unavailable":
+      return "This model doesn’t support the chat’s access. Choose another model."
+    case "agent_unsupported":
+    case "agent_unavailable":
+      return "This agent isn’t available here. Choose another model."
+    case "model_change_not_applied":
+      return "Model didn’t change. Choose again to try."
+    default:
+      return "The model change wasn’t made. Choose again to try."
+  }
 }

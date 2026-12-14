@@ -407,6 +407,7 @@ async fn assert_terminal_failure_round_trip(
             caller("send"),
             "execution".into(),
             SubmittedMessage {
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "Hello".into(),
@@ -591,6 +592,7 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
         .await
         .unwrap();
     let message = |text: &str| SubmittedMessage {
+        expected_selection: None,
         sent_from: None,
         uploads: Vec::new(),
         text: text.into(),

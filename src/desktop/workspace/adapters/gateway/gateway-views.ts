@@ -59,6 +59,7 @@ import type {
   ApprovalChoice,
   ApprovalOption,
   ApprovalOrigin,
+  Handoff,
   Message,
   MessageApp,
   FilePart,
@@ -507,6 +508,19 @@ export const unreadableId = (id: string) => `/unreadable:${encodeId(id)}`
  * name and their place in the copy, `/handoff:<name>/<n>` for what was said
  * and `/handoff:<name>/<n>/reply` for the reply, which no other id can be.
  */
+function transcriptHandoff(handoff: ConversationView["handoffs"][number]): Handoff {
+  switch (handoff.kind) {
+    case "switch":
+      if (!handoff.from || !handoff.to) throw new Error("Missing switch endpoints")
+      return { kind: "switch", from: handoff.from, to: handoff.to }
+    case "restart":
+      if (!handoff.to) throw new Error("Missing restart target")
+      return { kind: "restart", to: handoff.to }
+    case "fork":
+      return { kind: "fork", omittedTurns: handoff.omittedTurns ?? 0 }
+  }
+}
+
 export const handoffId = (id: string) => `/handoff:${encodeId(id)}`
 const carriedId = (id: string, index: number, reply: boolean) =>
   `${handoffId(id)}/${index}${reply ? "/reply" : ""}`
@@ -628,7 +642,7 @@ export function transcriptFrom(
   const unreadable = placeNotes(view.unreadable, listed, waitingIds)
   // A switch goes where a note would; a fork is how the conversation began.
   const switches = placeNotes(
-    view.handoffs.filter((handoff) => handoff.kind === "switch"),
+    view.handoffs.filter((handoff) => handoff.kind !== "fork"),
     listed,
     waitingIds,
   )
@@ -661,10 +675,7 @@ export function transcriptFrom(
         role: "handoff",
         at: seen(id),
         parts: [],
-        handoff:
-          handoff.kind === "switch" && handoff.from && handoff.to
-            ? { kind: "switch", from: handoff.from, to: handoff.to }
-            : { kind: "fork", omittedTurns: handoff.omittedTurns ?? 0 },
+        handoff: transcriptHandoff(handoff),
       })
     }
   }
@@ -983,6 +994,7 @@ export function transcriptFrom(
     approvals,
     revision,
     agent: view.runtime?.agent,
+    model: heldModel(view),
     ...(view.runtime
       ? {
           runtime: {

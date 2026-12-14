@@ -10,6 +10,8 @@ mode = "default" if profile == "claude" else "read-only"
 session = "held-native-context"
 active = None
 prompts = 0
+last_prompt = None
+idle_failures = {"idle-model-error", "stale-error", "foreign-update"}.intersection(sys.argv)
 adjust = "adjust" in sys.argv[2:]
 steering = "steer" in sys.argv[2:]
 steers = 0
@@ -55,6 +57,25 @@ for line in sys.stdin:
     elif method == "session/set_config_option":
         assert params["sessionId"] == session
         if params["configId"] == "model":
+            if last_prompt is not None and "foreign-update" in idle_failures:
+                send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "another-session", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "unrelated"}}}})
+                continue
+            if last_prompt is not None and idle_failures:
+                failed = last_prompt if "stale-error" in sys.argv else id
+                send({"jsonrpc": "2.0", "id": failed, "error": {"code": -32099, "message": "request refused"}})
+                continue
+            if active is not None and "finish-first" in sys.argv:
+                result(active, {"stopReason": "end_turn"})
+                active = None
+                continue
+            if active is not None and ("model-error" in sys.argv or "prompt-error" in sys.argv):
+                failed = active if "prompt-error" in sys.argv else id
+                send({"jsonrpc": "2.0", "id": failed, "error": {"code": -32099, "message": "request refused"}})
+                continue
+            if "hold-step" in sys.argv and params["value"] == "claude-haiku-4-5-20251001":
+                os.mkfifo("model-reply")
+                with open("model-reply", "rb") as gate:
+                    assert gate.read(1) == b"1"
             model = params["value"]
             model_changes.append(model)
             observed()
@@ -64,6 +85,9 @@ for line in sys.stdin:
                 effort = None if profile == "claude" else "medium"
         elif params["configId"] == "mode":
             mode = params["value"]
+            if "hold-step" in sys.argv and mode == "default" and model == "claude-haiku-4-5-20251001":
+                open("step-down-sent", "w").close()
+                continue
             mode_changes.append(mode)
             observed()
         elif params["configId"] in ("effort", "reasoning_effort"):
@@ -77,11 +101,12 @@ for line in sys.stdin:
             result(active, {"stopReason": "end_turn"})
             active = None
     elif method == "session/prompt":
+        last_prompt = id
         prompts += 1
         prompt_models.append(model)
         observed()
         text("native turn running")
-        if prompts == 1 and not keep:
+        if prompts == 1 and not keep and not idle_failures:
             active = id
         else:
             result(id, {"stopReason": "end_turn"})

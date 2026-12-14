@@ -37,6 +37,8 @@ import type {
   ConversationQuestion,
   ConversationReceipt,
   ConversationMutationResult,
+  ConversationExpectedSelection,
+  ConversationSwitchAgentResult,
   ConversationQuestionChoice,
   ConversationPermissionRulesResult,
   ConversationReorderResult,
@@ -78,6 +80,7 @@ import {
   conversationReceipt,
   conversationCommandReceipt,
   conversationMutation,
+  conversationSwitch,
   conversationReorder,
   conversationApprovalMode,
   conversationUsageLimitAutoContinue,
@@ -122,6 +125,7 @@ export type ConversationActionOptions = {
 }
 /** Optional IDs and delivery mode, filled by the client preparation wrapper. */
 export type ConversationPrepareOptions = ConversationActionOptions & {
+  expectedSelection?: Readonly<ConversationExpectedSelection>
   /** Original stored inputs. Files are placed where the agent executes. */ uploads?: readonly UploadedFileAttachment[]
   /** Reuse only for the same logical message. */ executionId?: string
   /** Queued by default; steering uses the agent's supported behavior. */ mode?:
@@ -214,11 +218,10 @@ export type ConversationApi = {
     enabled: boolean,
     options?: ConversationActionOptions,
   ) => Promise<ConversationSetUsageLimitAutoContinueResult>
-  /** Change model within this provider. Acknowledgement describes the native effect boundary. */
   setModel: (
     conversationId: string,
     model: string,
-    options?: ConversationActionOptions,
+    options?: ConversationActionOptions & { agent?: string },
   ) => Promise<ConversationSetModelResult>
   /**
    * Carry the conversation on under another agent and model. The next message
@@ -233,7 +236,7 @@ export type ConversationApi = {
     agent: string,
     model: string,
     options?: ConversationActionOptions,
-  ) => Promise<ConversationMutationResult>
+  ) => Promise<ConversationSwitchAgentResult>
   startFresh: (
     conversationId: string,
     options?: ConversationActionOptions,
@@ -656,6 +659,7 @@ function validConversationId(value: string): string {
 
 /** Complete logical message intent before create/admission starts. */
 export type SubmissionInput = {
+  readonly expectedSelection?: Readonly<ConversationExpectedSelection>
   readonly conversationId: string
   readonly executionId: string
   readonly requestId: string
@@ -756,7 +760,13 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     boundedText(text, "Message", 8192)
   else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
     throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
+  const expectedSelection = input.expectedSelection
+  const expected =
+    expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
+  if (expected && !fitsProductShape(expected, "ConversationExpectedSelection"))
+    throw new TypeError("Invalid expected conversation selection")
   const prepared = Object.freeze({
+    ...(expected ? { expectedSelection: expected } : {}),
     conversationId,
     executionId,
     requestId,
@@ -858,6 +868,7 @@ export function createConversationApi(
       | readonly ConversationQuestionChoice[]
       | ConversationToolPolicy
       | ConversationArtifactReference
+      | Readonly<ConversationExpectedSelection>
       | number
       | boolean
       | null
@@ -884,6 +895,8 @@ export function createConversationApi(
             command.executionId,
             cause,
             permissionAnswer,
+            method === ProductMethod.ConversationSetModel ||
+              method === ProductMethod.ConversationSwitchAgent,
           )
         }
         throw new NessaConversationMutationError(
@@ -1008,7 +1021,14 @@ export function createConversationApi(
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       return mutate(
         ProductMethod.ConversationSetModel,
-        { conversationId: id, requestId, model },
+        {
+          conversationId: id,
+          requestId,
+          model,
+          ...(options.agent === undefined
+            ? {}
+            : { agent: boundedText(options.agent, "Agent", 32) }),
+        },
         (value) => conversationModel(value, requestId, model),
         false,
       )
@@ -1021,7 +1041,7 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationSwitchAgent,
         { conversationId: id, requestId, agent, model },
-        (value) => conversationMutation(value, requestId),
+        (value) => conversationSwitch(value, requestId),
         false,
       )
     },
@@ -1128,6 +1148,7 @@ export function createConversationApi(
         attachments,
         files,
         uploads: options.uploads,
+        expectedSelection: options.expectedSelection,
         ...(options.spoken === true ? { spoken: true } : {}),
         mode: options.mode ?? "queued",
         executionId: options.executionId ?? newId(),
@@ -1145,6 +1166,7 @@ export function createConversationApi(
         uploads,
         spoken,
         artifact,
+        expectedSelection,
         target,
       } = preparedSubmissionFields(prepared)
       return mutate(
@@ -1161,6 +1183,7 @@ export function createConversationApi(
           ...(uploads.length ? { uploads } : {}),
           ...(spoken ? { spoken: true } : {}),
           ...(artifact ? { artifact } : {}),
+          ...(expectedSelection ? { expectedSelection } : {}),
         },
         (value) =>
           Object.freeze({

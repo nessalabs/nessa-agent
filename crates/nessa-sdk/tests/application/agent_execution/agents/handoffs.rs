@@ -73,6 +73,15 @@ async fn a_switch_opens_a_fresh_session_and_carries_the_turns_before_it() {
             after: other.identity.clone(),
         }
     );
+    let correlated = saved
+        .correlate_handoff("person", "desktop", "switch")
+        .expect("correlated switch");
+    assert_eq!(correlated.before, Some(&first.identity));
+    assert_eq!(correlated.after, Some(&other.identity));
+    assert_eq!(
+        saved.correlate_handoff("person", "other-surface", "switch"),
+        None
+    );
     assert_eq!(
         handoff.after_execution,
         Some(ExecutionId::new("first").unwrap())
@@ -143,6 +152,11 @@ async fn a_restart_opens_a_fresh_session_of_the_same_provider_and_carries_the_tu
             identity: provider.identity.clone(),
         }
     );
+    let correlated = saved
+        .correlate_handoff("person", "desktop", "restart")
+        .expect("correlated restart");
+    assert_eq!(correlated.before, Some(&provider.identity));
+    assert_eq!(correlated.after, Some(&provider.identity));
     assert_eq!(
         handoff.after_execution,
         Some(ExecutionId::new("first").unwrap())

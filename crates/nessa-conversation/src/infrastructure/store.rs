@@ -4,10 +4,13 @@ mod cached;
 mod creations;
 mod export;
 mod grant_database;
+use crate::application::SelectionRecord;
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
 use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 mod model_changes;
+pub(super) use model_changes::cause_name;
 mod person_links;
 pub use person_links::LocalPersonLinks;
 mod org_links;
@@ -1266,23 +1269,47 @@ impl ConversationRepository for LocalConversationStore {
         &self,
         request: ConversationAgentSwitch,
     ) -> ConversationFuture<'_, ConversationAgentSwitch> {
-        agent_switches::begin(self, request)
+        agent_switches::begin(self, request, false)
     }
     fn pending_agent_switch(
         &self,
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<ConversationAgentSwitch>> {
         let id = id.clone();
-        self.run(move |connection| agent_switches::read_switch(connection, &id, None))
+        self.run(move |connection| {
+            let tx = connection.transaction().map_err(failed)?;
+            let Some(switch) = agent_switches::read_switch(&tx, &id, None)? else {
+                return Ok(None);
+            };
+            let model = model_changes::read_request(&tx, &id, Some(&switch.request_id))?;
+            Ok(SelectionRecord::resolve(model, Some(switch))?.and_then(SelectionRecord::switch))
+        })
     }
-    fn agent_switch(
+    fn selection(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationAgentSwitch>> {
+    ) -> ConversationFuture<'_, Option<SelectionRecord>> {
         let id = id.clone();
         let request_id = request_id.to_owned();
-        self.run(move |connection| agent_switches::read_switch(connection, &id, Some(&request_id)))
+        self.run(move |connection| {
+            let tx = connection.transaction().map_err(failed)?;
+            agent_switches::selection(&tx, &id, &request_id)
+        })
+    }
+    fn note_switch_failure(
+        &self,
+        id: &ConversationId,
+        request_id: &str,
+        code: ConversationErrorCode,
+    ) -> ConversationFuture<'_, ()> {
+        agent_switches::note_failure(self, id, request_id, code)
+    }
+    fn hand_off_model_request(
+        &self,
+        request: ConversationAgentSwitch,
+    ) -> ConversationFuture<'_, ConversationAgentSwitch> {
+        agent_switches::begin(self, request, true)
     }
     fn finish_agent_switch(
         &self,
@@ -1303,17 +1330,16 @@ impl ConversationRepository for LocalConversationStore {
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
         let id = id.clone();
-        self.run(move |connection| model_changes::read_request(connection, &id, None))
+        self.run(move |connection| {
+            let tx = connection.transaction().map_err(failed)?;
+            let Some(model) = model_changes::read_request(&tx, &id, None)? else {
+                return Ok(None);
+            };
+            let switch = agent_switches::read_switch(&tx, &id, Some(&model.request_id))?;
+            Ok(SelectionRecord::resolve(Some(model), switch)?.and_then(SelectionRecord::native))
+        })
     }
-    fn model_change(
-        &self,
-        id: &ConversationId,
-        request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
-        let id = id.clone();
-        let request_id = request_id.to_owned();
-        self.run(move |connection| model_changes::read_request(connection, &id, Some(&request_id)))
-    }
+
     fn observe_model_application(
         &self,
         id: &ConversationId,
@@ -1327,8 +1353,9 @@ impl ConversationRepository for LocalConversationStore {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
+        terminal_failure_code: Option<ConversationErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
-        model_changes::finish(self, id, request_id, state)
+        model_changes::finish(self, id, request_id, state, terminal_failure_code)
     }
 
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>> {

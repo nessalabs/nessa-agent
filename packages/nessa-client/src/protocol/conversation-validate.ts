@@ -17,6 +17,7 @@ import type {
   ConversationLease,
   ConversationReceipt,
   ConversationMutationResult,
+  ConversationSwitchAgentResult,
   ConversationReorderResult,
   ConversationSetApprovalModeResult,
   ConversationSetUsageLimitAutoContinueResult,
@@ -350,6 +351,12 @@ export function conversationMutation(
     throw new Error("Conversation receipt belongs to another action")
   flag(item, "applied")
   return item as unknown as ConversationMutationResult
+}
+export function conversationSwitch(
+  value: unknown,
+  requestId: string,
+): ConversationSwitchAgentResult {
+  return conversationMutation(value, requestId)
 }
 /** Confirm a share's answer belongs to its request and names the grant's revision. */
 export function conversationShareResult(

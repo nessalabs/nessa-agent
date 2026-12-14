@@ -11,6 +11,13 @@ sources:
   - "src/desktop/workspace/application/usecases/panes.ts"
   - "src/desktop/workspace/application/workspace-state.ts"
   - "src/desktop/workspace/model/session-lifecycle.ts"
+  - "src/desktop/workspace/model/model-choice.ts"
+  - "src/desktop/workspace/adapters/gateway/gateway-views.ts"
+  - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
+  - "src/desktop/workspace/adapters/gateway/gateway-source.test.ts"
+  - "src/desktop/workspace/adapters/store/model-commands.ts"
+  - "src/desktop/workspace/adapters/store/model-commands.test.ts"
+  - "src/desktop/workspace/adapters/store/effects.ts"
   - "src/desktop/workspace/adapters/store/commands.ts"
   - "src/desktop/workspace/adapters/store/session-commands.ts"
   - "src/desktop/workspace/adapters/store/session-commands.test.ts"
@@ -60,12 +67,37 @@ stateDiagram-v2
     [*] --> Selected: Composer submits rendered input
     Selected --> NotAsked: Duplicate live outbox ID, stale selection, or no payload / keep workspace input
     Selected --> Admitted: New ID and matching nonempty payload / transfer selected input and append one row
-    Admitted --> PendingReceipt: Exact row still held after model step / ask source
+    Admitted --> WaitingForTurn: Busy with a model change requested or an earlier row waiting
+    Admitted --> Selecting: Idle and a selection needs confirmation
+    WaitingForTurn --> Selecting: Idle and first row has a pick or explicit retry / check target
+    WaitingForTurn --> PendingReceipt: Idle and first row inherited current selection / send with guard
+    WaitingForTurn --> Unsent: Inherited selection changed or earlier change refused or unknown
+    WaitingForTurn --> Retired: Remove or lose access
+    Selecting --> WaitingForTurn: Turn running / keep attempt
+    Selecting --> Unsent: Refused or unconfirmed / retain target
+    Selecting --> Retired: Row removed or access lost / ignore late answer
+    Selecting --> PendingReceipt: Already current / send with expected selection
+    Selecting --> ReadingSelection: Applied receipt / request fresh subscription snapshot
+    ReadingSelection --> PendingReceipt: Usable view and exact row held / send with original guard
+    ReadingSelection --> NeedsSnapshot: Read failed or selection missing / keep message unsent
+    NeedsSnapshot --> ReadingSelection: Retry / read again without repeating change
+    ReadingSelection --> Retired: Row or session replaced / ignore late result
+    Admitted --> PendingReceipt: No change needed / ask source
+    PendingReceipt --> Unsent: Selection changed / keep original target
+    Unsent --> Refreshing: Retry after selection changed / ask subscription for a snapshot
+    Refreshing --> Unsent: Snapshot unavailable or team profile unconfirmed
+    Refreshing --> Selecting: Personal chat snapshot received and row held / compare captured target
+    Refreshing --> PendingReceipt: Team snapshot and profile refreshed and row held / use current profile
+    Refreshing --> Retired: Row removed or access lost
+    Unsent --> Selecting: Other retry / reuse only an unconfirmed attempt
+    Unsent --> WaitingForTurn: Retry while busy and selection needed
     Admitted --> Retired: Exact row removed before source dispatch
-    PendingReceipt --> Settled: Receipt [exact row still held] / settle its delivery
+    PendingReceipt --> Settled: Other receipt [exact row still held] / settle its delivery
     PendingReceipt --> Retired: Exact row removed / ignore later receipt for local settlement
     class Selected start
     class Admitted working
+    class WaitingForTurn waiting
+    class Selecting working
     class PendingReceipt waiting
 ```
 
@@ -81,6 +113,44 @@ The workspace makes this decision once, before source effects. The row is the
 local delivery attempt; the message ID identifies the one row the outbox still
 holds in that session. This is not provider idempotency or a permanent reservation
 of the ID. Spoken Send supplies no composer selection and preserves typed input.
+
+In a team chat the profile picker supplies the turn's agent and model alongside
+the binding. Other established chats keep the composer's selection on each row.
+The subscription supplies the current agent and model together. An applied
+receipt confirms one request. Before releasing the queue, the workspace asks
+the existing subscription for a snapshot without a cursor and checks the
+latest accepted transcript. The gateway checks the original message guard.
+After a stale selection refusal, Retry waits for a fresh snapshot before deciding
+whether to change selection or send directly.
+A lost answer keeps that method and request ID. A refusal or a selection change
+in another window lets Retry choose again for the same target. Removing an
+unconfirmed request leaves its identity available to the next matching row.
+See [conversation handoffs](../../../../design/conversation-handoffs.md).
+
+The source checkpoint and model check cover composer admission. The waiting
+and selection transitions describe the uncommitted changes for #2268, checked
+by `model-commands.test.ts` and `gateway-source.test.ts`.
+
+## Order of selection changes
+
+A is the original selection, B the captured target, and C another window’s
+choice. The same ordering applies to native model changes and agent switches.
+Summary revisions count local publications and cannot date a gateway commit.
+
+| Gateway order or event | Workspace action and result |
+| --- | --- |
+| A → B, old A still visible or B already shown | Wait for a fresh view. With B current, a queued return to the original agent uses one switch. |
+| A → C → B, C observed before the answer | Fresh B supplies the next send without a pick. |
+| A → B → C, no B frame | Keep B on the original message. Show C and use C for the next send without a pick. |
+| A follower already queued on B when C becomes current | Whether the earlier submission succeeded or its guard failed, keep the follower unsent. “Send on B” refreshes and retries with its original ID, words and guard. |
+| The change to B is refused or its outcome is unknown | Fail the waiting followers that inherited B. Stop at the next deliberate pick, including another pick of B. Explicit retry reuses an unresolved request and starts a new one after refusal. |
+| A → B → A, no B frame | Accept fresh A even when its contents are unchanged and the summary stays silent. |
+| Lost B receipt replayed after C | Reuse the original method and request ID. Fresh C wins. |
+| Fresh B, then C accepted before the waiting command resumes | The transcript revision check keeps C. A callback from the retired subscription is ignored by its token. |
+| Snapshot times out, is refused, or lacks a usable pair | Leave the message retryable. Require a fresh read before further routing. Retry sends the original guard without repeating the successful mutation. |
+| Queued row still needs a snapshot | Hold followers until retry or discard. After discard the next row reads before choosing a method. |
+| New Send while a snapshot is still required | Refresh before capturing a selection. If the person changes the staged pick during the read, keep the new pick and leave the input unsent. |
+| Row, session or attempt replaced during either wait | Ignore the stale result. A new staged pick, including a repeat of B, belongs to the next send. |
 
 ## Start and retry in the current channel
 

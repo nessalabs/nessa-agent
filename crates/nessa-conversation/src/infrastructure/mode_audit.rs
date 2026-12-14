@@ -1,9 +1,10 @@
-//! Durable evidence for a provider approval-preset application and recovery.
+//! Durable evidence for approval changes and conversation handoffs.
 use crate::application::{
-    ConversationError, ConversationFuture, ConversationModeApplication, ConversationModeAudit,
-    ConversationModeAuditPhase, ConversationModeRequest,
+    ConversationAgentSwitch, ConversationError, ConversationFuture, ConversationModeApplication,
+    ConversationModeAudit, ConversationModeAuditPhase, ConversationModeRequest, SwitchAuditPhase,
 };
 use nessa_auth::application::ports::Clock;
+use nessa_conversation_core::selection::Cause;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -24,6 +25,66 @@ impl DurableConversationModeAudit {
     }
 }
 impl ConversationModeAudit for DurableConversationModeAudit {
+    fn record_switch(
+        &self,
+        request: ConversationAgentSwitch,
+        phase: SwitchAuditPhase,
+        fallback: Option<Cause>,
+    ) -> ConversationFuture<'_, ()> {
+        let name = match phase {
+            SwitchAuditPhase::Requested => "requested",
+            SwitchAuditPhase::PriorStopped => "prior_stopped",
+            SwitchAuditPhase::Opened => "opened",
+            SwitchAuditPhase::Verified => "verified",
+            SwitchAuditPhase::HistorySaved => "history_saved",
+            SwitchAuditPhase::Applied => "applied",
+            SwitchAuditPhase::NotApplied => "not_applied",
+        };
+        let digest = Sha256::digest(
+            format!("{}:{}:{name}", request.conversation_id, request.request_id).as_bytes(),
+        );
+        let id = format!("conversation-switch-{digest:x}");
+        let before = json!({
+            "agent": request.prior_agent.name(),
+            "model": request.prior_model.as_str(),
+            "approvalMode": request.prior_mode.as_str(),
+        });
+        let requested = json!({
+            "agent": request.requested_agent.name(),
+            "model": request.requested_model.as_str(),
+            "approvalMode": request.target_mode.as_str(),
+        });
+        let value = json!({
+            "recordId": id,
+            "kind": "conversation_switch",
+            "target": {
+                "conversationId": request.conversation_id.to_string(),
+                "organizationId": request.organization_id.as_str(),
+            },
+            "transition": {
+                "phase": name,
+                "before": before,
+                "requested": requested,
+                "after": match phase {
+                    SwitchAuditPhase::Applied => Some(&requested),
+                    SwitchAuditPhase::NotApplied => Some(&before),
+                    _ => None,
+                },
+                "failureCode": if phase == SwitchAuditPhase::NotApplied { request.failure_code } else { None },
+            },
+            "cause": request.origin.as_str(),
+            "nativeFailure": fallback.map(super::store::cause_name),
+            "initiator": {
+                "principalId": request.initiator_principal_id.as_str(),
+                "surfaceId": request.initiator_surface_id,
+            },
+            "correlationId": request.request_id,
+            "requestedAtMs": request.requested_at_ms,
+            "observedAtMs": self.clock.unix_milliseconds(),
+        });
+        Box::pin(write_once(self.directory.clone(), id, value))
+    }
+
     fn record(
         &self,
         request: ConversationModeRequest,
@@ -263,5 +324,75 @@ mod tests {
                 .await,
             Err(ConversationError::Audit)
         ));
+    }
+
+    #[tokio::test]
+    async fn switch_evidence_survives_replay_and_rejects_a_conflicting_restored_record() {
+        use crate::application::{ConversationAgentSwitchState, SwitchOrigin};
+        use nessa_protocol::agents::AgentId;
+        use nessa_protocol::conversation::domain::ConversationModelId;
+        use nessa_protocol::product_contract::generated::ConversationErrorCode;
+
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("switch");
+        let audit = DurableConversationModeAudit::new(
+            dir.clone(),
+            Arc::new(TestClock(AtomicU64::new(500))),
+        )
+        .unwrap();
+        let actor = request();
+        let switch = ConversationAgentSwitch {
+            conversation_id: actor.conversation_id,
+            organization_id: actor.organization_id,
+            request_id: actor.request_id,
+            initiator_principal_id: actor.initiator_principal_id,
+            initiator_surface_id: actor.initiator_surface_id,
+            origin: SwitchOrigin::SetModelFallback,
+            prior_mode: ConversationApprovalMode::Full,
+            target_mode: ConversationApprovalMode::Ask,
+            failure_code: Some(ConversationErrorCode::AgentSignInRequired),
+            prior_agent: AgentId::CLAUDE,
+            prior_model: ConversationModelId::new("test").unwrap(),
+            requested_agent: AgentId::CLAUDE,
+            requested_model: ConversationModelId::new("second-model").unwrap(),
+            state: ConversationAgentSwitchState::Pending,
+            requested_at_ms: 231,
+        };
+        let save = || {
+            audit.record_switch(
+                switch.clone(),
+                SwitchAuditPhase::NotApplied,
+                Some(Cause::ProviderDeclined),
+            )
+        };
+        save().await.unwrap();
+        save().await.unwrap();
+        let records = std::fs::read_dir(&dir)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(records.len(), 1);
+        let path = records[0].path();
+        let mut evidence: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            evidence["target"]["conversationId"],
+            switch.conversation_id.to_string()
+        );
+        assert_eq!(evidence["initiator"]["principalId"], "person");
+        assert_eq!(evidence["initiator"]["surfaceId"], "panel");
+        assert_eq!(
+            evidence["transition"]["before"],
+            evidence["transition"]["after"]
+        );
+        assert_eq!(evidence["transition"]["requested"]["approvalMode"], "ask");
+        assert_eq!(
+            evidence["transition"]["failureCode"],
+            "agent_sign_in_required"
+        );
+        assert_eq!(evidence["cause"], "set_model_fallback");
+        assert_eq!(evidence["nativeFailure"], "provider_declined");
+        evidence["transition"]["after"]["approvalMode"] = json!("ask");
+        std::fs::write(path, serde_json::to_vec(&evidence).unwrap()).unwrap();
+        assert!(matches!(save().await, Err(ConversationError::Audit)));
     }
 }

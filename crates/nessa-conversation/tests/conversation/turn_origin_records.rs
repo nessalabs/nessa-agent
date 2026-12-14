@@ -128,6 +128,7 @@ async fn conversation() -> Fixture {
 
 fn message(text: &str, sent_from: Option<SentFrom>) -> SubmittedMessage {
     SubmittedMessage {
+        expected_selection: None,
         sent_from,
         uploads: Vec::new(),
         text: text.into(),

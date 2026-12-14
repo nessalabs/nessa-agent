@@ -213,7 +213,8 @@ export const Message = memo(function Message({
             <LocalImages sessionId={sessionId} images={message.localImages} />
           ) : null}
         </div>
-        {message.delivery?.state === "failed" &&
+        {(message.delivery?.state === "failed" ||
+          message.delivery?.state === "waiting") &&
         !(refusalCard && refusedOpening(message.delivery)) ? (
           <UnsentRow sessionId={sessionId} message={message} />
         ) : null}

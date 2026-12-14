@@ -57,6 +57,7 @@ export const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
 }
 
 const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
+  waiting: "unknown",
   sent: "sent",
   "not-asked": "failed",
   unknown: "unknown",

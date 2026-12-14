@@ -246,9 +246,7 @@ export default story(
     assert.equal(afterView.approvalMode, endMode)
 
     const stepped =
-      endMode !== startMode
-        ? `Access is now Ask for approval. This model doesn’t offer ${startMode === "auto" ? "Auto approval" : "Full access"} here.`
-        : undefined
+      endMode !== startMode ? "This conversation uses Ask for approval." : undefined
     const accessButton = dock.locator(ACCESS_BUTTON)
     const readTooltip = async () =>
       (await accessButton.count()) > 0
@@ -259,10 +257,10 @@ export default story(
         readTooltip,
         (text) => text === stepped,
         abort,
-        "access shield tooltip to announce step down to Ask",
+        "access shield tooltip to confirm Ask",
       )
     } else {
-      assert.equal((await readTooltip()).includes("Access is now"), false)
+      assert.equal((await readTooltip()).includes("This conversation uses"), false)
     }
     assert.equal(await dock.locator(COMPOSER_SAID).count(), 0)
     assert.equal(

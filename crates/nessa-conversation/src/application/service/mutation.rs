@@ -22,6 +22,38 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
 
 impl ConversationService {
+    pub(super) async fn recover_submission_selection(
+        &self,
+        held: super::SelectionHeld<'_>,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        self.recover_mode_change(id, caller).await?;
+        self.recover_model_change(held, id, caller).await?;
+        self.refuse_pending_model_change(id, caller).await?;
+        if let Some(pending) = self.inner.metadata.pending_agent_switch(id).await? {
+            self.carry_switch(held, caller, &pending).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn classify_selection(
+        &self,
+        id: &ConversationId,
+        expected: &(super::AgentId, super::ConversationModelId),
+    ) -> Result<MutationPlan, ConversationError> {
+        let current = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        Ok(if current.agent() != Some(expected.0) {
+            MutationPlan::AgentChanged
+        } else if current.model() != &expected.1 {
+            MutationPlan::ModelChanged
+        } else {
+            MutationPlan::Effect
+        })
+    }
+
     /// Bind the shared principal command store. A second bind is ignored.
     /// The socket uses this store for creation, submit, and stop; it does not
     /// admit those commands when the store is absent.
@@ -263,7 +295,9 @@ impl ConversationService {
                         .map_err(MutationFailure::Target)?,
                 )
             };
-            let target = Arc::new(SubmitTarget {
+            let guarded = message.expected_selection.is_some();
+            let coordinator = MutationCoordinator::new(storage);
+            let mut target = SubmitTarget {
                 service: service.clone(),
                 id,
                 caller: access,
@@ -275,21 +309,39 @@ impl ConversationService {
                 delivery: captured,
                 selection,
                 on_admission,
-            });
-            MutationCoordinator::new(storage)
-                .execute(binding, target)
-                .await
+            };
+            if guarded && target.selection.is_none() {
+                let locks = service.inner.records.mode_changes();
+                let guard = match locks.try_lock(&target.id) {
+                    Some(guard) => guard,
+                    None => {
+                        if let Some(receipt) = coordinator.lookup(&binding, &target).await? {
+                            if receipt.stage() == MutationStage::Settled {
+                                return Ok(receipt);
+                            }
+                        }
+                        locks.lock(&target.id).await
+                    }
+                };
+                target.selection = Some(Arc::new(SubmissionPermit {
+                    profile: Default::default(),
+                    _outer: None,
+                    _selection: guard,
+                }));
+            }
+            coordinator.execute(binding, Arc::new(target)).await
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
         match progress.outcome() {
+            Some(MutationOutcome::NoEffect | MutationOutcome::RefusedBeforeAttempt) => {
+                return Err(MutationFailure::Target(ConversationError::Revoked));
+            }
             Some(
-                MutationOutcome::NoEffect
-                | MutationOutcome::RefusedBeforeAttempt
-                | MutationOutcome::ModelChangedBeforeAttempt
+                MutationOutcome::ModelChangedBeforeAttempt
                 | MutationOutcome::AgentChangedBeforeAttempt,
             ) => {
-                return Err(MutationFailure::Target(ConversationError::Revoked));
+                return Err(MutationFailure::Target(ConversationError::SelectionChanged));
             }
             Some(MutationOutcome::RefusedAfterSave) => {
                 return Err(MutationFailure::Target(ConversationError::RevokedAfterSave));
@@ -317,13 +369,12 @@ impl ConversationService {
     ) -> Result<SubmissionReceipt, ConversationError> {
         let execution =
             ExecutionId::new(&execution_id).map_err(|_| ConversationError::InvalidInput)?;
-        let live = self.resolve(&id, &caller).await?;
-        let snapshot = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
+        ensure_live(self, &id, &caller).await?;
+        let committed = self
+            .committed_history(&id)
+            .await?
             .ok_or(ConversationError::NotFound)?;
+        let snapshot = committed.snapshot().ok_or(ConversationError::NotFound)?;
         let record = snapshot
             .invocations
             .iter()
@@ -463,10 +514,9 @@ pub struct SubmittedCommand {
     pub delivery: Option<SubmissionReceipt>,
 }
 
-/// Owns admission and selection ordering through detached scheduled submission.
 pub(super) struct SubmissionPermit {
-    pub(super) _threads: OwnedMutexGuard<()>,
-    pub(super) _admission: OwnedRwLockReadGuard<()>,
+    pub(super) profile: std::sync::OnceLock<crate::application::TeamTurnStart>,
+    pub(super) _outer: Option<(OwnedMutexGuard<()>, OwnedRwLockReadGuard<()>)>,
     pub(super) _selection: OwnedMutexGuard<()>,
 }
 
@@ -496,7 +546,51 @@ impl MutationTarget for SubmitTarget {
         Box::pin(async move { ensure_live(&service, &id, &caller).await })
     }
     fn classify(&self, _: &MutationBinding) -> CreationFuture<'_, MutationPlan, Self::Error> {
-        Box::pin(async { Ok(MutationPlan::Effect) })
+        Box::pin(async move {
+            let expected = self
+                .message
+                .lock()
+                .map_err(|_| ConversationError::Unavailable)?
+                .as_ref()
+                .and_then(|message| message.expected_selection.clone());
+            let Some(expected) = expected else {
+                return Ok(MutationPlan::Effect);
+            };
+            let permit = self
+                .selection
+                .as_ref()
+                .ok_or(ConversationError::Unavailable)?;
+            let held = super::SelectionHeld::of_permit(permit);
+            let execution = ExecutionId::new(&self.execution_id)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            self.service
+                .recover_submission_selection(held, &self.id, &self.caller)
+                .await?;
+            if self.service.has_submission(&self.id, &execution).await? {
+                return Ok(MutationPlan::Effect);
+            }
+            if self.service.team_profiles().is_some() {
+                let record = load_conversation(self.service.inner.metadata.as_ref(), &self.id)
+                    .await?
+                    .ok_or(ConversationError::NotFound)?;
+                if let Some(start) = self.service.turn_profile(&record).await? {
+                    if start.profile.agent != expected.0 {
+                        return Ok(MutationPlan::AgentChanged);
+                    }
+                    if start.profile.model != expected.1 {
+                        return Ok(MutationPlan::ModelChanged);
+                    }
+                    self.service
+                        .align_profile_held(held, &record, &self.caller, &execution, &start)
+                        .await?;
+                    permit
+                        .profile
+                        .set(start)
+                        .map_err(|_| ConversationError::RequestConflict)?;
+                }
+            }
+            self.service.classify_selection(&self.id, &expected).await
+        })
     }
     fn effect(
         &self,

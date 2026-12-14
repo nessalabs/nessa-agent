@@ -5,7 +5,8 @@ use super::*;
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, FailureBackoff, HistoryGeneration,
     PlanToken, ProviderSessionErasers, RequestedConversation, ScheduleActor, ScheduleSettlement,
-    ScheduledMessageStore, SelectionChange, SelectionRequest, SubmittedMessage, UnfinishedTurns,
+    ScheduledMessageStore, SelectionChange, SelectionRecord, SelectionRequest, SubmittedMessage,
+    SwitchOrigin, UnfinishedTurns,
 };
 use crate::conversation_test_support::{
     AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory,
@@ -16,6 +17,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
 use nessa_protocol::conversation::view::{ConversationHandoffKind, ConversationMessageStatus};
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::{
     UsageLimit, UsageLimitKind, UsageLimitProvider,
 };
@@ -258,6 +260,7 @@ impl Fixture {
         )
         .await
         .expect("the switch is answered")
+        .map(|mode| mode.is_some())
     }
 
     async fn record(&self, id: &ConversationId) -> crate::domain::Conversation {
@@ -309,6 +312,10 @@ impl Fixture {
                 request_id: "interrupted".into(),
                 initiator_principal_id: PrincipalId::new("person").unwrap(),
                 initiator_surface_id: "panel".into(),
+                origin: SwitchOrigin::SwitchAgent,
+                prior_mode: ConversationApprovalMode::Ask,
+                target_mode: ConversationApprovalMode::Ask,
+                failure_code: None,
                 prior_agent: AgentId::CLAUDE,
                 prior_model: ConversationModelId::new("test").unwrap(),
                 requested_agent: AgentId::CODEX,
@@ -434,7 +441,7 @@ impl Fixture {
 /// of the new one, commits its agent and model, and shows one switch line;
 /// the next turn on the new agent is given the turns before it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_switch_carries_the_conversation_on_under_another_agent() {
+async fn spec_model_033_s14_handoff_applied() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
@@ -580,7 +587,7 @@ async fn a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs() {
 /// Row W3: a switch the gateway stopped in the middle of, journaled and not
 /// settled, is carried on by the next opening, which settles it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pending_switch_is_carried_on_by_the_next_opening() {
+async fn spec_model_033_s16_resume_pending() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
@@ -589,9 +596,10 @@ async fn a_pending_switch_is_carried_on_by_the_next_opening() {
     fixture.turn(&id, "second").await;
     let settled = fixture
         .metadata
-        .agent_switch(&id, "interrupted")
+        .selection(&id, "interrupted")
         .await
         .unwrap()
+        .and_then(SelectionRecord::switch)
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::Applied);
     assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CODEX));
@@ -700,11 +708,8 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
     fixture.retire().await;
 }
 
-/// Row W4: another request while a switch is pending carries the pending one
-/// on first, and is itself refused, so it never starts from a conversation
-/// half way between two agents.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn another_switch_while_one_is_pending_carries_that_one_on_and_is_refused() {
+async fn spec_model_033_s19_settle_before_new_request() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
@@ -712,20 +717,22 @@ async fn another_switch_while_one_is_pending_carries_that_one_on_and_is_refused(
 
     assert!(matches!(
         fixture.switch(&id, "another").await,
-        Err(ConversationError::RequestConflict)
+        Err(ConversationError::InvalidInput)
     ));
     let settled = fixture
         .metadata
-        .agent_switch(&id, "interrupted")
+        .selection(&id, "interrupted")
         .await
         .unwrap()
+        .and_then(SelectionRecord::switch)
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::Applied);
     assert!(fixture
         .metadata
-        .agent_switch(&id, "another")
+        .selection(&id, "another")
         .await
         .unwrap()
+        .and_then(SelectionRecord::switch)
         .is_none());
     assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CODEX));
     fixture.retire().await;
@@ -735,19 +742,25 @@ async fn another_switch_while_one_is_pending_carries_that_one_on_and_is_refused(
 /// the switch is not made: the conversation stays on its agent, and its next
 /// turn runs there, given nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_switch_whose_agent_cannot_open_is_not_made() {
+async fn spec_model_033_s15_handoff_not_applied() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
     *fixture.codex.open_failure.lock().unwrap() =
         Some(AgentError::Protocol("will not open".into()));
 
-    assert!(matches!(fixture.switch(&id, "switch").await, Ok(false)));
+    assert!(matches!(
+        fixture.switch(&id, "switch").await,
+        Err(ConversationError::SelectionNotApplied {
+            code: ConversationErrorCode::AgentOperationFailed
+        })
+    ));
     let settled = fixture
         .metadata
-        .agent_switch(&id, "switch")
+        .selection(&id, "switch")
         .await
         .unwrap()
+        .and_then(SelectionRecord::switch)
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::NotApplied);
     let record = fixture.record(&id).await;
@@ -755,7 +768,12 @@ async fn a_switch_whose_agent_cannot_open_is_not_made() {
     assert_eq!(record.model().as_str(), "test");
     assert!(fixture.snapshot(&id).await.handoffs.is_empty());
     // The same request answers as it settled, trying nothing again.
-    assert!(matches!(fixture.switch(&id, "switch").await, Ok(false)));
+    assert!(matches!(
+        fixture.switch(&id, "switch").await,
+        Err(ConversationError::SelectionNotApplied {
+            code: ConversationErrorCode::AgentOperationFailed
+        })
+    ));
 
     fixture.turn(&id, "second").await;
     let given = fixture
@@ -775,7 +793,7 @@ async fn a_switch_whose_agent_cannot_open_is_not_made() {
 /// signed in where the conversation runs: the switch is refused with that
 /// reason, not a bare not-applied, and the conversation stays on its agent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_switch_to_an_agent_not_signed_in_is_refused_as_sign_in_required() {
+async fn spec_model_040_failure_code_before_slot_publish() {
     let fixture = Fixture::new();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
@@ -786,17 +804,18 @@ async fn a_switch_to_an_agent_not_signed_in_is_refused_as_sign_in_required() {
     assert!(
         matches!(
             refused,
-            Err(ConversationError::Agent(
-                AgentError::AuthenticationRequired { .. }
-            ))
+            Err(ConversationError::SelectionNotApplied {
+                code: ConversationErrorCode::AgentSignInRequired
+            })
         ),
         "{refused:?}"
     );
     let settled = fixture
         .metadata
-        .agent_switch(&id, "switch")
+        .selection(&id, "switch")
         .await
         .unwrap()
+        .and_then(SelectionRecord::switch)
         .unwrap();
     assert_eq!(settled.state, ConversationAgentSwitchState::NotApplied);
     assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
@@ -914,9 +933,10 @@ async fn a_switch_is_refused_while_a_restart_left_a_turn_owed() {
     );
     assert!(fixture
         .metadata
-        .agent_switch(&id, "owed")
+        .selection(&id, "owed")
         .await
         .unwrap()
+        .and_then(SelectionRecord::switch)
         .is_none());
     assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
     marks.clear(&id).await.unwrap();
@@ -1070,9 +1090,10 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     assert_eq!(
         fixture
             .metadata
-            .agent_switch(&id, "original-switch")
+            .selection(&id, "original-switch")
             .await
             .unwrap()
+            .and_then(SelectionRecord::switch)
             .unwrap()
             .state,
         ConversationAgentSwitchState::Pending
@@ -1148,9 +1169,10 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     assert_eq!(
         fixture
             .metadata
-            .agent_switch(&id, "original-switch")
+            .selection(&id, "original-switch")
             .await
             .unwrap()
+            .and_then(SelectionRecord::switch)
             .unwrap()
             .state,
         ConversationAgentSwitchState::Pending
@@ -1194,9 +1216,10 @@ async fn a_pending_agent_switch_retries_invalidation_as_its_original_request() {
     assert_eq!(
         fixture
             .metadata
-            .agent_switch(&id, "original-switch")
+            .selection(&id, "original-switch")
             .await
             .unwrap()
+            .and_then(SelectionRecord::switch)
             .unwrap()
             .state,
         ConversationAgentSwitchState::Applied
@@ -1374,9 +1397,10 @@ async fn scheduled_delivery_recovers_pending_selection_before_fresh_classificati
     assert_eq!(
         fixture
             .metadata
-            .agent_switch(&id, "pending-selection")
+            .selection(&id, "pending-selection")
             .await
             .unwrap()
+            .and_then(SelectionRecord::switch)
             .unwrap()
             .state,
         ConversationAgentSwitchState::Applied
@@ -1639,14 +1663,16 @@ async fn an_applied_pre_fix_selection_still_refuses_its_continuation_after_retur
                 ConversationModelId::new("test").unwrap()
             )
             .await
-            .unwrap());
+            .unwrap()
+            .is_some());
         for request in ["old-away", "old-back"] {
             assert_eq!(
                 fixture
                     .metadata
-                    .agent_switch(&id, request)
+                    .selection(&id, request)
                     .await
                     .unwrap()
+                    .and_then(SelectionRecord::switch)
                     .unwrap()
                     .state,
                 ConversationAgentSwitchState::Applied
@@ -2254,5 +2280,574 @@ async fn a_refused_resume_opens_a_new_session_once_and_the_message_goes_on() {
         .await
         .unwrap();
     assert_eq!(view.lifecycle.failure, None);
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_040_diagnostic_not_persisted_stays_pending() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    fixture.turn(&id, "first").await;
+    let raw = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    raw.execute_batch("CREATE TRIGGER block_code BEFORE UPDATE OF failure_code ON agent_switches BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    *fixture.codex.open_failure.lock().unwrap() =
+        Some(AgentError::AuthenticationRequired { diagnostic: None });
+    let result = fixture.switch(&id, "switch").await;
+    assert!(
+        matches!(result, Err(ConversationError::Unavailable)),
+        "{result:?}"
+    );
+    let pending = fixture
+        .metadata
+        .pending_agent_switch(&id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pending.failure_code, None);
+    assert_eq!(pending.request_id, "switch");
+    raw.execute_batch("DROP TRIGGER block_code").unwrap();
+    drop(raw);
+    *fixture.codex.open_failure.lock().unwrap() =
+        Some(AgentError::AuthenticationRequired { diagnostic: None });
+    for _ in 0..2 {
+        let retry = fixture.switch(&id, "switch").await;
+        assert!(
+            matches!(
+                retry,
+                Err(ConversationError::SelectionNotApplied {
+                    code: ConversationErrorCode::AgentSignInRequired
+                })
+            ),
+            "{retry:?}"
+        );
+    }
+    assert!(fixture
+        .metadata
+        .pending_agent_switch(&id)
+        .await
+        .unwrap()
+        .is_none());
+    assert!(fixture.snapshot(&id).await.handoffs.is_empty());
+    fixture.retire().await;
+}
+
+impl Fixture {
+    fn with_models(mut self) -> Self {
+        Arc::get_mut(&mut self.service.inner).unwrap().agents =
+            crate::conversation_test_support::mode_agents(
+                self.claude.clone(),
+                Arc::new(crate::conversation_test_support::AcceptingAudit),
+            );
+        self
+    }
+
+    fn invalidations(&self, request: &str) -> Vec<String> {
+        let db =
+            Connection::open(self._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
+        let mut query = db
+            .prepare("SELECT selection_kind FROM usage_limit_invalidation WHERE request_id = ?1")
+            .unwrap();
+        query
+            .query_map([request], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+}
+
+async fn recover_scheduled_fallback(transferred: bool) {
+    use crate::application::{
+        ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
+    };
+    use nessa_conversation_core::selection::Cause;
+    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+
+    let fixture = Fixture::new().with_models();
+    let id = fixture.create().await;
+    let schedule = fixture.schedules(true).await;
+    fixture.blocked(&id, "blocked-turn", AgentId::CLAUDE).await;
+    fixture
+        .service
+        .reconcile_usage_limit_schedule(&id)
+        .await
+        .unwrap();
+    let row = schedule.open(&id.to_string()).await.unwrap().unwrap();
+    drop(schedule);
+    let before = fixture.snapshot(&id).await.provider;
+    let actor = caller("scheduled-choice");
+    let m = ConversationModelRequest {
+        conversation_id: id.clone(),
+        organization_id: actor.organization_id,
+        initiator_principal_id: actor.principal_id,
+        initiator_surface_id: actor.surface_id,
+        request_id: actor.action_id,
+        agent: AgentId::CLAUDE,
+        prior_model: ConversationModelId::new("test").unwrap(),
+        requested_model: ConversationModelId::new("second-model").unwrap(),
+        prior_approval_mode: ConversationApprovalMode::Ask,
+        requested_identity: ProviderIdentity::new(before.name(), "second-model", before.context())
+            .unwrap(),
+        prior_identity: before,
+        state: ConversationModelRequestState::Pending,
+        requested_at_ms: 42,
+        application: None,
+        recovery: None,
+        terminal_failure_code: None,
+    };
+    fixture
+        .metadata
+        .begin_model_change(m.clone())
+        .await
+        .unwrap();
+    fixture
+        .metadata
+        .observe_model_application(
+            &id,
+            &m.request_id,
+            ConversationModelApplication::Refused(Cause::ProviderDeclined),
+        )
+        .await
+        .unwrap();
+    if transferred {
+        fixture
+            .metadata
+            .hand_off_model_request(ConversationAgentSwitch {
+                conversation_id: id.clone(),
+                organization_id: m.organization_id,
+                initiator_principal_id: m.initiator_principal_id,
+                initiator_surface_id: m.initiator_surface_id,
+                request_id: m.request_id.clone(),
+                prior_agent: m.agent,
+                requested_agent: m.agent,
+                prior_model: m.prior_model,
+                requested_model: m.requested_model,
+                prior_mode: m.prior_approval_mode,
+                target_mode: ConversationApprovalMode::Ask,
+                origin: SwitchOrigin::SetModelFallback,
+                state: ConversationAgentSwitchState::Pending,
+                failure_code: None,
+                requested_at_ms: m.requested_at_ms,
+            })
+            .await
+            .unwrap();
+    }
+    let fixture = fixture.restart().await.with_models();
+    let schedule = fixture.schedules(true).await;
+    let db = Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE message SET due_at_ms = ?1 WHERE execution_id = ?2",
+        nessa_local_database::rusqlite::params![
+            i64::try_from(TestClock.unix_milliseconds()).unwrap(),
+            row.execution_id
+        ],
+    )
+    .unwrap();
+    fixture.service.deliver_due_scheduled().await;
+    let saved = fixture
+        .metadata
+        .selection(&id, &m.request_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let SelectionRecord::Switch(s, Some(native)) = saved else {
+        panic!("{saved:?}")
+    };
+    assert_eq!(native.state, ConversationModelRequestState::HandedOff);
+    assert_eq!(s.state, ConversationAgentSwitchState::Applied);
+    assert_eq!(s.origin, SwitchOrigin::SetModelFallback);
+    assert_eq!(fixture.record(&id).await.model().as_str(), "second-model");
+    assert!(fixture.claude.model_updates.lock().unwrap().is_empty());
+    assert_eq!(fixture.invalidations(&m.request_id), ["agent"]);
+    assert!(schedule.open(&id.to_string()).await.unwrap().is_none());
+    assert!(
+        !fixture.snapshot(&id).await.invocations.iter().any(|inv| inv
+            .request
+            .execution_id
+            .as_str()
+            == row.execution_id)
+    );
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_060_scheduled_delivery_meets_pending_fallback() {
+    recover_scheduled_fallback(true).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_060_scheduled_delivery_meets_s13() {
+    recover_scheduled_fallback(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_040_one_invalidation_per_selection() {
+    for (direct, fallback, kind) in [
+        (false, false, "model"),
+        (true, false, "agent"),
+        (false, true, "agent"),
+    ] {
+        let fixture = Fixture::new().with_models();
+        let id = fixture.create().await;
+        let _schedule = fixture.schedules(true).await;
+        fixture.blocked(&id, "blocked-turn", AgentId::CLAUDE).await;
+        fixture.claude.no_live_model.store(direct, Ordering::SeqCst);
+        fixture
+            .claude
+            .decline_model
+            .store(fallback, Ordering::SeqCst);
+        for attempt in 0..2 {
+            let result = fixture
+                .service
+                .set_model(
+                    id.clone(),
+                    caller("invalidation"),
+                    Some(AgentId::CLAUDE),
+                    ConversationModelId::new("second-model").unwrap(),
+                )
+                .await;
+            if let Err(error) = result {
+                let saved = fixture.metadata.selection(&id, "invalidation").await;
+                let live = fixture
+                    .service
+                    .live_now(&id, &caller("status"))
+                    .await
+                    .unwrap();
+                let phase = live.map(|session| session.agent.attachment_status().phase());
+                panic!("direct={direct} fallback={fallback} attempt={attempt} {phase:?} {error:?} {saved:?}");
+            }
+            assert_eq!(fixture.invalidations("invalidation"), [kind]);
+        }
+        fixture.retire().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_060_competing_settlement_one_invalidation() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    let _schedule = fixture.schedules(true).await;
+    fixture.blocked(&id, "blocked-turn", AgentId::CLAUDE).await;
+    let db = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER block_applied BEFORE UPDATE ON agent_switches WHEN NEW.state = 'applied' BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    assert!(fixture.switch(&id, "compete").await.is_err());
+    let s = fixture
+        .metadata
+        .pending_agent_switch(&id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(fixture.snapshot(&id).await.handoffs.len(), 1);
+    db.execute_batch("DROP TRIGGER block_applied").unwrap();
+    let actor = caller("compete").actor().unwrap();
+    let (completion, waiter) = tokio::join!(
+        fixture.service.settle_if_saved(&id, &s),
+        fixture.service.settle_switch(&id, &s, &actor, None)
+    );
+    let applied = completion.unwrap().unwrap();
+    assert_eq!(applied, waiter.unwrap());
+    assert_eq!(applied.state, ConversationAgentSwitchState::Applied);
+    assert_eq!(fixture.invalidations("compete"), ["agent"]);
+    fixture.retire().await;
+}
+
+async fn recover_saved_mode(drop_target: bool) {
+    let fixture = Fixture::new().with_models();
+    let id = fixture.create().await;
+    fixture.turn(&id, "first").await;
+    fixture
+        .service
+        .set_approval_mode(id.clone(), caller("full"), ConversationApprovalMode::Full)
+        .await
+        .unwrap();
+    fixture.claude.no_live_model.store(true, Ordering::SeqCst);
+    let db = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    db.execute_batch("CREATE TRIGGER block_applied BEFORE UPDATE ON agent_switches WHEN NEW.state = 'applied' BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    let model = ConversationModelId::new("second-model").unwrap();
+    assert!(fixture
+        .service
+        .set_model(
+            id.clone(),
+            caller("saved"),
+            Some(AgentId::CLAUDE),
+            model.clone()
+        )
+        .await
+        .is_err());
+    assert_eq!(fixture.snapshot(&id).await.handoffs.len(), 1);
+    assert_eq!(
+        fixture.record(&id).await.approval_mode(),
+        ConversationApprovalMode::Full
+    );
+    let fixture = fixture.restart().await.with_models();
+    db.execute_batch("DROP TRIGGER block_applied").unwrap();
+    if drop_target {
+        *fixture.claude.target_error.lock().unwrap() =
+            Some(ConversationError::ApprovalModeUnavailable);
+    }
+    let selected = fixture
+        .service
+        .set_model(
+            id.clone(),
+            caller("saved"),
+            Some(AgentId::CLAUDE),
+            model.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(selected.approval_mode, ConversationApprovalMode::Ask);
+    assert_eq!(fixture.claude.open_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        fixture.record(&id).await.approval_mode(),
+        selected.approval_mode
+    );
+    assert_eq!(fixture.record(&id).await.model(), &model);
+    if drop_target {
+        assert!(matches!(
+            fixture.service.read(id, caller("read")).await,
+            Err(ConversationError::ApprovalModeUnavailable)
+        ));
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_050_crash_after_attach_settles_target_mode() {
+    recover_saved_mode(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_050_catalog_drops_target_after_save() {
+    recover_saved_mode(true).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_060_prior_stop_audit_blocks_opening_across_reopen_and_delivery() {
+    use crate::application::SwitchAuditPhase;
+    use crate::conversation_test_support::RecordingModeAudit;
+    let audit = Arc::new(RecordingModeAudit::default());
+    *audit.refuse_switch_phase.lock().unwrap() = Some(SwitchAuditPhase::PriorStopped);
+    let mut fixture = Fixture::new();
+    Arc::get_mut(&mut fixture.service.inner).unwrap().mode_audit = audit.clone();
+    let id = fixture.create().await;
+    let schedule = fixture.schedules(true).await;
+    fixture.blocked(&id, "blocked", AgentId::CLAUDE).await;
+    fixture
+        .service
+        .reconcile_usage_limit_schedule(&id)
+        .await
+        .unwrap();
+    let row = schedule.open(&id.to_string()).await.unwrap().unwrap();
+    drop(schedule);
+    assert!(matches!(
+        fixture.switch(&id, "audit").await,
+        Err(ConversationError::Audit)
+    ));
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 0);
+    let mut fixture = fixture.restart().await;
+    Arc::get_mut(&mut fixture.service.inner).unwrap().mode_audit = audit.clone();
+    let _schedule = fixture.schedules(true).await;
+    assert!(matches!(
+        fixture.switch(&id, "audit").await,
+        Err(ConversationError::Audit)
+    ));
+    assert!(matches!(
+        fixture.service.resolve(&id, &caller("other")).await,
+        Err(ConversationError::RequestConflict)
+    ));
+    let db = Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
+    assert_eq!(
+        db.execute(
+            "UPDATE message SET due_at_ms = ?1 WHERE execution_id = ?2",
+            nessa_local_database::rusqlite::params![
+                i64::try_from(TestClock.unix_milliseconds()).unwrap(),
+                row.execution_id
+            ]
+        )
+        .unwrap(),
+        1
+    );
+    fixture.service.deliver_due_scheduled().await;
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 0);
+    assert!(fixture
+        .metadata
+        .pending_agent_switch(&id)
+        .await
+        .unwrap()
+        .is_some());
+    *audit.refuse_switch_phase.lock().unwrap() = None;
+    assert!(fixture.switch(&id, "audit").await.unwrap());
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.invalidations("audit"), ["agent"]);
+    let phases: Vec<_> = audit
+        .switches
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, phase, _)| *phase)
+        .collect();
+    let stopped = phases
+        .iter()
+        .position(|p| *p == SwitchAuditPhase::PriorStopped)
+        .unwrap();
+    let opened = phases
+        .iter()
+        .position(|p| *p == SwitchAuditPhase::Opened)
+        .unwrap();
+    assert!(stopped < opened);
+    fixture.retire().await;
+}
+
+#[tokio::test]
+async fn spec_model_040_retained_failure_retries_its_diagnostic_before_settlement() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    fixture.turn(&id, "first").await;
+    fixture.interrupt_switch(&id).await;
+    let raw = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    raw.execute_batch("CREATE TRIGGER block_code BEFORE UPDATE OF failure_code ON agent_switches BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    let slot = Arc::new(Slot::new(1));
+    slot.started.store(true, Ordering::SeqCst);
+    slot.acquisition
+        .complete(true, fixture.service.inner.deletion_budgets.stop)
+        .await;
+    assert!(slot
+        .value
+        .set(Err(OpeningFailure {
+            pending_diagnostic: Some(Box::new(
+                fixture
+                    .metadata
+                    .pending_agent_switch(&id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+            )),
+            cause: ConversationError::ApprovalModeUncertain,
+            holds: true,
+        }))
+        .is_ok());
+    fixture
+        .service
+        .inner
+        .conversations
+        .lock()
+        .await
+        .insert(id.clone(), slot.clone());
+    for expected in [None, Some(ConversationErrorCode::ApprovalModeUncertain)] {
+        if expected.is_some() {
+            raw.execute_batch("DROP TRIGGER block_code").unwrap();
+        }
+        assert!(matches!(
+            fixture.switch(&id, "interrupted").await,
+            Err(ConversationError::Unavailable)
+        ));
+        assert_eq!(
+            fixture
+                .metadata
+                .pending_agent_switch(&id)
+                .await
+                .unwrap()
+                .unwrap()
+                .failure_code,
+            expected
+        );
+        assert!(Arc::ptr_eq(
+            &slot,
+            &fixture.service.inner.conversations.lock().await[&id]
+        ));
+    }
+    fixture.service.release_slot(&id, &slot).await;
+    for _ in 0..2 {
+        assert!(matches!(
+            fixture.switch(&id, "interrupted").await,
+            Err(ConversationError::SelectionNotApplied {
+                code: ConversationErrorCode::ApprovalModeUncertain
+            })
+        ));
+    }
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 0);
+    fixture.retire().await;
+}
+
+#[tokio::test]
+async fn spec_model_040_applied_replay_ignores_the_new_selections_broken_schedule() {
+    let fixture = Fixture::new().with_models();
+    let id = fixture.create().await;
+    let _schedule = fixture.schedules(true).await;
+    fixture.turn(&id, "first").await;
+    let select = |request: &str, model: &str| {
+        fixture.service.set_model(
+            id.clone(),
+            caller(request),
+            Some(AgentId::CLAUDE),
+            ConversationModelId::new(model).unwrap(),
+        )
+    };
+    let original = select("r1", "second-model").await.unwrap();
+    select("r2", "test").await.unwrap();
+    let db = Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE preference RENAME TO unavailable; ALTER TABLE message RENAME TO offline;",
+    )
+    .unwrap();
+    let replay = select("r1", "second-model").await.unwrap();
+    assert_eq!(replay, original);
+    assert_eq!(fixture.record(&id).await.model().as_str(), "test");
+    assert_eq!(fixture.claude.model_updates.lock().unwrap().len(), 2);
+    assert_eq!(fixture.invalidations("r1"), ["model"]);
+    assert_eq!(fixture.invalidations("r2"), ["model"]);
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_model_060_retry_stops_retained_prior_before_audit() {
+    use crate::application::SwitchAuditPhase;
+    use crate::conversation_test_support::RecordingModeAudit;
+    let audit = Arc::new(RecordingModeAudit::default());
+    *audit.refuse_switch_phase.lock().unwrap() = Some(SwitchAuditPhase::Requested);
+    let mut fixture = Fixture::new();
+    Arc::get_mut(&mut fixture.service.inner).unwrap().mode_audit = audit.clone();
+    let id = fixture.create().await;
+    fixture.turn(&id, "first").await;
+    let prior = fixture.service.inner.conversations.lock().await[&id].clone();
+    let raw = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    raw.execute_batch("CREATE TRIGGER block_code BEFORE UPDATE OF failure_code ON agent_switches BEGIN SELECT RAISE(ABORT,'fail'); END;").unwrap();
+    assert!(matches!(
+        fixture.switch(&id, "audit").await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert_eq!(fixture.claude.close_calls.load(Ordering::SeqCst), 0);
+    raw.execute_batch("DROP TRIGGER block_code").unwrap();
+    *audit.refuse_switch_phase.lock().unwrap() = None;
+    let (resume, gate) = tokio::sync::oneshot::channel();
+    *fixture.claude.close_gate.lock().unwrap() = Some(gate);
+    {
+        let retry = fixture.switch(&id, "audit");
+        tokio::pin!(retry);
+        tokio::select! {
+            _=async {while fixture.claude.close_calls.load(Ordering::SeqCst)==0 {tokio::task::yield_now().await;}} => (),
+            result=&mut retry => panic!("answered before prior release {result:?}"),
+        }
+        assert!(Arc::ptr_eq(
+            &prior,
+            &fixture.service.inner.conversations.lock().await[&id]
+        ));
+        assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 0);
+        assert!(!audit
+            .switches
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, phase, _)| *phase == SwitchAuditPhase::PriorStopped));
+        drop(prior);
+        resume.send(()).unwrap();
+        assert!(retry.await.unwrap());
+    }
+    assert!(audit
+        .switches
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(_, phase, _)| *phase == SwitchAuditPhase::PriorStopped));
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 1);
     fixture.retire().await;
 }

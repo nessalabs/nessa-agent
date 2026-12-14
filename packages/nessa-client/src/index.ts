@@ -518,6 +518,8 @@ export type {
   ConversationDisposition,
   ConversationPendingMode,
   ConversationMutationResult,
+  ConversationSwitchAgentResult,
+  ConversationExpectedSelection,
   ConversationReorderResult,
   ConversationReorderOutcome,
   ConversationCreateResult,

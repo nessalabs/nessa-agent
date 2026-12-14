@@ -2,6 +2,7 @@
 //! agent is stopped before anything is erased, the deletion is recorded before
 //! its history goes, and a repeat finishes whatever did not.
 use super::*;
+use crate::application::SelectionRecord;
 use crate::application::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
 };
@@ -34,6 +35,7 @@ use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_protocol::conversation::view::ConversationMessageStatus;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::application::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
@@ -765,12 +767,26 @@ impl ConversationRepository for Unfenceable {
     ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
         self.0.pending_agent_switch(id)
     }
-    fn agent_switch(
+    fn selection(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
-        self.0.agent_switch(id, request_id)
+    ) -> ConversationFuture<'_, Option<SelectionRecord>> {
+        self.0.selection(id, request_id)
+    }
+    fn note_switch_failure(
+        &self,
+        id: &ConversationId,
+        request_id: &str,
+        code: ConversationErrorCode,
+    ) -> ConversationFuture<'_, ()> {
+        self.0.note_switch_failure(id, request_id, code)
+    }
+    fn hand_off_model_request(
+        &self,
+        request: crate::application::ConversationAgentSwitch,
+    ) -> ConversationFuture<'_, crate::application::ConversationAgentSwitch> {
+        self.0.hand_off_model_request(request)
     }
     fn finish_agent_switch(
         &self,
@@ -792,13 +808,7 @@ impl ConversationRepository for Unfenceable {
     ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
         self.0.pending_model_change(id)
     }
-    fn model_change(
-        &self,
-        id: &ConversationId,
-        request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
-        self.0.model_change(id, request_id)
-    }
+
     fn observe_model_application(
         &self,
         id: &ConversationId,
@@ -813,8 +823,10 @@ impl ConversationRepository for Unfenceable {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
+        terminal_failure_code: Option<ConversationErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
-        self.0.finish_model_change(id, request_id, state)
+        self.0
+            .finish_model_change(id, request_id, state, terminal_failure_code)
     }
 
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>> {
@@ -1006,12 +1018,26 @@ impl ConversationRepository for Faulty {
     ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
         self.repository.pending_agent_switch(id)
     }
-    fn agent_switch(
+    fn selection(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
-        self.repository.agent_switch(id, request_id)
+    ) -> ConversationFuture<'_, Option<SelectionRecord>> {
+        self.repository.selection(id, request_id)
+    }
+    fn note_switch_failure(
+        &self,
+        id: &ConversationId,
+        request_id: &str,
+        code: ConversationErrorCode,
+    ) -> ConversationFuture<'_, ()> {
+        self.repository.note_switch_failure(id, request_id, code)
+    }
+    fn hand_off_model_request(
+        &self,
+        request: crate::application::ConversationAgentSwitch,
+    ) -> ConversationFuture<'_, crate::application::ConversationAgentSwitch> {
+        self.repository.hand_off_model_request(request)
     }
     fn finish_agent_switch(
         &self,
@@ -1033,13 +1059,7 @@ impl ConversationRepository for Faulty {
     ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
         self.repository.pending_model_change(id)
     }
-    fn model_change(
-        &self,
-        id: &ConversationId,
-        request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
-        self.repository.model_change(id, request_id)
-    }
+
     fn observe_model_application(
         &self,
         id: &ConversationId,
@@ -1054,8 +1074,10 @@ impl ConversationRepository for Faulty {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
+        terminal_failure_code: Option<ConversationErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
-        self.repository.finish_model_change(id, request_id, state)
+        self.repository
+            .finish_model_change(id, request_id, state, terminal_failure_code)
     }
 
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>> {
@@ -2197,12 +2219,26 @@ impl ConversationRepository for PausingRepository {
     ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
         self.inner.pending_agent_switch(id)
     }
-    fn agent_switch(
+    fn selection(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
-        self.inner.agent_switch(id, request_id)
+    ) -> ConversationFuture<'_, Option<SelectionRecord>> {
+        self.inner.selection(id, request_id)
+    }
+    fn note_switch_failure(
+        &self,
+        id: &ConversationId,
+        request_id: &str,
+        code: ConversationErrorCode,
+    ) -> ConversationFuture<'_, ()> {
+        self.inner.note_switch_failure(id, request_id, code)
+    }
+    fn hand_off_model_request(
+        &self,
+        request: crate::application::ConversationAgentSwitch,
+    ) -> ConversationFuture<'_, crate::application::ConversationAgentSwitch> {
+        self.inner.hand_off_model_request(request)
     }
     fn finish_agent_switch(
         &self,
@@ -2224,13 +2260,7 @@ impl ConversationRepository for PausingRepository {
     ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
         self.inner.pending_model_change(id)
     }
-    fn model_change(
-        &self,
-        id: &ConversationId,
-        request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
-        self.inner.model_change(id, request_id)
-    }
+
     fn observe_model_application(
         &self,
         id: &ConversationId,
@@ -2245,8 +2275,10 @@ impl ConversationRepository for PausingRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
+        terminal_failure_code: Option<ConversationErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
-        self.inner.finish_model_change(id, request_id, state)
+        self.inner
+            .finish_model_change(id, request_id, state, terminal_failure_code)
     }
 
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<Conversation>> {
@@ -2568,6 +2600,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
             caller("send-1"),
             "turn-1".into(),
             SubmittedMessage {
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "read this".into(),

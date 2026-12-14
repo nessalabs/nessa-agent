@@ -4122,6 +4122,7 @@ dependencies = [
  "nessa-auth",
  "nessa-browser-contracts",
  "nessa-changes",
+ "nessa-conversation-core",
  "nessa-deployment",
  "nessa-device-pairing",
  "nessa-https-archives",
@@ -4155,6 +4156,10 @@ dependencies = [
  "workspace_sdk",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-conversation-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-deployment"

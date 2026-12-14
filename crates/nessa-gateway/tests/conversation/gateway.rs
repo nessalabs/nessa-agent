@@ -1,5 +1,6 @@
 /// Product conversation boundaries exercise current authorization before any agent effect.
 mod gateway {
+    include!("gateway_selection.rs");
     use super::super::conversation_support;
     use super::*;
     use crate::conversation::application::ConversationLimits;

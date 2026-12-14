@@ -143,6 +143,8 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::RevisionChanged => "revision-changed",
         E::ApprovalModeNotApplied => "approval-mode-not-applied",
         E::ApprovalModeUncertain => "approval-mode-uncertain",
+        E::SelectionChanged => "selection-changed",
+        E::SelectionNotApplied { code } => code.as_str(),
         E::ModelChangeNotApplied => "model-change-not-applied",
         E::ModelChangeUncertain => "model-change-uncertain",
         E::Capacity => "capacity",

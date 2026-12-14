@@ -123,6 +123,7 @@ async fn attempt(
             caller("panel", action),
             execution.into(),
             SubmittedMessage {
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: text.into(),

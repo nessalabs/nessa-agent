@@ -29,7 +29,7 @@ use crate::application::agent_execution::permissions::{
 use crate::application::agent_execution::providers::{
     ApprovalMode, CleanupFuture, CleanupReport, ExecutionEventStream, ExecutionReport,
     ExecutionReportSource, FailedOpenCauseSource, FailedOpenCleanup, ImageInputRefusal,
-    ModelChange, ModelChangeEffect, NativeExecutionHandoff, ObservationFailure,
+    ModelChange, ModelChangeCause, ModelChangeEffect, NativeExecutionHandoff, ObservationFailure,
     ObservationFailureCause, OpenedProviderSession, ProviderCleanup, ProviderExecutionFuture,
     ProviderExecutionReply, ProviderInputFuture, ProviderObservationFuture, ProviderOpenControl,
     ProviderOpenError, ProviderOpenRequest, ProviderOperationCapabilities,
@@ -823,6 +823,7 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                         error.cause,
                         ProviderSessionState::CleanupRequired,
                     )
+                    .with_model_change_cause(ModelChangeCause::Interrupted)
                 })?
                 .commands
                 .clone();
@@ -832,18 +833,24 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
             )
             .map_err(|error| {
                 ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
+                    .with_model_change_cause(ModelChangeCause::Interrupted)
             })?;
-            let effect = receiver
-                .await
-                .unwrap_or(Err(AgentError::Closed))
-                .map_err(|error| {
-                    ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
-                })?;
+            let effect = match receiver.await {
+                Ok(result) => result?,
+                Err(_) => {
+                    return Err(ProviderOperationFailure::new(
+                        AgentError::Closed,
+                        ProviderSessionState::CleanupRequired,
+                    )
+                    .with_model_change_cause(ModelChangeCause::Interrupted));
+                }
+            };
             let mode = effect.approval_mode().ok_or_else(|| {
                 ProviderOperationFailure::new(
                     AgentError::Protocol("model reply omitted mode".into()),
                     ProviderSessionState::CleanupRequired,
                 )
+                .with_model_change_cause(ModelChangeCause::ProviderAnswer)
             })?;
             self.factory
                 .profile
@@ -852,6 +859,7 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 .retain_model_configuration(&capabilities, mode, effect.effort_level().cloned())
                 .map_err(|error| {
                     ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
+                        .with_model_change_cause(ModelChangeCause::ProviderAnswer)
                 })?;
             *self
                 .factory
@@ -1454,7 +1462,7 @@ pub(crate) struct DispatchedPrompt {
 pub(crate) enum Command {
     SetModel(
         Box<(ModelChange, EffectiveCapabilities)>,
-        oneshot::Sender<Result<ModelChangeEffect, AgentError>>,
+        oneshot::Sender<ProviderOperationResult<ModelChangeEffect>>,
     ),
     SetApprovalMode(ApprovalMode, oneshot::Sender<Result<(), AgentError>>),
     /// A reasoning effort level the application has already checked is offered.

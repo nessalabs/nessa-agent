@@ -205,6 +205,75 @@ async fn live_nested_responses_observe_earliest_execution_or_steering_deadline()
 }
 
 #[tokio::test]
+async fn a_withdrawn_question_records_delivery_at_the_model_rpc_deadline() {
+    let (mut worker, mut execution, mut events, _recovery, clock) = blocked_worker("", false).await;
+    let audit = Arc::new(Audit::default());
+    worker.audit = audit.clone();
+    worker
+        .question(
+            &mut execution,
+            RpcId::Number(78),
+            ask_params("question_0"),
+            None,
+        )
+        .await
+        .map_err(WorkerFailure::into_error)
+        .unwrap();
+    let began = clock.now();
+    let model_deadline = began + Duration::from_millis(20);
+    worker.active.as_mut().unwrap().deadline = Some(began + Duration::from_secs(60));
+    let withdrawal = serde_json::from_value(
+        json!({"jsonrpc":"2.0","method":"$/cancel_request","params":{"requestId":78}}),
+    )
+    .unwrap();
+    assert_eq!(
+        ending_at(
+            &clock,
+            model_deadline,
+            worker.message(&mut execution, withdrawal, Some(model_deadline)),
+        )
+        .await
+        .map_err(WorkerFailure::into_error),
+        Err(AgentError::Deadline)
+    );
+    assert!(worker.questions.is_empty());
+    assert!(matches!(
+        promptly(events.recv()).await.unwrap().update(),
+        ExecutionUpdate::QuestionAsked { .. }
+    ));
+    assert!(matches!(
+        promptly(events.recv()).await.unwrap().update(),
+        ExecutionUpdate::QuestionClosed { .. }
+    ));
+    {
+        let records = audit.records.lock().unwrap();
+        let [answer] = records
+            .iter()
+            .filter_map(|record| match record {
+                ExecutionAuditRecord::QuestionAnswered(answer) => Some(answer),
+                _ => None,
+            })
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("expected one withdrawal audit record")
+        };
+        assert_eq!(
+            answer.response(),
+            &QuestionResponse::Cancelled(QuestionCancellation::ProviderWithdrawal)
+        );
+        assert_eq!(
+            answer.delivery(),
+            &PermissionAnswerDelivery::Failed(AgentError::Deadline)
+        );
+    }
+    worker
+        .scope
+        .cleanup(Duration::ZERO, Duration::from_secs(2))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn completion_permission_timeout_does_not_restart_shutdown_grace() {
     for reject_audit in [false, true] {
         let (mut worker, mut execution, _events, recovery, clock) = blocked_worker("", true).await;

@@ -1,6 +1,19 @@
-/** A model request is an intent, never the source's confirmed selection. */
 import type { ModelRef } from "./workspace-index"
 import type { WorkspaceFailureReason } from "./failure"
+
+export interface ModelSelection {
+  readonly agent: string
+  readonly modelId: string
+}
+
+export interface ModelAttempt {
+  readonly requestId: string
+  readonly method: "setModel" | "switchAgent"
+}
+
+export function sameSelection(a: ModelSelection, b: ModelSelection): boolean {
+  return a.agent === b.agent && a.modelId === b.modelId
+}
 
 export type ModelEffect = "subsequentResponses" | "nextTurn"
 export interface ModelReceipt {
@@ -8,20 +21,35 @@ export interface ModelReceipt {
   readonly model: string
   readonly approvalMode: "ask" | "auto" | "full"
   readonly effect: ModelEffect
-  /** A post-control read and actual source frame settled configuration, not necessarily this target. */
-  readonly sourceReconciled: boolean
 }
-export type ModelChoice = {
-  readonly requestId: string
+interface ModelTarget {
+  readonly messageId: string
   readonly model: ModelRef
-} & (
-  | { readonly state: "asking" | "acknowledged" }
-  | {
-      readonly state: "refused" | "recovery_required"
-      readonly reason: WorkspaceFailureReason
-      readonly code?: string
-    }
-)
+  readonly selection: ModelSelection
+}
+
+interface ModelRequest extends ModelTarget {
+  readonly attempt: ModelAttempt
+}
+
+interface ModelFailure extends ModelRequest {
+  readonly state: "refused" | "unknown"
+  readonly reason: WorkspaceFailureReason
+  readonly code?: string
+}
+
+export type ModelChoice =
+  | (ModelRequest & { readonly state: "asking" })
+  | (ModelRequest & { readonly state: "refresh-required" })
+  | (ModelRequest & { readonly state: "refreshing" })
+  | ModelFailure
+  | (ModelTarget & { readonly state: "superseded" })
+
+export type ModelSettlement =
+  | (ModelRequest & { readonly state: "confirmed" })
+  | (ModelRequest & { readonly state: "refresh-required" })
+  | ModelFailure
+
 export interface ModelControl {
   readonly pending?: {
     readonly requestId: string
@@ -29,18 +57,4 @@ export interface ModelControl {
     readonly status: "changing" | "recovery_required"
   }
   readonly effect?: ModelEffect
-}
-
-/** A receipt settles only after the independent source frame agrees. */
-export function modelConfirmed(
-  choice: ModelChoice,
-  confirmed: ModelRef | undefined,
-  pending: ModelControl["pending"],
-): boolean {
-  return (
-    (choice.state === "acknowledged" || choice.state === "recovery_required") &&
-    !pending &&
-    confirmed?.provider === choice.model.provider &&
-    confirmed.modelId === choice.model.modelId
-  )
 }

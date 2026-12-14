@@ -27,6 +27,7 @@
 //! history decides what is owed. A mark left behind costs one opening that
 //! finds nothing; a mark missing loses a turn, so it is written before the
 //! agent is asked.
+use super::records::SelectionHeld;
 use super::{load_conversation, provider_approval_mode, ConversationService, LiveConversation};
 use crate::application::{ConversationCaller, ConversationError, RevisionHold, UnfinishedTurns};
 use crate::timer::clock;
@@ -410,7 +411,8 @@ impl ConversationService {
         if !self.holds_open(id, &live).await || stuck(&live).await {
             if model_change_left_pending(self, id).await {
                 drop(live);
-                self.recover_model_for_resumption(id).await;
+                self.recover_model_for_resumption(SelectionHeld::of_guard(&_submissions), id)
+                    .await;
             }
             return false;
         }
@@ -420,7 +422,8 @@ impl ConversationService {
         // that holds it.
         if model_change_left_pending(self, id).await {
             drop(live);
-            self.recover_model_for_resumption(id).await;
+            self.recover_model_for_resumption(SelectionHeld::of_guard(&_submissions), id)
+                .await;
             return false;
         }
         if !matches!(self.inner.metadata.pending_mode_change(id).await, Ok(None))
@@ -781,7 +784,7 @@ impl ConversationService {
     /// Settle a model change left pending, as an opening read does, on the
     /// owner's behalf. A change that cannot be settled now stays pending,
     /// and the next retry asks again.
-    async fn recover_model_for_resumption(&self, id: &ConversationId) {
+    async fn recover_model_for_resumption(&self, held: SelectionHeld<'_>, id: &ConversationId) {
         let Ok(Some(record)) = load_conversation(self.inner.metadata.as_ref(), id).await else {
             return;
         };
@@ -792,7 +795,7 @@ impl ConversationService {
         ) else {
             return;
         };
-        let recovered = match self.recover_model_change(id, &caller).await {
+        let recovered = match self.recover_model_change(held, id, &caller).await {
             Ok(()) => self.recover_mode_change(id, &caller).await,
             Err(error) => Err(error),
         };

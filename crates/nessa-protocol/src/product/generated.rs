@@ -2299,6 +2299,8 @@ pub struct ConversationSendParams {
     pub files: Vec<LinkedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoken: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_selection: Option<ConversationExpectedSelection>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2432,6 +2434,23 @@ pub struct ConversationReceiptResult {
     pub stage: Option<ConversationCommandStage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationCommandOutcome>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSelectionErrorDetails {
+    pub selection_outcome: ConversationSelectionOutcome,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConversationSelectionOutcome {
+    #[serde(rename = "notApplied")]
+    NotApplied,
+}
+impl ConversationSelectionOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotApplied => "notApplied",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationPermissionSelectionState {
@@ -5792,6 +5811,8 @@ pub struct ConversationSetModelParams {
     pub conversation_id: String,
     pub request_id: String,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -9922,6 +9943,20 @@ pub struct NessaCloudDeadLettersResult {
 pub struct NessaCloudDismissDeadLetterParams {
     pub id: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationExpectedSelection {
+    pub agent: String,
+    pub model: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSwitchAgentResult {
+    pub request_id: String,
+    pub applied: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_mode: Option<ApprovalMode>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -13414,7 +13449,7 @@ impl ProductMethod {
             ProductMethod::ConversationReadEarlier => Some(&["ConversationEarlier"]),
             ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
             ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
-            ProductMethod::ConversationSwitchAgent => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationSwitchAgent => Some(&["ConversationSwitchAgentResult"]),
             ProductMethod::ConversationStartFresh => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
             ProductMethod::VaultStatus => Some(&["VaultStatus"]),

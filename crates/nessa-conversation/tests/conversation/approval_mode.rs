@@ -2009,6 +2009,7 @@ async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
                 .set_model(
                     id.clone(),
                     caller(),
+                    None,
                     ConversationModelId::new(model).unwrap(),
                 )
                 .await
@@ -2229,6 +2230,7 @@ async fn two_waiting_reviews(
             caller(),
             "reviews".into(),
             SubmittedMessage {
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "change files".into(),

@@ -43,11 +43,12 @@ use nessa_protocol::product::generated::{
     ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
     ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
     ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
-    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
-    ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
-    ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
-    ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
+    ConversationSandbox, ConversationSelectionErrorDetails, ConversationSelectionOutcome,
+    ConversationSendParams, ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
+    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
+    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
+    ConversationStartFreshParams, ConversationStopParams, ConversationSummary,
+    ConversationSwitchAgentParams, ConversationSwitchAgentResult,
     ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
     OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
     PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
@@ -112,18 +113,28 @@ pub async fn dispatch_from(
         Ok(response) => response,
         Err(error) => {
             trace_refusal_causes(&method, &error);
-            match error {
-                ConversationError::PermissionAnswer { error, selection } => {
-                    permission_answer_failure(&request_id, error, selection)
-                }
-                error => match agent_exit(&error) {
-                    Some(details) => {
-                        failure_with_details(&request_id, error_code(&error).as_str(), details)
-                    }
-                    None => failure(&request_id, error_code(&error).as_str()),
-                },
-            }
+            conversation_failure(&request_id, error)
         }
+    }
+}
+
+fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
+    match error {
+        ConversationError::SelectionNotApplied { code } => failure_with_details(
+            request_id,
+            code.as_str(),
+            serde_json::to_value(ConversationSelectionErrorDetails {
+                selection_outcome: ConversationSelectionOutcome::NotApplied,
+            })
+            .expect("generated error details serialize"),
+        ),
+        ConversationError::PermissionAnswer { error, selection } => {
+            permission_answer_failure(request_id, error, selection)
+        }
+        error => match agent_exit(&error) {
+            Some(details) => failure_with_details(request_id, error_code(&error).as_str(), details),
+            None => failure(request_id, error_code(&error).as_str()),
+        },
     }
 }
 
@@ -381,6 +392,11 @@ async fn answer(
                     .set_model(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        params
+                            .agent
+                            .as_deref()
+                            .map(|name| AgentId::parse(name).ok_or(ConversationError::InvalidInput))
+                            .transpose()?,
                         ConversationModelId::new(params.model)
                             .map_err(|_| ConversationError::InvalidInput)?,
                     )
@@ -390,11 +406,7 @@ async fn answer(
                     &ConversationSetModelResult {
                         request_id: params.request_id,
                         model: selected.model.as_str().into(),
-                        approval_mode: match selected.approval_mode {
-                            ConversationApprovalMode::Ask => WireApprovalMode::Ask,
-                            ConversationApprovalMode::Auto => WireApprovalMode::Auto,
-                            ConversationApprovalMode::Full => WireApprovalMode::Full,
-                        },
+                        approval_mode: wire_mode(selected.approval_mode),
                         effect: match selected.effect {
                             ConversationModelChangeEffect::SubsequentResponses => {
                                 ModelChangeEffect::SubsequentResponses
@@ -462,7 +474,7 @@ async fn answer(
             "conversation.switchAgent" => {
                 let params = target_params!(ConversationSwitchAgentParams);
                 let agent = AgentId::parse(&params.agent).ok_or(ConversationError::InvalidInput)?;
-                let applied = service
+                let mode = service
                     .switch_agent(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
@@ -471,13 +483,7 @@ async fn answer(
                             .map_err(|_| ConversationError::InvalidInput)?,
                     )
                     .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
+                Ok(success(&frame.id, &switch_result(params.request_id, mode)))
             }
             "conversation.startFresh" => {
                 let params = target_params!(ConversationStartFreshParams);
@@ -709,7 +715,7 @@ async fn answer(
                         initiation,
                         offers_remember,
                         execution_id.clone(),
-                        submitted_message(&params, client),
+                        submitted_message(&params, client)?,
                         mode,
                         on_admission,
                     )
@@ -1931,6 +1937,25 @@ fn requested_conversation_from_receipt(
         fork: false,
     })
 }
+fn switch_result(
+    request_id: String,
+    mode: Option<ConversationApprovalMode>,
+) -> ConversationSwitchAgentResult {
+    ConversationSwitchAgentResult {
+        request_id,
+        applied: mode.is_some(),
+        approval_mode: mode.map(wire_mode),
+    }
+}
+
+fn wire_mode(mode: ConversationApprovalMode) -> WireApprovalMode {
+    match mode {
+        ConversationApprovalMode::Ask => WireApprovalMode::Ask,
+        ConversationApprovalMode::Auto => WireApprovalMode::Auto,
+        ConversationApprovalMode::Full => WireApprovalMode::Full,
+    }
+}
+
 fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
     match mode {
         WireApprovalMode::Ask => ConversationApprovalMode::Ask,
@@ -2083,8 +2108,22 @@ fn wire_artifact(
 
 /// What `params` asks to send, with where it says it came from: `client`,
 /// the connection's handshake client id, and whether it was spoken.
-fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> SubmittedMessage {
-    SubmittedMessage {
+fn submitted_message(
+    params: &ConversationSendParams,
+    client: Option<&str>,
+) -> Result<SubmittedMessage, ConversationError> {
+    Ok(SubmittedMessage {
+        expected_selection: params
+            .expected_selection
+            .as_ref()
+            .map(|selection| {
+                Ok::<_, ConversationError>((
+                    AgentId::parse(&selection.agent).ok_or(ConversationError::InvalidInput)?,
+                    ConversationModelId::new(selection.model.clone())
+                        .map_err(|_| ConversationError::InvalidInput)?,
+                ))
+            })
+            .transpose()?,
         sent_from: client.map(|client| SentFrom {
             client: client.to_owned(),
             spoken: params.spoken.unwrap_or(false),
@@ -2119,7 +2158,7 @@ fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> S
             })
             .collect(),
         artifact: submitted_artifact(params.artifact.as_ref()),
-    }
+    })
 }
 /// A creation's hints, its environment among them, name a creation; a receipt
 /// for any other operation that carries one is malformed, not a lookup.
@@ -2136,6 +2175,7 @@ fn submitted_message_from_receipt(
         return Err(ConversationError::InvalidInput);
     }
     Ok(SubmittedMessage {
+        expected_selection: None,
         sent_from: None,
         uploads: params
             .uploads
@@ -2977,7 +3017,10 @@ mod sent_from {
 
     #[test]
     fn a_send_naming_an_artifact_keeps_it_on_the_submitted_message() {
-        assert_eq!(submitted_message(&params(None), None).artifact, None);
+        assert_eq!(
+            submitted_message(&params(None), None).unwrap().artifact,
+            None
+        );
         let mut asked = params(None);
         asked.artifact = Some(
             serde_json::from_value(serde_json::json!({
@@ -2988,7 +3031,7 @@ mod sent_from {
             .unwrap(),
         );
         assert_eq!(
-            submitted_message(&asked, None).artifact,
+            submitted_message(&asked, None).unwrap().artifact,
             Some(nessa_conversation::application::SubmittedArtifact {
                 artifact: "0123456789abcdef0123456789abcdef".into(),
                 version: 2,
@@ -3003,16 +3046,19 @@ mod sent_from {
     #[test]
     fn a_send_keeps_its_client_and_whether_it_was_spoken() {
         let spoken = submitted_message(&params(Some(true)), Some("nessa-browser"))
+            .unwrap()
             .sent_from
             .unwrap();
         assert_eq!(spoken.client, "nessa-browser");
         assert!(spoken.spoken);
         let typed = submitted_message(&params(None), Some("nessa-cli"))
+            .unwrap()
             .sent_from
             .unwrap();
         assert_eq!(typed.client, "nessa-cli");
         assert!(!typed.spoken);
         assert!(submitted_message(&params(Some(true)), None)
+            .unwrap()
             .sent_from
             .is_none());
     }

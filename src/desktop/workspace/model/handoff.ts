@@ -1,4 +1,4 @@
-import { agentChoice, type AgentId } from "../../../onboarding/model/onboarding"
+import { agentChoice } from "../../../onboarding/model/onboarding"
 import type { ComposerModel } from "../../model/composer-options"
 import type { Handoff, HandoffAgent } from "./transcript"
 
@@ -11,28 +11,37 @@ export function handoffLine(
   handoff: Handoff,
   models: readonly ComposerModel[],
 ): { label: string; meta?: string } {
-  if (handoff.kind === "fork")
-    return {
-      label: "Forked from another chat",
-      ...(handoff.omittedTurns > 0
-        ? {
-            meta: `${handoff.omittedTurns} earlier ${handoff.omittedTurns === 1 ? "turn" : "turns"} not shown`,
-          }
-        : {}),
+  switch (handoff.kind) {
+    case "fork":
+      return {
+        label: "Forked from another chat",
+        ...(handoff.omittedTurns > 0
+          ? {
+              meta: `${handoff.omittedTurns} earlier ${handoff.omittedTurns === 1 ? "turn" : "turns"} not shown`,
+            }
+          : {}),
+      }
+    case "restart":
+      return { label: "Started fresh", meta: modelLabel(handoff.to, models) }
+    case "switch": {
+      const { from, to } = handoff
+      const model = modelLabel(to, models)
+      if (!to.agent || from.agent === to.agent) return { label: `Switched to ${model}` }
+      return {
+        label: `Switched to ${agentChoice(to.agent)?.name ?? to.agent}`,
+        meta: model,
+      }
     }
-  const to = handoff.to
-  return {
-    label: `Switched to ${agentLabel(to)}`,
-    meta: modelLabel(to, models),
   }
-}
-
-function agentLabel(side: HandoffAgent): string {
-  const choice = side.agent === undefined ? undefined : agentChoice(side.agent as AgentId)
-  return choice?.name ?? side.agent ?? "another agent"
 }
 
 /** The model's name in the catalogue, or its id when the catalogue has no such model. */
 function modelLabel(side: HandoffAgent, models: readonly ComposerModel[]): string {
-  return models.find((entry) => entry.modelId === side.model)?.displayName ?? side.model
+  const provider = side.agent && agentChoice(side.agent)?.description.catalogProvider
+  return (
+    models.find(
+      (entry) =>
+        entry.modelId === side.model && (!provider || entry.provider === provider),
+    )?.displayName ?? side.model
+  )
 }

@@ -228,6 +228,26 @@
           "rule": "AGENTSEL-004",
           "scenario": "racing-forks-make-one",
           "tier": "merge"
+        },
+        {
+          "rule": "MODEL-032",
+          "scenario": "s10-recover-prior-fallback",
+          "tier": "merge"
+        },
+        {
+          "rule": "MODEL-050",
+          "scenario": "full-to-ask-only-step-down",
+          "tier": "merge"
+        },
+        {
+          "rule": "MODEL-040",
+          "scenario": "lost-answer-replays-failure-code",
+          "tier": "merge"
+        },
+        {
+          "rule": "MODEL-033",
+          "scenario": "s17-replay-terminal",
+          "tier": "merge"
         }
       ]
     },

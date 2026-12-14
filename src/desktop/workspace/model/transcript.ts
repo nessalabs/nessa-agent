@@ -1,7 +1,7 @@
 import type { ArtifactAsk } from "./artifacts"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
-import type { ModelControl } from "./model-choice"
+import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
 import type { ModelRef } from "./workspace-index"
 import type { FailureDiagnostic } from "./failure"
 import type { SessionAccess } from "./access"
@@ -105,10 +105,17 @@ export type MessageGroup = Exclude<Part, FilePart> | StepPart[] | FileGroup
 export type Delivery =
   | { readonly state: "sending" }
   | {
+      readonly state: "waiting"
+      readonly model: ModelRef
+      readonly initiator: "person" | "agent"
+      readonly afterRevision?: number
+    }
+  | {
       readonly state: "failed"
       readonly reason: WorkspaceFailureReason
       readonly diagnostic?: FailureDiagnostic
       readonly model?: ModelRef
+      readonly selectionApplied?: true
     }
 
 export const refusedOpening = (delivery: Delivery | undefined): boolean =>
@@ -225,6 +232,10 @@ export interface TurnMessage {
   /** Latest published execution observed when this local message began. */
   readonly observedInput?: string | null
   readonly delivery?: Delivery
+  readonly selection?: ModelSelection
+  readonly selectionIntent?: "guard" | "pick" | "retry"
+  readonly attempt?: ModelAttempt
+  readonly queued?: true
   readonly defaultProfileRequestId?: string
   /**
    * Set on the person's message when they said it aloud (Talk). Kept so a
@@ -364,6 +375,7 @@ export interface HandoffMessage {
  */
 export type Handoff =
   | { readonly kind: "switch"; readonly from: HandoffAgent; readonly to: HandoffAgent }
+  | { readonly kind: "restart"; readonly to: HandoffAgent }
   | { readonly kind: "fork"; readonly omittedTurns: number }
 
 /** An agent and model a switch left or went to; no agent for a provider Nessa has none for. */
@@ -590,6 +602,7 @@ export interface Transcript {
   readonly latestInputId?: string
   /** Authoritative runtime agent; never inferred from the model catalogue. */
   readonly agent?: string
+  readonly model?: ModelRef
   /** Where its agent runs; absent until the gateway has recorded a lease. */
   readonly lease?: TranscriptLease
   /**

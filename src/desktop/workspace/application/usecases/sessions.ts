@@ -9,6 +9,11 @@ import type { FailureDiagnostic } from "../../model/failure"
  * showing a session is reading it. Pinning and archiving are the source's to
  * show; a session the source has not spoken of cannot be either yet.
  */
+import {
+  sameSelection,
+  type ModelChoice,
+  type ModelSettlement,
+} from "../../model/model-choice"
 import type { Initiator } from "../ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import { knownToSource } from "../../model/revision"
@@ -156,6 +161,97 @@ function withSent(
   }
 }
 
+export function modelChoiceAsked(
+  state: WorkspaceState,
+  sessionId: string,
+  choice: Extract<ModelChoice, { state: "asking" }>,
+): WorkspaceState {
+  const message = entry(state.outbox, sessionId)?.find(
+    (row) => row.id === choice.messageId,
+  )
+  if (
+    !message?.selection ||
+    message.delivery?.state !== "sending" ||
+    !sameSelection(message.selection, choice.selection)
+  )
+    return state
+  return {
+    ...withSent(state, sessionId, choice.messageId, (row) => ({
+      ...row,
+      attempt: choice.attempt,
+    })),
+    modelChoices: { ...state.modelChoices, [sessionId]: choice },
+    confirmedAsk: without(state.confirmedAsk, sessionId),
+  }
+}
+
+export function modelChoiceSettled(
+  state: WorkspaceState,
+  sessionId: string,
+  choice: ModelSettlement,
+): WorkspaceState {
+  const asking = entry(state.modelChoices, sessionId)
+  if (
+    asking?.state !== "asking" ||
+    asking.messageId !== choice.messageId ||
+    asking.attempt.requestId !== choice.attempt.requestId ||
+    asking.attempt.method !== choice.attempt.method ||
+    !sameSelection(asking.selection, choice.selection)
+  )
+    return state
+  const messages = entry(state.outbox, sessionId)
+  if (
+    !messages?.some(
+      (row) =>
+        row.id === choice.messageId &&
+        row.delivery?.state === "sending" &&
+        row.selection &&
+        sameSelection(row.selection, asking.selection) &&
+        row.attempt?.requestId === asking.attempt.requestId &&
+        row.attempt.method === asking.attempt.method,
+    )
+  )
+    return state
+  const modelChoices =
+    choice.state === "confirmed"
+      ? without(state.modelChoices, sessionId)
+      : { ...state.modelChoices, [sessionId]: choice }
+  if (choice.state === "unknown") return { ...state, modelChoices }
+  const settled = messages.map((row) => {
+    if (
+      row.attempt?.requestId !== choice.attempt.requestId ||
+      row.attempt.method !== choice.attempt.method ||
+      !row.selection ||
+      !sameSelection(row.selection, choice.selection)
+    )
+      return row
+    const { attempt: _attempt, ...sent } = row
+    return sent
+  })
+  return {
+    ...state,
+    outbox: { ...state.outbox, [sessionId]: settled },
+    modelChoices,
+  }
+}
+
+export function messageWaiting(
+  state: WorkspaceState,
+  {
+    sessionId,
+    messageId,
+    delivery,
+  }: {
+    sessionId: string
+    messageId: string
+    delivery: Extract<NonNullable<TurnMessage["delivery"]>, { state: "waiting" }>
+  },
+): WorkspaceState {
+  return withSent(state, sessionId, messageId, (row) =>
+    row.delivery?.state === "sending" ? { ...row, queued: true, delivery } : row,
+  )
+}
+
 /** The source took the message; it is no longer marked as sending. */
 export function messageDelivered(
   state: WorkspaceState,
@@ -182,18 +278,70 @@ export function sendFailed(
     reason,
     diagnostic,
     model,
+    failureAt,
   }: {
     sessionId: string
     messageId: string
     reason: WorkspaceFailureReason
     diagnostic?: FailureDiagnostic
     model?: ModelRef
+    failureAt?: "selection" | "refresh"
   },
 ): WorkspaceState {
-  const marked = withSent(state, sessionId, messageId, (message) => ({
-    ...message,
-    delivery: { state: "failed", reason, diagnostic, model },
-  }))
+  const delivery = {
+    state: "failed" as const,
+    reason,
+    diagnostic,
+    model,
+    ...(failureAt === "refresh" ? { selectionApplied: true as const } : {}),
+  }
+  const sent = entry(state.outbox, sessionId)
+  const index = sent?.findIndex((row) => row.id === messageId) ?? -1
+  if (!sent || index < 0) return state
+  const message = sent[index]
+  let end = index + 1
+  if (
+    (failureAt === "selection" || diagnostic?.code === "selection_changed") &&
+    message.selection
+  ) {
+    while (end < sent.length) {
+      const next = sent[end]
+      if (
+        next.delivery?.state !== "waiting" ||
+        next.selectionIntent !== "guard" ||
+        !next.selection ||
+        !sameSelection(next.selection, message.selection)
+      )
+        break
+      end++
+    }
+  }
+  const active = entry(state.modelChoices, sessionId)
+  const marked = {
+    ...state,
+    outbox: {
+      ...state.outbox,
+      [sessionId]: sent.map((row, at) =>
+        at >= index && at < end ? { ...row, delivery } : row,
+      ),
+    },
+    ...(diagnostic?.code === "selection_changed" &&
+    model &&
+    message.selection &&
+    (!active || active.state === "refused" || active.state === "superseded")
+      ? {
+          modelChoices: {
+            ...state.modelChoices,
+            [sessionId]: {
+              state: "superseded" as const,
+              messageId,
+              model,
+              selection: message.selection,
+            },
+          },
+        }
+      : {}),
+  }
   const session = sessionOf(marked, sessionId)
   return session &&
     !knownToSource(session) &&
@@ -209,9 +357,14 @@ export function messageResent(
   { sessionId, messageId }: { sessionId: string; messageId: string },
 ): WorkspaceState {
   const resent = withSent(state, sessionId, messageId, (message) =>
-    message.delivery?.state === "failed"
+    message.delivery?.state === "failed" || message.delivery?.state === "waiting"
       ? {
           ...message,
+          ...(message.delivery.state === "failed" &&
+          message.selectionIntent &&
+          !message.delivery.selectionApplied
+            ? { selectionIntent: "retry" as const }
+            : {}),
           observedInput: entry(state.transcripts, sessionId)?.latestInputId ?? null,
           delivery: { state: "sending" },
         }
@@ -264,13 +417,14 @@ export function unsentDiscarded(
   state: WorkspaceState,
   { sessionId, messageId }: { sessionId: string; messageId: string },
 ): WorkspaceState {
-  const letGo = (entry(state.outbox, sessionId) ?? []).find(
-    (message) => message.id === messageId && message.delivery?.state === "failed",
+  const letGo = entry(state.outbox, sessionId)?.find(
+    (message) =>
+      message.id === messageId &&
+      (message.delivery?.state === "failed" || message.delivery?.state === "waiting"),
   )
+  if (!letGo) return state
   const discarded = imagesReturned(
-    withSent(state, sessionId, messageId, (message) =>
-      message.delivery?.state === "failed" ? null : message,
-    ),
+    withSent(state, sessionId, messageId, () => null),
     sessionId,
     letGo,
   )
@@ -353,14 +507,15 @@ export function chooseModel(
   // A new pick is the person's newer word: an earlier one the source refused
   // is no longer said. One not known to be settled stays, so the next send
   // still checks it (`modelUnsettled`).
-  const refused = entry(state.modelChoices, sessionId)?.state === "refused"
+  const choice = entry(state.modelChoices, sessionId)
+  const settled = choice?.state === "refused" || choice?.state === "superseded"
   // Even the model the summary shows stays staged: that model may still be
   // moving (a change of this window's or another client's can land late), so
   // only the send decides. A send whose pick the chat settled on asks nothing.
   return {
     ...state,
     stagedModels: { ...state.stagedModels, [sessionId]: { ...model } },
-    modelChoices: refused ? without(state.modelChoices, sessionId) : state.modelChoices,
+    modelChoices: settled ? without(state.modelChoices, sessionId) : state.modelChoices,
   }
 }
 

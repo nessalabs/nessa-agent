@@ -103,6 +103,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.ModelChangeUncertain]: "other",
   [ConversationErrorCode.ApprovalRequestConflict]: "other",
   [ConversationErrorCode.TurnRunning]: "other",
+  [ConversationErrorCode.SelectionChanged]: "other",
   [ConversationErrorCode.UnknownMethod]: "other",
   [ConversationErrorCode.ConversationClosed]: "other",
   [ConversationErrorCode.ConversationConfigurationChanged]: "other",

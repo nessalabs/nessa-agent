@@ -4,7 +4,7 @@ import type { HeldRuntimes } from "../model/agent-runtimes"
 import type { SignInAgent } from "../../../provider-authentication/model/recovery"
 import type { OutputPin } from "../model/output-pins"
 import type { TerminalEntry } from "../model/terminal"
-import type { ModelReceipt } from "../model/model-choice"
+import type { ModelReceipt, ModelSelection, ModelAttempt } from "../model/model-choice"
 import type { ShownWindow } from "../model/shown-window"
 import type { WindowChange, WindowChangeOutcome } from "../model/window-change"
 import type { FailureDiagnostic } from "../model/failure"
@@ -119,6 +119,8 @@ export interface OutgoingMessage {
   readonly artifact?: ArtifactAsk
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
+  readonly selection?: ModelSelection
+  readonly queued?: true
   readonly profileId?: string
   readonly profileRequestId?: string
   readonly profileIfUnbound?: boolean
@@ -195,7 +197,7 @@ export interface WorkspaceSource {
    */
   index(): Promise<WorkspaceIndex>
   /** One session's conversation as it stands. */
-  transcript(sessionId: string): Promise<Transcript>
+  transcript(sessionId: string, freshness?: "fresh"): Promise<Transcript>
   /** Changes to any session, until the returned function is called. */
   subscribe(listener: (update: WorkspaceUpdate) => void): () => void
   send(message: OutgoingMessage): Promise<void>
@@ -276,16 +278,10 @@ export interface WorkspaceSource {
    * records the stop as this window's authenticated caller.
    */
   stop(sessionId: string, initiator: Initiator): Promise<void>
-  /**
-   * Model control. A model of the session's own provider is changed in its
-   * agent; one of another provider carries the conversation on under that
-   * provider's agent, and its transcript draws the line where it did
-   * (`HandoffMessage`). The subscription owns confirmed display.
-   */
   setModel(
     sessionId: string,
-    model: ModelRef,
-    requestId: string,
+    selection: ModelSelection,
+    attempt: ModelAttempt,
     initiator: Initiator,
   ): Promise<ModelReceipt>
   /**

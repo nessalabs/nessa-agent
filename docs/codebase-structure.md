@@ -438,12 +438,17 @@ against a private scripted gateway.
   (`SessionAccessory`, drawn by the workspace's slot). Counts live in
   `src/desktop/model/counts.ts`. The preview is the window preference
   `useSubagentsPreview`, offered under Settings › Advanced › Experimental.
-- Same-provider model changes use the existing desktop picker and workspace
-  source. `model/model-choice.ts` owns the correlated choice value;
-  `adapters/store/model-commands.ts` owns capture and request settlement. Source
-  model/pending facts remain in the gateway transcript; access stays with its
-  existing owner. `model-commands.test.ts` and the real-window stress model step
-  exercise both acknowledgement/frame orders and retained drafts/reviews.
+- The desktop model picker stages a selection for the next message.
+  `workspace/model/model-choice.ts` defines the target and request identity.
+  `adapters/store/session-commands.ts` captures the target on admission and
+  drains waiting messages in order. `adapters/store/model-commands.ts` chooses
+  the method at first dispatch and settles the matching attempt. A stale
+  selection refusal makes Retry refresh the existing conversation subscription.
+  Team chats get the target from `adapters/store/profile-commands.ts` and bind
+  the profile before submission. `model-commands.test.ts` exercises ordering,
+  removal and retry.
+  `verification/eval/desktop/stories/model-selection-rows.ts` checks waiting
+  and retry rows and handoff dividers in Chromium and WebKit.
 - The desktop composer's Send and Stop controls have separate DOM identities
   (`src/desktop/ui/composer.tsx`). A gesture that began on one cannot invoke
   the replacement action after a source phase change; the unsent draft stays.
@@ -1039,6 +1044,13 @@ product route fixture they build on is `pub` behind the gateway's
 `test-support` feature. The default log filter in `core/logging.rs` names every
 Nessa crate the gateway is built from: a filter of named targets drops the rest.
 
+[`nessa-conversation-core`](../crates/nessa-conversation-core/src/selection.rs)
+owns the pure decision to accept a native model change, recover its effect,
+hand the chat to a new session, or keep the prior model. Its Kani proofs
+live in `src/selection_proofs.rs` and its exhaustive table test in
+`tests/selection.rs`. The conversation service gathers facts and carries out
+the decision under the submission lock.
+
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain), shared Agent orchestration
 (application), and private metadata/audit adapters (infrastructure), with what
@@ -1055,8 +1067,7 @@ conversation code. The conversation's identity and summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
 are the read model in `crates/nessa-protocol/src/conversation/`, which a device
 reads with too; the projection's tests drive the service and stay in
-`tests/conversation/projection.rs`. A conversation records the agent it was
-created on and is reopened on that same agent for the rest of its life, so
+`tests/conversation/projection.rs`. A conversation reopens on its committed agent unless the selection owner authorizes a pending handoff after audit, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
 `composition/opencode_profile.rs` owns one static OpenCode decision shared by
 configured/default selection, image limits, readiness, and provider creation.
@@ -1102,8 +1113,21 @@ the service module so they can force its lease and retry boundaries.
 
 Conversation handoffs use `conversation/application/service/handoffs.rs` for
 switch and fork orchestration, `application/agent_switches.rs` for the durable
-switch contract, and `infrastructure/store/agent_switches.rs` for its metadata
-journal. SDK `application/agent_execution/sessions/handoffs.rs` owns handoff
+switch contract and selection resolver, and `infrastructure/store/agent_switches.rs`
+for its metadata journal. `service/opening_resources.rs` keeps a failed
+opening's lease, agent and actor until `application/environment.rs` confirms
+release and the end records. `service.rs` reads committed history through the
+first observed head for settlement, command replay and artifact lookup. Tests
+in `tests/conversation/model_changes/committed_history.rs` and the gateway
+socket tests share the record-backed fixture in `tests/conversation/cold_history.rs`.
+A native fallback transfers the request from
+`model_requests` to `agent_switches` in one transaction. The service tests
+live in `tests/conversation/model_changes/selection.rs` and
+`tests/conversation/handoffs.rs`. Reopen and fault injection checks live in
+`tests/conversation/store/model_changes.rs`. Guarded team admission is tested
+in `tests/conversation/team_profiles.rs`. The gateway checks the wire envelope
+in `crates/nessa-gateway/tests/conversation/wire_model_changes.rs` and socket
+replay in `crates/nessa-gateway/tests/conversation/gateway_selection.rs`. SDK `application/agent_execution/sessions/handoffs.rs` owns handoff
 identity, folding, and carried-history assembly; domain
 `agent_execution/prompts/value_objects/carried_history.rs` owns bounded carried
 values, including typed agent origin for copied inputs. Snapshot `agent_source.rs`

@@ -11,7 +11,7 @@ summary: A team chat runs only on a profile its team may use. The composer shows
   to none). Send binds it with conversation.setProfile first only when the
   person picked it or the last read showed the chat unbound. The gateway
   applies an implicit default only while the chat is still unbound. If a
-  teammate bound it first, the turn proceeds and the window refreshes the binding. With profiles read and nothing to show, Send opens the profile
+  teammate bound it first, the window refreshes the binding and the gateway checks the expected selection. With profiles read and nothing to show, Send opens the profile
   picker and keeps the draft; a pick finishes the send. A started chat whose
   read failed or has not answered sends as it is and the gateway decides; a new
   chat never starts without a profile to start on. A refused bind or turn reopens the picker with the
@@ -23,6 +23,9 @@ sources:
   - src/desktop/workspace/model/team-chat-profile.ts
   - src/desktop/workspace/adapters/store/session-commands.ts
   - src/desktop/workspace/adapters/store/profile-commands.ts
+  - src/desktop/workspace/adapters/store/profile-commands.test.ts
+  - src/desktop/workspace/ui/transcript/unsent-row.tsx
+  - verification/eval/desktop/stories/model-selection-rows.ts
   - src/desktop/workspace/adapters/gateway/gateway-source.ts
   - src/desktop/workspace/ui/panes/composer-profile.ts
   - src/desktop/teams/model/team-profiles.ts
@@ -62,7 +65,7 @@ team chat shows a profile in the place of the model.
 
 | Fact | Owner | The composer |
 | --- | --- | --- |
-| Which profiles the chat may be bound to, and which it is bound to | the gateway: `profile.list` with `conversationId` answers both from one read, by the rule `conversation.setProfile` applies | reads it when the chat is shown and after every refusal |
+| Which profiles the chat may be bound to, and which it is bound to | the gateway: `profile.list` with `conversationId` answers both from one read, by the rule `conversation.setProfile` applies | reads it when the chat is shown, after a profile refusal and on Retry after a selection change |
 | Whether a turn may start | the gateway, at turn start | shows the refusal by opening the picker |
 | The profile the next message goes with | the person's pick, held in the window until a bind of it is taken or a read no longer lists it; Send always binds it | shows it |
 | The team's default | none is stored: the only usable profile, when there is exactly one | preselects it |
@@ -83,6 +86,11 @@ stateDiagram-v2
     Binding --> Submitting: binding reply / read the chat's current profile
     Binding --> Picking: refused / read again, draft kept
     Submitting --> Idle: taken
+    Submitting --> Unsent: selection_changed / keep message and ID
+    Unsent --> Refreshing: Retry / read conversation and profiles
+    Refreshing --> Unsent: read failed or no usable profile
+    Refreshing --> Binding: current profile needs binding
+    Refreshing --> Submitting: current profile already bound
     Submitting --> Picking: profile_required or profile_not_usable / read again, draft kept
 ```
 
@@ -93,7 +101,21 @@ after a skipped default or a replayed choice.
 Send binds only when the person picked a profile or the last read shows the
 chat bound to none. The implicit request carries `ifUnbound`. If a teammate
 has since picked a profile, the gateway keeps that binding. The window sends
-the turn and rereads the conversation's profile list to show the new binding.
+the turn with the shown profile's expected selection and rereads the conversation's
+profile list to show the new binding. A different agent or model at admission
+can result in `selection_changed`. The button says **Retry** because the
+profile can change again. Retry refreshes the conversation and its profiles
+and sends the original words under the same message ID on the current profile.
+A failed or superseded read leaves the row available for another try. The
+last good profile can stay visible while Retry waits for a successful read.
+
+The selection check describes the uncommitted #2268 changes. The source
+checkpoint and the bounded model predate that check. The store and gateway
+adapter tests in `profile-commands.test.ts` and `gateway-source-profile.test.ts`
+cover an existing chat changing agents and a lost binding reply.
+`model-selection-rows.ts` simulates a changed team profile in Chromium and
+WebKit and checks the Retry label, submitted words, message ID and model.
+
 Retry and Send both reuse a held pick's request ID. The window reads the
 current binding after each reply because the reply may describe a choice a
 teammate has since replaced. A new pick has its own request ID, even for the same profile. A pick is always bound, even one the last read shows the

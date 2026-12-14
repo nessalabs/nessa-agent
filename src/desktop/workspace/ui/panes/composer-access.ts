@@ -10,14 +10,13 @@ import {
   composerAccessModeLabels,
   type ComposerAccessModeValue,
 } from "@nessa-ui/react/composer-access-mode"
-import type { AccessMode } from "../../model/access"
 import { chooseAccess } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { useRememberedValue } from "../../adapters/store/remembered-session"
 import {
   selectAccess,
   selectAccessNotice,
-  selectSteppedAccess,
+  selectConfirmedAsk,
 } from "../../adapters/store/selectors"
 import type { WorkspaceFailureReason } from "../../model/failure"
 import type { ComposerAccess } from "../../../ui/composer"
@@ -40,13 +39,7 @@ export function accessRefusalCopy(refusal: {
   return `Access didn’t change. ${failureCopy(refusal.reason)}`
 }
 
-/**
- * What the shield says when a model change moved the chat to Ask, because
- * the new model is not offered at its access here.
- */
-export function steppedAccessCopy(from: AccessMode): string {
-  return `Access is now ${composerAccessModeLabels[shieldFor("ask")]}. This model doesn’t offer ${composerAccessModeLabels[shieldFor(from)]} here.`
-}
+export const confirmedAskCopy = `This conversation uses ${composerAccessModeLabels[shieldFor("ask")]}.`
 
 /** The shield's value, its change handler, and what it says of its last choice, for a session's composer. */
 export function useComposerAccess(sessionId: string): ComposerAccess {
@@ -55,10 +48,10 @@ export function useComposerAccess(sessionId: string): ComposerAccess {
   const saidLive = useWorkspaceSelector((state) => selectAccessNotice(state, sessionId))
   const mode = useRememberedValue(sessionId, modeLive)
   const said = useRememberedValue(sessionId, saidLive)
-  const steppedLive = useWorkspaceSelector((state) =>
-    selectSteppedAccess(state, sessionId),
+  const confirmedAskLive = useWorkspaceSelector((state) =>
+    selectConfirmedAsk(state, sessionId),
   )
-  const stepped = useRememberedValue(sessionId, steppedLive)
+  const confirmedAsk = useRememberedValue(sessionId, confirmedAskLive)
   const onChange = useCallback(
     (value: ComposerAccessModeValue) =>
       void dispatch(
@@ -67,17 +60,12 @@ export function useComposerAccess(sessionId: string): ComposerAccess {
     [dispatch, sessionId],
   )
   return useMemo(() => {
-    // Only a refusal is said, by the shield, because then its choice did
-    // not happen. A choice held back (one the running turn could not take
-    // now, or one queued behind a change on its way) says nothing: the shield
-    // already shows it. A model change that moved the chat to Ask says so,
-    // since nobody picked Ask. Neither is a line in the composer.
     const note: ComposerAccess["note"] =
       said?.state === "refused"
         ? { tone: "warning", text: accessRefusalCopy(said) }
-        : stepped
-          ? { tone: "warning", text: steppedAccessCopy(stepped) }
+        : confirmedAsk
+          ? { tone: "neutral", text: confirmedAskCopy }
           : undefined
     return { value: shieldFor(mode), onChange, ...(note ? { note } : {}) }
-  }, [mode, onChange, said, stepped])
+  }, [mode, onChange, said, confirmedAsk])
 }

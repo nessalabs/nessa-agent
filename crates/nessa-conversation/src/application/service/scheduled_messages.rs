@@ -38,6 +38,7 @@ pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
 /// How long renewal waits after `renew_fence` returns an error.
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
 
+use super::records::SelectionHeld;
 use super::{
     mutation::SubmissionPermit, ConversationCaller, ConversationError, ConversationId,
     ConversationService,
@@ -1947,8 +1948,8 @@ impl ConversationService {
             return DeliveredStep::Held;
         }
         let selection = Arc::new(SubmissionPermit {
-            _threads: threads,
-            _admission: admission,
+            profile: Default::default(),
+            _outer: Some((threads, admission)),
             _selection: self.inner.records.mode_changes().lock(&id).await,
         });
         let enabled = match store.preference().await {
@@ -1966,7 +1967,12 @@ impl ConversationService {
                 return DeliveredStep::Held;
             }
         };
-        if !submitting && self.recover_scheduled_selection(&id, &row).await.is_err() {
+        if !submitting
+            && self
+                .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, &row)
+                .await
+                .is_err()
+        {
             self.note_uncommitted_submit(&row);
             return DeliveredStep::Held;
         }
@@ -2081,7 +2087,10 @@ impl ConversationService {
         }
         // Recover pending metadata before comparing selection, including when
         // consent is off. Terminal command evidence above keeps its original cause.
-        match self.recover_scheduled_selection(&id, row).await {
+        match self
+            .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, row)
+            .await
+        {
             Err(_) => return !self.hold_submit_retry(&store, row).await,
             Ok(false) => {}
             Ok(true) => {
@@ -2235,6 +2244,7 @@ impl ConversationService {
     /// Called under the selection lock, before fresh eligibility classification.
     async fn recover_scheduled_selection(
         &self,
+        held: SelectionHeld<'_>,
         id: &ConversationId,
         row: &ScheduledMessage,
     ) -> Result<bool, ConversationError> {
@@ -2248,18 +2258,12 @@ impl ConversationService {
             .is_some()
         {
             recovered = true;
-            self.recover_model_change(id, &caller).await?;
+            self.recover_model_change(held, id, &caller).await?;
             self.refuse_pending_model_change(id, &caller).await?;
         }
-        if self
-            .inner
-            .metadata
-            .pending_agent_switch(id)
-            .await?
-            .is_some()
-        {
+        if let Some(pending) = self.inner.metadata.pending_agent_switch(id).await? {
             recovered = true;
-            self.resolve(id, &caller).await?;
+            self.carry_switch(held, &caller, &pending).await?;
             self.finish_agent_switch_before_submission(id).await?;
         }
         Ok(recovered)

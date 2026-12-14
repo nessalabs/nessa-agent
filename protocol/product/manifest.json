@@ -1142,7 +1142,7 @@
       "params": "ConversationSwitchAgentParams",
       "grant": "conversation.write",
       "lane": "requests",
-      "result": "ConversationMutationResult"
+      "result": "ConversationSwitchAgentResult"
     },
     "conversation.startFresh": {
       "params": "ConversationStartFreshParams",

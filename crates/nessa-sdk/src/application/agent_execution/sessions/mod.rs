@@ -70,9 +70,9 @@
 //! evidence; snapshots expose only committed state. Adapters choose its encoding.
 //! `app_sources` owns which apps a message may name: MCP tool calls the
 //! session recorded before it, asked at admission and of restored history.
-//! `handoffs` owns forks and agent switches: the point after which the agent
-//! runs in a native session that has not seen the turns before it, the turn
-//! that takes it, and the earlier turns that turn is given.
+//! `handoffs` owns forks, restarts, and agent switches: the point after which
+//! the agent runs in a native session that has not seen the turns before it,
+//! the turn that takes it, and the earlier turns that turn is given.
 //! `steering_position` owns where a steered message stands in its target turn:
 //! taken at admission from the target's saved events, and read once from saved
 //! history for restoration, replay, `app_sources` and provider correlation
@@ -122,7 +122,7 @@ pub use artifacts::{
     NewArtifact, PublishedFile, WholeWriter, MAX_HELD_BYTES,
 };
 pub use fetches::{EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason};
-pub use handoffs::{HandoffId, HandoffIntent, HandoffKind, HandoffRecord};
+pub use handoffs::{CommittedHandoff, HandoffId, HandoffIntent, HandoffKind, HandoffRecord};
 pub use leases::{CurrentLease, CurrentLeaseState, LeaseRecord};
 pub use manager::{
     ArtifactRecordError, ArtifactRemoval, ArtifactRemoveError, LeaseCommit, LeaseRecordError,

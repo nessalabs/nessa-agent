@@ -48,6 +48,11 @@ and a newer build can still read it. A crash at any point leaves either the old
 folder in place (the next start resets again) or a moved-aside folder (the next
 start removes it).
 
+Metadata version 19 adds the selection journal fields for model handoffs.
+Starting this build with version 18 and no newer channels file removes the
+conversations folder, including channels and session history. The regression
+`version_18_resets_to_version_19` exercises the reset and reopens an empty store.
+
 The reset is the first thing gateway start does with the folder, before any
 service opens a file in it (installed apps, issues, grants, channels,
 metadata). A service that opened its file earlier would keep writing to the

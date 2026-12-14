@@ -729,6 +729,7 @@ impl ConversationService {
                 caller,
                 execution_id.clone(),
                 SubmittedMessage {
+                    expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),
                     text: message.text,

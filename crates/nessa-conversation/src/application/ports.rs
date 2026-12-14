@@ -2,15 +2,19 @@ use super::{
     CatalogueHead, ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError,
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState, Reader,
 };
+use crate::application::{SelectionRecord, SwitchAuditPhase};
 use crate::domain::{Capabilities, Conversation, ConversationDeletion, ProviderSessionErasure};
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
+use nessa_conversation_core::selection::Cause;
+use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationSummary,
+    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
 };
 #[cfg(doc)]
 use nessa_protocol::conversation::view::MAX_DECISIONS_KEPT;
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision};
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
 use std::{future::Future, num::NonZeroU64, pin::Pin};
@@ -206,6 +210,12 @@ pub enum ConversationModeAuditPhase {
 }
 
 pub trait ConversationModeAudit: Send + Sync {
+    fn record_switch(
+        &self,
+        request: ConversationAgentSwitch,
+        phase: SwitchAuditPhase,
+        fallback: Option<Cause>,
+    ) -> ConversationFuture<'_, ()>;
     fn record(
         &self,
         request: ConversationModeRequest,
@@ -358,11 +368,11 @@ pub trait ConversationRepository: Send + Sync {
         &self,
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<ConversationModelRequest>>;
-    fn model_change(
+    fn selection(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationModelRequest>>;
+    ) -> ConversationFuture<'_, Option<SelectionRecord>>;
     fn observe_model_application(
         &self,
         id: &ConversationId,
@@ -375,6 +385,7 @@ pub trait ConversationRepository: Send + Sync {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
+        terminal_failure_code: Option<ConversationErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest>;
     /// Persist an admitted switch to another agent before the agent it runs
     /// on is stopped. The same request is returned as it was saved; another
@@ -388,11 +399,16 @@ pub trait ConversationRepository: Send + Sync {
         &self,
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<ConversationAgentSwitch>>;
-    fn agent_switch(
+    fn note_switch_failure(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationAgentSwitch>>;
+        code: ConversationErrorCode,
+    ) -> ConversationFuture<'_, ()>;
+    fn hand_off_model_request(
+        &self,
+        request: ConversationAgentSwitch,
+    ) -> ConversationFuture<'_, ConversationAgentSwitch>;
     /// Settle a pending switch as the history decided it, committing the
     /// requested agent and model in the same transaction when it was
     /// applied. A settled one is returned as it stands when `state` agrees.
@@ -765,6 +781,7 @@ pub struct SubmittedImage {
 /// and a caller that forgets one should not compile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubmittedMessage {
+    pub expected_selection: Option<(AgentId, ConversationModelId)>,
     /// Non-image uploads held by this conversation.
     pub uploads: Vec<SubmittedUpload>,
     pub text: String,

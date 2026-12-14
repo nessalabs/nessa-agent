@@ -143,7 +143,7 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
     let target = ConversationModelId::new("second-model").unwrap();
     assert!(matches!(
         service
-            .set_model(id.clone(), actor.clone(), target.clone())
+            .set_model(id.clone(), actor.clone(), None, target.clone())
             .await,
         Err(ConversationError::ModelChangeUncertain)
     ));
@@ -168,7 +168,7 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
     assert_eq!(provider.model_updates.lock().unwrap().len(), 1);
     assert_eq!(
         service
-            .set_model(id, actor, target)
+            .set_model(id, actor, None, target)
             .await
             .unwrap()
             .model

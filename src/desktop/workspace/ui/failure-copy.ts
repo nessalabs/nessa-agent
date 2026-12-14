@@ -105,6 +105,14 @@ export function unsentLabel(
   if (code === "agent_exited" && message) return message
   // A cause the person can fix themselves is named first.
   switch (code) {
+    case "selection_changed":
+      return "The model changed in another window"
+    case "model_refresh_failed":
+      return "Model changed. Couldn’t refresh the chat."
+    case "model_change_not_applied":
+      return "Model didn’t change"
+    case "model_change_uncertain":
+      return "Model change unconfirmed"
     case "steering_unconfirmed":
       return "May not have reached the agent"
     case "agent_sign_in_required":

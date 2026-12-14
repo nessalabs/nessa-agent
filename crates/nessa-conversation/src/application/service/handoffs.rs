@@ -4,32 +4,35 @@
 //! session that has not seen the turns before it and is given them as text.
 //!
 //! ```text
-//! switchAgent ─▶ submission lock ─▶ idle ─▶ journal: pending
+//! switchAgent or setModel handoff ─▶ submission lock ─▶ idle ─▶ journal: pending
 //!   ─▶ the agent it ran on suspended ─▶ opened on the pending switch's agent,
 //!      its history told to expect the switch ─▶ attached
-//!   ─▶ the history holds the switch? applied (agent and model committed)
+//!   ─▶ the history holds the switch? applied (agent, model and mode committed)
 //!                                   : not applied (stays on its agent)
 //! fork ─▶ fetch a deferred source ─▶ its committed history, carried ─▶ seed for the new id
 //!   ─▶ create on the source's agent, model, preset and environment
 //!   ─▶ its opening takes the seed ─▶ the history records the fork first
 //! ```
 //!
-//! The history decides whether a switch happened; the journal follows it.
-//! An opening while a switch is pending runs the requested agent, so a
-//! gateway that stopped mid-switch carries it on at the next opening, and
-//! settles it there.
-use super::team_profiles::ChangedBy;
+//! The history decides whether a switch happened. Only the selection owner
+//! can authorize a target opening after the request and prior stop audits.
+//! Any observer can settle a switch the history already holds.
 use super::{
-    load_conversation, supervised, ActionContext, AgentEnd, AgentError, ConversationCaller,
-    ConversationError, ConversationId, ConversationService, McpAppInitiator, RequestedAgent,
-    RequestedConversation, Slot,
+    contain_mode_terminal, load_conversation, supervised, ActionContext, AgentEnd,
+    ConversationCaller, ConversationError, ConversationId, ConversationService, McpAppInitiator,
+    RequestedAgent, RequestedConversation, Slot,
 };
+use super::{records::SelectionHeld, team_profiles::ChangedBy};
 use crate::application::{
-    ConversationAgentSwitch, ConversationAgentSwitchState, ScheduleActor, SelectionChange,
+    error_code, ConversationAgentSwitch, ConversationAgentSwitchState,
+    ConversationModelApplication, ScheduleActor, SelectionChange, SelectionRecord,
+    SwitchAuditPhase, SwitchOrigin,
 };
 use crate::domain::Conversation;
 use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationModelId, ConversationSummary};
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+};
 use nessa_sdk::application::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
@@ -42,11 +45,20 @@ use std::sync::Arc;
 /// Tells one fork seeding from another of the same request.
 static NEXT_SEED: AtomicU64 = AtomicU64::new(0);
 
+pub(super) struct SwitchOpening(ConversationAgentSwitch);
+
+impl SwitchOpening {
+    pub(super) fn actor(&self) -> Result<ActionContext, ConversationError> {
+        ConversationService::switch_actor(&self.0)
+    }
+}
+
 /// What one opening of a conversation runs, and what its history is told to
 /// expect besides opening.
 pub(super) struct OpeningPlan {
     pub(super) agent: AgentId,
     pub(super) model: ConversationModelId,
+    pub(super) approval_mode: ConversationApprovalMode,
     pub(super) handoff: Option<HandoffIntent>,
     /// The pending switch this opening carries on, settled once it ends.
     pub(super) switch: Option<ConversationAgentSwitch>,
@@ -72,15 +84,15 @@ pub(super) fn created_by(record: &Conversation, caller: &ConversationCaller) -> 
 
 impl ConversationService {
     /// Carry the conversation on under `agent` and `model`, in a new native
-    /// session given its earlier turns with the next message. Answers
-    /// whether the switch was made; the same request answers as it did.
+    /// session given its earlier turns with the next message. An applied
+    /// switch returns its committed mode, including on replay.
     pub async fn switch_agent(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
         agent: AgentId,
         model: ConversationModelId,
-    ) -> Result<bool, ConversationError> {
+    ) -> Result<Option<ConversationApprovalMode>, ConversationError> {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
         supervised(async move {
@@ -100,21 +112,42 @@ impl ConversationService {
         agent: AgentId,
         model: ConversationModelId,
         by: ChangedBy,
-    ) -> Result<bool, ConversationError> {
-        let _admission = match by {
-            ChangedBy::Profile { admitted: true } => None,
-            _ => Some(self.admit().await?),
-        };
-        // Held to the end: no message is admitted to the agent being left,
-        // and none to the new one before its history holds the switch.
-        let _submissions = self.inner.records.mode_changes().lock(id).await;
-        let actor = caller.actor()?;
-        let record = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
-        if by == ChangedBy::Person {
-            self.may_choose_runtime(caller, &record)?;
+    ) -> Result<Option<ConversationApprovalMode>, ConversationError> {
+        let hold = self.hold_selection(id, by).await?;
+        self.select_agent(hold.held(), id, caller, agent, model, by)
+            .await
+    }
+
+    pub(super) async fn select_agent(
+        &self,
+        held: SelectionHeld<'_>,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        agent: AgentId,
+        model: ConversationModelId,
+        by: ChangedBy,
+    ) -> Result<Option<ConversationApprovalMode>, ConversationError> {
+        let record = self.selection_owner(id, caller, by).await?;
+        if let Some(saved) = self.inner.metadata.selection(id, &caller.action_id).await? {
+            let saved = saved.switch().ok_or(ConversationError::RequestConflict)?;
+            if saved.origin != SwitchOrigin::SwitchAgent
+                || saved.requested_agent != agent
+                || saved.requested_model != model
+                || saved.conversation_id != *id
+                || saved.request_id != caller.action_id
+                || saved.organization_id != *record.organization()
+                || saved.initiator_principal_id != caller.principal_id
+                || saved.initiator_surface_id != caller.surface_id
+            {
+                return Err(ConversationError::RequestConflict);
+            }
+            let settled = self.carry_switch(held, caller, &saved).await?;
+            return switch_answer(&settled);
+        }
+        let record = self.settle_before_selection(held, id, caller, by).await?;
+        let prior_agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
+        if prior_agent == agent {
+            return Err(ConversationError::InvalidInput);
         }
         let request = ConversationAgentSwitch {
             conversation_id: id.clone(),
@@ -122,77 +155,177 @@ impl ConversationService {
             request_id: caller.action_id.clone(),
             initiator_principal_id: caller.principal_id.clone(),
             initiator_surface_id: caller.surface_id.clone(),
-            prior_agent: record.agent().ok_or(ConversationError::AgentUnsupported)?,
+            prior_agent,
             prior_model: record.model().clone(),
+            prior_mode: record.approval_mode(),
+            target_mode: record.approval_mode(),
             requested_agent: agent,
             requested_model: model,
+            origin: SwitchOrigin::SwitchAgent,
+            failure_code: None,
             state: ConversationAgentSwitchState::Pending,
             requested_at_ms: self.inner.clock.unix_milliseconds(),
         };
-        if let Some(saved) = self
-            .inner
-            .metadata
-            .agent_switch(id, &caller.action_id)
+        let settled = self.begin_selection_handoff(held, caller, request).await?;
+        switch_answer(&settled)
+    }
+
+    pub(super) async fn selection_owner(
+        &self,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        by: ChangedBy,
+    ) -> Result<Conversation, ConversationError> {
+        caller.actor()?;
+        let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
-        {
-            if !saved.same_request(&request) {
-                return Err(ConversationError::RequestConflict);
-            }
-            let settled = match saved.state {
-                ConversationAgentSwitchState::Pending => {
-                    self.carry_switch(id, caller, &actor, &saved).await?
-                }
-                _ => saved,
-            };
-            return Ok(settled.state == ConversationAgentSwitchState::Applied);
+            .ok_or(ConversationError::NotFound)?;
+        self.access().admit(&record, caller)?;
+        if by == ChangedBy::Person {
+            self.may_choose_runtime(caller, &record)?;
         }
-        // Another request's switch the gateway stopped in the middle of is
-        // carried on first, so this one starts from where it left the
-        // conversation.
+        Ok(record)
+    }
+
+    pub(super) async fn settle_before_selection(
+        &self,
+        held: SelectionHeld<'_>,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        by: ChangedBy,
+    ) -> Result<Conversation, ConversationError> {
+        self.recover_model_change(held, id, caller).await?;
         if let Some(pending) = self.inner.metadata.pending_agent_switch(id).await? {
-            self.carry_switch(id, caller, &actor, &pending).await?;
-            return Err(ConversationError::RequestConflict);
+            self.carry_switch(held, caller, &pending)
+                .await
+                .map_err(|_| ConversationError::ModelChangeUncertain)?;
         }
-        // The same agent changes model on its own session (`setModel`).
-        if record.agent() == Some(agent) {
-            return Err(ConversationError::InvalidInput);
+        let record = self.selection_owner(id, caller, by).await?;
+        self.refuse_pending_model_change(id, caller).await?;
+        if self.inner.metadata.pending_mode_change(id).await?.is_some() {
+            return Err(ConversationError::ApprovalModeUncertain);
         }
-        let place = self.agent_brief(id).await?;
-        self.inner
-            .agents
-            .resolve_model(agent, request.requested_model.as_str(), &place)
-            .await?;
-        // A turn running or waiting stays with the agent it was given to,
-        // and so does one a restart or a failure left owed: it was saved
-        // before the switch, so the new session would run it given nothing
-        // of what came before. An agent whose opening failed holds no turn,
-        // and a switch is how a person leaves an agent that cannot open.
+        Ok(record)
+    }
+
+    pub(super) async fn begin_selection_handoff(
+        &self,
+        held: SelectionHeld<'_>,
+        caller: &ConversationCaller,
+        request: ConversationAgentSwitch,
+    ) -> Result<ConversationAgentSwitch, ConversationError> {
+        let id = &request.conversation_id.clone();
         if self.holds_work(id).await? {
             return Err(ConversationError::TurnRunning);
         }
-        let slot = self.inner.conversations.lock().await.get(id).cloned();
-        let begun = self.inner.metadata.begin_agent_switch(request).await?;
-        if let Some(slot) = slot {
-            if let Err(stop) = self
-                .stop_and_release(
-                    id,
-                    slot.clone(),
-                    &actor,
-                    &McpAppInitiator::System,
-                    LeaseEndCause::Stopped,
-                    AgentEnd::Suspend,
+        let place = self.agent_brief(id).await?;
+        let agent = request.requested_agent;
+        let model = request.requested_model.as_str();
+        let target_mode = match self
+            .inner
+            .agents
+            .resolve_for(agent, model, request.prior_mode, &place)
+            .await
+        {
+            Ok(_) => request.prior_mode,
+            Err(ConversationError::ApprovalModeUnavailable)
+                if request.prior_mode != ConversationApprovalMode::Ask =>
+            {
+                self.inner
+                    .agents
+                    .resolve_for(agent, model, ConversationApprovalMode::Ask, &place)
+                    .await?;
+                ConversationApprovalMode::Ask
+            }
+            Err(error) => return Err(error),
+        };
+        let slots = self.inner.conversations.lock().await;
+        let slot = slots.get(id).cloned();
+        let request = ConversationAgentSwitch {
+            target_mode,
+            ..request
+        };
+        let begun = if request.origin == SwitchOrigin::SetModelFallback {
+            self.inner
+                .metadata
+                .hand_off_model_request(request.clone())
+                .await?
+        } else {
+            self.inner
+                .metadata
+                .begin_agent_switch(request.clone())
+                .await?
+        };
+        drop(slots);
+        if begun != request {
+            return Err(ConversationError::Metadata);
+        }
+        let actor = Self::switch_actor(&begun)?;
+        if let Err(error) = self.audit_switch(&begun, SwitchAuditPhase::Requested).await {
+            self.note_switch_failure(&begun, &error).await?;
+            return self.settle_switch(id, &begun, &actor, slot.as_ref()).await;
+        }
+        self.open_requested_switch(held, caller, &begun, &actor, slot)
+            .await
+    }
+
+    pub(super) async fn audit_switch(
+        &self,
+        switch: &ConversationAgentSwitch,
+        phase: SwitchAuditPhase,
+    ) -> Result<(), ConversationError> {
+        let cause = if switch.origin == SwitchOrigin::SetModelFallback {
+            let Some(SelectionRecord::Switch(saved, Some(m))) = self
+                .inner
+                .metadata
+                .selection(&switch.conversation_id, &switch.request_id)
+                .await?
+            else {
+                return Err(ConversationError::Metadata);
+            };
+            if !saved.same_request(switch) {
+                return Err(ConversationError::Metadata);
+            }
+            let Some(ConversationModelApplication::Refused(cause)) = m.application else {
+                return Err(ConversationError::Metadata);
+            };
+            Some(cause)
+        } else {
+            None
+        };
+        self.inner
+            .mode_audit
+            .record_switch(switch.clone(), phase, cause)
+            .await
+    }
+
+    fn switch_actor(switch: &ConversationAgentSwitch) -> Result<ActionContext, ConversationError> {
+        ActionContext::new(
+            switch.initiator_principal_id.as_str(),
+            &switch.initiator_surface_id,
+            &switch.request_id,
+        )
+        .map_err(|_| ConversationError::Metadata)
+    }
+
+    pub(super) async fn note_switch_failure(
+        &self,
+        switch: &ConversationAgentSwitch,
+        error: &ConversationError,
+    ) -> Result<(), ConversationError> {
+        contain_mode_terminal(async {
+            self.inner
+                .metadata
+                .note_switch_failure(
+                    &switch.conversation_id,
+                    &switch.request_id,
+                    error_code(error),
                 )
                 .await
-            {
-                tracing::warn!(conversation_id = %id, ?stop, "the agent being left did not confirm its stop; the switch is not made");
-                // Settled as any is: a reading meanwhile may have opened
-                // the requested agent, and the history decides.
-                self.settle_switch(id, &begun, &actor, Some(&slot)).await?;
-                return Err(ConversationError::Unavailable);
-            }
-        }
-        let settled = self.carry_switch(id, caller, &actor, &begun).await?;
-        Ok(settled.state == ConversationAgentSwitchState::Applied)
+        })
+        .await
+        .map_err(|_| ConversationError::Unavailable)?
+        .map_err(|_| ConversationError::Unavailable)
     }
 
     pub async fn start_fresh(
@@ -293,9 +426,9 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) -> Result<bool, ConversationError> {
         Ok(self
-            .committed_if_present_with_order(id)
+            .committed_history(id)
             .await?
-            .and_then(|(committed, _)| {
+            .and_then(|committed| {
                 committed.snapshot().map(|snapshot| {
                     snapshot
                         .handoff(caller.principal_id.as_str(), &caller.action_id)
@@ -321,33 +454,104 @@ impl ConversationService {
     /// Open the conversation on `pending`'s agent, wait for it to attach, and
     /// settle the switch as its history decided. One that was not made
     /// leaves no agent of the requested provider behind.
-    async fn carry_switch(
+    pub(super) async fn carry_switch(
         &self,
-        id: &ConversationId,
+        held: SelectionHeld<'_>,
         caller: &ConversationCaller,
-        actor: &ActionContext,
         pending: &ConversationAgentSwitch,
     ) -> Result<ConversationAgentSwitch, ConversationError> {
-        let opened = self.resolve(id, caller).await;
-        if let Ok(live) = &opened {
-            let _ = live.join_attachment_owner().await;
+        if pending.state != ConversationAgentSwitchState::Pending {
+            return Ok(pending.clone());
         }
-        let settled = self.settle_switch(id, pending, actor, None).await?;
-        if settled.state == ConversationAgentSwitchState::NotApplied {
-            // The requested agent could not open because it is not signed in
-            // where the conversation runs: said so, rather than a bare "not
-            // made", since only signing it in there changes the answer.
-            let live = opened?;
-            let failure = live
-                .opening_failure
-                .lock()
-                .expect("opening failure")
-                .clone();
-            if let Some(error @ AgentError::AuthenticationRequired { .. }) = failure {
-                return Err(ConversationError::Agent(error));
+        let id = &pending.conversation_id;
+        let actor = Self::switch_actor(pending)?;
+        if let Some(saved) = self.settle_if_saved(id, pending).await? {
+            return Ok(saved);
+        }
+        if pending.failure_code.is_some() {
+            return self.settle_switch(id, pending, &actor, None).await;
+        }
+        let slot = self.inner.conversations.lock().await.get(id).cloned();
+        if let Some(slot) = &slot {
+            if let Some(Err(failure)) = slot.value.get() {
+                if let Some(switch) = &failure.pending_diagnostic {
+                    if !pending.same_request(switch) {
+                        return Err(ConversationError::Metadata);
+                    }
+                    if failure.holds {
+                        self.note_switch_failure(switch, &failure.cause).await?;
+                    }
+                    return self.settle_switch(id, pending, &actor, None).await;
+                }
             }
         }
-        Ok(settled)
+        self.audit_switch(pending, SwitchAuditPhase::Requested)
+            .await?;
+        self.open_requested_switch(held, caller, pending, &actor, slot)
+            .await
+    }
+
+    async fn open_requested_switch(
+        &self,
+        _held: SelectionHeld<'_>,
+        caller: &ConversationCaller,
+        pending: &ConversationAgentSwitch,
+        actor: &ActionContext,
+        slot: Option<Arc<Slot>>,
+    ) -> Result<ConversationAgentSwitch, ConversationError> {
+        let id = &pending.conversation_id;
+        if let Some(slot) = slot {
+            if let Err(stop) = self
+                .stop_and_release(
+                    id,
+                    slot.clone(),
+                    actor,
+                    &McpAppInitiator::System,
+                    LeaseEndCause::Stopped,
+                    AgentEnd::Suspend,
+                )
+                .await
+            {
+                tracing::warn!(conversation_id=%id,?stop,"the previous agent did not confirm its stop");
+                self.note_switch_failure(pending, &ConversationError::Unavailable)
+                    .await?;
+                return self.settle_switch(id, pending, actor, Some(&slot)).await;
+            }
+        }
+        self.audit_switch(pending, SwitchAuditPhase::PriorStopped)
+            .await?;
+        let authorization = SwitchOpening(pending.clone());
+        let opened = self
+            .resolve_unchecked_opening(id, caller, true, Some(authorization))
+            .await;
+        let persisted = match &opened {
+            Ok((_, live)) => {
+                let joined = live.join_attachment_owner().await;
+                joined.is_ok() && live.diagnostic_persisted()
+            }
+            Err(_) => self
+                .inner
+                .metadata
+                .selection(id, &pending.request_id)
+                .await?
+                .and_then(SelectionRecord::switch)
+                .is_some_and(|s| {
+                    s.failure_code.is_some() || s.state == ConversationAgentSwitchState::Applied
+                }),
+        };
+        if !persisted {
+            if let Some(saved) = self.settle_if_saved(id, pending).await? {
+                return Ok(saved);
+            }
+            if let Ok((slot, live)) = opened {
+                drop(live);
+                self.retire_selection_slot(id, slot, actor)
+                    .await
+                    .map_err(|_| ConversationError::Unavailable)?;
+            }
+            return Err(ConversationError::Unavailable);
+        }
+        self.settle_switch(id, pending, actor, None).await
     }
 
     /// Settle `pending` once the opening that carried it has ended. Every
@@ -381,8 +585,9 @@ impl ConversationService {
             let journal = self
                 .inner
                 .metadata
-                .agent_switch(id, &pending.request_id)
+                .selection(id, &pending.request_id)
                 .await?
+                .and_then(SelectionRecord::switch)
                 .ok_or(ConversationError::Metadata)?;
             if journal.state != ConversationAgentSwitchState::Pending {
                 return Ok(journal);
@@ -398,7 +603,7 @@ impl ConversationService {
                 // the lock goes, so an opening after it reads a settled
                 // journal and runs the agent it decided.
                 let held = self.holds_switch(id, pending).await?;
-                let settled = self.finish_switch(id, pending, held).await;
+                let settled = self.finish_switch(id, &journal, held).await;
                 drop(slots);
                 return settled;
             };
@@ -456,17 +661,25 @@ impl ConversationService {
         id: &ConversationId,
         pending: &ConversationAgentSwitch,
     ) -> Result<bool, ConversationError> {
-        Ok(self
-            .committed_if_present_with_order(id)
-            .await?
-            .and_then(|(committed, _)| {
-                committed.snapshot().map(|snapshot| {
-                    snapshot
-                        .handoff(pending.initiator_principal_id.as_str(), &pending.request_id)
-                        .is_some()
-                })
-            })
-            .unwrap_or(false))
+        let Some(committed) = self.committed_history(id).await? else {
+            return Ok(false);
+        };
+        let Some(snapshot) = committed.snapshot() else {
+            return Ok(false);
+        };
+        let saved = snapshot.correlate_handoff(
+            pending.initiator_principal_id.as_str(),
+            &pending.initiator_surface_id,
+            &pending.request_id,
+        );
+        Ok(saved.is_some_and(|record| {
+            matches!(
+                record.kind,
+                HandoffKind::Switch { before, after }
+                    if before.model_id() == pending.prior_model.as_str()
+                        && after.model_id() == pending.requested_model.as_str()
+            )
+        }))
     }
 
     /// Settle `pending` as the committed history decided: applied when it
@@ -479,6 +692,8 @@ impl ConversationService {
         held: bool,
     ) -> Result<ConversationAgentSwitch, ConversationError> {
         if held {
+            self.audit_switch(pending, SwitchAuditPhase::HistorySaved)
+                .await?;
             self.invalidate_selection_usage_limit(
                 SelectionChange::Agent,
                 id,
@@ -498,6 +713,15 @@ impl ConversationService {
         } else {
             ConversationAgentSwitchState::NotApplied
         };
+        self.audit_switch(
+            pending,
+            if held {
+                SwitchAuditPhase::Applied
+            } else {
+                SwitchAuditPhase::NotApplied
+            },
+        )
+        .await?;
         let settled = self
             .inner
             .metadata
@@ -530,22 +754,22 @@ impl ConversationService {
     pub(super) async fn opening_plan(
         &self,
         record: &Conversation,
+        authorized: Option<SwitchOpening>,
     ) -> Result<OpeningPlan, ConversationError> {
-        if let Some(switch) = self
+        let pending = self
             .inner
             .metadata
             .pending_agent_switch(record.id())
-            .await?
-        {
-            let actor = ActionContext::new(
-                switch.initiator_principal_id.as_str(),
-                &switch.initiator_surface_id,
-                &switch.request_id,
-            )
-            .map_err(|_| ConversationError::Metadata)?;
+            .await?;
+        if pending.as_ref() != authorized.as_ref().map(|opening| &opening.0) {
+            return Err(ConversationError::RequestConflict);
+        }
+        if let Some(switch) = pending {
+            let actor = Self::switch_actor(&switch)?;
             return Ok(OpeningPlan {
                 agent: switch.requested_agent,
                 model: switch.requested_model.clone(),
+                approval_mode: switch.target_mode,
                 handoff: Some(HandoffIntent::Switch {
                     actor,
                     at_ms: switch.requested_at_ms,
@@ -561,6 +785,7 @@ impl ConversationService {
             return Ok(OpeningPlan {
                 agent: record.agent().ok_or(ConversationError::AgentUnsupported)?,
                 model: record.model().clone(),
+                approval_mode: record.approval_mode(),
                 handoff: Some(restart),
                 switch: None,
             });
@@ -581,6 +806,7 @@ impl ConversationService {
         Ok(OpeningPlan {
             agent: record.agent().ok_or(ConversationError::AgentUnsupported)?,
             model: record.model().clone(),
+            approval_mode: record.approval_mode(),
             handoff,
             switch: None,
         })
@@ -635,10 +861,10 @@ impl ConversationService {
             }
             Some(existing) => {
                 let said = self
-                    .committed_if_present_with_order(&id)
+                    .committed_history(&id)
                     .await
                     .map_err(target)?
-                    .and_then(|(committed, _)| {
+                    .and_then(|committed| {
                         committed.snapshot().map(|snapshot| {
                             !snapshot.invocations.is_empty() || !snapshot.handoffs.is_empty()
                         })
@@ -685,10 +911,10 @@ impl ConversationService {
             .agent()
             .ok_or(target(ConversationError::AgentUnsupported))?;
         let history = self
-            .committed_if_present_with_order(&source)
+            .committed_history(&source)
             .await
             .map_err(target)?
-            .and_then(|(committed, _)| {
+            .and_then(|committed| {
                 committed
                     .snapshot()
                     .map(|snapshot| snapshot.carried_history())
@@ -797,5 +1023,18 @@ impl ConversationService {
                 .then(|| ConversationSummary::after_forking(&copied, at_ms))
         })
         .await;
+    }
+}
+
+pub(super) fn switch_answer(
+    switch: &ConversationAgentSwitch,
+) -> Result<Option<ConversationApprovalMode>, ConversationError> {
+    match switch.state {
+        ConversationAgentSwitchState::Applied => Ok(Some(switch.target_mode)),
+        ConversationAgentSwitchState::NotApplied => match switch.failure_code {
+            Some(code) => Err(ConversationError::SelectionNotApplied { code }),
+            None => Ok(None),
+        },
+        ConversationAgentSwitchState::Pending => Err(ConversationError::ModelChangeUncertain),
     }
 }

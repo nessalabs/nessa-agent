@@ -807,8 +807,8 @@ export const probes = [
     expectedRules: ["NoWrongModelOpen"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ LET settled == IF req = "pending" THEN sdk ELSE meta',
-        "  /\\ LET settled == meta",
+        "OpenAfterSettlement == TRUE",
+        "OpenAfterSettlement == FALSE",
       ),
   },
   {

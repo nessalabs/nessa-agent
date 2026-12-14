@@ -179,7 +179,9 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     expect(guest.source.index).not.toHaveBeenCalled()
     expect(idx.sections.map((s) => s.name)).toEqual(["Nessa"])
     const read = await composite.transcript(qualifyEntityId("guest:k", "c1"))
-    expect(guest.source.transcript).toHaveBeenCalledWith("c1")
+    expect(guest.source.transcript).toHaveBeenCalledWith("c1", undefined)
+    await composite.transcript(qualifyEntityId("guest:k", "c1"), "fresh")
+    expect(guest.source.transcript).toHaveBeenLastCalledWith("c1", "fresh")
     expect(read.sessionId).toBe(qualifyEntityId("guest:k", "c1"))
   })
 

@@ -1,3 +1,4 @@
+use super::records::SelectionHeld;
 use super::turn_origins::TurnOrigin;
 use super::{supervised, ChannelError, ConversationCaller, ConversationError, ConversationService};
 use crate::application::agent_profiles::{
@@ -319,12 +320,28 @@ impl ConversationService {
         if self.team_profiles().is_none() {
             return Ok(());
         }
+        let hold = self
+            .hold_selection(id, ChangedBy::Profile { admitted })
+            .await?;
         let Some(record) = self.inner.metadata.load(id).await? else {
             return Ok(());
         };
         let Ok(Some(start)) = self.turn_profile(&record).await else {
             return Ok(());
         };
+        self.align_profile_held(hold.held(), &record, caller, execution, &start)
+            .await
+    }
+
+    pub(super) async fn align_profile_held(
+        &self,
+        held: SelectionHeld<'_>,
+        record: &Conversation,
+        caller: &ConversationCaller,
+        execution: &ExecutionId,
+        start: &TeamTurnStart,
+    ) -> Result<(), ConversationError> {
+        let id = record.id();
         let profile = &start.profile;
         if start.runs(record.agent(), record.model())
             || self.inner.metadata.pending_mode_change(id).await?.is_some()
@@ -346,17 +363,32 @@ impl ConversationService {
         }
         self.prepare_restored_history(id).await?;
         let aligning = ConversationCaller {
-            action_id: alignment_request(execution, &record, profile),
+            action_id: alignment_request(execution, record, profile),
             ..caller.clone()
         };
-        let by = ChangedBy::Profile { admitted };
+        let by = ChangedBy::Profile { admitted: true };
         let changed = if record.agent() == Some(profile.agent) {
-            self.change_model_as(id, &aligning, profile.model.clone(), by)
-                .await
-                .map(|_| true)
+            self.select_model(
+                held,
+                id,
+                &aligning,
+                Some(profile.agent),
+                profile.model.clone(),
+                by,
+            )
+            .await
+            .map(|_| true)
         } else {
-            self.switch(id, &aligning, profile.agent, profile.model.clone(), by)
-                .await
+            self.select_agent(
+                held,
+                id,
+                &aligning,
+                profile.agent,
+                profile.model.clone(),
+                by,
+            )
+            .await
+            .map(|mode| mode.is_some())
         };
         match changed {
             Ok(true) | Err(ConversationError::TurnRunning) => Ok(()),

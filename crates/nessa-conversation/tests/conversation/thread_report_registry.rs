@@ -105,6 +105,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
             ProviderSessionState::Usable,
         )));
     let input = |text: &str| SubmittedMessage {
+        expected_selection: None,
         sent_from: None,
         text: text.into(),
         images: vec![],

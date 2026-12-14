@@ -273,6 +273,8 @@ pub enum ConversationErrorCode {
     ContextNotRestored,
     #[serde(rename = "agent_exited")]
     AgentExited,
+    #[serde(rename = "selection_changed")]
+    SelectionChanged,
 }
 impl ConversationErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -368,6 +370,7 @@ impl ConversationErrorCode {
             Self::RateLimited => "rate_limited",
             Self::ContextNotRestored => "context_not_restored",
             Self::AgentExited => "agent_exited",
+            Self::SelectionChanged => "selection_changed",
         }
     }
 }

@@ -151,6 +151,7 @@ impl Fixture {
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    expected_selection: None,
                     sent_from: None,
                     text: String::new(),
                     images: vec![],
