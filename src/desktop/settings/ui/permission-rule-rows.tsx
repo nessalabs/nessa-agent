@@ -289,6 +289,7 @@ function RuleProject({
             searching ? undefined : (
               <button
                 type="button"
+                className="settings-button"
                 aria-expanded={shown}
                 aria-label={`${shown ? "Hide" : "Show"} ${count} in ${projectName(project.workspace)}`}
                 onClick={onToggle}
@@ -311,6 +312,7 @@ function RuleProject({
               control={
                 <button
                   type="button"
+                  className="settings-button"
                   disabled={revoking}
                   onClick={() => onRevoke(rule.id)}
                 >
@@ -426,6 +428,7 @@ export function TrustedAppRows() {
               control={
                 <button
                   type="button"
+                  className="settings-button"
                   disabled={phase.untrusting !== undefined}
                   aria-label={`Revoke ${server}`}
                   onClick={() => untrust(server)}

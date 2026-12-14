@@ -112,10 +112,7 @@ export function OutsideApps({
         : "No keys yet"
 
   return (
-    <Group
-      title="Outside apps"
-      note="A key lets a program outside Nessa sign in to this gateway, only for what you chose."
-    >
+    <Group title="Outside apps" note="Keys for external programs.">
       {keys.length === 0 && (
         <ItemRow
           label={status}
@@ -147,7 +144,7 @@ export function OutsideApps({
       ))}
       {dialog.phase === "closed" && (
         <ItemRow
-          label="Make a key for a program outside Nessa"
+          label="New key"
           unavailable={listing.kind !== "ready"}
           control={
             <RowAction
@@ -221,8 +218,8 @@ export function OutsideApps({
           label={dialog.secret ? `Key for ${dialog.name}` : dialog.name}
           detail={
             dialog.secret
-              ? "Shown only now. Keep it somewhere private."
-              : "This key was made, but its secret was already shown once. Revoke it and make another."
+              ? "Shown once. Save it now."
+              : "Secret already shown. Revoke and create another."
           }
           control={
             <span className="settings-installed-app-actions">

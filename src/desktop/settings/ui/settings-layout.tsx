@@ -30,7 +30,7 @@ import {
   type SettingsTabId,
 } from "../model/settings-catalogue"
 import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
-import { FoundSetting, SettingsGroupSurface } from "./settings-controls"
+import { FoundSetting, SettingsGateOpen, SettingsGroupSurface } from "./settings-controls"
 import { SettingsMasthead } from "./settings-masthead"
 import { settingsCategoryPages } from "./settings-tabs"
 import type { SettingsSurfaceModel } from "./use-settings-surface"
@@ -85,6 +85,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     category,
     categories,
     chooseCategory,
+    gateOpen,
     tab,
     tabs,
     tabsShown,
@@ -363,9 +364,11 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                 tabs={tabsShown ? tabs : undefined}
                 onTab={showTab}
               >
-                <FoundSetting.Provider value={found}>
-                  <Page />
-                </FoundSetting.Provider>
+                <SettingsGateOpen.Provider value={gateOpen}>
+                  <FoundSetting.Provider value={found}>
+                    <Page />
+                  </FoundSetting.Provider>
+                </SettingsGateOpen.Provider>
               </SettingsPage>
             </SettingsGroupSurface.Provider>
           </div>

@@ -193,7 +193,7 @@ export function WebhooksTab() {
     return (
       <div className="settings-empty" data-webhooks="offline">
         <DesktopIcon name="connections" />
-        <p>Connect to a gateway to manage encrypted incoming webhooks.</p>
+        <p>Connect a gateway to manage webhooks.</p>
       </div>
     )
   }
@@ -333,13 +333,10 @@ export function WebhooksTab() {
   return (
     <div data-setting="webhooks" data-webhooks={state ?? "loading"}>
       {state === "locked" ? (
-        <Group
-          title="Encrypted webhooks"
-          note={error || "Unlock Nessa to view or create incoming webhooks."}
-        >
+        <Group title="Encrypted webhooks" note={error || undefined}>
           <ItemRow
             label="Nessa is locked"
-            detail="Webhook keys and signing secrets stay encrypted in your local vault."
+            detail="Unlock to manage webhooks."
             control={
               <RowAction
                 disabled={busy}
@@ -364,16 +361,10 @@ export function WebhooksTab() {
         </Group>
       ) : state === "disconnected" ? (
         <>
-          <Group
-            title="Encrypted webhooks"
-            note={
-              error ||
-              "Nessa remains usable locally without Nessa Cloud. Sign in for free to receive external webhook events without opening inbound ports."
-            }
-          >
+          <Group title="Encrypted webhooks" note={error || undefined}>
             <ItemRow
               label="Nessa Cloud sign-in required"
-              detail="Events are sealed with HPKE to your gateway's X25519 key before queuing."
+              detail="Sign in to receive external webhooks."
               control={
                 <RowAction
                   disabled={cloud.busy}
@@ -412,8 +403,7 @@ export function WebhooksTab() {
             }
           >
             <ItemRow
-              label="Incoming webhook endpoints"
-              detail="Sealed with RFC 9180 HPKE at the edge; HMAC signatures are verified locally on your gateway."
+              label="Incoming webhooks"
               control={
                 <RowAction
                   disabled={busy || listResult === undefined}
@@ -468,10 +458,7 @@ export function WebhooksTab() {
           </Group>
 
           {deadLetters.length > 0 ? (
-            <Group
-              title="Rejected deliveries"
-              note="Deliveries rejected during local verification are acknowledged so they cannot block valid events."
-            >
+            <Group title="Rejected deliveries">
               {deadLetters.map((item) => (
                 <ItemRow
                   key={item.id}

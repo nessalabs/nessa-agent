@@ -166,16 +166,12 @@ export function TerminalResumeRows() {
       </Group>
       <Group
         title={programs.label}
-        note="A program comes back only when an Allow rule matches it and no Never rule does. A name matches the program's file name; a path matches only that file."
+        note="Matches Allow and not Never rules, by program name or path."
       >
         {rules.length === 0 && (
           <ItemRow
             label="No programs yet"
-            detail={
-              on
-                ? "Nothing comes back until you add one."
-                : "Add the programs to bring back once resume is on."
-            }
+            detail={on ? "Add a program below." : undefined}
             unavailable={!ready}
           />
         )}
@@ -270,7 +266,7 @@ export function TerminalResumeRows() {
         {(state?.saved.length ?? 0) === 0 && (
           <ItemRow
             label="Nothing kept"
-            detail="A program shows here once it asks to come back."
+            className="settings-row-quiet"
             unavailable={!ready}
           />
         )}

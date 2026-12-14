@@ -29,6 +29,7 @@ import {
   type IntroducedPhone,
 } from "../../devices/model/introduced-phones"
 import { AllowPhoneDialog } from "../../devices/ui/allow-phone-dialog"
+import { DesktopIcon } from "../../ui/icons"
 import { linkedOn } from "../../model/linked-device"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import {
@@ -52,7 +53,7 @@ import {
   type ShownCode,
   type WaitingDevice,
 } from "../model/linked-devices"
-import { FoundSetting } from "./settings-controls"
+import { FoundSetting, SettingsGroupSurface } from "./settings-controls"
 import { TunnelGroup } from "./tunnel-group"
 import { LinkedDevicesContext } from "./settings-wiring"
 
@@ -76,17 +77,16 @@ export function LinkedDevicesTab() {
   const found = useContext(FoundSetting) === "linked-devices"
   if (!gateway)
     return (
-      <section
-        className="settings-group"
+      <div
+        className="settings-empty"
         data-setting="linked-devices"
         data-pending
         data-found={found || undefined}
         data-linked="pending"
-        data-title="hidden"
       >
-        <h2>Linked devices</h2>
-        <p className="settings-nothing">{sentences.unavailableHere}</p>
-      </section>
+        <DesktopIcon name="phone" />
+        <p>{sentences.unavailableHere}</p>
+      </div>
     )
   return <ManagedDevices gateway={gateway} found={found} />
 }
@@ -252,7 +252,7 @@ function ManagedDevices({
   return (
     <div
       ref={page}
-      className="settings-group linked-devices"
+      className="linked-devices"
       data-setting="linked-devices"
       data-found={found || undefined}
       data-linked={phase}
@@ -323,6 +323,7 @@ function LinkingGroup({
   state: LinkedDevicesState
   dispatch: Dispatch
 }) {
+  const surface = useContext(SettingsGroupSurface)
   const detail =
     state.linking === "unknown"
       ? state.notice
@@ -337,8 +338,14 @@ function LinkingGroup({
     ? linkingNoticeText[state.linkingNotice]
     : undefined
   return (
-    <SettingsGroup surface="flat" footnote={footnote} data-linking-switch>
+    <SettingsGroup
+      surface={surface}
+      className="settings-group"
+      footnote={footnote}
+      data-linking-switch
+    >
       <SettingsRow
+        className="settings-row"
         label="Phone linking"
         detail={detail}
         control={
@@ -363,6 +370,7 @@ function PairingGroup({
   dispatch: Dispatch
   onShow: () => void
 }) {
+  const surface = useContext(SettingsGroupSurface)
   const open = state.code?.invitationId ?? state.hiddenInvitation
   const footnote =
     state.linking === "off" &&
@@ -371,8 +379,9 @@ function PairingGroup({
       ? linkingNoticeText[state.linkingNotice]
       : undefined
   return (
-    <SettingsGroup surface="flat" footnote={footnote}>
+    <SettingsGroup surface={surface} className="settings-group" footnote={footnote}>
       <SettingsRow
+        className="settings-row"
         label={sentences.pair}
         detail={
           state.pairAfterLinking
@@ -568,10 +577,15 @@ function WaitingGroup({
   inDialog: string | null
   onReview: (phone: IntroducedPhone) => void
 }) {
+  const surface = useContext(SettingsGroupSurface)
   const waiting = state.waiting.filter((device) => device.invitationId !== inDialog)
   if (waiting.length === 0) return null
   return (
-    <SettingsGroup surface="flat" title="Waiting for approval">
+    <SettingsGroup
+      surface={surface}
+      className="settings-group"
+      title="Waiting for approval"
+    >
       {waiting.map((device) =>
         device.introduced ? (
           <ReviewRow
@@ -604,6 +618,7 @@ function ReviewRow({
 }) {
   return (
     <SettingsRow
+      className="settings-row"
       label={phone.deviceName}
       detail={allowPhoneText.waiting}
       data-invitation={phone.invitationId}
@@ -636,6 +651,7 @@ function WaitingRow({
   const mayApprove = approvable(device) && ready
   return (
     <SettingsRow
+      className="settings-row"
       label="Waiting device"
       detail={
         device.activation === "retryable"
@@ -674,7 +690,7 @@ function WaitingRow({
         </span>
       }
     >
-      {device.fingerprint ? <KeyFingerprint value={device.fingerprint} /> : null}
+      {device.fingerprint ? <KeyFingerprint value={device.fingerprint} /> : undefined}
     </SettingsRow>
   )
 }
@@ -686,10 +702,14 @@ function DevicesGroup({
   state: LinkedDevicesState
   dispatch: Dispatch
 }) {
+  const surface = useContext(SettingsGroupSurface)
   return (
-    <SettingsGroup surface="flat" title="Your devices">
+    <SettingsGroup surface={surface} className="settings-group" title="Your devices">
       {state.devices.length === 0 ? (
-        <SettingsRow label={sentences.empty} />
+        <SettingsRow
+          className="settings-row settings-row-quiet"
+          label={sentences.empty}
+        />
       ) : (
         state.devices.map((device) => (
           <DeviceRow
@@ -718,6 +738,7 @@ function DeviceRow({
   const issued = linkedOn(device.issuedAt)
   return (
     <SettingsRow
+      className="settings-row"
       label={device.fullAccess ? sentences.fullAccessDevice : "Linked device"}
       detail={confirming ? sentences.revokeAsk : `Linked ${issued}`}
       data-credential={device.credentialId}
@@ -758,7 +779,7 @@ function DeviceRow({
         )
       }
     >
-      {device.fingerprint ? <KeyFingerprint value={device.fingerprint} /> : null}
+      {device.fingerprint ? <KeyFingerprint value={device.fingerprint} /> : undefined}
     </SettingsRow>
   )
 }

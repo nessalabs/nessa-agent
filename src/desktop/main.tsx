@@ -326,6 +326,7 @@ function startWindow(
             open: openSshHost,
           }
         : undefined,
+    mockAgents: environment.mockAgents,
     apps: {
       sandbox: sandboxFor(host.kind, document, sandboxSchemeRegistered()),
       platform: platformFor(host.kind),
@@ -510,6 +511,7 @@ function startWindow(
                                                   >
                                                     <LaunchSourcesProvider
                                                       gateway={dependencies.launchSources}
+                                                      available={environment.mockAgents}
                                                     >
                                                       <AgentRuntimesProvider
                                                         gateway={

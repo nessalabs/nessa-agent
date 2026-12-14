@@ -110,7 +110,7 @@ const click = (target: HTMLElement | null | undefined) =>
 describe("Settings › Connections › Agents", () => {
   it("rests without a gateway", async () => {
     await render(undefined)
-    expect(host.textContent).toContain("No gateway is connected")
+    expect(host.textContent).toContain("Connect a gateway to view agents.")
   })
 
   it("RUNUPD-020: gives every status one presentation", async () => {

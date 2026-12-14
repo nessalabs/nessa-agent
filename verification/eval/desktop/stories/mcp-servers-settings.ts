@@ -88,7 +88,6 @@ export default story(
     )
     await form.getByLabel("Name", { exact: true }).fill(name)
     await form.getByLabel("Command", { exact: true }).fill(process.execPath)
-    await form.getByRole("switch", { name: "Use in new conversations" }).click()
     await form.getByRole("button", { name: "Add Variable", exact: true }).click()
     const added = form.locator(MCP_VARIABLE_ADDED).last()
     await added.getByLabel("Variable name", { exact: true }).fill(variable)
@@ -109,8 +108,15 @@ export default story(
     )
     assert.equal(
       await row.locator('[role="switch"]').getAttribute("aria-checked"),
-      "false",
-      "MCP row switch reflects saved off state",
+      "true",
+      "MCP row switch defaults to enabled for new servers",
+    )
+    await row.locator('[role="switch"]').click()
+    await waitFor(
+      () => row.locator('[role="switch"]').getAttribute("aria-checked"),
+      (checked) => checked === "false",
+      abort,
+      "MCP row switch to toggle off",
     )
     assert.equal(
       readStoredServer()?.env?.[variable],

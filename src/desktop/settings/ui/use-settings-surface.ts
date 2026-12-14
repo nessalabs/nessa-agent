@@ -30,6 +30,7 @@ import { focusInFront, performanceFocusClock } from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
 import { LimitsContext } from "./teams-context"
+import { useMockAgentsAvailable } from "./settings-wiring"
 import {
   categoryFeature,
   categoryGate,
@@ -46,6 +47,7 @@ import {
   type SettingId,
   type SettingsCategory,
   type SettingsCategoryId,
+  type SettingsGate,
   type SettingsScopeId,
   settingsResultKey,
   type SettingsMatch,
@@ -84,6 +86,7 @@ export interface SettingsSurfaceModel {
   category: SettingsCategoryId
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
+  gateOpen: GateOpen
   tab: SettingsTabId
   tabs: readonly SettingsTab[]
   tabsShown: boolean
@@ -160,7 +163,17 @@ export function useSettingsSurface({
     readLimitsAgain()
   }, [readLimitsAgain])
   const usageShown = limits.access === "open"
-  const gateOpen = useCallback<GateOpen>(() => usageShown, [usageShown])
+  const mockAgentsShown = useMockAgentsAvailable()
+  const gateOpen = useCallback<GateOpen>(
+    (gate) => {
+      const gates: Record<SettingsGate, boolean> = {
+        usage: usageShown,
+        "mock-agents": mockAgentsShown,
+      }
+      return gates[gate]
+    },
+    [usageShown, mockAgentsShown],
+  )
   const shows = useCallback(
     (id: SettingsCategoryId) => {
       const feature = categoryFeature(id)
@@ -410,6 +423,7 @@ export function useSettingsSurface({
     category,
     categories,
     chooseCategory: setCategory,
+    gateOpen,
     tab,
     tabs,
     tabsShown,

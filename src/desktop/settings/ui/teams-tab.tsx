@@ -57,7 +57,7 @@ export function TeamsTab() {
     return (
       <div className="settings-empty">
         <DesktopIcon name="teams" />
-        <p>Connect to a gateway to see its teams.</p>
+        <p>Connect a gateway to view teams.</p>
       </div>
     )
   return <Teams gateway={gateway} />

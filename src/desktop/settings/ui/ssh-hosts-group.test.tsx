@@ -205,6 +205,6 @@ describe("SSH hosts in Settings › Gateways", () => {
       JSON.stringify({ mode: "advanced", picks: {} }),
     )
     draw(controller({ listed: true, rows: [] }))
-    expect(host.textContent).toContain("No hosts in your ~/.ssh/config")
+    expect(host.textContent).toContain("No hosts in your ~/.ssh/config.")
   })
 })
