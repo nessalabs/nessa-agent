@@ -63,6 +63,7 @@ const STACK_NAME = process.env.NESSA_AWS_MOCK_STACK || "Nessa"
 const PROCESS_TAG = "aws-emulator"
 const STOP_GRACE_MS = 5_000
 const KILL_WAIT_MS = 2_000
+const CLEANUP_DELETE_STACK_MS = 5_000
 
 const HOST_TOOL_VARS = [
   "PATH",
@@ -347,6 +348,7 @@ async function awsQueryAt(
   endpoint: string,
   service: string,
   params: Readonly<Record<string, string>>,
+  signal?: AbortSignal,
 ): Promise<string> {
   const body = new URLSearchParams(params).toString()
   const headers = signAwsRequest({
@@ -360,7 +362,7 @@ async function awsQueryAt(
     body,
     now: wallNow(),
   })
-  const response = await fetch(`${endpoint}/`, { method: "POST", headers, body })
+  const response = await fetch(`${endpoint}/`, { method: "POST", headers, body, signal })
   const text = await response.text()
   if (!response.ok) {
     throw new Error(
@@ -581,11 +583,16 @@ async function deployOrAdoptStack(
   onStackCreated: () => void,
 ): Promise<{ readonly outputs: Map<string, string>; readonly created: boolean }> {
   if (adoptExisting) {
-    const existingXml = await awsQueryAt(endpoint, "cloudformation", {
-      Action: "DescribeStacks",
-      Version: "2010-05-15",
-      StackName: stackName,
-    }).catch(() => undefined)
+    const existingXml = await awsQueryAt(
+      endpoint,
+      "cloudformation",
+      {
+        Action: "DescribeStacks",
+        Version: "2010-05-15",
+        StackName: stackName,
+      },
+      signal,
+    ).catch(() => undefined)
     if (existingXml && parseStackStatus(existingXml) === "CREATE_COMPLETE") {
       const outputs = parseStackOutputs(existingXml)
       for (const key of REQUIRED_STACK_OUTPUTS) {
@@ -594,6 +601,9 @@ async function deployOrAdoptStack(
       log(`adopted existing stack ${stackName} with ${outputs.size} outputs`)
       return { outputs, created: false }
     }
+  }
+  if (signal.aborted) {
+    throw new Error("AWS emulator session is closing")
   }
 
   const templateBody = readFileSync(TEMPLATE_PATH, "utf8")
@@ -621,30 +631,41 @@ async function deployOrAdoptStack(
     params[`Parameters.member.${index + 1}.ParameterValue`] = value
   })
   log(`deploying ${TEMPLATE_PATH} as stack ${stackName}`)
-  await awsQueryAt(endpoint, "cloudformation", params)
+  await awsQueryAt(endpoint, "cloudformation", params, signal)
   onStackCreated()
 
+  const waitSignal = AbortSignal.any([signal, AbortSignal.timeout(180_000)])
   const describeXml = await waitFor(
     async () => {
-      const xml = await awsQueryAt(endpoint, "cloudformation", {
-        Action: "DescribeStacks",
-        Version: "2010-05-15",
-        StackName: stackName,
-      })
+      const xml = await awsQueryAt(
+        endpoint,
+        "cloudformation",
+        {
+          Action: "DescribeStacks",
+          Version: "2010-05-15",
+          StackName: stackName,
+        },
+        waitSignal,
+      )
       const status = parseStackStatus(xml)
       if (status === "CREATE_COMPLETE") return xml
       if (status && (status.includes("FAILED") || status.includes("ROLLBACK"))) {
-        const events = await awsQueryAt(endpoint, "cloudformation", {
-          Action: "DescribeStackEvents",
-          Version: "2010-05-15",
-          StackName: stackName,
-        }).catch(() => "")
+        const events = await awsQueryAt(
+          endpoint,
+          "cloudformation",
+          {
+            Action: "DescribeStackEvents",
+            Version: "2010-05-15",
+            StackName: stackName,
+          },
+          waitSignal,
+        ).catch(() => "")
         throw new Error(`stack ${stackName} entered ${status}\n${events}`)
       }
       return null
     },
     (xml): xml is string => xml !== null,
-    AbortSignal.any([signal, AbortSignal.timeout(180_000)]),
+    waitSignal,
     `stack ${stackName} CREATE_COMPLETE`,
   )
   assert.ok(describeXml)
@@ -853,18 +874,26 @@ export async function openAwsEmulator(
       if (modelProvider) {
         await modelProvider.close().catch(() => undefined)
       }
-      if (createdStack && emulator) {
-        await awsQueryAt(emulator.endpoint, "cloudformation", {
-          Action: "DeleteStack",
-          Version: "2010-05-15",
-          StackName: stackName,
-        }).catch(() => undefined)
-      }
-      if (emulator) {
-        await emulator.stop().catch(() => undefined)
-      }
-      if (workDir) {
-        rmSync(workDir, { recursive: true, force: true })
+      try {
+        if (createdStack && emulator) {
+          await awsQueryAt(
+            emulator.endpoint,
+            "cloudformation",
+            {
+              Action: "DeleteStack",
+              Version: "2010-05-15",
+              StackName: stackName,
+            },
+            AbortSignal.timeout(CLEANUP_DELETE_STACK_MS),
+          ).catch(() => undefined)
+        }
+      } finally {
+        if (emulator) {
+          await emulator.stop().catch(() => undefined)
+        }
+        if (workDir) {
+          rmSync(workDir, { recursive: true, force: true })
+        }
       }
     })()
     return cleanupPromise
