@@ -2,12 +2,12 @@ mod infrastructure;
 
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::protocol::unique_value;
-use nessa_sdk::application::agent_execution::providers::HarnessProcess;
+use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::Semaphore;
+use tokio::sync::Mutex;
 
 const FRAME_LIMIT: u64 = 1 << 20;
 
@@ -15,7 +15,8 @@ pub struct Probe {
     organization: String,
     principal: String,
     scope: String,
-    slot: Semaphore,
+    slot: Mutex<Slot>,
+    replies: jsonschema::Validator,
     host: Arc<dyn Host>,
 }
 
@@ -37,11 +38,70 @@ struct Evidence {
     at: u64,
 }
 
-#[derive(serde::Serialize, Copy, Clone)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
 pub(crate) enum Phase {
     Started,
-    Unavailable,
+    NotLaunched,
+    StartFailed,
+    Ran {
+        exchange: Exchange,
+        cleanup: Cleanup,
+    },
+    Retry {
+        original: String,
+        cleanup: Cleanup,
+    },
+}
+
+#[derive(serde::Serialize, Copy, Clone, Debug, PartialEq)]
+pub(crate) enum Exchange {
     Readable,
+    Unavailable,
+    TimedOut,
+}
+
+#[derive(serde::Serialize, Copy, Clone, Debug, PartialEq)]
+pub(crate) enum Cleanup {
+    Confirmed { forced: bool },
+    Uncertain,
+}
+
+impl Phase {
+    pub(crate) fn readable(self) -> bool {
+        matches!(
+            self,
+            Self::Ran {
+                exchange: Exchange::Readable,
+                cleanup: Cleanup::Confirmed { .. }
+            }
+        )
+    }
+}
+
+pub(crate) enum Slot {
+    Idle,
+    Opening,
+    Running(uuid::Uuid, Box<dyn HarnessControl>),
+}
+
+impl Slot {
+    async fn release(&mut self) -> Cleanup {
+        let Self::Running(_, control) = self else {
+            return Cleanup::Uncertain;
+        };
+        match control
+            .cleanup(Duration::from_millis(250), Duration::from_secs(1))
+            .await
+        {
+            Ok(outcome) => {
+                *self = Self::Idle;
+                Cleanup::Confirmed {
+                    forced: outcome.forced,
+                }
+            }
+            Err(_) => Cleanup::Uncertain,
+        }
+    }
 }
 
 impl Probe {
@@ -64,7 +124,8 @@ impl Probe {
             organization,
             principal,
             scope,
-            slot: Semaphore::new(1),
+            slot: Mutex::new(Slot::Idle),
+            replies: validator("#/$defs/reply")?,
             host: Arc::new(infrastructure::Local { executable, audit }),
         })
     }
@@ -75,8 +136,11 @@ impl Probe {
             && context.principal_id().as_str() == self.principal
     }
 
-    pub(crate) fn reserve(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
-        self.slot.try_acquire().ok()
+    pub(crate) fn reserve(&self) -> Option<tokio::sync::MutexGuard<'_, Slot>> {
+        self.slot
+            .try_lock()
+            .ok()
+            .filter(|slot| !matches!(**slot, Slot::Opening))
     }
 
     pub(crate) async fn record(
@@ -100,18 +164,41 @@ impl Probe {
             .map_err(|_| Unavailable)?
     }
 
-    pub(crate) async fn check(&self) -> Result<(), Unavailable> {
-        let HarnessProcess {
+    pub(crate) async fn check(&self, slot: &mut Slot, operation: uuid::Uuid) -> Phase {
+        match slot {
+            Slot::Running(original, _) => {
+                return Phase::Retry {
+                    original: original.to_string(),
+                    cleanup: slot.release().await,
+                }
+            }
+            Slot::Opening => return Phase::NotLaunched,
+            Slot::Idle => *slot = Slot::Opening,
+        }
+        let Ok(HarnessProcess {
             input,
             output,
-            mut control,
-        } = self.host.start()?;
-        let result = timeout(Duration::from_secs(3), exchange(input, output, &self.scope)).await;
-        control
-            .cleanup(Duration::from_millis(250), Duration::from_secs(1))
-            .await
-            .map_err(|_| Unavailable)?;
-        result.map_err(|_| Unavailable)?
+            control,
+        }) = self.host.start()
+        else {
+            *slot = Slot::Idle;
+            return Phase::StartFailed;
+        };
+        *slot = Slot::Running(operation, control);
+        let exchange = match timeout(
+            Duration::from_secs(3),
+            exchange(input, output, &self.scope, &self.replies),
+        )
+        .await
+        {
+            Ok(Ok(())) => Exchange::Readable,
+            Ok(Err(_)) => Exchange::Unavailable,
+            Err(_) => Exchange::TimedOut,
+        };
+        Phase::Ran {
+            exchange,
+            cleanup: slot.release().await,
+        }
     }
 }
 
@@ -134,19 +221,11 @@ fn validator(reference: &str) -> Option<jsonschema::Validator> {
         .ok()
 }
 
-fn valid_reply(value: &Value) -> bool {
-    static VALIDATOR: std::sync::OnceLock<Option<jsonschema::Validator>> =
-        std::sync::OnceLock::new();
-    VALIDATOR
-        .get_or_init(|| validator("#/$defs/reply"))
-        .as_ref()
-        .is_some_and(|validator| validator.is_valid(value))
-}
-
 async fn exchange(
     mut input: impl tokio::io::AsyncWrite + Unpin,
     output: impl tokio::io::AsyncRead + Unpin,
     scope: &str,
+    replies: &jsonschema::Validator,
 ) -> Result<(), Unavailable> {
     let id = uuid::Uuid::new_v4().to_string();
     let request = serde_json::json!({
@@ -167,7 +246,7 @@ async fn exchange(
     }
     let text = std::str::from_utf8(&bytes).map_err(|_| Unavailable)?;
     let reply = unique_value(text).map_err(|_| Unavailable)?;
-    if !valid_reply(&reply)
+    if !replies.is_valid(&reply)
         || reply["op"] != "open"
         || reply["id"] != id
         || reply["classification"] != "shareable"
@@ -179,3 +258,7 @@ async fn exchange(
     }
     Ok(())
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/providers/cleanup.rs"]
+mod cleanup;

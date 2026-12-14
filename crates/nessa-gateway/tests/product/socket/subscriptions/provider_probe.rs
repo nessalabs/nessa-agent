@@ -13,6 +13,12 @@ async fn bound(
     organization: &str,
     principal: &str,
 ) -> (TempDir, Client, Arc<Authority>) {
+    let (root, probe) = registration(scenario, organization, principal);
+    let (client, authority) = start_client(role, probe).await;
+    (root, client, authority)
+}
+
+fn registration(scenario: &str, organization: &str, principal: &str) -> (TempDir, Probe) {
     let root = tempfile::tempdir().unwrap();
     let executable = root.path().join("provider");
     fs::write(&executable, include_str!("../../../providers/fake.py")).unwrap();
@@ -26,11 +32,14 @@ async fn bound(
         root.path().join("audit"),
     )
     .unwrap();
+    (root, probe)
+}
+
+async fn start_client(role: MembershipRole, probe: Probe) -> (Client, Arc<Authority>) {
     let (state, authority) = fixture(role);
     grants(&authority, &["server.read", "credential.manage"]);
     let session = authenticate(&state).await;
     (
-        root,
         connect(state.with_provider_probe(probe), &session),
         authority,
     )
@@ -98,7 +107,12 @@ async fn spec_provider_007_restricted_reply() {
         let text = fs::read_to_string(entry.unwrap().path()).unwrap();
         assert!(!text.contains("synthetic"));
         let record: Value = serde_json::from_str(&text).unwrap();
-        if record["phase"] == "Unavailable" {
+        if let Some(ran) = record["phase"].get("Ran") {
+            assert!(matches!(
+                ran["exchange"].as_str(),
+                Some("Unavailable" | "TimedOut")
+            ));
+            assert!(ran["cleanup"].get("Confirmed").is_some());
             failures += 1;
         }
     }
@@ -112,13 +126,7 @@ async fn spec_provider_007_restricted_reply() {
 async fn spec_provider_007_revoked_before_delivery() {
     let (root, mut client, authority) = configured(MembershipRole::Admin, "held").await;
     client.send("held", "providers.probe", json!({}));
-    timeout(EXPECTED, async {
-        while !root.path().join("started").exists() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    started(&root).await;
     grants(&authority, &["server.read"]);
     fs::write(root.path().join("release"), "").unwrap();
     let (reply, _) = client.reply("held").await;
@@ -163,4 +171,106 @@ async fn spec_provider_007_admin_must_match_both_registration_identifiers() {
         assert!(!root.path().join("started").exists());
         client.close().await;
     }
+}
+
+fn records(root: &TempDir) -> Vec<Value> {
+    fs::read_dir(root.path().join("audit"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .map(|path| serde_json::from_slice(&fs::read(path).unwrap()).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn uncertain_cleanup_holds_the_registration_until_a_confirmed_retry() {
+    for (scenario, expected) in [("read", "Readable"), ("local", "Unavailable")] {
+        let (root, probe) = registration(scenario, "organization", "principal");
+        let (mut client, _) =
+            start_client(MembershipRole::Admin, probe.first_cleanup_uncertain()).await;
+        assert_eq!(
+            call(&mut client).await["error"]["code"],
+            "temporarily_unavailable"
+        );
+        let evidence = records(&root);
+        let ran = evidence
+            .iter()
+            .find(|r| r["phase"].get("Ran").is_some())
+            .unwrap();
+        assert_eq!(
+            ran["phase"]["Ran"],
+            json!({"exchange":expected,"cleanup":"Uncertain"})
+        );
+        fs::remove_file(root.path().join("started")).unwrap();
+        assert_eq!(
+            call(&mut client).await["error"]["code"],
+            "temporarily_unavailable"
+        );
+        assert!(!root.path().join("started").exists());
+        assert!(records(&root).iter().any(|r| r["phase"]["Retry"]
+            == json!({"original":ran["operation"],"cleanup":{"Confirmed":{"forced":true}}})));
+        fs::write(root.path().join("scenario"), "read").unwrap();
+        assert_eq!(call(&mut client).await["payload"], json!({"readable":true}));
+        client.close().await;
+    }
+}
+
+async fn started(root: &TempDir) {
+    timeout(EXPECTED, async {
+        while !root.path().join("started").exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn failed_final_audit_suppresses_the_readable_reply() {
+    let (root, mut client, _) = configured(MembershipRole::Admin, "held").await;
+    client.send("held", "providers.probe", json!({}));
+    started(&root).await;
+    fs::rename(root.path().join("audit"), root.path().join("original")).unwrap();
+    fs::write(root.path().join("audit"), "occupied").unwrap();
+    fs::write(root.path().join("release"), "").unwrap();
+    assert_eq!(
+        client.reply("held").await.0["error"]["code"],
+        "audit_unavailable"
+    );
+    client.close().await;
+}
+
+#[tokio::test]
+async fn dropping_the_waiter_keeps_the_child_owned_until_audited_cleanup() {
+    let (root, probe) = registration("held", "organization", "principal");
+    let (state, authority) = fixture(MembershipRole::Admin);
+    grants(&authority, &["server.read", "credential.manage"]);
+    let session = authenticate(&state).await;
+    let state = state.with_provider_probe(probe);
+    let mut client = connect(state.clone(), &session);
+    let waiter = tokio::spawn(async move {
+        let frame =
+            nessa_protocol::protocol::RequestFrame::new("held", "providers.probe", &json!({}))
+                .unwrap();
+        crate::product::provider_probe::dispatch(&state, &session, frame).await
+    });
+    started(&root).await;
+    waiter.abort();
+    assert!(waiter.await.is_err());
+    assert_eq!(
+        call(&mut client).await["error"]["code"],
+        "temporarily_unavailable"
+    );
+    fs::write(root.path().join("release"), "").unwrap();
+    timeout(EXPECTED, async {
+        while records(&root).len() < 2 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(records(&root)
+        .iter()
+        .any(|r| r["phase"]["Ran"]["cleanup"].get("Confirmed").is_some()));
+    client.close().await;
 }

@@ -39,3 +39,17 @@ fences interrupted scans and treats an unconfirmed write as uncertain.
 Regression scenarios must include a queued delivery during reclassification,
 a lost acknowledgement followed by another edit, and an expired cursor during
 a full reconciliation. The review identified these as host integration tests.
+
+## Probe ordering
+
+| Observation | Registration and audit | Product |
+| --- | --- | --- |
+| Busy or wrong identity | Leave ownership unchanged | Unavailable |
+| Start record fails | No process | Audit error |
+| Admission lost before launch | Record no launch | Deny |
+| Start fails | Record start failure | Unavailable |
+| Child starts | Registration holds its control before any wait. The attempt continues if the waiter disconnects. | Wait |
+| Exchange finishes or times out | Record the exchange and cleanup separately. Only confirmed release clears the control. | Require shareable read and confirmed cleanup |
+| Release remains uncertain | Keep control. The next admitted probe retries cleanup only and journals the original operation ID. | Unavailable even if retry confirms release |
+| Outcome record fails | Keep any unresolved control | Audit error |
+| Delivery | Recheck registration and Cedar | Return only the host projection |

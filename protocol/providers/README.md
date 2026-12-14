@@ -181,6 +181,11 @@ The result grants no access to items.
 The local `provider-probe-audit` directory holds host-generated start and
 handshake outcome records linked by operation ID. A started operation without
 an outcome indicates an interrupted or uncertain attempt. The outcome
-describes the exchange, independently of authorization to deliver it.
+separates the exchange from cleanup and from authorization to deliver it.
+Disconnecting the waiter leaves the attempt running through cleanup and audit.
+If cleanup is uncertain the registration retains the handle. The next
+authorized probe only retries release and records the original operation ID.
+Only confirmed release permits a subsequent launch. This protection lasts
+for the lifetime of the registration. Restart does not prove prior cleanup.
 This slice exercises discovery only. Sync and item reads require their own
 admission, storage and delivery boundaries.

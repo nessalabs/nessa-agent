@@ -15,31 +15,50 @@ pub(super) async fn dispatch(
     if frame.params != serde_json::json!({}) {
         return failure(&frame.id, "invalid_request");
     }
-    let Some(probe) = state.provider_probe.as_ref().filter(|p| p.matches(session)) else {
+    let Some(probe) = state
+        .provider_probe
+        .as_ref()
+        .filter(|p| p.matches(session))
+        .cloned()
+    else {
         return unavailable();
     };
-    let Some(_permit) = probe.reserve() else {
-        return unavailable();
-    };
-    let operation = Uuid::new_v4();
-    let record = |phase| probe.record(operation, session, phase, state.clock.unix_milliseconds());
-    if record(Phase::Started).await.is_err() {
-        return failure(&frame.id, "audit_unavailable");
-    }
     let current = || admit_now(state, session, &frame.method);
-    let readable =
-        current().await.is_ok_and(|caller| probe.matches(&caller)) && probe.check().await.is_ok();
-    let phase = if readable {
-        Phase::Readable
-    } else {
-        Phase::Unavailable
+    let attempt = {
+        let probe = probe.clone();
+        let state = state.clone();
+        let session = session.clone();
+        let method = frame.method.clone();
+        tokio::spawn(async move {
+            let mut slot = probe.reserve().ok_or("temporarily_unavailable")?;
+            let operation = Uuid::new_v4();
+            let record =
+                |phase| probe.record(operation, &session, phase, state.clock.unix_milliseconds());
+            record(Phase::Started)
+                .await
+                .map_err(|_| "audit_unavailable")?;
+            let phase = if admit_now(&state, &session, &method)
+                .await
+                .is_ok_and(|caller| probe.matches(&caller))
+            {
+                probe.check(&mut slot, operation).await
+            } else {
+                Phase::NotLaunched
+            };
+            record(phase.clone())
+                .await
+                .map_err(|_| "audit_unavailable")?;
+            Ok::<_, &'static str>(phase)
+        })
     };
-    if record(phase).await.is_err() {
-        return failure(&frame.id, "audit_unavailable");
-    }
+    let phase = match attempt.await {
+        Ok(Ok(phase)) => phase,
+        Ok(Err(code)) => return failure(&frame.id, code),
+        Err(_) => return unavailable(),
+    };
     match current().await {
         Err(code) => failure(&frame.id, code),
-        Ok(caller) if readable && probe.matches(&caller) => {
+        Ok(caller) if phase.readable() && probe.matches(&caller) => {
             success(&frame.id, &ProviderProbeResult { readable: true })
         }
         Ok(_) => unavailable(),
