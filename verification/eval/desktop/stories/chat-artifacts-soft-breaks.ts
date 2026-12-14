@@ -67,7 +67,13 @@ export default story(
   {
     rule: "ARTIFACT-022",
     scenario: "soft-breaks-flow-to-the-page-width",
-    needs: ["world.local", "world.window.chromium", "agent.mock", "artifact.window"],
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.webkit",
+      "agent.mock",
+      "artifact.window",
+    ],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
@@ -82,44 +88,46 @@ export default story(
       "published",
       abort,
     )
-    const window = await people.owner.window("chromium")
-    const page = window.page
-    await page.setViewportSize({ width: 1600, height: 900 })
-    await openArtifactInWindow(page, chat, "research.md", abort)
-    const artifact = page.locator("[data-artifact-view]")
-    await waitFor(
-      () => artifact.locator(".nessa-document-code").count(),
-      (n) => n > 0,
-      abort,
-      "the document",
-    )
-    const shown = await measure(artifact)
-    assert.equal(shown.paragraph.text, "The agent wrapped this short line.")
-    assert.equal(
-      shown.paragraph.lines,
-      1,
-      `the paragraph flows to the page width: ${JSON.stringify(shown)}`,
-    )
-    assert.equal(shown.item.text, "A list item wrapped too.")
-    assert.equal(
-      shown.item.lines,
-      1,
-      `the list item flows to the page width: ${JSON.stringify(shown)}`,
-    )
-    assert.equal(shown.hard.lines, 2, `the hard break stays: ${JSON.stringify(shown)}`)
-    assert.deepEqual(shown.code, ["code keeps", "its lines"])
+    for (const engine of ["chromium", "webkit"] as const) {
+      const window = await people.owner.window(engine)
+      const page = window.page
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await openArtifactInWindow(page, chat, "research.md", abort)
+      const artifact = page.locator("[data-artifact-view]")
+      await waitFor(
+        () => artifact.locator(".nessa-document-code").count(),
+        (n) => n > 0,
+        abort,
+        "the document",
+      )
+      const shown = await measure(artifact)
+      assert.equal(shown.paragraph.text, "The agent wrapped this short line.")
+      assert.equal(
+        shown.paragraph.lines,
+        1,
+        `the paragraph flows to the page width: ${JSON.stringify(shown)}`,
+      )
+      assert.equal(shown.item.text, "A list item wrapped too.")
+      assert.equal(
+        shown.item.lines,
+        1,
+        `the list item flows to the page width: ${JSON.stringify(shown)}`,
+      )
+      assert.equal(shown.hard.lines, 2, `the hard break stays: ${JSON.stringify(shown)}`)
+      assert.deepEqual(shown.code, ["code keeps", "its lines"])
 
-    await artifact.locator('[data-artifact-action="edit"]').click()
-    await artifact.locator('[contenteditable="true"]').waitFor()
-    await artifact.locator('[data-artifact-action="edit"]').click()
-    await waitFor(
-      () => artifact.locator('[contenteditable="true"]').count(),
-      (n) => n === 0,
-      abort,
-      "Done to leave editing",
-    )
-    assert.equal(await readText(owner, chat, "research.md"), RESEARCH)
-    assert.equal((await artifactsNamed(owner, chat, "research.md"))[0]?.version, 1)
-    assert.deepEqual(window.errors(), [])
+      await artifact.locator('[data-artifact-action="edit"]').click()
+      await artifact.locator('[contenteditable="true"]').waitFor()
+      await artifact.locator('[data-artifact-action="edit"]').click()
+      await waitFor(
+        () => artifact.locator('[contenteditable="true"]').count(),
+        (n) => n === 0,
+        abort,
+        "Done to leave editing",
+      )
+      assert.equal(await readText(owner, chat, "research.md"), RESEARCH)
+      assert.equal((await artifactsNamed(owner, chat, "research.md"))[0]?.version, 1)
+      assert.deepEqual(window.errors(), [], `${engine}: the window logged no errors`)
+    }
   },
 )
