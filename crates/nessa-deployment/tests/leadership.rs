@@ -1,9 +1,9 @@
 use nessa_deployment::application::{
     contract_tests::{lease_contract, RestoreWriter},
-    DeploymentLease, Held, Leadership, LeadershipEnd, Scheduler,
+    DeploymentLease, Held, Leadership, LeadershipEnd, LeaseError, LeaseGrant, Scheduler,
 };
 use nessa_deployment::infrastructure::{MemoryLease, TermTasks};
-use nessa_deployment::SlotId;
+use nessa_deployment::{Incarnation, ReplicaId, SlotId};
 use std::{sync::Arc, time::Duration};
 
 const TTL: Duration = Duration::from_secs(10);
@@ -57,7 +57,15 @@ async fn a_leader_that_cannot_reach_the_store_ends_before_its_deadline() {
     let term = a.lead().await;
     let started = nessa_timer::clock::now();
     lease.set_unavailable(true);
-    assert_eq!(term.ended().await, LeadershipEnd::Expired);
+    let ended = term.ended().await;
+    assert!(
+        matches!(
+            ended,
+            LeadershipEnd::Expired(expiry)
+                if expiry.overdue.is_none() && expiry.deadline == expiry.last_renewal + TTL
+        ),
+        "expected proactive expired leadership end without overdue, got {ended:?}"
+    );
     let waited = nessa_timer::clock::now() - started;
     assert!(
         waited < TTL,
@@ -74,17 +82,27 @@ async fn a_leader_that_cannot_reach_the_store_ends_before_its_deadline() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_paused_leader_learns_it_lost_on_its_next_keep_alive() {
+async fn a_paused_leader_distinguishes_expired_lease_from_new_holder() {
     let lease = Arc::new(MemoryLease::new(TTL));
     let zombie = lease.join(&slot("a")).await.unwrap();
     let old = lease.acquire(&zombie).await.unwrap().unwrap();
-    tokio::time::sleep(TTL * 2).await;
-    let b = Leadership::join(lease.clone(), &slot("b"), Duration::from_secs(1))
-        .await
-        .unwrap();
-    let next = b.lead().await;
-    assert!(next.epoch() > old.epoch);
-    assert_eq!(lease.keep_alive(&old).await.unwrap(), Held::Lost);
+    tokio::time::sleep(TTL + Duration::from_secs(5)).await;
+    assert_eq!(
+        lease.keep_alive(&old).await.unwrap(),
+        Held::Expired {
+            overdue: Duration::from_secs(5)
+        }
+    );
+
+    let restarted = lease.join(&slot("a")).await.unwrap();
+    let replacement = lease.acquire(&restarted).await.unwrap().unwrap();
+    assert!(replacement.epoch > old.epoch);
+    assert_eq!(
+        lease.keep_alive(&old).await.unwrap(),
+        Held::Lost {
+            holder: Some(restarted)
+        }
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -183,4 +201,112 @@ async fn a_standing_ends_with_its_term() {
         None,
         "a dropped term no longer leads"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn term_reports_expired_when_keep_alive_sees_store_expiry_without_new_holder() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct RenewOnceThenExpire {
+        inner: MemoryLease,
+        calls: AtomicUsize,
+        overdue: Duration,
+    }
+
+    #[async_trait::async_trait]
+    impl DeploymentLease for RenewOnceThenExpire {
+        async fn join(&self, slot: &SlotId) -> Result<ReplicaId, LeaseError> {
+            self.inner.join(slot).await
+        }
+        async fn acquire(&self, replica: &ReplicaId) -> Result<Option<LeaseGrant>, LeaseError> {
+            self.inner.acquire(replica).await
+        }
+        async fn keep_alive(&self, grant: &LeaseGrant) -> Result<Held, LeaseError> {
+            if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                self.inner.keep_alive(grant).await
+            } else {
+                Ok(Held::Expired {
+                    overdue: self.overdue,
+                })
+            }
+        }
+        async fn release(&self, grant: &LeaseGrant) -> Result<(), LeaseError> {
+            self.inner.release(grant).await
+        }
+    }
+
+    let lease = Arc::new(RenewOnceThenExpire {
+        inner: MemoryLease::new(TTL),
+        calls: AtomicUsize::new(0),
+        overdue: Duration::from_secs(42),
+    });
+    let a = Leadership::join(lease.clone(), &slot("a"), Duration::from_secs(1))
+        .await
+        .unwrap();
+    let acquired_at = nessa_timer::clock::wall_now();
+    let term = a.try_lead().await.unwrap().unwrap();
+    let ended = term.ended().await;
+    assert_eq!(lease.calls.load(Ordering::SeqCst), 2);
+    assert!(
+        matches!(
+            ended,
+            LeadershipEnd::Expired(expiry)
+                if expiry.overdue == Some(Duration::from_secs(42))
+                    && expiry.last_renewal >= acquired_at
+                    && expiry.deadline == expiry.last_renewal + TTL
+        ),
+        "expected Expired with 42s overdue, got {ended:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn term_reports_new_holder_and_unheld_loss_from_keep_alive() {
+    struct FixedLoss {
+        inner: MemoryLease,
+        holder: Option<ReplicaId>,
+    }
+
+    #[async_trait::async_trait]
+    impl DeploymentLease for FixedLoss {
+        async fn join(&self, slot: &SlotId) -> Result<ReplicaId, LeaseError> {
+            self.inner.join(slot).await
+        }
+        async fn acquire(&self, replica: &ReplicaId) -> Result<Option<LeaseGrant>, LeaseError> {
+            self.inner.acquire(replica).await
+        }
+        async fn keep_alive(&self, _grant: &LeaseGrant) -> Result<Held, LeaseError> {
+            Ok(Held::Lost {
+                holder: self.holder.clone(),
+            })
+        }
+        async fn release(&self, grant: &LeaseGrant) -> Result<(), LeaseError> {
+            self.inner.release(grant).await
+        }
+    }
+
+    let holder = ReplicaId::new(slot("a"), Incarnation::new(2).unwrap());
+    let lease = Arc::new(FixedLoss {
+        inner: MemoryLease::new(TTL),
+        holder: Some(holder.clone()),
+    });
+    let a = Leadership::join(lease, &slot("a"), Duration::from_secs(1))
+        .await
+        .unwrap();
+    let term = a.try_lead().await.unwrap().unwrap();
+    assert_eq!(
+        term.ended().await,
+        LeadershipEnd::Lost {
+            holder: Some(holder)
+        }
+    );
+
+    let unheld = Arc::new(FixedLoss {
+        inner: MemoryLease::new(TTL),
+        holder: None,
+    });
+    let b = Leadership::join(unheld, &slot("b"), Duration::from_secs(1))
+        .await
+        .unwrap();
+    let term = b.try_lead().await.unwrap().unwrap();
+    assert_eq!(term.ended().await, LeadershipEnd::Lost { holder: None });
 }

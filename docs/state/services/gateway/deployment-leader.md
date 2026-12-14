@@ -248,8 +248,10 @@ the adapter's business. Every adapter keeps these rules, checked by
   a restarted replica leads only at a new epoch. A grant promises the term for
   at least `ttl` from the moment the request was sent.
 - `keep_alive` and `release` act only for the grant's own epoch and replica.
-  `Held::Lost` is final for that grant; an unreachable store is an error, an
-  unknown answer, not a loss. Releasing a grant no longer held does nothing.
+  `Held::Expired` (the deadline passed with the same holder, carrying how late
+  the renewal was) and `Held::Lost` (superseded by another holder, or released)
+  are both final for that grant; an unreachable store is an error, an unknown
+  answer, not a loss. Releasing a grant no longer held does nothing.
 
 `Scheduler` runs the leader's boot sweeps and loops (retries, scheduled
 messages, parking, auto picks). Only a leader schedules, and every job ends
