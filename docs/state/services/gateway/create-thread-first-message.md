@@ -3,12 +3,13 @@ id: gateway-create-thread-first-message
 title: Make a thread and send its first message in one call
 kind: operation
 status: implemented
+sourceRevision: "725e8ae238582e811f1dbbc85b397f56ec99822b"
 parent: gateway
 summary: An agent's create_thread makes a thread and sends it the work the
   caller hands it, as its first turn. Retries under one requestId reach one
   thread and one first turn; a send cut off is settled from the thread's
-  history, as the issue brief relay settles its sends; a thread made whose
-  first message could not be sent is named in the answer, with how to finish.
+  history, as the issue brief relay settles its sends; a thread made whose first
+  message could not be sent is named in the answer, with how to finish.
 sources:
   - docs/state/tla/services/gateway/CreateThreadFirstMessage.tla
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs
@@ -25,14 +26,29 @@ model:
     Submit: The first message is sent under the request named by the call's request
       and its generation; a request already answered answers the same, and
       refuses another text.
-    Settle: A taken send is sent; one not settled is unconfirmed; a spent one is sent
-      if its turn is in the thread's history, otherwise the call moves to the next
-      generation.
+    Settle: A taken send is sent; one not settled is unconfirmed; a spent one is
+      sent if its turn is in the thread's history, otherwise the call moves to
+      the next generation.
     Crash: The gateway restarts; every call in flight ends and the stores keep what
       they saved.
     Retry: The agent calls again with the same requestId and arguments.
     CreatorSends: The caller, told the thread, sends it its next message.
 diagramLinks: {}
+modelCheck:
+  sourceRevision: "725e8ae238582e811f1dbbc85b397f56ec99822b"
+  checker: tlc-1.7.4
+  date: 2026-12-14T20:43:14.730Z
+  config: tla/services/gateway/CreateThreadFirstMessage.cfg
+  modelDigest: 7f943b34108efe35b825b823eece57ba13ef3c3423fd7191fe082e4d650b9460
+  states: 1418
+  held:
+    - TypeOK
+    - FirstMessageOnce
+    - TruthfulAnswer
+    - NoMessageWithoutThread
+    - FirstComesBeforeTheCallersNext
+  broke: []
+  unchecked: []
 ---
 # Make a thread and send its first message in one call
 

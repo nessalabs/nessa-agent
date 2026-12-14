@@ -3,7 +3,7 @@ id: gateway-swarm-access
 title: Thread tools across a swarm
 kind: statechart
 status: implemented
-sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+sourceRevision: "725e8ae238582e811f1dbbc85b397f56ec99822b"
 summary: "Across many threads, only a turn its owner started uses the thread
   tools, a child never gets more access than its parent, the thread limit holds,
   reviews and stops reach the turn they name, and access stays what the owner
@@ -19,12 +19,12 @@ model:
   spec: tla/services/gateway/SwarmAccess.tla
   config: tla/services/gateway/SwarmAccess.cfg
 modelCheck:
-  sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+  sourceRevision: "725e8ae238582e811f1dbbc85b397f56ec99822b"
   checker: tlc-1.7.4
-  date: 2026-12-08T00:08:05.914Z
+  date: 2026-12-14T20:42:55.187Z
   config: tla/services/gateway/SwarmAccess.cfg
-  modelDigest: 4ce0ae3777bb6f94a023ea364ba098e2142f3a81bebcbe15759097f709ba4f75
-  states: 1567
+  modelDigest: 3783fadc6f16521141c9e6136198e5b0f6d312328a559e9cbcf63a664bdd3a7b
+  states: 1669
   held:
     - TypeOK
     - AccessIsWhatItsOwnerCommitted

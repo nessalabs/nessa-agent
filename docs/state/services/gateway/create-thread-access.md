@@ -3,13 +3,14 @@ id: gateway-create-thread-access
 title: Start a thread at an asked access
 kind: operation
 status: implemented
+sourceRevision: "725e8ae238582e811f1dbbc85b397f56ec99822b"
 parent: gateway
-summary: create_thread may ask the thread it makes to start at an access
-  (ask, auto or full). The access policy holds that to the access the asking
-  chat runs at, read in the call's admission; higher makes nothing. Without
-  one, a thread starts as before. A retry of a creation already made, with
-  the same arguments, is answered by it; another access or text under that
-  requestId is refused as request_conflict.
+summary: create_thread may ask the thread it makes to start at an access (ask,
+  auto or full). The access policy holds that to the access the asking chat runs
+  at, read in the call's admission; higher makes nothing. Without one, a thread
+  starts as before. A retry of a creation already made, with the same arguments,
+  is answered by it; another access or text under that requestId is refused as
+  request_conflict.
 sources:
   - docs/state/tla/services/gateway/CreateThreadAccess.tla
   - crates/nessa-conversation/src/application/service/agent_tools.rs
@@ -22,11 +23,27 @@ model:
     Move: The person changes the asking chat's access.
     Admit: The call's admission asks the policy whether the asked access is within
       the asking chat's access; a retry of a thread already made asks nothing.
-    Create: The first creation saves the thread at the chosen access; a retry with the
-      same arguments answers it; other arguments are refused as request_conflict.
+    Create: The first creation saves the thread at the chosen access; a retry with
+      the same arguments answers it; other arguments are refused as
+      request_conflict.
     Crash: The gateway restarts; every call in flight ends.
     Retry: The agent calls again with the same requestId and arguments.
 diagramLinks: {}
+modelCheck:
+  sourceRevision: "725e8ae238582e811f1dbbc85b397f56ec99822b"
+  checker: tlc-1.7.4
+  date: 2026-12-14T20:43:22.471Z
+  config: tla/services/gateway/CreateThreadAccess.cfg
+  modelDigest: c0788d006cfe3ed6474595f0a04678271f6f89d3c7eadff1d9a92c512b71fcd6
+  states: 1200
+  held:
+    - TypeOK
+    - NeverAboveTheCaller
+    - DefaultAccessUnchanged
+    - AskedAccessKept
+    - RefusalMeansNoThread
+  broke: []
+  unchecked: []
 ---
 # Start a thread at an asked access
 
