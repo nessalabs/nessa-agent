@@ -7,6 +7,7 @@ const SIDEBAR_PLACE = ".sidebar-place"
 const DEVICES_LIST = "[data-devices-list]"
 const CLOUD_TILE = "[data-devices-cloud-id]"
 const BOAT_TILE = '[data-devices-cloud-id="boat"]'
+const AGENT37_TILE = '[data-devices-cloud-id="agent37"]'
 const ADD_DEVICE = '[data-devices-action="add"]'
 const ADD_CLOUD = '[data-devices-add="cloud"]'
 const CLOUD_CHOICE = "[data-devices-add-cloud]"
@@ -23,7 +24,6 @@ export default story(
   async ({ world, people, abort }) => {
     const baseWindow = await people.owner.window("chromium", { host: "desktop" })
     let boatState: "disconnected" | "connected" = "disconnected"
-    let agent37Reads = 0
 
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now: () => world.clock.wallNow(),
@@ -58,13 +58,15 @@ export default story(
             ok: true,
             payload:
               boatState === "connected"
-                ? { state: "connected", environment: "nessa" }
+                ? {
+                    state: "connected",
+                    environment: "nessa",
+                    image: "ghcr.io/nessalabs/worker:eval",
+                  }
                 : { state: "disconnected" },
           }
-        if (method === "agent37.status") {
-          agent37Reads += 1
-          return { ok: true, payload: { state: "disconnected" } }
-        }
+        if (method === "agent37.status")
+          return { ok: true, payload: { state: "connected", template: "nessa-eval" } }
         return undefined
       },
     })
@@ -96,12 +98,17 @@ export default story(
         "Devices list to render",
       )
       await waitFor(
-        async () => agent37Reads,
-        (count) => count > 1,
+        () =>
+          page
+            .locator(AGENT37_TILE)
+            .getAttribute("data-devices-cloud")
+            .catch(() => null),
+        (state) => state === "connected",
         abort,
-        "Devices to read Agent37's state again after its first answer",
+        "a connected Agent37 to show on Devices",
       )
-      assert.equal(await page.locator(CLOUD_TILE).count(), 0)
+      assert.equal(await page.locator(BOAT_TILE).count(), 0)
+      assert.equal(await page.locator(CLOUD_TILE).count(), 1)
 
       await page.locator(ADD_DEVICE).click()
       await page.locator(ADD_CLOUD).click()
@@ -142,7 +149,7 @@ export default story(
         abort,
         "a connected Boat to show on Devices",
       )
-      assert.equal(await page.locator(CLOUD_TILE).count(), 1)
+      assert.equal(await page.locator(CLOUD_TILE).count(), 2)
 
       assert.deepEqual(scripted.pageErrors, [])
       assert.deepEqual(scripted.consoleErrors, [])

@@ -14,11 +14,11 @@ Sources:
 | --- | --- | --- |
 | DEVICELIST-001 | The Devices list shows a cloud tile only while that cloud's last read says connected; a cloud that is disconnected, locked or cannot be read has no tile, and Add device › Cloud still offers every cloud. A cloud that connects shows its tile on the list's next read. | `spec-test: verification/eval/desktop/stories/devices-connected-only.ts`, `src/desktop/devices/model/devices.test.ts`, `src/desktop/devices/ui/devices-view.test.tsx` |
 
-Locked is not listed: the gateway answers locked whenever the vault is locked or not set up, before it can read whether anything is saved, so a locked answer says nothing about the person's clouds. The cloud's page, reached from Add device › Cloud, shows Locked and Unlock. A cloud whose read fails has no tile until a later read says connected; the hub's unreachable notice already says the gateway isn't answering.
+Locked is not listed: the gateway answers locked whenever the vault is locked or not set up, before it can read whether anything is saved, so a locked answer says nothing about the person's clouds. The cloud's page, reached from Add device › Cloud, shows Locked and Unlock. A cloud whose read fails has no tile until a later read says connected, and no notice says why; the unreachable notice shows only when the whole device list cannot be read.
 
 ## Scenarios
 
-- `devices-lists-only-connected-clouds-and-offers-the-rest-in-add-device` (`DEVICELIST-001`): open Places › Devices with Boat and Agent37 both disconnected, verify no `[data-devices-cloud-id]` tile once Agent37 has answered, open Add device › Cloud and verify Boat and Agent37 are offered, have the gateway answer Boat connected, go back twice to the list and verify the Boat tile shows `connected` and is the only cloud tile.
+- `devices-lists-only-connected-clouds-and-offers-the-rest-in-add-device` (`DEVICELIST-001`): open Places › Devices with Boat disconnected and Agent37 connected, verify the Agent37 tile shows `connected` and Boat has none, open Add device › Cloud and verify Boat and Agent37 are both offered, have the gateway answer Boat connected, go back twice to the list and verify the Boat tile shows `connected` beside Agent37's, two cloud tiles in all.
 
 ## State
 
