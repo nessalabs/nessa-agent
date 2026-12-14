@@ -1,8 +1,11 @@
-use crate::cli::infrastructure::hosted::{answered_with_code, callback_path, token_store};
+use crate::cli::infrastructure::hosted::{
+    answered_with_code, callback_path, token_store, LoopbackReturn,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use nessa_client_core::hosted::{
-    current_token, gateway_origin, sign_in, sign_out, token_times, Answer, HeldTokens, HostedError,
-    HostedHttp, HostedTokens, ReturnAddress, TokenStore,
+    authorize_probe_refused, callback_code, current_token, gateway_origin, sign_in, sign_out,
+    token_times, Answer, AuthorizationRequest, HeldTokens, HostedError, HostedHttp, HostedTokens,
+    ReturnAddress, TokenStore,
 };
 use serde_json::{json, Value};
 use std::{
@@ -139,7 +142,7 @@ impl<F: FnMut(&str) -> String> ReturnAddress for Browser<'_, F> {
     fn redirect_uri(&self) -> String {
         "http://127.0.0.1:4000/callback".into()
     }
-    fn wait(&mut self) -> Result<String, HostedError> {
+    fn wait(&mut self, _expected_state: &str) -> Result<String, HostedError> {
         let shown = self
             .shown
             .borrow()
@@ -675,4 +678,147 @@ fn a_provider_answer_past_the_limit_is_refused_rather_than_cut_short() {
         Some(HostedError::Unreachable)
     );
     server.join().unwrap();
+}
+
+#[test]
+fn loopback_return_binds_preferred_port_when_free_and_falls_back_when_occupied() {
+    let occupied = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let occupied_port = occupied.local_addr().unwrap().port();
+
+    let fallback =
+        LoopbackReturn::open_preferring(occupied_port, std::time::Duration::from_secs(1)).unwrap();
+    assert_eq!(fallback.fell_back_from(), Some(occupied_port));
+    assert_ne!(
+        fallback.redirect_uri(),
+        format!("http://127.0.0.1:{occupied_port}/callback")
+    );
+    assert!(fallback.redirect_uri().starts_with("http://127.0.0.1:"));
+    assert!(fallback.redirect_uri().ends_with("/callback"));
+
+    let bound_any = LoopbackReturn::open_preferring(0, std::time::Duration::from_secs(1)).unwrap();
+    assert_eq!(bound_any.fell_back_from(), None);
+}
+
+#[test]
+fn every_redirect_refusal_answer_in_the_shared_table_means_what_the_table_says() {
+    let table: Value = serde_json::from_str(include_str!(
+        "../../../../protocol/fixtures/hosted-redirect-refusals.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        HostedError::RedirectRefused.to_string(),
+        table["message"].as_str().unwrap()
+    );
+
+    for row in table["callback"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let request = AuthorizationRequest {
+            state: "st".into(),
+            verifier: "v".into(),
+            redirect_uri: "http://127.0.0.1:27420/callback".into(),
+        };
+        let mut url = url::Url::parse("http://127.0.0.1:27420/callback").unwrap();
+        {
+            let mut pairs = url.query_pairs_mut();
+            pairs.append_pair("state", "st");
+            if let Some(error) = row["error"].as_str() {
+                pairs.append_pair("error", error);
+            }
+            if let Some(description) = row["errorDescription"].as_str() {
+                pairs.append_pair("error_description", description);
+            }
+        }
+        let expected = match row["outcome"].as_str().unwrap() {
+            "redirect_refused" => HostedError::RedirectRefused,
+            "refused" => HostedError::Refused,
+            other => panic!("unexpected callback outcome {other}"),
+        };
+        assert_eq!(
+            callback_code(&request, url.as_str()),
+            Err(expected),
+            "{name}"
+        );
+    }
+
+    for row in table["token"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let status = u16::try_from(row["status"].as_u64().unwrap()).unwrap();
+        let bytes = match row.get("raw").and_then(Value::as_str) {
+            Some(raw) => raw.as_bytes().to_vec(),
+            None => serde_json::to_vec(&row["body"]).unwrap(),
+        };
+        let http = Provider {
+            hosted: true,
+            ..Provider::default()
+        };
+        http.answers
+            .lock()
+            .unwrap()
+            .push(Answer::from_bytes(status, &bytes));
+        let store = Store::default();
+        let result = run_sign_in(&http, &store, |url| {
+            format!(
+                "http://127.0.0.1:4000/callback?code=c1&state={}",
+                query(url, "state")
+            )
+        });
+        let expected = match row["outcome"].as_str().unwrap() {
+            "redirect_refused" => HostedError::RedirectRefused,
+            "refused" => HostedError::Refused,
+            "unreachable" => HostedError::Unreachable,
+            "mismatch" => HostedError::Mismatch,
+            other => panic!("unexpected token outcome {other}"),
+        };
+        assert_eq!(result, Err(expected), "{name}");
+    }
+
+    for row in table["authorize"].as_array().unwrap() {
+        let name = row["name"].as_str().unwrap();
+        let status = u16::try_from(row["status"].as_u64().unwrap()).unwrap();
+        let actual = authorize_probe_refused(
+            status,
+            row.get("location").and_then(Value::as_str),
+            row.get("contentType").and_then(Value::as_str),
+            row.get("raw").and_then(Value::as_str),
+        );
+        assert_eq!(actual, row["redirectRefused"].as_bool().unwrap(), "{name}");
+    }
+}
+
+#[test]
+fn loopback_return_ignores_stale_callback_state_and_accepts_current_state() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    let mut back = LoopbackReturn::open_preferring(0, Duration::from_secs(5)).unwrap();
+    let redirect = back.redirect_uri();
+    let parsed = url::Url::parse(&redirect).unwrap();
+    let port = parsed.port().unwrap();
+
+    let browser = std::thread::spawn(move || {
+        let mut stale = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stale
+            .write_all(b"GET /callback?code=old&state=attempt-a HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut stale_reply = String::new();
+        let _ = stale.read_to_string(&mut stale_reply);
+
+        let mut fresh = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        fresh
+            .write_all(b"GET /callback?code=new&state=attempt-b HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut fresh_reply = String::new();
+        let _ = fresh.read_to_string(&mut fresh_reply);
+        (stale_reply, fresh_reply)
+    });
+
+    let returned = back.wait("attempt-b").unwrap();
+    assert_eq!(
+        returned,
+        format!("http://127.0.0.1:{port}/callback?code=new&state=attempt-b")
+    );
+    let (stale_reply, fresh_reply) = browser.join().unwrap();
+    assert!(stale_reply.contains("not signed in"));
+    assert!(fresh_reply.contains("You are signed in"));
 }

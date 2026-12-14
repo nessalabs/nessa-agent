@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { delimiter, join, resolve } from "node:path"
 import type { Browser, BrowserContext } from "playwright"
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
 import { agentHandle, agentLaunches } from "../../src/agents.ts"
 import type {
   AgentHandle,
@@ -579,7 +580,7 @@ async function signInCognitoPkce(
     readonly token_endpoint: string
   }
 
-  const redirectUri = "http://127.0.0.1/callback"
+  const redirectUri = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort}${hostedReturnDefaults.callbackPath}`
   const state = randomBytes(16).toString("base64url")
   const codeVerifier = randomBytes(32).toString("base64url")
   const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url")
@@ -672,6 +673,24 @@ async function deployOrAdoptStack(
       const outputs = parseStackOutputs(existingXml)
       for (const key of REQUIRED_STACK_OUTPUTS) {
         assert.ok(outputs.get(key), `adopted stack output ${key} is present`)
+      }
+      const userPoolId = outputs.get("UserPoolId") ?? ""
+      const clientId = outputs.get("UserPoolClientId") ?? ""
+      const expectedRedirect = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort}${hostedReturnDefaults.callbackPath}`
+      const described = (await awsJsonAt(
+        endpoint,
+        "cognito-idp",
+        "AWSCognitoIdentityProviderService.DescribeUserPoolClient",
+        { UserPoolId: userPoolId, ClientId: clientId },
+        signal,
+      )) as {
+        readonly UserPoolClient?: { readonly CallbackURLs?: readonly string[] }
+      }
+      const callbacks = described.UserPoolClient?.CallbackURLs ?? []
+      if (!callbacks.includes(expectedRedirect)) {
+        throw new Error(
+          `adopted stack ${stackName} user pool client ${clientId} does not register ${expectedRedirect} (found: ${callbacks.join(", ") || "none"}); delete or recreate the stale emulator stack before running`,
+        )
       }
       log(`adopted existing stack ${stackName} with ${outputs.size} outputs`)
       return { outputs, created: false }

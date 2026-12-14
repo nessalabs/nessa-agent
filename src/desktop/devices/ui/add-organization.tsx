@@ -117,6 +117,9 @@ export function AddOrganization({
     try {
       const back = await attempt.step(hostedReturn(), (late) => late.cancel())
       pending.current = back
+      await attempt.step(
+        signIn.verifyRedirect(back.redirectUri, { probe: back.probeRedirect }),
+      )
       const { url, request } = await attempt.step(signIn.authorization(back.redirectUri))
       setStep({ kind: "waiting", provider, url })
       openInBrowser(url)

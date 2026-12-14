@@ -173,25 +173,41 @@ export async function lingerStatus(): Promise<unknown> {
   return invoke("linger_status")
 }
 
-/**
- * A loopback port for one hosted organization sign-in's return
- * (`src-tauri/src/hosted_sign_in.rs`).
- */
-export async function hostedSignInListen(): Promise<number> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<number>("hosted_sign_in_listen")
+export type HostedSignInListener = {
+  readonly id: number
+  readonly port: number
 }
 
-/** The address the identity provider sent the browser back to on `port`. */
-export async function hostedSignInWait(port: number): Promise<string> {
-  const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string>("hosted_sign_in_wait", { port })
+export type HostedRedirectProbeAnswer = {
+  readonly status: number
+  readonly location: string | null
+  readonly contentType: string | null
+  readonly body: string | null
 }
 
-/** Stop waiting on `port`. */
-export async function hostedSignInCancel(port: number): Promise<void> {
+export async function hostedSignInListen(): Promise<HostedSignInListener> {
   const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("hosted_sign_in_cancel", { port })
+  return invoke<HostedSignInListener>("hosted_sign_in_listen")
+}
+
+export async function hostedSignInWait(id: number, state: string): Promise<string> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<string>("hosted_sign_in_wait", { id, state })
+}
+
+export async function hostedSignInCancel(id: number): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("hosted_sign_in_cancel", { id })
+}
+
+export async function hostedSignInProbeRedirect(
+  url: string,
+): Promise<HostedRedirectProbeAnswer | null> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<HostedRedirectProbeAnswer | null>("hosted_sign_in_probe_redirect", {
+    url,
+  })
 }
 
 /** Ask logind to enable linger. The answer is the confirming read. */
