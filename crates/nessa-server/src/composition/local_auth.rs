@@ -61,15 +61,16 @@ use crate::{
 };
 use crate::{
     agents::{
-        application::{AgentCredentialSource, AgentProbe},
-        infrastructure::{LocalAgentCredentials, LocalAgentProbe},
+        application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
+        infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
     backup::infrastructure::CommittedInventory,
     browser_session::adapters::PersistentSessions,
     conversation::{
         application::{
-            ConversationAccessPolicyEvaluator, ConversationService, McpAppAudit, ReceiverAuthority,
-            ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
+            AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
+            McpAppAudit, ReceiverAuthority, ReviewNoticeAuditor, ShareGrants, WatchCatalogue,
+            WatchRecords,
         },
         infrastructure::{
             CedarConversationAccessPolicy, DurableReviewNoticeAudit, LocalConversationStore,
@@ -83,6 +84,7 @@ use crate::{
     product::{ProductDependencies, ProductRouteState},
 };
 use nessa_agent_credentials::CredentialNamespace;
+use nessa_agent_launch::spec::LaunchAgent;
 use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
@@ -96,16 +98,16 @@ use nessa_auth::{
         dto::CredentialMetadataDto,
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
-        ports::{Clock, PortFuture},
+        ports::{AccessError, Clock, PortFuture},
     },
-    domain::{AudienceId, OrganizationId, Resource, ResourceId},
+    domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
 use nessa_local_database::OpenError;
 #[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
-#[cfg(unix)]
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::clock::Clock as ServerClock;
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::fence_capture::FenceCapture;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
@@ -578,12 +580,19 @@ pub(super) async fn product_state(
         )?,
         None => None,
     };
+    #[cfg(unix)]
+    let team_egress = sandboxes.is_some() || local_team.is_some();
+    #[cfg(not(unix))]
+    let team_egress = sandboxes.is_some();
     let access_policy: Arc<dyn ConversationAccessPolicyEvaluator> = Arc::new(
         CedarConversationAccessPolicy::new()
             .map_err(RunError::Agent)?
             .with_groups(closures.clone())
             .with_shares(share_rows.clone())
-            .with_billings(Arc::new(LaunchBillings(launched_credentials.clone()))),
+            .with_billings(Arc::new(LaunchBillings {
+                credentials: launched_credentials.clone(),
+                team_egress,
+            })),
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
@@ -2806,41 +2815,37 @@ fn boat_app() -> BoatApp {
     }
 }
 
-/// The registry's group closures for a holder that can outlive the gateway's
-/// own routes, such as a policy a background task keeps: it reads the
-/// registry while the gateway holds it, and answers `Unavailable` once the
-/// gateway has let it go, so the registry's file lock goes with the gateway.
-/// What a chat's agent runs on: what its latest process here started with,
-/// recorded for Claude, whose every start reads the stored credential, and for
-/// a keyed agent, whose binding carries its key or its own login; otherwise,
-/// and before the chat's first start, the credential Nessa stores for the
-/// agent now, which is what a start reads. An API key, or the
-/// person's own subscription otherwise.
-struct LaunchBillings(Arc<crate::agents::infrastructure::LaunchedAgentCredentials>);
+struct LaunchBillings {
+    credentials: Arc<LaunchedAgentCredentials>,
+    team_egress: bool,
+}
 
-impl crate::conversation::application::AgentBillings for LaunchBillings {
+impl AgentBillings for LaunchBillings {
     fn billing(
         &self,
-        conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
-        agent: nessa_protocol::agents::AgentId,
-    ) -> Result<
-        crate::conversation::application::AgentBilling,
-        nessa_auth::application::ports::AccessError,
-    > {
-        use crate::agents::application::AgentCredentialKind;
-        use crate::conversation::application::AgentBilling;
+        conversation: Option<&ConversationId>,
+        owner: &Owner,
+        agent: AgentId,
+    ) -> Result<AgentBilling, AccessError> {
         let billed = |kind: Option<AgentCredentialKind>| match kind {
             Some(AgentCredentialKind::ApiKey) => AgentBilling::ApiKey,
             Some(AgentCredentialKind::OAuthToken) | None => AgentBilling::Subscription,
         };
-        if let Some(started) = conversation
-            .and_then(|conversation| self.0.started_with(&conversation.to_string(), agent))
-        {
+        if let Some(started) = conversation.and_then(|conversation| {
+            self.credentials
+                .started_with(&conversation.to_string(), agent)
+        }) {
             return Ok(billed(started));
         }
-        match self.0.read(agent) {
+        if self.team_egress
+            && matches!(owner.subject(), OwnerRef::Group(_))
+            && LaunchAgent::of(agent).is_some()
+        {
+            return Ok(AgentBilling::ApiKey);
+        }
+        match self.credentials.read(agent) {
             Ok(credential) => Ok(billed(credential.map(|credential| credential.kind()))),
-            Err(_) => Err(nessa_auth::application::ports::AccessError::Unavailable),
+            Err(_) => Err(AccessError::Unavailable),
         }
     }
 }

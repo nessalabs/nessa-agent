@@ -49,7 +49,7 @@ Sources, each quoted where a rule below rests on it:
 - **SHARE-003**: A comment or use share lets its holder comment while it lasts; a read share does not.
   Required scenarios: comment-needs-comment
 - **SHARE-004**: A use share drives the chat (send, steer, stop, answer its reviews) only while the chat's agent runs on an API key, and only while it lasts; when what the agent runs on cannot be read, it does not drive.
-  Required scenarios: drive-needs-use-and-a-key
+  Required scenarios: drive-needs-use-and-a-key, use-share-runs-on-team-key-and-bills-recipient
 - **SHARE-005**: A question a shared turn asked is answered only by the person who started that turn, while their use share on an API key lasts.
   Required scenarios: answered-by-its-person
 - **SHARE-006**: A share reaches only an active member of the organization, whatever it names.
@@ -90,7 +90,7 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   in `tests/conversation/shares_policy.rs`, one per scenario, and a mutation
   test that every `shares.cedar` mutant breaks at least one row.
 - [x] `sign` D1 to D9 decided 2026-12-08 for Saurav by delegation; all keep the policy's answer.
-- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, `shares-project-window.ts`, `shares-comment-and-use-window.ts`, `shared-chat-follower-window.ts`, and `peer-grant-and-folder-drive.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, `projectShare`, `resourceShareUse`, `sharedChat`, and `peer`.
+- [x] `eval` `shares-conversation-lifecycle.ts`, `shares-issue-and-project.ts`, `shares-project-window.ts`, `shares-comment-and-use-window.ts`, `shares-use-team-key-and-usage.ts`, `shared-chat-follower-window.ts`, and `peer-grant-and-folder-drive.ts` in `verification/eval/enterprise/stories/` replace `resourceShare`, `issueShare`, `projectShare`, `resourceShareUse`, `sharedChat`, and `peer`.
 
 ## Verification
 
@@ -101,5 +101,6 @@ Each row is one question to the checked-in policy. "Today" is what it answers.
   `verification/eval/enterprise/stories/shares-issue-and-project.ts`,
   `verification/eval/enterprise/stories/shares-project-window.ts`,
   `verification/eval/enterprise/stories/shares-comment-and-use-window.ts`,
+  `verification/eval/enterprise/stories/shares-use-team-key-and-usage.ts`,
   `verification/eval/enterprise/stories/shared-chat-follower-window.ts`, and
   `verification/eval/enterprise/stories/peer-grant-and-folder-drive.ts`.

@@ -161,6 +161,7 @@ impl CedarConversationAccessPolicy {
         }
         let AccessResource::Conversation {
             id,
+            owner,
             agent: Some(agent),
             ..
         } = ask.resource
@@ -171,7 +172,7 @@ impl CedarConversationAccessPolicy {
             return Ok(None);
         };
         billings
-            .billing(id, agent)
+            .billing(id, owner, agent)
             .map(|billing| Some(billing.as_str()))
             .map_err(|error| Unavailable::at("the agent's credential", format!("{error:?}")))
     }
