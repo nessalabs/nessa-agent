@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 313,
+          "maxItems": 314,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -11923,6 +11923,18 @@
         }
       }
     },
+    "ProviderProbeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readable"],
+      "properties": {
+        "readable": {
+          "type": "boolean",
+          "description": "The configured provider reported read support for a shareable scope."
+        }
+      },
+      "description": "The result of a single supervised issue provider handshake. This conveys no authorization to read or sync."
+    },
     "ServerActivityResult": {
       "type": "object",
       "additionalProperties": false,
@@ -12544,9 +12556,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["removed"],
-      "properties": {
-        "removed": { "type": "boolean" }
-      },
+      "properties": { "removed": { "type": "boolean" } },
       "description": "Result returned by github.unreactComment."
     },
     "PeerEnrollParams": {

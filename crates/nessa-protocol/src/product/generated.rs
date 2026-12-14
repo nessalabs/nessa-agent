@@ -4789,6 +4789,11 @@ pub struct DevicesListResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderProbeResult {
+    pub readable: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ServerActivityResult {
     pub busy: bool,
     pub running_conversations: u64,
@@ -10030,6 +10035,7 @@ pub mod product_method {
     pub const SESSION_REFRESH: &str = "session.refresh";
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
+    pub const PROVIDERS_PROBE: &str = "providers.probe";
     pub const SERVER_ACTIVITY: &str = "server.activity";
     pub const SERVER_DRAIN: &str = "server.drain";
     pub const SERVER_REOPEN: &str = "server.reopen";
@@ -10550,7 +10556,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 313
+                items.len() <= 314
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10581,6 +10587,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "session.refresh",
     "server.health",
     "server.reach",
+    "providers.probe",
     "server.activity",
     "server.drain",
     "server.reopen",
@@ -10962,6 +10969,7 @@ pub enum ProductMethod {
     SessionRefresh,
     ServerHealth,
     ServerReach,
+    ProvidersProbe,
     ServerActivity,
     ServerDrain,
     ServerReopen,
@@ -11281,6 +11289,7 @@ impl ProductMethod {
         ProductMethod::SessionRefresh,
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
+        ProductMethod::ProvidersProbe,
         ProductMethod::ServerActivity,
         ProductMethod::ServerDrain,
         ProductMethod::ServerReopen,
@@ -11601,6 +11610,7 @@ impl ProductMethod {
             "session.refresh" => Some(ProductMethod::SessionRefresh),
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
+            "providers.probe" => Some(ProductMethod::ProvidersProbe),
             "server.activity" => Some(ProductMethod::ServerActivity),
             "server.drain" => Some(ProductMethod::ServerDrain),
             "server.reopen" => Some(ProductMethod::ServerReopen),
@@ -11930,6 +11940,7 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => "session.refresh",
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
+            ProductMethod::ProvidersProbe => "providers.probe",
             ProductMethod::ServerActivity => "server.activity",
             ProductMethod::ServerDrain => "server.drain",
             ProductMethod::ServerReopen => "server.reopen",
@@ -12253,6 +12264,7 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => None,
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
+            ProductMethod::ProvidersProbe => Some("credential.manage"),
             ProductMethod::ServerActivity => Some("credential.manage"),
             ProductMethod::ServerDrain => Some("credential.manage"),
             ProductMethod::ServerReopen => Some("credential.manage"),
@@ -12575,6 +12587,7 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => false,
             ProductMethod::ServerHealth => false,
             ProductMethod::ServerReach => false,
+            ProductMethod::ProvidersProbe => false,
             ProductMethod::ServerActivity => false,
             ProductMethod::ServerDrain => false,
             ProductMethod::ServerReopen => false,
@@ -12895,6 +12908,7 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => ProductLane::Requests,
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
+            ProductMethod::ProvidersProbe => ProductLane::Requests,
             ProductMethod::ServerActivity => ProductLane::Requests,
             ProductMethod::ServerDrain => ProductLane::Requests,
             ProductMethod::ServerReopen => ProductLane::Requests,
@@ -13216,6 +13230,7 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => Some(&["ProductSessionReady"]),
             ProductMethod::ServerHealth => None,
             ProductMethod::ServerReach => Some(&["ServerReachResult"]),
+            ProductMethod::ProvidersProbe => Some(&["ProviderProbeResult"]),
             ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
             ProductMethod::ServerDrain => Some(&["ServerDrainResult"]),
             ProductMethod::ServerReopen => Some(&["EmptyResult"]),
@@ -13568,6 +13583,10 @@ impl ProductMethod {
             },
             ProductMethod::ServerReach => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerReach,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::ProvidersProbe => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ProvidersProbe,
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::ServerActivity => match params {
@@ -14588,6 +14607,7 @@ pub enum ProductParams {
     SessionRefresh(SessionRefreshParams),
     ServerHealth,
     ServerReach,
+    ProvidersProbe,
     ServerActivity,
     ServerDrain,
     ServerReopen,
@@ -14908,6 +14928,7 @@ impl ProductParams {
             ProductParams::SessionRefresh(_) => ProductMethod::SessionRefresh,
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
+            ProductParams::ProvidersProbe => ProductMethod::ProvidersProbe,
             ProductParams::ServerActivity => ProductMethod::ServerActivity,
             ProductParams::ServerDrain => ProductMethod::ServerDrain,
             ProductParams::ServerReopen => ProductMethod::ServerReopen,

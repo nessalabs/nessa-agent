@@ -148,3 +148,38 @@ from an empty list, approval from a merge, or readiness from absence of a
 conflict. A positive readiness indication requires an open review, passing
 checks, known mergeability of mergeable and current approval under host rules.
 An uploaded snapshot can have unavailable mergeability throughout its lifetime.
+
+### Gateway probe
+
+Configure one trusted executable in the environment used to start the local
+gateway. Set `NESSA_ISSUE_PROVIDER_PROGRAM` to its absolute path,
+`NESSA_ISSUE_PROVIDER_SCOPE` to the opaque scope and
+`NESSA_ISSUE_PROVIDER_ORGANIZATION` and `NESSA_ISSUE_PROVIDER_PRINCIPAL` to
+the Nessa identity that owns this registration. These are non-secret selectors.
+The provider resolves its own identity and credentials. Restart to change
+the registration.
+
+With a current administrator session authorized by Cedar for
+`credential.manage`, send this Product request on `/session`.
+
+```json
+{"type":"req","id":"probe-1","method":"providers.probe","params":{}}
+```
+
+The gateway sends one v1 open frame on a new private pipe, closes its input
+and reads up to one frame through EOF within three seconds. The child runs
+in the executable's directory with its environment cleared. Only one probe
+can be active per registration. The process must finish its reply on EOF.
+The host validates the correlation ID, frame, classification and capabilities
+and awaits process cleanup. A shareable reply with read support can yield
+`{"readable":true}` after a fresh authorization check. A local-only response,
+failed handshake, unsolicited hint or missing registration yields the same
+`temporarily_unavailable` error. A provider cannot supply a Product error.
+The result grants no access to items.
+
+The local `provider-probe-audit` directory holds host-generated start and
+handshake outcome records linked by operation ID. A started operation without
+an outcome indicates an interrupted or uncertain attempt. The outcome
+describes the exchange, independently of authorization to deliver it.
+This slice exercises discovery only. Sync and item reads require their own
+admission, storage and delivery boundaries.

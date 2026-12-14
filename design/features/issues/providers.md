@@ -22,6 +22,9 @@ the machine where it runs. Material classified local-only stays on that machine.
 - **PROVIDER-006**: A status-only change creates a fresh review version while retaining revisions and verdicts. Unknown lifecycle, checks and mergeability stay unavailable.
   Required scenarios: same-revision-status, unavailable-status
 
+- **PROVIDER-007**: Only the configured administrator can probe the fixed local provider. A read-capable shareable handshake permits a positive answer. Missing or malformed capabilities, unclassified or local-only data, failure and revocation yield no provider details.
+  Required scenarios: admin-probe, denied-before-launch, restricted-reply, revoked-before-delivery
+
 ## Plan
 
 1. Propose the process contract and check synthetic wire fixtures.

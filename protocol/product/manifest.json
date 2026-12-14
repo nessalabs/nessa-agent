@@ -32,6 +32,12 @@
       "lane": "requests",
       "result": "ServerReachResult"
     },
+    "providers.probe": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ProviderProbeResult"
+    },
     "server.activity": {
       "params": null,
       "grant": "credential.manage",

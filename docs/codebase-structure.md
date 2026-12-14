@@ -33,6 +33,16 @@ Desktop gateway service-label ownership is described in
 [desktop host ownership](design/desktop-host-ownership.md); its application lease
 precedes macOS recovery and shared writes, separate from registration locking.
 
+## Issue provider discovery
+
+[Product dispatch](../crates/nessa-gateway/src/product/provider_probe.rs)
+owns admission and delivery of the [provider probe](../protocol/providers/README.md#gateway-probe).
+The [provider host](../crates/nessa-gateway/src/providers/mod.rs) validates the
+handshake. Its local adapter and the local team host share the
+[supervised process adapter](../crates/nessa-gateway/src/core/infrastructure/process.rs).
+The [socket tests](../crates/nessa-gateway/tests/product/socket/subscriptions/provider_probe.rs)
+launch a synthetic child and exercise admission and revocation.
+
 ## Today
 
 Nessa has a Rust desktop host (window, tray, settings, OS integration), a React

@@ -3424,6 +3424,9 @@ async fn dispatch_authorized(
             }
             browser_login_code(state, session, &frame.id)
         }
+        ProductMethod::ProvidersProbe => {
+            super::provider_probe::dispatch(state, session, frame).await
+        }
         ProductMethod::ServerActivity => {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");

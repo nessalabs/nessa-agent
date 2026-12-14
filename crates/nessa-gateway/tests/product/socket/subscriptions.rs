@@ -41,6 +41,9 @@ mod paired_lists;
 
 #[path = "subscriptions/issues.rs"]
 mod issues;
+#[cfg(unix)]
+#[path = "subscriptions/provider_probe.rs"]
+mod provider_probe;
 
 #[path = "subscriptions/guests.rs"]
 mod guests;

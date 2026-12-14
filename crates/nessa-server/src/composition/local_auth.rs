@@ -1037,6 +1037,22 @@ pub(super) async fn product_state(
     if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
         product = product.with_terminals(hub, host);
     }
+    if let (Some(program), Ok(scope), Ok(organization), Ok(principal)) = (
+        std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM"),
+        std::env::var("NESSA_ISSUE_PROVIDER_SCOPE"),
+        std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION"),
+        std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL"),
+    ) {
+        if let Some(probe) = nessa_gateway::providers::Probe::local(
+            program.into(),
+            scope,
+            organization,
+            principal,
+            namespace.join("provider-probe-audit"),
+        ) {
+            product = product.with_provider_probe(probe);
+        }
+    }
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
     }

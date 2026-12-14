@@ -4634,6 +4634,11 @@ export interface DevicesListResult {
   /** Where this gateway's native listener, which paired devices dial, is bound: host:port, [v6]:port for IPv6. Absent while native linking is off. A loopback host means only this machine can reach it. */
   listening?: string
 }
+/** The result of a single supervised issue provider handshake. This conveys no authorization to read or sync. */
+export interface ProviderProbeResult {
+  /** The configured provider reported read support for a shareable scope. */
+  readable: boolean
+}
 /** Result of server.activity: what runs on this gateway now, whoever started it. Every other list is scoped to the caller's own conversations and terminals; this one counts all of them, so a cloud box is never put to sleep under work another credential started. */
 export interface ServerActivityResult {
   /** True while any count below is above zero. */
@@ -8863,7 +8868,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 313,
+  maxReadyMethods: 314,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9108,6 +9113,7 @@ export const ProductMethod = {
   SessionRefresh: "session.refresh",
   ServerHealth: "server.health",
   ServerReach: "server.reach",
+  ProvidersProbe: "providers.probe",
   ServerActivity: "server.activity",
   ServerDrain: "server.drain",
   ServerReopen: "server.reopen",
@@ -9446,6 +9452,7 @@ export const productReadyMethods = [
   "session.refresh",
   "server.health",
   "server.reach",
+  "providers.probe",
   "server.activity",
   "server.drain",
   "server.reopen",
@@ -9763,6 +9770,7 @@ export const productMethodGrants = {
   "session.refresh": null,
   "server.health": "server.read",
   "server.reach": "server.read",
+  "providers.probe": "credential.manage",
   "server.activity": "credential.manage",
   "server.drain": "credential.manage",
   "server.reopen": "credential.manage",
