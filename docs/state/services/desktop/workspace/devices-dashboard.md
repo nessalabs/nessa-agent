@@ -56,5 +56,5 @@ Disposition: direct model. The bounded rule model section names the modeled owne
 
 Excluded: All exclusions stated in the owning Bounded rule model section remain outside verification.
 
-Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked. The SSH hosts paragraph was reviewed against `6245508a39a74f03f86dae1a1765c01cb307ce5f`. The connected-clouds sentence was reviewed against `ab99338914fd1381540f5a1f2aef581369d55c50`.
+Source review scope: owner entry points and relevant regression declarations were inventoried against frozen source `77a6b620af4d94b234294f6d273fd74b3dfb44c7`. Existing source checkpoints are retained where this was a partial review. A model result establishes bounded design safety only. Browser appearance and interaction were not checked. The SSH hosts paragraph was reviewed against `6245508a39a74f03f86dae1a1765c01cb307ce5f`. The connected-clouds sentence was reviewed against `7032d13957d7be6249de5f3fbe12b46e3b387bf7`.
 
