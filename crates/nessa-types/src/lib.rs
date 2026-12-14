@@ -19,6 +19,9 @@ extern crate self as nessa_types;
 /// Validated app identity shared by package and gateway contracts.
 pub mod app_identity;
 
+/// Validated canonical `http://` and `https://` origin shared by gateway and adapter crates.
+pub mod http_origin;
+
 /// What Nessa knows about each coding agent, as plain data.
 pub mod agents;
 

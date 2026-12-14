@@ -1,5 +1,6 @@
 use crate::browser_session::domain::value_objects::BrowserSessionOrigin;
 use axum::http::{header, HeaderMap, HeaderValue};
+use nessa_types::http_origin::HttpOrigin;
 
 const SECURE_COOKIE: &str = "__Host-nessa-session";
 const LOCAL_COOKIE_PREFIX: &str = "nessa-local-session-";
@@ -249,57 +250,21 @@ fn host(headers: &HeaderMap) -> Option<&str> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LoopbackOrigin {
-    origin: String,
-    ipv6: bool,
-}
+pub struct LoopbackOrigin(HttpOrigin);
 
 impl LoopbackOrigin {
     pub fn parse(raw: &str) -> Option<Self> {
-        if raw.is_empty()
-            || raw.bytes().any(|byte| {
-                byte == b'@'
-                    || byte == b'\\'
-                    || byte.is_ascii_control()
-                    || byte.is_ascii_whitespace()
-            })
-        {
-            return None;
-        }
-        if raw.trim_end_matches('/').ends_with(':') {
-            return None;
-        }
-        let parsed = url::Url::parse(raw).ok()?;
-        if !matches!(parsed.scheme(), "http" | "https") {
-            return None;
-        }
-        if !parsed.username().is_empty()
-            || parsed.password().is_some()
-            || parsed.path() != "/"
-            || parsed.query().is_some()
-            || parsed.fragment().is_some()
-        {
-            return None;
-        }
-        let host = parsed.host_str()?;
-        let authority = match parsed.port() {
-            Some(0) => return None,
-            Some(port) => format!("{host}:{port}"),
-            None => host.to_owned(),
-        };
-        loopback_authority(&authority)?;
-        Some(Self {
-            origin: parsed.origin().ascii_serialization(),
-            ipv6: host == "[::1]",
-        })
+        HttpOrigin::parse(raw)
+            .filter(HttpOrigin::is_loopback)
+            .map(Self)
     }
 
     pub fn as_str(&self) -> &str {
-        &self.origin
+        self.0.as_str()
     }
 
     pub fn is_ipv6(&self) -> bool {
-        self.ipv6
+        self.0.is_ipv6()
     }
 }
 

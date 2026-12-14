@@ -1,14 +1,24 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { after, before, describe, it } from "node:test"
+import type { Page } from "playwright"
 import { realTimer } from "../../src/time.ts"
+import { waitFor } from "../../src/wait.ts"
+import { advancedMode, closeSettings } from "../../src/window-settings.ts"
 import { refusalCode } from "../group-turns.ts"
+import {
+  changeShareFromWindow,
+  openSharedChat,
+  shareFromWindow,
+} from "../share-window.ts"
 import {
   DEFAULT_SANDBOX_IMAGE,
   openAwsEmulator,
   type AwsEmulatorHandle,
 } from "./harness.ts"
 import { decodeEc2UserData, parseXmlTag } from "./protocol.ts"
+
+const UI_TIMEOUT_MS = 30_000
 
 const SMOKE_MODEL_TURN = {
   steps: [
@@ -25,6 +35,16 @@ const SMOKE_MODEL_TURN = {
   ],
 }
 
+async function sendInFocusedPane(page: Page, text: string): Promise<void> {
+  const pane = page.locator("[data-pane-key][data-pane-focused]")
+  const field = pane.locator("textarea").first()
+  await field.waitFor({ timeout: UI_TIMEOUT_MS })
+  await field.fill(text)
+  await pane.getByRole("button", { name: "Send", exact: true }).click({
+    timeout: 15_000,
+  })
+}
+
 describe("AWS emulator end-to-end", () => {
   let aws: AwsEmulatorHandle
   const runTag = randomUUID().slice(0, 8)
@@ -38,10 +58,12 @@ describe("AWS emulator end-to-end", () => {
   })
 
   it("teams sharing, role permissions, and member removal on emulated RDS, KMS, and Cognito", async () => {
+    const abort = AbortSignal.timeout(180_000)
     await aws.withGateway(
       {
         mode: "rds",
         agents: ["claude"],
+        window: true,
       },
       async (gw) => {
         const mockClaude = gw.agents.claude
@@ -57,7 +79,7 @@ describe("AWS emulator end-to-end", () => {
           displayName: "Carol",
         })
 
-        const project = await gw.createTeamProject(admin, {
+        await gw.createTeamProject(admin, {
           name: "Platform Team",
           members: [admin, bob, carol],
           agent: mockClaude,
@@ -65,165 +87,243 @@ describe("AWS emulator end-to-end", () => {
           account: "platform-team",
         })
 
-        const chat = await admin.client.conversation.create({
-          requestId: `chat-${randomUUID()}`,
-          agent: "claude",
-          model: project.model,
-        })
-        const chatId = chat.conversationId
-        const resource = { kind: "conversation" as const, id: chatId }
-        const bobSubject = { kind: "person" as const, id: bob.principalId }
-        const carolSubject = { kind: "person" as const, id: carol.principalId }
+        const adminWindow = await admin.window()
+        try {
+          const bobWindow = await bob.window()
+          try {
+            const adminPage = adminWindow.page
+            const bobPage = bobWindow.page
+            await advancedMode(adminPage, abort)
+            await closeSettings(adminPage, abort)
+            await advancedMode(bobPage, abort)
+            await closeSettings(bobPage, abort)
 
-        await gw.reply(
-          admin,
-          mockClaude,
-          chatId,
-          "Draft the launch checklist",
-          "Checklist drafted for team review.",
-        )
+            const openingPrompt = `Draft the launch checklist ${runTag}`
+            await mockClaude.queueTurn({
+              steps: [
+                { do: "text", chunks: ["Checklist drafted for team review."] },
+                { do: "end" },
+              ],
+            })
+            await adminPage.keyboard.press("ControlOrMeta+KeyN")
+            const home = adminPage.locator(
+              "[data-pane-key][data-pane-focused] .workspace-pane-home",
+            )
+            const homeField = home.locator("textarea")
+            await homeField.waitFor({ timeout: UI_TIMEOUT_MS })
+            await homeField.fill(openingPrompt)
+            await home.getByRole("button", { name: "Send", exact: true }).click({
+              timeout: 15_000,
+            })
 
-        const bobBeforeShare = await bob.client.conversation.list()
-        assert.ok(
-          !bobBeforeShare.conversations.some((each) => each.conversationId === chatId),
-          "unshared chat is hidden from bob",
-        )
-        assert.equal(
-          await refusalCode(bob.client.conversation.read(chatId)),
-          "conversation_not_found",
-          "bob cannot read an unshared chat",
-        )
+            const chatId = await waitFor(
+              async () => {
+                const listed = await admin.client.conversation.list()
+                for (const row of listed.conversations) {
+                  const view = await admin.client.conversation.read(row.conversationId)
+                  if (view.messages.some((msg) => msg.userText === openingPrompt)) {
+                    return row.conversationId
+                  }
+                }
+                return null
+              },
+              (id): id is string => typeof id === "string",
+              AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+              "window composer turn to create a conversation",
+            )
+            assert.ok(chatId)
+            assert.equal(await gw.settle(admin, chatId, openingPrompt), "completed")
 
-        const readShare = await admin.client.shares.grant({
-          requestId: `share-read-${randomUUID()}`,
-          resource,
-          subject: bobSubject,
-          access: "read",
-        })
-        assert.ok(
-          readShare.revision !== undefined && readShare.revision > 0,
-          "read share created with positive revision",
-        )
-        assert.equal(
-          (await bob.client.conversation.read(chatId)).conversationId,
-          chatId,
-          "bob can read chat after read grant",
-        )
-        assert.equal(
-          await refusalCode(
-            bob.client.conversation.message(
+            const resource = { kind: "conversation" as const, id: chatId }
+            const bobKey = `person:${bob.principalId}`
+            const carolKey = `person:${carol.principalId}`
+
+            const bobBeforeShare = await bob.client.conversation.list()
+            assert.ok(
+              !bobBeforeShare.conversations.some(
+                (each) => each.conversationId === chatId,
+              ),
+              "unshared chat is hidden from bob",
+            )
+            assert.equal(
+              await refusalCode(bob.client.conversation.read(chatId)),
+              "conversation_not_found",
+              "bob cannot read an unshared chat",
+            )
+
+            await shareFromWindow(adminPage, chatId, bob.principalId, "read", abort)
+            const readShare = (await admin.client.shares.list(resource)).shares.find(
+              (each) =>
+                each.subject.kind === "person" && each.subject.id === bob.principalId,
+            )
+            assert.equal(readShare?.access, "read")
+            assert.ok(
+              readShare?.revision !== undefined && readShare.revision > 0,
+              "read share created with positive revision",
+            )
+
+            const reading = await openSharedChat(bobPage, chatId, "read", abort)
+            assert.equal(
+              await reading.locator("[data-shared-read-only]").isVisible(),
+              true,
+              "read share renders read-only banner",
+            )
+            assert.equal(
+              await reading.locator("textarea").count(),
+              0,
+              "read share renders no composer",
+            )
+            await waitFor(
+              async () =>
+                ((await bobPage.textContent("body")) ?? "").includes(openingPrompt),
+              (shown) => shown,
+              AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+              "opening prompt to appear in bob's read-only window",
+            )
+            assert.equal(
+              await refusalCode(
+                bob.client.conversation.message(
+                  chatId,
+                  "Viewers should not be able to comment",
+                  "record_only",
+                  { requestId: `comment-denied-${randomUUID()}` },
+                ),
+              ),
+              "forbidden",
+              "reader cannot comment",
+            )
+            assert.equal(
+              await refusalCode(
+                bob.client.conversation.submit(
+                  bob.client.conversation.prepare(chatId, "Readers cannot send turns"),
+                ),
+              ),
+              "forbidden",
+              "reader cannot submit turns",
+            )
+
+            await changeShareFromWindow(adminPage, chatId, bobKey, "comment", abort)
+            const commentShare = (await admin.client.shares.list(resource)).shares.find(
+              (each) =>
+                each.subject.kind === "person" && each.subject.id === bob.principalId,
+            )
+            assert.equal(commentShare?.access, "comment")
+            assert.ok(
+              commentShare?.revision !== undefined &&
+                commentShare.revision > readShare.revision,
+              "comment share advances share revision",
+            )
+
+            const commenting = await openSharedChat(bobPage, chatId, "comment", abort)
+            const commentText = `Looks good from Bob ${runTag}`
+            await commenting.locator("textarea").fill(commentText)
+            await commenting.getByRole("button", { name: "Send", exact: true }).click({
+              timeout: 15_000,
+            })
+
+            for (const [page, label] of [
+              [adminPage, "Bob"],
+              [bobPage, "You"],
+            ] as const) {
+              await waitFor(
+                async () =>
+                  page
+                    .locator("[data-note-comment]")
+                    .filter({ hasText: `${label} commented: ${commentText}` })
+                    .first()
+                    .isVisible(),
+                (shown) => shown,
+                AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+                `comment to appear labeled "${label} commented:"`,
+              )
+            }
+            const afterComment = await admin.client.conversation.read(chatId)
+            assert.ok(
+              afterComment.notes.some((each) => each.text === commentText),
+              "admin sees bob's persisted comment note",
+            )
+            assert.equal(
+              await refusalCode(
+                bob.client.conversation.submit(
+                  bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
+                ),
+              ),
+              "forbidden",
+              "commenter cannot submit turns",
+            )
+
+            await changeShareFromWindow(adminPage, chatId, bobKey, "use", abort)
+            const useShare = (await admin.client.shares.list(resource)).shares.find(
+              (each) =>
+                each.subject.kind === "person" && each.subject.id === bob.principalId,
+            )
+            assert.equal(useShare?.access, "use")
+            assert.ok(
+              useShare?.revision !== undefined &&
+                useShare.revision > commentShare.revision,
+              "use share advances share revision",
+            )
+
+            const using = await openSharedChat(bobPage, chatId, "use", abort)
+            const followUpPrompt = `Bob follow-up question ${runTag}`
+            await mockClaude.queueTurn({
+              steps: [
+                { do: "text", chunks: ["Answered Bob's follow-up in the shared chat."] },
+                { do: "end" },
+              ],
+            })
+            await using.locator("textarea").fill(followUpPrompt)
+            await using.getByRole("button", { name: "Send", exact: true }).click({
+              timeout: 15_000,
+            })
+            assert.equal(await gw.settle(bob, chatId, followUpPrompt), "completed")
+            const transcript = await admin.client.conversation.read(chatId)
+            assert.ok(
+              transcript.messages.some((each) => each.userText === followUpPrompt),
+              "admin sees bob's shared turn submitted from the window",
+            )
+
+            await shareFromWindow(adminPage, chatId, carol.principalId, "read", abort)
+            assert.equal(
+              (await carol.client.conversation.read(chatId)).conversationId,
               chatId,
-              "Viewers should not be able to comment",
-              "record_only",
-              { requestId: `comment-denied-${randomUUID()}` },
-            ),
-          ),
-          "forbidden",
-          "reader cannot comment",
-        )
-        assert.equal(
-          await refusalCode(
-            bob.client.conversation.submit(
-              bob.client.conversation.prepare(chatId, "Readers cannot send turns"),
-            ),
-          ),
-          "forbidden",
-          "reader cannot submit turns",
-        )
+              "carol can read chat with read grant",
+            )
+            await changeShareFromWindow(adminPage, chatId, carolKey, "remove", abort)
+            assert.equal(
+              await refusalCode(carol.client.conversation.read(chatId)),
+              "conversation_not_found",
+              "carol loses read access after share removal",
+            )
 
-        const commentShare = await admin.client.shares.grant({
-          requestId: `share-comment-${randomUUID()}`,
-          resource,
-          subject: bobSubject,
-          access: "comment",
-          expectedRevision: readShare.revision,
-        })
-        assert.ok(
-          commentShare.revision !== undefined &&
-            readShare.revision !== undefined &&
-            commentShare.revision > readShare.revision,
-          "comment share advances share revision",
-        )
-        await bob.client.conversation.message(
-          chatId,
-          "Looks good from Bob!",
-          "record_only",
-          { requestId: `comment-ok-${randomUUID()}` },
-        )
-        const afterComment = await admin.client.conversation.read(chatId)
-        assert.ok(
-          afterComment.notes.some((each) => each.text === "Looks good from Bob!"),
-          "admin sees bob's comment note",
-        )
-        assert.equal(
-          await refusalCode(
-            bob.client.conversation.submit(
-              bob.client.conversation.prepare(chatId, "Commenters cannot send turns"),
-            ),
-          ),
-          "forbidden",
-          "commenter cannot submit turns",
-        )
+            assert.deepEqual(
+              bobWindow.errors(),
+              [],
+              "bob window ran without console or page errors",
+            )
+            assert.deepEqual(
+              adminWindow.errors(),
+              [],
+              "admin window ran without console or page errors",
+            )
 
-        const useShare = await admin.client.shares.grant({
-          requestId: `share-use-${randomUUID()}`,
-          resource,
-          subject: bobSubject,
-          access: "use",
-          expectedRevision: commentShare.revision,
-        })
-        assert.ok(
-          useShare.revision !== undefined &&
-            commentShare.revision !== undefined &&
-            useShare.revision > commentShare.revision,
-          "use share advances share revision",
-        )
-        await gw.reply(
-          bob,
-          mockClaude,
-          chatId,
-          "Bob follow-up question",
-          "Answered Bob's follow-up in the shared chat.",
-        )
-        const transcript = await admin.client.conversation.read(chatId)
-        assert.ok(
-          transcript.messages.some((each) => each.userText === "Bob follow-up question"),
-          "admin sees bob's shared turn",
-        )
-
-        await admin.client.shares.grant({
-          requestId: `share-carol-${randomUUID()}`,
-          resource,
-          subject: carolSubject,
-          access: "read",
-        })
-        assert.equal(
-          (await carol.client.conversation.read(chatId)).conversationId,
-          chatId,
-          "carol can read chat with read grant",
-        )
-        await admin.client.shares.revoke({
-          requestId: `revoke-carol-${randomUUID()}`,
-          resource,
-          subject: carolSubject,
-        })
-        assert.equal(
-          await refusalCode(carol.client.conversation.read(chatId)),
-          "conversation_not_found",
-          "carol loses read access after share.revoke",
-        )
-
-        const bobClose = bob.waitClose(20_000)
-        await admin.client.people.remove(bob.principalId)
-        const closed = await bobClose
-        assert.ok(
-          closed.code !== undefined || closed.reason !== undefined,
-          "bob's socket closed with close status after person.remove",
-        )
-        await assert.rejects(
-          () => gw.connectWithToken(bob.token, "bob-reconnect-after-remove"),
-          "removed member cannot reconnect with prior Cognito token",
-        )
+            const bobClose = bob.waitClose(20_000)
+            await admin.client.people.remove(bob.principalId)
+            const closed = await bobClose
+            assert.ok(
+              closed.code !== undefined || closed.reason !== undefined,
+              "bob's socket closed with close status after person.remove",
+            )
+            await assert.rejects(
+              () => gw.connectWithToken(bob.token, "bob-reconnect-after-remove"),
+              "removed member cannot reconnect with prior Cognito token",
+            )
+          } finally {
+            await bobWindow.close()
+          }
+        } finally {
+          await adminWindow.close()
+        }
         await admin.close()
         await carol.close()
       },
@@ -300,10 +400,12 @@ describe("AWS emulator end-to-end", () => {
   })
 
   it("team budgets, egress proxy attribution, and usage ledger with Floci Cognito", async () => {
+    const abort = AbortSignal.timeout(180_000)
     await aws.withGateway(
       {
         mode: "local-ledger",
         agents: ["codex"],
+        window: true,
       },
       async (gw) => {
         const mockCodex = gw.agents.codex
@@ -314,11 +416,12 @@ describe("AWS emulator end-to-end", () => {
           role: "member",
           displayName: "Dave",
         })
+        const projectName = `Budget Lab ${runTag}`
         const project = await gw.createTeamProject(admin, {
           name: "Budget Team",
           members: [admin, dave],
           agent: mockCodex,
-          projectName: "Budget Lab",
+          projectName,
           account: "platform-team-egress",
         })
 
@@ -330,6 +433,13 @@ describe("AWS emulator end-to-end", () => {
         })
         const chatId = chat.conversationId
         await admin.client.team.setProfile(chatId, project.profileId)
+        await gw.reply(
+          admin,
+          mockCodex,
+          chatId,
+          `Budget lab open ${runTag}`,
+          `Budget lab ready ${runTag}`,
+        )
         const teamScope = { kind: "team" as const, id: project.groupId }
 
         const initialBudgets = await admin.client.budgets.list()
@@ -354,88 +464,116 @@ describe("AWS emulator end-to-end", () => {
           "non-admin member cannot mutate budgets",
         )
 
-        const callsBeforeBlock = aws.modelProvider.seen().length
-        const blockedPrompt = "Turn blocked by tight team day budget"
-        await mockCodex.queueTurn(SMOKE_MODEL_TURN)
-        await admin.client.conversation.submit(
-          admin.client.conversation.prepare(chatId, blockedPrompt),
-        )
-        const blockedStatus = await gw.settle(admin, chatId, blockedPrompt)
-        assert.ok(
-          blockedStatus === "failed" || blockedStatus === "cancelled",
-          `expected budget-exhausted turn to fail or cancel, got ${String(blockedStatus)}`,
-        )
-        const blockedView = await admin.client.conversation.read(chatId)
-        const blockedTurn = blockedView.messages.find(
-          (each) => each.userText === blockedPrompt,
-        ) as
-          | {
-              readonly budgetExhausted?: {
-                readonly scope: string
-                readonly period: string
+        const adminWindow = await admin.window()
+        try {
+          const adminPage = adminWindow.page
+          await advancedMode(adminPage, abort)
+          await closeSettings(adminPage, abort)
+
+          const channelItem = adminPage
+            .locator(".workspace-sidebar")
+            .getByText(projectName, { exact: true })
+            .first()
+          await channelItem.waitFor({ timeout: UI_TIMEOUT_MS })
+          await channelItem.click()
+          const row = adminPage.locator(`[data-session-row="${chatId}"]`).first()
+          await row.waitFor({ timeout: UI_TIMEOUT_MS })
+          await row.click()
+
+          const callsBeforeBlock = aws.modelProvider.seen().length
+          const blockedPrompt = `Turn blocked by tight team day budget ${runTag}`
+          await mockCodex.queueTurn(SMOKE_MODEL_TURN)
+          await sendInFocusedPane(adminPage, blockedPrompt)
+          const blockedStatus = await gw.settle(admin, chatId, blockedPrompt)
+          assert.ok(
+            blockedStatus === "failed" || blockedStatus === "cancelled",
+            `expected budget-exhausted turn to fail or cancel, got ${String(blockedStatus)}`,
+          )
+          const blockedView = await admin.client.conversation.read(chatId)
+          const blockedTurn = blockedView.messages.find(
+            (each) => each.userText === blockedPrompt,
+          ) as
+            | {
+                readonly budgetExhausted?: {
+                  readonly scope: string
+                  readonly period: string
+                }
               }
-            }
-          | undefined
-        assert.equal(blockedTurn?.budgetExhausted?.scope, "team")
-        assert.equal(blockedTurn?.budgetExhausted?.period, "day")
-        assert.equal(
-          aws.modelProvider.seen().length,
-          callsBeforeBlock,
-          "budget-exhausted turn never reached the model provider",
-        )
+            | undefined
+          assert.equal(blockedTurn?.budgetExhausted?.scope, "team")
+          assert.equal(blockedTurn?.budgetExhausted?.period, "day")
+          assert.equal(
+            aws.modelProvider.seen().length,
+            callsBeforeBlock,
+            "budget-exhausted turn never reached the model provider",
+          )
+          const stopBanner = adminPage.locator(
+            '[data-pane-key][data-pane-focused] [data-usage-stop="team"]',
+          )
+          await stopBanner.first().waitFor({ timeout: UI_TIMEOUT_MS })
+          assert.equal(
+            ((await stopBanner.first().locator("span").textContent()) ?? "").trim(),
+            "This team reached its cost limit.",
+          )
 
-        await admin.client.budgets.set(
-          `budget-raised-${randomUUID()}`,
-          tightBudget.revision,
-          teamScope,
-          "day",
-          100_000_000,
-        )
+          await admin.client.budgets.set(
+            `budget-raised-${randomUUID()}`,
+            tightBudget.revision,
+            teamScope,
+            "day",
+            100_000_000,
+          )
 
-        const allowedPrompt = "Turn allowed after raising team day budget"
-        await mockCodex.queueTurn(SMOKE_MODEL_TURN)
-        await admin.client.conversation.submit(
-          admin.client.conversation.prepare(chatId, allowedPrompt),
-        )
-        assert.equal(await gw.settle(admin, chatId, allowedPrompt), "completed")
-        const allowedView = await admin.client.conversation.read(chatId)
-        const allowedTurn = allowedView.messages.find(
-          (each) => each.userText === allowedPrompt,
-        )
-        assert.ok(
-          JSON.stringify(allowedTurn?.parts ?? []).includes("status=200"),
-          "turn received HTTP 200 through gateway egress proxy",
-        )
-        assert.ok(
-          aws.modelProvider
-            .seen()
-            .some(
-              (record) =>
-                record.credential === "known" &&
-                record.account === "platform-team-egress",
-            ),
-          "egress proxy authenticated upstream call with team OpenAI key",
-        )
+          const allowedPrompt = `Turn allowed after raising team day budget ${runTag}`
+          await mockCodex.queueTurn(SMOKE_MODEL_TURN)
+          await sendInFocusedPane(adminPage, allowedPrompt)
+          assert.equal(await gw.settle(admin, chatId, allowedPrompt), "completed")
+          const allowedView = await admin.client.conversation.read(chatId)
+          const allowedTurn = allowedView.messages.find(
+            (each) => each.userText === allowedPrompt,
+          )
+          assert.ok(
+            JSON.stringify(allowedTurn?.parts ?? []).includes("status=200"),
+            "turn received HTTP 200 through gateway egress proxy",
+          )
+          assert.ok(
+            aws.modelProvider
+              .seen()
+              .some(
+                (record) =>
+                  record.credential === "known" &&
+                  record.account === "platform-team-egress",
+              ),
+            "egress proxy authenticated upstream call with team OpenAI key",
+          )
 
-        const nowMs = realTimer().wallNow?.() ?? 0
-        const now = new Date(nowMs)
-        const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-          .toISOString()
-          .slice(0, 10)
-        const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-          .toISOString()
-          .slice(0, 10)
-        const summary = await admin.client.usage.summary({
-          from,
-          to,
-          by: "organization",
-        })
-        assert.equal(typeof summary.total.costMicros, "number")
-        const ledger = await admin.client.budgets.usage()
-        assert.ok(
-          ledger.rows.length > 0,
-          "modelUsage.list recorded the completed egress call",
-        )
+          const nowMs = realTimer().wallNow?.() ?? 0
+          const now = new Date(nowMs)
+          const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+            .toISOString()
+            .slice(0, 10)
+          const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+            .toISOString()
+            .slice(0, 10)
+          const summary = await admin.client.usage.summary({
+            from,
+            to,
+            by: "organization",
+          })
+          assert.equal(typeof summary.total.costMicros, "number")
+          const ledger = await admin.client.budgets.usage()
+          assert.ok(
+            ledger.rows.length > 0,
+            "modelUsage.list recorded the completed egress call",
+          )
+          assert.deepEqual(
+            adminWindow.errors(),
+            [],
+            "budget admin window ran without console or page errors",
+          )
+        } finally {
+          await adminWindow.close()
+        }
         await admin.close()
         await dave.close()
       },

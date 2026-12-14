@@ -1,5 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
+use nessa_types::http_origin::HttpOrigin;
+
 use crate::{
     credentials::wall_ms,
     install_tls_backend,
@@ -28,72 +30,26 @@ impl Answered {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AwsEndpoint {
-    origin: String,
-    host: String,
-    default_port: u16,
-}
+pub struct AwsEndpoint(HttpOrigin);
 
 impl AwsEndpoint {
     pub fn parse(endpoint: &str) -> Result<Self, String> {
-        let invalid = || format!("{endpoint:?} is not an AWS endpoint");
-        if endpoint.is_empty()
-            || endpoint.bytes().any(|byte| {
-                byte == b'@'
-                    || byte == b'\\'
-                    || byte.is_ascii_control()
-                    || byte.is_ascii_whitespace()
-            })
-        {
-            return Err(invalid());
-        }
-        let trimmed = endpoint.trim_end_matches('/');
-        if trimmed.ends_with(':') {
-            return Err(invalid());
-        }
-        let parsed = reqwest::Url::parse(endpoint).map_err(|_| invalid())?;
-        let default_port = match parsed.scheme() {
-            "https" => 443,
-            "http" => 80,
-            _ => return Err(invalid()),
-        };
-        if !parsed.username().is_empty()
-            || parsed.password().is_some()
-            || parsed.query().is_some()
-            || parsed.fragment().is_some()
-            || !matches!(parsed.path(), "" | "/")
-        {
-            return Err(invalid());
-        }
-        let host_name = parsed
-            .host_str()
-            .filter(|name| !name.is_empty())
-            .ok_or_else(invalid)?;
-        if parsed.scheme() == "http" && !matches!(host_name, "127.0.0.1" | "localhost" | "[::1]") {
-            return Err(invalid());
-        }
-        let host = match parsed.port() {
-            Some(0) => return Err(invalid()),
-            Some(port) => format!("{host_name}:{port}"),
-            None => host_name.to_owned(),
-        };
-        Ok(Self {
-            origin: parsed.origin().ascii_serialization(),
-            host,
-            default_port,
-        })
+        let origin = HttpOrigin::parse(endpoint)
+            .filter(|origin| origin.is_https() || origin.is_loopback())
+            .ok_or_else(|| format!("{endpoint:?} is not an AWS endpoint"))?;
+        Ok(Self(origin))
     }
 
     pub fn origin(&self) -> &str {
-        &self.origin
+        self.0.as_str()
     }
 
     pub fn host(&self) -> &str {
-        &self.host
+        self.0.host()
     }
 
     pub fn default_port(&self) -> u16 {
-        self.default_port
+        self.0.default_port()
     }
 }
 
@@ -384,6 +340,21 @@ mod tests {
                 .default_port(),
             443
         );
+        for endpoint in [
+            "https://[::ffff:127.0.0.1]:4443",
+            "https://[::ffff:7f00:1]:4443",
+            "https://[2001:DB8::A]:443",
+            "http://[0:0:0:0:0:0:0:1]:4566",
+        ] {
+            let parsed = AwsEndpoint::parse(endpoint).unwrap();
+            let reqwest_url = reqwest::Url::parse(endpoint).unwrap();
+            assert_eq!(
+                parsed.origin(),
+                reqwest_url.origin().ascii_serialization(),
+                "{endpoint}"
+            );
+        }
+        assert!(AwsEndpoint::parse("http://[::ffff:127.0.0.1]:4566").is_err());
         let keys = Arc::new(StaticKeys(AwsKeys {
             access_key: "test".into(),
             secret_key: SecretValue::new("secret"),

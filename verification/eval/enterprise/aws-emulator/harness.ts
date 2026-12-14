@@ -5,11 +5,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join, resolve } from "node:path"
+import type { Browser, BrowserContext } from "playwright"
 import { agentHandle, agentLaunches } from "../../src/agents.ts"
 import type {
   AgentHandle,
@@ -17,8 +19,13 @@ import type {
   ChildProcessHandle,
   GatewayEndpoint,
   PersonClient,
+  Window,
 } from "../../src/api.ts"
-import { repoRoot } from "../../src/capabilities.ts"
+import {
+  repoRoot,
+  WEB_WINDOW_VARIABLE,
+  webWindowDirectory,
+} from "../../src/capabilities.ts"
 import {
   freePort,
   gatewayExecutable,
@@ -28,9 +35,10 @@ import {
   writeAgentConfig,
 } from "../../src/gateway-env.ts"
 import { systemProcesses } from "../../src/index.ts"
-import { connectPerson } from "../../src/person.ts"
+import { connectPerson, signInWithToken } from "../../src/person.ts"
 import { realTimer } from "../../src/time.ts"
 import { waitFor } from "../../src/wait.ts"
+import { openWindowOn } from "../../src/window.ts"
 import {
   setOrgOpenAiKey,
   startModelProvider,
@@ -87,6 +95,7 @@ export type SignedInPerson = {
   readonly membershipId: string
   readonly token: string
   readonly client: PersonClient
+  window(): Promise<Window>
   waitClose(
     timeoutMs?: number,
   ): Promise<{ readonly code?: number; readonly reason?: string }>
@@ -101,6 +110,7 @@ type StartGatewayBaseOptions = {
   readonly agents?: readonly ("claude" | "codex")[]
   readonly identityProvider?: "cognito" | "oidc"
   readonly initRegistry?: boolean
+  readonly window?: boolean
   readonly env?: Readonly<Record<string, string>>
 }
 
@@ -266,6 +276,73 @@ function ensureNessaBinary(): string {
     assert.ok(existsSync(candidate), `expected built nessa binary at ${candidate}`)
   }
   return candidate
+}
+
+function ensureWebWindow(): string {
+  const dir = webWindowDirectory(process.env, repoRoot)
+  const indexHtml = join(dir, "index.html")
+  if (!existsSync(indexHtml)) {
+    if (process.env[WEB_WINDOW_VARIABLE]) {
+      throw new Error(`configured web window not found at ${indexHtml}`)
+    }
+    log("building web window bundle (pnpm eval:web)")
+    runChecked("pnpm", ["--dir", repoRoot, "eval:web"])
+    assert.ok(existsSync(indexHtml), `expected built web window at ${indexHtml}`)
+  }
+  return dir
+}
+
+function resolveChromiumExecutable(defaultExecutable: () => string): string | undefined {
+  if (process.env.NESSA_EVAL_CHROMIUM) {
+    if (!existsSync(process.env.NESSA_EVAL_CHROMIUM)) {
+      throw new Error(
+        `configured NESSA_EVAL_CHROMIUM not found at ${process.env.NESSA_EVAL_CHROMIUM}`,
+      )
+    }
+    return process.env.NESSA_EVAL_CHROMIUM
+  }
+  try {
+    const defaultPath = defaultExecutable()
+    if (defaultPath && existsSync(defaultPath)) {
+      return defaultPath
+    }
+  } catch {
+    void 0
+  }
+  const cacheDir = "/opt/ms-playwright"
+  if (existsSync(cacheDir)) {
+    const entries = readdirSync(cacheDir)
+      .filter((name) => /^chromium-\d+$/.test(name))
+      .sort(
+        (a, b) =>
+          Number(b.slice("chromium-".length)) - Number(a.slice("chromium-".length)),
+      )
+    for (const entry of entries) {
+      for (const rel of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
+        const candidate = join(cacheDir, entry, rel)
+        if (existsSync(candidate)) return candidate
+      }
+    }
+  }
+  for (const fallback of [
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+  ]) {
+    if (existsSync(fallback)) return fallback
+  }
+  return undefined
+}
+
+async function launchChromium(): Promise<Browser> {
+  const playwright = await import("playwright")
+  const executablePath = resolveChromiumExecutable(() =>
+    playwright.chromium.executablePath(),
+  )
+  return playwright.chromium.launch({
+    headless: true,
+    ...(executablePath ? { executablePath } : {}),
+  })
 }
 
 function listSessionDockerResources(
@@ -844,6 +921,7 @@ export async function openAwsEmulator(
       }
     | undefined
   let modelProvider: ModelProviderHandle | undefined
+  let sharedBrowser: Promise<Browser> | undefined
   let createdStack = false
   let cleanupPromise: Promise<void> | undefined
 
@@ -851,6 +929,28 @@ export async function openAwsEmulator(
     if (sessionAbort.signal.aborted) {
       throw new Error("AWS emulator session is closing")
     }
+  }
+
+  const getBrowser = async (): Promise<Browser> => {
+    assertOpen()
+    if (!sharedBrowser) {
+      const launching = launchChromium().then((launched) => {
+        launched.on("disconnected", () => {
+          if (sharedBrowser === launching) sharedBrowser = undefined
+        })
+        return launched
+      })
+      launching.catch(() => {
+        if (sharedBrowser === launching) sharedBrowser = undefined
+      })
+      sharedBrowser = launching
+    }
+    const browser = await sharedBrowser
+    if (sessionAbort.signal.aborted) {
+      await browser.close().catch(() => undefined)
+      throw new Error("AWS emulator session is closing")
+    }
+    return browser
   }
 
   const onSignal = (signal: NodeJS.Signals) => {
@@ -870,6 +970,11 @@ export async function openAwsEmulator(
       for (const stopPending of [...pendingStoppers]) {
         pendingStoppers.delete(stopPending)
         await stopPending().catch(() => undefined)
+      }
+      if (sharedBrowser) {
+        const pendingBrowser = sharedBrowser
+        sharedBrowser = undefined
+        await pendingBrowser.then((browser) => browser.close()).catch(() => undefined)
       }
       if (modelProvider) {
         await modelProvider.close().catch(() => undefined)
@@ -1092,9 +1197,12 @@ export async function openAwsEmulator(
         namespace: dataDir,
         appTokenFile: "",
       }
+      const serverArgs = gwOptions.window
+        ? ["server", "--web", ensureWebWindow()]
+        : ["server"]
       const proc = processes.spawn({
         command: nessaBin,
-        args: ["server"],
+        args: serverArgs,
         env,
         tag: PROCESS_TAG,
       })
@@ -1126,6 +1234,7 @@ export async function openAwsEmulator(
 
       const gatewayAbort = new AbortController()
       const openClients = new Set<PersonClient>()
+      const openContexts = new Set<BrowserContext>()
       let personSeq = 0
 
       const assertGatewayOpen = (): void => {
@@ -1226,12 +1335,48 @@ export async function openAwsEmulator(
           client.close()
           throw error
         }
+        const personContexts = new Set<BrowserContext>()
+        let personClosed = false
+        const assertPersonOpen = (): void => {
+          assertGatewayOpen()
+          if (personClosed) {
+            throw new Error(`${email} session is closed`)
+          }
+        }
         return {
           email,
           principalId: session.principalId,
           membershipId: session.membershipId,
           token,
           client,
+          async window() {
+            assertPersonOpen()
+            assert.ok(
+              gwOptions.window,
+              "gateway must be started with window: true before opening a window",
+            )
+            const browser = await getBrowser()
+            assertPersonOpen()
+            return openWindowOn(
+              browser,
+              "chromium",
+              async (page) => {
+                assertPersonOpen()
+                await signInWithToken(page, url, token, clock)
+                assertPersonOpen()
+              },
+              {
+                onContextOpen: (context) => {
+                  openContexts.add(context)
+                  personContexts.add(context)
+                },
+                onContextClose: (context) => {
+                  openContexts.delete(context)
+                  personContexts.delete(context)
+                },
+              },
+            )
+          },
           async waitClose(timeoutMs = 20_000) {
             if (closedEvent) return closedEvent
             const timer = new AbortController()
@@ -1250,6 +1395,12 @@ export async function openAwsEmulator(
             }
           },
           async close() {
+            personClosed = true
+            for (const context of [...personContexts]) {
+              personContexts.delete(context)
+              openContexts.delete(context)
+              await context.close().catch(() => undefined)
+            }
             openClients.delete(client)
             client.close()
           },
@@ -1400,6 +1551,10 @@ export async function openAwsEmulator(
         async stop() {
           gatewayAbort.abort()
           activeGateways.delete(gateway)
+          for (const context of [...openContexts]) {
+            openContexts.delete(context)
+            await context.close().catch(() => undefined)
+          }
           for (const client of [...openClients]) {
             client.close()
           }

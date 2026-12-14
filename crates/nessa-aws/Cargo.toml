@@ -12,6 +12,7 @@ adapter = true
 [dependencies]
 async-trait = "0.1"
 nessa-timer = { path = "../nessa-timer" }
+nessa-types = { path = "../nessa-types" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
 ring = "=0.17.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
