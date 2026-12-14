@@ -1,6 +1,6 @@
 const thread = "gateway-artifact-ask-thread"
 
-const writeGuard = "  /\\ lease = [i |-> i, a |-> a] /\\ thread = \"present\"\n"
+const writeGuard = '  /\\ lease = [i |-> i, a |-> a] /\\ thread = "present"\n'
 
 export const probes = [
   {
@@ -14,7 +14,7 @@ export const probes = [
     name: "Accept a write from any delivery of the running turn, not only its current one",
     expectedRules: ["WritesFromLiveDelivery"],
     mutate: (spec) =>
-      spec.replace(writeGuard, "  /\\ lease.i = i /\\ thread = \"present\"\n"),
+      spec.replace(writeGuard, '  /\\ lease.i = i /\\ thread = "present"\n'),
   },
   {
     document: thread,
@@ -31,12 +31,16 @@ export const probes = [
     name: "Keep the lease after the turn ends",
     expectedRules: ["LeaseIsCurrent"],
     mutate: (spec) =>
-      spec.replace("/\\ lease' = IF lease.i = i THEN NoLease ELSE lease", "/\\ lease' = lease"),
+      spec.replace(
+        "/\\ lease' = IF lease.i = i THEN NoLease ELSE lease",
+        "/\\ lease' = lease",
+      ),
   },
   {
     document: thread,
     name: "Start any queued turn, not the oldest",
     expectedRules: ["OldestFirst"],
-    mutate: (spec) => spec.replace("  /\\ \\A j \\in 1..(i - 1) : turns[j] # \"queued\"\n", ""),
+    mutate: (spec) =>
+      spec.replace('  /\\ \\A j \\in 1..(i - 1) : turns[j] # "queued"\n', ""),
   },
 ]

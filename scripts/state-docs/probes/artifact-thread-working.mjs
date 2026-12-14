@@ -17,8 +17,8 @@ export const probes = [
     expectedRules: ["KnowsOnlyTruth"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ IF e.k = \"ask\" THEN known' = known \\cup {e.i} /\\ UNCHANGED ended",
-        "/\\ IF e.k = \"ask\" THEN known' = known \\cup {e.i, e.i + 1} /\\ UNCHANGED ended",
+        '/\\ IF e.k = "ask" THEN known\' = known \\cup {e.i} /\\ UNCHANGED ended',
+        '/\\ IF e.k = "ask" THEN known\' = known \\cup {e.i, e.i + 1} /\\ UNCHANGED ended',
       ),
   },
   {
