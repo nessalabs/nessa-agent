@@ -11,6 +11,7 @@ export default story(
     needs: [
       "world.local",
       "world.window.chromium",
+      "world.window.webkit",
       "agent.mock",
       "artifact.comments",
       "artifact.window",
@@ -42,58 +43,60 @@ export default story(
       anchor: { quote: "Marked words", prefix: "", suffix: "" },
       text: "about the marked words",
     })
-    const window = await people.owner.window("chromium")
-    const page = window.page
-    await openArtifactInWindow(page, chat, "plan.md", abort)
-    const artifact = page.locator("[data-artifact-view]")
-    const toggle = artifact.getByRole("button", { name: "Comments", exact: true })
-    const rail = artifact.getByRole("complementary", { name: "Comments" })
-    const plain = artifact.getByText("One.")
+    for (const engine of ["chromium", "webkit"] as const) {
+      const window = await people.owner.window(engine)
+      const page = window.page
+      await openArtifactInWindow(page, chat, "plan.md", abort)
+      const artifact = page.locator("[data-artifact-view]")
+      const toggle = artifact.getByRole("button", { name: "Comments", exact: true })
+      const rail = artifact.getByRole("complementary", { name: "Comments" })
+      const plain = artifact.getByText("One.")
 
-    await toggle.click()
-    await rail.waitFor()
-    await page.keyboard.press("Escape")
-    await rail.waitFor({ state: "detached" })
-    assert.equal(await artifact.count(), 1, "the first Esc leaves the artifact open")
+      await toggle.click()
+      await rail.waitFor()
+      await page.keyboard.press("Escape")
+      await rail.waitFor({ state: "detached" })
+      assert.equal(await artifact.count(), 1, "the first Esc leaves the artifact open")
 
-    await toggle.click()
-    await rail.waitFor()
-    const marked = artifact.getByText("Marked words here.")
-    const box = await marked.boundingBox()
-    assert.ok(box, "the marked line is on screen")
-    await page.mouse.click(box.x + 8, box.y + box.height / 2)
-    assert.equal(await rail.count(), 1, "a click on a comment highlight keeps the rail")
-    await plain.click()
-    await rail.waitFor({ state: "detached" })
-    assert.equal(await artifact.count(), 1, "a click outside the rail closes only it")
+      await toggle.click()
+      await rail.waitFor()
+      const marked = artifact.getByText("Marked words here.")
+      const box = await marked.boundingBox()
+      assert.ok(box, "the marked line is on screen")
+      await page.mouse.click(box.x + 8, box.y + box.height / 2)
+      assert.equal(await rail.count(), 1, "a click on a comment highlight keeps the rail")
+      await plain.click()
+      await rail.waitFor({ state: "detached" })
+      assert.equal(await artifact.count(), 1, "a click outside the rail closes only it")
 
-    await toggle.click()
-    const field = rail.getByRole("textbox", { name: "Comment" })
-    await field.fill("Not sent yet")
-    await plain.click()
-    await page.keyboard.press("Escape")
-    assert.equal(
-      await rail.count(),
-      1,
-      "unsent text keeps the rail through a click and Esc",
-    )
-    assert.equal(await field.inputValue(), "Not sent yet")
-    await field.fill("")
-    await page.keyboard.press("Escape")
-    await rail.waitFor({ state: "detached" })
+      await toggle.click()
+      const field = rail.getByRole("textbox", { name: "Comment" })
+      await field.fill("Not sent yet")
+      await plain.click()
+      await page.keyboard.press("Escape")
+      assert.equal(
+        await rail.count(),
+        1,
+        "unsent text keeps the rail through a click and Esc",
+      )
+      assert.equal(await field.inputValue(), "Not sent yet")
+      await field.fill("")
+      await page.keyboard.press("Escape")
+      await rail.waitFor({ state: "detached" })
 
-    await page.locator('[data-slot="focus-view-menu-trigger"]').click()
-    await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
-    const outputs = page.locator("[data-outputs-view]")
-    await outputs.waitFor()
-    await outputs.getByRole("button", { name: "Comments", exact: true }).click()
-    const outputsRail = outputs.getByRole("complementary", { name: "Comments" })
-    await outputsRail.waitFor()
-    await page.keyboard.press("Escape")
-    await outputsRail.waitFor({ state: "detached" })
-    assert.equal(await outputs.count(), 1, "in Outputs too, Esc closes the rail first")
-    await page.keyboard.press("Escape")
-    await outputs.waitFor({ state: "detached" })
-    assert.deepEqual(window.errors(), [])
+      await page.locator('[data-slot="focus-view-menu-trigger"]').click()
+      await page.getByRole("menuitem", { name: "Show in Outputs" }).click()
+      const outputs = page.locator("[data-outputs-view]")
+      await outputs.waitFor()
+      await outputs.getByRole("button", { name: "Comments", exact: true }).click()
+      const outputsRail = outputs.getByRole("complementary", { name: "Comments" })
+      await outputsRail.waitFor()
+      await page.keyboard.press("Escape")
+      await outputsRail.waitFor({ state: "detached" })
+      assert.equal(await outputs.count(), 1, "in Outputs too, Esc closes the rail first")
+      await page.keyboard.press("Escape")
+      await outputs.waitFor({ state: "detached" })
+      assert.deepEqual(window.errors(), [], `${engine}: the window logged no errors`)
+    }
   },
 )
