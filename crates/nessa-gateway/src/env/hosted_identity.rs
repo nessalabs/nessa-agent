@@ -322,6 +322,7 @@ fn cognito(
     source: &impl EnvSource,
     issuer: &str,
     scopes: &[String],
+    aws_endpoint: Option<&str>,
 ) -> Result<HostedMembership, EnvironmentError> {
     none_set(
         source,
@@ -348,21 +349,43 @@ fn cognito(
             "NESSA_IDENTITY_USER_POOL_ID must be a Cognito user pool id: its region, an underscore and the pool's own letters and digits, as in us-west-2_AbCd12345",
         );
     };
-    if issuer != pool_issuer(region, &user_pool_id) {
-        return refused(
-            "NESSA_IDENTITY_ISSUER must be the user pool's own issuer under NESSA_IDENTITY_PROVIDER=cognito: https://cognito-idp.<region>.amazonaws.com/<user pool id>",
-        );
-    }
+    let explicit_api_url = read_optional(source, key::IDENTITY_API_URL)?;
+    let api_url = match aws_endpoint {
+        Some(endpoint) => {
+            if explicit_api_url.is_some() {
+                return refused(
+                    "AWS_ENDPOINT_URL cannot be combined with NESSA_IDENTITY_API_URL under NESSA_IDENTITY_PROVIDER=cognito",
+                );
+            }
+            if issuer != format!("{endpoint}/{user_pool_id}") {
+                return refused(
+                    "NESSA_IDENTITY_ISSUER must be the user pool's own issuer under AWS_ENDPOINT_URL: <AWS_ENDPOINT_URL>/<user pool id>",
+                );
+            }
+            Some(endpoint.to_owned())
+        }
+        None => {
+            if issuer != pool_issuer(region, &user_pool_id) {
+                return refused(
+                    "NESSA_IDENTITY_ISSUER must be the user pool's own issuer under NESSA_IDENTITY_PROVIDER=cognito: https://cognito-idp.<region>.amazonaws.com/<user pool id>",
+                );
+            }
+            explicit_api_url
+        }
+    };
     Ok(HostedMembership::Listing(CognitoPool {
         organization: read_optional(source, key::IDENTITY_ORGANIZATION)?
             .unwrap_or_else(|| user_pool_id.clone()),
         region: region.to_owned(),
-        api_url: read_optional(source, key::IDENTITY_API_URL)?,
+        api_url,
         user_pool_id,
     }))
 }
 
-pub(super) fn load(source: &impl EnvSource) -> Result<Option<HostedIdentity>, EnvironmentError> {
+pub(super) fn load(
+    source: &impl EnvSource,
+    aws_endpoint: Option<&str>,
+) -> Result<Option<HostedIdentity>, EnvironmentError> {
     let Some(issuer) = read_optional(source, key::IDENTITY_ISSUER)? else {
         none_set(
             source,
@@ -384,7 +407,7 @@ pub(super) fn load(source: &impl EnvSource) -> Result<Option<HostedIdentity>, En
         Some("workos") => (scopes(source, WITH_REFRESH)?, workos(source)?),
         Some("cognito") => {
             let scopes = scopes(source, WITHOUT_REFRESH)?;
-            let membership = cognito(source, &issuer, &scopes)?;
+            let membership = cognito(source, &issuer, &scopes, aws_endpoint)?;
             (scopes, membership)
         }
         Some(_) => return refused("NESSA_IDENTITY_PROVIDER must be oidc, workos or cognito"),

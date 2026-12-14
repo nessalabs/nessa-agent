@@ -1,5 +1,6 @@
 use crate::browser_session::domain::value_objects::BrowserSessionOrigin;
 use axum::http::{header, HeaderMap, HeaderValue};
+use nessa_types::http_origin::HttpOrigin;
 
 const SECURE_COOKIE: &str = "__Host-nessa-session";
 const LOCAL_COOKIE_PREFIX: &str = "nessa-local-session-";
@@ -246,6 +247,25 @@ fn names_localhost(name: &str) -> bool {
 
 fn host(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::HOST)?.to_str().ok()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoopbackOrigin(HttpOrigin);
+
+impl LoopbackOrigin {
+    pub fn parse(raw: &str) -> Option<Self> {
+        HttpOrigin::parse(raw)
+            .filter(HttpOrigin::is_loopback)
+            .map(Self)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+
+    pub fn is_ipv6(&self) -> bool {
+        self.0.is_ipv6()
+    }
 }
 
 fn is_local_origin(origin: &str) -> bool {

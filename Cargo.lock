@@ -3926,6 +3926,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "nessa-timer",
+ "nessa-types",
  "reqwest 0.13.4",
  "ring",
  "rustls",

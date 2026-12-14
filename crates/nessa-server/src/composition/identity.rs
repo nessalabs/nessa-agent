@@ -175,7 +175,7 @@ struct PoolPeople {
 
 type PoolPeopleOf = dyn Fn(CognitoConfig) -> Result<PoolPeople, String>;
 
-fn cognito_config(pool: &CognitoPool, settings: &HostedIdentity) -> CognitoConfig {
+pub(super) fn cognito_config(pool: &CognitoPool, settings: &HostedIdentity) -> CognitoConfig {
     CognitoConfig {
         region: pool.region.clone(),
         user_pool_id: pool.user_pool_id.clone(),

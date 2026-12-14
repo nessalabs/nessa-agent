@@ -6,7 +6,7 @@ use crate::{
     credentials::{expiration_ms, wall_ms},
     hex, install_tls_backend,
     sigv4::{self, Presign, Request, Signing},
-    transport::{host_of, SendError},
+    transport::{AwsEndpoint, SendError},
     xml, AwsCredentials, AwsKeys,
 };
 
@@ -52,6 +52,7 @@ pub struct S3Bucket {
     client: reqwest::Client,
     origin: String,
     host: String,
+    default_port: u16,
     root: String,
     region: String,
     credentials: Arc<dyn AwsCredentials>,
@@ -85,19 +86,15 @@ impl S3Bucket {
         if !named {
             return Err(format!("{bucket:?} is not a bucket name"));
         }
-        let (origin, root) = match endpoint {
-            Some(endpoint) => (
-                endpoint.trim_end_matches('/').to_owned(),
-                format!("/{bucket}"),
-            ),
+        let (raw_origin, root) = match endpoint {
+            Some(endpoint) => (endpoint.to_owned(), format!("/{bucket}")),
             None => (
                 format!("https://{bucket}.s3.{region}.amazonaws.com"),
                 String::new(),
             ),
         };
-        let host = host_of(&origin)
-            .ok_or_else(|| format!("{origin:?} is not a bucket address"))?
-            .to_owned();
+        let parsed = AwsEndpoint::parse(&raw_origin)
+            .map_err(|_| format!("{raw_origin:?} is not a bucket address"))?;
         let client = reqwest::Client::builder()
             .connect_timeout(call_timeout)
             .timeout(call_timeout)
@@ -106,8 +103,9 @@ impl S3Bucket {
             .map_err(|error| format!("http client: {error}"))?;
         Ok(Self {
             client,
-            origin,
-            host,
+            origin: parsed.origin().to_owned(),
+            host: parsed.host().to_owned(),
+            default_port: parsed.default_port(),
             root,
             region: region.to_owned(),
             credentials,
@@ -291,6 +289,10 @@ impl S3Bucket {
 
     pub fn host(&self) -> &str {
         &self.host
+    }
+
+    pub fn default_port(&self) -> u16 {
+        self.default_port
     }
 }
 
@@ -488,5 +490,26 @@ mod tests {
             assert!(object_key(key).is_err(), "{key:?}");
         }
         assert!(object_key("d_acme/sandbox-snapshots/abc.tar").is_ok());
+    }
+
+    #[test]
+    fn a_non_loopback_http_bucket_endpoint_is_refused() {
+        let try_bucket = |endpoint| {
+            S3Bucket::new(
+                "blobs",
+                "us-east-1",
+                Some(endpoint),
+                Arc::new(StaticKeys(AwsKeys {
+                    access_key: "AKIDEXAMPLE".to_owned(),
+                    secret_key: SecretValue::new("secret"),
+                    session_token: None,
+                    expires_at_ms: None,
+                })),
+                Duration::from_secs(5),
+            )
+        };
+        assert!(try_bucket("http://blobs.example").is_err());
+        assert!(try_bucket("http://127.0.0.1:4566").is_ok());
+        assert!(try_bucket("https://acct.r2.cloudflarestorage.com").is_ok());
     }
 }

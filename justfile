@@ -216,3 +216,7 @@ release stage="prod" mode="shipping":
 [positional-arguments]
 worktree +args:
     bash scripts/worktree.sh "$@"
+
+# Run the AWS team gateway end to end against a local AWS emulator (Floci by default).
+aws-mock:
+    node --test verification/eval/enterprise/aws-emulator/suite.e2e.ts

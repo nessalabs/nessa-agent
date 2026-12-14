@@ -6,9 +6,8 @@ use nessa_aws::{
 
 const METADATA_TIMEOUT: Duration = Duration::from_secs(5);
 
-fn variable(name: &str) -> Option<String> {
-    std::env::var(name)
-        .ok()
+fn read_trimmed(read: &impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    read(name)
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
 }
@@ -19,14 +18,20 @@ pub(super) struct NoKeys {
 }
 
 pub(super) fn credentials() -> Result<Arc<dyn AwsCredentials>, NoKeys> {
+    credentials_from(|name| std::env::var(name).ok())
+}
+
+pub(super) fn credentials_from(
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<Arc<dyn AwsCredentials>, NoKeys> {
     match (
-        variable("AWS_ACCESS_KEY_ID"),
-        variable("AWS_SECRET_ACCESS_KEY"),
+        read_trimmed(&read, "AWS_ACCESS_KEY_ID"),
+        read_trimmed(&read, "AWS_SECRET_ACCESS_KEY"),
     ) {
         (Some(access_key), Some(secret)) => Ok(Arc::new(StaticKeys(AwsKeys {
             access_key,
             secret_key: SecretValue::new(secret),
-            session_token: variable("AWS_SESSION_TOKEN").map(SecretValue::new),
+            session_token: read_trimmed(&read, "AWS_SESSION_TOKEN").map(SecretValue::new),
             expires_at_ms: None,
         }))),
         (None, None) => Ok(Arc::new(

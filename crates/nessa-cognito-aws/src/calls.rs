@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use nessa_aws::{
-    transport::{host_of, SendError, SignedCalls},
+    transport::{SendError, SignedCalls},
     AwsCredentials,
 };
 use serde_json::Value;
@@ -34,17 +34,6 @@ fn not_sent(error: SendError) -> Refusal {
     }
 }
 
-fn served_safely(endpoint: &str, host: &str) -> bool {
-    let name = host.rsplit_once(':').map_or(host, |(name, port)| {
-        if port.bytes().all(|byte| byte.is_ascii_digit()) {
-            name
-        } else {
-            host
-        }
-    });
-    endpoint.starts_with("https://") || matches!(name, "127.0.0.1" | "localhost" | "[::1]")
-}
-
 impl Calls {
     pub(crate) fn new(
         region: &str,
@@ -55,12 +44,6 @@ impl Calls {
         let endpoint = endpoint
             .map(str::to_owned)
             .unwrap_or_else(|| format!("https://cognito-idp.{region}.amazonaws.com"));
-        let endpoint = endpoint.trim_end_matches('/').to_owned();
-        if !host_of(&endpoint).is_some_and(|host| served_safely(&endpoint, host)) {
-            return Err(format!(
-                "{endpoint:?} is not a Cognito endpoint: https, or http on this machine"
-            ));
-        }
         let post = SignedCalls::new(
             SERVICE,
             &endpoint,
@@ -68,7 +51,10 @@ impl Calls {
             credentials,
             Duration::from_secs(5),
             call_timeout,
-        )?
+        )
+        .map_err(|_| {
+            format!("{endpoint:?} is not a Cognito endpoint: https, or http on this machine")
+        })?
         .reading_at_most(MAX_ANSWER_BYTES);
         Ok(Self {
             post,
@@ -117,9 +103,16 @@ impl Calls {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_aws::{AwsKeys, SecretValue, StaticKeys};
 
     #[test]
     fn spec_idp_005_only_https_or_this_machine_is_called() {
+        let keys: Arc<dyn AwsCredentials> = Arc::new(StaticKeys(AwsKeys {
+            access_key: "test".into(),
+            secret_key: SecretValue::new("secret"),
+            session_token: None,
+            expires_at_ms: None,
+        }));
         for (endpoint, safe) in [
             ("https://cognito-idp.us-west-2.amazonaws.com", true),
             ("http://127.0.0.1:4010", true),
@@ -130,9 +123,17 @@ mod tests {
             ("ftp://127.0.0.1", false),
             ("https://user@evil.example", false),
             ("https://cognito-idp.us-west-2.amazonaws.com/path", false),
+            ("http://localhost:", false),
+            ("https://cognito.example\\injected", false),
         ] {
-            let safely = host_of(endpoint).is_some_and(|host| served_safely(endpoint, host));
-            assert_eq!(safely, safe, "{endpoint}");
+            let ok = Calls::new(
+                "us-west-2",
+                Some(endpoint),
+                keys.clone(),
+                DEFAULT_CALL_TIMEOUT,
+            )
+            .is_ok();
+            assert_eq!(ok, safe, "{endpoint}");
         }
     }
 }
