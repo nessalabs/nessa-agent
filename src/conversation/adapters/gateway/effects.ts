@@ -215,6 +215,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   // business making.
   share_target_not_paired: "invalid-request",
   share_grant_changed: "invalid-request",
+  share_comment_only: "share-comment-only",
   // Cedar denied the capabilities a share would write. Nothing was written.
   // The panel does not send that share; one that met another command is a
   // request it had no business making.
@@ -348,6 +349,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   // A share is never a read; a read that met it would be no answer it knows.
   share_target_not_paired: "unavailable",
   share_grant_changed: "unavailable",
+  share_comment_only: "unavailable",
   capabilities_refused: "unavailable",
   // A note's refusals; no read is ever answered with them.
   idempotency_conflict: "unavailable",

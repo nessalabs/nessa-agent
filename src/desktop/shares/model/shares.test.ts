@@ -93,6 +93,9 @@ describe("shares as the window reads them", () => {
     expect(subjectName(personSubject("org:studio/ka\u2028i\u2029x"), candidates)).toBe(
       "Studio Kai",
     )
+    expect(
+      subjectName({ kind: "person", id: "org:studio/ka\u2028i\u2029x" }, candidates),
+    ).toBe("Studio Kai")
     expect(subjectName(personSubject("org:other/ka\u2028i\u2029x"), candidates)).toBe(
       "Someone",
     )
@@ -164,9 +167,25 @@ describe("shares as the window reads them", () => {
       nowMs: 1,
     })
     expect(first).toEqual([
-      { conversationId: "c1", access: "comment", title: "c1" },
-      { conversationId: "c2", access: "use", title: "c2" },
-      { conversationId: "c3", access: "use", title: "Project lead", channelId: "p" },
+      {
+        conversationId: "c1",
+        access: "comment",
+        owner: { kind: "person", id: "mira" },
+        title: "c1",
+      },
+      {
+        conversationId: "c2",
+        access: "use",
+        owner: { kind: "person", id: "mira" },
+        title: "c2",
+      },
+      {
+        conversationId: "c3",
+        access: "use",
+        owner: { kind: "person", id: "mira" },
+        title: "Project lead",
+        channelId: "p",
+      },
     ])
     const cut = guestChats(first, { shares: [chat("c1", "read")], nowMs: 2, more: true })
     expect(cut.find((each) => each.conversationId === "c2")?.access).toBe("use")

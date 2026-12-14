@@ -162,6 +162,7 @@ fn every_refusal_this_gateway_states_is_understood_by_the_client() {
     // fail, so it has no `ConversationError` to derive it from; it is pinned
     // end to end by the gateway tests instead.
     assert!(client.contains("conversations_not_configured:"));
+    assert!(client.contains("share_comment_only:"));
 }
 
 #[test]

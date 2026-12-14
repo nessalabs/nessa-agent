@@ -16,3 +16,7 @@ export function useViewer(sessionId: string): Viewer | "ended" {
 export function useAway(sessionId: string): string | undefined {
   return useWorkspaceSelector((state) => selectSession(state, sessionId)?.away)
 }
+
+export function useOwnerName(sessionId: string): string | undefined {
+  return useWorkspaceSelector((state) => selectSession(state, sessionId)?.ownerName)
+}

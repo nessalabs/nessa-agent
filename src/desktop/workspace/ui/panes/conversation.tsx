@@ -8,6 +8,7 @@ import {
 } from "../../adapters/store/remembered-session"
 import { entry, type ComposerSelection } from "../../application/workspace-state"
 import { WorkspaceSendRecovery } from "../send-failure"
+import { commentOnlyShareSentence } from "../failure-copy"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
 import { Composer } from "../../../ui/composer"
@@ -26,7 +27,7 @@ import {
   selectComposerDraft,
 } from "../../adapters/store/selectors"
 import { offers, type Viewer } from "../../model/viewer"
-import { useAway, useViewer } from "./use-viewer"
+import { useAway, useOwnerName, useViewer } from "./use-viewer"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { Home } from "../../../ui/home"
 import { Transcript } from "../transcript/transcript"
@@ -294,6 +295,7 @@ function GuestFoot({
   const { draft, onTextChange } = useComposerText(sessionId)
   const [refused, setRefused] = useState(false)
   const away = useAway(sessionId)
+  const ownerName = useOwnerName(sessionId)
   if (viewer === "ended")
     return <QuietNote data-shared-ended>Your access to this chat ended</QuietNote>
   if (away !== undefined)
@@ -312,6 +314,11 @@ function GuestFoot({
   return (
     <>
       {given.send ? <WorkspaceSendRecovery sessionId={sessionId} /> : null}
+      {given.comment && !given.send ? (
+        <QuietNote status={false} data-shared-comment-only>
+          {commentOnlyShareSentence(ownerName)}
+        </QuietNote>
+      ) : null}
       {refused ? (
         <QuietNote data-shared-refused>That didn’t go through. Try again.</QuietNote>
       ) : null}

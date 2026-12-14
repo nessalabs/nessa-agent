@@ -83,7 +83,12 @@ describe("the gateways the window reaches", () => {
   it("takes a live gateway's read and the chats it reaches", () => {
     const held = liveWith(read(chat))
     expect(held.get("k")?.chats).toEqual([
-      { conversationId: "c1", access: "comment", title: "Spacing tokens" },
+      {
+        conversationId: "c1",
+        access: "comment",
+        owner: { kind: "person", id: "saurav" },
+        title: "Spacing tokens",
+      },
     ])
     expect(reachedWork(held)).toEqual([
       { gatewayKey: "k", route: 1, title: "Saurav's Mac", away: false, share: chat },
@@ -159,7 +164,12 @@ describe("the gateways the window reaches", () => {
     const away = reachedShown(held, "k", "away")
     expect(reachedAnswered(away, "k", 1, 5, read())).toBe(away)
     expect(reachedAnswered(held, "k", 1, 2, read()).get("k")?.chats).toEqual([
-      { conversationId: "c1", access: "ended", title: "Spacing tokens" },
+      {
+        conversationId: "c1",
+        access: "ended",
+        owner: { kind: "person", id: "saurav" },
+        title: "Spacing tokens",
+      },
     ])
   })
 

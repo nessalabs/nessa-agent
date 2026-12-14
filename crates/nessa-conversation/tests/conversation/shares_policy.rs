@@ -424,6 +424,60 @@ const ROWS: &[Row] = &[
         )
     },
     Row {
+        today: true,
+        api_key: Some(false),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::ShareDrive,
+            ShareRole::Use,
+        )
+    },
+    kai(
+        "drive-needs-use-and-a-key",
+        AccessAction::ShareDrive,
+        ShareRole::Comment,
+    ),
+    Row {
+        share: Some((ShareRole::Use, Ends::Passed)),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::ShareDrive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        deleted: true,
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::ShareDrive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::Elsewhere("kai"),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::ShareDrive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        asker: Asker::OtherApp("kai"),
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::ShareDrive,
+            ShareRole::Use,
+        )
+    },
+    Row {
+        subject: "ana",
+        ..kai(
+            "drive-needs-use-and-a-key",
+            AccessAction::ShareDrive,
+            ShareRole::Use,
+        )
+    },
+    Row {
         asked_of: Some("kai"),
         today: true,
         ..kai(
@@ -1021,6 +1075,12 @@ const MUTANTS: &[(&str, &str, &str, &str)] = &[
     ("share.drive", "drive-needs-use-and-a-key", "    principal.organization == resource.organization &&\n", ""),
     ("share.drive", "drive-needs-use-and-a-key", "    principal.appNamespace == resource.appNamespace &&\n", ""),
     ("share.drive", "drive-needs-use-and-a-key", "    !resource.deleted &&\n", ""),
+    ("share.has_drive", "drive-needs-use-and-a-key", "contains(\"drive\")", "contains(\"comment\")"),
+    ("share.has_drive", "drive-needs-use-and-a-key", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.has_drive", "drive-needs-use-and-a-key", "    principal.organization == resource.organization &&\n", ""),
+    ("share.has_drive", "drive-needs-use-and-a-key", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.has_drive", "drive-needs-use-and-a-key", "    !resource.deleted &&\n", ""),
+    ("share.has_drive", "drive-needs-use-and-a-key", "    principal in context.share.subject &&\n", ""),
     ("share.ask_answer", "answered-by-its-person", "    resource.askedOf == principal.id &&\n", ""),
     ("share.ask_answer", "answered-by-its-person", "    context.agentCredential == \"api_key\" &&\n", ""),
     ("share.ask_answer", "answered-by-its-person", "context.nowMs < context.share.endsAtMs", "true"),

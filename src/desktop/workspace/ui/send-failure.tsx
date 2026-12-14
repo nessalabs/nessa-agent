@@ -5,7 +5,8 @@ import { discardUnsent, resendMessage } from "../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/hooks"
 import { useNextModel, useRememberedValue } from "../adapters/store/remembered-session"
 import { selectFailedMessage } from "../adapters/store/selectors"
-import { failureCopy } from "./failure-copy"
+import { commentOnlyShareSentence, failureCopy, resendable } from "./failure-copy"
+import { useOwnerName } from "./panes/use-viewer"
 import { agentName, agentOf } from "../model/workspace-index"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { BoatSignIn, useBoatConnection } from "../../settings/ui/boat-row"
@@ -40,23 +41,34 @@ export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
   const live = useWorkspaceSelector((state) => selectFailedMessage(state, sessionId))
   const message = useRememberedValue(sessionId, live)
+  const ownerName = useOwnerName(sessionId)
   if (!message || message.delivery?.state !== "failed") return null
   const { diagnostic, reason, model } = message.delivery
   const agent = model ? agentForProvider(model.provider) : undefined
+  const commentOnly = diagnostic?.code === "share_comment_only"
+  const commentOnlyText = commentOnly ? commentOnlyShareSentence(ownerName) : undefined
   return (
     <>
       <SendFailure
-        details={diagnostic?.message ?? failureCopy(reason)}
+        details={commentOnlyText ?? diagnostic?.message ?? failureCopy(reason)}
         code={diagnostic?.code}
         summary={
-          diagnostic?.code === "agent_sign_in_required" && model
+          commentOnlyText ??
+          (diagnostic?.code === "agent_sign_in_required" && model
             ? `${agentName(agentOf(model))} isn’t signed in where this chat runs.`
-            : failureCopy(reason)
+            : failureCopy(reason))
         }
-        onRetry={() =>
-          void dispatch(
-            resendMessage({ sessionId, messageId: message.id, initiator: "person" }),
-          )
+        onRetry={
+          resendable(diagnostic?.code)
+            ? () =>
+                void dispatch(
+                  resendMessage({
+                    sessionId,
+                    messageId: message.id,
+                    initiator: "person",
+                  }),
+                )
+            : undefined
         }
         onDiscard={() => dispatch(discardUnsent({ sessionId, messageId: message.id }))}
       />

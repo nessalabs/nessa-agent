@@ -180,6 +180,7 @@ export interface SessionSummary {
    * them (`model/viewer.ts`), or that it ended. Absent on the person's own.
    */
   readonly access?: Viewer | "ended"
+  readonly ownerName?: string
   /**
    * Set only on a chat shared from another person's own gateway that is
    * away now: that gateway's name. Its view is what was last read.

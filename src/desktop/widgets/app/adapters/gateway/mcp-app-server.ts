@@ -110,6 +110,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.UnknownMethod]: "failed",
   [ConversationErrorCode.ShareTargetNotPaired]: "failed",
   [ConversationErrorCode.ShareGrantChanged]: "failed",
+  [ConversationErrorCode.ShareCommentOnly]: "failed",
   [ConversationErrorCode.CapabilitiesRefused]: "failed",
   [ConversationErrorCode.IdempotencyConflict]: "failed",
   [ConversationErrorCode.MessageQuotaExceeded]: "failed",
