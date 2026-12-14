@@ -17,7 +17,6 @@ export default story(
     const { conversationId: parentId } = await client.conversation.create({
       agent: "codex",
     })
-    // A chat is listed once it has a turn.
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
     })
@@ -71,14 +70,11 @@ export default story(
       .first()
     await message.waitFor({ state: "visible", timeout: STEP_MS })
 
-    // The full id in backticks is the thread's pill, never the id as code.
     const replyPill = message.locator(`button${chat.chatPill(childId)}`)
     await replyPill.first().waitFor({ state: "visible", timeout: STEP_MS })
     const prose = await message.innerText()
     assert.equal(prose.includes(childId), false, `the id showed as text: ${prose}`)
 
-    // The create_thread step names the thread it made, from its answer alone,
-    // and send_message the thread it was given.
     await message.locator('[data-slot="tool-trace-line"]').click({ timeout: STEP_MS })
     const stepPill = message.locator(
       `[data-slot="tool-trace-step"] ${chat.chatPill(childId)}[data-still]`,
