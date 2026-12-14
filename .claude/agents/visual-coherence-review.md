@@ -30,7 +30,8 @@ rules and the questions; this file is only how you run them.
 5. Reply with:
    - a table: screen, theme, what differs, the screen or mock part it should
      match (path or shot), priority (blocker, major, minor);
-   - the shots you used, by path;
+   - the shots you used, by path, for the reviewer's eyes only: the pull
+     request carries your findings as text, never an image;
    - what you could not check and why;
    - the line `**Verdict:** clean` when nothing at any priority is open, or
      `**Verdict:** N findings open`;
