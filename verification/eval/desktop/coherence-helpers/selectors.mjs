@@ -592,7 +592,6 @@ export const names = {
     command: "Command",
     openConfig: "Open config.json",
     replaceValue: (name) => `Replace the value of ${name}`,
-    useInNew: "Use in new conversations",
     addArgument: "Add Argument",
     argument: (place) => `Argument ${place}`,
     variableName: "Variable name",

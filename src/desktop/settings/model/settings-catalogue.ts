@@ -158,6 +158,7 @@ export const settingsCategories = [
         id: "mock-agents",
         label: "Mock agents",
         keywords: "mock mocks fake test scripted launch source program restart",
+        gate: "mock-agents",
       },
       {
         id: "setup",
@@ -285,7 +286,7 @@ interface SettingsTabShape {
   gate?: SettingsGate
 }
 
-export type SettingsGate = "usage"
+export type SettingsGate = "usage" | "mock-agents"
 export type GateOpen = (gate: SettingsGate) => boolean
 
 const everyGateOpen: GateOpen = () => true
@@ -326,15 +327,13 @@ export const settingsEntries = [
     id: "picture-in-conversations",
     tab: "header",
     label: "Show picture in conversations",
-    detail: "A quiet band of it at the top of each conversation.",
     keywords: "image scene sliver pane band",
   },
   {
     id: "show-greeting",
     tab: "header",
     label: "Show greeting",
-    detail: "A line of welcome above the composer.",
-    keywords: "hello home",
+    keywords: "hello home welcome composer",
   },
   {
     id: "animations",
@@ -346,7 +345,7 @@ export const settingsEntries = [
     id: "drifting-light",
     tab: "motion",
     label: "Drifting light",
-    detail: "The light behind the window moves slowly.",
+    detail: "Subtle ambient background motion.",
     keywords: "ambient background",
   },
   {
@@ -360,13 +359,13 @@ export const settingsEntries = [
     tab: "layout",
     layouts: ["columns"],
     label: "Show session list",
-    detail: "The column of sessions beside the sidebar.",
+    keywords: "column sidebar sessions",
   },
   {
     id: "cmd-click-beside",
     tab: "layout",
     label: "⌘-click opens beside",
-    detail: "Otherwise ⌘-click replaces the focused pane.",
+    detail: "Off replaces the focused pane.",
     keywords: "command split pane",
   },
   {
@@ -406,7 +405,6 @@ export const settingsEntries = [
     id: "terminal-resume",
     tab: "terminal-resume",
     label: "Resume programs after a restart",
-    detail: "Programs that support it come back in their terminal when Nessa restarts.",
     keywords: "osc 7577 restore reopen restart",
   },
   {
@@ -419,15 +417,14 @@ export const settingsEntries = [
     id: "terminal-resume-kept",
     tab: "terminal-resume",
     label: "Kept programs",
-    detail:
-      "What comes back at the next restart. Closing a terminal forgets its program.",
+    detail: "Closing a terminal forgets its saved program.",
     keywords: "saved records forget",
   },
   {
     id: "nessa-cloud",
     tab: "accounts",
     label: "Nessa Cloud",
-    detail: "Encrypted webhooks and hosted relay on your Nessa account.",
+    detail: "Webhooks and device relay.",
     keywords:
       "nessa cloud account sign in google apple github email passkey webhooks relay",
   },
@@ -435,16 +432,15 @@ export const settingsEntries = [
     id: "github",
     tab: "accounts",
     label: "GitHub",
-    detail: "Lets agents clone, push, and open pull requests as you.",
-    keywords: "git repository sign in connect app",
+    detail: "Clone, push, and open PRs.",
+    keywords: "git repository sign in connect app pull requests",
   },
   {
     id: "voice",
     tab: "accounts",
     label: "Voice",
-    detail:
-      "Talk to your agents from the composer. Uses your OpenAI key, kept in Nessa's vault.",
-    keywords: "voice talk speak microphone openai realtime key",
+    detail: "Talk to agents using your OpenAI key.",
+    keywords: "voice talk speak microphone openai realtime key vault",
   },
   {
     id: "boat",
@@ -464,22 +460,20 @@ export const settingsEntries = [
     id: "cloud-choice",
     tab: "accounts",
     label: "Default cloud",
-    detail:
-      "Where a thread's VM is made when its channel names no cloud. Shown once two clouds are connected.",
+    detail: "Used when a channel doesn’t specify a cloud.",
     keywords: "cloud vm boat agent37 default provider workspace choose",
   },
   {
     id: "vault-passphrase",
     tab: "security",
     label: "Vault passphrase",
-    detail: "Protect saved credentials on this gateway.",
-    keywords: "change password security encryption unlock",
+    keywords: "change password security encryption unlock credentials",
   },
   {
     id: "vault-touch-id",
     tab: "security",
     label: "Unlock with Touch ID",
-    detail: "Turn on when you next unlock.",
+    detail: "Enable on next unlock.",
     keywords: "fingerprint biometric touch id unlock password passphrase keychain",
   },
   {
@@ -498,15 +492,14 @@ export const settingsEntries = [
     id: "gateways",
     tab: "gateways",
     label: "Gateways",
-    detail: "Connect additional remote or cloud nessa-server gateways over wss://.",
+    detail: "Connect remote or cloud gateways.",
     keywords: "remote server cloud box devbox wss connect multi gateway",
   },
   {
     id: "webhooks",
     tab: "webhooks",
     label: "Webhooks",
-    detail:
-      "Receive encrypted incoming webhook events in a conversation without opening inbound ports.",
+    detail: "Receive incoming webhook events in conversations.",
     keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
   },
   {
@@ -525,8 +518,7 @@ export const settingsEntries = [
     id: "remembered-rules",
     tab: "access",
     label: "Remembered rules",
-    detail:
-      "A tool you always allow or always deny in one project. Revoke one to be asked again.",
+    detail: "Tools you always allow or deny per project.",
     keywords: "allow deny permission rule revoke project",
   },
   {
@@ -540,45 +532,42 @@ export const settingsEntries = [
     id: "create-app",
     tab: "installed-apps",
     label: "Create an app",
-    detail: "Make a new app. It installs once you choose Install.",
+    detail: "Create and install a new app.",
     keywords: "app create new starter install",
   },
   {
     id: "trusted-apps",
     tab: "access",
     label: "Apps you always allow",
-    detail:
-      "Apps you answered Always allow send messages as you without asking. Revoke one to be asked again.",
+    detail: "Apps allowed to send messages without asking.",
     keywords: "app mcp always allow trust revoke message",
   },
   {
     id: "review-notices",
     tab: "access",
     label: "Review notifications",
-    detail:
-      "Allow notifications to hear about a review while you are away from this window.",
+    detail: "Notify when a review is waiting.",
     keywords: "notify notification desktop phone permission review waiting",
   },
   {
     id: "advanced-mode",
     tab: "mode",
     label: "Advanced mode",
-    detail: "Choose which features the app shows. Off, it stays simple.",
+    detail: "Choose which features to show.",
     keywords: "simple features show hide",
   },
   {
     id: "subagents-preview",
     tab: "experimental",
     label: "Subagents",
-    detail: "A panel of the agents a conversation put to work.",
+    detail: "Show delegated subagents panel.",
     keywords: "delegation children agents panel",
   },
   {
     id: "replay-onboarding",
     tab: "setup",
     label: "Replay onboarding",
-    detail:
-      "Shows first-run setup again. Your agent and settings stay as they are unless you finish it.",
+    detail: "Run first-time setup again.",
     keywords: "onboarding setup welcome first run again restart intro",
   },
   {
@@ -603,12 +592,22 @@ export interface SettingsTab {
   id: SettingsTabId
   label: string
   category: SettingsCategoryId
+  gate?: SettingsGate
 }
 
 const tabs = new Map<SettingsTabId, SettingsTab>(
   settingsCategories.flatMap((category) =>
     category.tabs.map(
-      (tab) => [tab.id, { id: tab.id, label: tab.label, category: category.id }] as const,
+      (tab) =>
+        [
+          tab.id,
+          {
+            id: tab.id,
+            label: tab.label,
+            category: category.id,
+            ...("gate" in tab ? { gate: tab.gate } : {}),
+          },
+        ] as const,
     ),
   ),
 )

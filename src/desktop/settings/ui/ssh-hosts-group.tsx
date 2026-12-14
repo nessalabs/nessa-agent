@@ -92,11 +92,13 @@ function HostRow({ row, hosts }: { row: SshHostRow; hosts: SshHostsController })
         ) : undefined
       }
     >
-      <SshHostNotes
-        row={row}
-        id={notes}
-        onSignedIn={(next) => void hosts.press(next, row.alias)}
-      />
+      {row.command ? (
+        <SshHostNotes
+          row={row}
+          id={notes}
+          onSignedIn={(next) => void hosts.press(next, row.alias)}
+        />
+      ) : undefined}
     </ItemRow>
   )
 }
@@ -112,7 +114,7 @@ export function SshHostsGroup() {
       leading
       note={
         view.listed && view.rows.length === 0
-          ? "No hosts in your ~/.ssh/config. Add a Host entry there, and it shows up here."
+          ? "No hosts in your ~/.ssh/config."
           : undefined
       }
     >

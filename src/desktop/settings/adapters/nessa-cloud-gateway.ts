@@ -124,7 +124,7 @@ export function nessaCloudDetail(
   if (unread) return defaultDetail
   if (status === undefined) return "Checking…"
   if (status.state === "locked") {
-    return "Unlock Nessa to read or change this connection."
+    return "Locked"
   }
   if (status.signIn?.state === "waiting") {
     return status.signIn.provider

@@ -151,17 +151,17 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
   })
 
   it("is asked for only with the asking attempt's fence wherever an attempt adds a gateway", () => {
-    const sources = import.meta.glob("../../../devices/ui/*.tsx", {
+    const sources = import.meta.glob("../../../**/ui/**/*.tsx", {
       query: "?raw",
       import: "default",
       eager: true,
     }) as Record<string, string>
     const adding = Object.entries(sources).filter(
-      ([, source]) =>
-        source.includes("attempt.step(") && source.includes("registry.add("),
+      ([file, source]) => !file.endsWith(".test.tsx") && source.includes("registry.add("),
     )
     expect(adding.length).toBeGreaterThan(0)
     for (const [file, source] of adding) {
+      expect(source, file).toContain("attempt.step(")
       const calls = source.split("registry.add(").slice(1)
       for (const call of calls)
         expect(call.slice(0, call.indexOf("})")), file).toContain("wanted: attempt.live")

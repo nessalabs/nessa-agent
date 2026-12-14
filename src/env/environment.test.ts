@@ -112,3 +112,10 @@ it("allows the sample workspace only in development builds of dev and ci", () =>
     loadEnvironment({ VITE_NESSA_STAGE: "prod", VITE_NESSA_SAMPLE_WORKSPACE: "1" }, true),
   ).toThrow("Sample workspace requires")
 })
+
+it("enables mock agents only in dev and ci stages", () => {
+  expect(loadEnvironment({ VITE_NESSA_STAGE: "dev" }).mockAgents).toBe(true)
+  expect(loadEnvironment({ VITE_NESSA_STAGE: "ci" }).mockAgents).toBe(true)
+  expect(loadEnvironment({ VITE_NESSA_STAGE: "alpha" }).mockAgents).toBe(false)
+  expect(loadEnvironment({ VITE_NESSA_STAGE: "prod" }).mockAgents).toBe(false)
+})

@@ -20,7 +20,7 @@ export function PeopleTab() {
     return (
       <div className="settings-empty">
         <DesktopIcon name="teams" />
-        <p>Connect to a gateway to see people.</p>
+        <p>Connect a gateway to view people.</p>
       </div>
     )
   return <People gateway={gateway} />

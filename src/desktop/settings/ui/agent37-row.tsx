@@ -49,11 +49,11 @@ export function useAgent37Connection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [round, setRound] = useState(0)
-  const [unread, setUnread] = useState(false)
+  const [readFailed, setReadFailed] = useState(false)
   useEffect(() => {
     let current = true
     const revision = ++reads.current
-    setUnread(false)
+    setReadFailed(false)
     void gateway
       ?.read()
       .then((value) => {
@@ -61,7 +61,7 @@ export function useAgent37Connection() {
       })
       .catch(() => {
         if (current && revision === reads.current) {
-          setUnread(true)
+          setReadFailed(true)
           setError("Agent37 status could not be read.")
         }
       })
@@ -93,7 +93,8 @@ export function useAgent37Connection() {
     gateway,
     status,
     state: status?.state,
-    unread,
+    unread: status === undefined && (!gateway || readFailed),
+    readFailed,
     busy,
     error,
     save: (key: string) => act((gateway) => gateway.save(key.trim()), failure),
@@ -122,8 +123,18 @@ export function Agent37Row({
   /** Hears each state the row comes to read, so a page around it can follow. */
   onChange?: (state: Agent37Status["state"]) => void
 } = {}) {
-  const { gateway, state, unread, busy, error, save, disconnect, unlock, retry } =
-    useAgent37Connection()
+  const {
+    gateway,
+    state,
+    unread,
+    readFailed,
+    busy,
+    error,
+    save,
+    disconnect,
+    unlock,
+    retry,
+  } = useAgent37Connection()
   const found = useContext(FoundSetting) === "agent37"
   const entry = setting("agent37")
   const keyId = useId()
@@ -139,17 +150,19 @@ export function Agent37Row({
         setting="agent37"
         found={found}
         label={entry.label}
-        data-agent37-state={state ?? "reading"}
+        data-agent37-state={state ?? (unread ? "unread" : "reading")}
         detail={
-          !asking && error
-            ? error
-            : state === "connected"
-              ? "Connected"
-              : state === "locked"
-                ? "Locked"
-                : state === undefined
-                  ? "Loading…"
-                  : "Not connected"
+          !gateway
+            ? undefined
+            : !asking && error
+              ? error
+              : state === "connected"
+                ? "Connected"
+                : state === "locked"
+                  ? "Locked"
+                  : state === undefined
+                    ? "Loading…"
+                    : "Not connected"
         }
         control={
           state === "connected" ? (
@@ -160,7 +173,7 @@ export function Agent37Row({
             >
               Disconnect
             </RowAction>
-          ) : unread && state === undefined ? (
+          ) : readFailed && state === undefined ? (
             // Whether Agent37 is connected is unknown: never offer to
             // replace a key that may be saved.
             <RowAction data-agent37-action="retry" onClick={retry}>

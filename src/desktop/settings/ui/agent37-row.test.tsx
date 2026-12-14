@@ -110,9 +110,22 @@ it("offers to read again, never to connect, when its status could not be read", 
       </Agent37Provider>,
     ),
   )
+  expect(row()?.dataset.agent37State).toBe("unread")
   expect(button("Connect…")).toBeUndefined()
   await act(async () => button("Try again")?.click())
   expect(row()?.dataset.agent37State).toBe("connected")
+})
+
+it("stays unread without a loading line when no gateway is present", async () => {
+  await act(async () =>
+    root.render(
+      <Agent37Provider gateway={undefined}>
+        <Agent37Row />
+      </Agent37Provider>,
+    ),
+  )
+  expect(row()?.dataset.agent37State).toBe("unread")
+  expect(row()?.textContent).not.toContain("Loading")
 })
 
 it("tells the page around it each state it comes to read", async () => {

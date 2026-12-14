@@ -83,12 +83,10 @@ describe("nessaCloudGateway and presentation mappings", () => {
   })
 
   it("maps waiting, locked, connected, and failure states to clear sentences", () => {
-    const fallback = "Encrypted webhooks and hosted relay on your Nessa account."
+    const fallback = "Webhooks and device relay."
     expect(nessaCloudDetail(undefined, false, fallback)).toBe("Checking…")
     expect(nessaCloudDetail(undefined, true, fallback)).toBe(fallback)
-    expect(nessaCloudDetail({ state: "locked" }, false, fallback)).toBe(
-      "Unlock Nessa to read or change this connection.",
-    )
+    expect(nessaCloudDetail({ state: "locked" }, false, fallback)).toBe("Locked")
     expect(
       nessaCloudDetail(
         {

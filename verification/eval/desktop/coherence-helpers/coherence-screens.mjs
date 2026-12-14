@@ -503,18 +503,16 @@ export const screens = [
   })),
   {
     name: "settings-terminal-overflow",
-    page: "/verification/desktop/fixtures/terminal-resume/index.html?older",
+    page: "/settings-preview.html?view=terminal-overflow",
     ready: ".settings",
     size: { width: 1280, height: 900 },
     open: async (page) => {
+      await page.getByText("Older kept programs are hidden.", { exact: true }).waitFor()
       await page
         .getByText("Older kept programs are hidden.", { exact: true })
         .scrollIntoViewIfNeeded()
     },
-    sources: [
-      "verification/desktop/fixtures/terminal-resume/",
-      "src/desktop/settings/ui/terminal-resume-rows.tsx",
-    ],
+    sources: ["src/desktop/settings/ui/terminal-resume-rows.tsx"],
   },
   {
     name: "settings-mcp-loading",
@@ -785,8 +783,60 @@ export const screens = [
     sources: [
       "src/desktop/settings/ui/nessa-cloud-row.tsx",
       "src/desktop/settings/ui/nessa-cloud-row.css",
+      "src/desktop/settings/ui/agent37-row.tsx",
+      "src/desktop/settings/ui/github-row.tsx",
       "src/desktop/settings/ui/settings-wiring.tsx",
     ],
+  },
+  {
+    name: "settings-accounts-clouds",
+    page: "/settings-preview.html?view=accounts-clouds",
+    ready: '[data-setting="cloud-choice"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/clouds/ui/default-cloud-row.tsx"],
+  },
+  {
+    name: "settings-gateways",
+    page: "/settings-preview.html?view=gateways",
+    ready: "[data-gateway-connect]",
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
+  },
+  {
+    name: "settings-gateways-dialog",
+    page: "/settings-preview.html?view=gateways",
+    ready: "[data-gateway-connect]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-gateway-connect]").click()
+      await page.locator("[data-gateway-dialog]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/gateways-tab.tsx"],
+  },
+  {
+    name: "settings-mcp-dialog",
+    page: "/settings-preview.html?view=mcp",
+    ready: ".settings-server-add-button",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator(".settings-server-add-button").click()
+      await page.locator(".settings-mcp-dialog").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/integrations-tab.tsx"],
+  },
+  {
+    name: "settings-privacy",
+    page: "/settings-preview.html?view=privacy",
+    ready: '[data-section="access"] .settings-button',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/permission-rule-rows.tsx"],
+  },
+  {
+    name: "settings-advanced",
+    page: "/settings-preview.html?view=advanced",
+    ready: '[data-section="mock-agents"]',
+    size: { width: 1440, height: 900 },
+    sources: ["src/desktop/settings/ui/launch-source-rows.tsx"],
   },
   {
     name: "settings-nessa-cloud-sign-in",
