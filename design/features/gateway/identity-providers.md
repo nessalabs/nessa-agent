@@ -60,9 +60,9 @@ stack that provides them is `deploy/aws/cdk`.
 - [x] `last-admin` The guard in the roster's one standing write, in the Cognito adapter and in the test provider; the model rule and its negative control; the wire code and the desktop's words for it; `verification/eval/enterprise/stories/hosted-roster-invites.ts`.
 - [x] `workos-names` The WorkOS adapter reads user records; the conformance fake mints tokens without a name; `verification/eval/enterprise/stories/hosted-sign-in-and-refresh.ts` names a person from the user record.
 - [x] `window` Invite someone and the Invited list on the organization's team page (`src/desktop/teams/model/team-invites.ts`, `ui/invites-section.tsx`), checked in the roster gateway's own window by `verification/eval/enterprise/stories/hosted-roster-invites.ts`.
-- [ ] `stress` A conversation stress step for a Cognito gateway. The issuer must be the pool's real AWS address, so a gateway cannot sign people in against the fake as the suite does for the roster; it needs a token issuer the test may stand in for, or a real pool.
-- [ ] `stack` The pool, its admin group, the invitation email and the gateway role's nine actions in `deploy/aws/cdk`.
-- [ ] `live` A run against a real user pool: the invitation email, the user name of an email-sign-in pool, throttling, and the group calls for a user who is not in the group.
+- [ ] `stress` A conversation stress step for a Cognito gateway. Setting loopback `AWS_ENDPOINT_URL` (without `NESSA_PUBLIC_ORIGIN`) lets `cognito` accept `<AWS_ENDPOINT_URL>/<pool id>` and run end to end against a local AWS emulator (`just aws-mock`); without `AWS_ENDPOINT_URL` the pool's real AWS issuer stays required.
+- [x] `stack` The pool, its admin group, the invitation email and the gateway role's nine actions in `deploy/aws/cdk`.
+- [ ] `live` A run against a real AWS Cognito user pool for what an emulator cannot prove: invitation email delivery, real Cognito throttling, and real IAM policy enforcement.
 
 ## Adversarial review
 

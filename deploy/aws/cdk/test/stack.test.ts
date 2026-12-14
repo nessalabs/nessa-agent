@@ -323,9 +323,9 @@ function sandboxRoot(provider: string, refusals = 0) {
     nessa,
     `#!/bin/bash
 echo "$*" >> "${run}/asked"
-openssl x509 -in "$4" -noout -ext basicConstraints,keyUsage > "${run}/root" 2>&1
+openssl x509 -in "$4" -noout -text > "${run}/root" 2>&1
 openssl pkey -in "$6" -noout && head -1 "$6" > "${run}/key"
-stat -c %a "$6" > "${run}/mode"
+(stat -c %a "$6" 2>/dev/null || stat -f %Lp "$6") > "${run}/mode"
 [ "$(wc -l < "${run}/asked")" -gt ${refusals} ]
 `,
     { mode: 0o755 },

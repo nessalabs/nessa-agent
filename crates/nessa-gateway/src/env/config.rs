@@ -122,6 +122,8 @@ pub mod key {
     /// The bucket's address, only with `NESSA_STAGE=ci` (a fake). Unset, the
     /// bucket's own in the region.
     pub const BLOB_ENDPOINT: &str = "NESSA_BLOB_ENDPOINT";
+    pub const KMS_ENDPOINT: &str = "NESSA_KMS_ENDPOINT";
+    pub const AWS_ENDPOINT_URL: &str = "AWS_ENDPOINT_URL";
 }
 
 /// Fallback values when a var is unset.

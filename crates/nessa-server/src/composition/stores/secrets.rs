@@ -58,19 +58,20 @@ fn aws_keys() -> Result<Arc<dyn AwsCredentials>, RunError> {
 
 type Wraps = (Arc<dyn KeyWrap>, Arc<dyn KeyWrap>);
 
-fn kms_wraps(org_key: &str) -> Result<Wraps, RunError> {
+pub(crate) fn kms_config(config: &Environment, region: String) -> KmsConfig {
+    KmsConfig {
+        region,
+        endpoint: config.kms_endpoint().map(str::to_owned),
+        call_timeout: DEFAULT_CALL_TIMEOUT,
+    }
+}
+
+fn kms_wraps(config: &Environment, org_key: &str) -> Result<Wraps, RunError> {
     let need = |name: &str| {
         variable(name).ok_or_else(|| failed("key service")(&format!("{name} is not set")))
     };
-    let kms = Kms::new(
-        KmsConfig {
-            region: need("NESSA_KMS_REGION")?,
-            endpoint: variable("NESSA_KMS_ENDPOINT"),
-            call_timeout: DEFAULT_CALL_TIMEOUT,
-        },
-        aws_keys()?,
-    )
-    .map_err(|error| failed("key service")(&error))?;
+    let kms = Kms::new(kms_config(config, need("NESSA_KMS_REGION")?), aws_keys()?)
+        .map_err(|error| failed("key service")(&error))?;
     let cell_key = need("NESSA_CELL_KMS_KEY_ID")?;
     if cell_key == org_key {
         return Err(failed("key service")(
@@ -91,7 +92,7 @@ fn kms_wraps(org_key: &str) -> Result<Wraps, RunError> {
 
 pub(crate) fn key_wraps(config: &Environment, auth: &Path) -> Result<KeyWraps, RunError> {
     let (org, cell): Wraps = match variable("NESSA_KMS_KEY_ID") {
-        Some(org_key) => kms_wraps(&org_key)?,
+        Some(org_key) => kms_wraps(config, &org_key)?,
         None if config.shared_deployment().is_some() => {
             return Err(failed("key service")(
                 &"a shared deployment seals its secrets with a key service; set NESSA_KMS_KEY_ID, NESSA_CELL_KMS_KEY_ID and NESSA_KMS_REGION",

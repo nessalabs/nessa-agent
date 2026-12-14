@@ -248,6 +248,61 @@ fn host(headers: &HeaderMap) -> Option<&str> {
     headers.get(header::HOST)?.to_str().ok()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LoopbackOrigin {
+    origin: String,
+    ipv6: bool,
+}
+
+impl LoopbackOrigin {
+    pub fn parse(raw: &str) -> Option<Self> {
+        if raw.is_empty()
+            || raw.bytes().any(|byte| {
+                byte == b'@'
+                    || byte == b'\\'
+                    || byte.is_ascii_control()
+                    || byte.is_ascii_whitespace()
+            })
+        {
+            return None;
+        }
+        if raw.trim_end_matches('/').ends_with(':') {
+            return None;
+        }
+        let parsed = url::Url::parse(raw).ok()?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return None;
+        }
+        if !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.path() != "/"
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return None;
+        }
+        let host = parsed.host_str()?;
+        let authority = match parsed.port() {
+            Some(0) => return None,
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_owned(),
+        };
+        loopback_authority(&authority)?;
+        Some(Self {
+            origin: parsed.origin().ascii_serialization(),
+            ipv6: host == "[::1]",
+        })
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.origin
+    }
+
+    pub fn is_ipv6(&self) -> bool {
+        self.ipv6
+    }
+}
+
 fn is_local_origin(origin: &str) -> bool {
     if origin == DESKTOP_SHELL {
         return true;
