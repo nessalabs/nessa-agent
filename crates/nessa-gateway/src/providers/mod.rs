@@ -119,7 +119,19 @@ fn validator(reference: &str) -> Option<jsonschema::Validator> {
     let schema: Value =
         serde_json::from_str(include_str!("../../../../protocol/providers/v1.json")).ok()?;
     let selected = json!({"$defs":schema["$defs"], "$ref":reference});
-    jsonschema::options().offline().build(&selected).ok()
+    let product: Value =
+        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
+    let id = product["$id"].as_str()?.to_owned();
+    let registry = jsonschema::Registry::new()
+        .add(&id, jsonschema::Resource::from_contents(product))
+        .ok()?
+        .prepare()
+        .ok()?;
+    jsonschema::options()
+        .offline()
+        .with_registry(&registry)
+        .build(&selected)
+        .ok()
 }
 
 fn valid_reply(value: &Value) -> bool {
