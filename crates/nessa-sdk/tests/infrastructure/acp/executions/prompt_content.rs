@@ -985,3 +985,9 @@ fn an_ask_measured_before_it_is_resolved_is_measured_at_its_largest_resolution()
         );
     }
 }
+
+#[test]
+fn an_ask_from_a_comment_thread_tells_the_agent_to_reply_there() {
+    assert!(ARTIFACT_PREAMBLE.contains("commentId"));
+    assert!(ARTIFACT_PREAMBLE.contains("reply_to_artifact_comment"));
+}
