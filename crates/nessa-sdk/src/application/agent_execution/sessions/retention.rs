@@ -11,7 +11,6 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{
     executions::ExecutionId, permissions::PermissionId, sessions::ExecutionSessionId,
-    tools::ToolCall,
 };
 use intervals::{IntervalUndo, Intervals};
 use std::{collections::HashMap, mem::size_of};
@@ -62,11 +61,11 @@ impl Witness {
                 );
             }
             ExecutionUpdate::SubagentTool { parent_id, update } => {
-                ExecutionController::validate_tool_payload(
-                    ToolCall::initial_payload_bytes(event.execution_id(), update)
-                        .saturating_add(parent_id.as_str().len())
-                        .saturating_add(update.id().as_str().len()),
-                )?;
+                undo.controller = Some(self.controller.retain_historical_subagent_tool(
+                    event.execution_id(),
+                    parent_id,
+                    update.clone(),
+                )?);
             }
             ExecutionUpdate::PermissionRequested {
                 id,
@@ -152,7 +151,7 @@ mod tests {
             PermissionRequest, PermissionScope,
         },
         sessions::ExecutionSession,
-        tools::{ToolCallId, ToolCallUpdate, ToolObservation},
+        tools::{ToolCallId, ToolCallUpdate, ToolKind, ToolObservation, ToolStatus},
     };
     fn execution() -> ExecutionId {
         ExecutionId::new("execution").unwrap()
@@ -265,5 +264,33 @@ mod tests {
         fitting.observe(&b).unwrap();
         fitting.observe(&cancellation(&b)).unwrap();
         fitting.observe(&cancellation(&a)).unwrap();
+    }
+
+    #[test]
+    fn subagent_tool_retention_and_rollback_match_live_controller() {
+        let parent = ToolCallId::new("agent-1").unwrap();
+        let make = |id: &str, size: usize| {
+            ExecutionEvent::new(
+                execution(),
+                ExecutionUpdate::SubagentTool {
+                    parent_id: parent.clone(),
+                    update: ToolCallUpdate::new(
+                        ToolCallId::new(id).unwrap(),
+                        Some("x".repeat(size)),
+                        Some(ToolKind::Read),
+                        Some(ToolStatus::Running),
+                        None,
+                        None,
+                    ),
+                },
+            )
+        };
+        let mut witness = Witness::new(context(), execution()).unwrap();
+        let first = make("sub-1", 20 * 1024 * 1024);
+        let second = make("sub-2", 20 * 1024 * 1024);
+        let undo = witness.observe(&first).unwrap();
+        assert!(witness.observe(&second).is_err());
+        witness.restore(undo);
+        witness.observe(&second).unwrap();
     }
 }

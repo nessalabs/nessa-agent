@@ -71,7 +71,7 @@ pub(crate) struct ClaudeProfile {
     /// `None` leaves the agent on its own default, and nothing is sent.
     effort_level: Option<EffortLevel>,
     tool_names: HashMap<String, wire::ObservedTool>,
-    parent_tools: HashMap<String, Option<ToolCallId>>,
+    parent_tools: wire::ParentTools,
     /// Arguments from the latest accepted tool frame, for the trace only.
     ///
     /// A finished call clears its review cache and still reports the input
@@ -99,7 +99,7 @@ impl ClaudeProfile {
             approval_mode,
             effort_level,
             tool_names: HashMap::new(),
-            parent_tools: HashMap::new(),
+            parent_tools: wire::ParentTools::default(),
             trace_arguments: None,
             system_prompt,
             mcp_prefixes: Vec::new(),
@@ -441,7 +441,7 @@ impl AcpProfile for ClaudeProfile {
         Ok(update)
     }
     fn parent_tool_id(&self, id: &str) -> Option<ToolCallId> {
-        self.parent_tools.get(id).cloned().flatten()
+        self.parent_tools.root_of(id)
     }
     fn traced_tool_name(&self, id: &str) -> Option<String> {
         wire::retained_tool_name(&self.tool_names, id)

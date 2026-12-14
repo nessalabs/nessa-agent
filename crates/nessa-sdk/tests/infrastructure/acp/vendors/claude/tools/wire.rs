@@ -7,7 +7,7 @@ fn tool_call(
     value: &Value,
     names: &mut HashMap<String, ObservedTool>,
 ) -> Result<ToolCallUpdate, AgentError> {
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     super::tool_call(value, names, &mut parents, &[])
 }
 
@@ -373,7 +373,7 @@ fn admission_reviews_every_harness_tool_except_denials_and_unconfigured_namespac
     assert!(!enabled_name("mcp__other__shell", &configured));
 
     let mut names = HashMap::new();
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     let call = json!({
         "toolCallId":"mcp",
         "kind":"other",
@@ -500,7 +500,7 @@ fn mcp_frame(id: &str, name: &str) -> Value {
 fn an_mcp_call_names_its_configured_server_and_tool() {
     let configured = vec!["mcp__nessa__".to_owned(), "mcp__charts-app__".to_owned()];
     let mut names = HashMap::new();
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     for (name, server, tool) in [
         ("mcp__nessa__shell", "nessa", "shell"),
         ("mcp__charts-app__show__v2", "charts-app", "show__v2"),
@@ -531,7 +531,7 @@ fn an_mcp_call_names_its_configured_server_and_tool() {
 #[test]
 fn a_call_is_left_without_an_mcp_identity_where_none_can_be_named_exactly() {
     let mut names = HashMap::new();
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     // Built-in tools, a frame naming nothing, an unconfigured server, and a
     // name two configured servers both fit.
     // A configured name holds no `__` and neither starts nor ends with `_`
@@ -569,7 +569,7 @@ fn recorded_claude_mcp_calls_name_their_server_and_keep_their_text() {
         serde_json::from_str(include_str!("fixtures/mcp_live_frames.json")).unwrap();
     let configured = vec!["mcp__mcptest__".to_owned()];
     let mut names = HashMap::new();
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     let mut last = HashMap::new();
     for (name, frames) in recorded["calls"].as_object().unwrap() {
         for frame in frames.as_array().unwrap() {
@@ -966,7 +966,7 @@ fn a_declined_non_object_permission_drops_the_cached_query() {
         ),
         Err(AgentError::Protocol(_))
     ));
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     super::note_declined_permission(&request, &mut names, &mut parents, &[]);
     assert_no_cached_query(&names, "non-object permission");
     super::note_declined_permission(
@@ -1038,7 +1038,7 @@ fn a_permission_name_that_disagrees_with_the_observed_call_is_rejected() {
 #[test]
 fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated() {
     let mut names = HashMap::new();
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     super::tool_call(
         &json!({
             "toolCallId": "parent-1",
@@ -1051,7 +1051,7 @@ fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated
         &[],
     )
     .unwrap();
-    assert_eq!(parents.get("parent-1").and_then(Option::as_ref), None);
+    assert_eq!(parents.root_of("parent-1"), None);
 
     super::tool_call(
         &json!({
@@ -1064,7 +1064,7 @@ fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated
         &[],
     )
     .unwrap();
-    assert_eq!(parents.get("nameless-top").and_then(Option::as_ref), None);
+    assert_eq!(parents.root_of("nameless-top"), None);
 
     super::tool_call(
         &json!({
@@ -1080,10 +1080,7 @@ fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated
     )
     .unwrap();
     assert_eq!(
-        parents
-            .get("child-1")
-            .and_then(Option::as_ref)
-            .map(ToolCallId::as_str),
+        parents.root_of("child-1").as_ref().map(ToolCallId::as_str),
         Some("parent-1")
     );
 
@@ -1098,10 +1095,7 @@ fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated
     )
     .unwrap();
     assert_eq!(
-        parents
-            .get("child-1")
-            .and_then(Option::as_ref)
-            .map(ToolCallId::as_str),
+        parents.root_of("child-1").as_ref().map(ToolCallId::as_str),
         Some("parent-1")
     );
 
@@ -1118,8 +1112,8 @@ fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated
     .unwrap();
     assert_eq!(
         parents
-            .get("grandchild-1")
-            .and_then(Option::as_ref)
+            .root_of("grandchild-1")
+            .as_ref()
             .map(ToolCallId::as_str),
         Some("parent-1")
     );
@@ -1142,27 +1136,166 @@ fn parent_tool_use_id_is_attributed_retained_across_sparse_updates_and_validated
         );
     }
     assert_eq!(
-        parents
-            .get("child-1")
-            .and_then(Option::as_ref)
-            .map(ToolCallId::as_str),
+        parents.root_of("child-1").as_ref().map(ToolCallId::as_str),
         Some("parent-1")
     );
-    assert_eq!(parents.get("parent-1").and_then(Option::as_ref), None);
+    assert_eq!(parents.root_of("parent-1"), None);
 
-    let mut deep_parents = HashMap::new();
-    for depth in 0..64 {
-        deep_parents.insert(
-            format!("node-{}", depth + 1),
-            Some(ToolCallId::new(format!("node-{depth}")).unwrap()),
-        );
-    }
+    let mut deep_parents = ParentTools::default();
     let mut deep_names = HashMap::new();
+    for depth in 0..64 {
+        super::tool_call(
+            &json!({
+                "toolCallId": format!("node-{}", depth + 1),
+                "_meta": {"claudeCode": {"parentToolUseId": format!("node-{depth}")}}
+            }),
+            &mut deep_names,
+            &mut deep_parents,
+            &[],
+        )
+        .unwrap();
+    }
     assert!(matches!(
         super::tool_call(
             &json!({"toolCallId": "node-65", "_meta": {"claudeCode": {"parentToolUseId": "node-64"}}}),
             &mut deep_names,
             &mut deep_parents,
+            &[],
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+}
+
+#[test]
+fn out_of_order_nested_subagent_frames_keep_direct_parent_and_resolve_root() {
+    let mut names = HashMap::new();
+    let mut parents = ParentTools::default();
+    super::tool_call(
+        &json!({
+            "toolCallId": "grandchild-1",
+            "title": "Grep",
+            "_meta": {"claudeCode": {"toolName": "Grep", "parentToolUseId": "child-1"}}
+        }),
+        &mut names,
+        &mut parents,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        parents
+            .root_of("grandchild-1")
+            .as_ref()
+            .map(ToolCallId::as_str),
+        Some("child-1")
+    );
+
+    super::tool_call(
+        &json!({
+            "toolCallId": "child-1",
+            "title": "Subagent",
+            "_meta": {"claudeCode": {"toolName": "Agent", "parentToolUseId": "agent-1"}}
+        }),
+        &mut names,
+        &mut parents,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        parents
+            .root_of("grandchild-1")
+            .as_ref()
+            .map(ToolCallId::as_str),
+        Some("agent-1")
+    );
+
+    super::tool_call(
+        &json!({
+            "toolCallId": "grandchild-1",
+            "status": "completed",
+            "_meta": {"claudeCode": {"toolName": "Grep", "parentToolUseId": "child-1"}}
+        }),
+        &mut names,
+        &mut parents,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        parents
+            .root_of("grandchild-1")
+            .as_ref()
+            .map(ToolCallId::as_str),
+        Some("agent-1")
+    );
+
+    assert!(matches!(
+        super::tool_call(
+            &json!({
+                "toolCallId": "grandchild-1",
+                "_meta": {"claudeCode": {"parentToolUseId": "other-child"}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+
+    assert!(matches!(
+        super::tool_call(
+            &json!({
+                "toolCallId": "agent-1",
+                "_meta": {"claudeCode": {"parentToolUseId": "grandchild-1"}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+}
+
+#[test]
+fn declined_subagent_tool_at_max_tools_is_not_rejected_and_resolves_parent() {
+    let mut names = HashMap::new();
+    let mut parents = ParentTools::default();
+    for i in 0..MAX_TOOLS {
+        super::tool_call(
+            &json!({
+                "toolCallId": format!("sub-{i}"),
+                "_meta": {"claudeCode": {"toolName": "Read", "parentToolUseId": "agent-1"}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        )
+        .unwrap();
+    }
+    super::tool_call(
+        &json!({
+            "toolCallId": "sub-declined",
+            "_meta": {"claudeCode": {"toolName": "Bash", "parentToolUseId": "agent-1"}}
+        }),
+        &mut names,
+        &mut parents,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(names.len(), MAX_TOOLS);
+    assert_eq!(
+        parents
+            .root_of("sub-declined")
+            .as_ref()
+            .map(ToolCallId::as_str),
+        Some("agent-1")
+    );
+    assert!(matches!(
+        super::tool_call(
+            &json!({
+                "toolCallId": "sub-overflow",
+                "_meta": {"claudeCode": {"toolName": "Read", "parentToolUseId": "agent-1"}}
+            }),
+            &mut names,
+            &mut parents,
             &[],
         ),
         Err(AgentError::Protocol(_))

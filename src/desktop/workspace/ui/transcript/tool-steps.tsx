@@ -35,23 +35,24 @@ export function ToolSteps({
       renderText={chatsIn}
     />
   )
-  const parents = steps.filter((step) => Boolean(step.steps?.length || step.stepsCut))
-  if (parents.length === 0) return trace
+  const parents = steps
+    .map((parent, stepIndex) => ({ parent, stepIndex }))
+    .filter(({ parent }) => Boolean(parent.steps?.length || parent.stepsCut))
   return (
     <div className="flex flex-col gap-1">
       {trace}
       {open
-        ? parents.map((parent, index) => {
-            const parentKey = parent.id ?? `parent-${index}`
+        ? parents.map(({ parent, stepIndex }, parentIndex) => {
+            const stateKey = `${stepIndex}:${parent.id ?? "parent"}`
             const nestedSteps = parent.steps ?? []
             return (
               <div
-                key={parentKey}
-                data-subagent-steps={parentKey}
+                key={stateKey}
+                data-subagent-steps={parent.id ?? `parent-${parentIndex}`}
                 className="ms-4 border-s border-hairline ps-2.5"
               >
                 {nestedSteps.length > 0 ? (
-                  <KeptState name={`subagent-tools:${parentKey}`}>
+                  <KeptState name={`subagent-tools:${stateKey}`}>
                     <SubagentSteps
                       label={parent.label}
                       steps={nestedSteps}

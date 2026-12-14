@@ -469,21 +469,44 @@ fn subagent_tool_call_mid_message_keeps_one_text_part_and_attaches_to_parent() {
 }
 
 #[test]
-fn thought_between_chunks_of_same_message_keeps_one_text_part() {
+fn thought_between_chunks_preserves_append_only_order_and_message_id() {
+    let prefix = "A".repeat(400);
     let events = vec![
-        text_in("First half ", "msg-1"),
+        text_in(&prefix, "msg-1"),
         thought_in("checking details", "msg-1"),
         text_in("second half.", "msg-1"),
     ];
     let shown = committed_tool_view(&events);
-    let text_parts: Vec<_> = shown.messages[0]
+    let parts: Vec<_> = shown.messages[0]
         .parts
         .iter()
-        .filter(|part| part.kind == "text")
+        .map(|part| {
+            (
+                part.kind.as_str(),
+                part.text.as_str(),
+                part.message_id.as_deref(),
+            )
+        })
         .collect();
-    assert_eq!(text_parts.len(), 1);
-    assert_eq!(text_parts[0].text, "First half second half.");
-    assert_eq!(text_parts[0].message_id.as_deref(), Some("msg-1"));
+    assert_eq!(
+        parts,
+        vec![
+            ("text", prefix.as_str(), Some("msg-1")),
+            ("thought", "checking details", Some("msg-1")),
+            ("text", "second half.", Some("msg-1")),
+        ]
+    );
+    let full_size = serde_json::to_vec(&shown).unwrap().len();
+    let trimmed = bound_view_within(shown, full_size - 200, false);
+    assert!(trimmed.messages[0].starts_at.is_some());
+    assert_eq!(
+        trimmed.messages[0].parts.last().map(|part| (
+            part.kind.as_str(),
+            part.text.as_str(),
+            part.message_id.as_deref()
+        )),
+        Some(("text", "second half.", Some("msg-1")))
+    );
 }
 
 #[test]

@@ -2651,4 +2651,180 @@ describe("earlier turns loading and fallback row", () => {
       clientHeight.mockRestore()
     }
   })
+
+  it("retries stalled earlier-turn loading when the live edge transitions from running to settled on the same turn", async () => {
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frames.push(callback)
+        return frames.length
+      })
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(400)
+    const flushFrames = async () => {
+      const due = frames.splice(0)
+      await act(async () => {
+        for (const frame of due) frame(0)
+      })
+    }
+    try {
+      const source = fakeSource()
+      let attempts = 0
+      const makeTranscript = (
+        working: boolean,
+        revision: number,
+        hasUnread = true,
+      ): TranscriptValue => ({
+        ...emptyTranscript("b"),
+        revision,
+        history: { omitted: false, unconfirmed: false, earlier: hasUnread },
+        ...(hasUnread ? { unread: { runs: [{ from: 0, to: 4 }], heads: [5] } } : {}),
+        messages: [
+          {
+            id: "r5-b",
+            role: "agent",
+            at: 2,
+            turn: 5,
+            ...(working ? { working: true as const } : {}),
+            parts: [{ kind: "step", step: "run", label: "Run tool" }],
+          },
+        ],
+      })
+      source.loadEarlier = vi.fn(async () => {
+        attempts += 1
+        if (attempts >= 2) {
+          const loaded = makeTranscript(false, 3, false)
+          source.transcripts.set("b", loaded)
+          source.emit({ kind: "transcript", transcript: loaded })
+          return true
+        }
+        return false
+      })
+      const { store } = await shown(source, makeTranscript(true, 1))
+      store.dispatch(followWorkspace())
+      const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      await flushFrames()
+      await settle()
+      expect(attempts).toBe(1)
+
+      await act(async () => {
+        const settled = makeTranscript(false, 2)
+        source.transcripts.set("b", settled)
+        source.emit({ kind: "transcript", transcript: settled })
+        await settle()
+      })
+      await flushFrames()
+      expect(attempts).toBe(2)
+    } finally {
+      raf.mockRestore()
+      caf.mockRestore()
+      clientHeight.mockRestore()
+    }
+  })
+
+  it("does not carry near-top scroll state across session switches", async () => {
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frames.push(callback)
+        return frames.length
+      })
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(400)
+    let scrollHeight: ReturnType<typeof vi.spyOn> | undefined
+    const flushFrames = async () => {
+      const due = frames.splice(0)
+      await act(async () => {
+        for (const frame of due) frame(0)
+      })
+    }
+    try {
+      const source = fakeSource()
+      const calls: string[] = []
+      source.loadEarlier = vi.fn(async (sessionId: string) => {
+        calls.push(sessionId)
+        return false
+      })
+      const withUnread = (id: string, revision: number): TranscriptValue => ({
+        ...emptyTranscript(id),
+        revision,
+        history: { omitted: false, unconfirmed: false, earlier: true },
+        unread: { runs: [{ from: 0, to: 4 }], heads: [5] },
+        messages: [
+          {
+            id: `r5-${id}`,
+            role: "agent",
+            at: 2,
+            turn: 5,
+            parts: [{ kind: "text", text: `Tail ${revision}` }],
+          },
+        ],
+      })
+      source.transcripts.set("a", withUnread("a", 1))
+      source.transcripts.set("b", withUnread("b", 1))
+      const store = testStore(source)
+      await store.dispatch(loadWorkspace())
+      store.dispatch(openSession({ sessionId: "a" }))
+      store.dispatch(openSession({ sessionId: "b" }))
+      await settle()
+      store.dispatch(followWorkspace())
+      const scrollRef = createRef<HTMLDivElement>()
+      const renderFor = async (sessionId: string) => {
+        await act(async () => {
+          root.render(
+            <Provider store={store}>
+              <ClockProvider now={() => 1000} elapsed={() => 1000}>
+                <ClipboardProvider write={clipboardWrite}>
+                  <LimitsContext.Provider value={noLimits}>
+                    <Transcript
+                      sessionId={sessionId}
+                      scrollRef={scrollRef}
+                      onHeadingVisible={() => {}}
+                    />
+                  </LimitsContext.Provider>
+                </ClipboardProvider>
+              </ClockProvider>
+            </Provider>,
+          )
+        })
+      }
+      await renderFor("a")
+      const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual(["a"])
+
+      scrollHeight = vi
+        .spyOn(HTMLElement.prototype, "scrollHeight", "get")
+        .mockReturnValue(2000)
+      if (scroller) scroller.scrollTop = 1600
+      await renderFor("b")
+      await act(async () => {
+        const updated = withUnread("b", 2)
+        source.transcripts.set("b", updated)
+        source.emit({ kind: "transcript", transcript: updated })
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual(["a"])
+    } finally {
+      raf.mockRestore()
+      caf.mockRestore()
+      clientHeight.mockRestore()
+      scrollHeight?.mockRestore()
+    }
+  })
 })

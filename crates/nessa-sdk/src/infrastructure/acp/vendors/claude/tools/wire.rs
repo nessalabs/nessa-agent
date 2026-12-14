@@ -7,7 +7,7 @@ use crate::infrastructure::acp::tools::wire::{path, tool_call as acp_tool_call};
 use crate::infrastructure::json_rpc::{json_fits, protocol};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 /// What the pinned harness offers that Nessa must not let an agent reach.
 ///
 /// Admission is otherwise open — see [`enabled_name`] — so this list is the
@@ -217,21 +217,132 @@ pub(in crate::infrastructure::acp::vendors::claude) fn frame_trace_arguments(
     }
 }
 
+#[derive(Clone, Default)]
+pub(in crate::infrastructure::acp::vendors::claude) struct ParentTools {
+    top_level: HashSet<String>,
+    subagents: HashMap<String, ToolCallId>,
+    latest_unretained: Option<(String, ToolCallId)>,
+}
+
+enum ParentAction {
+    NoChange,
+    RecordTopLevel,
+    RecordSubagent(ToolCallId),
+    TransientSubagent(ToolCallId),
+}
+
+impl ParentTools {
+    pub(in crate::infrastructure::acp::vendors::claude) fn clear(&mut self) {
+        self.top_level.clear();
+        self.subagents.clear();
+        self.latest_unretained = None;
+    }
+
+    pub(in crate::infrastructure::acp::vendors::claude) fn root_of(
+        &self,
+        id: &str,
+    ) -> Option<ToolCallId> {
+        let mut current = self.subagents.get(id).or_else(|| {
+            self.latest_unretained
+                .as_ref()
+                .filter(|(latest_id, _)| latest_id == id)
+                .map(|(_, parent)| parent)
+        })?;
+        for _ in 0..64 {
+            let Some(next) = self.subagents.get(current.as_str()) else {
+                return Some(current.clone());
+            };
+            current = next;
+        }
+        Some(current.clone())
+    }
+
+    fn prepare(
+        &self,
+        value: &Value,
+        id: &str,
+        is_declined: bool,
+    ) -> Result<ParentAction, AgentError> {
+        let Some(raw) = frame_parent_tool_id(value)? else {
+            if self.subagents.contains_key(id)
+                || self.top_level.contains(id)
+                || self.top_level.len() >= MAX_TOOLS
+            {
+                return Ok(ParentAction::NoChange);
+            }
+            return Ok(ParentAction::RecordTopLevel);
+        };
+        if raw == id {
+            return Err(protocol("tool cannot be its own parent"));
+        }
+        if self.top_level.contains(id) {
+            return Err(protocol("tool parent identity changed"));
+        }
+        let direct = ToolCallId::new(raw).map_err(|error| protocol(&error.to_string()))?;
+        let mut current = direct.as_str();
+        let mut settled = false;
+        for _ in 0..64 {
+            let Some(next) = self.subagents.get(current) else {
+                settled = true;
+                break;
+            };
+            if next.as_str() == id {
+                return Err(protocol("tool parent cycle"));
+            }
+            current = next.as_str();
+        }
+        if !settled {
+            return Err(protocol("tool parent chain too deep"));
+        }
+        if let Some(existing) = self.subagents.get(id) {
+            if existing != &direct {
+                return Err(protocol("tool parent identity changed"));
+            }
+            return Ok(ParentAction::NoChange);
+        }
+        if self.subagents.len() >= MAX_TOOLS {
+            if is_declined {
+                return Ok(ParentAction::TransientSubagent(direct));
+            }
+            return Err(protocol("tool count limit exceeded"));
+        }
+        Ok(ParentAction::RecordSubagent(direct))
+    }
+
+    fn apply(&mut self, id: String, action: ParentAction) {
+        match action {
+            ParentAction::NoChange => {
+                self.latest_unretained = None;
+            }
+            ParentAction::RecordTopLevel => {
+                self.latest_unretained = None;
+                self.top_level.insert(id);
+            }
+            ParentAction::RecordSubagent(parent) => {
+                self.latest_unretained = None;
+                self.subagents.insert(id, parent);
+            }
+            ParentAction::TransientSubagent(parent) => {
+                self.latest_unretained = Some((id, parent));
+            }
+        }
+    }
+}
+
 pub(in crate::infrastructure::acp::vendors::claude) fn tool_call(
     value: &Value,
     names: &mut HashMap<String, ObservedTool>,
-    parents: &mut HashMap<String, Option<ToolCallId>>,
+    parents: &mut ParentTools,
     mcp_prefixes: &[String],
 ) -> Result<ToolCallUpdate, AgentError> {
     let mut update = acp_tool_call(value)?;
     let id = identifier(value, "toolCallId")?.to_owned();
-    let parent_entry = resolve_parent_tool_id(value, &id, parents)?;
     let cached = if call_finished(value) {
         CachedInput::Cleared
     } else {
         cache_input(names, &id, supplied_input(value))
     };
-    if let Some(name) = frame_tool_name(value)? {
+    let (declared, pending_cache) = if let Some(name) = frame_tool_name(value)? {
         let observed = if enabled_name(name, mcp_prefixes) {
             if let Some(tool) = mcp_tool(name, mcp_prefixes) {
                 update = update.with_mcp_tool(tool);
@@ -257,29 +368,41 @@ pub(in crate::infrastructure::acp::vendors::claude) fn tool_call(
         {
             return Err(protocol("tool identity changed"));
         }
-        if names.len() >= MAX_TOOLS && !names.contains_key(&id) {
+        let retain_name = if names.len() >= MAX_TOOLS && !names.contains_key(&id) {
             if observed == ObservedTool::Declined {
-                if let Some(entry) = parent_entry {
-                    parents.insert(id, entry);
-                }
-                return Ok(update);
+                false
+            } else {
+                return Err(protocol("tool count limit exceeded"));
             }
-            return Err(protocol("tool count limit exceeded"));
+        } else {
+            true
+        };
+        (Some((observed, retain_name)), None)
+    } else {
+        (None, Some(cached))
+    };
+    let is_declined = declared
+        .as_ref()
+        .is_some_and(|(observed, _)| *observed == ObservedTool::Declined);
+    let parent_action = parents.prepare(value, &id, is_declined)?;
+    if let Some((observed, retain_name)) = declared {
+        if retain_name {
+            names.insert(id.clone(), observed);
         }
-        names.insert(id.clone(), observed);
-    } else if let Some(slot) = names.get_mut(&id).and_then(|tool| match tool {
-        ObservedTool::Reviewable { arguments_json, .. } => Some(arguments_json),
-        ObservedTool::Declined => None,
-    }) {
+    } else if let (Some(slot), Some(cached)) = (
+        names.get_mut(&id).and_then(|tool| match tool {
+            ObservedTool::Reviewable { arguments_json, .. } => Some(arguments_json),
+            ObservedTool::Declined => None,
+        }),
+        pending_cache,
+    ) {
         match cached {
             CachedInput::Replace(encoded) => *slot = Some(encoded),
             CachedInput::Cleared => *slot = None,
             CachedInput::Unchanged => {}
         }
     }
-    if let Some(entry) = parent_entry {
-        parents.insert(id, entry);
-    }
+    parents.apply(id, parent_action);
     Ok(update)
 }
 
@@ -294,51 +417,6 @@ fn frame_parent_tool_id(value: &Value) -> Result<Option<&str>, AgentError> {
         }
         Some(_) => Err(protocol("invalid parent tool identity")),
     }
-}
-
-fn resolve_parent_tool_id(
-    value: &Value,
-    id: &str,
-    parents: &HashMap<String, Option<ToolCallId>>,
-) -> Result<Option<Option<ToolCallId>>, AgentError> {
-    let Some(raw) = frame_parent_tool_id(value)? else {
-        if parents.contains_key(id) {
-            return Ok(None);
-        }
-        if parents.len() >= MAX_TOOLS {
-            return Ok(None);
-        }
-        return Ok(Some(None));
-    };
-    if raw == id {
-        return Err(protocol("tool cannot be its own parent"));
-    }
-    let mut current = raw;
-    let mut settled = false;
-    for _ in 0..64 {
-        let Some(Some(next)) = parents.get(current) else {
-            settled = true;
-            break;
-        };
-        if next.as_str() == id {
-            return Err(protocol("tool parent cycle"));
-        }
-        current = next.as_str();
-    }
-    if !settled {
-        return Err(protocol("tool parent chain too deep"));
-    }
-    let root = ToolCallId::new(current).map_err(|error| protocol(&error.to_string()))?;
-    if let Some(existing) = parents.get(id) {
-        if existing.as_ref() != Some(&root) {
-            return Err(protocol("tool parent identity changed"));
-        }
-        return Ok(None);
-    }
-    if parents.len() >= MAX_TOOLS {
-        return Err(protocol("tool count limit exceeded"));
-    }
-    Ok(Some(Some(root)))
 }
 
 /// The tool name this frame declares, from Claude's metadata or ACP `name`.
@@ -466,7 +544,7 @@ fn cache_input(
 pub(in crate::infrastructure::acp::vendors::claude) fn note_declined_permission(
     request: &Value,
     names: &mut HashMap<String, ObservedTool>,
-    parents: &mut HashMap<String, Option<ToolCallId>>,
+    parents: &mut ParentTools,
     mcp_prefixes: &[String],
 ) {
     let Some(tool) = request.get("toolCall") else {

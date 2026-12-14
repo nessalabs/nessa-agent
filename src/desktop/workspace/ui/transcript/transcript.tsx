@@ -551,16 +551,46 @@ export const Transcript = memo(function Transcript({
   const rows = useMemo(() => shownRows(messages, unread), [messages, unread])
   const edge = newestUnread(unread)
 
+  const edgeKey = useMemo(() => {
+    if (edge === null) return null
+    const state = messages
+      .filter(
+        (message) =>
+          (message.role === "user" || message.role === "agent") && message.turn === edge,
+      )
+      .map((message) => {
+        const first = message.parts[0]
+        const head =
+          first === undefined
+            ? ""
+            : first.kind === "text"
+              ? `t:${first.text.length}:${first.text.slice(0, 32)}`
+              : first.kind === "step"
+                ? `s:${first.id ?? first.label}`
+                : first.kind
+        const status =
+          message.role === "agent"
+            ? `${message.working ? "w" : "s"}:${message.terminal?.status ?? ""}`
+            : ""
+        return `${message.role}:${message.id}:${status}:${message.parts.length}:${head}`
+      })
+      .join(",")
+    const kind = unread?.heads.includes(edge) ? "h" : "r"
+    return `${edge}|${kind}|${state}`
+  }, [edge, messages, unread])
+
   const unreadRef = useRef(unread)
   unreadRef.current = unread
   const edgeRef = useRef(edge)
   edgeRef.current = edge
+  const edgeKeyRef = useRef(edgeKey)
+  edgeKeyRef.current = edgeKey
   const rowsRef = useRef(rows)
   rowsRef.current = rows
   const wanted = useRef(new Set<number>())
   const nearRef = useRef(false)
   const readingRef = useRef(false)
-  const stalledAtRef = useRef<number | null>(null)
+  const stalledKeyRef = useRef<string | null>(null)
   const attemptRef = useRef(0)
   const earlierFrameRef = useRef<number | null>(null)
   const [earlierLoading, setEarlierLoading] = useState(false)
@@ -571,7 +601,8 @@ export const Transcript = memo(function Transcript({
     const now = unreadRef.current
     if (readingRef.current || !now || !places.some((place) => isUnread(now, place)))
       return
-    if (stalledAtRef.current !== null && edgeRef.current === stalledAtRef.current) return
+    const startedKey = edgeKeyRef.current
+    if (stalledKeyRef.current !== null && startedKey === stalledKeyRef.current) return
     const attempt = (attemptRef.current += 1)
     readingRef.current = true
     setEarlierLoading(true)
@@ -585,7 +616,7 @@ export const Transcript = memo(function Transcript({
         readingRef.current = false
         setGrowsUp(null)
         if (read) {
-          stalledAtRef.current = null
+          stalledKeyRef.current = null
           const nextEdge = edgeRef.current
           if (nearRef.current && nextEdge !== null) wanted.current = new Set([nextEdge])
           const nextUnread = unreadRef.current
@@ -599,7 +630,18 @@ export const Transcript = memo(function Transcript({
           setEarlierLoading(false)
           return
         }
-        stalledAtRef.current = edgeRef.current
+        if (edgeKeyRef.current !== startedKey) {
+          stalledKeyRef.current = null
+          const nextEdge = edgeRef.current
+          if (nearRef.current && nextEdge !== null) {
+            wanted.current = new Set([nextEdge])
+            pumpRef.current()
+            return
+          }
+          setEarlierLoading(false)
+          return
+        }
+        stalledKeyRef.current = startedKey
         setEarlierLoading(false)
       })
     })
@@ -612,8 +654,9 @@ export const Transcript = memo(function Transcript({
         cancelAnimationFrame(earlierFrameRef.current)
         earlierFrameRef.current = null
       }
+      nearRef.current = false
       readingRef.current = false
-      stalledAtRef.current = null
+      stalledKeyRef.current = null
       wanted.current = new Set()
       setEarlierLoading(false)
       setGrowsUp(null)
@@ -621,24 +664,24 @@ export const Transcript = memo(function Transcript({
     [sessionId],
   )
   useEffect(() => {
-    if (edge !== stalledAtRef.current) stalledAtRef.current = null
+    if (edgeKey !== stalledKeyRef.current) stalledKeyRef.current = null
     if (!nearRef.current || edge === null) return
     wanted.current = new Set([edge])
-    if (stalledAtRef.current !== edge) queueMicrotask(() => pumpRef.current())
-  }, [edge])
+    if (stalledKeyRef.current !== edgeKey) queueMicrotask(() => pumpRef.current())
+  }, [edge, edgeKey])
   nearFirstShown.current = (near: boolean) => {
     nearRef.current = near
     const place = near ? edge : null
     const now = wanted.current
     if (place === null ? now.size === 0 : now.size === 1 && now.has(place)) return
     wanted.current = new Set(place === null ? [] : [place])
-    if (place !== null && stalledAtRef.current !== place)
+    if (place !== null && stalledKeyRef.current !== edgeKeyRef.current)
       queueMicrotask(() => pumpRef.current())
   }
   const loadEarlierNow = useCallback(() => {
     const place = edgeRef.current
     if (place === null || readingRef.current) return
-    stalledAtRef.current = null
+    stalledKeyRef.current = null
     wanted.current = new Set([place])
     pumpRef.current()
   }, [])

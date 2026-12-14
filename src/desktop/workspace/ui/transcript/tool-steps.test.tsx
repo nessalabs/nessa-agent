@@ -225,3 +225,59 @@ it("surfaces omitted subagent steps when stepsCut is true and steps are empty", 
   expect(nested).not.toBeNull()
   expect(nested?.textContent).toContain("subagent steps omitted")
 })
+
+it("keeps ToolTrace mounted when subagent steps arrive and handles duplicate parent ids", async () => {
+  const withoutSubagent: StepPart[] = [
+    {
+      kind: "step",
+      step: "run",
+      label: "Explore repo",
+      id: "agent-1",
+      status: "running",
+    },
+  ]
+  await act(async () => root.render(<ToolSteps steps={withoutSubagent} />))
+  const beforeTrace = host.querySelector(".workspace-work")
+  expect(beforeTrace).not.toBeNull()
+
+  const withDuplicateParents: StepPart[] = [
+    {
+      kind: "step",
+      step: "run",
+      label: "Explore repo",
+      id: "agent-1",
+      status: "completed",
+      steps: [
+        {
+          kind: "step",
+          step: "read",
+          label: "First attempt read",
+          id: "sub-1",
+          status: "completed",
+        },
+      ],
+    },
+    {
+      kind: "step",
+      step: "run",
+      label: "Explore repo retry",
+      id: "agent-1",
+      status: "running",
+      steps: [
+        {
+          kind: "step",
+          step: "search",
+          label: "Second attempt search",
+          id: "sub-2",
+          status: "running",
+        },
+      ],
+    },
+  ]
+  await act(async () => root.render(<ToolSteps steps={withDuplicateParents} />))
+  expect(host.querySelector(".workspace-work")).toBe(beforeTrace)
+  const blocks = host.querySelectorAll('[data-subagent-steps="agent-1"]')
+  expect(blocks).toHaveLength(2)
+  expect(blocks[0]?.textContent).toContain("First attempt read")
+  expect(blocks[1]?.textContent).toContain("Second attempt search")
+})

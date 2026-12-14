@@ -1,4 +1,4 @@
-use super::{retained_tool_arguments, retained_tool_name, tool_call};
+use super::{retained_tool_arguments, retained_tool_name, tool_call, ParentTools};
 use crate::application::agent_execution::providers::ApprovalMode;
 use crate::application::agent_execution::traces::{
     ContentCapture, FinishReason, LocalTraceStore, ToolFact, ToolProgress, TraceRecorder,
@@ -14,7 +14,7 @@ use std::time::Duration;
 #[test]
 fn a_claude_read_becomes_an_execute_tool_span_without_its_content() {
     let mut names = HashMap::new();
-    let mut parents = HashMap::new();
+    let mut parents = ParentTools::default();
     let pending = json!({
         "toolCallId": "call-1",
         "status": "pending",

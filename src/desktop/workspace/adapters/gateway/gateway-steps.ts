@@ -190,8 +190,9 @@ export function toolStep(
             },
           )
   const stepEnded = clock.turnEnded && !tool.backgroundTaskId
+  const childEnded = stepEnded || tool.status === "completed" || tool.status === "failed"
   const childSteps = (tool.steps ?? []).map((step) =>
-    subagentStep(step, stepEnded, onClient),
+    subagentStep(step, childEnded, onClient),
   )
   return {
     kind: "step",

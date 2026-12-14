@@ -476,7 +476,20 @@ describe("earlier turns", () => {
       earlier: true,
       messages: [turn("c", 2, ["three"])],
     })
-    expect(absorbed(noTurns, previous, next).turns.size).toBe(0)
+    const dropped = absorbed(noTurns, previous, next)
+    expect(dropped.turns.size).toBe(0)
+    const asked = nextRead(withEarlier(next, dropped), [1])
+    expect(asked).toBeDefined()
+    const reloaded = withPage(
+      dropped,
+      { ...page([turn("b", 1, ["two"])], true), tools: [tool] },
+      next,
+      asked?.end,
+      asked?.place,
+    )
+    if (!reloaded) throw new Error("refused")
+    expect(reloaded.turns.get(1)?.tools[0]?.stepsCut).toBe(true)
+    expect(nextRead(withEarlier(next, reloaded), [1])).toBeUndefined()
   })
 
   it("takes a fresh whole copy of a held turn over the one held", () => {

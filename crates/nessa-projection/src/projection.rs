@@ -1733,46 +1733,24 @@ impl Projection {
             .is_some_and(|points| points.iter().any(|at| *at > after && *at <= through))
     }
 
-    fn join_target(
-        &self,
-        index: usize,
-        offset: usize,
-        kind: &str,
-        message_id: Option<&str>,
-    ) -> Option<usize> {
-        let message = &self.view.messages[index];
-        let id = message.execution_id.as_str();
-        match message_id {
-            None => {
-                let last_index = message.parts.len().checked_sub(1)?;
-                let last = &message.parts[last_index];
-                (last.kind == kind
-                    && last.message_id.is_none()
-                    && !self.steered_between(id, last.offset, offset))
-                .then_some(last_index)
-            }
-            Some(msg_id) => {
-                for (part_index, part) in message.parts.iter().enumerate().rev() {
-                    if part.kind == kind && part.message_id.as_deref() == Some(msg_id) {
-                        return (!self.steered_between(id, part.offset, offset))
-                            .then_some(part_index);
-                    }
-                    if part.kind == "tool" || part.kind == "local_notice" || part.kind == kind {
-                        return None;
-                    }
-                }
-                None
-            }
-        }
-    }
-
     fn stream(&mut self, index: usize, offset: usize, kind: &str, chunk: &MessageChunk) {
         let text = chunk.as_str();
-        if let Some(target) = self.join_target(index, offset, kind, chunk.message_id()) {
+        let can_append = {
+            let message = &self.view.messages[index];
+            let id = message.execution_id.as_str();
+            message.parts.last().is_some_and(|last| {
+                last.kind == kind
+                    && last.message_id.as_deref() == chunk.message_id()
+                    && !self.steered_between(id, last.offset, offset)
+            })
+        };
+        if can_append {
             let message = &mut self.view.messages[index];
-            message.parts[target].text.push_str(text);
-            message.retained_text += text.len();
-            return;
+            if let Some(last) = message.parts.last_mut() {
+                last.text.push_str(text);
+                message.retained_text += text.len();
+                return;
+            }
         }
         self.push_part(
             index,

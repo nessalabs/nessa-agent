@@ -274,4 +274,17 @@ it("maps subagent tool steps onto the parent step on this device's clock", () =>
     { ...clock, turnEnded: true },
   )
   expect(ended.steps?.[0]?.status).toBe("stopped")
+  for (const status of ["completed", "failed"] as const) {
+    const parentDone = toolStep(
+      tool({
+        title: "Agent",
+        status,
+        steps: [
+          { toolId: "sub-2", title: "Grep foo", kind: "search", status: "running" },
+        ],
+      }),
+      clock,
+    )
+    expect(parentDone.steps?.[0]?.status).toBe("stopped")
+  }
 })
