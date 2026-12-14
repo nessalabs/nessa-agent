@@ -8,6 +8,7 @@ import { execSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
+import { isDeepStrictEqual } from "node:util"
 import { fileURLToPath } from "node:url"
 import { protocolOutputs } from "./product-protocol/outputs.mjs"
 
@@ -109,7 +110,7 @@ for (const { file, validate } of fixtureSpecs) {
 ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
 const validateProvider = ajv.compile(readJson(join(protocolDir, "providers/v1.json")))
 const providerVectors = join(protocolDir, "providers/vectors.json")
-const { frames, content } = readJson(providerVectors)
+const { frames, content, assembly } = readJson(providerVectors)
 const validateContent = ajv.getSchema("nessa://protocol/providers/v1#/$defs/content")
 for (const { name, valid, value } of content) {
   if (validateContent(value) !== valid) fail(providerVectors, name)
@@ -117,6 +118,18 @@ for (const { name, valid, value } of content) {
 for (const { name, valid, frame } of frames) {
   if (validateProvider(frame) !== valid) fail(providerVectors, name)
 }
+
+// Decode only after joining bytes: a chunk boundary can split a UTF-8 character.
+const chunks = assembly.parts.map((part) => {
+  const { frame } = frames.find(({ name }) => name === part)
+  return Buffer.from(frame.body.data, "hex")
+})
+const assembled = JSON.parse(
+  new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
+)
+const expectedContent = content.find(({ name }) => name === assembly.content)
+if (!isDeepStrictEqual(assembled, expectedContent.value))
+  fail(providerVectors, "assembled content")
 
 const generatedFiles = Object.values(protocolOutputs)
 

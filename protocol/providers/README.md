@@ -68,7 +68,7 @@ Rate limiting retains the checkpoint and enters bounded exponential backoff.
 
 **Content reads.** Read takes a handle, immutable version and opaque
 continuation (null starts). Each reply carries up to 64 KiB of bytes in
-canonical base64. Concatenate decoded bytes before decoding UTF-8. Null next
+lowercase hexadecimal (two characters per byte). Concatenate decoded bytes before decoding UTF-8. Null next
 marks the final chunk. Otherwise next must advance. Bind each continuation
 to the caller, scope, handle and version. Retrying the same token yields the
 same bytes or a typed failure. A superseded version returns conflict. On

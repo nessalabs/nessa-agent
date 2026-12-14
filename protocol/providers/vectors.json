@@ -359,7 +359,7 @@
         "id": "client-7",
         "classification": "localOnly",
         "body": {
-          "data": "eyJraW5kIjoiaXNzdWUiLCJ0aXRsZSI6IlN5bnRoZXRpYyBjYWbD",
+          "data": "7b226b696e64223a226973737565222c227469746c65223a2253796e74686574696320636166c3",
           "next": "chunk-two"
         }
       }
@@ -374,7 +374,7 @@
         "id": "client-7",
         "classification": "localOnly",
         "body": {
-          "data": "qSIsImJvZHkiOiJGaXh0dXJlIHRleHQiLCJ3b3JrZmxvdyI6eyJzdGF0ZSI6InJldmlldyIsIm5hdGl2ZSI6IkF3YWl0aW5nIHNlY29uZCByZWFkZXIiLCJsYWJlbHMiOlsic2V2LTIiXX0sImFzc2lnbmVlcyI6W10sImNvbW1lbnRzIjpbeyJjb21tZW50IjoiYy0xIiwiYXV0aG9yIjoicmVhZGVyIiwiYm9keSI6IkZpeHR1cmUgY29tbWVudCJ9XSwicmV2aWV3SGFuZGxlcyI6WyJyZXZpZXctMSJdfQ==",
+          "data": "a9222c22626f6479223a22466978747572652074657874222c22776f726b666c6f77223a7b227374617465223a22726576696577222c226e6174697665223a224177616974696e67207365636f6e6420726561646572222c226c6162656c73223a5b227365762d32225d7d2c2261737369676e656573223a5b5d2c22636f6d6d656e7473223a5b7b22636f6d6d656e74223a22632d31222c22617574686f72223a22726561646572222c22626f6479223a224669787475726520636f6d6d656e74227d5d2c2272657669657748616e646c6573223a5b227265766965772d31225d7d",
           "next": null
         }
       }
@@ -654,5 +654,9 @@
         "reviewHandles": ["review-1"]
       }
     }
-  ]
+  ],
+  "assembly": {
+    "parts": ["first-chunk", "last-chunk"],
+    "content": "workflow-comments-links"
+  }
 }
