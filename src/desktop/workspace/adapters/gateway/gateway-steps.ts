@@ -146,14 +146,14 @@ const threadTools = new Set([
   "close_thread",
 ])
 
-const claudeThreadTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
+const prefixedThreadTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
 
 function threadTool(tool: ConversationTool): string | undefined {
   const name = tool.mcp
     ? tool.mcp.server === NESSA_AGENT_TOOLS
       ? tool.mcp.tool
       : undefined
-    : (claudeThreadTool.exec(tool.title)?.[1] ?? tool.title)
+    : (prefixedThreadTool.exec(tool.title)?.[1] ?? tool.title)
   return name !== undefined && threadTools.has(name) ? name : undefined
 }
 
