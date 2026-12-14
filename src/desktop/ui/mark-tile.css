@@ -10,3 +10,8 @@
   font-size: 16px;
   font-weight: 500;
 }
+
+.mark-tile svg {
+  width: 1em;
+  height: 1em;
+}
