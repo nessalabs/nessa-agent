@@ -305,6 +305,11 @@ export interface CredentialRevokeParams {
   /** Identifier of the credential to revoke. */
   credentialId: string
 }
+/** Wire input for credential.issueWindow: mint one credential on the gateway's catalogue-owner principal (surface:nessa-panel when provisioned, else the owner) with its grants, without rotating existing credentials. */
+export interface CredentialIssueWindowParams {
+  /** Stable client key (such as a laptop's host-client key), carried in the issued credential id so later mints for the same client revoke only its earlier credentials. */
+  client: string
+}
 /** First successful issuance response. Contains secret evidence only once; keep it in private storage before discarding the result. */
 export interface IssuedCredentialResult {
   /** Non-secret metadata for the issued credential. */
@@ -8863,7 +8868,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 313,
+  maxReadyMethods: 314,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9112,6 +9117,7 @@ export const ProductMethod = {
   ServerDrain: "server.drain",
   ServerReopen: "server.reopen",
   CredentialIssue: "credential.issue",
+  CredentialIssueWindow: "credential.issueWindow",
   CredentialList: "credential.list",
   CredentialRevoke: "credential.revoke",
   GroupList: "group.list",
@@ -9450,6 +9456,7 @@ export const productReadyMethods = [
   "server.drain",
   "server.reopen",
   "credential.issue",
+  "credential.issueWindow",
   "credential.list",
   "credential.revoke",
   "group.list",
@@ -9767,6 +9774,7 @@ export const productMethodGrants = {
   "server.drain": "credential.manage",
   "server.reopen": "credential.manage",
   "credential.issue": "credential.manage",
+  "credential.issueWindow": "credential.manage",
   "credential.list": "credential.manage",
   "credential.revoke": "credential.manage",
   "group.list": "group.manage",

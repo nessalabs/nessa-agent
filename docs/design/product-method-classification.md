@@ -141,6 +141,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `server.health` | `socket` | Ordinary | Requests | Manifest |
 | `server.reach` | `socket` | Ordinary | Requests | Manifest |
 | `credential.issue` | `socket` | Ordinary | Requests | Manifest |
+| `credential.issueWindow` | `socket` | Ordinary | Requests | Manifest |
 | `credential.list` | `socket` | Ordinary | Requests | Manifest |
 | `credential.revoke` | `socket` | Ordinary | Requests | Manifest |
 | `browser.loginCode` | `socket` | Ordinary | Requests | Manifest |

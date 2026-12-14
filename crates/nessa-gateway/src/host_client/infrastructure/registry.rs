@@ -36,18 +36,7 @@ fn malformed() -> RegistryFailure {
 }
 
 pub fn client_key(gateway_id: &str) -> String {
-    let key: String = gateway_id
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .take(58)
-        .collect();
-    format!("nessa-{key}").chars().take(64).collect()
+    nessa_host_core::client::client_key_for_gateway(gateway_id)
 }
 
 impl Registry for LaptopRegistry<'_> {

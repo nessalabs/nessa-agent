@@ -269,6 +269,11 @@ pub struct CredentialRevokeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CredentialIssueWindowParams {
+    pub client: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssuedCredentialResult {
     pub credential: CredentialMetadataDto,
     pub secret: String,
@@ -10034,6 +10039,7 @@ pub mod product_method {
     pub const SERVER_DRAIN: &str = "server.drain";
     pub const SERVER_REOPEN: &str = "server.reopen";
     pub const CREDENTIAL_ISSUE: &str = "credential.issue";
+    pub const CREDENTIAL_ISSUE_WINDOW: &str = "credential.issueWindow";
     pub const CREDENTIAL_LIST: &str = "credential.list";
     pub const CREDENTIAL_REVOKE: &str = "credential.revoke";
     pub const GROUP_LIST: &str = "group.list";
@@ -10550,7 +10556,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 313
+                items.len() <= 314
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10585,6 +10591,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "server.drain",
     "server.reopen",
     "credential.issue",
+    "credential.issueWindow",
     "credential.list",
     "credential.revoke",
     "group.list",
@@ -10966,6 +10973,7 @@ pub enum ProductMethod {
     ServerDrain,
     ServerReopen,
     CredentialIssue,
+    CredentialIssueWindow,
     CredentialList,
     CredentialRevoke,
     GroupList,
@@ -11285,6 +11293,7 @@ impl ProductMethod {
         ProductMethod::ServerDrain,
         ProductMethod::ServerReopen,
         ProductMethod::CredentialIssue,
+        ProductMethod::CredentialIssueWindow,
         ProductMethod::CredentialList,
         ProductMethod::CredentialRevoke,
         ProductMethod::GroupList,
@@ -11605,6 +11614,7 @@ impl ProductMethod {
             "server.drain" => Some(ProductMethod::ServerDrain),
             "server.reopen" => Some(ProductMethod::ServerReopen),
             "credential.issue" => Some(ProductMethod::CredentialIssue),
+            "credential.issueWindow" => Some(ProductMethod::CredentialIssueWindow),
             "credential.list" => Some(ProductMethod::CredentialList),
             "credential.revoke" => Some(ProductMethod::CredentialRevoke),
             "group.list" => Some(ProductMethod::GroupList),
@@ -11934,6 +11944,7 @@ impl ProductMethod {
             ProductMethod::ServerDrain => "server.drain",
             ProductMethod::ServerReopen => "server.reopen",
             ProductMethod::CredentialIssue => "credential.issue",
+            ProductMethod::CredentialIssueWindow => "credential.issueWindow",
             ProductMethod::CredentialList => "credential.list",
             ProductMethod::CredentialRevoke => "credential.revoke",
             ProductMethod::GroupList => "group.list",
@@ -12257,6 +12268,7 @@ impl ProductMethod {
             ProductMethod::ServerDrain => Some("credential.manage"),
             ProductMethod::ServerReopen => Some("credential.manage"),
             ProductMethod::CredentialIssue => Some("credential.manage"),
+            ProductMethod::CredentialIssueWindow => Some("credential.manage"),
             ProductMethod::CredentialList => Some("credential.manage"),
             ProductMethod::CredentialRevoke => Some("credential.manage"),
             ProductMethod::GroupList => Some("group.manage"),
@@ -12579,6 +12591,7 @@ impl ProductMethod {
             ProductMethod::ServerDrain => false,
             ProductMethod::ServerReopen => false,
             ProductMethod::CredentialIssue => false,
+            ProductMethod::CredentialIssueWindow => false,
             ProductMethod::CredentialList => false,
             ProductMethod::CredentialRevoke => false,
             ProductMethod::GroupList => false,
@@ -12899,6 +12912,7 @@ impl ProductMethod {
             ProductMethod::ServerDrain => ProductLane::Requests,
             ProductMethod::ServerReopen => ProductLane::Requests,
             ProductMethod::CredentialIssue => ProductLane::Requests,
+            ProductMethod::CredentialIssueWindow => ProductLane::Requests,
             ProductMethod::CredentialList => ProductLane::Requests,
             ProductMethod::CredentialRevoke => ProductLane::Requests,
             ProductMethod::GroupList => ProductLane::Requests,
@@ -13222,6 +13236,7 @@ impl ProductMethod {
             ProductMethod::CredentialIssue => {
                 Some(&["IssuedCredentialResult", "ExistingCredentialResult"])
             }
+            ProductMethod::CredentialIssueWindow => Some(&["IssuedCredentialResult"]),
             ProductMethod::CredentialList => Some(&["CredentialListResult"]),
             ProductMethod::CredentialRevoke => Some(&["CredentialRevokeResult"]),
             ProductMethod::GroupList => Some(&["GroupListResult"]),
@@ -13583,6 +13598,9 @@ impl ProductMethod {
                 _ => return Err(ParamsRefused),
             },
             ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::CredentialIssueWindow => ProductParams::CredentialIssueWindow(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
             ProductMethod::CredentialList => ProductParams::CredentialList(
@@ -14592,6 +14610,7 @@ pub enum ProductParams {
     ServerDrain,
     ServerReopen,
     CredentialIssue(CredentialIssueParams),
+    CredentialIssueWindow(CredentialIssueWindowParams),
     CredentialList(CredentialListParams),
     CredentialRevoke(CredentialRevokeParams),
     GroupList,
@@ -14912,6 +14931,7 @@ impl ProductParams {
             ProductParams::ServerDrain => ProductMethod::ServerDrain,
             ProductParams::ServerReopen => ProductMethod::ServerReopen,
             ProductParams::CredentialIssue(_) => ProductMethod::CredentialIssue,
+            ProductParams::CredentialIssueWindow(_) => ProductMethod::CredentialIssueWindow,
             ProductParams::CredentialList(_) => ProductMethod::CredentialList,
             ProductParams::CredentialRevoke(_) => ProductMethod::CredentialRevoke,
             ProductParams::GroupList => ProductMethod::GroupList,

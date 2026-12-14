@@ -130,12 +130,7 @@ pub fn parse(args: &[String]) -> Result<ServiceInvocation, String> {
             gateway: required("--gateway")?,
             client: {
                 let client = required("--client")?;
-                if client.is_empty()
-                    || client.len() > 64
-                    || !client
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                {
+                if !nessa_host_core::client::valid_client_key(&client) {
                     return Err("--client takes up to 64 letters, digits or '-'".into());
                 }
                 client
