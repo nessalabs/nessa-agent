@@ -414,9 +414,6 @@ impl McpClient {
     }
 }
 
-/// create_thread makes a thread and sends it its first message as one call:
-/// a bad message or an access above the calling chat's makes nothing, a
-/// retry answers the same thread and turn, and a changed text is a conflict.
 #[cfg(unix)]
 #[tokio::test]
 async fn create_thread_sends_its_first_message_once_at_an_access_within_the_caller() {
@@ -1261,8 +1258,6 @@ async fn reports_in(
     reports_after(service, source, 0, count).await
 }
 
-/// The source's thread reports after the first `skip` of them, once there
-/// are `count` such and no report waits.
 #[cfg(unix)]
 async fn reports_after(
     service: &ConversationService,

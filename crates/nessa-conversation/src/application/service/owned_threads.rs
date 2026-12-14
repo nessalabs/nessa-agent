@@ -84,8 +84,6 @@ struct Preparation {
     environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     channel: Option<String>,
-    /// The access the caller asked the thread to start at, part of the
-    /// request's digest so a retry asking another access conflicts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     access: Option<String>,
 }
@@ -163,13 +161,6 @@ impl ConversationService {
             .map_err(|_| ConversationError::RequestConflict)
     }
 
-    /// Create an ordinary child under a verified exact source turn, before
-    /// its first message is sent. Channel placement comes from the existing
-    /// channel start owner. The access it starts at is the one the caller
-    /// asked, which the source's admission already held to the source chat's
-    /// access ([`super::agent_tools`]); without one, the channel's preset
-    /// inside a channel and Ask outside. Callers cannot provide a channel,
-    /// and permission answers are not copied.
     pub async fn create_owned_thread(
         &self,
         source: AgentToolSource,
@@ -1269,13 +1260,9 @@ fn creation_policy(mode: Option<ConversationApprovalMode>) -> ApprovalPolicy {
     .expect("static ordinary creation policy")
 }
 
-/// The step of an agent's `create_thread` command that makes the thread.
 pub const CREATE_STEP: &str = "create";
 
 impl ConversationService {
-    /// Whether the creation a caller with these ids asks for already has its
-    /// spawn: the SDK's record keyed by the creation request, which is what
-    /// answers a replay, so the one place a replay is decided.
     pub fn creation_spawned(&self, principal: &str, surface: &str, action: &str) -> bool {
         self.inner.ownership.get().is_some_and(|ownership| {
             ownership
@@ -1285,7 +1272,6 @@ impl ConversationService {
         })
     }
 
-    /// Whether the conversation `id` exists in the conversation store.
     pub async fn conversation_exists(
         &self,
         id: &ConversationId,

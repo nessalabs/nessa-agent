@@ -116,10 +116,6 @@ pub enum AccessAction {
     /// started: an agent nobody asked to work never puts Nessa's own words
     /// "Allow full access" in front of the owner.
     RequestAccess,
-    /// Let a running agent turn start a thread at an access it asked for
-    /// (`create_thread` with `access`): never above the access its own chat
-    /// runs at, so a thread it starts holds nothing the person did not give
-    /// the asking chat.
     StartThread,
     PublishFile,
     /// Find the conversation, deleted or not: whether it is the subject's
@@ -464,12 +460,9 @@ pub struct RequestShape<'a> {
     pub chat_owner: Option<&'a OwnerRef>,
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
-    /// For a thread an agent turn starts, the access it asked for and the
-    /// access the asking chat runs at, as each is spelled on the wire.
     pub thread_access: Option<ThreadAccess>,
 }
 
-/// The access a new thread would start at, beside the asking chat's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ThreadAccess {
     pub asked: &'static str,

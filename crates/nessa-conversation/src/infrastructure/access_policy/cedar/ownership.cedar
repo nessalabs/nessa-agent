@@ -260,11 +260,6 @@ when {
     !resource.deleted
 };
 
-// A turn the owner started starts a thread at an access it asks for
-// (`create_thread` with `access`) only at or below the access its own chat
-// runs at: Ask is below Auto, which is below Full. The person gave the asking
-// chat that much; a thread it starts gets no more. Higher waits for the
-// person, through `request_access` on the red card.
 @id("owner.start_thread")
 permit (
     principal is NessaConversation::AgentTurn,

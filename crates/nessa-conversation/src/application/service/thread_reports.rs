@@ -763,8 +763,7 @@ impl ConversationService {
 
     /// Settle the report of a send that failed: the thread saved no turn
     /// under `execution`, so none will finish and the report goes; or it did,
-    /// and the report waits for that turn like any other. Answers whether
-    /// the report stays: kept, or not known yet and so kept for the next look.
+    /// and the report waits for that turn like any other.
     pub async fn settle_failed_thread_report(
         &self,
         child: ConversationId,

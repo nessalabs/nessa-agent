@@ -52,15 +52,10 @@ pub enum AccessRequestOutcome {
 /// asked under [`AccessAction::CloseCreated`] on that thread.
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";
 
-/// The agent tool that makes a thread and sends it its first message, and
-/// so, given an access, is also asked under [`AccessAction::StartThread`]
-/// on the asking thread.
 pub const CREATE_THREAD_TOOL: &str = "create_thread";
 
-/// The policy that refuses a thread asked above the asking chat's access.
 const START_THREAD_ABOVE: &str = "owner.start_thread_above";
 
-/// The code of that refusal, in the audit record and in the tool's answer.
 pub const ACCESS_ABOVE_CALLER: &str = "access_above_caller";
 
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
@@ -330,12 +325,6 @@ impl ConversationService {
             .await
     }
 
-    /// [`Self::admit_agent_tool`] for `create_thread`, which may ask the
-    /// thread it makes to start at `access`. Unless `target` was already
-    /// made under this request, the policy also decides that access against
-    /// the access the source chat runs at, read with the rest of the
-    /// source's metadata (`conversation.start_thread`); a refusal is
-    /// [`ConversationError::AccessAboveCaller`].
     pub async fn admit_thread_start(
         &self,
         source: ConversationId,

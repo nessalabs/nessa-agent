@@ -4417,9 +4417,6 @@ impl ConversationService {
             }
         }
     }
-    /// Whether `text` is a message turn `execution` could be sent as, by the
-    /// rule every submission is held to, for a caller that must refuse it
-    /// before it makes anything (`create_thread`'s first message).
     pub fn check_message(&self, execution: &str, text: &str) -> Result<(), ConversationError> {
         Self::canonical_user_message(
             self.inner.limits.max_input_bytes,

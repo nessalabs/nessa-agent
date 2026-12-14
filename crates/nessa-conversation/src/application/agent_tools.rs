@@ -42,17 +42,10 @@ impl AgentToolSource {
     pub fn asked_of(&self) -> &PrincipalId {
         &self.asked_of
     }
-    /// This admission acting for one named step of its one audited command,
-    /// for a tool whose command takes more than one durable effect
-    /// (`create_thread`: the thread, then its first message). Each command
-    /// store keys a command by its action id, so each step's action id is
-    /// derived from the command's and the step's name: the same step of the
-    /// same command is the same id on every retry.
     pub fn step_action(action_id: &str, step: &str) -> String {
         derived_id(&(action_id, step))
     }
 
-    /// This source for one step of its command (see [`Self::step_action`]).
     pub fn step(&self, step: &str) -> Self {
         Self {
             caller: ConversationCaller {
@@ -67,8 +60,6 @@ impl AgentToolSource {
     }
 }
 
-/// The id derived from `parts`: the same parts are the same id on every
-/// retry. Every id a tool call derives from its request comes from here.
 pub fn derived_id(parts: &impl serde::Serialize) -> String {
     let digest = Sha256::digest(serde_json::to_vec(parts).expect("ids serialize"));
     let mut bytes = [0; 16];

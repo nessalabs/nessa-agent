@@ -516,12 +516,10 @@ struct Create {
     agent: Option<AgentId>,
     #[serde(default, deserialize_with = "supplied")]
     model: Option<String>,
-    /// Read as its published name, never serde's map form of an enum.
     #[serde(default, deserialize_with = "supplied")]
     access: Option<String>,
 }
 impl Create {
-    /// The access the thread is asked to start at, by its published name.
     fn access(&self) -> Result<Option<ConversationApprovalMode>, String> {
         self.access
             .as_deref()
@@ -806,10 +804,6 @@ fn request(value: Option<String>, call: &str) -> Result<String, String> {
 pub(super) fn identity(source: &ConversationId, request: &str, purpose: &str) -> String {
     derived_id(&(source.to_string(), request, purpose))
 }
-/// The ids one queued message and its report are sent under, each derived
-/// from the caller's request, so a retry of the same request reaches the
-/// same turn. `send_message` uses no prefix; `create_thread`'s first message
-/// names its generation. The send's own command id is its caller's.
 struct SendIds {
     execution: String,
     report: String,
@@ -824,21 +818,13 @@ impl SendIds {
         }
     }
 
-    /// The first message's ids at `generation`: a request spent without its
-    /// turn is never taken later, so the next generation is a new request.
     fn first(source: &ConversationId, request: &str, generation: usize) -> Self {
         Self::of(source, request, &format!("first-{generation}-"))
     }
 }
 
-/// The last generation `create_thread` sends its first message under before
-/// it answers that it cannot tell whether the message was sent.
 const LAST_FIRST_GENERATION: usize = 2;
 
-/// Queue `text` as a turn in `target` under `ids`, with its report back to
-/// the source registered before the submit, so a turn that ends at once is
-/// not missed, and held again after it, for a retry that let it go.
-/// The report a turn sent under `ids` owes its sender.
 fn report_of(source: &AgentToolSource, ids: &SendIds) -> ThreadReport {
     ThreadReport {
         parent: source.conversation().clone(),
@@ -882,8 +868,6 @@ async fn queue_turn(
         )
         .await;
     if submitted.is_err() {
-        // The thread's saved history decides whether a turn will finish; a
-        // report already waiting stays as it is.
         let kept = match registration {
             ReportRegistration::Registered => {
                 service
@@ -908,21 +892,12 @@ async fn queue_turn(
     (submitted, registration.reports() || held.reports())
 }
 
-/// A first message on record: its turn, the command's receipt when this call
-/// sent it, and whether its report comes back.
 struct FirstSent {
     execution: String,
     command: Option<MutationReceipt>,
     reports: bool,
 }
 
-/// Send `create_thread`'s first message to the thread it made, each
-/// generation as its own step of the call's one admitted command
-/// ([`AgentToolSource::step`]). Each answer is settled from the thread's
-/// history where the answer cannot say
-/// ([`ConversationService::settle_submission`]): a spent request whose turn
-/// is not there moves to the next generation, which a retry of the same
-/// request reaches in the same order.
 async fn send_first(
     service: &ConversationService,
     storage: Arc<dyn CreationStorage>,
@@ -974,20 +949,12 @@ async fn send_first(
     Err(FirstUnsent::Unconfirmed("command_unconfirmed".into()))
 }
 
-/// Why `create_thread` made or found its thread but did not send this call's
-/// first message.
 enum FirstUnsent {
-    /// The request was used for another first message; what is on record.
     OtherText(Result<Option<String>, ConversationError>),
-    /// The thread is gone; nothing will be taken there.
     Gone,
-    /// Whether the first message is on record is not known, for the reason
-    /// given.
     Unconfirmed(String),
 }
 
-/// What `create_thread` answers when it did not send this call's first
-/// message: the thread, and how to finish.
 fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> String {
     match unsent {
         FirstUnsent::OtherText(first) => format!(
@@ -1009,8 +976,6 @@ fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> 
     }
 }
 
-/// Whether a first message of `request` is on record in `thread`, under
-/// any generation: the one reading every conflict answer reports from.
 async fn first_on_record(
     service: &ConversationService,
     source: &ConversationId,
@@ -1026,7 +991,6 @@ async fn first_on_record(
     Ok(None)
 }
 
-/// How a conflict answer says what is on record.
 fn on_record(first: Result<Option<String>, ConversationError>) -> String {
     match first {
         Ok(Some(execution)) => format!("its first message is on record as executionId {execution}"),
@@ -1035,9 +999,6 @@ fn on_record(first: Result<Option<String>, ConversationError>) -> String {
     }
 }
 
-/// What `create_thread` answers when the SDK holds its request's spawn from
-/// other arguments or an earlier turn (a request is bound to the turn that
-/// made it): the thread if it exists, and what is on record there.
 async fn made_elsewhere(
     service: &ConversationService,
     source: &AgentToolSource,
@@ -1064,8 +1025,6 @@ async fn made_elsewhere(
     }
 }
 
-/// What `create_thread` answers when it asked for more access than the
-/// calling chat runs at.
 fn access_above_caller() -> String {
     format!(
         "{ACCESS_ABOVE_CALLER}: a thread starts at most at the access this chat runs at; nothing \

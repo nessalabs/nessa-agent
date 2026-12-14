@@ -179,8 +179,7 @@ async fn child_creation_audit_failure_cannot_strand_unacquired_cleanup() {
 
 /// With `subagents.maxLiveThreads` at 1, an agent with one thread made and
 /// not yet given work, or at work, is refused another until that thread's
-/// turn ends; a person's own creations are never counted, and a retry of a
-/// creation already made is answered, not refused.
+/// turn ends; a person's own creations are never counted.
 #[tokio::test]
 async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes() {
     let directory = tempfile::tempdir().unwrap();

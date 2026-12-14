@@ -1,6 +1,3 @@
-// Finite safety weakenings for create_thread's first message and the access
-// a thread it makes starts at. The harness resolves each document through
-// the catalog and never edits its model.
 export const probes = [
   {
     document: "gateway-create-thread-first-message",

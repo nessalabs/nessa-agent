@@ -2054,10 +2054,6 @@ fn a_turn_closes_only_a_thread_its_own_thread_created() {
     assert!(!ask(&deleted, Some("parent"), true), "a deleted thread");
 }
 
-/// A turn the owner started starts a thread at an access at or below the
-/// access its own chat runs at, every pair of the order Ask < Auto < Full,
-/// and nothing without the access asked, from a turn an agent started, on
-/// another owner's chat or on a deleted one.
 #[test]
 fn a_turn_starts_a_thread_at_most_at_its_own_access() {
     let policy = policy();

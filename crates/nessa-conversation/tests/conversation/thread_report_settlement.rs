@@ -240,9 +240,6 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
-    // Two threads made with no first message, through the service: this
-    // follows send_message's report alone, which create_thread's own first
-    // message would sit beside.
     let made = |request: &'static str| {
         let service = service.clone();
         let source = source.clone();

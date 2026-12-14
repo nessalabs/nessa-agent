@@ -1169,8 +1169,6 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
                 "replay does not prepare the provider again"
             );
         }
-        // An asked access replaces the channel's preset; the source's
-        // admission already held it to the source chat's access.
         let asked = new_id();
         fixture
             .service
