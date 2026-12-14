@@ -2421,3 +2421,234 @@ describe("usage limit card", () => {
     ).toBe(true)
   })
 })
+
+describe("earlier turns loading and fallback row", () => {
+  it("stops requesting when loadEarlier returns false and shows a Load Earlier control", async () => {
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frames.push(callback)
+        return frames.length
+      })
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(400)
+    const flushFrames = async () => {
+      const due = frames.splice(0)
+      await act(async () => {
+        for (const frame of due) frame(0)
+      })
+    }
+    try {
+      const source = fakeSource()
+      let resolveFirst: (value: boolean) => void = () => {}
+      const calls: number[][] = []
+      source.loadEarlier = vi.fn((_sessionId: string, wanted: readonly number[]) => {
+        calls.push([...wanted])
+        if (calls.length === 1) {
+          return new Promise<boolean>((resolve) => {
+            resolveFirst = resolve
+          })
+        }
+        return Promise.resolve(false)
+      })
+      const partialRunning: TranscriptValue = {
+        ...emptyTranscript("b"),
+        revision: 1,
+        history: { omitted: false, unconfirmed: false, earlier: true },
+        unread: { runs: [{ from: 0, to: 5 }], heads: [5] },
+        activity: { label: "Working", since: 1000 },
+        messages: [
+          {
+            id: "r5",
+            role: "agent",
+            at: 2,
+            turn: 5,
+            working: true,
+            parts: [{ kind: "step", step: "run", label: "Run tool" }],
+          },
+        ],
+      }
+      await shown(source, partialRunning)
+      const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+      expect(host.querySelector('[data-earlier-turns="load"]')).not.toBeNull()
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      expect(calls).toEqual([[5]])
+      const loadingRow = host.querySelector('[data-earlier-turns="loading"]')
+      expect(loadingRow?.textContent).toContain("Loading earlier turns")
+      await act(async () => {
+        resolveFirst(false)
+        await settle()
+      })
+      await flushFrames()
+      await act(async () => {
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual([[5]])
+      const loadRow = host.querySelector('[data-earlier-turns="load"]')
+      expect(loadRow).not.toBeNull()
+      const button = loadRow?.querySelector("button")
+      expect(button?.textContent).toBe("Load Earlier")
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual([[5]])
+      await act(async () => {
+        button?.click()
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual([[5], [5]])
+    } finally {
+      raf.mockRestore()
+      caf.mockRestore()
+      clientHeight.mockRestore()
+    }
+  })
+
+  it("shows the earlier-turns row in compact view even when the running turn draws only a progress row", async () => {
+    window.localStorage.setItem("nessa.desktop.transcript-view", "compact")
+    try {
+      const source = fakeSource()
+      const partialRunning: TranscriptValue = {
+        ...emptyTranscript("b"),
+        revision: 1,
+        history: { omitted: false, unconfirmed: false, earlier: true },
+        unread: { runs: [{ from: 0, to: 5 }], heads: [5] },
+        activity: { label: "Working", since: 0 },
+        messages: [
+          {
+            id: "r5",
+            role: "agent",
+            at: 2,
+            turn: 5,
+            working: true,
+            parts: [{ kind: "step", step: "run", label: "Run tool" }],
+          },
+        ],
+      }
+      await shown(source, partialRunning)
+      expect(
+        host.querySelector(".workspace-transcript")?.getAttribute("data-transcript-view"),
+      ).toBe("compact")
+      expect(host.querySelectorAll(".workspace-message")).toHaveLength(0)
+      expect(host.querySelector(".workspace-live")?.textContent).toContain("Working")
+      expect(host.querySelector('[data-earlier-turns="load"] button')?.textContent).toBe(
+        "Load Earlier",
+      )
+    } finally {
+      window.localStorage.removeItem("nessa.desktop.transcript-view")
+    }
+  })
+
+  it("ignores a late loadEarlier result after switching sessionId in place", async () => {
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frames.push(callback)
+        return frames.length
+      })
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(400)
+    const flushFrames = async () => {
+      const due = frames.splice(0)
+      await act(async () => {
+        for (const frame of due) frame(0)
+      })
+    }
+    try {
+      const source = fakeSource()
+      let resolveA: (value: boolean) => void = () => {}
+      const calls: [string, number[]][] = []
+      source.loadEarlier = vi.fn((sessionId: string, wanted: readonly number[]) => {
+        calls.push([sessionId, [...wanted]])
+        if (sessionId === "a") {
+          return new Promise<boolean>((resolve) => {
+            resolveA = resolve
+          })
+        }
+        return Promise.resolve(false)
+      })
+      const partial = (id: string): TranscriptValue => ({
+        ...emptyTranscript(id),
+        revision: 1,
+        history: { omitted: false, unconfirmed: false, earlier: true },
+        unread: { runs: [{ from: 0, to: 5 }], heads: [5] },
+        messages: [
+          {
+            id: `r5-${id}`,
+            role: "agent",
+            at: 2,
+            turn: 5,
+            working: true,
+            parts: [{ kind: "step", step: "run", label: "Run tool" }],
+          },
+        ],
+      })
+      source.transcripts.set("a", partial("a"))
+      source.transcripts.set("b", partial("b"))
+      const store = testStore(source)
+      await store.dispatch(loadWorkspace())
+      store.dispatch(openSession({ sessionId: "a" }))
+      store.dispatch(openSession({ sessionId: "b" }))
+      await settle()
+      const scrollRef = createRef<HTMLDivElement>()
+      const renderFor = async (sessionId: string) => {
+        await act(async () => {
+          root.render(
+            <Provider store={store}>
+              <ClockProvider now={() => 1000} elapsed={() => 1000}>
+                <ClipboardProvider write={clipboardWrite}>
+                  <LimitsContext.Provider value={noLimits}>
+                    <Transcript
+                      sessionId={sessionId}
+                      scrollRef={scrollRef}
+                      onHeadingVisible={() => {}}
+                    />
+                  </LimitsContext.Provider>
+                </ClipboardProvider>
+              </ClockProvider>
+            </Provider>,
+          )
+        })
+      }
+      await renderFor("a")
+      const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      expect(calls).toEqual([["a", [5]]])
+      await renderFor("b")
+      await act(async () => {
+        resolveA(false)
+        await settle()
+      })
+      await flushFrames()
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual([
+        ["a", [5]],
+        ["b", [5]],
+      ])
+    } finally {
+      raf.mockRestore()
+      caf.mockRestore()
+      clientHeight.mockRestore()
+    }
+  })
+})

@@ -527,12 +527,6 @@ export function retryReview({
     workspace.retryReview?.(sessionId, approvalId)
 }
 
-/**
- * Reads turns of a session's transcript not read yet, nearest the places
- * `wanted`. A read that fails is said to the console, and the transcript
- * asks again. Settles once the read is in the store: true when it went
- * through, false when it failed or none of `wanted` is unread.
- */
 export function loadEarlier({
   sessionId,
   wanted,

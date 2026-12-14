@@ -7,6 +7,7 @@ import {
   sameEarlier,
   nextRead,
   noTurns,
+  readAdvanced,
   startOf,
   withEarlier,
   withPage,
@@ -544,5 +545,132 @@ describe("earlier turns", () => {
     expect(said(withEarlier(shown, read).messages)).toEqual([
       ["b", "asked b", ["aa", "bb", "cc"]],
     ])
+  })
+
+  it("keeps the read start of a one-message running view with tools across absorbed(held, sameView, sameView)", () => {
+    const tool = (toolId: string) => ({
+      executionId: "b",
+      toolId,
+      title: `run ${toolId}`,
+      kind: "execute" as const,
+      status: "completed",
+      details: "ok",
+      input: "",
+    })
+    const toolPart = (offset: number, toolId: string) => ({
+      offset,
+      kind: "tool" as const,
+      text: "",
+      toolId,
+      noticeId: "",
+    })
+    const piece: ConversationMessage = {
+      executionId: "b",
+      turn: 5,
+      userText: "",
+      attachments: [],
+      files: [],
+      status: "running",
+      startsAt: { part: 1, byte: 0 },
+      parts: [toolPart(0, "t1")],
+    }
+    const sameView = view(conversationId, {
+      earlier: true,
+      messages: [piece],
+      tools: [tool("t1")],
+    })
+    const asked = nextRead(withEarlier(sameView, noTurns), [5])
+    expect(asked).toEqual({
+      place: 5,
+      before: startOf(piece),
+      end: startOf(piece),
+    })
+    const headMessage: ConversationMessage = {
+      executionId: "b",
+      turn: 5,
+      userText: "asked b",
+      attachments: [],
+      files: [],
+      status: "running",
+      parts: [toolPart(0, "t0")],
+    }
+    const held = withPage(
+      noTurns,
+      {
+        ...page([headMessage], true),
+        tools: [tool("t0")],
+      },
+      sameView,
+      asked?.end,
+      asked?.place,
+    )
+    if (!held) throw new Error("refused")
+    const reapplied = absorbed(held, sameView, sameView)
+    expect(reapplied).toBe(held)
+    const shown = withEarlier(sameView, reapplied)
+    expect(shown.unread).toEqual({ runs: [{ from: 0, to: 5 }], heads: [] })
+    expect(shown.messages[0]?.userText).toBe("asked b")
+    expect(shown.messages[0]?.startsAt).toBeUndefined()
+    expect(shown.tools.map((each) => each.toolId)).toEqual(["t0", "t1"])
+
+    const later = view(conversationId, {
+      earlier: true,
+      messages: [{ ...piece, parts: [toolPart(0, "t1"), toolPart(1, "t2")] }],
+      tools: [tool("t1"), tool("t2")],
+    })
+    const keptOnLater = absorbed(reapplied, sameView, later)
+    expect(keptOnLater).toBe(reapplied)
+    expect(withEarlier(later, keptOnLater).unread.heads).toEqual([])
+
+    const shifted = view(conversationId, {
+      earlier: true,
+      messages: [{ ...piece, startsAt: { part: 2, byte: 0 } }],
+      tools: [tool("t1")],
+    })
+    const droppedOnShift = absorbed(reapplied, sameView, shifted)
+    expect(droppedOnShift.turns.size).toBe(0)
+    expect(withEarlier(shifted, droppedOnShift).unread.heads).toEqual([5])
+  })
+
+  it("reports whether a read advanced past its requested unread point", () => {
+    const piece = turn("b", 5, ["tail"], {
+      userText: "",
+      status: "running",
+      startsAt: { part: 2, byte: 0 },
+    })
+    const shown = view(conversationId, { earlier: true, messages: [piece] })
+    const before = withEarlier(shown, noTurns)
+    const read = nextRead(before, [5])
+    if (!read) throw new Error("expected head read")
+    expect(readAdvanced(before, read)).toBe(false)
+
+    const partialHead = withPage(
+      noTurns,
+      page(
+        [
+          turn("b", 5, ["mid"], {
+            userText: "",
+            status: "running",
+            startsAt: { part: 1, byte: 0 },
+          }),
+        ],
+        true,
+      ),
+      shown,
+      read.end,
+      read.place,
+    )
+    if (!partialHead) throw new Error("refused")
+    expect(readAdvanced(withEarlier(shown, partialHead), read)).toBe(true)
+
+    const fullHead = withPage(
+      noTurns,
+      page([turn("b", 5, ["p0", "p1"], { status: "running" })], true),
+      shown,
+      read.end,
+      read.place,
+    )
+    if (!fullHead) throw new Error("refused")
+    expect(readAdvanced(withEarlier(shown, fullHead), read)).toBe(true)
   })
 })
