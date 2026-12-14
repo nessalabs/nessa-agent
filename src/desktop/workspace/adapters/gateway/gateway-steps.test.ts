@@ -288,3 +288,84 @@ it("maps subagent tool steps onto the parent step on this device's clock", () =>
     expect(parentDone.steps?.[0]?.status).toBe("stopped")
   }
 })
+
+describe("a call to Nessa's thread tools names its thread", () => {
+  const made = "0a1b2c3d-1111-4222-8333-444455556666"
+  const call = (tool: string, change: Partial<ConversationTool> = {}) =>
+    toolStep(
+      {
+        executionId: "e1",
+        toolId: "t1",
+        title: tool,
+        kind: "other",
+        status: "completed",
+        details: "",
+        input: "",
+        mcp: { server: "nessa-agents", tool },
+        ...change,
+      },
+      clock,
+    ).detail
+
+  it("create_thread names the thread it answered, bare or quoted inside the harness's wrapping", () => {
+    expect(
+      call("create_thread", { details: `{"threadId":"${made}","stage":"created"}` }),
+    ).toBe(made)
+    expect(
+      call("create_thread", {
+        details: `[{"type":"text","text":"{\\"threadId\\":\\"${made}\\",\\"requestId\\":null}"}]`,
+      }),
+    ).toBe(made)
+  })
+
+  it("names none for a create_thread that did not finish, or answered no thread", () => {
+    expect(
+      call("create_thread", { status: "running", details: `{"threadId":"${made}"}` }),
+    ).toBeUndefined()
+    expect(
+      call("create_thread", { details: '{"error":"thread_limit_reached"}' }),
+    ).toBeUndefined()
+  })
+
+  it("a call given a thread names that thread, from the arguments the gateway saw or the agent reported", () => {
+    expect(
+      call("send_message", {
+        mcp: {
+          server: "nessa-agents",
+          tool: "send_message",
+          argumentsJson: JSON.stringify({ threadId: made, message: "go" }),
+        },
+      }),
+    ).toBe(made)
+    expect(
+      call("close_thread", {
+        input: JSON.stringify({
+          server: "nessa-agents",
+          tool: "close_thread",
+          arguments: { threadId: made },
+        }),
+      }),
+    ).toBe(made)
+  })
+
+  it("names none for another server's tool, or an argument that is not a thread id", () => {
+    expect(
+      call("send_message", {
+        mcp: {
+          server: "slack",
+          tool: "send_message",
+          argumentsJson: JSON.stringify({ threadId: made }),
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      call("send_message", {
+        mcp: {
+          server: "nessa-agents",
+          tool: "send_message",
+          argumentsJson: '{"threadId":"constructor"}',
+        },
+      }),
+    ).toBeUndefined()
+  })
+})

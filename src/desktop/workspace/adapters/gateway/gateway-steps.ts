@@ -133,6 +133,33 @@ export function shellReason(tool: ConversationTool): string | undefined {
   return typeof reason === "string" && reason.trim() !== "" ? reason.trim() : undefined
 }
 
+/** Nessa's own server of thread tools, by the name the gateway configures it under. */
+const THREAD_TOOLS = "nessa-agents"
+
+const fullId = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+
+/**
+ * `threadId` in what a call answered, as it reached the window: the answer
+ * itself, or the answer quoted inside the harness's own wrapping, its quotes
+ * escaped. The first such field is the answer's own.
+ */
+const answeredThread = new RegExp(`threadId\\\\?"\\s*:\\s*\\\\?"(${fullId})`, "i")
+
+/**
+ * The thread a call to Nessa's thread tools is about, named on its step so the
+ * row shows that thread's pill: the `threadId` it was given, or for
+ * `create_thread` the `threadId` it answered. Any other call names none.
+ */
+export function namedThread(tool: ConversationTool): string | undefined {
+  if (tool.mcp?.server !== THREAD_TOOLS) return undefined
+  const args = jsonObject(tool.mcp.argumentsJson) ?? mcpInput(jsonObject(tool.input))
+  const given = args?.threadId
+  if (typeof given === "string" && new RegExp(`^${fullId}$`, "i").test(given))
+    return given
+  if (tool.mcp.tool !== "create_thread" || tool.status !== "completed") return undefined
+  return answeredThread.exec(tool.details ?? "")?.[1]
+}
+
 /**
  * One tool call as a step of its message. Times cross from the gateway's
  * clock to this device's by the view's own `serverNowMs`, as a usage limit's
@@ -194,12 +221,14 @@ export function toolStep(
   const childSteps = (tool.steps ?? []).map((step) =>
     subagentStep(step, childEnded, onClient),
   )
+  const thread = namedThread(tool)
   return {
     kind: "step",
     step: stepKind(tool.kind),
     label: shellReason(tool) ?? tool.title,
     id: tool.toolId,
     status: stepStatus(tool.status, stepEnded),
+    ...(thread ? { detail: thread } : {}),
     ...(tool.backgroundTaskId ? { backgroundTaskId: tool.backgroundTaskId } : {}),
     ...(startedAtMs !== undefined ? { startedAtMs } : {}),
     ...(endedAtMs !== undefined ? { endedAtMs } : {}),
