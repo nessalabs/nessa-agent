@@ -3,6 +3,7 @@ id: desktop-workspace-org-offer-keeper
 title: Link the Mac to an organization and keep its offers
 kind: statechart
 status: implemented
+sourceRevision: "adefd1ec68e9e65978ffa7951b647ab1b2c24f0d"
 parent: desktop-workspace
 summary: The window links its Mac to an organization it is signed in to, and
   keeps one offer on the organization's gateway for each of the organization's
