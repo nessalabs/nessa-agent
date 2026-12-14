@@ -1189,6 +1189,7 @@ impl ConversationService {
     }
 }
 
+#[cfg(unix)]
 pub fn site_host(url: &PageUrl) -> Option<String> {
     let parsed = url::Url::parse(url.as_str()).ok()?;
     let host = parsed.host_str()?.to_owned();

@@ -304,6 +304,7 @@ pub use browser_policy::{
     OpenBrowserBridge,
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
+#[cfg(unix)]
 pub(crate) use service::browser_act::{site_host, BrowserRequest};
 pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
