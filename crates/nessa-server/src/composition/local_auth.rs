@@ -87,13 +87,16 @@ use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
 use nessa_auth::{
-    adapters::{cedar::CedarPolicyEvaluator, local::LocalCredentialStore},
+    adapters::{
+        cedar::CedarPolicyEvaluator,
+        local::{HostedBootstrapRequest, LocalCredentialStore, LocalStoreError},
+    },
     application::{
         credential_admin::{
             CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
             ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
         },
-        dto::CredentialMetadataDto,
+        dto::{CredentialMetadataDto, OrganizationInputDto},
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
         ports::{Clock, PortFuture},
@@ -265,12 +268,33 @@ pub(super) async fn product_state(
         &leader.registry_source(),
     )?);
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
-    let identity = store.identity().map_err(|_| {
-        RunError::Authentication(
-            "initialize local access with `nessa auth init --local --owner-token-file <new-path>`"
-                .into(),
-        )
-    })?;
+    let identity = match store.identity() {
+        Ok(identity) => identity,
+        Err(LocalStoreError::NotInitialized) if config.hosted_identity().is_some() => {
+            let gateway_id = Uuid::new_v4().to_string();
+            let organization_id = Uuid::new_v4().to_string();
+            tracing::info!(
+                gateway_id = %gateway_id,
+                organization_id = %organization_id,
+                "initializing hosted credential registry without local credentials",
+            );
+            store
+                .bootstrap_hosted(HostedBootstrapRequest {
+                    gateway_id,
+                    organization: OrganizationInputDto {
+                        id: organization_id,
+                    },
+                })
+                .map_err(|error| RunError::registry(error, None))?
+        }
+        Err(LocalStoreError::NotInitialized) => {
+            return Err(RunError::Authentication(
+                "initialize local access with `nessa auth init --local --owner-token-file <new-path>`"
+                    .into(),
+            ));
+        }
+        Err(error) => return Err(RunError::registry(error, None)),
+    };
     if identity.organization_ids.len() != 1 {
         return Err(RunError::Authentication(
             "local gateway requires exactly one personal organization".into(),

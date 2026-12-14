@@ -3903,7 +3903,9 @@ fn a_registry_whose_owner_is_not_an_active_admin_does_not_open() {
         let owner = changed
             .memberships
             .iter_mut()
-            .find(|membership| membership.id == original.owner_membership_id)
+            .find(|membership| {
+                Some(membership.id.as_str()) == original.owner_membership_id.as_deref()
+            })
             .unwrap();
         if disabled {
             owner.state = MembershipStateDto::Disabled;

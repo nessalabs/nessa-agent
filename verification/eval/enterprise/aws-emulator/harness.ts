@@ -30,7 +30,6 @@ import {
   freePort,
   gatewayExecutable,
   MOCK_AGENT_COMMANDS,
-  provisionOwner,
   signedOutEnvironment,
   writeAgentConfig,
 } from "../../src/gateway-env.ts"
@@ -109,7 +108,6 @@ export type SignInOptions = {
 type StartGatewayBaseOptions = {
   readonly agents?: readonly ("claude" | "codex")[]
   readonly identityProvider?: "cognito" | "oidc"
-  readonly initRegistry?: boolean
   readonly window?: boolean
   readonly env?: Readonly<Record<string, string>>
 }
@@ -1064,7 +1062,6 @@ export async function openAwsEmulator(
     const clientId = outputs.get("UserPoolClientId") ?? ""
     const deploymentId = outputs.get("GatewayDeployment") ?? "nessa"
     const rdsRootCaImported = { done: false }
-    const rdsRegistryInitialized = { done: !deployed.created }
     let gatewaySeq = 0
 
     const startGateway = async (
@@ -1172,27 +1169,11 @@ export async function openAwsEmulator(
         rdsRootCaImported.done = true
       }
 
-      let ownerTokenFile = join(instanceRoot, "owner.token")
-      const shouldInit =
-        gwOptions.initRegistry ??
-        (gwOptions.mode === "local-ledger" || !rdsRegistryInitialized.done)
-      if (shouldInit) {
-        ownerTokenFile = provisionOwner(
-          nessaBin,
-          env,
-          instanceRoot,
-          (cmd, args, runEnv) => processes.run(cmd, args, runEnv, PROCESS_TAG),
-        )
-        if (gwOptions.mode === "rds") {
-          rdsRegistryInitialized.done = true
-        }
-      }
-
       assertOpen()
       const url = `http://127.0.0.1:${port}`
       const gatewayEndpoint: GatewayEndpoint = {
         url,
-        ownerTokenFile,
+        ownerTokenFile: "",
         directory: dataDir,
         namespace: dataDir,
         appTokenFile: "",
@@ -1226,6 +1207,31 @@ export async function openAwsEmulator(
           `nessa server (${gwOptions.mode}) /health`,
         )
         assertOpen()
+        const findTokenFiles = (dir: string): string[] => {
+          if (!existsSync(dir)) return []
+          const found: string[] = []
+          for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const full = join(dir, entry.name)
+            if (entry.isDirectory()) {
+              found.push(...findTokenFiles(full))
+            } else if (entry.name.endsWith(".token")) {
+              found.push(full)
+            }
+          }
+          return found
+        }
+        assert.deepEqual(
+          findTokenFiles(instanceRoot),
+          [],
+          "hosted gateway must not write any local *.token files",
+        )
+        if (gwOptions.mode === "rds") {
+          assert.equal(
+            existsSync(join(dataDir, "auth", "credentials.v1.json")),
+            false,
+            "shared RDS hosted gateway must not write local credentials.v1.json",
+          )
+        }
       } catch (error) {
         pendingStoppers.delete(stopProc)
         await stopChild(proc)

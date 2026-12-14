@@ -306,6 +306,8 @@ test("[AWSDEP-006|test|checks-the-database-before-it-starts] the gateway starts 
     steps,
     [...steps].sort((a, b) => a - b),
   )
+  assert.ok(!script.includes("--provision-local"))
+  assert.ok(!script.includes("auth init"))
 })
 
 function sandboxRoot(provider: string, refusals = 0) {

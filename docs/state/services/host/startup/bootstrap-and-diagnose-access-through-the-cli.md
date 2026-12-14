@@ -37,7 +37,7 @@ modelCheck:
 ---
 # bootstrap and diagnose access through the CLI
 
-The CLI can diagnose an existing gateway, issue access tokens and perform explicit local setup or recovery. Starting the server does not silently create or replace its identity.
+The CLI can diagnose an existing gateway, issue access tokens and perform explicit local setup or recovery. Starting a local server does not silently create or replace a local owner identity; a hosted gateway with a configured identity provider initializes an ownerless credential registry idempotently on first boot without writing local token files, and refuses `--provision-local`.
 
 Online commands use authenticated gateway access. Offline recovery needs exclusive access to the credential file and preserves the gateway's identity. An unsafe file is left unchanged. A newly issued token is revealed once; issuing it is not automatically retried. Revocation survives restart and blocks later access checks.
 
@@ -45,6 +45,7 @@ Online commands use authenticated gateway access. Offline recovery needs exclusi
 stateDiagram-v2
     [*] --> Unprovisioned
     Unprovisioned --> Provisioning: auth init --local or server --provision-local
+    Unprovisioned --> Provisioned: server [hosted identity configured, ownerless registry]
     Provisioning --> Provisioned: Exclusive registry write confirmed
     Provisioning --> Refused: Unsafe or unavailable registry / preserve bytes
     Provisioned --> Serving: server / open existing namespace
@@ -57,7 +58,7 @@ stateDiagram-v2
     note right of Serving
         Namespace provisioning lifecycle projection.
         Doctor and token issuance are separate commands.
-        Plain server does not bootstrap; cloud is refused.
+        Plain local server does not bootstrap; hosted server initializes an ownerless registry and refuses --provision-local.
     end note
 ```
 

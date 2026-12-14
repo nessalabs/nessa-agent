@@ -14,6 +14,7 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::CredentialId,
 };
+use nessa_gateway::env::MockEnv;
 use std::{
     future::Future,
     task::{Context, Poll, Waker},
@@ -1260,4 +1261,69 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
     );
+}
+
+#[tokio::test]
+async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let first = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let first_gateway = first.routes.gateway.clone();
+    drop(first);
+
+    let auth = config.auth_directory.as_ref().unwrap();
+    for forbidden in [
+        auth.join("surfaces/nessa-cli.token"),
+        auth.join("surfaces/nessa-panel.token"),
+        auth.join("surfaces/nessa-mcp.token"),
+        data.join("owner.token"),
+    ] {
+        assert!(
+            !forbidden.exists(),
+            "hosted first boot must not write local token {}",
+            forbidden.display()
+        );
+    }
+    let store = LocalCredentialStore::open(
+        auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    let persisted = store.identity().unwrap();
+    assert_eq!(persisted.gateway_id, first_gateway.id().as_str());
+    assert_eq!(
+        persisted.organization_ids,
+        vec![first_gateway.organization_id().as_str().to_owned()]
+    );
+    assert!(matches!(
+        store.personal_owner(),
+        Err(LocalStoreError::NotInitialized)
+    ));
+    assert!(matches!(
+        store.catalogue_owner(),
+        Err(LocalStoreError::NotInitialized)
+    ));
+    drop(store);
+
+    let second = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert_eq!(second.routes.gateway, first_gateway);
+    drop(second);
+    leader.release().await.unwrap();
 }
