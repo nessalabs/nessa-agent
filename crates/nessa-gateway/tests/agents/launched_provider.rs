@@ -701,3 +701,28 @@ async fn spec_kirosi_007_opened() {
         Some(Some(AgentCredentialKind::ApiKey))
     );
 }
+
+#[tokio::test]
+async fn native_in_process_launch_records_a_subscription_lease_until_retired() {
+    let root = tempfile::tempdir().unwrap();
+    let records = Arc::new(
+        crate::agents::infrastructure::LaunchedAgentCredentials::new(Arc::new(
+            crate::agents::application::NoCredential,
+        )),
+    );
+    let codex = LaunchedProvider::launch(
+        LaunchIdentity::default_of(AgentId::CODEX),
+        Arc::new(AdmitAll),
+        model_request(root.path(), "openai", "gpt-5.4"),
+        Some(records.clone()),
+    )
+    .unwrap()
+    .provider;
+    let (_, lease) = codex.opening(Some("personal-codex")).await.unwrap();
+    assert_eq!(
+        records.started_with("personal-codex", AgentId::CODEX),
+        Some(None)
+    );
+    drop(lease);
+    assert_eq!(records.started_with("personal-codex", AgentId::CODEX), None);
+}

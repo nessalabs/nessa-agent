@@ -587,25 +587,164 @@ describe("AWS emulator end-to-end", () => {
             "egress proxy authenticated upstream call with team OpenAI key",
           )
 
+          const dayMs = 86_400_000
           const nowMs = realTimer().wallNow?.() ?? 0
-          const now = new Date(nowMs)
-          const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-            .toISOString()
-            .slice(0, 10)
-          const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-            .toISOString()
-            .slice(0, 10)
+          const from = new Date(nowMs - dayMs).toISOString().slice(0, 10)
+          const to = new Date(nowMs + 2 * dayMs).toISOString().slice(0, 10)
           const summary = await admin.client.usage.summary({
             from,
             to,
             by: "organization",
           })
           assert.equal(typeof summary.total.costMicros, "number")
-          const ledger = await admin.client.budgets.usage()
+          const allSummaryRows = async (
+            params: Parameters<typeof admin.client.usage.summary>[0],
+          ) => {
+            const rows: Awaited<ReturnType<typeof admin.client.usage.summary>>["rows"] =
+              []
+            let cursor: string | undefined
+            do {
+              const page = await admin.client.usage.summary({
+                ...params,
+                ...(cursor ? { cursor } : {}),
+              })
+              rows.push(...page.rows)
+              cursor = page.next ?? undefined
+            } while (cursor)
+            return rows
+          }
+          const allLedgerRows = async () => {
+            const rows: Awaited<ReturnType<typeof admin.client.budgets.usage>>["rows"] =
+              []
+            let cursor: string | undefined
+            do {
+              const page = await admin.client.budgets.usage({ limit: 200, cursor })
+              rows.push(...page.rows)
+              cursor = page.cursor ?? undefined
+            } while (cursor)
+            return rows
+          }
+
+          const ledger = await allLedgerRows()
           assert.ok(
-            ledger.rows.length > 0,
+            ledger.length > 0,
             "modelUsage.list recorded the completed egress call",
           )
+
+          const eve = await gw.inviteAndSignIn(admin, `eve-${runTag}@nessa.test`, {
+            role: "member",
+            displayName: "Eve",
+          })
+          try {
+            const shareResource = { kind: "conversation" as const, id: chatId }
+            const eveSubject = { kind: "person" as const, id: eve.principalId }
+            assert.equal(
+              await refusalCode(eve.client.conversation.read(chatId)),
+              "conversation_not_found",
+              "non-member eve cannot read team chat before sharing",
+            )
+            const eveShare = await admin.client.shares.grant({
+              requestId: `eve-use-${randomUUID()}`,
+              resource: shareResource,
+              subject: eveSubject,
+              access: "use",
+            })
+            assert.equal(eveShare.applied, true)
+
+            const teamRowsBefore = await allSummaryRows({ from, to, by: "team" })
+            const teamCostBefore =
+              teamRowsBefore.find((row) => row.subject.id === project.groupId)
+                ?.costMicros ?? 0
+            const seenBeforeEve = aws.modelProvider.seen().length
+
+            const evePrompt = `Eve shared team turn ${runTag}`
+            const eveWindow = await eve.window()
+            try {
+              const evePage = eveWindow.page
+              await advancedMode(evePage, abort)
+              await closeSettings(evePage, abort)
+              const using = await openSharedChat(evePage, chatId, "use", abort)
+              await mockCodex.queueTurn(SMOKE_MODEL_TURN)
+              await using.locator("textarea").fill(evePrompt)
+              await using.getByRole("button", { name: "Send", exact: true }).click({
+                timeout: 15_000,
+              })
+              assert.equal(
+                await gw.settle(admin, chatId, evePrompt),
+                "completed",
+                "eve's use-share turn sent from window completes on team egress key",
+              )
+              assert.deepEqual(
+                eveWindow.errors(),
+                [],
+                "eve window ran without console or page errors",
+              )
+            } finally {
+              await eveWindow.close()
+            }
+            const afterEve = await admin.client.conversation.read(chatId)
+            const eveTurn = afterEve.messages.find((each) => each.userText === evePrompt)
+            assert.ok(
+              JSON.stringify(eveTurn?.parts ?? []).includes("status=200"),
+              "eve's shared turn received HTTP 200 through gateway egress proxy",
+            )
+            assert.equal(eveTurn?.turnFacts?.initiatorId, eve.principalId)
+            assert.equal(eveTurn?.turnFacts?.owningGroupId, project.groupId)
+            assert.equal(eveTurn?.turnFacts?.payerKind, "team")
+            assert.equal(eveTurn?.turnFacts?.payerId, project.groupId)
+            assert.equal(eveTurn?.turnFacts?.payerFallback, false)
+
+            const eveRow = await waitFor(
+              async () => {
+                const eveLedger = await allLedgerRows()
+                return (
+                  eveLedger.find(
+                    (row) =>
+                      row.conversationId === chatId &&
+                      row.initiatorId === eve.principalId &&
+                      row.outcome === "settled",
+                  ) ?? null
+                )
+              },
+              (row) => row !== null,
+              AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+              "settled usage ledger row for eve's shared turn",
+            )
+            assert.ok(eveRow, "modelUsage.list recorded eve's shared turn")
+            assert.equal(eveRow.owningGroupId, project.groupId)
+            assert.equal(eveRow.payerKind, "team")
+            assert.equal(eveRow.payerId, project.groupId)
+            assert.equal(eveRow.outcome, "settled")
+            assert.ok(eveRow.costMicros > 0)
+
+            const eveUpstream = aws.modelProvider
+              .seen()
+              .slice(seenBeforeEve)
+              .find((record) => record.providerRequestId === eveRow.providerRequestId)
+            assert.ok(
+              eveUpstream &&
+                eveUpstream.credential === "known" &&
+                eveUpstream.account === "platform-team-egress",
+              "eve's shared turn authenticated upstream with the owning team's OpenAI key",
+            )
+
+            const byPerson = await allSummaryRows({ from, to, by: "person" })
+            const eveSummary = byPerson.find((row) => row.subject.id === eve.principalId)
+            assert.ok(
+              eveSummary && eveSummary.costMicros >= eveRow.costMicros,
+              "usage.summary by person charges eve for the shared turn",
+            )
+
+            const byTeam = await allSummaryRows({ from, to, by: "team" })
+            const teamSummary = byTeam.find((row) => row.subject.id === project.groupId)
+            assert.ok(
+              teamSummary && teamSummary.costMicros >= teamCostBefore + eveRow.costMicros,
+              "usage.summary by team adds eve's shared turn cost to the owning team",
+            )
+          } finally {
+            await eve.close()
+          }
+
           assert.deepEqual(
             adminWindow.errors(),
             [],

@@ -1,4 +1,6 @@
 use super::*;
+use crate::agents::application::{AgentCredentialFailure, AgentCredentialSource};
+use crate::agents::infrastructure::LaunchedAgentCredentials;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -12,11 +14,12 @@ use nessa_auth::{
         OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
     },
     application::ports::AccessAdmission,
-    domain::CredentialId,
+    domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_gateway::env::MockEnv;
 use std::{
     future::Future,
+    sync::Mutex,
     task::{Context, Poll, Waker},
     time::Duration,
 };
@@ -1063,6 +1066,7 @@ impl crate::agents::application::AgentCredentialSource for StoredCredential {
 fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
+    use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
     use nessa_protocol::agents::AgentId;
     use nessa_protocol::conversation::domain::ConversationId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
@@ -1071,9 +1075,16 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
     );
-    let billings = LaunchBillings(launched.clone());
+    let billings = LaunchBillings {
+        credentials: launched.clone(),
+        team_egress: false,
+    };
     let chat = ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap();
-    let billing = |agent| billings.billing(Some(&chat), agent).unwrap();
+    let owner = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Person(PrincipalId::new("alice").unwrap()),
+    );
+    let billing = |agent| billings.billing(Some(&chat), &owner, agent).unwrap();
     // Before any start: what the next start would read.
     assert_eq!(billing(AgentId::CLAUDE), AgentBilling::ApiKey);
     let first = launched.launched(
@@ -1112,24 +1123,166 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
 fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
+    use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
     use nessa_protocol::agents::AgentId;
     use nessa_protocol::conversation::domain::ConversationId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
     );
-    let billings = LaunchBillings(launched.clone());
+    let billings = LaunchBillings {
+        credentials: launched.clone(),
+        team_egress: false,
+    };
     let chat = ConversationId::new("00000000-0000-4000-8000-000000000002").unwrap();
-    let billing = || billings.billing(Some(&chat), AgentId::KIRO).unwrap();
+    let owner = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Person(PrincipalId::new("alice").unwrap()),
+    );
+    let billing = || {
+        billings
+            .billing(Some(&chat), &owner, AgentId::KIRO)
+            .unwrap()
+    };
     let running = launched.launched(&chat.to_string(), AgentId::KIRO, None);
     *stored.0.lock().unwrap() = Some(AgentCredentialKind::ApiKey);
     assert_eq!(billing(), AgentBilling::Subscription);
     assert_eq!(
-        billings.billing(Some(&chat), AgentId::OPENCODE).unwrap(),
+        billings
+            .billing(Some(&chat), &owner, AgentId::OPENCODE)
+            .unwrap(),
         AgentBilling::ApiKey
     );
     drop(running);
     assert_eq!(billing(), AgentBilling::ApiKey);
+}
+
+struct UnavailableCredential;
+
+impl AgentCredentialSource for UnavailableCredential {
+    fn read(
+        &self,
+        _: AgentId,
+    ) -> Result<Option<crate::agents::application::AgentCredential>, AgentCredentialFailure> {
+        Err(AgentCredentialFailure::Unavailable)
+    }
+}
+
+#[test]
+fn team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats_follow_credentials(
+) {
+    let stored = Arc::new(StoredCredential(Mutex::new(None)));
+    let launched = Arc::new(LaunchedAgentCredentials::new(stored));
+    let chat = ConversationId::new("00000000-0000-4000-8000-000000000003").unwrap();
+    let org = OrganizationId::new("org").unwrap();
+    let team_owner = Owner::new(
+        org.clone(),
+        OwnerRef::Group(GroupId::new("team_a").unwrap()),
+    );
+    let person_owner = Owner::new(org, OwnerRef::Person(PrincipalId::new("alice").unwrap()));
+
+    let with_egress = LaunchBillings {
+        credentials: launched.clone(),
+        team_egress: true,
+    };
+
+    let live_claude_oauth = launched.launched(
+        &chat.to_string(),
+        AgentId::CLAUDE,
+        Some(AgentCredentialKind::OAuthToken),
+    );
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CLAUDE)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    drop(live_claude_oauth);
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CLAUDE)
+            .unwrap(),
+        AgentBilling::ApiKey
+    );
+
+    let live_codex_native = launched.launched(&chat.to_string(), AgentId::CODEX, None);
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    drop(live_codex_native);
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::ApiKey
+    );
+
+    assert_eq!(
+        with_egress
+            .billing(None, &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::ApiKey
+    );
+    assert_eq!(
+        with_egress
+            .billing(None, &person_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &person_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+    assert_eq!(
+        with_egress
+            .billing(Some(&chat), &team_owner, AgentId::KIRO)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+
+    let without_egress = LaunchBillings {
+        credentials: launched,
+        team_egress: false,
+    };
+    assert_eq!(
+        without_egress
+            .billing(Some(&chat), &team_owner, AgentId::CODEX)
+            .unwrap(),
+        AgentBilling::Subscription
+    );
+
+    let unavailable_launched = Arc::new(LaunchedAgentCredentials::new(Arc::new(
+        UnavailableCredential,
+    )));
+    let unavailable_egress = LaunchBillings {
+        credentials: unavailable_launched.clone(),
+        team_egress: true,
+    };
+    assert_eq!(
+        unavailable_egress.billing(Some(&chat), &person_owner, AgentId::CLAUDE),
+        Err(AccessError::Unavailable)
+    );
+    assert_eq!(
+        unavailable_egress.billing(Some(&chat), &team_owner, AgentId::KIRO),
+        Err(AccessError::Unavailable)
+    );
+    assert_eq!(
+        unavailable_egress.billing(Some(&chat), &team_owner, AgentId::CODEX),
+        Ok(AgentBilling::ApiKey)
+    );
+    let unavailable_no_egress = LaunchBillings {
+        credentials: unavailable_launched,
+        team_egress: false,
+    };
+    assert_eq!(
+        unavailable_no_egress.billing(Some(&chat), &team_owner, AgentId::CODEX),
+        Err(AccessError::Unavailable)
+    );
 }
 
 fn uncaptured() -> nessa_gateway::agents::application::Capture {
