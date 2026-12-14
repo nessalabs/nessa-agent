@@ -1,0 +1,545 @@
+[
+  {
+    "name": "open-scope",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "open",
+      "id": "client-7",
+      "body": {
+        "scope": "team-with-dashes"
+      }
+    }
+  },
+  {
+    "name": "read-only-poll",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "open",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "capabilities": ["read", "poll"]
+      }
+    }
+  },
+  {
+    "name": "start-scan",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "changed",
+      "id": "client-7",
+      "body": {
+        "cursor": null
+      }
+    }
+  },
+  {
+    "name": "opaque-resume",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "changed",
+      "id": "client-7",
+      "body": {
+        "cursor": "cursor/=+a"
+      }
+    }
+  },
+  {
+    "name": "issue-with-custom-workflow",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "item-lifetime-8",
+            "address": {
+              "scope": "team-with-dashes",
+              "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+            },
+            "version": "e-tag-8",
+            "value": {
+              "kind": "issue",
+              "title": "Synthetic item",
+              "body": "Fixture text",
+              "workflow": {
+                "state": "review",
+                "native": "Awaiting second reader",
+                "labels": ["sev-2"]
+              },
+              "assignees": [],
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "reader",
+                  "body": "Fixture comment"
+                }
+              ],
+              "reviewHandles": ["review-1"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "renamed-address-same-lineage",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "item-lifetime-8",
+            "address": {
+              "scope": "other-scope",
+              "item": "Q-701"
+            },
+            "version": "e-tag-8",
+            "value": {
+              "kind": "issue",
+              "title": "Synthetic item",
+              "body": "Fixture text",
+              "workflow": {
+                "state": "review",
+                "native": "Awaiting second reader",
+                "labels": ["sev-2"]
+              },
+              "assignees": [],
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "reader",
+                  "body": "Fixture comment"
+                }
+              ],
+              "reviewHandles": ["review-1"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "review-with-prior-anchor",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "review-1",
+            "address": {
+              "scope": "team-with-dashes",
+              "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+            },
+            "version": "v3",
+            "value": {
+              "kind": "review",
+              "title": "Synthetic review",
+              "revisions": [
+                {
+                  "revision": "r-one",
+                  "files": [
+                    {
+                      "file": "f-one",
+                      "path": "one.txt",
+                      "source": {
+                        "kind": "diff",
+                        "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                      }
+                    },
+                    {
+                      "file": "f-two",
+                      "path": "two.txt",
+                      "source": {
+                        "kind": "checkout",
+                        "repository": "registered-two",
+                        "base": "1111111111111111111111111111111111111111",
+                        "head": "2222222222222222222222222222222222222222"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "revision": "r-two",
+                  "files": [
+                    {
+                      "file": "f-one",
+                      "path": "one.txt",
+                      "source": {
+                        "kind": "diff",
+                        "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "threads": [
+                {
+                  "thread": "t-1",
+                  "anchor": {
+                    "revision": "r-one",
+                    "file": "f-one",
+                    "side": "after",
+                    "line": 2
+                  },
+                  "resolved": false,
+                  "comments": [
+                    {
+                      "comment": "c-2",
+                      "author": "user-1",
+                      "body": "Synthetic"
+                    }
+                  ]
+                }
+              ],
+              "verdicts": [
+                {
+                  "revision": "r-one",
+                  "reviewer": "reader",
+                  "verdict": "approve"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "conditional-write",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "mutate",
+      "id": "client-7",
+      "body": {
+        "operation": "op-1",
+        "handle": "item-lifetime-8",
+        "expectedVersion": "e-tag-8",
+        "edit": {
+          "kind": "workflow",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "append-comment",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "append",
+      "id": "client-7",
+      "body": {
+        "operation": "op-2",
+        "handle": "item-lifetime-8",
+        "edit": {
+          "kind": "comment",
+          "body": "Fixture reply"
+        }
+      }
+    }
+  },
+  {
+    "name": "lost-ack",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "receipt",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "kind": "uncertain"
+      }
+    }
+  },
+  {
+    "name": "rate-limited",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "failure",
+      "id": "client-7",
+      "code": "rateLimited"
+    }
+  },
+  {
+    "name": "revoked",
+    "valid": true,
+    "frame": {
+      "v": 1,
+      "direction": "hint",
+      "kind": "revoked"
+    }
+  },
+  {
+    "name": "unclassified-page",
+    "valid": false,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "item-lifetime-8",
+            "address": {
+              "scope": "team-with-dashes",
+              "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+            },
+            "version": "e-tag-8",
+            "value": {
+              "kind": "issue",
+              "title": "Synthetic item",
+              "body": "Fixture text",
+              "workflow": {
+                "state": "review",
+                "native": "Awaiting second reader",
+                "labels": ["sev-2"]
+              },
+              "assignees": [],
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "reader",
+                  "body": "Fixture comment"
+                }
+              ],
+              "reviewHandles": ["review-1"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown-class",
+    "valid": false,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "classification": "unknown",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "item-lifetime-8",
+            "address": {
+              "scope": "team-with-dashes",
+              "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+            },
+            "version": "e-tag-8",
+            "value": {
+              "kind": "issue",
+              "title": "Synthetic item",
+              "body": "Fixture text",
+              "workflow": {
+                "state": "review",
+                "native": "Awaiting second reader",
+                "labels": ["sev-2"]
+              },
+              "assignees": [],
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "reader",
+                  "body": "Fixture comment"
+                }
+              ],
+              "reviewHandles": ["review-1"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "numeric-key",
+    "valid": false,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "item-lifetime-8",
+            "address": {
+              "scope": "team-with-dashes",
+              "item": 132
+            },
+            "version": "e-tag-8",
+            "value": {
+              "kind": "issue",
+              "title": "Synthetic item",
+              "body": "Fixture text",
+              "workflow": {
+                "state": "review",
+                "native": "Awaiting second reader",
+                "labels": ["sev-2"]
+              },
+              "assignees": [],
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "reader",
+                  "body": "Fixture comment"
+                }
+              ],
+              "reviewHandles": ["review-1"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "offset",
+    "valid": false,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "changed",
+      "id": "client-7",
+      "body": {
+        "offset": 3
+      }
+    }
+  },
+  {
+    "name": "credential-field",
+    "valid": false,
+    "frame": {
+      "v": 1,
+      "direction": "request",
+      "op": "open",
+      "id": "client-7",
+      "body": {
+        "scope": "synthetic",
+        "credential": "synthetic"
+      }
+    }
+  },
+  {
+    "name": "executable-checkout",
+    "valid": false,
+    "frame": {
+      "v": 1,
+      "direction": "reply",
+      "op": "changed",
+      "id": "client-7",
+      "classification": "localOnly",
+      "body": {
+        "cursor": "ctx:/+not-a-time==",
+        "more": false,
+        "changes": [
+          {
+            "kind": "put",
+            "handle": "review-1",
+            "address": {
+              "scope": "team-with-dashes",
+              "item": 132
+            },
+            "version": "v4",
+            "value": {
+              "kind": "review",
+              "title": "Synthetic review",
+              "revisions": [
+                {
+                  "revision": "r-one",
+                  "files": [
+                    {
+                      "file": "f-one",
+                      "path": "one.txt",
+                      "source": {
+                        "kind": "command",
+                        "command": "synthetic"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "threads": [
+                {
+                  "thread": "t-1",
+                  "anchor": {
+                    "revision": "r-one",
+                    "file": "f-one",
+                    "side": "after",
+                    "line": 2
+                  },
+                  "resolved": false,
+                  "comments": [
+                    {
+                      "comment": "c-2",
+                      "author": "user-1",
+                      "body": "Synthetic"
+                    }
+                  ]
+                }
+              ],
+              "verdicts": [
+                {
+                  "revision": "r-one",
+                  "reviewer": "reader",
+                  "verdict": "approve"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+]

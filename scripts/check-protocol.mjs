@@ -105,6 +105,14 @@ for (const { file, validate } of fixtureSpecs) {
   if (errors) fail(path, `fixture failed validation: ${JSON.stringify(errors)}`)
 }
 
+// Provider adapters share these wire vectors with the host protocol check.
+ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
+const validateProvider = ajv.compile(readJson(join(protocolDir, "providers/v1.json")))
+const providerVectors = join(protocolDir, "providers/vectors.json")
+for (const { name, valid, frame } of readJson(providerVectors)) {
+  if (validateProvider(frame) !== valid) fail(providerVectors, name)
+}
+
 const generatedFiles = Object.values(protocolOutputs)
 
 const tempDir = mkdtempSync(join(tmpdir(), "nessa-protocol-check-"))

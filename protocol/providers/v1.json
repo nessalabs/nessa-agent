@@ -1,0 +1,911 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nessa://protocol/providers/v1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/reply"
+    },
+    {
+      "$ref": "#/$defs/failure"
+    },
+    {
+      "$ref": "#/$defs/hint"
+    }
+  ],
+  "$defs": {
+    "key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "address": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "item"],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/key"
+        },
+        "item": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "classification": {
+      "enum": ["localOnly", "shareable"]
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "native", "labels"],
+      "properties": {
+        "state": {
+          "$ref": "nessa://protocol/product/v1#/$defs/IssueStatus"
+        },
+        "native": {
+          "$ref": "#/$defs/key"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        }
+      }
+    },
+    "comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comment", "author", "body"],
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/key"
+        },
+        "author": {
+          "$ref": "#/$defs/key"
+        },
+        "body": {
+          "type": "string"
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "title",
+        "body",
+        "workflow",
+        "assignees",
+        "comments",
+        "reviewHandles"
+      ],
+      "properties": {
+        "kind": {
+          "const": "issue"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "workflow": {
+          "$ref": "#/$defs/workflow"
+        },
+        "assignees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/comment"
+          }
+        },
+        "reviewHandles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        }
+      }
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "patch"],
+          "properties": {
+            "kind": {
+              "const": "diff"
+            },
+            "patch": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "repository", "base", "head"],
+          "properties": {
+            "kind": {
+              "const": "checkout"
+            },
+            "repository": {
+              "$ref": "#/$defs/key"
+            },
+            "base": {
+              "$ref": "#/$defs/key"
+            },
+            "head": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        }
+      ]
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "path", "source"],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/key"
+        },
+        "path": {
+          "$ref": "#/$defs/key"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "files"],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/key"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "file", "side", "line"],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/key"
+        },
+        "file": {
+          "$ref": "#/$defs/key"
+        },
+        "side": {
+          "enum": ["before", "after"]
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thread", "anchor", "resolved", "comments"],
+      "properties": {
+        "thread": {
+          "$ref": "#/$defs/key"
+        },
+        "anchor": {
+          "$ref": "#/$defs/anchor"
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/comment"
+          }
+        }
+      }
+    },
+    "verdict": {
+      "enum": ["approve", "requestChanges", "comment"]
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "title", "revisions", "threads", "verdicts"],
+      "properties": {
+        "kind": {
+          "const": "review"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/revision"
+          }
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/thread"
+          }
+        },
+        "verdicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["revision", "reviewer", "verdict"],
+            "properties": {
+              "revision": {
+                "$ref": "#/$defs/key"
+              },
+              "reviewer": {
+                "$ref": "#/$defs/key"
+              },
+              "verdict": {
+                "$ref": "#/$defs/verdict"
+              }
+            }
+          }
+        }
+      }
+    },
+    "change": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "handle", "address", "version", "value"],
+          "properties": {
+            "kind": {
+              "const": "put"
+            },
+            "handle": {
+              "$ref": "#/$defs/key"
+            },
+            "address": {
+              "$ref": "#/$defs/address"
+            },
+            "version": {
+              "$ref": "#/$defs/key"
+            },
+            "value": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/issue"
+                },
+                {
+                  "$ref": "#/$defs/review"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "handle"],
+          "properties": {
+            "kind": {
+              "const": "remove"
+            },
+            "handle": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        }
+      ]
+    },
+    "caps": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "read",
+          "comment",
+          "writeBack",
+          "assign",
+          "linkChange",
+          "push",
+          "poll",
+          "verdict"
+        ]
+      }
+    },
+    "append": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "body"],
+          "properties": {
+            "kind": {
+              "const": "comment"
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "anchor", "body"],
+          "properties": {
+            "kind": {
+              "const": "thread"
+            },
+            "anchor": {
+              "$ref": "#/$defs/anchor"
+            },
+            "body": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "edit": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "workflow"],
+          "properties": {
+            "kind": {
+              "const": "workflow"
+            },
+            "workflow": {
+              "$ref": "#/$defs/workflow"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "assignees"],
+          "properties": {
+            "kind": {
+              "const": "assign"
+            },
+            "assignees": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "reviewHandle"],
+          "properties": {
+            "kind": {
+              "const": "linkChange"
+            },
+            "reviewHandle": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "revision", "verdict"],
+          "properties": {
+            "kind": {
+              "const": "verdict"
+            },
+            "revision": {
+              "$ref": "#/$defs/key"
+            },
+            "verdict": {
+              "$ref": "#/$defs/verdict"
+            }
+          }
+        }
+      ]
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cursor", "more", "changes"],
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/key"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/change"
+          }
+        }
+      }
+    },
+    "request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "op", "id", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "request"
+            },
+            "op": {
+              "const": "open"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scope"],
+              "properties": {
+                "scope": {
+                  "$ref": "#/$defs/key"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "op", "id", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "request"
+            },
+            "op": {
+              "const": "visible"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["handle", "version"],
+              "properties": {
+                "handle": {
+                  "$ref": "#/$defs/key"
+                },
+                "version": {
+                  "$ref": "#/$defs/key"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "op", "id", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "request"
+            },
+            "op": {
+              "const": "changed"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["cursor"],
+              "properties": {
+                "cursor": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/key"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "op", "id", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "request"
+            },
+            "op": {
+              "const": "append"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operation", "handle", "edit"],
+              "properties": {
+                "operation": {
+                  "$ref": "#/$defs/key"
+                },
+                "handle": {
+                  "$ref": "#/$defs/key"
+                },
+                "edit": {
+                  "$ref": "#/$defs/append"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "op", "id", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "request"
+            },
+            "op": {
+              "const": "mutate"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operation", "handle", "expectedVersion", "edit"],
+              "properties": {
+                "operation": {
+                  "$ref": "#/$defs/key"
+                },
+                "handle": {
+                  "$ref": "#/$defs/key"
+                },
+                "expectedVersion": {
+                  "$ref": "#/$defs/key"
+                },
+                "edit": {
+                  "$ref": "#/$defs/edit"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "op", "id", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "request"
+            },
+            "op": {
+              "const": "receipt"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operation"],
+              "properties": {
+                "operation": {
+                  "$ref": "#/$defs/key"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reply": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "id", "op", "classification", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "reply"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "op": {
+              "const": "open"
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["capabilities"],
+              "properties": {
+                "capabilities": {
+                  "$ref": "#/$defs/caps"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "id", "op", "classification", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "reply"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "op": {
+              "const": "visible"
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [],
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "id", "op", "classification", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "reply"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "op": {
+              "const": "changed"
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            },
+            "body": {
+              "$ref": "#/$defs/page"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "id", "op", "classification", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "reply"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "op": {
+              "const": "append"
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["version"],
+              "properties": {
+                "version": {
+                  "$ref": "#/$defs/key"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "id", "op", "classification", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "reply"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "op": {
+              "const": "mutate"
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            },
+            "body": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["version"],
+              "properties": {
+                "version": {
+                  "$ref": "#/$defs/key"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["v", "direction", "id", "op", "classification", "body"],
+          "properties": {
+            "v": {
+              "const": 1
+            },
+            "direction": {
+              "const": "reply"
+            },
+            "id": {
+              "$ref": "#/$defs/key"
+            },
+            "op": {
+              "const": "receipt"
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            },
+            "body": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "version"],
+                  "properties": {
+                    "kind": {
+                      "const": "applied"
+                    },
+                    "version": {
+                      "$ref": "#/$defs/key"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "const": "unapplied"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": {
+                      "const": "uncertain"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "direction", "id", "code"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "direction": {
+          "const": "failure"
+        },
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "code": {
+          "enum": [
+            "revoked",
+            "rateLimited",
+            "cursorExpired",
+            "conflict",
+            "unavailable",
+            "unsupported",
+            "uncertain"
+          ]
+        }
+      }
+    },
+    "hint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "direction", "kind"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "direction": {
+          "const": "hint"
+        },
+        "kind": {
+          "enum": ["changed", "revoked", "capabilitiesChanged"]
+        }
+      }
+    }
+  }
+}

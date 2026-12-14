@@ -1,0 +1,107 @@
+# Issue and review providers, version 1 (proposed)
+
+The [schema](v1.json) describes UTF-8 JSON messages, one per LF-terminated
+line on a dedicated stdio pipe. Resolve the referenced IssueStatus from
+[product/v1.json](../product/v1.json). A frame has a 1 MiB limit including LF.
+Reject a longer line while reading. Reject malformed UTF-8, duplicate object
+members, unknown fields, versions or frame variants, and terminate the channel.
+A host picks the executable from local configuration. No frame can start a
+process, choose a URL to fetch or supply a shell fragment.
+
+**Session.** Each process session belongs to one host principal, connection,
+authority epoch and requested scope. Send open first. A successful open
+attests the adapter can currently access that scope. Read requires the read
+capability and a successful open for the same principal and scope. Revalidate
+the scope with a fresh open and each referenced item with visible(handle,
+version) before a read or delivery, including both endpoints of cached links,
+and before a write. Visible verifies current upstream access and classification
+for that exact version. A missing or inaccessible item returns revoked and a
+superseded version returns conflict. Suppress its projection until a new sync.
+Every visibility response can tighten the classification. On an unavailable provider, fail closed. Serialize calls and
+match id and operation on success, id on failure. Reject stale or unsolicited
+replies. Hints can arrive between frames. A revoked hint fences the entire
+session immediately, including outstanding responses. A change hint schedules
+changed from the last committed cursor. An updated capability hint requires
+a new handshake. A poll-capable provider supports periodic wakeups. Push-only
+providers must signal catch-up on opening a session and after reconnect.
+
+**Data.** Treat every successful reply as one classified value, including
+its addresses, cursor and capabilities. Mixed pages take the most restrictive
+classification. Every request and error is machine-local by default. The
+host also applies its own more restrictive residency and Cedar decisions as
+described in [ADR 2269](../../docs/adr/todo/2269-issue-and-review-providers.md).
+An authenticated host channel supplies the destination machine identity.
+A provider cannot name that identity or authorize a transfer.
+
+**Identity.** The host maps (connection, handle) to a host-minted ID. A
+handle represents one lineage, including moves, for that connection's
+lifetime. The adapter must persist surrogate handles when native IDs can
+change or be reused. If continuity cannot be established, publish removal
+and a fresh handle. A put replaces the previous visible address. Address
+reuse cannot resurrect an old host link. A removal withdraws visibility in
+the session's scope only. A move between scopes emits removal for the old
+scope and put under the same handle in the new scope. A host that lacks
+access to the destination sees only removal. A late removal from the old
+scope must not delete the new binding. Host-owned links identify both ends
+by host ID. A provider write of linkChange uses handles within one connection.
+Sync returns the issue's full reviewHandles set and its current comments with
+connection-local identities scoped to the parent. Resolve each review handle
+through the host binding, requiring access to both endpoints before display.
+Conversation and local-change links stay host-owned.
+
+**Sync.** Null starts a consistent full scan of one scope. Non-null resumes
+the exact opaque token. The provider returns ordered changes and a durable
+next cursor, even on an empty page. More means fetch again immediately.
+A response with more=true must advance. More=false completes the scan;
+future polls resume from its cursor. Serialize per-scope sync. Commit all
+records, host identity bindings, audit and cursor atomically, conditional
+on the input cursor and current authority epoch. A partial page, a crash
+before commit or a failed validation leaves the previous checkpoint intact.
+The adapter must be able to replay a response without gaps from that cursor.
+On cursorExpired stage a new full scan under a fresh generation and hide
+stale visibility pending reconciliation. Only its final commit retires
+missing bindings. Revocation invalidates staging and outstanding reads.
+Rate limiting retains the checkpoint and enters bounded exponential backoff.
+
+**Workflow and mutations.** Nessa's board uses the fixed state referenced
+by the schema. Native workflow name and labels accompany it on reads and
+writes. Preserve unrelated native fields on a write. On a mapping the adapter
+cannot round-trip, return unsupported before acting. Comment and thread
+require comment, workflow requires writeBack, assign requires assign,
+linkChange requires linkChange, and verdict requires verdict. Read alone
+is read-only. Append carries an operation ID. Appending a comment changes no existing
+comment and needs no object-wide compare-and-set. An anchored thread append
+requires its immutable revision and file to exist. Mutate carries an operation
+ID and an expected opaque object version. Persist each intent before dispatch.
+For mutate, atomically compare the version before applying the requested change. Conflicts retain both versions for
+explicit resolution. Reusing an operation ID binds the original payload and
+outcome. After an interrupted call query receipt first. Only an authoritative
+unapplied result permits retry of the same operation. An adapter without
+upstream deduplication must journal uncertainty before dispatch and answer
+uncertain across restart when it cannot establish the outcome. Disable mutation capabilities that require conditional updates if the adapter
+cannot honor them. Preserve the GitHub board's read-only grant on migration.
+Treat every provider write as egress to its upstream. Check the complete
+provenance of the payload and target metadata before dispatch, including
+comments and issue-to-review links. Deny local-only dependent writes even
+when both adapters run on the originating machine.
+
+**Review.** The revisions array is in publication order, oldest first.
+Revision and file handles are scoped to the review and revision respectively.
+A host rejects duplicate members by identity and dangling anchors or verdicts.
+Old anchors stay on their original revision. Each file carries either a
+provider patch (including uploaded snapshots), or a declared local repository
+binding and immutable base/head revisions. Resolve checkout only against a
+locally registered repository and verified immutable object IDs. Read objects
+through the host's git adapter without external helpers, hooks or checkout of
+provider paths. Display paths as data. Multiple files can name different
+repositories. A verdict applies to exactly the specified revision.
+
+**Errors.** Revoked closes access. Conflict requires a fresh version.
+Unavailable and rateLimited are retriable reads. CursorExpired requires
+reconciliation. Unsupported removes the indicated affordance pending discovery.
+Uncertain blocks automatic redispatch. No free-text diagnostics cross the
+wire. Issue and review updates are whole replacements. Objects exceeding the
+frame limit require a later bounded artifact-transfer contract.
+
+The [wire fixtures](vectors.json) exercise decoding. Behavioral conformance
+also requires the scenarios in the [feature plan](../../design/features/issues/providers.md).

@@ -83,6 +83,8 @@ authorization and parent identity.
 
 ## Todo — implementation priority
 
+[2269 — Issue and review providers](todo/2269-issue-and-review-providers.md) proposes the provider process and host enforcement boundary.
+
 Completed ADR numbers stay unchanged. The pending records below happen to be
 numbered in their agreed priority order, because they were written when a number
 meant "next in line"; 0010 is already implemented. That coincidence ends with
