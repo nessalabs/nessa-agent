@@ -39,3 +39,42 @@ impl Probe {
         (self, calls)
     }
 }
+
+struct Observed {
+    host: Arc<dyn Host>,
+    after_intent: Box<dyn Fn() + Send + Sync>,
+    first: std::sync::Once,
+    launches: Arc<AtomicUsize>,
+}
+
+impl Host for Observed {
+    fn start(&self) -> Result<HarnessProcess, Unavailable> {
+        self.launches.fetch_add(1, Ordering::SeqCst);
+        self.host.start()
+    }
+
+    fn record(&self, evidence: Evidence) -> Result<(), Unavailable> {
+        let intent = evidence.phase == Phase::Started;
+        self.host.record(evidence)?;
+        if intent {
+            self.first.call_once(|| (self.after_intent)());
+        }
+        Ok(())
+    }
+}
+
+impl Probe {
+    pub(crate) fn observe_first_intent(
+        mut self,
+        after_intent: impl Fn() + Send + Sync + 'static,
+    ) -> (Self, Arc<AtomicUsize>) {
+        let launches = Arc::new(AtomicUsize::new(0));
+        self.host = Arc::new(Observed {
+            host: self.host,
+            after_intent: Box::new(after_intent),
+            first: std::sync::Once::new(),
+            launches: launches.clone(),
+        });
+        (self, launches)
+    }
+}

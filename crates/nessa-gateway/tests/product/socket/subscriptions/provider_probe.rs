@@ -309,3 +309,72 @@ async fn audit_outage_blocks_launch_but_allows_cleanup_until_release() {
         client.close().await;
     }
 }
+
+fn failed_attempt(root: &TempDir, phase: &str) -> String {
+    assert!(!root.path().join("started").exists());
+    let rows = records(root);
+    assert_eq!(rows.len(), 2);
+    let operation = rows[0]["operation"].as_str().unwrap().to_owned();
+    uuid::Uuid::parse_str(&operation).unwrap();
+    for row in &rows {
+        assert_eq!(row["operation"], operation);
+        assert_eq!(row["organization"], "organization");
+        assert_eq!(row["principal"], "principal");
+        assert_eq!(row["credential_id"], "credential");
+    }
+    assert!(rows.iter().any(|row| row["phase"] == "Started"));
+    assert!(rows.iter().any(|row| row["phase"] == phase));
+    operation
+}
+
+async fn recovered(root: &TempDir, mut client: Client, previous: String) {
+    assert_eq!(call(&mut client).await["payload"], json!({"readable":true}));
+    assert!(root.path().join("started").exists());
+    let rows = records(root);
+    assert_eq!(rows.len(), 4);
+    let ran = rows
+        .iter()
+        .find(|r| r["phase"]["Ran"]["exchange"] == "Readable")
+        .unwrap();
+    assert_ne!(ran["operation"], previous);
+    assert!(rows
+        .iter()
+        .any(|r| r["phase"] == "Started" && r["operation"] == ran["operation"]));
+    client.close().await;
+}
+
+#[tokio::test]
+async fn spec_provider_007_lost_admission_after_intent_never_launches() {
+    let (root, probe) = registration("read", "organization", "principal");
+    let (state, authority) = fixture(MembershipRole::Admin);
+    grants(&authority, &["server.read", "credential.manage"]);
+    let session = authenticate(&state).await;
+    let revoke = authority.clone();
+    let (probe, launches) = probe.observe_first_intent(move || grants(&revoke, &["server.read"]));
+    let mut client = connect(state.with_provider_probe(probe), &session);
+    assert_eq!(call(&mut client).await["error"]["code"], "forbidden");
+    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let operation = failed_attempt(&root, "NotLaunched");
+    grants(&authority, &["server.read", "credential.manage"]);
+    recovered(&root, client, operation).await;
+    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn spec_provider_007_missing_executable_releases_registration_for_retry() {
+    let (root, probe) = registration("read", "organization", "principal");
+    let (probe, launches) = probe.observe_first_intent(|| {});
+    let (mut client, _) = start_client(MembershipRole::Admin, probe).await;
+    let program = root.path().join("provider");
+    let saved = root.path().join("saved");
+    fs::rename(&program, &saved).unwrap();
+    assert_eq!(
+        call(&mut client).await["error"]["code"],
+        "temporarily_unavailable"
+    );
+    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let operation = failed_attempt(&root, "StartFailed");
+    fs::rename(saved, program).unwrap();
+    recovered(&root, client, operation).await;
+    assert_eq!(launches.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
