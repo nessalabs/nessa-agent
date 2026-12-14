@@ -422,7 +422,7 @@
               "handle": "item-lifetime-8",
               "address": {
                 "scope": "team-with-dashes",
-                "item": 132
+                "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
               },
               "version": "e-tag-8",
               "contentKind": "issue"
