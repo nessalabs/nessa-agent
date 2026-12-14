@@ -16,6 +16,8 @@ sources:
   - crates/nessa-conversation/src/application/service/artifact_reads.rs
   - crates/nessa-conversation/src/application/service/artifact_comments.rs
   - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
+  - src/desktop/workspace/ui/artifacts/artifact-document.tsx
+  - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
   - crates/nessa-gateway/src/product/conversation.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
@@ -27,15 +29,17 @@ model:
 modelCheck:
   sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
   checker: tlc-1.7.4
-  date: 2026-12-10T14:43:38.297Z
+  date: 2026-12-14T08:15:08.944Z
   config: tla/services/gateway/ArtifactAsk.cfg
-  modelDigest: edcb133723cf2e2e0d49be6868146c4dc0269ab3a0fb298e028cce3bdadccae2
-  states: 792
+  modelDigest: 747e774c37fc0453d0d1c09d96d3050bf1f2eae1ea1450610338e94dc2aed2a9
+  states: 426
   held:
     - AskedVersionShown
     - RenderedWhenGiven
     - PagesOneVersion
     - RepliesAreTheAgents
+    - WritesFromLiveDelivery
+    - LeaseIsCurrent
   broke: []
   unchecked: []
 ---
@@ -50,7 +54,8 @@ stateDiagram-v2
     [*] --> Queued: send or steer with artifact / ask kept on the turn as sent
     Queued --> Running: turn given to the agent / render the ask from what the chat lists now
     Running --> Queued: restart / render again at the next delivery
-    Running --> Running: read_artifact, list_artifact_comments, reply_to_artifact_comment, edit_artifact
+    Running --> Running: read_artifact, list_artifact_comments
+    Running --> Running: reply_to_artifact_comment, edit_artifact naming the thread [this delivery's lease is live, store holds the thread]
     Running --> Ended: turn settles
     Ended --> [*]
 ```
@@ -77,6 +82,23 @@ stateDiagram-v2
   hold. It is written under the session lock only while the turn's lease is
   still the chat's live lease (`lease_ended` otherwise) and the artifact is
   still listed.
+- **Asking from a comment thread (proposed, plan item E).** An ask may name
+  a thread: from a new comment or a reply with Ask on, from the thread's
+  "Ask agent to edit" box, or by typing the agent's name. The send is
+  refused unless the comment store holds that thread on that artifact. Each
+  delivery opens a lease that a restart or the turn's end closes, and every
+  write for the turn, a reply in the thread or an edit naming the thread as
+  its cause, carries the lease of the delivery that made it. It lands under
+  the session lock only while that lease is live (`lease_ended`) and the
+  store holds the thread (`comment_target_gone`), so a process left from an
+  earlier delivery writes nothing. The edit records the thread on the new
+  version, and the thread's "Edited" rows are read from those records. The
+  thread's own life (replies, resolve, removal) is
+  [Comments on an artifact](artifact-comments.md): a resolved thread still
+  takes the agent's replies, a removed one takes none. Which turn runs next
+  is the chat's turn queue; one turn answers one ask. What the desktop shows
+  meanwhile is
+  [Show the agent working on a thread](../desktop/workspace/artifact-thread-working.md).
 - **Who may.** Reading and listing are admitted as reading the chat's turns;
   replying and editing as publishing. Both run in report-started turns, which
   are not owner-initiated.
@@ -92,6 +114,8 @@ desktop phase's.
 | `RenderedWhenGiven` | Each delivery renders the artifact as the chat lists it at that delivery. |
 | `PagesOneVersion` | Every page of one read is of the version its first page answered. |
 | `RepliesAreTheAgents` | The agent's replies are the agent's, for the person, from a running turn on a listed artifact. |
+| `WritesFromLiveDelivery` | A reply or caused edit lands only from the turn's current, running delivery, into a thread the store still holds. |
+| `LeaseIsCurrent` | The chat's live lease always belongs to the current delivery of a running turn. |
 
 The negative controls are in
 [artifact-ask.mjs](../../../../scripts/state-docs/probes/artifact-ask.mjs).
