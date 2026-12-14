@@ -294,7 +294,7 @@ impl SourceNotifier for Told {
 }
 
 struct World {
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
     service: IssuesService,
     sources: Arc<IssueSources>,
     store: Arc<LocalIssueStore>,
@@ -308,10 +308,22 @@ fn world() -> World {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
     let clock = Arc::new(Clock(AtomicI64::new(1_000_000)));
     let a = Github::new(101, "nessalabs/alpha");
     let b = Github::new(202, "nessalabs/beta");
+    open_world(directory, clock, a, b)
+}
+
+fn open_world(
+    directory: tempfile::TempDir,
+    clock: Arc<Clock>,
+    a: Arc<Github>,
+    b: Arc<Github>,
+) -> World {
+    let path = directory.path().join("private/issues.sqlite3");
+    let (store, reset) = LocalIssueStore::open_or_reset(&path).unwrap();
+    assert!(!reset);
+    let store = Arc::new(store);
     let told = Arc::new(Told::default());
     let sources = IssueSources::new(
         store.clone(),
@@ -328,7 +340,7 @@ fn world() -> World {
     .with_sources(sources.clone());
     sources.set_autorun(false);
     World {
-        _directory: directory,
+        directory,
         service,
         sources,
         store,
@@ -363,6 +375,21 @@ fn repo(name: &str) -> GithubRepo {
 }
 
 impl World {
+    fn restart(self) -> Self {
+        let Self {
+            directory,
+            clock,
+            a,
+            b,
+            service,
+            sources,
+            store,
+            told,
+        } = self;
+        drop((service, sources, store, told));
+        open_world(directory, clock, a, b)
+    }
+
     async fn track(&self, name: &str) -> SourceView {
         self.sources
             .set(
@@ -961,7 +988,7 @@ async fn a_scan_left_mid_way_keeps_its_last_entry_for_the_next_run() {
 }
 
 #[tokio::test]
-async fn a_big_repository_pages_over_several_runs_and_saves_its_place() {
+async fn a_big_repository_resumes_after_restart_with_the_same_mirrors() {
     let world = world();
     for number in 1..=520 {
         world.a.open(number, &format!("Issue {number}"));
@@ -974,7 +1001,15 @@ async fn a_big_repository_pages_over_several_runs_and_saves_its_place() {
         (row.outcome, row.read, row.synced_at),
         (Some(SyncOutcome::Paging), 500, None)
     );
+    let first_id = world.mirror(1).await.id;
+    let boundary_id = world.mirror(500).await.id;
+    let world = world.restart();
+    assert_eq!(world.row().await, row);
+    let before = world.a.changed_calls.load(Ordering::SeqCst);
     let second = world.run().await;
+    assert_eq!(world.a.changed_calls.load(Ordering::SeqCst) - before, 1);
+    assert_eq!(world.mirror(1).await.id, first_id);
+    assert_eq!(world.mirror(500).await.id, boundary_id);
     assert_eq!((second.created, second.more), (20, false), "{second:?}");
     assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
     for number in [1, 500, 501, 520] {
