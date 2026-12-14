@@ -217,6 +217,8 @@ pub(in crate::infrastructure::acp::vendors::claude) fn frame_trace_arguments(
     }
 }
 
+const MAX_PARENT_CHAIN_DEPTH: usize = 64;
+
 #[derive(Clone, Default)]
 pub(in crate::infrastructure::acp::vendors::claude) struct ParentTools {
     top_level: HashSet<String>,
@@ -248,13 +250,42 @@ impl ParentTools {
                 .filter(|(latest_id, _)| latest_id == id)
                 .map(|(_, parent)| parent)
         })?;
-        for _ in 0..64 {
+        for _ in 0..MAX_PARENT_CHAIN_DEPTH {
             let Some(next) = self.subagents.get(current.as_str()) else {
                 return Some(current.clone());
             };
             current = next;
         }
         Some(current.clone())
+    }
+
+    fn max_descendant_hops(&self, target: &str) -> usize {
+        if !self
+            .subagents
+            .values()
+            .any(|parent| parent.as_str() == target)
+        {
+            return 0;
+        }
+        let mut frontier: Vec<&str> = vec![target];
+        let mut depth = 0usize;
+        while !frontier.is_empty() {
+            let mut next = Vec::new();
+            for (child, parent) in &self.subagents {
+                if frontier.contains(&parent.as_str()) {
+                    next.push(child.as_str());
+                }
+            }
+            if next.is_empty() {
+                break;
+            }
+            depth += 1;
+            if depth > MAX_PARENT_CHAIN_DEPTH {
+                return depth;
+            }
+            frontier = next;
+        }
+        depth
     }
 
     fn prepare(
@@ -264,6 +295,11 @@ impl ParentTools {
         is_declined: bool,
     ) -> Result<ParentAction, AgentError> {
         let Some(raw) = frame_parent_tool_id(value)? else {
+            if let Some((latest_id, latest_parent)) = &self.latest_unretained {
+                if latest_id == id {
+                    return Ok(ParentAction::TransientSubagent(latest_parent.clone()));
+                }
+            }
             if self.subagents.contains_key(id)
                 || self.top_level.contains(id)
                 || self.top_level.len() >= MAX_TOOLS
@@ -280,25 +316,38 @@ impl ParentTools {
         }
         let direct = ToolCallId::new(raw).map_err(|error| protocol(&error.to_string()))?;
         let mut current = direct.as_str();
-        let mut settled = false;
-        for _ in 0..64 {
-            let Some(next) = self.subagents.get(current) else {
-                settled = true;
-                break;
-            };
+        let mut ancestor_hops = 0usize;
+        while let Some(next) = self.subagents.get(current) {
             if next.as_str() == id {
                 return Err(protocol("tool parent cycle"));
             }
+            ancestor_hops += 1;
+            if ancestor_hops >= MAX_PARENT_CHAIN_DEPTH {
+                return Err(protocol("tool parent chain too deep"));
+            }
             current = next.as_str();
-        }
-        if !settled {
-            return Err(protocol("tool parent chain too deep"));
         }
         if let Some(existing) = self.subagents.get(id) {
             if existing != &direct {
                 return Err(protocol("tool parent identity changed"));
             }
             return Ok(ParentAction::NoChange);
+        }
+        let descendant_hops = self.max_descendant_hops(id);
+        if descendant_hops
+            .saturating_add(1)
+            .saturating_add(ancestor_hops)
+            > MAX_PARENT_CHAIN_DEPTH
+        {
+            return Err(protocol("tool parent chain too deep"));
+        }
+        if let Some((latest_id, latest_parent)) = &self.latest_unretained {
+            if latest_id == id {
+                if latest_parent != &direct {
+                    return Err(protocol("tool parent identity changed"));
+                }
+                return Ok(ParentAction::TransientSubagent(direct));
+            }
         }
         if self.subagents.len() >= MAX_TOOLS {
             if is_declined {

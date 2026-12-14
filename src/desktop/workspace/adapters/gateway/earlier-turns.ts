@@ -24,6 +24,7 @@ export interface EarlierTurns {
 export interface Unread {
   readonly runs: readonly { readonly from: number; readonly to: number }[]
   readonly heads: readonly number[]
+  readonly headStarts?: Readonly<Record<number, string>>
 }
 
 export type ViewWithEarlier = ConversationView & { readonly unread: Unread }
@@ -359,6 +360,7 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   entries.sort((a, b) => a.place - b.place)
   const runs: { from: number; to: number }[] = []
   const heads: number[] = []
+  const headStarts: Record<number, string> = {}
   const skipped = held.skipped
   const unreadOne = (from: number, to: number) => {
     if (to <= from) return
@@ -382,7 +384,10 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   let next = 0
   for (const { place, turn } of entries) {
     unread(next, place)
-    if (turn.message.startsAt !== undefined && !skipped?.has(place)) heads.push(place)
+    if (turn.message.startsAt !== undefined && !skipped?.has(place)) {
+      heads.push(place)
+      headStarts[place] = `${turn.message.startsAt.part}:${turn.message.startsAt.byte}`
+    }
     messages.push(turn.message)
     heldTools.push(...turn.tools)
     next = Math.max(next, place + 1)
@@ -412,7 +417,13 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
         : view.handoffs,
     earlier,
     truncated: view.truncated || held.truncated,
-    unread: earlier ? { runs, heads } : nothingUnread,
+    unread: earlier
+      ? {
+          runs,
+          heads,
+          ...(Object.keys(headStarts).length > 0 ? { headStarts } : {}),
+        }
+      : nothingUnread,
   }
 }
 

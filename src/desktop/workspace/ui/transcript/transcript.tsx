@@ -553,32 +553,27 @@ export const Transcript = memo(function Transcript({
 
   const edgeKey = useMemo(() => {
     if (edge === null) return null
+    const headStarts = unread?.headStarts
+    const headStart =
+      headStarts !== undefined && Object.hasOwn(headStarts, edge) ? headStarts[edge] : ""
     const state = messages
       .filter(
         (message) =>
           (message.role === "user" || message.role === "agent") && message.turn === edge,
       )
       .map((message) => {
-        const first = message.parts[0]
-        const head =
-          first === undefined
-            ? ""
-            : first.kind === "text"
-              ? `t:${first.text.length}:${first.text.slice(0, 32)}`
-              : first.kind === "step"
-                ? `s:${first.id ?? first.label}`
-                : first.kind
         const status =
           message.role === "agent"
             ? `${message.working ? "w" : "s"}:${message.terminal?.status ?? ""}`
             : ""
-        return `${message.role}:${message.id}:${status}:${message.parts.length}:${head}`
+        return `${message.role}:${message.id}:${status}`
       })
       .join(",")
     const kind = unread?.heads.includes(edge) ? "h" : "r"
-    return `${edge}|${kind}|${state}`
+    return `${edge}|${kind}|${headStart}|${state}`
   }, [edge, messages, unread])
 
+  const sessionRef = useRef(sessionId)
   const unreadRef = useRef(unread)
   unreadRef.current = unread
   const edgeRef = useRef(edge)
@@ -593,6 +588,18 @@ export const Transcript = memo(function Transcript({
   const stalledKeyRef = useRef<string | null>(null)
   const attemptRef = useRef(0)
   const earlierFrameRef = useRef<number | null>(null)
+  if (sessionRef.current !== sessionId) {
+    sessionRef.current = sessionId
+    attemptRef.current += 1
+    if (earlierFrameRef.current !== null) {
+      cancelAnimationFrame(earlierFrameRef.current)
+      earlierFrameRef.current = null
+    }
+    nearRef.current = false
+    readingRef.current = false
+    stalledKeyRef.current = null
+    wanted.current = new Set()
+  }
   const [earlierLoading, setEarlierLoading] = useState(false)
   const [growsUp, setGrowsUp] = useState<string | null>(null)
   const pumpRef = useRef<() => void>(() => {})
@@ -647,7 +654,11 @@ export const Transcript = memo(function Transcript({
     })
   }, [dispatch, sessionId])
   pumpRef.current = pump
-  useEffect(
+  useLayoutEffect(() => {
+    setEarlierLoading(false)
+    setGrowsUp(null)
+  }, [sessionId])
+  useLayoutEffect(
     () => () => {
       attemptRef.current += 1
       if (earlierFrameRef.current !== null) {
@@ -658,10 +669,8 @@ export const Transcript = memo(function Transcript({
       readingRef.current = false
       stalledKeyRef.current = null
       wanted.current = new Set()
-      setEarlierLoading(false)
-      setGrowsUp(null)
     },
-    [sessionId],
+    [],
   )
   useEffect(() => {
     if (edgeKey !== stalledKeyRef.current) stalledKeyRef.current = null

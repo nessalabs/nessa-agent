@@ -173,7 +173,11 @@ describe("earlier turns", () => {
     const piece = turn("e", 4, ["tail"], { userText: "", startsAt: { part: 1, byte: 0 } })
     const shown = view(conversationId, { earlier: true, messages: [piece] })
     const first = withEarlier(shown, noTurns)
-    expect(first.unread).toEqual({ runs: [{ from: 0, to: 4 }], heads: [4] })
+    expect(first.unread).toEqual({
+      runs: [{ from: 0, to: 4 }],
+      heads: [4],
+      headStarts: { 4: "1:0" },
+    })
     const read = nextRead(first, [4])
     expect(read).toEqual({ place: 4, before: startOf(piece), end: startOf(piece) })
     const held = withPage(

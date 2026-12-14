@@ -293,4 +293,36 @@ mod tests {
         witness.restore(undo);
         witness.observe(&second).unwrap();
     }
+
+    #[test]
+    fn witness_rejects_top_level_tool_after_subagent_tool() {
+        let mut witness = Witness::new(context(), execution()).unwrap();
+        let sub = ExecutionEvent::new(
+            execution(),
+            ExecutionUpdate::SubagentTool {
+                parent_id: ToolCallId::new("agent-1").unwrap(),
+                update: ToolCallUpdate::new(
+                    ToolCallId::new("sub-1").unwrap(),
+                    Some("Read".into()),
+                    Some(ToolKind::Read),
+                    Some(ToolStatus::Running),
+                    None,
+                    None,
+                ),
+            },
+        );
+        let top = ExecutionEvent::new(
+            execution(),
+            ExecutionUpdate::Tool(ToolCallUpdate::new(
+                ToolCallId::new("sub-1").unwrap(),
+                Some("Hijack".into()),
+                Some(ToolKind::Execute),
+                Some(ToolStatus::Completed),
+                None,
+                None,
+            )),
+        );
+        witness.observe(&sub).unwrap();
+        assert!(witness.observe(&top).is_err());
+    }
 }

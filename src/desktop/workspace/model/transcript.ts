@@ -212,6 +212,7 @@ export type Message =
 export interface TranscriptUnread {
   readonly runs: readonly { readonly from: number; readonly to: number }[]
   readonly heads: readonly number[]
+  readonly headStarts?: Readonly<Record<number, string>>
 }
 
 /** A message the person or the agent said in a turn. */

@@ -205,6 +205,11 @@ impl ExecutionController {
         update: ToolCallUpdate,
     ) -> Result<ExecutionEvent, AgentError> {
         self.validate_tool_retention(execution, &update)?;
+        if self.subagent_tools.contains_key(update.id()) {
+            return Err(AgentError::Protocol(
+                "subagent tool cannot become a top-level tool".into(),
+            ));
+        }
         self.observe_tool(execution, update.clone())?;
         let event = self.event(execution, ExecutionUpdate::Tool(update))?;
         Ok(match self.native_hooks {
@@ -401,12 +406,16 @@ impl ExecutionController {
         self.session
             .validate_permission_admission(&request)
             .map_err(domain_error)?;
-        let tool = if let Some(existing) = self.subagent_tools.get(&tool_id) {
-            check_mcp_identity(Some(existing), &tool)?;
-            existing
-                .clone()
-                .with_update(tool)
-                .as_update(tool_id.clone())
+        let tool = if self.session.tool(&tool_id).is_none() {
+            if let Some(existing) = self.subagent_tools.get(&tool_id) {
+                check_mcp_identity(Some(existing), &tool)?;
+                existing
+                    .clone()
+                    .with_update(tool)
+                    .as_update(tool_id.clone())
+            } else {
+                tool
+            }
         } else {
             tool
         };
@@ -546,7 +555,7 @@ impl ExecutionController {
         }
         Self::validate_review_bytes(bytes)
     }
-    pub(crate) fn retain_historical_tool(
+    fn retain_historical_session_tool(
         &mut self,
         execution: &ExecutionId,
         update: ToolCallUpdate,
@@ -563,6 +572,18 @@ impl ExecutionController {
             permission: None,
             tool_bytes,
         })
+    }
+    pub(crate) fn retain_historical_tool(
+        &mut self,
+        execution: &ExecutionId,
+        update: ToolCallUpdate,
+    ) -> Result<RetentionControllerUndo, AgentError> {
+        if self.subagent_tools.contains_key(update.id()) {
+            return Err(AgentError::Protocol(
+                "subagent tool cannot become a top-level tool".into(),
+            ));
+        }
+        self.retain_historical_session_tool(execution, update)
     }
     pub(crate) fn retain_historical_subagent_tool(
         &mut self,
@@ -582,7 +603,7 @@ impl ExecutionController {
             ));
         }
         if self.session.tool(update.id()).is_some() {
-            return self.retain_historical_tool(execution, update);
+            return self.retain_historical_session_tool(execution, update);
         }
         let subagent_tool = self.observe_subagent_tool_reversible(execution, update)?;
         Ok(RetentionControllerUndo {
@@ -612,16 +633,20 @@ impl ExecutionController {
         self.session
             .validate_permission_admission(&request)
             .map_err(domain_error)?;
-        let tool = if let Some(existing) = self.subagent_tools.get(&tool_id) {
-            check_mcp_identity(Some(existing), &tool)?;
-            existing
-                .clone()
-                .with_update(tool)
-                .as_update(tool_id.clone())
+        let tool = if self.session.tool(&tool_id).is_none() {
+            if let Some(existing) = self.subagent_tools.get(&tool_id) {
+                check_mcp_identity(Some(existing), &tool)?;
+                existing
+                    .clone()
+                    .with_update(tool)
+                    .as_update(tool_id.clone())
+            } else {
+                tool
+            }
         } else {
             tool
         };
-        let mut undo = self.retain_historical_tool(execution, tool)?;
+        let mut undo = self.retain_historical_session_tool(execution, tool)?;
         if let Err(error) = self.session.request_permission(request) {
             self.restore_historical_retention(undo);
             return Err(domain_error(error));
@@ -2717,5 +2742,49 @@ mod tests {
             .unwrap();
         assert!(controller.subagent_tools.is_empty());
         assert_eq!(controller.retained_subagent_tool_bytes, 0);
+    }
+
+    #[test]
+    fn top_level_tool_event_after_subagent_tool_is_rejected_without_mutation() {
+        let execution = ExecutionId::new("execution").unwrap();
+        let parent_id = ToolCallId::new("agent-1").unwrap();
+        let child_id = ToolCallId::new("sub-1").unwrap();
+        let mut controller = controller();
+        controller
+            .subagent_tool_event(
+                &execution,
+                parent_id,
+                ToolCallUpdate::new(
+                    child_id.clone(),
+                    Some("Subagent read".into()),
+                    Some(ToolKind::Read),
+                    Some(ToolStatus::Running),
+                    None,
+                    None,
+                ),
+            )
+            .unwrap();
+        let bytes_before = controller.retained_subagent_tool_bytes;
+        let promoted_attempt = controller.tool_event(
+            &execution,
+            ToolCallUpdate::new(
+                child_id.clone(),
+                Some("Top level hijack".into()),
+                Some(ToolKind::Execute),
+                Some(ToolStatus::Completed),
+                None,
+                None,
+            ),
+        );
+        assert!(matches!(promoted_attempt, Err(AgentError::Protocol(_))));
+        assert!(controller.session.tool(&child_id).is_none());
+        assert_eq!(controller.retained_subagent_tool_bytes, bytes_before);
+        assert_eq!(
+            controller
+                .subagent_tools
+                .get(&child_id)
+                .and_then(|obs| obs.title().as_deref()),
+            Some("Subagent read")
+        );
     }
 }

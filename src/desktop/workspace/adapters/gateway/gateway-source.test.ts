@@ -5582,6 +5582,7 @@ describe("earlier turns", () => {
     expect(latest(updates)?.unread).toEqual({
       runs: [{ from: 0, to: 4 }],
       heads: [4],
+      headStarts: { 4: "1:0" },
     })
     expect(await source.loadEarlier?.(conversationA, [4])).toBe(true)
     await flush()

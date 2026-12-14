@@ -38,12 +38,23 @@ export function ToolSteps({
   const parents = steps
     .map((parent, stepIndex) => ({ parent, stepIndex }))
     .filter(({ parent }) => Boolean(parent.steps?.length || parent.stepsCut))
+  const seenIds = new Map<string, number>()
+  const keyedParents = parents.map(({ parent, stepIndex }, parentIndex) => {
+    let stateKey: string
+    if (parent.id) {
+      const seen = seenIds.get(parent.id) ?? 0
+      seenIds.set(parent.id, seen + 1)
+      stateKey = seen === 0 ? `id:${parent.id}` : `id:${parent.id}:${seen}`
+    } else {
+      stateKey = `idx:${stepIndex}`
+    }
+    return { parent, parentIndex, stateKey }
+  })
   return (
     <div className="flex flex-col gap-1">
       {trace}
       {open
-        ? parents.map(({ parent, stepIndex }, parentIndex) => {
-            const stateKey = `${stepIndex}:${parent.id ?? "parent"}`
+        ? keyedParents.map(({ parent, parentIndex, stateKey }) => {
             const nestedSteps = parent.steps ?? []
             return (
               <div

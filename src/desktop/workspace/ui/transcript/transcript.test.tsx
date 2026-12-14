@@ -2827,4 +2827,246 @@ describe("earlier turns loading and fallback row", () => {
       scrollHeight?.mockRestore()
     }
   })
+
+  it("stays stalled while tail text streams and resumes when startsAt shifts", async () => {
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frames.push(callback)
+        return frames.length
+      })
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(400)
+    const flushFrames = async () => {
+      const due = frames.splice(0)
+      await act(async () => {
+        for (const frame of due) frame(0)
+      })
+    }
+    try {
+      const source = fakeSource()
+      let attempts = 0
+      const makeTranscript = (
+        revision: number,
+        headStart: string,
+        parts: TranscriptValue["messages"][number]["parts"],
+        hasUnread = true,
+      ): TranscriptValue => ({
+        ...emptyTranscript("b"),
+        revision,
+        history: { omitted: false, unconfirmed: false, earlier: hasUnread },
+        ...(hasUnread
+          ? {
+              unread: {
+                runs: [{ from: 0, to: 4 }],
+                heads: [5],
+                headStarts: { 5: headStart },
+              },
+            }
+          : {}),
+        messages: [
+          {
+            id: "r5-b",
+            role: "agent",
+            at: 2,
+            turn: 5,
+            working: true,
+            parts,
+          },
+        ],
+      })
+      source.loadEarlier = vi.fn(async () => {
+        attempts += 1
+        if (attempts >= 2) {
+          const loaded = makeTranscript(
+            5,
+            "4:0",
+            [{ kind: "text", text: "Loaded" }],
+            false,
+          )
+          source.transcripts.set("b", loaded)
+          source.emit({ kind: "transcript", transcript: loaded })
+          return true
+        }
+        return false
+      })
+      const { store } = await shown(
+        source,
+        makeTranscript(1, "2:0", [{ kind: "text", text: "Chunk 1" }]),
+      )
+      store.dispatch(followWorkspace())
+      const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      await flushFrames()
+      await settle()
+      expect(attempts).toBe(1)
+
+      await act(async () => {
+        const streamed = makeTranscript(2, "2:0", [
+          { kind: "text", text: "Chunk 1 and more streamed tail text" },
+        ])
+        source.transcripts.set("b", streamed)
+        source.emit({ kind: "transcript", transcript: streamed })
+        await settle()
+      })
+      await flushFrames()
+      await act(async () => {
+        const moreParts = makeTranscript(3, "2:0", [
+          { kind: "text", text: "Chunk 1 and more streamed tail text" },
+          { kind: "step", step: "run", label: "Another tool" },
+        ])
+        source.transcripts.set("b", moreParts)
+        source.emit({ kind: "transcript", transcript: moreParts })
+        await settle()
+      })
+      await flushFrames()
+      expect(attempts).toBe(1)
+
+      await act(async () => {
+        const shifted = makeTranscript(4, "4:0", [
+          { kind: "text", text: "Chunk 1 and more streamed tail text" },
+          { kind: "step", step: "run", label: "Another tool" },
+        ])
+        source.transcripts.set("b", shifted)
+        source.emit({ kind: "transcript", transcript: shifted })
+        await settle()
+      })
+      await flushFrames()
+      expect(attempts).toBe(2)
+    } finally {
+      raf.mockRestore()
+      caf.mockRestore()
+      clientHeight.mockRestore()
+    }
+  })
+
+  it("auto-loads and chains earlier turns on short session b after in-place switch from session a", async () => {
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        frames.push(callback)
+        return frames.length
+      })
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {})
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockReturnValue(400)
+    const flushFrames = async () => {
+      const due = frames.splice(0)
+      await act(async () => {
+        for (const frame of due) frame(0)
+      })
+    }
+    try {
+      const source = fakeSource()
+      const calls: [string, number[]][] = []
+      const makeTranscript = (
+        id: string,
+        revision: number,
+        unread?: TranscriptValue["unread"],
+      ): TranscriptValue => ({
+        ...emptyTranscript(id),
+        revision,
+        history: { omitted: false, unconfirmed: false, earlier: unread !== undefined },
+        ...(unread ? { unread } : {}),
+        messages: [
+          {
+            id: `tail-${id}`,
+            role: "agent",
+            at: 2,
+            turn: 5,
+            parts: [{ kind: "text", text: `Tail ${id}` }],
+          },
+        ],
+      })
+      source.loadEarlier = vi.fn(async (sessionId: string, wanted: readonly number[]) => {
+        calls.push([sessionId, [...wanted]])
+        if (sessionId === "b" && wanted.includes(5)) {
+          const next = makeTranscript("b", 2, { runs: [{ from: 0, to: 5 }], heads: [] })
+          source.transcripts.set("b", next)
+          source.emit({ kind: "transcript", transcript: next })
+          return true
+        }
+        if (sessionId === "b" && wanted.includes(4)) {
+          const done = makeTranscript("b", 3, undefined)
+          source.transcripts.set("b", done)
+          source.emit({ kind: "transcript", transcript: done })
+          return true
+        }
+        return false
+      })
+      source.transcripts.set(
+        "a",
+        makeTranscript("a", 1, { runs: [{ from: 0, to: 4 }], heads: [] }),
+      )
+      source.transcripts.set(
+        "b",
+        makeTranscript("b", 1, {
+          runs: [{ from: 0, to: 5 }],
+          heads: [5],
+          headStarts: { 5: "1:0" },
+        }),
+      )
+      const store = testStore(source)
+      await store.dispatch(loadWorkspace())
+      store.dispatch(openSession({ sessionId: "a" }))
+      store.dispatch(openSession({ sessionId: "b" }))
+      await settle()
+      store.dispatch(followWorkspace())
+      const scrollRef = createRef<HTMLDivElement>()
+      const renderFor = async (sessionId: string) => {
+        await act(async () => {
+          root.render(
+            <Provider store={store}>
+              <ClockProvider now={() => 1000} elapsed={() => 1000}>
+                <ClipboardProvider write={clipboardWrite}>
+                  <LimitsContext.Provider value={noLimits}>
+                    <Transcript
+                      sessionId={sessionId}
+                      scrollRef={scrollRef}
+                      onHeadingVisible={() => {}}
+                    />
+                  </LimitsContext.Provider>
+                </ClipboardProvider>
+              </ClockProvider>
+            </Provider>,
+          )
+        })
+      }
+      await renderFor("a")
+      const scroller = host.querySelector<HTMLElement>(".workspace-transcript")
+      await act(async () => {
+        scroller?.dispatchEvent(new Event("scroll"))
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual([["a", [3]]])
+
+      await renderFor("b")
+      await act(async () => {
+        await settle()
+      })
+      await flushFrames()
+      await act(async () => {
+        await settle()
+      })
+      await flushFrames()
+      expect(calls).toEqual([
+        ["a", [3]],
+        ["b", [5]],
+        ["b", [4]],
+      ])
+    } finally {
+      raf.mockRestore()
+      caf.mockRestore()
+      clientHeight.mockRestore()
+    }
+  })
 })

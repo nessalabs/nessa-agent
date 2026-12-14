@@ -1288,11 +1288,98 @@ fn declined_subagent_tool_at_max_tools_is_not_rejected_and_resolves_parent() {
             .map(ToolCallId::as_str),
         Some("agent-1")
     );
+    super::tool_call(
+        &json!({
+            "toolCallId": "sub-declined",
+            "status": "completed"
+        }),
+        &mut names,
+        &mut parents,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        parents
+            .root_of("sub-declined")
+            .as_ref()
+            .map(ToolCallId::as_str),
+        Some("agent-1")
+    );
+    super::tool_call(
+        &json!({
+            "toolCallId": "sub-declined",
+            "status": "completed",
+            "_meta": {"claudeCode": {"parentToolUseId": "agent-1"}}
+        }),
+        &mut names,
+        &mut parents,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        parents
+            .root_of("sub-declined")
+            .as_ref()
+            .map(ToolCallId::as_str),
+        Some("agent-1")
+    );
+    assert!(matches!(
+        super::tool_call(
+            &json!({
+                "toolCallId": "sub-declined",
+                "_meta": {"claudeCode": {"parentToolUseId": "other-agent"}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        ),
+        Err(AgentError::Protocol(_))
+    ));
     assert!(matches!(
         super::tool_call(
             &json!({
                 "toolCallId": "sub-overflow",
                 "_meta": {"claudeCode": {"toolName": "Read", "parentToolUseId": "agent-1"}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        ),
+        Err(AgentError::Protocol(_))
+    ));
+}
+
+#[test]
+fn out_of_order_grafting_exceeding_max_parent_chain_depth_is_rejected() {
+    let mut names = HashMap::new();
+    let mut parents = ParentTools::default();
+    for depth in 0..40 {
+        super::tool_call(
+            &json!({
+                "toolCallId": format!("a-{}", depth + 1),
+                "_meta": {"claudeCode": {"parentToolUseId": format!("a-{depth}")}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        )
+        .unwrap();
+        super::tool_call(
+            &json!({
+                "toolCallId": format!("b-{}", depth + 1),
+                "_meta": {"claudeCode": {"parentToolUseId": format!("b-{depth}")}}
+            }),
+            &mut names,
+            &mut parents,
+            &[],
+        )
+        .unwrap();
+    }
+    assert!(matches!(
+        super::tool_call(
+            &json!({
+                "toolCallId": "a-0",
+                "_meta": {"claudeCode": {"parentToolUseId": "b-40"}}
             }),
             &mut names,
             &mut parents,

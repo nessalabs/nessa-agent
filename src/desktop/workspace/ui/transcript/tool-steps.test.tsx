@@ -281,3 +281,40 @@ it("keeps ToolTrace mounted when subagent steps arrive and handles duplicate par
   expect(blocks[0]?.textContent).toContain("First attempt read")
   expect(blocks[1]?.textContent).toContain("Second attempt search")
 })
+
+it("preserves subagent disclosure state when earlier steps are prepended before a stable parent id", async () => {
+  const parent: StepPart = {
+    kind: "step",
+    step: "run",
+    label: "Explore repo",
+    id: "agent-stable",
+    status: "completed",
+    steps: [
+      {
+        kind: "step",
+        step: "read",
+        label: "Read file",
+        id: "sub-1",
+        status: "completed",
+      },
+    ],
+  }
+  await act(async () => root.render(<ToolSteps steps={[parent]} />))
+  const subToggle = () =>
+    host.querySelector<HTMLButtonElement>(
+      '[data-subagent-steps="agent-stable"] .workspace-subagent-work [data-slot=tool-trace-line]',
+    )
+  expect(subToggle()?.getAttribute("aria-expanded")).toBe("true")
+  await act(async () => subToggle()?.click())
+  expect(subToggle()?.getAttribute("aria-expanded")).toBe("false")
+
+  const prepended: StepPart = {
+    kind: "step",
+    step: "read",
+    label: "Earlier step",
+    id: "earlier-0",
+    status: "completed",
+  }
+  await act(async () => root.render(<ToolSteps steps={[prepended, parent]} />))
+  expect(subToggle()?.getAttribute("aria-expanded")).toBe("false")
+})
