@@ -359,7 +359,7 @@
         "id": "client-7",
         "classification": "localOnly",
         "body": {
-          "data": "eyI=",
+          "data": "eyJraW5kIjoiaXNzdWUiLCJ0aXRsZSI6IlN5bnRoZXRpYyBjYWbD",
           "next": "chunk-two"
         }
       }
@@ -374,7 +374,7 @@
         "id": "client-7",
         "classification": "localOnly",
         "body": {
-          "data": "fQ==",
+          "data": "qSIsImJvZHkiOiJGaXh0dXJlIHRleHQiLCJ3b3JrZmxvdyI6eyJzdGF0ZSI6InJldmlldyIsIm5hdGl2ZSI6IkF3YWl0aW5nIHNlY29uZCByZWFkZXIiLCJsYWJlbHMiOlsic2V2LTIiXX0sImFzc2lnbmVlcyI6W10sImNvbW1lbnRzIjpbeyJjb21tZW50IjoiYy0xIiwiYXV0aG9yIjoicmVhZGVyIiwiYm9keSI6IkZpeHR1cmUgY29tbWVudCJ9XSwicmV2aWV3SGFuZGxlcyI6WyJyZXZpZXctMSJdfQ==",
           "next": null
         }
       }
@@ -438,7 +438,7 @@
       "valid": true,
       "value": {
         "kind": "issue",
-        "title": "Synthetic item",
+        "title": "Synthetic café",
         "body": "Fixture text",
         "workflow": {
           "state": "review",
