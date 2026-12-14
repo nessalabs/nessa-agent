@@ -76,6 +76,7 @@ impl HelperRunner for ProcessHelpers {
                 }
             }
         };
+        stop(&mut child);
         if !status.success() {
             return Err(RunFault::Exit);
         }

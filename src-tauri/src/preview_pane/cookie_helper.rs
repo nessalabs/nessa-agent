@@ -172,11 +172,15 @@ fn apply(
     set: impl FnOnce(&[wry::cookie::Cookie<'static>], &[HelperSurface]) -> bool,
     mut reload: impl FnMut(&HelperSurface, &[HelperHost]),
 ) -> bool {
-    if !injection
+    let written = injection
         .hosts
         .iter()
-        .all(|host| write_audit(root, host, &injection.name, Ok(())))
-    {
+        .take_while(|host| write_audit(root, host, &injection.name, Ok(())))
+        .count();
+    if written < injection.hosts.len() {
+        for host in &injection.hosts[..written] {
+            write_audit(root, host, &injection.name, Err(RunFault::NotSet));
+        }
         return false;
     }
     let cookies: Vec<_> = injection

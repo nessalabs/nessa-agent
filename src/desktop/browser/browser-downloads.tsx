@@ -53,7 +53,7 @@ export function DownloadList({
             onKeyDown={
               row.canOpen
                 ? (event) => {
-                    if (event.key !== "Enter") return
+                    if (event.key !== "Enter" && event.key !== " ") return
                     event.preventDefault()
                     onOpen(row.id)
                   }

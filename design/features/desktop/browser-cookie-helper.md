@@ -41,8 +41,9 @@ The rest of the enterprise file stays in
   a run, at most once per cache window and once per retry window after a
   failure.
 - The helper runs through the process adapter with no stdin, stderr
-  discarded, and a timeout, in its own process group so the timeout stops
-  anything it started. Its stdout, trimmed of the line end, must be 1 to
+  discarded, and a timeout. On Unix it runs in its own process group, so the
+  timeout or its exit stops anything it started; on Windows the timeout stops
+  the helper process itself. Its stdout, trimmed of the line end, must be 1 to
   4096 cookie-octet bytes, or the run fails.
 - The cookie is host-only on the listed host, path `/`, `Secure`, with the
   configured `SameSite` and `HttpOnly`, and lives as long as the cache. The
@@ -67,7 +68,7 @@ The rest of the enterprise file stays in
   Required scenarios: helper-config-shape
 - **BCOOKIE-002** [model]: One run at a time per helper. A result applies only to the run the desk holds in the current generation. Waiting views still on the host reload once, after the cookie is set. A failure sets nothing. Checked by `BrowserCookieHelper.tla`.
   Required scenarios: cold-cache-reload-once, stale-result-dropped
-- **BCOOKIE-003**: The adapter runs the command with no stdin and a timeout, kills it and its process group at the timeout, and accepts only valid cookie-octet output within the size cap. A missing command fails as missing without starting a process.
+- **BCOOKIE-003**: The adapter runs the command with no stdin and a timeout, kills it at the timeout (with its process group on Unix), and accepts only valid cookie-octet output within the size cap. A missing command fails as missing without starting a process.
   Required scenarios: helper-timeout, helper-bad-output
 - **BCOOKIE-004**: The audit line names the host, the cookie name, and the result. It never contains the token. A line that cannot be written stops the cookie.
   Required scenarios: audit-without-value

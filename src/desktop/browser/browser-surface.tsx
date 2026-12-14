@@ -568,6 +568,10 @@ export function BrowserSurface({
     setHighlight(-1)
   }
   function togglePrivate() {
+    if (!privateRef.current && current.current && onOpenTab) {
+      onOpenTab("", true)
+      return
+    }
     const leaving = privateRef.current
     const next = !leaving
     privateRef.current = next
