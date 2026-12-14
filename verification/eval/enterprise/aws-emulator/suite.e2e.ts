@@ -70,6 +70,19 @@ describe("AWS emulator end-to-end", () => {
         assert.ok(mockClaude, "mock claude agent configured")
 
         const admin = await gw.signInAdmin()
+        for (const method of [
+          "org.keys",
+          "org.attestGateway",
+          "org.attestSession",
+          "share.offer",
+          "share.offerRevoke",
+          "share.offers",
+        ]) {
+          assert.ok(
+            !admin.client.productSession.methods.includes(method),
+            `stack-deployed gateway without org attestation omits ${method} from ready methods`,
+          )
+        }
         const bob = await gw.inviteAndSignIn(admin, `bob-${runTag}@nessa.test`, {
           role: "member",
           displayName: "Bob",

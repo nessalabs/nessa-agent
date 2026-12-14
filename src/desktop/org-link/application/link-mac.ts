@@ -5,7 +5,14 @@
  * in to (Add device › Organization) for `org.*` and `share.offer*` there.
  * Nothing here decides who may link, offer or read: each gateway does.
  */
-import { productBounds, type OrgApi, type ShareApi } from "@nessa/client"
+import {
+  NessaRpcError,
+  OrgErrorCode,
+  ProductMethod,
+  productBounds,
+  type OrgApi,
+  type ShareApi,
+} from "@nessa/client"
 
 export interface MacClient {
   readonly org: Pick<OrgApi, "linkStatus" | "link" | "unlink" | "gatewayProof">
@@ -14,7 +21,42 @@ export interface MacClient {
 export interface OrganizationClient {
   readonly org: Pick<OrgApi, "keys" | "attestGateway">
   readonly shares: Pick<ShareApi, "sentOffers" | "offer" | "offerRevoke" | "candidates">
-  readonly productSession: { readonly principalId: string }
+  readonly productSession: {
+    readonly principalId: string
+    readonly methods: readonly string[]
+  }
+}
+
+export function supportsOrgAttestation(
+  organization: Pick<OrganizationClient, "productSession">,
+): boolean {
+  const { methods } = organization.productSession
+  return (
+    methods.includes(ProductMethod.OrgKeys) &&
+    methods.includes(ProductMethod.OrgAttestGateway)
+  )
+}
+
+export function supportsOrgShareOffers(
+  organization: Pick<OrganizationClient, "productSession">,
+): boolean {
+  const { methods } = organization.productSession
+  return (
+    methods.includes(ProductMethod.OrgKeys) &&
+    methods.includes(ProductMethod.ShareOffers) &&
+    methods.includes(ProductMethod.ShareOffer) &&
+    methods.includes(ProductMethod.ShareOfferRevoke)
+  )
+}
+
+export function supportsOrgGuestReach(
+  organization: Pick<OrganizationClient, "productSession">,
+): boolean {
+  const { methods } = organization.productSession
+  return (
+    methods.includes(ProductMethod.ShareOffers) &&
+    methods.includes(ProductMethod.OrgAttestSession)
+  )
 }
 
 /** One organization the window is signed in to. */
@@ -64,6 +106,8 @@ export async function linkMac(
     ports.mac(),
     ports.organization(gatewayId),
   ])
+  if (!supportsOrgAttestation(organization))
+    throw new NessaRpcError(OrgErrorCode.OrgUnavailable, "org_unavailable")
   const keys = await organization.org.keys()
   const proof = await mac.org.gatewayProof({
     organizationId: keys.organizationId,
@@ -111,6 +155,7 @@ export async function linkedGateway(
   for (const { gatewayId } of ports.organizations()) {
     try {
       const organization = await ports.organization(gatewayId)
+      if (!supportsOrgAttestation(organization)) continue
       const keys = await organization.org.keys()
       if (keys.organizationId !== link.organizationId) continue
       return {

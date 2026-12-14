@@ -21,6 +21,7 @@ sources:
   - src/desktop/shares/adapters/shares-gateway.ts
   - crates/nessa-gateway/src/product/org_link.rs
   - crates/nessa-gateway/src/product/share_offers.rs
+  - crates/nessa-gateway/src/product/socket.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/OrgOfferKeeper.tla
@@ -59,8 +60,8 @@ This page covers the person's side: linking the Mac, and keeping those offers.
 | Which of the organization's people and teams hold a live share on the Mac | the Mac (`org.linkStatus` `sharedWith`, read with the link) | read on each keeper run |
 | The Mac's key, which offers name | the Mac (`org.linkStatus` `gatewayKey`) | read on each keeper run |
 | Which organizations the window is signed in to | the gateway registry (`organizations()`: remote entries whose credential is a hosted sign-in) | asked on each run |
-| The organization's name, keys and relay | the organization's gateway (`org.keys`) | read on each run and when Devices opens |
-| The person's offers | the organization's gateway (`share.offers {sent: true}`) | read on each keeper run |
+| The organization's name, keys and relay | the organization's gateway (`org.keys`) | read on each run and when Devices opens, only when the gateway advertises `org.keys` and `org.attestGateway` in `ProductSessionReady.methods` |
+| The person's offers | the organization's gateway (`share.offers {sent: true}`) | read on each keeper run, only when the gateway advertises `share.offers`, `share.offer` and `share.offerRevoke` in `ProductSessionReady.methods` |
 
 The window keeps none of these between runs.
 

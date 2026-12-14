@@ -3727,6 +3727,20 @@ pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> Outg
     }
 }
 
+fn org_attest_method(method: &str) -> bool {
+    matches!(
+        ProductMethod::parse(method),
+        Some(
+            ProductMethod::OrgKeys
+                | ProductMethod::OrgAttestGateway
+                | ProductMethod::OrgAttestSession
+                | ProductMethod::ShareOffer
+                | ProductMethod::ShareOfferRevoke
+                | ProductMethod::ShareOffers
+        )
+    )
+}
+
 pub(super) fn session_ready(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -3756,12 +3770,14 @@ pub(super) fn session_ready(
             },
         })
         .collect();
+    let org_configured = state.accounts.org.is_some();
     ready_frame(
         state.gateway_id().as_str(),
         session,
         grants,
         PRODUCT_READY_METHODS
             .iter()
+            .filter(|method| org_configured || !org_attest_method(method))
             .map(|method| (*method).to_owned())
             .collect(),
     )
@@ -4159,16 +4175,24 @@ mod tests {
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
 
+    use crate::org_attest::application::{OrgAttest, OrgSeal};
+
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
     use conversation_support::MemoryRepository;
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+    use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_auth::application::credential_admin::CredentialAdmin;
     use nessa_auth::application::dto::CredentialMetadataDto;
+    use nessa_auth::application::org_offers::{
+        GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator,
+        OfferRefusal, OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer,
+    };
     use nessa_auth::application::ports::{
         AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator, PortFuture,
         VerifiedCredential,
     };
+    use nessa_auth::domain::org_statement::OrgStatement;
     use nessa_auth::domain::{
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
@@ -8049,6 +8073,173 @@ mod tests {
             .unwrap()
             .iter()
             .any(|method| method == "credential.revoke"));
+    }
+
+    #[tokio::test]
+    async fn session_ready_advertises_org_attestation_methods_only_when_org_is_configured() {
+        let (state, authority) = fixture(MembershipRole::Admin);
+        *authority.snapshot.lock().unwrap() = snapshot_with(
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+            &["server.read", "conversation.write", "credential.manage"],
+        );
+        let session = authenticate(&state).await;
+        let snapshot = current_snapshot(&state, &session).await.unwrap();
+        let org_methods = [
+            ProductMethod::OrgKeys,
+            ProductMethod::OrgAttestGateway,
+            ProductMethod::OrgAttestSession,
+            ProductMethod::ShareOffer,
+            ProductMethod::ShareOfferRevoke,
+            ProductMethod::ShareOffers,
+        ];
+        let unconfigured = session_ready(
+            &state,
+            &session,
+            &Standing::Registry(Box::new(snapshot.clone())),
+        );
+        let unconfigured_json = serde_json::to_value(&unconfigured).unwrap();
+        assert!(wire_shape_product_session_ready(&unconfigured_json));
+        for method in org_methods {
+            let wire = method.as_str();
+            assert!(
+                !unconfigured.methods.iter().any(|entry| entry == wire),
+                "unconfigured gateway must not advertise {wire}"
+            );
+        }
+        for wire in PRODUCT_READY_METHODS
+            .iter()
+            .copied()
+            .filter(|wire| wire.starts_with("org.") || wire.starts_with("share."))
+        {
+            let reply = dispatch(&state, &session, request("1", wire)).await;
+            let error_code = match reply {
+                OutgoingMessage::Response(response) => response.error.map(|error| error.code),
+                _ => None,
+            };
+            let is_org_unavailable = error_code.as_deref() == Some("org_unavailable");
+            assert_eq!(
+                is_org_unavailable,
+                !unconfigured.methods.iter().any(|entry| entry == wire),
+                "session_ready advertisement and org_unavailable dispatch must agree for {wire}"
+            );
+        }
+
+        struct TestSeal;
+        impl OrgSeal for TestSeal {
+            fn key(&self) -> DeviceKey {
+                DeviceKey::new([7u8; 32])
+            }
+            fn seal(&self, _statement: &OrgStatement) -> Option<String> {
+                Some("sealed".to_owned())
+            }
+            fn proves_gateway(
+                &self,
+                _gateway: &DeviceKey,
+                _organization: &OrganizationId,
+                _person: &PrincipalId,
+                _proved_at_ms: u64,
+                _proof: &[u8; 64],
+            ) -> bool {
+                true
+            }
+        }
+        struct NoopOffers;
+        impl OrgOffers for NoopOffers {
+            fn register<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+                _registration: GatewayRegistration,
+                _now_ms: u64,
+            ) -> PortFuture<'a, (), OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+            fn person<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+            ) -> PortFuture<'a, PrincipalId, OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+            fn offer<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+                _request: OfferRequest,
+                _now_ms: u64,
+                _policy: &'a dyn OfferPolicyEvaluator,
+            ) -> PortFuture<'a, String, OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+            fn withdraw<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+                _offer_id: &'a str,
+                _now_ms: u64,
+                _policy: &'a dyn OfferPolicyEvaluator,
+            ) -> PortFuture<'a, (), OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+            fn reaching<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+                _now_ms: u64,
+                _policy: &'a dyn OfferPolicyEvaluator,
+            ) -> PortFuture<'a, Reaching, OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+            fn sent<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+                _policy: &'a dyn OfferPolicyEvaluator,
+            ) -> PortFuture<'a, Vec<ShareOffer>, OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+            fn admit_guest<'a>(
+                &'a self,
+                _organization: &'a OrganizationId,
+                _caller: &'a PrincipalId,
+                _admission: GuestAdmission,
+                _now_ms: u64,
+                _policy: &'a dyn OfferPolicyEvaluator,
+                _seal: &'a dyn GuestStatementSeal,
+            ) -> PortFuture<'a, SealedStatement, OfferRefusal> {
+                Box::pin(async { Err(OfferRefusal::Unavailable) })
+            }
+        }
+        let configured_state = state.with_org(Arc::new(OrgAttest::new(
+            Arc::new(TestSeal),
+            Arc::new(NoopOffers),
+            Arc::new(CedarOfferPolicyEvaluator::new().unwrap()),
+            Arc::new(FixedClock),
+            Some("Acme".to_owned()),
+            None,
+        )));
+        let configured = session_ready(
+            &configured_state,
+            &session,
+            &Standing::Registry(Box::new(snapshot)),
+        );
+        let guest = session_ready(
+            &configured_state,
+            &session,
+            &Standing::Guest { revision: 1 },
+        );
+        for method in org_methods {
+            let wire = method.as_str();
+            assert!(
+                configured.methods.iter().any(|entry| entry == wire),
+                "configured gateway must advertise {wire}"
+            );
+            assert!(
+                !guest.methods.iter().any(|entry| entry == wire),
+                "guest session must never advertise {wire}"
+            );
+        }
     }
 
     #[tokio::test]

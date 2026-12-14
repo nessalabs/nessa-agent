@@ -27,6 +27,7 @@ sources:
   - src/desktop/workspace/adapters/gateway/multi-gateway-source.ts
   - src/desktop/workspace/ui/panes/conversation.tsx
   - packages/nessa-client/src/application/guest-reach.ts
+  - crates/nessa-gateway/src/product/socket.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/TeammateReach.tla
@@ -64,7 +65,7 @@ through the teammate's own Mac, and opens the chat
 
 | Fact | Owner | How the window learns it |
 | --- | --- | --- |
-| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`share.offers`) | read when the window opens, is focused, and every half minute |
+| Which personal gateways have something for the teammate, and what each is called | the organization's gateway (`share.offers`) | read when the window opens, is focused, and every half minute, only when the gateway advertises `share.offers` and `org.attestSession` in `ProductSessionReady.methods` |
 | Whether a gateway is live, away or ended | the reach (`guestReaches` in `@nessa/client`) | told on each change |
 | What a gateway shares with the teammate | that gateway (`share.received` over the live bridged session) | read when the reach turns live, on the same occasions as the offers, and after any refusal in one of its chats |
 | Which chats of a gateway the window holds, and whether they are away | the window (`reachedGateways`) | derived from the two above |
