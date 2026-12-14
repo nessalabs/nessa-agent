@@ -87,13 +87,16 @@ use nessa_attachments::application::{AttachmentService, HeldReads};
 #[cfg(unix)]
 use nessa_attachments::infrastructure::ModelImageNormalizer;
 use nessa_auth::{
-    adapters::{cedar::CedarPolicyEvaluator, local::LocalCredentialStore},
+    adapters::{
+        cedar::CedarPolicyEvaluator,
+        local::{HostedBootstrapRequest, LocalCredentialStore, LocalStoreError},
+    },
     application::{
         credential_admin::{
             CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
             ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
         },
-        dto::CredentialMetadataDto,
+        dto::{CredentialMetadataDto, OrganizationInputDto},
         group_admin::{OwnerWorkStores, WorkStore},
         pairing::PairingStore,
         ports::{Clock, PortFuture},
@@ -265,12 +268,33 @@ pub(super) async fn product_state(
         &leader.registry_source(),
     )?);
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
-    let identity = store.identity().map_err(|_| {
-        RunError::Authentication(
-            "initialize local access with `nessa auth init --local --owner-token-file <new-path>`"
-                .into(),
-        )
-    })?;
+    let identity = match store.identity() {
+        Ok(identity) => identity,
+        Err(LocalStoreError::NotInitialized) if config.hosted_identity().is_some() => {
+            let gateway_id = Uuid::new_v4().to_string();
+            let organization_id = Uuid::new_v4().to_string();
+            tracing::info!(
+                gateway_id = %gateway_id,
+                organization_id = %organization_id,
+                "initializing hosted credential registry without local credentials",
+            );
+            store
+                .bootstrap_hosted(HostedBootstrapRequest {
+                    gateway_id,
+                    organization: OrganizationInputDto {
+                        id: organization_id,
+                    },
+                })
+                .map_err(|error| RunError::registry(error, None))?
+        }
+        Err(LocalStoreError::NotInitialized) => {
+            return Err(RunError::Authentication(
+                "initialize local access with `nessa auth init --local --owner-token-file <new-path>`"
+                    .into(),
+            ));
+        }
+        Err(error) => return Err(RunError::registry(error, None)),
+    };
     if identity.organization_ids.len() != 1 {
         return Err(RunError::Authentication(
             "local gateway requires exactly one personal organization".into(),
@@ -287,21 +311,12 @@ pub(super) async fn product_state(
         .ok_or_else(|| setup_error("invalid data root"))?;
     // The leader already started older conversation stores again.
     if let Some(live) = accepted_restore_live(namespace) {
-        if super::serving_restore::restore_install_matches(namespace, &live) {
-            let (organization_id, principal_id) = store.catalogue_owner().map_err(|error| {
-                RunError::Authentication(format!("the local owner could not be read: {error}"))
-            })?;
-            super::serving_restore::bind_installed_owner(
-                namespace,
-                &organization_id,
-                &principal_id,
-            )
-            .map_err(|error| {
-                RunError::Restore(format!(
-                    "restored conversations were not bound to this owner: {error}"
-                ))
-            })?;
-        }
+        bind_restored_catalogue_owner(
+            &store,
+            namespace,
+            &live,
+            config.hosted_identity().is_some(),
+        )?;
     }
     let vault = super::vault::compose(namespace);
     #[cfg(unix)]
@@ -2997,5 +3012,35 @@ fn prepare_terminal_runtime(
             );
             None
         }
+    }
+}
+
+fn bind_restored_catalogue_owner(
+    store: &LocalCredentialStore,
+    namespace: &Path,
+    live: &Path,
+    hosted_identity_configured: bool,
+) -> Result<(), RunError> {
+    if !super::serving_restore::restore_install_matches(namespace, live) {
+        return Ok(());
+    }
+    match store.catalogue_owner() {
+        Ok((organization_id, principal_id)) => {
+            super::serving_restore::bind_installed_owner(namespace, &organization_id, &principal_id)
+                .map_err(|error| {
+                    RunError::Restore(format!(
+                        "restored conversations were not bound to this owner: {error}"
+                    ))
+                })
+        }
+        Err(LocalStoreError::NotInitialized) if hosted_identity_configured => {
+            tracing::info!(
+                "skipping local owner rebinding for restored conversations on hosted registry without a local owner",
+            );
+            Ok(())
+        }
+        Err(error) => Err(RunError::Authentication(format!(
+            "the local owner could not be read: {error}"
+        ))),
     }
 }

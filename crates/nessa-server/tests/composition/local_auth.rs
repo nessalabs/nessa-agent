@@ -14,6 +14,7 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::CredentialId,
 };
+use nessa_gateway::env::MockEnv;
 use std::{
     future::Future,
     task::{Context, Poll, Waker},
@@ -1259,5 +1260,161 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     assert!(
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
+    );
+}
+
+#[tokio::test]
+async fn hosted_first_boot_initializes_registry_without_local_tokens_and_is_idempotent() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let first = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let first_gateway = first.routes.gateway.clone();
+    drop(first);
+
+    let auth = config.auth_directory.as_ref().unwrap();
+    for forbidden in [
+        auth.join("surfaces/nessa-cli.token"),
+        auth.join("surfaces/nessa-panel.token"),
+        auth.join("surfaces/nessa-mcp.token"),
+        data.join("owner.token"),
+    ] {
+        assert!(
+            !forbidden.exists(),
+            "hosted first boot must not write local token {}",
+            forbidden.display()
+        );
+    }
+    let store = LocalCredentialStore::open(
+        auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    let persisted = store.identity().unwrap();
+    assert_eq!(persisted.gateway_id, first_gateway.id().as_str());
+    assert_eq!(
+        persisted.organization_ids,
+        vec![first_gateway.organization_id().as_str().to_owned()]
+    );
+    assert!(matches!(
+        store.personal_owner(),
+        Err(LocalStoreError::NotInitialized)
+    ));
+    assert!(matches!(
+        store.catalogue_owner(),
+        Err(LocalStoreError::NotInitialized)
+    ));
+    drop(store);
+
+    let second = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert_eq!(second.routes.gateway, first_gateway);
+    drop(second);
+    leader.release().await.unwrap();
+}
+
+#[test]
+fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries() {
+    let dir = tempfile::tempdir().unwrap();
+    let live = dir.path().join("live");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
+
+    let hosted_namespace = dir.path().join("hosted-ns");
+    super::super::serving_restore::install_serving_stores(&hosted_namespace, &live).unwrap();
+    let hosted_auth = dir.path().join("hosted-auth");
+    nessa_local_storage::create_directory(&hosted_auth).unwrap();
+    let hosted_store = LocalCredentialStore::open(
+        hosted_auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    hosted_store
+        .bootstrap_hosted(HostedBootstrapRequest {
+            gateway_id: "gw_hosted_restore".into(),
+            organization: OrganizationInputDto {
+                id: "org_hosted_restore".into(),
+            },
+        })
+        .unwrap();
+
+    bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, true)
+        .expect("ownerless hosted registry completes startup without local owner rebinding");
+    assert!(
+        !hosted_namespace
+            .join("conversations/restore-owner.txt")
+            .exists(),
+        "ownerless hosted registry must not write local owner rebinding marker"
+    );
+
+    let non_hosted_err =
+        bind_restored_catalogue_owner(&hosted_store, &hosted_namespace, &live, false)
+            .expect_err("non-hosted gateway must fail closed when local owner is absent");
+    assert!(matches!(non_hosted_err, RunError::Authentication(_)));
+
+    let local_namespace = dir.path().join("local-ns");
+    super::super::serving_restore::install_serving_stores(&local_namespace, &live).unwrap();
+    let local_auth = dir.path().join("local-auth");
+    nessa_local_storage::create_directory(&local_auth).unwrap();
+    let local_store = LocalCredentialStore::open(
+        local_auth,
+        "credentials.v1.json",
+        Arc::new(CedarPolicyEvaluator::new().unwrap()),
+    )
+    .unwrap();
+    local_store
+        .bootstrap(BootstrapRequest {
+            gateway_id: "gw_local_restore".into(),
+            organization: OrganizationInputDto {
+                id: "org_local_restore".into(),
+            },
+            principal: PrincipalInputDto {
+                id: "prn_local_owner".into(),
+                kind: PrincipalKindDto::Human,
+                display_name: Some("Local Owner".to_owned()),
+            },
+            membership: MembershipInputDto {
+                id: "mem_local_owner".into(),
+                organization_id: "org_local_restore".into(),
+                principal_id: "prn_local_owner".into(),
+                role: MembershipRoleDto::Admin,
+                state: MembershipStateDto::Active,
+            },
+            credential_id: "cred_local_owner".into(),
+            issued_at: SystemClock.unix_seconds() - 1,
+            expires_at: None,
+            grants: vec![CredentialGrantDto {
+                action: "server.read".into(),
+                resource: ResourceDto {
+                    organization_id: "org_local_restore".into(),
+                    id: "gw_local_restore".into(),
+                },
+            }],
+        })
+        .unwrap();
+
+    bind_restored_catalogue_owner(&local_store, &local_namespace, &live, false)
+        .expect("local-owner registry binds restored conversations to its local owner");
+    assert!(
+        local_namespace
+            .join("conversations/restore-owner.txt")
+            .is_file(),
+        "local-owner registry writes restore-owner marker"
     );
 }
