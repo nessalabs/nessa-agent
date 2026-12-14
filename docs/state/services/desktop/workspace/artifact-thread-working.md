@@ -43,8 +43,10 @@ stateDiagram-v2
     Idle --> Working: learns of an ask it has not seen end
     Working --> Working: learns of another ask, or of one ask ending while another is open
     Working --> Idle: knows every ask it has heard of ended
-    Idle --> Idle: reads the chat again
-    Working --> Working: reads the chat again
+    Idle --> Working: reads the chat again and finds an unfinished ask it missed
+    Working --> Idle: reads the chat again and finds every ask ended
+    Idle --> Idle: reads the chat again, nothing unfinished
+    Working --> Working: reads the chat again, an ask still unfinished
 ```
 
 - **Worked out, not stored.** The desktop keeps which asks naming the thread
