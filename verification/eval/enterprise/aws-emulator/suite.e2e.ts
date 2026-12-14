@@ -547,14 +547,10 @@ describe("AWS emulator end-to-end", () => {
             "egress proxy authenticated upstream call with team OpenAI key",
           )
 
+          const dayMs = 86_400_000
           const nowMs = realTimer().wallNow?.() ?? 0
-          const now = new Date(nowMs)
-          const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-            .toISOString()
-            .slice(0, 10)
-          const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
-            .toISOString()
-            .slice(0, 10)
+          const from = new Date(nowMs - dayMs).toISOString().slice(0, 10)
+          const to = new Date(nowMs + 2 * dayMs).toISOString().slice(0, 10)
           const summary = await admin.client.usage.summary({
             from,
             to,
@@ -622,15 +618,30 @@ describe("AWS emulator end-to-end", () => {
             const seenBeforeEve = aws.modelProvider.seen().length
 
             const evePrompt = `Eve shared team turn ${runTag}`
-            await mockCodex.queueTurn(SMOKE_MODEL_TURN)
-            await eve.client.conversation.submit(
-              eve.client.conversation.prepare(chatId, evePrompt),
-            )
-            assert.equal(
-              await gw.settle(admin, chatId, evePrompt),
-              "completed",
-              "eve's use-share turn completes on team egress key",
-            )
+            const eveWindow = await eve.window()
+            try {
+              const evePage = eveWindow.page
+              await advancedMode(evePage, abort)
+              await closeSettings(evePage, abort)
+              const using = await openSharedChat(evePage, chatId, "use", abort)
+              await mockCodex.queueTurn(SMOKE_MODEL_TURN)
+              await using.locator("textarea").fill(evePrompt)
+              await using.getByRole("button", { name: "Send", exact: true }).click({
+                timeout: 15_000,
+              })
+              assert.equal(
+                await gw.settle(admin, chatId, evePrompt),
+                "completed",
+                "eve's use-share turn sent from window completes on team egress key",
+              )
+              assert.deepEqual(
+                eveWindow.errors(),
+                [],
+                "eve window ran without console or page errors",
+              )
+            } finally {
+              await eveWindow.close()
+            }
             const afterEve = await admin.client.conversation.read(chatId)
             const eveTurn = afterEve.messages.find((each) => each.userText === evePrompt)
             assert.ok(
@@ -643,10 +654,21 @@ describe("AWS emulator end-to-end", () => {
             assert.equal(eveTurn?.turnFacts?.payerId, project.groupId)
             assert.equal(eveTurn?.turnFacts?.payerFallback, false)
 
-            const eveLedger = await allLedgerRows()
-            const eveRow = eveLedger.find(
-              (row) =>
-                row.conversationId === chatId && row.initiatorId === eve.principalId,
+            const eveRow = await waitFor(
+              async () => {
+                const eveLedger = await allLedgerRows()
+                return (
+                  eveLedger.find(
+                    (row) =>
+                      row.conversationId === chatId &&
+                      row.initiatorId === eve.principalId &&
+                      row.outcome === "settled",
+                  ) ?? null
+                )
+              },
+              (row) => row !== null,
+              AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
+              "settled usage ledger row for eve's shared turn",
             )
             assert.ok(eveRow, "modelUsage.list recorded eve's shared turn")
             assert.equal(eveRow.owningGroupId, project.groupId)

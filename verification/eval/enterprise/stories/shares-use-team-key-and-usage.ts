@@ -1,11 +1,22 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { gateway, mock, person, story, type PersonClient } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  person,
+  story,
+  waitFor,
+  type PersonClient,
+} from "../../src/index.ts"
 import { assertSmokeAnswer, parseSmokeAnswer, smokeTurn } from "../egress-smoke.ts"
 import { setOrgOpenAiKey, withModelProvider } from "../fake-model-probe.ts"
 import { defaultModelOf, refusalCode, replyTurn, settleTurn } from "../group-turns.ts"
+import { openSharedChat } from "../share-window.ts"
 
 const DAY_MS = 86_400_000
+const LEDGER_SETTLE_TIMEOUT_MS = 15_000
 const SAID_SMOKE = "Shared team use answered: "
 const SMOKE_TURN = smokeTurn(SAID_SMOKE)
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
@@ -34,7 +45,13 @@ export default story(
   {
     rule: "SHARE-004",
     scenario: "use-share-runs-on-team-key-and-bills-recipient",
-    needs: ["world.local", "people.many", "agent.mock"],
+    needs: [
+      "world.local",
+      "people.many",
+      "people.window",
+      "world.window.chromium",
+      "agent.mock",
+    ],
     world: {
       gateway: gateway.local(),
       people: {
@@ -166,15 +183,30 @@ export default story(
       assert.equal(useShare.applied, true)
 
       const sharedPrompt = `${base} recipient turn`
-      await agents.codex.queueTurn(SMOKE_TURN)
-      await recipient.conversation.submit(
-        recipient.conversation.prepare(teamChat, sharedPrompt),
-      )
-      assert.equal(
-        await settleTurn(admin, teamChat, sharedPrompt, abort),
-        "completed",
-        "recipient use-share turn completes on team egress key",
-      )
+      const recipientWindow = await people.recipient.window()
+      try {
+        const recipientPage = recipientWindow.page
+        await advancedMode(recipientPage, abort)
+        await closeSettings(recipientPage, abort)
+        const using = await openSharedChat(recipientPage, teamChat, "use", abort)
+        await agents.codex.queueTurn(SMOKE_TURN)
+        await using.locator("textarea").fill(sharedPrompt)
+        await using.getByRole("button", { name: "Send", exact: true }).click({
+          timeout: 15_000,
+        })
+        assert.equal(
+          await settleTurn(admin, teamChat, sharedPrompt, abort),
+          "completed",
+          "recipient use-share turn sent from window completes on team egress key",
+        )
+        assert.deepEqual(
+          recipientWindow.errors(),
+          [],
+          "recipient window ran without console or page errors",
+        )
+      } finally {
+        await recipientWindow.close()
+      }
 
       const afterTurn = await admin.conversation.read(teamChat)
       const sharedTurn = afterTurn.messages.find((each) => each.userText === sharedPrompt)
@@ -201,11 +233,21 @@ export default story(
       const now = world.clock.wallNow()
       const range = { from: dayOf(now - DAY_MS), to: dayOf(now + 2 * DAY_MS) }
       const fromMs = Date.parse(`${range.from}T00:00:00Z`)
-      const ledger = await admin.budgets.usage({ sinceMs: fromMs, limit: 200 })
-      const ledgerRow = ledger.rows.find(
-        (row) =>
-          row.conversationId === teamChat &&
-          row.providerRequestId === answer.providerRequestId,
+      const ledgerRow = await waitFor(
+        async () => {
+          const ledger = await admin.budgets.usage({ sinceMs: fromMs, limit: 200 })
+          return (
+            ledger.rows.find(
+              (row) =>
+                row.conversationId === teamChat &&
+                row.providerRequestId === answer.providerRequestId &&
+                row.outcome === "settled",
+            ) ?? null
+          )
+        },
+        (row) => row !== null,
+        AbortSignal.any([abort, AbortSignal.timeout(LEDGER_SETTLE_TIMEOUT_MS)]),
+        `settled usage row for ${answer.providerRequestId}`,
       )
       assert.ok(ledgerRow, "modelUsage.list recorded recipient's shared turn")
       assert.equal(
