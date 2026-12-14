@@ -527,12 +527,12 @@
               "revision": "r-one",
               "file": "f-one",
               "side": "after",
-              "line": 2
+              "line": 1
             },
             "resolved": false,
             "comments": [
               {
-                "comment": "c-2",
+                "comment": "c-1",
                 "author": "user-1",
                 "body": "Synthetic"
               }
@@ -544,7 +544,7 @@
               "revision": "r-one",
               "file": "f-one",
               "side": "after",
-              "line": 2
+              "line": 1
             },
             "resolved": false,
             "comments": [
@@ -596,49 +596,8 @@
             ]
           }
         ],
-        "threads": [
-          {
-            "thread": "t-1",
-            "anchor": {
-              "revision": "r-one",
-              "file": "f-one",
-              "side": "after",
-              "line": 2
-            },
-            "resolved": false,
-            "comments": [
-              {
-                "comment": "c-2",
-                "author": "user-1",
-                "body": "Synthetic"
-              }
-            ]
-          },
-          {
-            "thread": "t-2",
-            "anchor": {
-              "revision": "r-one",
-              "file": "f-one",
-              "side": "after",
-              "line": 2
-            },
-            "resolved": false,
-            "comments": [
-              {
-                "comment": "c-2",
-                "author": "user-1",
-                "body": "Synthetic"
-              }
-            ]
-          }
-        ],
-        "verdicts": [
-          {
-            "revision": "r-two",
-            "reviewer": "reader",
-            "verdict": "approve"
-          }
-        ],
+        "threads": [],
+        "verdicts": [],
         "status": {
           "lifecycle": "open",
           "mergeability": "mergeable",
