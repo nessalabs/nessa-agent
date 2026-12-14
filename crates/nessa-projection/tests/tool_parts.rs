@@ -12,15 +12,15 @@
 //! call's id); what reaches the projection from a frame, and all this tests
 //! needs, is that id and the status the frame states.
 use super::tests::{committed_tool_view, completed_snapshot, event, projection};
-use crate::projection::{bound_view, Projection, MAX_VIEW_TOOLS};
+use crate::projection::{bound_view, bound_view_within, Projection, MAX_VIEW_TOOLS};
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
-use nessa_protocol::conversation::view::ConversationView;
+use nessa_protocol::conversation::view::{ConversationView, MAX_TOOL_STEPS};
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageChunk};
+use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageChunk, MessageId};
 use nessa_sdk::domain::agent_execution::tools::{
-    ToolCallId, ToolCallUpdate, ToolContent, ToolStatus,
+    ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
 use serde_json::Value;
 
@@ -365,4 +365,184 @@ fn a_call_in_a_turn_let_go_gets_a_part_in_its_new_message() {
         .position(|message| message.execution_id == "turn-0")
         .unwrap();
     assert_eq!(tool_parts(&shown, turn), vec![("call".into(), 0)]);
+}
+
+fn text_in(chunk: &str, message_id: &str) -> ExecutionEvent {
+    event(ExecutionUpdate::Message(
+        MessageChunk::text(chunk).with_message_id(MessageId::new(message_id).unwrap()),
+    ))
+}
+
+fn thought_in(chunk: &str, message_id: &str) -> ExecutionEvent {
+    event(ExecutionUpdate::Message(
+        MessageChunk::thought(chunk).with_message_id(MessageId::new(message_id).unwrap()),
+    ))
+}
+
+fn subagent_tool(
+    parent_id: &str,
+    child_id: &str,
+    title: Option<&str>,
+    kind: Option<ToolKind>,
+    status: Option<ToolStatus>,
+    observed_at_ms: u64,
+) -> ExecutionEvent {
+    event(ExecutionUpdate::SubagentTool {
+        parent_id: ToolCallId::new(parent_id).unwrap(),
+        update: ToolCallUpdate::new(
+            ToolCallId::new(child_id).unwrap(),
+            title.map(str::to_owned),
+            kind,
+            status,
+            None,
+            None,
+        ),
+    })
+    .with_observed_at_ms(observed_at_ms)
+}
+
+#[test]
+fn subagent_tool_call_mid_message_keeps_one_text_part_and_attaches_to_parent() {
+    let events = vec![
+        event(ExecutionUpdate::Tool(ToolCallUpdate::new(
+            ToolCallId::new("agent-1").unwrap(),
+            Some("Agent".into()),
+            Some(ToolKind::Other),
+            Some(ToolStatus::Running),
+            None,
+            None,
+        )))
+        .with_observed_at_ms(1_000),
+        text_in("The answer is ", "msg-1"),
+        subagent_tool(
+            "agent-1",
+            "sub-1",
+            Some("Read src/main.rs"),
+            Some(ToolKind::Read),
+            Some(ToolStatus::Running),
+            1_100,
+        ),
+        text_in("forty-two.", "msg-1"),
+        subagent_tool(
+            "agent-1",
+            "sub-1",
+            None,
+            None,
+            Some(ToolStatus::Completed),
+            1_200,
+        ),
+    ];
+    let shown = committed_tool_view(&events);
+    let parts: Vec<_> = shown.messages[0]
+        .parts
+        .iter()
+        .map(|part| {
+            (
+                part.kind.as_str(),
+                part.text.as_str(),
+                part.tool_id.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        vec![
+            ("tool", "", "agent-1"),
+            ("text", "The answer is forty-two.", ""),
+        ]
+    );
+    assert_eq!(
+        shown.messages[0].parts[1].message_id.as_deref(),
+        Some("msg-1")
+    );
+    assert_eq!(shown.tools.len(), 1);
+    assert_eq!(shown.tools[0].tool_id, "agent-1");
+    assert!(!shown.tools[0].steps_cut);
+    assert_eq!(shown.tools[0].steps.len(), 1);
+    let step = &shown.tools[0].steps[0];
+    assert_eq!(step.tool_id, "sub-1");
+    assert_eq!(step.title, "Read src/main.rs");
+    assert_eq!(step.kind, "read");
+    assert_eq!(step.status, "completed");
+    assert_eq!(step.started_at_ms, Some(1_100));
+    assert_eq!(step.ended_at_ms, Some(1_200));
+}
+
+#[test]
+fn thought_between_chunks_of_same_message_keeps_one_text_part() {
+    let events = vec![
+        text_in("First half ", "msg-1"),
+        thought_in("checking details", "msg-1"),
+        text_in("second half.", "msg-1"),
+    ];
+    let shown = committed_tool_view(&events);
+    let text_parts: Vec<_> = shown.messages[0]
+        .parts
+        .iter()
+        .filter(|part| part.kind == "text")
+        .collect();
+    assert_eq!(text_parts.len(), 1);
+    assert_eq!(text_parts[0].text, "First half second half.");
+    assert_eq!(text_parts[0].message_id.as_deref(), Some("msg-1"));
+}
+
+#[test]
+fn main_agent_tool_between_chunks_of_same_message_keeps_two_text_parts() {
+    let events = vec![
+        text_in("Before ", "msg-1"),
+        update("main-1", Some(ToolStatus::Completed)),
+        text_in("after.", "msg-1"),
+    ];
+    let shown = committed_tool_view(&events);
+    let parts: Vec<_> = shown.messages[0]
+        .parts
+        .iter()
+        .map(|part| {
+            (
+                part.kind.as_str(),
+                part.text.as_str(),
+                part.message_id.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        vec![
+            ("text", "Before ", Some("msg-1")),
+            ("tool", "", None),
+            ("text", "after.", Some("msg-1")),
+        ]
+    );
+}
+
+#[test]
+fn subagent_steps_are_bounded_and_yield_when_view_is_tight() {
+    let mut events = vec![event(ExecutionUpdate::Tool(ToolCallUpdate::new(
+        ToolCallId::new("agent-1").unwrap(),
+        Some("Agent".into()),
+        Some(ToolKind::Other),
+        Some(ToolStatus::Running),
+        None,
+        None,
+    )))];
+    for step_index in 0..(MAX_TOOL_STEPS + 4) {
+        events.push(subagent_tool(
+            "agent-1",
+            &format!("sub-{step_index}"),
+            Some(&format!("Step {step_index} {}", "x".repeat(40))),
+            Some(ToolKind::Read),
+            Some(ToolStatus::Completed),
+            1_000 + step_index as u64,
+        ));
+    }
+    let shown = committed_tool_view(&events);
+    assert_eq!(shown.tools.len(), 1);
+    assert_eq!(shown.tools[0].steps.len(), MAX_TOOL_STEPS);
+    assert!(shown.tools[0].steps_cut);
+
+    let full_size = serde_json::to_vec(&shown).unwrap().len();
+    let tight = bound_view_within(shown, full_size - 500, false);
+    assert_eq!(tight.tools.len(), 1);
+    assert!(tight.tools[0].steps.is_empty());
+    assert!(tight.tools[0].steps_cut);
 }

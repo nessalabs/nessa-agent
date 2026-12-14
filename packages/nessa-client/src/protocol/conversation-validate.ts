@@ -687,9 +687,7 @@ function transcriptTools(
     if (toolIds.has(toolKey)) throw new Error("Conversation response repeats a tool")
     toolIds.add(toolKey)
     text(tool, "title", 2048)
-    // The provider's own category, empty until it says. The schema names the
-    // values, so an unknown one is a gateway this client does not understand.
-    oneOf(text(tool, "kind", 32), [
+    const toolKinds = [
       "",
       "read",
       "edit",
@@ -701,7 +699,8 @@ function transcriptTools(
       "move",
       "switch_mode",
       "other",
-    ])
+    ] as const
+    oneOf(text(tool, "kind", 32), toolKinds)
     text(tool, "status", 64)
     text(tool, "details", 16384)
     text(tool, "input", 32768)
@@ -749,6 +748,25 @@ function transcriptTools(
     // Present only when changes leaves out files the call changed.
     if (tool.changesCut !== undefined && typeof tool.changesCut !== "boolean")
       throw new Error("Invalid conversation tool changesCut")
+    if (tool.steps !== undefined) {
+      const stepIds = new Set<string>()
+      for (const step of items(tool, "steps", bounds.maxToolSteps)) {
+        const stepId = identity(step, "toolId")
+        if (stepIds.has(stepId))
+          throw new Error("Conversation tool repeats a subagent step")
+        stepIds.add(stepId)
+        text(step, "title", 2048)
+        oneOf(text(step, "kind", 32), toolKinds)
+        text(step, "status", 64)
+        for (const key of ["startedAtMs", "endedAtMs"]) {
+          const at = step[key]
+          if (at !== undefined && (!Number.isSafeInteger(at) || (at as number) < 0))
+            throw new Error(`Invalid conversation tool step ${key}`)
+        }
+      }
+    }
+    if (tool.stepsCut !== undefined && typeof tool.stepsCut !== "boolean")
+      throw new Error("Invalid conversation tool stepsCut")
   }
   if (complete) {
     for (const toolKey of toolIds) {

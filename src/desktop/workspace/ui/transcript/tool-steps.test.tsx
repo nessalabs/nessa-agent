@@ -159,3 +159,69 @@ it("draws only the kind's icon, and fetches nothing, when no site icon is compos
   expect(rows().map((row) => row.querySelectorAll("svg").length)).toEqual([1, 1])
   expect(host.querySelector("img")).toBeNull()
 })
+
+it("renders subagent steps nested under their parent step while open and hides them when folded", async () => {
+  const withSubagent: StepPart[] = [
+    {
+      kind: "step",
+      step: "run",
+      label: "Agent",
+      id: "agent-1",
+      status: "running",
+      startedAtMs: T0,
+      steps: [
+        {
+          kind: "step",
+          step: "read",
+          label: "Read src/main.rs",
+          id: "sub-1",
+          status: "completed",
+          startedAtMs: T0 + 100,
+          endedAtMs: T0 + 200,
+        },
+        {
+          kind: "step",
+          step: "search",
+          label: "Search references",
+          id: "sub-2",
+          status: "running",
+          startedAtMs: T0 + 250,
+        },
+      ],
+    },
+  ]
+  await act(async () => root.render(<ToolSteps steps={withSubagent} />))
+  const nested = host.querySelector<HTMLElement>('[data-subagent-steps="agent-1"]')
+  expect(nested).not.toBeNull()
+  const nestedRows = [
+    ...(nested?.querySelectorAll<HTMLButtonElement>("[data-slot=tool-trace-step]") ?? []),
+  ]
+  expect(nestedRows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining("Read src/main.rs"),
+    expect.stringContaining("Search references"),
+  ])
+  expect(nestedRows.map((row) => row.dataset.status)).toEqual(["completed", "running"])
+
+  await act(async () => root.render(<ToolSteps steps={withSubagent} settled />))
+  expect(host.querySelector('[data-subagent-steps="agent-1"]')).toBeNull()
+  await act(async () => line()?.click())
+  expect(host.querySelector('[data-subagent-steps="agent-1"]')).not.toBeNull()
+})
+
+it("surfaces omitted subagent steps when stepsCut is true and steps are empty", async () => {
+  const cutParent: StepPart[] = [
+    {
+      kind: "step",
+      step: "run",
+      label: "Agent",
+      id: "agent-cut",
+      status: "completed",
+      stepsCut: true,
+    },
+  ]
+  await act(async () => root.render(<ToolSteps steps={cutParent} settled />))
+  await act(async () => line()?.click())
+  const nested = host.querySelector<HTMLElement>('[data-subagent-steps="agent-cut"]')
+  expect(nested).not.toBeNull()
+  expect(nested?.textContent).toContain("subagent steps omitted")
+})

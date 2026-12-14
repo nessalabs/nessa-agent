@@ -37,8 +37,27 @@ export type StepDiff = {
   readonly cut?: boolean
 }
 
+export interface StepPart {
+  readonly kind: "step"
+  readonly step: StepKind
+  readonly label: string
+  readonly detail?: string
+  readonly added?: number
+  readonly removed?: number
+  readonly id?: string
+  readonly status?: StepStatus
+  readonly backgroundTaskId?: string
+  readonly startedAtMs?: number
+  readonly endedAtMs?: number
+  readonly input?: string
+  readonly output?: string
+  readonly diff?: StepDiff
+  readonly steps?: readonly StepPart[]
+  readonly stepsCut?: boolean
+}
+
 export type Part =
-  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "text"; readonly text: string; readonly messageId?: string }
   /** Sent inputs retain references, distinct from files the agent published. */
   | {
       readonly kind: "attachments"
@@ -46,33 +65,7 @@ export type Part =
         ImageReferencePart | LinkedFileReferencePart | UploadedFileReferencePart
       )[]
     }
-  | {
-      readonly kind: "step"
-      readonly step: StepKind
-      readonly label: string
-      readonly detail?: string
-      /** Lines added and removed, for an edit. */
-      readonly added?: number
-      readonly removed?: number
-      /** The tool call, the same across its updates. */
-      readonly id?: string
-      /**
-       * Where the call is. A call its turn ended under before it settled is
-       * `stopped`. Absent where nothing said; read as finished once the turn is.
-       */
-      readonly status?: StepStatus
-      /** Gateway-owned work whose lifecycle is independent of this turn. */
-      readonly backgroundTaskId?: string
-      /** When it started and settled, in Unix milliseconds on this device's clock. */
-      readonly startedAtMs?: number
-      readonly endedAtMs?: number
-      /** What the call was given: the agent's arguments, as JSON text. */
-      readonly input?: string
-      /** What the call gave back. */
-      readonly output?: string
-      /** What an edit changed: the file before and after. */
-      readonly diff?: StepDiff
-    }
+  | StepPart
   | { readonly kind: "plan"; readonly executionId: string }
   | { readonly kind: "code"; readonly code: string }
   | { readonly kind: "list"; readonly items: readonly string[] }
@@ -100,10 +93,10 @@ export type Part =
       readonly size: number
     }
 
-export type StepPart = Extract<Part, { kind: "step" }>
 export type FilePart = Extract<Part, { kind: "file" }>
 /** Files published one after another in a message, shown as one list. */
 export type FileGroup = { readonly kind: "files"; readonly files: FilePart[] }
+export type MessageGroup = Exclude<Part, FilePart> | StepPart[] | FileGroup
 
 /**
  * Whether a message the person wrote here has reached the source. Absent on
@@ -665,10 +658,8 @@ export function unconfirmed<Sent extends Message>(
  * group, and consecutive published files gathered, so they read as one list.
  * Anything else — prose, code, a widget — ends a group.
  */
-export function groupSteps(
-  parts: readonly Part[],
-): (Exclude<Part, FilePart> | StepPart[] | FileGroup)[] {
-  const groups: (Exclude<Part, FilePart> | StepPart[] | FileGroup)[] = []
+export function groupSteps(parts: readonly Part[]): MessageGroup[] {
+  const groups: MessageGroup[] = []
   for (const part of parts) {
     const last = groups[groups.length - 1]
     if (part.kind === "step") {
@@ -682,12 +673,44 @@ export function groupSteps(
   return groups
 }
 
-/**
- * Whether the step run `steps` is over: its turn has ended (`working` is
- * false), or the agent has gone on past it (`last` is false) with none of its
- * calls still at work — a call can run on in the background while the agent
- * writes. A run not over is drawn live, as the turn's "Working" trace.
- */
+export function visibleGroups(
+  parts: readonly Part[],
+  view: "detailed" | "compact",
+): MessageGroup[] {
+  const all = groupSteps(parts)
+  if (view !== "compact") return all
+  const groups: MessageGroup[] = []
+  for (const group of all) {
+    if (Array.isArray(group)) continue
+    const last = groups[groups.length - 1]
+    if (
+      group.kind === "text" &&
+      last &&
+      !Array.isArray(last) &&
+      last.kind === "text" &&
+      group.messageId !== undefined &&
+      last.messageId === group.messageId
+    ) {
+      groups[groups.length - 1] = {
+        kind: "text",
+        text: last.text + group.text,
+        messageId: last.messageId,
+      }
+      continue
+    }
+    groups.push(group)
+  }
+  return groups
+}
+
+export function stepActive(step: StepPart): boolean {
+  return (
+    step.status === "pending" ||
+    step.status === "running" ||
+    (step.steps?.some(stepActive) ?? false)
+  )
+}
+
 export function runSettled(
   steps: readonly StepPart[],
   last: boolean,
@@ -699,9 +722,7 @@ export function runSettled(
   )
   return (
     !backgroundRunning &&
-    (!working ||
-      (!last &&
-        steps.every((step) => step.status !== "pending" && step.status !== "running")))
+    (!working || (!last && steps.every((step) => !stepActive(step))))
   )
 }
 

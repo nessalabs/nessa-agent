@@ -182,7 +182,10 @@ const OUTPUT_CUT = "[Output truncated]"
 
 function cutRows(view: ConversationView, tools: readonly ConversationTool[]): boolean {
   if (view.messages.length === 1 && tools.length > 0) return true
-  return tools.some((tool) => tool.changesCut === true || tool.details === OUTPUT_CUT)
+  return tools.some(
+    (tool) =>
+      tool.changesCut === true || tool.stepsCut === true || tool.details === OUTPUT_CUT,
+  )
 }
 
 function startsEarlier(a: ConversationMessage, b: ConversationMessage): boolean {

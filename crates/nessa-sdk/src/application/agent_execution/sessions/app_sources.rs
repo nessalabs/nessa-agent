@@ -59,7 +59,9 @@ impl std::error::Error for UnknownApp {}
 /// the same identity.
 pub(crate) fn mcp_tool_call(update: &ExecutionUpdate) -> Option<(&ToolCallId, &McpTool)> {
     match update {
-        ExecutionUpdate::Tool(update) => update.mcp_tool().map(|tool| (update.id(), tool)),
+        ExecutionUpdate::Tool(update) | ExecutionUpdate::SubagentTool { update, .. } => {
+            update.mcp_tool().map(|tool| (update.id(), tool))
+        }
         _ => None,
     }
 }

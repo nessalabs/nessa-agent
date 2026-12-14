@@ -777,25 +777,31 @@ export function transcriptFrom(
     for (const attempt of chain) {
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
       let planMarked = false
-      // The provider message the last text part came from, while text is last.
-      let textOf: string | undefined
+      const attemptStart = parts.length
       for (const part of attempt.parts) {
         if (part.kind === "text" || part.kind === "local_notice") {
-          const last = parts[parts.length - 1]
-          // Only fragments the provider names as one message are one piece of text.
+          const last = parts.length > attemptStart ? parts[parts.length - 1] : undefined
           if (
             part.kind === "text" &&
             last?.kind === "text" &&
             part.messageId !== undefined &&
-            textOf === part.messageId
+            last.messageId === part.messageId
           )
-            parts[parts.length - 1] = { kind: "text", text: last.text + part.text }
-          else parts.push({ kind: "text", text: part.text })
-          textOf = part.kind === "text" ? part.messageId : undefined
+            parts[parts.length - 1] = {
+              kind: "text",
+              text: last.text + part.text,
+              messageId: last.messageId,
+            }
+          else
+            parts.push({
+              kind: "text",
+              text: part.text,
+              ...(part.kind === "text" && part.messageId !== undefined
+                ? { messageId: part.messageId }
+                : {}),
+            })
         } else if (part.kind === "tool") {
-          textOf = undefined
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
-          // A tool the bounded view left out is not guessed at.
           if (!tool) continue
           if (isPlanCall(tool)) {
             planMarked = true

@@ -27,7 +27,7 @@ import { useSessionModels } from "../../adapters/store/remembered-session"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
 import { paneItemKey, widgetItem } from "../../model/pane-item"
 import {
-  groupSteps,
+  visibleGroups,
   runSettled,
   terminalLabel,
   type FilePart,
@@ -226,8 +226,7 @@ export const Message = memo(function Message({
       </div>
     )
   }
-  const all = groupSteps(message.parts)
-  const groups = view === "compact" ? all.filter((group) => !Array.isArray(group)) : all
+  const groups = visibleGroups(message.parts, view)
   const widgetOccurrences = new Map<string, number>()
   // A reply that has only just begun streaming has nothing to show yet, nor
   // has one of only tool runs in the compact view. A turn that ended still

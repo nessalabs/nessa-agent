@@ -14,6 +14,7 @@ use std::time::Duration;
 #[test]
 fn a_claude_read_becomes_an_execute_tool_span_without_its_content() {
     let mut names = HashMap::new();
+    let mut parents = HashMap::new();
     let pending = json!({
         "toolCallId": "call-1",
         "status": "pending",
@@ -22,7 +23,7 @@ fn a_claude_read_becomes_an_execute_tool_span_without_its_content() {
         "_meta": {"claudeCode": {"toolName": "Read"}},
         "rawInput": {"file_path": "secret-marker.txt"},
     });
-    let update = tool_call(&pending, &mut names, &[]).unwrap();
+    let update = tool_call(&pending, &mut names, &mut parents, &[]).unwrap();
     assert_eq!(
         retained_tool_name(&names, "call-1").as_deref(),
         Some("Read")

@@ -25,10 +25,11 @@ use nessa_protocol::conversation::view::{
     ConversationPermissionOption, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
     ConversationPoint, ConversationQuestion, ConversationQuestionEntry, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView, ConversationTool,
-    ConversationToolChange, ConversationTranscriptState, ConversationUnreadable,
-    ConversationUsageLimit, ConversationUsageLimitProvider, ConversationUsageLimitRecovery,
-    ConversationView, NativeHooksChoice, MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES,
-    MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES,
+    ConversationToolChange, ConversationToolStep, ConversationTranscriptState,
+    ConversationUnreadable, ConversationUsageLimit, ConversationUsageLimitProvider,
+    ConversationUsageLimitRecovery, ConversationView, NativeHooksChoice,
+    MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES, MAX_TOOL_CHANGE_PATH_BYTES,
+    MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
 use nessa_sdk::application::agent_execution::permissions::{
     is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
@@ -1732,26 +1733,45 @@ impl Projection {
             .is_some_and(|points| points.iter().any(|at| *at > after && *at <= through))
     }
 
-    /// One streamed chunk of the turn at `index`, its event at `offset`. It
-    /// joins the part before it when that part is the same kind of text from
-    /// the same message with no steering message between: a reply streamed in
-    /// thousands of small chunks is one part, not thousands. Nothing of it is
-    /// cut.
-    fn stream(&mut self, index: usize, offset: usize, kind: &str, chunk: &MessageChunk) {
-        let id = self.view.messages[index].execution_id.clone();
+    fn join_target(
+        &self,
+        index: usize,
+        offset: usize,
+        kind: &str,
+        message_id: Option<&str>,
+    ) -> Option<usize> {
         let message = &self.view.messages[index];
-        let text = chunk.as_str();
-        let joins = message.parts.last().is_some_and(|last| {
-            last.kind == kind
-                && last.message_id.as_deref() == chunk.message_id()
-                && !self.steered_between(&id, last.offset, offset)
-        });
-        if joins {
-            let message = &mut self.view.messages[index];
-            if let Some(last) = message.parts.last_mut() {
-                last.text.push_str(text);
-                message.retained_text += text.len();
+        let id = message.execution_id.as_str();
+        match message_id {
+            None => {
+                let last_index = message.parts.len().checked_sub(1)?;
+                let last = &message.parts[last_index];
+                (last.kind == kind
+                    && last.message_id.is_none()
+                    && !self.steered_between(id, last.offset, offset))
+                .then_some(last_index)
             }
+            Some(msg_id) => {
+                for (part_index, part) in message.parts.iter().enumerate().rev() {
+                    if part.kind == kind && part.message_id.as_deref() == Some(msg_id) {
+                        return (!self.steered_between(id, part.offset, offset))
+                            .then_some(part_index);
+                    }
+                    if part.kind == "tool" || part.kind == "local_notice" || part.kind == kind {
+                        return None;
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    fn stream(&mut self, index: usize, offset: usize, kind: &str, chunk: &MessageChunk) {
+        let text = chunk.as_str();
+        if let Some(target) = self.join_target(index, offset, kind, chunk.message_id()) {
+            let message = &mut self.view.messages[index];
+            message.parts[target].text.push_str(text);
+            message.retained_text += text.len();
             return;
         }
         self.push_part(
@@ -2001,6 +2021,8 @@ impl Projection {
                         ended_at_ms: None,
                         changes: Vec::new(),
                         changes_cut: false,
+                        steps: Vec::new(),
+                        steps_cut: false,
                     });
                     self.view.tools.last_mut().unwrap()
                 };
@@ -2024,19 +2046,7 @@ impl Projection {
                 // cannot read it off the title — "grep -l" and "Find `**/*`"
                 // are both searches and neither says so.
                 if let Some(kind) = update.kind() {
-                    tool.kind = match kind {
-                        ToolKind::Read => "read",
-                        ToolKind::Edit => "edit",
-                        ToolKind::Search => "search",
-                        ToolKind::Fetch => "fetch",
-                        ToolKind::Execute => "execute",
-                        ToolKind::Think => "think",
-                        ToolKind::Delete => "delete",
-                        ToolKind::Move => "move",
-                        ToolKind::SwitchMode => "switch_mode",
-                        ToolKind::Other => "other",
-                    }
-                    .into();
+                    tool.kind = tool_kind_name(*kind).into();
                 }
                 if let Some(mcp) = update.mcp_tool() {
                     let carried = update
@@ -2147,18 +2157,57 @@ impl Projection {
                     tool.details = details;
                 }
                 if let Some(status) = update.status() {
-                    tool.status = match status {
-                        ToolStatus::Pending => "pending",
-                        ToolStatus::Running => "running",
-                        ToolStatus::Completed => "completed",
-                        ToolStatus::Failed => "failed",
-                    }
-                    .into();
+                    tool.status = tool_status_name(*status).into();
                     match status {
                         ToolStatus::Completed | ToolStatus::Failed => {
                             tool.ended_at_ms = tool.ended_at_ms.or(at);
                         }
                         ToolStatus::Pending | ToolStatus::Running => tool.ended_at_ms = None,
+                    }
+                }
+            }
+            ExecutionUpdate::SubagentTool { parent_id, update } => {
+                self.view.messages[index].status = ConversationMessageStatus::Running;
+                let at = event.observed_at_ms().filter(|at| *at <= LATEST_TIME_MS);
+                let parent_row = (id.to_owned(), clipped(parent_id.as_str(), 256));
+                if let Some(&position) = self.tool_rows.get(&parent_row) {
+                    let parent = &mut self.view.tools[position];
+                    let child_id = clipped(update.id().as_str(), 256);
+                    let step = if let Some(existing) = parent
+                        .steps
+                        .iter_mut()
+                        .find(|step| step.tool_id == child_id)
+                    {
+                        existing
+                    } else if parent.steps.len() < MAX_TOOL_STEPS {
+                        parent.steps.push(ConversationToolStep {
+                            tool_id: child_id,
+                            title: "Tool".into(),
+                            kind: String::new(),
+                            status: "pending".into(),
+                            started_at_ms: at,
+                            ended_at_ms: None,
+                        });
+                        parent.steps.last_mut().unwrap()
+                    } else {
+                        parent.steps_cut = true;
+                        self.bump();
+                        return;
+                    };
+                    if let Some(title) = update.title() {
+                        step.title = clipped(title, 512);
+                    }
+                    if let Some(kind) = update.kind() {
+                        step.kind = tool_kind_name(*kind).into();
+                    }
+                    if let Some(status) = update.status() {
+                        step.status = tool_status_name(*status).into();
+                        match status {
+                            ToolStatus::Completed | ToolStatus::Failed => {
+                                step.ended_at_ms = step.ended_at_ms.or(at);
+                            }
+                            ToolStatus::Pending | ToolStatus::Running => step.ended_at_ms = None,
+                        }
                     }
                 }
             }
@@ -2724,6 +2773,13 @@ pub fn bound_view_within(
                 size = resized(size, before, encoded_len(tool));
                 continue;
             }
+            if let Some(tool) = view.tools.iter_mut().find(|tool| !tool.steps.is_empty()) {
+                let before = encoded_len(tool);
+                tool.steps.clear();
+                tool.steps_cut = true;
+                size = resized(size, before, encoded_len(tool));
+                continue;
+            }
             // A tool's output gives way before the reply's last words do. The
             // row says its output was cut.
             if let Some(tool) = view
@@ -3167,6 +3223,30 @@ mod earlier_turn_tests;
 #[cfg(test)]
 #[path = "../tests/plan.rs"]
 mod plan_tests;
+
+fn tool_kind_name(kind: ToolKind) -> &'static str {
+    match kind {
+        ToolKind::Read => "read",
+        ToolKind::Edit => "edit",
+        ToolKind::Search => "search",
+        ToolKind::Fetch => "fetch",
+        ToolKind::Execute => "execute",
+        ToolKind::Think => "think",
+        ToolKind::Delete => "delete",
+        ToolKind::Move => "move",
+        ToolKind::SwitchMode => "switch_mode",
+        ToolKind::Other => "other",
+    }
+}
+
+fn tool_status_name(status: ToolStatus) -> &'static str {
+    match status {
+        ToolStatus::Pending => "pending",
+        ToolStatus::Running => "running",
+        ToolStatus::Completed => "completed",
+        ToolStatus::Failed => "failed",
+    }
+}
 
 fn hidden_input(record: &InvocationRecord) -> bool {
     matches!(

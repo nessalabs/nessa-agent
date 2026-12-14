@@ -1788,6 +1788,36 @@ export interface ConversationTool {
   changes?: ConversationToolChange[]
   /** The call changed files changes does not list: more than 16, one whose path is past its bound, or the list was given up for room. A reader totalling changes knows the total is not the call's. Absent when changes lists every file the call reported. */
   changesCut?: boolean
+  /** Subagent tool calls attributed to this parent tool step, in the order they were observed, at most 32. Absent when none were observed. */
+  steps?: ConversationToolStep[]
+  /** This parent tool step had more subagent tool calls than steps lists, or the list was given up for room. Absent when steps lists every subagent tool call observed. */
+  stepsCut?: boolean
+}
+/** One subagent tool call attributed to a parent tool step. */
+export interface ConversationToolStep {
+  /** Subagent tool call identity. */
+  toolId: string
+  /** Provider tool title. */
+  title: string
+  /** What the subagent call does, as the provider categorised it. */
+  kind:
+    | ""
+    | "read"
+    | "edit"
+    | "search"
+    | "fetch"
+    | "execute"
+    | "think"
+    | "delete"
+    | "move"
+    | "switch_mode"
+    | "other"
+  /** Current subagent tool status. */
+  status: string
+  /** When the gateway first heard of the subagent call, in Unix milliseconds. */
+  startedAtMs?: number
+  /** When the gateway heard the subagent call completed or failed, in Unix milliseconds. */
+  endedAtMs?: number
 }
 /** One file a tool call changed: its path, and its text before and after. */
 export interface ConversationToolChange {
@@ -8889,6 +8919,7 @@ export const bounds = {
   maxListedConversations: 500,
   maxCataloguePageEntries: 256,
   maxToolStructuredContentBytes: 16384,
+  maxToolSteps: 32,
   maxMcpNameBytes: 128,
   maxUiResourceUriBytes: 2048,
   mcpAppInstanceIdPattern:

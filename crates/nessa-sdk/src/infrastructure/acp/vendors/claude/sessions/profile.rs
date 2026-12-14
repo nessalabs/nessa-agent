@@ -7,7 +7,7 @@ use crate::application::agent_execution::providers::{
 };
 use crate::application::agent_execution::tools::ToolReviewInput;
 use crate::domain::agent_execution::prompts::SystemPrompt;
-use crate::domain::agent_execution::tools::ToolCallUpdate;
+use crate::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
 use crate::domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::acp::fields::{identifier, string};
@@ -71,6 +71,7 @@ pub(crate) struct ClaudeProfile {
     /// `None` leaves the agent on its own default, and nothing is sent.
     effort_level: Option<EffortLevel>,
     tool_names: HashMap<String, wire::ObservedTool>,
+    parent_tools: HashMap<String, Option<ToolCallId>>,
     /// Arguments from the latest accepted tool frame, for the trace only.
     ///
     /// A finished call clears its review cache and still reports the input
@@ -98,6 +99,7 @@ impl ClaudeProfile {
             approval_mode,
             effort_level,
             tool_names: HashMap::new(),
+            parent_tools: HashMap::new(),
             trace_arguments: None,
             system_prompt,
             mcp_prefixes: Vec::new(),
@@ -420,17 +422,26 @@ impl AcpProfile for ClaudeProfile {
     }
     fn begin_execution(&mut self) {
         self.tool_names.clear();
+        self.parent_tools.clear();
         self.trace_arguments = None;
     }
     fn tool_call(&mut self, value: &Value) -> Result<ToolCallUpdate, AgentError> {
         let traced = wire::frame_trace_arguments(value, &self.tool_names);
-        let update = wire::tool_call(value, &mut self.tool_names, &self.mcp_prefixes)?;
+        let update = wire::tool_call(
+            value,
+            &mut self.tool_names,
+            &mut self.parent_tools,
+            &self.mcp_prefixes,
+        )?;
         self.trace_arguments = traced.and_then(|arguments| {
             identifier(value, "toolCallId")
                 .ok()
                 .map(|id| (id.to_owned(), arguments))
         });
         Ok(update)
+    }
+    fn parent_tool_id(&self, id: &str) -> Option<ToolCallId> {
+        self.parent_tools.get(id).cloned().flatten()
     }
     fn traced_tool_name(&self, id: &str) -> Option<String> {
         wire::retained_tool_name(&self.tool_names, id)
@@ -447,6 +458,11 @@ impl AcpProfile for ClaudeProfile {
         wire::permission_input(request, &self.tool_names, &self.mcp_prefixes)
     }
     fn note_declined_permission(&mut self, request: &Value) {
-        wire::note_declined_permission(request, &mut self.tool_names, &self.mcp_prefixes);
+        wire::note_declined_permission(
+            request,
+            &mut self.tool_names,
+            &mut self.parent_tools,
+            &self.mcp_prefixes,
+        );
     }
 }

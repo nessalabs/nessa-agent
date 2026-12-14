@@ -1,7 +1,8 @@
 use crate::application::agent_execution::agents::AgentError;
+use crate::application::agent_execution::executions::MAX_TOOLS;
 use crate::application::agent_execution::tools::ToolReviewInput;
-use crate::domain::agent_execution::tools::{McpTool, ToolCallUpdate};
-use crate::infrastructure::acp::fields::identifier;
+use crate::domain::agent_execution::tools::{McpTool, ToolCallId, ToolCallUpdate};
+use crate::infrastructure::acp::fields::{identifier, MAX_IDENTIFIER_BYTES};
 use crate::infrastructure::acp::tools::wire::{path, tool_call as acp_tool_call};
 use crate::infrastructure::json_rpc::{json_fits, protocol};
 use serde::Deserialize;
@@ -219,24 +220,18 @@ pub(in crate::infrastructure::acp::vendors::claude) fn frame_trace_arguments(
 pub(in crate::infrastructure::acp::vendors::claude) fn tool_call(
     value: &Value,
     names: &mut HashMap<String, ObservedTool>,
+    parents: &mut HashMap<String, Option<ToolCallId>>,
     mcp_prefixes: &[String],
 ) -> Result<ToolCallUpdate, AgentError> {
-    // Validate the complete representation before retaining provider name state.
     let mut update = acp_tool_call(value)?;
     let id = identifier(value, "toolCallId")?.to_owned();
-    // A finished call will not be reviewed. Dropping its input keeps the
-    // execution budget for calls that are still active. Pending and running
-    // updates, and updates that omit status, still go through `cache_input`.
+    let parent_entry = resolve_parent_tool_id(value, &id, parents)?;
     let cached = if call_finished(value) {
         CachedInput::Cleared
     } else {
         cache_input(names, &id, supplied_input(value))
     };
     if let Some(name) = frame_tool_name(value)? {
-        // Names are bounded before retention; together with 256-byte IDs and
-        // 4,096 entries, this bounds the map's string payload independently of
-        // incoming frame size. Which names are admitted at all is
-        // `enabled_name`'s account, not a second one here.
         let observed = if enabled_name(name, mcp_prefixes) {
             if let Some(tool) = mcp_tool(name, mcp_prefixes) {
                 update = update.with_mcp_tool(tool);
@@ -262,33 +257,88 @@ pub(in crate::infrastructure::acp::vendors::claude) fn tool_call(
         {
             return Err(protocol("tool identity changed"));
         }
-        if names.len() >= 4096 && !names.contains_key(&id) {
-            // A reviewable call that cannot be retained cannot be reviewed, so
-            // that frame is refused. A declined one has nothing to retain: it
-            // is going to be refused anyway, and forgetting it costs only the
-            // precision of the refusal's reason. Refusing the frame instead
-            // would let a provider end an execution purely by calling denied
-            // tools often enough — the failure this path exists to remove.
+        if names.len() >= MAX_TOOLS && !names.contains_key(&id) {
             if observed == ObservedTool::Declined {
+                if let Some(entry) = parent_entry {
+                    parents.insert(id, entry);
+                }
                 return Ok(update);
             }
             return Err(protocol("tool count limit exceeded"));
         }
-        names.insert(id, observed);
+        names.insert(id.clone(), observed);
     } else if let Some(slot) = names.get_mut(&id).and_then(|tool| match tool {
         ObservedTool::Reviewable { arguments_json, .. } => Some(arguments_json),
         ObservedTool::Declined => None,
     }) {
-        // A query update may restate only the input. The name already observed
-        // for this call stays. An omitted object leaves the cached query; a
-        // supplied value that cannot be retained clears it.
         match cached {
             CachedInput::Replace(encoded) => *slot = Some(encoded),
             CachedInput::Cleared => *slot = None,
             CachedInput::Unchanged => {}
         }
     }
+    if let Some(entry) = parent_entry {
+        parents.insert(id, entry);
+    }
     Ok(update)
+}
+
+fn frame_parent_tool_id(value: &Value) -> Result<Option<&str>, AgentError> {
+    match value.pointer("/_meta/claudeCode/parentToolUseId") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(parent)) => {
+            if parent.trim().is_empty() || parent.len() > MAX_IDENTIFIER_BYTES {
+                return Err(protocol("invalid parent tool identity"));
+            }
+            Ok(Some(parent.as_str()))
+        }
+        Some(_) => Err(protocol("invalid parent tool identity")),
+    }
+}
+
+fn resolve_parent_tool_id(
+    value: &Value,
+    id: &str,
+    parents: &HashMap<String, Option<ToolCallId>>,
+) -> Result<Option<Option<ToolCallId>>, AgentError> {
+    let Some(raw) = frame_parent_tool_id(value)? else {
+        if parents.contains_key(id) {
+            return Ok(None);
+        }
+        if parents.len() >= MAX_TOOLS {
+            return Ok(None);
+        }
+        return Ok(Some(None));
+    };
+    if raw == id {
+        return Err(protocol("tool cannot be its own parent"));
+    }
+    let mut current = raw;
+    let mut settled = false;
+    for _ in 0..64 {
+        let Some(Some(next)) = parents.get(current) else {
+            settled = true;
+            break;
+        };
+        if next.as_str() == id {
+            return Err(protocol("tool parent cycle"));
+        }
+        current = next.as_str();
+    }
+    if !settled {
+        return Err(protocol("tool parent chain too deep"));
+    }
+    let root = ToolCallId::new(current).map_err(|error| protocol(&error.to_string()))?;
+    if let Some(existing) = parents.get(id) {
+        if existing.as_ref() != Some(&root) {
+            return Err(protocol("tool parent identity changed"));
+        }
+        return Ok(None);
+    }
+    if parents.len() >= MAX_TOOLS {
+        return Err(protocol("tool count limit exceeded"));
+    }
+    Ok(Some(Some(root)))
 }
 
 /// The tool name this frame declares, from Claude's metadata or ACP `name`.
@@ -416,6 +466,7 @@ fn cache_input(
 pub(in crate::infrastructure::acp::vendors::claude) fn note_declined_permission(
     request: &Value,
     names: &mut HashMap<String, ObservedTool>,
+    parents: &mut HashMap<String, Option<ToolCallId>>,
     mcp_prefixes: &[String],
 ) {
     let Some(tool) = request.get("toolCall") else {
@@ -427,7 +478,7 @@ pub(in crate::infrastructure::acp::vendors::claude) fn note_declined_permission(
     if !names.contains_key(id) {
         return;
     }
-    let _ = tool_call(tool, names, mcp_prefixes);
+    let _ = tool_call(tool, names, parents, mcp_prefixes);
 }
 
 pub(in crate::infrastructure::acp::vendors::claude) fn permission_input(

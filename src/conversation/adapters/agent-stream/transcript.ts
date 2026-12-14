@@ -172,11 +172,11 @@ export function agentTranscript(
         buffered += part.text
         continue
       }
-      flush()
       const tool = tools.find(
         (tool) => tool.executionId === turn.executionId && tool.toolId === part.toolId,
       )
       if (!tool) continue
+      flush()
       const callId = JSON.stringify([tool.executionId, tool.toolId])
       let input: JsonValue = tool.input || null
       if (tool.input) {

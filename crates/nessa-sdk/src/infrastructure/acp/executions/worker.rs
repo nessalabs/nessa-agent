@@ -3237,7 +3237,10 @@ impl<P: AcpProfile> Worker<P> {
                 .flatten();
             let fact =
                 super::gen_ai::tool_fact(name, arguments, &tool, self.traces.captures_content());
-            let event = execution.tool_event(&target, tool)?;
+            let event = match self.profile.parent_tool_id(tool.id().as_str()) {
+                Some(parent_id) => execution.subagent_tool_event(&target, parent_id, tool)?,
+                None => execution.tool_event(&target, tool)?,
+            };
             self.traces.tool(self.trace_now(), fact);
             self.emit(event)
         }

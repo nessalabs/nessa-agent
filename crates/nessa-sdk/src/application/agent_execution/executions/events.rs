@@ -54,6 +54,20 @@ impl ExecutionEvent {
                         .saturating_add(tool.id().as_str().len()),
                 )
             }
+            ExecutionUpdate::SubagentTool { parent_id, update } => {
+                validate_observation_id(parent_id.as_str())?;
+                validate_observation_id(update.id().as_str())?;
+                if parent_id == update.id() {
+                    return Err(AgentError::Protocol(
+                        "subagent tool cannot be its own parent".into(),
+                    ));
+                }
+                ExecutionController::validate_tool_payload(
+                    ToolCall::initial_payload_bytes(&self.execution_id, update)
+                        .saturating_add(parent_id.as_str().len())
+                        .saturating_add(update.id().as_str().len()),
+                )
+            }
             ExecutionUpdate::PermissionRequested {
                 id,
                 tool_id,
@@ -118,6 +132,11 @@ impl ExecutionEvent {
                 .as_str()
                 .len()
                 .saturating_add(tool.payload_bytes()),
+            ExecutionUpdate::SubagentTool { parent_id, update } => parent_id
+                .as_str()
+                .len()
+                .saturating_add(update.id().as_str().len())
+                .saturating_add(update.payload_bytes()),
             ExecutionUpdate::PermissionRequested {
                 id,
                 tool_id,
@@ -260,6 +279,13 @@ pub enum ExecutionUpdate {
     Message(MessageChunk),
     /// Sparse tool observation; omitted fields retain their previous meaning.
     Tool(ToolCallUpdate),
+    /// Sparse tool observation from a subagent attributed to its parent tool step.
+    SubagentTool {
+        /// Top-level tool call in this execution that owns the subagent activity.
+        parent_id: ToolCallId,
+        /// Sparse update for the subagent's own tool call.
+        update: ToolCallUpdate,
+    },
     /// Once-only cancellation evidence; independent audit remains mandatory.
     PermissionCancelled(PermissionCancellation),
     /// Runtime-owned refusal of a review that never became actionable.

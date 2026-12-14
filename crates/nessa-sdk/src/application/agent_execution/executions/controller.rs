@@ -23,7 +23,7 @@ use crate::domain::agent_execution::{
 };
 use std::collections::{HashMap, HashSet};
 
-const MAX_TOOLS: usize = 4096;
+pub(crate) const MAX_TOOLS: usize = 4096;
 pub(crate) const MAX_EXECUTION_PERMISSIONS: usize = 4096;
 const MAX_RETAINED_BYTES: usize = 32 * 1024 * 1024;
 
@@ -60,6 +60,7 @@ pub struct ExecutionController {
     /// the notice once-only.
     deadline_settled: HashMap<PermissionId, PermissionReviewDeadline>,
     admitted_question_ids: HashSet<QuestionId>,
+    subagent_tools: HashMap<ToolCallId, ToolObservation>,
     retained_tool_bytes: usize,
     retained_review_bytes: usize,
     native_hooks: Option<bool>,
@@ -85,6 +86,7 @@ impl ExecutionController {
             published_deadlines: HashMap::new(),
             deadline_settled: HashMap::new(),
             admitted_question_ids: HashSet::new(),
+            subagent_tools: HashMap::new(),
             retained_tool_bytes: 0,
             retained_review_bytes: 0,
             native_hooks: None,
@@ -188,6 +190,59 @@ impl ExecutionController {
         self.validate_tool_retention(execution, &update)?;
         self.observe_tool(execution, update.clone())?;
         let event = self.event(execution, ExecutionUpdate::Tool(update))?;
+        Ok(match self.native_hooks {
+            Some(allowed) => event.with_native_hooks(allowed),
+            None => event,
+        })
+    }
+    /// Creates an observation for a subagent tool call attributed to `parent_id`
+    /// in the active execution without adding it to the main turn's tool map or budget.
+    ///
+    /// # Errors
+    /// Returns [`AgentError::Closed`] after session closure, [`AgentError::InvalidInput`]
+    /// for an inactive/different execution or an oversized identity, and
+    /// [`AgentError::Protocol`] when `parent_id` equals `update.id()` or the
+    /// tool payload exceeds the per-tool retention limit.
+    pub fn subagent_tool_event(
+        &mut self,
+        execution: &ExecutionId,
+        parent_id: ToolCallId,
+        update: ToolCallUpdate,
+    ) -> Result<ExecutionEvent, AgentError> {
+        if self.session.is_closed() {
+            return Err(AgentError::Closed);
+        }
+        self.check_execution(execution)?;
+        validate_observation_id(parent_id.as_str())?;
+        validate_observation_id(update.id().as_str())?;
+        if parent_id == *update.id() {
+            return Err(AgentError::Protocol(
+                "subagent tool cannot be its own parent".into(),
+            ));
+        }
+        Self::validate_tool_payload(
+            ToolCall::initial_payload_bytes(execution, &update)
+                .saturating_add(parent_id.as_str().len())
+                .saturating_add(update.id().as_str().len()),
+        )?;
+        if !self.subagent_tools.contains_key(update.id()) && self.subagent_tools.len() >= MAX_TOOLS
+        {
+            return Err(AgentError::Protocol("tool count limit exceeded".into()));
+        }
+        let merged = self
+            .subagent_tools
+            .get(update.id())
+            .cloned()
+            .unwrap_or_default()
+            .with_update(update.clone());
+        let event = self.event(
+            execution,
+            ExecutionUpdate::SubagentTool {
+                parent_id,
+                update: update.clone(),
+            },
+        )?;
+        self.subagent_tools.insert(update.id().clone(), merged);
         Ok(match self.native_hooks {
             Some(allowed) => event.with_native_hooks(allowed),
             None => event,
@@ -343,6 +398,13 @@ impl ExecutionController {
         self.session
             .validate_permission_admission(&request)
             .map_err(domain_error)?;
+        let tool = if let Some(existing) = self.subagent_tools.get(&tool_id).cloned() {
+            let merged = existing.with_update(tool);
+            self.subagent_tools.insert(tool_id.clone(), merged.clone());
+            merged.as_update(tool_id.clone())
+        } else {
+            tool
+        };
         self.observe_tool(execution, tool)?;
         let observation = self
             .session
@@ -350,8 +412,6 @@ impl ExecutionController {
             .expect("accepted observed tool")
             .observation()
             .clone();
-        // What a person is shown of it is held with the review itself, so the
-        // one owner of whether it waits is also the one that says what it is.
         let request = request.with_content(ReviewContent::new(
             observation.title().clone(),
             input.name.clone(),
@@ -390,6 +450,7 @@ impl ExecutionController {
         self.session
             .tool(update.id())
             .map(|tool| tool.observation().clone())
+            .or_else(|| self.subagent_tools.get(update.id()).cloned())
             .unwrap_or_default()
             .with_update(update.clone())
     }
@@ -930,6 +991,7 @@ impl ExecutionController {
         }));
         self.retained_tool_bytes = 0;
         self.admitted_question_ids.clear();
+        self.subagent_tools.clear();
         // A notice is about the execution that is ending; none can follow it.
         self.deadline_settled.clear();
         Ok(records)
@@ -2223,5 +2285,69 @@ mod tests {
         };
         assert!(matches!(restore(person), Err(AgentError::InvalidInput(_))));
         assert_eq!(restore(hook).unwrap(), withdrawn);
+    }
+
+    #[test]
+    fn sparse_permission_on_subagent_tool_keeps_prior_observation_without_polluting_session_tools()
+    {
+        let execution = ExecutionId::new("execution").unwrap();
+        let parent_id = ToolCallId::new("agent-1").unwrap();
+        let child_id = ToolCallId::new("sub-1").unwrap();
+        let mut controller = controller();
+        controller
+            .tool_event(
+                &execution,
+                ToolCallUpdate::new(
+                    parent_id.clone(),
+                    Some("Agent".into()),
+                    Some(ToolKind::Other),
+                    Some(ToolStatus::Running),
+                    None,
+                    None,
+                ),
+            )
+            .unwrap();
+        controller
+            .subagent_tool_event(
+                &execution,
+                parent_id,
+                ToolCallUpdate::new(
+                    child_id.clone(),
+                    Some("Run tests".into()),
+                    Some(ToolKind::Execute),
+                    Some(ToolStatus::Pending),
+                    None,
+                    None,
+                ),
+            )
+            .unwrap();
+        assert_eq!(controller.session.tool_count(), 1);
+        assert!(controller.session.tool(&child_id).is_none());
+
+        let sparse = ToolCallUpdate::new(child_id.clone(), None, None, None, None, None);
+        let preview = controller.observation_after(&sparse);
+        assert_eq!(*preview.kind(), Some(ToolKind::Execute));
+        assert_eq!(preview.title().as_deref(), Some("Run tests"));
+
+        let event = controller
+            .request_permission(
+                &execution,
+                PermissionId::new("perm-sub-1").unwrap(),
+                sparse,
+                ToolReviewInput {
+                    name: "Bash".into(),
+                    arguments_json: r#"{"command":"cargo test"}"#.into(),
+                },
+                options("Allow".into()),
+                None,
+            )
+            .unwrap();
+        match event.update() {
+            ExecutionUpdate::PermissionRequested { observation, .. } => {
+                assert_eq!(*observation.kind(), Some(ToolKind::Execute));
+                assert_eq!(observation.title().as_deref(), Some("Run tests"));
+            }
+            other => panic!("expected PermissionRequested, got {other:?}"),
+        }
     }
 }

@@ -494,6 +494,57 @@ describe("conversation view agreement", () => {
     }
   })
 
+  it("accepts subagent tool steps within their bounds and rejects invalid shapes", () => {
+    const value = view()
+    const steps = [
+      {
+        toolId: "sub-1",
+        title: "Read src/main.rs",
+        kind: "read",
+        status: "completed",
+        startedAtMs: 1_000,
+        endedAtMs: 1_200,
+      },
+      {
+        toolId: "sub-2",
+        title: "Search",
+        kind: "",
+        status: "running",
+      },
+    ]
+    Object.assign(value.tools[0]!, { steps })
+    expect(conversationView(value, CONVERSATION).tools[0]?.steps).toEqual(steps)
+    Object.assign(value.tools[0]!, { stepsCut: true })
+    expect(conversationView(value, CONVERSATION).tools[0]?.stepsCut).toBe(true)
+    for (const stepsCut of ["yes", 1]) {
+      const value = view()
+      Object.assign(value.tools[0]!, { steps, stepsCut })
+      expect(() => conversationView(value, CONVERSATION)).toThrow()
+    }
+    for (const bad of [
+      [{ toolId: "", title: "x", kind: "read", status: "running" }],
+      [{ toolId: "sub-1", title: "x", kind: "unknown", status: "running" }],
+      [{ toolId: "sub-1", title: "x", kind: "read", status: "running", extra: 1 }],
+      [
+        { toolId: "dup", title: "a", kind: "read", status: "running" },
+        { toolId: "dup", title: "b", kind: "read", status: "completed" },
+      ],
+      Array.from({ length: 33 }, (_, i) => ({
+        toolId: `sub-${i}`,
+        title: "Read",
+        kind: "read",
+        status: "completed",
+      })),
+    ]) {
+      const value = view()
+      Object.assign(value.tools[0]!, { steps: bad })
+      expect(
+        () => conversationView(value, CONVERSATION),
+        JSON.stringify(bad).slice(0, 80),
+      ).toThrow()
+    }
+  })
+
   it("rejects a tool's MCP identity or structured result outside the published bounds", () => {
     const mutations: Array<Record<string, unknown>> = [
       { mcp: { server: "", tool: "show" } },

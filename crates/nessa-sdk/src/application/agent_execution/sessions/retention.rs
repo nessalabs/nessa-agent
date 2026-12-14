@@ -11,6 +11,7 @@ use crate::application::agent_execution::{
 };
 use crate::domain::agent_execution::{
     executions::ExecutionId, permissions::PermissionId, sessions::ExecutionSessionId,
+    tools::ToolCall,
 };
 use intervals::{IntervalUndo, Intervals};
 use std::{collections::HashMap, mem::size_of};
@@ -59,6 +60,13 @@ impl Witness {
                     self.controller
                         .retain_historical_tool(event.execution_id(), update.clone())?,
                 );
+            }
+            ExecutionUpdate::SubagentTool { parent_id, update } => {
+                ExecutionController::validate_tool_payload(
+                    ToolCall::initial_payload_bytes(event.execution_id(), update)
+                        .saturating_add(parent_id.as_str().len())
+                        .saturating_add(update.id().as_str().len()),
+                )?;
             }
             ExecutionUpdate::PermissionRequested {
                 id,

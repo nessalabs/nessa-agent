@@ -439,6 +439,46 @@ while True:
             text("continued:" + user_text)
             result(pending, {"stopReason": "end_turn"})
             pending = None
+        elif mode == "subagent-tool-call":
+            update({
+                "sessionUpdate": "tool_call",
+                "toolCallId": "subagent-1",
+                "title": "Explore repository",
+                "kind": "think",
+                "status": "pending",
+                "_meta": {"claudeCode": {"toolName": "Agent"}},
+            })
+            update({
+                "sessionUpdate": "agent_message_chunk",
+                "messageId": "msg-1",
+                "content": {"type": "text", "text": "It will"},
+            })
+            update({
+                "sessionUpdate": "tool_call",
+                "toolCallId": "child-read-1",
+                "title": "Read Cargo.toml",
+                "kind": "read",
+                "status": "pending",
+                "_meta": {"claudeCode": {"toolName": "Read", "parentToolUseId": "subagent-1"}},
+            })
+            update({
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "child-read-1",
+                "status": "completed",
+                "content": [{"type": "content", "content": {"type": "text", "text": "ok"}}],
+            })
+            update({
+                "sessionUpdate": "agent_message_chunk",
+                "messageId": "msg-1",
+                "content": {"type": "text", "text": " build on it."},
+            })
+            update({
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "subagent-1",
+                "status": "completed",
+            })
+            result(pending, {"stopReason": "end_turn"})
+            pending = None
         elif mode == "forwarded-result":
             # The frames Claude ACP 0.76.0 sent for two MCP calls, replayed from
             # the live recording (#435): `report_rows` completed, its result

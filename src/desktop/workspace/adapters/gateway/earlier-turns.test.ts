@@ -456,6 +456,29 @@ describe("earlier turns", () => {
     expect(absorbed(noTurns, previous, next).turns.size).toBe(0)
   })
 
+  it("reads again a turn whose subagent steps the frame before had to cut", () => {
+    const tool = {
+      executionId: "b",
+      toolId: "t",
+      title: "Agent",
+      kind: "other" as const,
+      status: "completed",
+      details: "",
+      input: "",
+      stepsCut: true,
+    }
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("b", 1, ["two"]), turn("c", 2, ["three"])],
+      tools: [tool],
+    })
+    const next = view(conversationId, {
+      earlier: true,
+      messages: [turn("c", 2, ["three"])],
+    })
+    expect(absorbed(noTurns, previous, next).turns.size).toBe(0)
+  })
+
   it("takes a fresh whole copy of a held turn over the one held", () => {
     const shown = view(conversationId, {
       earlier: true,

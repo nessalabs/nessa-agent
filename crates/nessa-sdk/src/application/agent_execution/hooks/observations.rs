@@ -63,10 +63,12 @@ impl ObservationKind {
                 MessageKind::Thought => Self::Thinking,
                 MessageKind::Text => Self::ModelText,
             },
-            ExecutionUpdate::Tool(tool) => match tool.status() {
-                Some(ToolStatus::Completed | ToolStatus::Failed) => Self::ToolResult,
-                _ => Self::ToolCall,
-            },
+            ExecutionUpdate::Tool(tool) | ExecutionUpdate::SubagentTool { update: tool, .. } => {
+                match tool.status() {
+                    Some(ToolStatus::Completed | ToolStatus::Failed) => Self::ToolResult,
+                    _ => Self::ToolCall,
+                }
+            }
             ExecutionUpdate::PermissionRequested { .. } => Self::PermissionReview,
             ExecutionUpdate::PermissionCancelled(_) => Self::PermissionCancelled,
             ExecutionUpdate::DeadlineAnswered { .. } => Self::DeadlineAnswered,
@@ -540,6 +542,10 @@ fn payload_bytes(event: &ExecutionEvent) -> usize {
         | ExecutionUpdate::Plan(_) => 0,
         ExecutionUpdate::Message(chunk) => chunk.payload_bytes(),
         ExecutionUpdate::Tool(tool) => tool.payload_bytes_up_to(limit),
+        ExecutionUpdate::SubagentTool { parent_id, update } => parent_id
+            .as_str()
+            .len()
+            .saturating_add(update.payload_bytes_up_to(limit)),
         ExecutionUpdate::PermissionRequested {
             input,
             observation,

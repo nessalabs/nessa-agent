@@ -281,7 +281,8 @@ pub fn project_events(
                         }
                         ExecutionUpdate::Finished(_)
                         | ExecutionUpdate::Message(_)
-                        | ExecutionUpdate::Plan(_) => return None,
+                        | ExecutionUpdate::Plan(_)
+                        | ExecutionUpdate::SubagentTool { .. } => return None,
                     }
                 }
                 SessionChange::Opened { .. } => projected.status = Some("opened"),

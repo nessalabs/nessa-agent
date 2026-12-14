@@ -710,6 +710,23 @@ pub struct ConversationTool {
     /// totalling the changes knows the total is not the call's.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub changes_cut: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ConversationToolStep>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub steps_cut: bool,
+}
+pub const MAX_TOOL_STEPS: usize = 32;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationToolStep {
+    pub tool_id: String,
+    pub title: String,
+    pub kind: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
 }
 /// The most file changes one tool call lists. The schema states it again;
 /// `nessa-conversation/tests/conversation/agreement.rs` holds the two together.

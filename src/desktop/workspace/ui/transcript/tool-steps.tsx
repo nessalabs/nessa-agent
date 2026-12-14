@@ -1,7 +1,7 @@
-import { useKeptState } from "@nessa-ui/react/lib/kept-state"
+import { KeptState, useKeptState } from "@nessa-ui/react/lib/kept-state"
 import { ToolTrace, type ToolTraceStep } from "@nessa-ui/react/tool-trace"
 import { DesktopIcon, type DesktopIconRole } from "../../../ui/icons"
-import type { StepKind, StepPart } from "../../model/transcript"
+import { stepActive, type StepKind, type StepPart } from "../../model/transcript"
 import { WithChats } from "./chat-pill"
 import { useSiteIcon } from "./site-icon"
 
@@ -12,37 +12,91 @@ const stepIcons: Record<StepKind, DesktopIconRole> = {
   search: "search",
 }
 
-/**
- * What the agent did, as the kit's waterfall (`ToolTrace`): one line with a
- * bar of the whole run that opens to each call on a time axis, and a call's
- * card to its diff, input and output. While the turn runs the trace is open
- * and keeps time; once the turn has ended (`settled`) it folds to its line.
- */
 export function ToolSteps({
   steps,
   settled = false,
 }: {
   steps: readonly StepPart[]
-  /** The turn this run belongs to has ended (`TurnMessage.working` is absent). */
   settled?: boolean
 }) {
-  // Kept with the message's row, so a run the person opened stays open when
-  // the transcript unmounts the row and draws it again.
   const [open, setOpen] = useKeptState("tool-steps:open", !settled)
-  // The run folds once, when its turn ends; after that the person decides.
   const [wasSettled, setWasSettled] = useKeptState("tool-steps:settled", settled)
   if (settled !== wasSettled) {
     setWasSettled(settled)
     if (settled) setOpen(false)
   }
-  return (
+  const trace = (
     <ToolTrace
       className="workspace-work"
       status={settled ? "complete" : "running"}
       open={open}
       onOpenChange={setOpen}
       steps={steps.map((step, index) => traceStep(step, index, steps.length, settled))}
-      // A chat a tool named is its pill, drawn still: the row is the button.
+      renderText={chatsIn}
+    />
+  )
+  const parents = steps.filter((step) => Boolean(step.steps?.length || step.stepsCut))
+  if (parents.length === 0) return trace
+  return (
+    <div className="flex flex-col gap-1">
+      {trace}
+      {open
+        ? parents.map((parent, index) => {
+            const parentKey = parent.id ?? `parent-${index}`
+            const nestedSteps = parent.steps ?? []
+            return (
+              <div
+                key={parentKey}
+                data-subagent-steps={parentKey}
+                className="ms-4 border-s border-hairline ps-2.5"
+              >
+                {nestedSteps.length > 0 ? (
+                  <KeptState name={`subagent-tools:${parentKey}`}>
+                    <SubagentSteps
+                      label={parent.label}
+                      steps={nestedSteps}
+                      stepsCut={parent.stepsCut === true}
+                      settled={settled}
+                    />
+                  </KeptState>
+                ) : (
+                  <p className="m-0 py-0.5 font-sans nessa-text-2 text-muted-foreground">
+                    {parent.label}: subagent steps omitted
+                  </p>
+                )}
+              </div>
+            )
+          })
+        : null}
+    </div>
+  )
+}
+
+function SubagentSteps({
+  label,
+  steps,
+  stepsCut,
+  settled,
+}: {
+  label: string
+  steps: readonly StepPart[]
+  stepsCut: boolean
+  settled: boolean
+}) {
+  const childSettled = settled || !steps.some(stepActive)
+  const [open, setOpen] = useKeptState("subagent-steps:open", true)
+  const count = steps.length
+  const summary = `${label}: ${count}${stepsCut ? "+" : ""} ${count === 1 && !stepsCut ? "step" : "steps"}`
+  return (
+    <ToolTrace
+      className="workspace-subagent-work"
+      status={childSettled ? "complete" : "running"}
+      summary={summary}
+      open={open}
+      onOpenChange={setOpen}
+      steps={steps.map((step, index) =>
+        traceStep(step, index, steps.length, childSettled),
+      )}
       renderText={chatsIn}
     />
   )

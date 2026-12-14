@@ -389,7 +389,9 @@ pub fn unasked_calls(observations: &InvocationObservationWindow<'_>) -> Vec<(Str
             ExecutionUpdate::PermissionRequested { tool_id, .. } => {
                 asked.push(tool_id.as_str().to_owned())
             }
-            ExecutionUpdate::Tool(tool) if !ran.iter().any(|(id, _)| id == tool.id().as_str()) => {
+            ExecutionUpdate::Tool(tool) | ExecutionUpdate::SubagentTool { update: tool, .. }
+                if !ran.iter().any(|(id, _)| id == tool.id().as_str()) =>
+            {
                 let name = tool.mcp_tool().map_or_else(
                     || tool.title().clone().unwrap_or_default(),
                     |mcp| format!("{}/{}", mcp.server(), mcp.tool()),

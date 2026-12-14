@@ -498,6 +498,7 @@ export type {
   ConversationPermissionOption,
   ConversationTool,
   ConversationToolChange,
+  ConversationToolStep,
   ConversationCapabilities,
   ConversationAgentFeatures,
   PermissionDenialSupport,

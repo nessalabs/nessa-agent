@@ -301,3 +301,51 @@ async fn each_tool_event_carries_the_hooks_choice_its_process_start_used() {
         .into_result()
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_subagent_tool_call_is_attributed_to_its_parent_step_instead_of_active_turn() {
+    let _process_slot = process_test_slot().await;
+    let (root, binding) = test_acp_binding("subagent-tool-call", 32);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let running = start(&opened, "run").await;
+    let mut top_level_tools = Vec::new();
+    let mut subagent_tools = Vec::new();
+    let mut chunks = Vec::new();
+    loop {
+        match next(&mut opened).await {
+            ExecutionUpdate::Tool(update) => top_level_tools.push(update),
+            ExecutionUpdate::SubagentTool { parent_id, update } => {
+                subagent_tools.push((parent_id, update));
+            }
+            ExecutionUpdate::Message(chunk) => chunks.push(chunk),
+            ExecutionUpdate::Finished(ExecutionOutcome::Completed) => break,
+            update => panic!("unexpected update: {update:?}"),
+        }
+    }
+    assert_eq!(running.await.unwrap(), Ok(ExecutionOutcome::Completed));
+    assert!(
+        top_level_tools
+            .iter()
+            .all(|tool| tool.id().as_str() == "subagent-1"),
+        "child tool call leaked into active turn tools: {top_level_tools:?}"
+    );
+    assert_eq!(top_level_tools.len(), 2);
+    assert_eq!(subagent_tools.len(), 2);
+    assert_eq!(subagent_tools[0].0.as_str(), "subagent-1");
+    assert_eq!(subagent_tools[0].1.id().as_str(), "child-read-1");
+    assert_eq!(subagent_tools[1].0.as_str(), "subagent-1");
+    assert_eq!(subagent_tools[1].1.id().as_str(), "child-read-1");
+    assert_eq!(chunks.len(), 2);
+    assert_eq!(chunks[0].message_id(), Some("msg-1"));
+    assert_eq!(chunks[1].message_id(), Some("msg-1"));
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
