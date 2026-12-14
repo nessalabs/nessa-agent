@@ -80,6 +80,19 @@
         )
       })
   }
+  const openInTab = (event) => {
+    if (!event.isTrusted || event.defaultPrevented) return
+    const background = event.type === "auxclick" ? event.button === 1 : event.metaKey || event.ctrlKey
+    if (!background) return
+    const node = event.target instanceof Element ? event.target : null
+    const link = node && node.closest ? node.closest("a[href]") : null
+    if (!link || typeof link.href !== "string") return
+    event.preventDefault()
+    event.stopPropagation()
+    post({ kind: "openTab", href: link.href })
+  }
+  document.addEventListener("click", openInTab, true)
+  document.addEventListener("auxclick", openInTab, true)
   document.addEventListener(
     "contextmenu",
     (event) => {

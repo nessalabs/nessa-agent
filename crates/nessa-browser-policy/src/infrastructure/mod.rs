@@ -5,12 +5,14 @@
 //! do not parse are omitted. A proxy that does not validate refuses the
 //! document.
 
+mod cookie_helper;
 mod document;
 mod enterprise;
 mod error;
 mod json;
 mod publish;
 
+pub use cookie_helper::encode_cookie_audit;
 pub use document::{
     decode_policy, encode_policy, CertificateFault, DecodedPolicy, DroppedCertificate,
     DroppedPattern, PatternFault,

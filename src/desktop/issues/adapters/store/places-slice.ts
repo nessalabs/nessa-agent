@@ -173,6 +173,18 @@ const placesSlice = createSlice({
             state.shown,
           )
         : state,
+    browserPrivacy: (
+      state,
+      { payload }: PayloadAction<Project & { tab: string; private: boolean }>,
+    ) =>
+      Object.hasOwn(state.projects, payload.project)
+        ? change(
+            state,
+            payload.project,
+            (tabs) => tabsModel.browserPrivacy(tabs, payload.tab, payload.private),
+            state.shown,
+          )
+        : state,
   },
 })
 

@@ -13,6 +13,7 @@ pub(super) fn navigation_rules<'a>(
     gate: &Rc<RefCell<EnforcementGate>>,
     notify: impl Fn(&'static str) + 'static,
     on_close: impl Fn() + 'static,
+    on_navigate: impl Fn(&str) + 'static,
 ) -> WebViewBuilder<'a> {
     let notify = Rc::new(notify);
     let navigate = Rc::clone(gate);
@@ -22,12 +23,16 @@ pub(super) fn navigation_rules<'a>(
     let notify_download = notify;
     builder
         .with_navigation_handler(move |target| {
-            admit(
+            let allowed = admit(
                 &navigate,
                 Surface::Navigate,
                 &target,
                 notify_navigate.as_ref(),
-            )
+            );
+            if allowed {
+                on_navigate(&target);
+            }
+            allowed
         })
         .with_frame_navigation_handler(move |target| {
             admit(&frame, Surface::Frame, &target, &silent)

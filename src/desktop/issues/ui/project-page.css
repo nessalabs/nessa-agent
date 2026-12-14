@@ -89,6 +89,20 @@
   color: var(--foreground);
 }
 
+.project-tab[data-private] {
+  background: color-mix(in srgb, var(--desktop-private-ink) 14%, transparent);
+  color: var(--foreground);
+}
+
+.project-tab[data-private][aria-selected="true"] {
+  background: color-mix(in srgb, var(--desktop-private-ink) 24%, var(--issues-select));
+}
+
+.project-tab[data-private] .project-tab-icon,
+.project-tab[data-private] .browser-tab-favicon {
+  color: var(--desktop-private-ink);
+}
+
 .project-tab[data-agent="active"] {
   background: color-mix(in srgb, var(--nessa-chat-accent-ink) 14%, transparent);
   color: var(--foreground);

@@ -17,6 +17,7 @@
 mod access;
 mod browser_access;
 mod certificate;
+mod cookie_helper;
 mod enterprise;
 mod error;
 mod policy;
@@ -29,6 +30,12 @@ pub use browser_access::BrowserAccess;
 pub use certificate::{
     leaf_fingerprint, CaBundle, CaCertificate, CertificateError, MAX_CA_CERTIFICATES,
     MAX_CERTIFICATE_PEM_BYTES,
+};
+pub use cookie_helper::{
+    cookie_value, CookieHelper, CookieHelpers, HelperCookie, HelperHost, SameSite,
+    MAX_CACHE_SECONDS, MAX_COOKIE_HELPERS, MAX_COOKIE_NAME_BYTES, MAX_COOKIE_VALUE_BYTES,
+    MAX_HELPER_ARGS, MAX_HELPER_ARG_BYTES, MAX_HELPER_COMMAND_BYTES, MAX_HELPER_HOSTS,
+    MIN_CACHE_SECONDS,
 };
 pub use enterprise::{
     audit_record, commit_tls, decide_tls, extra_ca_pem, hook_answer, kerberos_plan,

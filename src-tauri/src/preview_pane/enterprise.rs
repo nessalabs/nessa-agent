@@ -3,6 +3,10 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+
+use super::cookie_helper::{CookieHelperSession, HELPER_TIMEOUT};
+use super::infrastructure::helper_process::ProcessHelpers;
 
 #[cfg(test)]
 use nessa_browser_contracts::hooks::{
@@ -184,6 +188,7 @@ struct Loaded {
     kerberos_argument: Option<String>,
     passkey: PasskeySupport,
     pkcs12_presented: bool,
+    helpers: nessa_browser_policy::CookieHelpers,
 }
 
 impl Loaded {
@@ -196,12 +201,14 @@ impl Loaded {
             kerberos_argument: None,
             passkey: process_passkey(),
             pkcs12_presented: false,
+            helpers: nessa_browser_policy::CookieHelpers::empty(),
         }
     }
 
     fn read(root: &Path) -> Self {
         let policy = read_policy(root);
         let decoded = read_auth(root);
+        let helpers = decoded.cookie_helpers().clone();
         let (auth, material) = load_material(root, decoded.auth().clone());
         let plan = kerberos_plan(
             decoded.kerberos(),
@@ -215,6 +222,7 @@ impl Loaded {
             kerberos_argument: plan.windows_argument().map(str::to_string),
             passkey: process_passkey(),
             pkcs12_presented: false,
+            helpers,
         }
     }
 }
@@ -393,14 +401,18 @@ fn observed_millis() -> u128 {
 }
 
 fn write_audit(root: Option<&Path>, record: &TlsAuditRecord) -> bool {
+    let line = encode_tls_audit(record);
+    if line.contains("PRIVATE KEY") || line.contains("-----BEGIN") {
+        return false;
+    }
+    append_audit_line(root, "enterprise-tls-audit.jsonl", &line)
+}
+
+pub(super) fn append_audit_line(root: Option<&Path>, file: &str, line: &str) -> bool {
     let Some(root) = root else {
         return false;
     };
-    let line = encode_tls_audit(record);
-    if line.len() > MAX_AUDIT_LINE_BYTES
-        || line.contains("PRIVATE KEY")
-        || line.contains("-----BEGIN")
-    {
+    if line.len() > MAX_AUDIT_LINE_BYTES {
         return false;
     }
     let mut options = OpenOptions::new();
@@ -410,7 +422,7 @@ fn write_audit(root: Option<&Path>, record: &TlsAuditRecord) -> bool {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = match options.open(root.join("enterprise-tls-audit.jsonl")) {
+    let mut file = match options.open(root.join(file)) {
         Ok(file) => file,
         Err(_) => return false,
     };
@@ -570,21 +582,31 @@ impl WryHooks for EnterpriseHooks {
 #[derive(Clone)]
 pub(super) struct EnterpriseSession {
     config: Rc<RefCell<Loaded>>,
+    helpers: CookieHelperSession,
 }
 
 impl EnterpriseSession {
     pub(super) fn new() -> Self {
         Self {
             config: Rc::new(RefCell::new(Loaded::initial())),
+            helpers: CookieHelperSession::new(Arc::new(ProcessHelpers {
+                timeout: HELPER_TIMEOUT,
+            })),
         }
     }
 
     pub(super) fn reload(&self, root: &Path) {
         let mut next = Loaded::read(root);
+        let helpers = next.helpers.clone();
         if let Ok(mut slot) = self.config.try_borrow_mut() {
             next.pkcs12_presented = slot.pkcs12_presented;
             *slot = next;
+            self.helpers.reload(root, helpers);
         }
+    }
+
+    pub(super) fn helpers(&self) -> &CookieHelperSession {
+        &self.helpers
     }
 
     #[cfg_attr(not(windows), allow(dead_code))]

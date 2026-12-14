@@ -73,8 +73,10 @@ it("clears a private download when private is turned off", async () => {
     show(<BrowserView initialUrl="https://example.com/secret" />, root),
   )
   const press = (label: string) => {
-    const button = [...host.querySelectorAll("button")].find(
-      (node) => node.textContent === label,
+    const button = host.querySelector<HTMLButtonElement>(
+      label === "Private"
+        ? ".workspace-browser-private"
+        : `button[aria-label="${label}"]`,
     )
     if (!button) throw Error(`${label} is missing`)
     button.click()
@@ -89,7 +91,43 @@ it("clears a private download when private is turned off", async () => {
         rows: [{ id: "d1", name: "secret.pdf", state: "saved", canOpen: true }],
       })
   })
-  expect(host.textContent).toContain("secret.pdf")
+  expect(document.body.textContent).toContain("secret.pdf")
   await act(async () => press("Private"))
-  expect(host.textContent).not.toContain("secret.pdf")
+  expect(document.body.textContent).not.toContain("secret.pdf")
+})
+
+it("opens a new private tab from a page and turns an empty tab private in place", async () => {
+  const opened: Array<[string, boolean | undefined]> = []
+  const changes: boolean[] = []
+  await act(async () =>
+    show(
+      <BrowserView
+        initialUrl="https://example.com/page"
+        onOpenTab={(url, priv) => opened.push([url, priv])}
+        onPrivateChange={(priv) => changes.push(priv)}
+      />,
+      root,
+    ),
+  )
+  const privateButton = () =>
+    host.querySelector<HTMLButtonElement>(".workspace-browser-private")
+  await act(async () => privateButton()?.click())
+  expect(opened).toEqual([["", true]])
+  expect(changes).toEqual([])
+  expect(privateButton()?.getAttribute("aria-pressed")).toBe("false")
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await act(async () =>
+    show(
+      <BrowserView
+        initialUrl=""
+        onOpenTab={(url, priv) => opened.push([url, priv])}
+        onPrivateChange={(priv) => changes.push(priv)}
+      />,
+      root,
+    ),
+  )
+  await act(async () => privateButton()?.click())
+  expect(opened).toEqual([["", true]])
+  expect(changes).toEqual([true])
 })

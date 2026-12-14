@@ -10,10 +10,12 @@ use std::sync::mpsc;
 mod agent;
 mod bridge;
 mod content_process;
+mod cookie_helper;
 mod download;
 mod enforce;
 mod enterprise;
 mod everyday;
+mod infrastructure;
 mod lifecycle;
 mod popup;
 mod profile;
@@ -79,6 +81,10 @@ enum Request {
     },
     AgentAck {
         line: String,
+    },
+    HelperDone {
+        run: nessa_browser_policy::RunId,
+        output: Result<zeroize::Zeroizing<Vec<u8>>, nessa_browser_policy::RunFault>,
     },
     AgentCancel {
         line: String,
@@ -267,6 +273,7 @@ impl BrowserLoop {
                     self.deliver(ticket, line);
                 }
                 Request::AgentAck { line } => self.agent.ack(&line),
+                Request::HelperDone { run, output } => self.helper_done(run, output),
                 Request::AgentCancel { line } => self.agent.abandon(&line),
                 Request::AgentEffect {
                     ticket,
@@ -497,6 +504,54 @@ impl BrowserLoop {
         });
     }
 
+    fn helper_done(
+        &mut self,
+        run: nessa_browser_policy::RunId,
+        output: Result<zeroize::Zeroizing<Vec<u8>>, nessa_browser_policy::RunFault>,
+    ) {
+        let session = self.children.backend().enterprise.helpers().clone();
+        let children = &self.children;
+        let keys = children.keys();
+        session.settle(
+            run,
+            output,
+            |cookies, waiting| {
+                let store = waiting
+                    .iter()
+                    .map(|surface| surface.key().to_owned())
+                    .chain(keys.iter().cloned())
+                    .find(|key| children.with_view(key, |child| !child.private) == Some(true));
+                let Some(store) = store else {
+                    return false;
+                };
+                children
+                    .with_view(&store, |child| {
+                        for (at, cookie) in cookies.iter().enumerate() {
+                            if child.view.set_cookie(cookie).is_err() {
+                                for done in &cookies[..at] {
+                                    let _ = child.view.delete_cookie(done);
+                                }
+                                return false;
+                            }
+                        }
+                        true
+                    })
+                    .unwrap_or(false)
+            },
+            |surface, hosts| {
+                let _ = children.with_view(surface.key(), |child| match surface {
+                    _ if child.private => {}
+                    cookie_helper::HelperSurface::Tab(_) => {
+                        if cookie_helper::on_host(child.view.url().ok(), hosts) {
+                            let _ = child.view.reload();
+                        }
+                    }
+                    cookie_helper::HelperSurface::Popup(_) => child.popups.reload_on(hosts),
+                });
+            },
+        );
+    }
+
     fn deliver(&mut self, ticket: u64, line: String) {
         if let Some(reply) = self.pending.remove(&ticket) {
             let _ = reply.send(line);
@@ -536,6 +591,9 @@ impl BrowserLoop {
     fn answer(&mut self, query: ProfileQuery) -> ProfileAnswer {
         match query {
             ProfileQuery::SignIns => self.children.backend_mut().sign_ins(),
+            ProfileQuery::Helpers => ProfileAnswer::Helpers {
+                helpers: self.children.backend().enterprise.helpers().rows(),
+            },
             ProfileQuery::SignOut => {
                 let open =
                     usize::from(self.children.close_all().is_err() || !self.children.is_clear());
@@ -620,6 +678,7 @@ pub struct ListedTab {
 pub enum ProfileQuery {
     SignIns,
     SignOut,
+    Helpers,
 }
 
 #[derive(Serialize)]
@@ -628,6 +687,9 @@ pub enum ProfileAnswer {
     Kept,
     NoneSignedIn,
     Wiped,
+    Helpers {
+        helpers: Vec<cookie_helper::HelperRow>,
+    },
     Refused {
         code: &'static str,
         message: &'static str,
@@ -967,24 +1029,35 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         let page = request.uri().to_string();
         commands.page(key.clone(), page, request.into_body());
     });
-    enforce::navigation_rules(builder, rules.gate, rules.popups.notifier(), || {})
-        .with_initialization_script(script)
-        .with_initialization_script_in_world("void 0", agent::read_world())
-        .with_download_started_handler(move |url, destination| {
-            if !enforce::download_allowed(&gate, &url, &download_notice) {
-                return false;
+    let helper = rules.popups.helper_hook();
+    enforce::navigation_rules(
+        builder,
+        rules.gate,
+        rules.popups.notifier(),
+        || {},
+        move |url| {
+            if let Some(hook) = &helper {
+                hook(url);
             }
-            everyday::begin_download(&stores_started, &window_started, private, url, destination)
-        })
-        .with_download_completed_handler(move |url, _path, success| {
-            everyday::end_download(&stores_finished, &window_finished, &url, success);
-        })
-        .with_new_window_req_handler(move |url, features| {
-            let Some(popups) = opened.upgrade() else {
-                return wry::NewWindowResponse::Deny;
-            };
-            popup::accept(&popups, url, features)
-        })
+        },
+    )
+    .with_initialization_script(script)
+    .with_initialization_script_in_world("void 0", agent::read_world())
+    .with_download_started_handler(move |url, destination| {
+        if !enforce::download_allowed(&gate, &url, &download_notice) {
+            return false;
+        }
+        everyday::begin_download(&stores_started, &window_started, private, url, destination)
+    })
+    .with_download_completed_handler(move |url, _path, success| {
+        everyday::end_download(&stores_finished, &window_finished, &url, success);
+    })
+    .with_new_window_req_handler(move |url, features| {
+        let Some(popups) = opened.upgrade() else {
+            return wry::NewWindowResponse::Deny;
+        };
+        popup::accept(&popups, url, features)
+    })
 }
 
 fn host_os() -> profile::HostOs {
@@ -1246,6 +1319,21 @@ impl NativeBrowser for WryBrowser {
             self.enterprise.clone(),
             Rc::clone(&self.gate),
         );
+        if !private {
+            let helpers = self.enterprise.helpers();
+            popups.set_helper_hooks(
+                Rc::new(helpers.hook(
+                    cookie_helper::HelperSurface::Tab(key.to_owned()),
+                    window,
+                    &self.commands,
+                )),
+                Rc::new(helpers.hook(
+                    cookie_helper::HelperSurface::Popup(key.to_owned()),
+                    window,
+                    &self.commands,
+                )),
+            );
+        }
         let rect = bounds
             .as_ref()
             .map(Bounds::rect)

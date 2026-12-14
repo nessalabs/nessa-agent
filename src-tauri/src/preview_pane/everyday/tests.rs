@@ -464,4 +464,17 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
         r#"{"kind":"navigate","url":"https://evil.test","channel":"abc"}"#
     )
     .is_none());
+    match ask(
+        "https://example.com/",
+        r#"{"kind":"openTab","href":"https://example.com/next","channel":"abc"}"#,
+    ) {
+        Some(PageEvent::OpenTab(link)) => assert_eq!(link.as_str(), "https://example.com/next"),
+        other => panic!("open tab, got {other:?}"),
+    }
+    assert!(ask(
+        "https://example.com/",
+        r#"{"kind":"openTab","href":"javascript:alert(1)","channel":"abc"}"#
+    )
+    .is_none());
+    assert!(script.contains("metaKey || event.ctrlKey"));
 }

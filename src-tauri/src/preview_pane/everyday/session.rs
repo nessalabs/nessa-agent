@@ -86,6 +86,7 @@ impl BrowserChild {
         match event {
             PageEvent::Permission { request, prompt } => self.ask_permission(page, request, prompt),
             PageEvent::Context { link, image } => self.show_menu(page, link, image),
+            PageEvent::OpenTab(link) => self.run(MenuCommand::OpenTab(link.as_str().to_owned())),
         }
     }
 

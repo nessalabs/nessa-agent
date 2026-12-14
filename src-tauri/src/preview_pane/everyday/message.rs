@@ -16,6 +16,7 @@ pub(in crate::preview_pane) enum PageEvent {
         link: Option<PageUrl>,
         image: Option<PageUrl>,
     },
+    OpenTab(PageUrl),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -72,6 +73,7 @@ pub(in crate::preview_pane) fn parse_page_message(
             link: http_field(&value, "href"),
             image: http_field(&value, "image"),
         }),
+        "openTab" => http_field(&value, "href").map(PageEvent::OpenTab),
         _ => None,
     }
 }

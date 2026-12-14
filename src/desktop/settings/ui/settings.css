@@ -2011,6 +2011,10 @@ html:not(.dark) :is(.settings, .settings-surface) .settings-card {
   padding: 4px 0 16px;
 }
 
+.settings-cookie-helper-state[data-problem] {
+  color: var(--destructive);
+}
+
 .settings-page-actions {
   display: flex;
   justify-content: flex-end;

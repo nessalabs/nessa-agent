@@ -211,6 +211,18 @@ export function browserMoved(
   }
 }
 
+export function browserPrivacy(
+  state: ProjectTabs,
+  id: string,
+  priv: boolean,
+): ProjectTabs {
+  const at = state.tabs.find((tab) => tab.id === id)
+  if (at?.kind !== "browser" || (at.private === true) === priv) return state
+  const { private: _was, ...rest } = at
+  const next = priv ? { ...rest, private: true } : rest
+  return { ...state, tabs: state.tabs.map((tab) => (tab.id === id ? next : tab)) }
+}
+
 export function close(state: ProjectTabs, id: string): ProjectTabs {
   if (!has(state, id)) return state
   return {

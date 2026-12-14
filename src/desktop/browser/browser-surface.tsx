@@ -111,6 +111,7 @@ export function BrowserSurface({
   tabId,
   privateTab = false,
   onOpenTab,
+  onPrivateChange,
   ...region
 }: HTMLAttributes<HTMLElement> & {
   active: boolean
@@ -128,6 +129,7 @@ export function BrowserSurface({
   tabId?: string
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
+  onPrivateChange?: (priv: boolean) => void
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
@@ -566,10 +568,15 @@ export function BrowserSurface({
     setHighlight(-1)
   }
   function togglePrivate() {
+    if (!privateRef.current && current.current && onOpenTab) {
+      onOpenTab("", true)
+      return
+    }
     const leaving = privateRef.current
     const next = !leaving
     privateRef.current = next
     setPriv(next)
+    onPrivateChange?.(next)
     const key = owner.current
     const url = current.current
     if (!key || !native.current) return
@@ -712,29 +719,27 @@ export function BrowserSurface({
             }}
           />
         ) : null}
-        <button
-          type="button"
-          className="workspace-browser-text"
+        <IconButton
+          icon="downloads"
+          label="Downloads"
+          aria-haspopup="dialog"
           onClick={() => {
             const key = owner.current
-            const open = !downloadsOpen
-            setDownloadsOpen(open)
-            if (open && key) void refreshDownloads(key)
+            setDownloadsOpen(true)
+            if (key) void refreshDownloads(key)
           }}
-        >
-          Downloads
-        </button>
-        <button
-          type="button"
-          className="workspace-browser-text"
+        />
+        <IconButton
+          icon="privateBrowsing"
+          label={priv ? "Leave private browsing" : "Private browsing"}
           aria-pressed={priv}
+          className="workspace-browser-private"
           onClick={togglePrivate}
-        >
-          Private
-        </button>
+        />
       </div>
       {downloadsOpen ? (
         <DownloadList
+          onClose={() => setDownloadsOpen(false)}
           rows={downloads}
           onOpen={(id) => {
             const key = owner.current
