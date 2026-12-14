@@ -5,7 +5,8 @@ use crate::application::{
     ConversationEventError, ConversationService, EventProgress, PaneConversation,
     ReportRegistration, RequestedAgent, RequestedConversation, SourcePermits, SubmissionMode,
     SubmissionSettled, SubmittedCommand, SubmittedMessage, ThreadEvent, ThreadReport, ThreadTurn,
-    WindowControlError, WindowControlVia, WindowReading, WindowTarget, MAX_EVENT_READERS,
+    WindowControlError, WindowControlVia, WindowReading, WindowTarget, CREATE_STEP,
+    MAX_EVENT_READERS,
 };
 use crate::application::{
     AccessRequestOutcome, ChainEnd, DirectoryToolAnswer, DirectoryToolRequest, PublishKept,
@@ -145,7 +146,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         vec![
             json!({
                 "name": "create_thread",
-                "description": "Create a thread owned by the person whose turn is calling and send it its first message, in one call. Returns its threadId and the executionId of that first turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It runs on this computer, like every thread this gateway runs. Pass requestId to retry safely: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not sent, the answer is first_message_not_sent with the threadId and requestId: call again with the same requestId and message. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
+                "description": "Create a thread owned by the person whose turn is calling and send it its first message, in one call. Returns its threadId and the executionId of that first turn; when the turn ends, its report wakes you as a new turn, as send_message's does, or wait for it with subscribe and the executionId. Uses the configured default agent/model unless you name them. It starts in Ask, or in a channel you made at your conversation's approval mode, unless you pass access (ask, auto or full): never above the access this conversation runs at (higher answers access_above_caller and makes nothing; ask the person with request_access first). In a channel you made it stays in your conversation's channel. It runs on this computer, like every thread this gateway runs. Pass requestId to retry safely within this turn: the same requestId and arguments never make a second thread or send the message twice. If the thread is made but its first message is not confirmed, the answer is first_message_not_sent with the threadId and requestId: call again in this turn with the same requestId and message. From a later turn a used requestId makes nothing and answers request_conflict naming the thread and whether its first message is on record: then send_message it or close_thread it. When the configuration bounds how many threads one conversation may have at work, threads at work and threads made but not yet given work both count, and past it this answers thread_limit_reached: inside this turn, close a thread, or wait for a busy thread with subscribe and its executionId, then create the next. Only a turn the person started may create threads; a turn a report starts cannot.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -837,6 +838,18 @@ const LAST_FIRST_GENERATION: usize = 2;
 /// Queue `text` as a turn in `target` under `ids`, with its report back to
 /// the source registered before the submit, so a turn that ends at once is
 /// not missed, and held again after it, for a retry that let it go.
+/// The report a turn sent under `ids` owes its sender.
+fn report_of(source: &AgentToolSource, ids: &SendIds) -> ThreadReport {
+    ThreadReport {
+        parent: source.conversation().clone(),
+        caller: ConversationCaller {
+            action_id: ids.report_action.clone(),
+            ..source.caller()
+        },
+        execution: ids.report.clone(),
+    }
+}
+
 async fn queue_turn(
     service: &ConversationService,
     storage: Arc<dyn CreationStorage>,
@@ -849,14 +862,7 @@ async fn queue_turn(
     Result<SubmittedCommand, MutationFailure<ConversationError>>,
     bool,
 ) {
-    let answer = ThreadReport {
-        parent: source.conversation().clone(),
-        caller: ConversationCaller {
-            action_id: ids.report_action.clone(),
-            ..source.caller()
-        },
-        execution: ids.report.clone(),
-    };
+    let answer = report_of(&source, ids);
     let registration = service
         .report_thread_turn(target.clone(), ids.execution.clone(), answer.clone())
         .await;
@@ -878,17 +884,20 @@ async fn queue_turn(
     if submitted.is_err() {
         // The thread's saved history decides whether a turn will finish; a
         // report already waiting stays as it is.
-        if registration == ReportRegistration::Registered {
-            service
-                .settle_failed_thread_report(
-                    target.clone(),
-                    &ids.execution,
-                    &ids.report,
-                    &sending_caller,
-                )
-                .await;
-        }
-        return (submitted, false);
+        let kept = match registration {
+            ReportRegistration::Registered => {
+                service
+                    .settle_failed_thread_report(
+                        target.clone(),
+                        &ids.execution,
+                        &ids.report,
+                        &sending_caller,
+                    )
+                    .await
+            }
+            other => other.reports(),
+        };
+        return (submitted, kept);
     }
     let held = service
         .report_thread_turn(target.clone(), ids.execution.clone(), answer)
@@ -943,44 +952,115 @@ async fn send_first(
                     execution: ids.execution,
                     command: answer.ok().map(|submitted| submitted.progress),
                     reports,
-                })
+                });
             }
-            SubmissionSettled::Conflict { .. } => return Err(FirstUnsent::OtherText),
-            SubmissionSettled::Spent => continue,
-            SubmissionSettled::Gone | SubmissionSettled::Later => {
-                return Err(FirstUnsent::NotOnRecord(match answer {
+            SubmissionSettled::Conflict { .. } => {
+                return Err(FirstUnsent::OtherText(
+                    first_on_record(service, source.conversation(), target, request).await,
+                ))
+            }
+            SubmissionSettled::Spent => {
+                service.forget_thread_report(target, &ids.report).await;
+            }
+            SubmissionSettled::Gone => return Err(FirstUnsent::Gone),
+            SubmissionSettled::Later => {
+                return Err(FirstUnsent::Unconfirmed(match answer {
                     Err(error) => mutation(error),
                     Ok(_) => "command_unavailable".into(),
                 }))
             }
         }
     }
-    Err(FirstUnsent::NotOnRecord("command_unconfirmed".into()))
+    Err(FirstUnsent::Unconfirmed("command_unconfirmed".into()))
 }
 
 /// Why `create_thread` made or found its thread but did not send this call's
 /// first message.
 enum FirstUnsent {
-    /// The request already sent its thread another first message.
-    OtherText,
-    /// The first message is not on record, for the reason given.
-    NotOnRecord(String),
+    /// The request was used for another first message; what is on record.
+    OtherText(Result<Option<String>, ConversationError>),
+    /// The thread is gone; nothing will be taken there.
+    Gone,
+    /// Whether the first message is on record is not known, for the reason
+    /// given.
+    Unconfirmed(String),
 }
 
 /// What `create_thread` answers when it did not send this call's first
 /// message: the thread, and how to finish.
 fn first_unsent(unsent: FirstUnsent, thread: &ConversationId, request: &str) -> String {
     match unsent {
-        FirstUnsent::OtherText => format!(
-            "request_conflict: requestId {request} already made threadId {thread} with another \
-             first message; use a new requestId for new work, or send_message to that thread"
+        FirstUnsent::OtherText(first) => format!(
+            "request_conflict: requestId {request} was used for another first message to \
+             threadId {thread}; {}; use a new requestId for new work, or send_message to that \
+             thread",
+            on_record(first)
         ),
-        FirstUnsent::NotOnRecord(cause) => format!(
+        FirstUnsent::Gone => format!(
+            "first_message_not_sent: conversation_not_found; threadId {thread} made under \
+             requestId {request} is gone, and nothing was sent to it"
+        ),
+        FirstUnsent::Unconfirmed(cause) => format!(
             "first_message_not_sent: {cause}; threadId {thread} was made under requestId \
-             {request} and its first message is not on record: call create_thread again with \
-             the same requestId and message to send it (a retry never sends it twice), or \
+             {request} and its first message is not confirmed: in this turn, call create_thread \
+             again with the same requestId and message (a retry never sends it twice), or \
              close_thread it"
         ),
+    }
+}
+
+/// Whether a first message of `request` is on record in `thread`, under
+/// any generation: the one reading every conflict answer reports from.
+async fn first_on_record(
+    service: &ConversationService,
+    source: &ConversationId,
+    thread: &ConversationId,
+    request: &str,
+) -> Result<Option<String>, ConversationError> {
+    for generation in 0..=LAST_FIRST_GENERATION {
+        let execution = SendIds::first(source, request, generation).execution;
+        if service.execution_saved(thread, &execution).await? {
+            return Ok(Some(execution));
+        }
+    }
+    Ok(None)
+}
+
+/// How a conflict answer says what is on record.
+fn on_record(first: Result<Option<String>, ConversationError>) -> String {
+    match first {
+        Ok(Some(execution)) => format!("its first message is on record as executionId {execution}"),
+        Ok(None) => "it has no first message on record".into(),
+        Err(_) => "whether its first message is on record could not be read".into(),
+    }
+}
+
+/// What `create_thread` answers when the SDK holds its request's spawn from
+/// other arguments or an earlier turn (a request is bound to the turn that
+/// made it): the thread if it exists, and what is on record there.
+async fn made_elsewhere(
+    service: &ConversationService,
+    source: &AgentToolSource,
+    target: &ConversationId,
+    request: &str,
+) -> String {
+    match service.conversation_exists(target).await {
+        Ok(false) => format!(
+            "request_conflict: requestId {request} was used with other arguments or in an \
+             earlier turn and made no thread; use a new requestId"
+        ),
+        exists => {
+            let first = match exists {
+                Ok(_) => first_on_record(service, source.conversation(), target, request).await,
+                Err(error) => Err(error),
+            };
+            format!(
+                "request_conflict: requestId {request} already made threadId {target}, with \
+                 other arguments or in an earlier turn; {}; use a new requestId for new work, \
+                 or send_message to that thread",
+                on_record(first)
+            )
+        }
     }
 }
 
@@ -1061,7 +1141,6 @@ async fn run(
             let request = request(args.request_id.clone(), &call)?;
             let target = thread(&identity(&source, &request, "thread"))?;
             let action = identity(&source, &request, "create");
-            // A message no thread could take is refused before one is made.
             service
                 .check_message(
                     &SendIds::first(&source, &request, 0).execution,
@@ -1088,7 +1167,7 @@ async fn run(
             let storage = service.commands().ok_or("command_unavailable")?;
             let receipt = service
                 .create_owned_thread(
-                    source.step("create"),
+                    source.step(CREATE_STEP),
                     target.clone(),
                     RequestedConversation {
                         agent: args.agent.map(RequestedAgent::Known),
@@ -1101,14 +1180,23 @@ async fn run(
                 )
                 .await
                 .map_err(|error| match error {
-                    CreationFailure::Target(ConversationError::ThreadLimit) => THREAD_LIMIT.into(),
-                    CreationFailure::Target(error) => code(error),
-                    CreationFailure::Conflict => "request_conflict".into(),
-                    CreationFailure::Interrupted(_) => "command_unconfirmed".into(),
-                    CreationFailure::Storage(_) | CreationFailure::TaskFault(_) => {
-                        "command_unavailable".into()
+                    CreationFailure::Target(ConversationError::ThreadLimit) => {
+                        Ok(THREAD_LIMIT.into())
                     }
-                })?;
+                    CreationFailure::Target(error) => Ok(code(error)),
+                    CreationFailure::Conflict => Err(()),
+                    CreationFailure::Interrupted(_) => Ok("command_unconfirmed".into()),
+                    CreationFailure::Storage(_) | CreationFailure::TaskFault(_) => {
+                        Ok("command_unavailable".into())
+                    }
+                });
+            let receipt = match receipt {
+                Ok(receipt) => receipt,
+                Err(Ok(refused)) => return Err(refused),
+                Err(Err(())) => {
+                    return Err(made_elsewhere(&service, &source, &target, &request).await)
+                }
+            };
             let first = send_first(&service, storage, &source, &target, &request, args.message)
                 .await
                 .map_err(|unsent| first_unsent(unsent, &target, &request))?;

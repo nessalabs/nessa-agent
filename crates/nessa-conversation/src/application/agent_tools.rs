@@ -48,10 +48,15 @@ impl AgentToolSource {
     /// store keys a command by its action id, so each step's action id is
     /// derived from the command's and the step's name: the same step of the
     /// same command is the same id on every retry.
+    pub fn step_action(action_id: &str, step: &str) -> String {
+        derived_id(&(action_id, step))
+    }
+
+    /// This source for one step of its command (see [`Self::step_action`]).
     pub fn step(&self, step: &str) -> Self {
         Self {
             caller: ConversationCaller {
-                action_id: derived_id(&(self.caller.action_id.as_str(), step)),
+                action_id: Self::step_action(&self.caller.action_id, step),
                 ..self.caller.clone()
             },
             source: self.source.clone(),

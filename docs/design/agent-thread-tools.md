@@ -45,10 +45,16 @@ with two steps, both keyed by its `requestId`:
    in the same order.
 
 The answer carries `threadId` and the first turn's `executionId`, `command`
-and `reportsBack`. A thread made whose first message is not on record answers
-`first_message_not_sent` with the `threadId` and `requestId`; the same call
-again sends it once. The same `requestId` with another message is
-`request_conflict`. The design and its two models are on
+and `reportsBack`. A thread made whose first message is not confirmed
+answers `first_message_not_sent` with the `threadId` and `requestId`; the
+same call again in the same turn sends it once. The same `requestId` with
+another message, or from a later turn (the SDK binds a spawn to the turn
+that made it), is `request_conflict`, naming the thread and whether its
+first message is on record. Whether a request already made its thread is
+`ConversationService::creation_spawned`: the SDK's spawn record keyed by the
+creation request, the record that answers the replay. Whether its first
+message is on record is read across every generation by one function,
+`first_on_record`, for every conflict answer. The design and its two models are on
 [create_thread's first message](../state/services/gateway/create-thread-first-message.md)
 and [create_thread's access](../state/services/gateway/create-thread-access.md).
 

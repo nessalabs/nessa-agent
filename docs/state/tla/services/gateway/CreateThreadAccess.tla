@@ -72,7 +72,8 @@ Admit(c) ==
     /\ UNCHANGED <<pmode, chan, want, made, acc, ceil, crashes, retries, moves>>
 
 \* Creation: the first one saves the thread at the chosen access; a replay
-\* answers it with the stored access.
+\* with the same arguments answers it (another access under the request is
+\* refused as request_conflict, since the access is in the creation's digest).
 Create(c) ==
     /\ pc[c] = "admitted"
     /\ IF made

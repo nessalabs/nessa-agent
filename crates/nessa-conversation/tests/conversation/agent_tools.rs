@@ -550,8 +550,63 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     assert!(
         changed["structuredContent"]["error"]
             .as_str()
-            .is_some_and(|error| error.starts_with("request_conflict")),
+            .is_some_and(|error| error.starts_with("request_conflict")
+                && error.contains("was used for another first message")
+                && error.contains(&format!("on record as executionId {execution}"))),
         "{changed}"
+    );
+    assert_eq!(first_turns(worker.clone()).await.len(), 1);
+
+    drop(release);
+    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
+    let live_source = service.resolve(&source, &caller("idle")).await.unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        loop {
+            let snapshot = live_source
+                .agent
+                .session_manager()
+                .snapshot()
+                .await
+                .unwrap();
+            if snapshot
+                .invocations
+                .iter()
+                .all(|record| record.result.is_some())
+                && live_source.agent.active_execution_id().is_none()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the source is idle once the first message's report ran");
+    let release = hold_turn(&service, &provider, &source, "source-next-turn").await;
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while live_source
+            .agent
+            .active_execution_id()
+            .is_none_or(|running| running.as_str() != "source-next-turn")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the next turn runs");
+    let later = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","access":"ask"}),
+        )
+        .await;
+    let later = later["structuredContent"]["error"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        later.starts_with("request_conflict")
+            && later.contains(&worker)
+            && later.contains(&format!("on record as executionId {execution}")),
+        "a retry from a later turn names the thread and its first message: {later}"
     );
     assert_eq!(first_turns(worker.clone()).await.len(), 1);
 

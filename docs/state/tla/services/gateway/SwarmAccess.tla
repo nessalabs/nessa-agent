@@ -77,14 +77,17 @@ ReportWakesSender(c) ==
 
 \* An asked access is taken when the policy finds it within the parent's
 \* access; with none asked, Ask outside a channel and the parent's access in one.
+\* One child may be made with an asked access, which is enough to reach every
+\* rule and keeps the model under the checker's state cap.
 Unasked == -1
-Asks == {Unasked, Full}
+Asker == CHOOSE k \in Kids : TRUE
+Asks(c) == IF c = Asker THEN {Unasked, Full} ELSE {Unasked}
 ChildMode(p, w) == IF w # Unasked THEN w ELSE IF chan[p] THEN mode[p] ELSE Ask
 
 Spawn(p, c, w) ==
   /\ CanUseThreadTools(p) /\ ~exists[c]
   /\ (w = Unasked \/ w <= mode[p])
-  /\ asked' = [asked EXCEPT ![c] = w]
+  /\ asked' = [asked EXCEPT ![c] = IF w = ChildMode(p, Unasked) THEN Unasked ELSE w]
   /\ (Limit = 0 \/ AtWork(p) < Limit)
   /\ exists' = [exists EXCEPT ![c] = TRUE]
   /\ owner' = [owner EXCEPT ![c] = owner[p]]
@@ -194,7 +197,7 @@ Step ==
   \/ Restart
   \/ \E t \in Threads, m \in Modes : OwnerAsksMode(t, m)
   \/ \E p, c \in Threads : AgentSend(p, c) \/ AgentClose(p, c)
-  \/ \E p \in Threads, c \in Kids, w \in Asks : Spawn(p, c, w)
+  \/ \E p \in Threads, c \in Kids : \E w \in Asks(c) : Spawn(p, c, w)
 
 TypeOK ==
   /\ mode \in [Threads -> Modes]

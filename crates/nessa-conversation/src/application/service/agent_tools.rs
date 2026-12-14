@@ -1,4 +1,5 @@
 //! Resolve source authority before delegating to existing target operations.
+use super::owned_threads::CREATE_STEP;
 use super::running::running_turn;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
@@ -529,17 +530,18 @@ impl ConversationService {
             }
             (decision, _) => decision,
         };
-        // A thread made under this request already holds the access its
-        // first admission allowed; a retry is answered by that creation.
+        let fresh_start = access.is_some()
+            && tool == CREATE_THREAD_TOOL
+            && !self.creation_spawned(
+                principal.as_str(),
+                actor.surface_id(),
+                &AgentToolSource::step_action(&request.command, CREATE_STEP),
+            );
         let starting = match (access, &target) {
-            (Some(asked), Some(target))
-                if tool == CREATE_THREAD_TOOL && self.thread_creator(target).is_none() =>
-            {
-                Some(ThreadAccess {
-                    asked: asked.as_str(),
-                    current: record.approval_mode().as_str(),
-                })
-            }
+            (Some(asked), Some(_)) if fresh_start => Some(ThreadAccess {
+                asked: asked.as_str(),
+                current: record.approval_mode().as_str(),
+            }),
             _ => None,
         };
         let mut above_caller = false;

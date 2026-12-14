@@ -7,8 +7,9 @@ parent: gateway
 summary: create_thread may ask the thread it makes to start at an access
   (ask, auto or full). The access policy holds that to the access the asking
   chat runs at, read in the call's admission; higher makes nothing. Without
-  one, a thread starts as before. A retry of a creation already made is
-  answered by it, with the access it was made at.
+  one, a thread starts as before. A retry of a creation already made, with
+  the same arguments, is answered by it; another access or text under that
+  requestId is refused as request_conflict.
 sources:
   - docs/state/tla/services/gateway/CreateThreadAccess.tla
   - crates/nessa-conversation/src/application/service/agent_tools.rs
@@ -21,8 +22,8 @@ model:
     Move: The person changes the asking chat's access.
     Admit: The call's admission asks the policy whether the asked access is within
       the asking chat's access; a retry of a thread already made asks nothing.
-    Create: The first creation saves the thread at the chosen access; a retry answers
-      it with the access it was made at.
+    Create: The first creation saves the thread at the chosen access; a retry with the
+      same arguments answers it; other arguments are refused as request_conflict.
     Crash: The gateway restarts; every call in flight ends.
     Retry: The agent calls again with the same requestId and arguments.
 diagramLinks: {}

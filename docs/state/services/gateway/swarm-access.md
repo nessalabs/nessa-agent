@@ -74,6 +74,8 @@ stateDiagram-v2
 [`SwarmAccess.tla`](../../tla/services/gateway/SwarmAccess.tla) has a root
 thread the person owns, children it may create, and a thread owned by someone
 else. Any call, review, mode change, stop or restart can happen at any time.
+One child may be made with an asked access (`create_thread`'s `access`),
+which reaches every rule and keeps the model under the checker's state cap.
 
 | Rule | Meaning |
 |---|---|

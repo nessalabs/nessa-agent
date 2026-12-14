@@ -46,7 +46,27 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         `    /\\ pc[c] = "done" /\\ answer[c] = "sent"\n`,
-        `    /\\ pc[c] \\in {"made", "done"}\n`,
+        `    /\\ pc[c] = "answered" /\\ sub[c] = "later"\n`,
+      ),
+  },
+  {
+    document: "gateway-create-thread-first-message",
+    name: "Answer a conflict from this generation's request alone",
+    expectedRules: ["TruthfulAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        `IF OnRecord THEN "conflictSent" ELSE "conflictNotSent"`,
+        `IF rec[g] THEN "conflictSent" ELSE "conflictNotSent"`,
+      ),
+  },
+  {
+    document: "gateway-create-thread-first-message",
+    name: "Answer a retry from a later turn without reading the thread's history",
+    expectedRules: ["TruthfulAnswer"],
+    mutate: (spec) =>
+      spec.replace(
+        `IF OnRecord THEN "earlierSent" ELSE "earlierNotSent"`,
+        `"earlierNotSent"`,
       ),
   },
   {

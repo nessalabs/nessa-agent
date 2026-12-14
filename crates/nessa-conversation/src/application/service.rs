@@ -28,6 +28,7 @@ mod mutation;
 mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
+pub use owned_threads::CREATE_STEP;
 mod named_file_nudge;
 mod parent_stop;
 mod plans;

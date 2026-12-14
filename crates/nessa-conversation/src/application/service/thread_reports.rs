@@ -763,32 +763,34 @@ impl ConversationService {
 
     /// Settle the report of a send that failed: the thread saved no turn
     /// under `execution`, so none will finish and the report goes; or it did,
-    /// and the report waits for that turn like any other.
+    /// and the report waits for that turn like any other. Answers whether
+    /// the report stays: kept, or not known yet and so kept for the next look.
     pub async fn settle_failed_thread_report(
         &self,
         child: ConversationId,
         execution: &str,
         report: &str,
         caller: &ConversationCaller,
-    ) {
+    ) -> bool {
         let saved = match self.check_view_access(&child, caller).await {
             Ok(()) => match self.settled_history(&child, caller).await {
                 Some(history) => invocation(&history, execution).is_some(),
-                None => return,
+                None => return true,
             },
             Err(ConversationError::NotFound | ConversationError::Deleted) => false,
             // Not known now: the next look, or the next start, settles it.
-            Err(_) => return,
+            Err(_) => return true,
         };
         if !saved {
             self.forget_thread_report(&child, report).await;
-            return;
+            return false;
         }
         // One look now; the follow-up a failure may need runs off the send.
         if self.look_once(&child, true).await {
             let service = self.clone();
             tokio::spawn(async move { service.look_for_reports(child, true).await });
         }
+        true
     }
 
     /// Queue every report on `child` whose turn has finished, for each

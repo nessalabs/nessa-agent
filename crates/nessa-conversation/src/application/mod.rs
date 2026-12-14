@@ -413,7 +413,7 @@ pub use service::{
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
-pub use service::{SubmissionSettled, SubmittedCommand};
+pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,
