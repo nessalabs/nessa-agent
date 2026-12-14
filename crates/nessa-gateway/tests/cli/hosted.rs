@@ -142,7 +142,7 @@ impl<F: FnMut(&str) -> String> ReturnAddress for Browser<'_, F> {
     fn redirect_uri(&self) -> String {
         "http://127.0.0.1:4000/callback".into()
     }
-    fn wait(&mut self) -> Result<String, HostedError> {
+    fn wait(&mut self, _expected_state: &str) -> Result<String, HostedError> {
         let shown = self
             .shown
             .borrow()
@@ -783,4 +783,42 @@ fn every_redirect_refusal_answer_in_the_shared_table_means_what_the_table_says()
         );
         assert_eq!(actual, row["redirectRefused"].as_bool().unwrap(), "{name}");
     }
+}
+
+#[test]
+fn loopback_return_ignores_stale_callback_state_and_accepts_current_state() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    let mut back = LoopbackReturn::open_preferring(0, Duration::from_secs(5)).unwrap();
+    let redirect = back.redirect_uri();
+    let parsed = url::Url::parse(&redirect).unwrap();
+    let port = parsed.port().unwrap();
+
+    let browser = std::thread::spawn(move || {
+        let mut stale = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stale
+            .write_all(b"GET /callback?code=old&state=attempt-a HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut stale_reply = String::new();
+        let _ = stale.read_to_string(&mut stale_reply);
+
+        let mut fresh = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        fresh
+            .write_all(b"GET /callback?code=new&state=attempt-b HTTP/1.1\r\nHost: x\r\n\r\n")
+            .unwrap();
+        let mut fresh_reply = String::new();
+        let _ = fresh.read_to_string(&mut fresh_reply);
+        (stale_reply, fresh_reply)
+    });
+
+    let returned = back.wait("attempt-b").unwrap();
+    assert_eq!(
+        returned,
+        format!("http://127.0.0.1:{port}/callback?code=new&state=attempt-b")
+    );
+    let (stale_reply, fresh_reply) = browser.join().unwrap();
+    assert!(stale_reply.contains("not signed in"));
+    assert!(fresh_reply.contains("You are signed in"));
 }

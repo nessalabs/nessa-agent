@@ -107,12 +107,12 @@ impl ReturnAddress for LoopbackReturn {
     fn redirect_uri(&self) -> String {
         format!("http://{}:{}{}", self.host, self.port, self.callback_path)
     }
-    fn wait(&mut self) -> Result<String, HostedError> {
+    fn wait(&mut self, expected_state: &str) -> Result<String, HostedError> {
         let deadline = nessa_timer::clock::os::now() + self.wait;
         while nessa_timer::clock::os::now() < deadline {
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(path) = respond(stream, &self.callback_path) {
+                    if let Some(path) = respond(stream, &self.callback_path, expected_state) {
                         return Ok(format!("http://{}:{}{path}", self.host, self.port));
                     }
                 }
@@ -126,13 +126,23 @@ impl ReturnAddress for LoopbackReturn {
     }
 }
 
-fn respond(mut stream: TcpStream, expected_path: &str) -> Option<String> {
+fn callback_state(path: &str) -> Option<String> {
+    let (_, query) = path.split_once('?')?;
+    url::form_urlencoded::parse(query.as_bytes())
+        .find(|(key, _)| key == "state")
+        .map(|(_, value)| value.into_owned())
+}
+
+fn respond(mut stream: TcpStream, expected_path: &str, expected_state: &str) -> Option<String> {
     stream.set_nonblocking(false).ok()?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut line = String::new();
     BufReader::new(&stream).read_line(&mut line).ok()?;
     let path = callback_path_for(&line, expected_path);
-    let (status, body) = if path.as_deref().is_some_and(answered_with_code) {
+    let matches_state = path
+        .as_deref()
+        .is_some_and(|candidate| callback_state(candidate).as_deref() == Some(expected_state));
+    let (status, body) = if matches_state && path.as_deref().is_some_and(answered_with_code) {
         ("200 OK", PAGE)
     } else if path.is_some() {
         ("200 OK", NOT_SIGNED_IN)
@@ -144,7 +154,7 @@ fn respond(mut stream: TcpStream, expected_path: &str) -> Option<String> {
         "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncache-control: no-store\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
-    path
+    matches_state.then_some(path).flatten()
 }
 
 fn callback_path_for(line: &str, expected: &str) -> Option<String> {

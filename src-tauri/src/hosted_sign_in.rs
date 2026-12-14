@@ -211,9 +211,9 @@ impl ListenerState {
         Ok(())
     }
 
-    fn wait_for(&self, id: u64, deadline: Instant) -> Result<String, String> {
+    fn wait_for(&self, id: u64, expected_state: &str, deadline: Instant) -> Result<String, String> {
         self.wait_with(id, |listener, port, cancelled| {
-            wait(listener, port, cancelled, deadline)
+            wait(listener, port, expected_state, cancelled, deadline)
         })
     }
 
@@ -248,6 +248,13 @@ fn answered_with_code(path: &str) -> bool {
     })
 }
 
+fn callback_state(path: &str) -> Option<String> {
+    let (_, query) = path.split_once('?')?;
+    url::form_urlencoded::parse(query.as_bytes())
+        .find(|(key, _)| key == "state")
+        .map(|(_, value)| value.into_owned())
+}
+
 fn admit(label: &str) -> Result<(), String> {
     if label == panel::MAIN_WINDOW || label == desktop_window::DESKTOP_WINDOW {
         Ok(())
@@ -270,49 +277,85 @@ fn allowed_probe_url(raw: &str) -> Option<Url> {
     }
 }
 
-async fn probe_redirect_url(raw: &str) -> Option<RedirectProbeAnswer> {
-    let url = allowed_probe_url(raw)?;
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = reqwest::Client::builder()
-        .timeout(PROBE_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent("Nessa")
-        .build()
-        .ok()?;
-    let mut response = client.get(url).send().await.ok()?;
-    let status = response.status().as_u16();
-    let location = response
-        .headers()
-        .get(reqwest::header::LOCATION)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let content_type = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let body = if status == 400 {
-        let mut bytes = Vec::new();
-        while bytes.len() < PROBE_BODY_LIMIT {
-            match response.chunk().await {
-                Ok(Some(chunk)) => {
-                    let take = (PROBE_BODY_LIMIT - bytes.len()).min(chunk.len());
-                    bytes.extend_from_slice(&chunk[..take]);
+pub type RedirectProbeFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Option<RedirectProbeAnswer>> + Send + 'a>>;
+
+pub trait RedirectProbe: Send + Sync {
+    fn probe<'a>(&'a self, url: Url) -> RedirectProbeFuture<'a>;
+}
+
+pub struct ReqwestRedirectProbe {
+    client: Option<reqwest::Client>,
+}
+
+impl ReqwestRedirectProbe {
+    pub fn new() -> Self {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::builder()
+            .timeout(PROBE_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent("Nessa")
+            .build()
+            .ok();
+        Self { client }
+    }
+}
+
+impl Default for ReqwestRedirectProbe {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl RedirectProbe for ReqwestRedirectProbe {
+    fn probe<'a>(&'a self, url: Url) -> RedirectProbeFuture<'a> {
+        Box::pin(async move {
+            let client = self.client.as_ref()?;
+            let mut response = client.get(url).send().await.ok()?;
+            let status = response.status().as_u16();
+            let location = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            let content_type = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            let body = if status == 400 {
+                let mut bytes = Vec::new();
+                while bytes.len() < PROBE_BODY_LIMIT {
+                    match response.chunk().await {
+                        Ok(Some(chunk)) => {
+                            let take = (PROBE_BODY_LIMIT - bytes.len()).min(chunk.len());
+                            bytes.extend_from_slice(&chunk[..take]);
+                        }
+                        Ok(None) => break,
+                        Err(_) => return None,
+                    }
                 }
-                Ok(None) => break,
-                Err(_) => return None,
-            }
-        }
-        Some(String::from_utf8_lossy(&bytes).into_owned())
-    } else {
-        None
-    };
-    Some(RedirectProbeAnswer {
-        status,
-        location,
-        content_type,
-        body,
-    })
+                Some(String::from_utf8_lossy(&bytes).into_owned())
+            } else {
+                None
+            };
+            Some(RedirectProbeAnswer {
+                status,
+                location,
+                content_type,
+                body,
+            })
+        })
+    }
+}
+
+pub fn default_redirect_probe() -> Arc<dyn RedirectProbe> {
+    Arc::new(ReqwestRedirectProbe::new())
+}
+
+async fn probe_redirect_with(probe: &dyn RedirectProbe, raw: &str) -> Option<RedirectProbeAnswer> {
+    let url = allowed_probe_url(raw)?;
+    probe.probe(url).await
 }
 
 #[tauri::command]
@@ -324,10 +367,14 @@ pub async fn hosted_sign_in_listen(window: WebviewWindow) -> Result<HostedSignIn
 }
 
 #[tauri::command]
-pub async fn hosted_sign_in_wait(window: WebviewWindow, id: u64) -> Result<String, String> {
+pub async fn hosted_sign_in_wait(
+    window: WebviewWindow,
+    id: u64,
+    state: String,
+) -> Result<String, String> {
     admit(window.label())?;
     tauri::async_runtime::spawn_blocking(move || {
-        state().wait_for(id, nessa_timer::clock::os::now() + WAIT)
+        self::state().wait_for(id, &state, nessa_timer::clock::os::now() + WAIT)
     })
     .await
     .map_err(|_| DEFAULTS.errors.unavailable.clone())?
@@ -342,15 +389,17 @@ pub fn hosted_sign_in_cancel(window: WebviewWindow, id: u64) -> Result<(), Strin
 #[tauri::command]
 pub async fn hosted_sign_in_probe_redirect(
     window: WebviewWindow,
+    probe: tauri::State<'_, Arc<dyn RedirectProbe>>,
     url: String,
 ) -> Result<Option<RedirectProbeAnswer>, String> {
     admit(window.label())?;
-    Ok(probe_redirect_url(&url).await)
+    Ok(probe_redirect_with(probe.inner().as_ref(), &url).await)
 }
 
 fn wait(
     listener: &TcpListener,
     port: u16,
+    expected_state: &str,
     cancelled: &AtomicBool,
     deadline: Instant,
 ) -> Result<String, String> {
@@ -360,7 +409,7 @@ fn wait(
         }
         match listener.accept() {
             Ok((stream, _)) => {
-                if let Some(path) = answer(stream, cancelled, deadline) {
+                if let Some(path) = answer(stream, expected_state, cancelled, deadline) {
                     return Ok(format!("http://{}:{port}{path}", DEFAULTS.loopback_host));
                 }
             }
@@ -414,12 +463,16 @@ fn read_request_line(
 
 fn answer(
     mut stream: TcpStream,
+    expected_state: &str,
     cancelled: &AtomicBool,
     outer_deadline: Instant,
 ) -> Option<String> {
     let line = read_request_line(&mut stream, cancelled, outer_deadline)?;
     let path = callback_path(&line);
-    let (status, body) = if path.as_deref().is_some_and(answered_with_code) {
+    let matches_state = path
+        .as_deref()
+        .is_some_and(|candidate| callback_state(candidate).as_deref() == Some(expected_state));
+    let (status, body) = if matches_state && path.as_deref().is_some_and(answered_with_code) {
         ("200 OK", PAGE)
     } else if path.is_some() {
         ("200 OK", NOT_SIGNED_IN)
@@ -431,7 +484,7 @@ fn answer(
         "HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncache-control: no-store\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
-    path
+    matches_state.then_some(path).flatten()
 }
 
 fn callback_path(line: &str) -> Option<String> {
@@ -483,6 +536,7 @@ mod tests {
         let got = wait(
             &listener,
             port,
+            "s",
             &cancelled,
             nessa_timer::clock::os::now() + Duration::from_secs(5),
         )
@@ -492,6 +546,45 @@ mod tests {
             format!("http://127.0.0.1:{port}/callback?code=c&state=s")
         );
         assert!(browser.join().unwrap().contains("You are signed in"));
+    }
+
+    #[test]
+    fn stale_callback_state_is_ignored_while_current_state_succeeds() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let browser = std::thread::spawn(move || {
+            let mut stale = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            stale
+                .write_all(b"GET /callback?code=old&state=attempt-a HTTP/1.1\r\nHost: x\r\n\r\n")
+                .unwrap();
+            let mut stale_reply = String::new();
+            let _ = std::io::Read::read_to_string(&mut stale, &mut stale_reply);
+
+            let mut fresh = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            fresh
+                .write_all(b"GET /callback?code=new&state=attempt-b HTTP/1.1\r\nHost: x\r\n\r\n")
+                .unwrap();
+            let mut fresh_reply = String::new();
+            let _ = std::io::Read::read_to_string(&mut fresh, &mut fresh_reply);
+            (stale_reply, fresh_reply)
+        });
+        let cancelled = AtomicBool::new(false);
+        let got = wait(
+            &listener,
+            port,
+            "attempt-b",
+            &cancelled,
+            nessa_timer::clock::os::now() + Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(
+            got,
+            format!("http://127.0.0.1:{port}/callback?code=new&state=attempt-b")
+        );
+        let (stale_reply, fresh_reply) = browser.join().unwrap();
+        assert!(stale_reply.contains("not signed in"));
+        assert!(fresh_reply.contains("You are signed in"));
     }
 
     #[test]
@@ -515,6 +608,7 @@ mod tests {
         let first_wait = std::thread::spawn(move || {
             waiting_state.wait_for(
                 first.id,
+                "s1",
                 nessa_timer::clock::os::now() + Duration::from_secs(5),
             )
         });
@@ -549,6 +643,7 @@ mod tests {
         let got = state
             .wait_for(
                 second.id,
+                "s2",
                 nessa_timer::clock::os::now() + Duration::from_secs(5),
             )
             .unwrap();
@@ -569,6 +664,7 @@ mod tests {
         let first_wait = std::thread::spawn(move || {
             waiting_state.wait_for(
                 first.id,
+                "s1",
                 nessa_timer::clock::os::now() + Duration::from_secs(5),
             )
         });
@@ -624,6 +720,7 @@ mod tests {
         let first_wait = std::thread::spawn(move || {
             waiting_state.wait_for(
                 first.id,
+                "s1",
                 nessa_timer::clock::os::now() + Duration::from_secs(5),
             )
         });
@@ -693,6 +790,64 @@ mod tests {
         assert!(allowed_probe_url("file:///etc/passwd").is_none());
     }
 
+    struct StubRedirectProbe {
+        seen: Mutex<Vec<String>>,
+        answer: Option<RedirectProbeAnswer>,
+    }
+
+    impl RedirectProbe for StubRedirectProbe {
+        fn probe<'a>(&'a self, url: Url) -> RedirectProbeFuture<'a> {
+            self.seen.lock().unwrap().push(url.to_string());
+            let answer = self.answer.clone();
+            Box::pin(async move { answer })
+        }
+    }
+
+    #[test]
+    fn probe_redirect_with_uses_injected_port_and_skips_disallowed_urls() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let expected = RedirectProbeAnswer {
+            status: 400,
+            location: None,
+            content_type: Some("application/json".into()),
+            body: Some(r#"{"error":"redirect_uri_mismatch"}"#.into()),
+        };
+        let stub = StubRedirectProbe {
+            seen: Mutex::new(Vec::new()),
+            answer: Some(expected.clone()),
+        };
+
+        let refused = rt.block_on(probe_redirect_with(
+            &stub,
+            "https://idp.example.com/oauth2/authorize?client_id=abc",
+        ));
+        assert_eq!(refused, Some(expected));
+        assert_eq!(
+            *stub.seen.lock().unwrap(),
+            vec!["https://idp.example.com/oauth2/authorize?client_id=abc"]
+        );
+
+        let disallowed = rt.block_on(probe_redirect_with(&stub, "http://example.com/authorize"));
+        assert_eq!(disallowed, None);
+        assert_eq!(stub.seen.lock().unwrap().len(), 1);
+
+        let failing = StubRedirectProbe {
+            seen: Mutex::new(Vec::new()),
+            answer: None,
+        };
+        assert_eq!(
+            rt.block_on(probe_redirect_with(
+                &failing,
+                "https://idp.example.com/oauth2/authorize"
+            )),
+            None
+        );
+        assert_eq!(failing.seen.lock().unwrap().len(), 1);
+    }
+
     fn serve_once(response: String) -> (u16, std::thread::JoinHandle<()>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -712,14 +867,16 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
+        let probe = ReqwestRedirectProbe::new();
 
         let (redirect_port, redirect_server) = serve_once(
             "HTTP/1.1 302 Found\r\nLocation: /error?error=redirect_mismatch\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned(),
         );
         let redirect = rt
-            .block_on(probe_redirect_url(&format!(
-                "http://127.0.0.1:{redirect_port}/oauth2/authorize"
-            )))
+            .block_on(probe_redirect_with(
+                &probe,
+                &format!("http://127.0.0.1:{redirect_port}/oauth2/authorize"),
+            ))
             .unwrap();
         redirect_server.join().unwrap();
         assert_eq!(redirect.status, 302);
@@ -736,9 +893,10 @@ mod tests {
             oversized
         ));
         let bad = rt
-            .block_on(probe_redirect_url(&format!(
-                "http://127.0.0.1:{bad_port}/oauth2/authorize"
-            )))
+            .block_on(probe_redirect_with(
+                &probe,
+                &format!("http://127.0.0.1:{bad_port}/oauth2/authorize"),
+            ))
             .unwrap();
         bad_server.join().unwrap();
         assert_eq!(bad.status, 400);
@@ -749,16 +907,17 @@ mod tests {
             "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 15\r\nConnection: close\r\n\r\n<html>ok</html>".to_owned(),
         );
         let ok = rt
-            .block_on(probe_redirect_url(&format!(
-                "http://127.0.0.1:{ok_port}/oauth2/authorize"
-            )))
+            .block_on(probe_redirect_with(
+                &probe,
+                &format!("http://127.0.0.1:{ok_port}/oauth2/authorize"),
+            ))
             .unwrap();
         ok_server.join().unwrap();
         assert_eq!(ok.status, 200);
         assert_eq!(ok.body, None);
 
         assert_eq!(
-            rt.block_on(probe_redirect_url("http://example.com/authorize")),
+            rt.block_on(probe_redirect_with(&probe, "http://example.com/authorize")),
             None
         );
     }

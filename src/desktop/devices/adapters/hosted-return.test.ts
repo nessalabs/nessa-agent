@@ -66,7 +66,10 @@ describe("the desktop app's loopback sign-in return", () => {
     expect(back.redirectUri).toBe(HOSTED_RETURN_REDIRECT_URI)
     expect(back.probeRedirect).toBe(host.hostedSignInProbeRedirect)
     expect(await back.wait("s")).toBe(`${HOSTED_RETURN_REDIRECT_URI}?code=c&state=s`)
-    expect(waitSpy).toHaveBeenCalledWith(7)
+    expect(waitSpy).toHaveBeenCalledWith(7, "s")
+    expect(
+      await host.hostedSignInProbeRedirect("https://idp.example.com/authorize"),
+    ).toBe(null)
     back.cancel()
     expect(cancelSpy).toHaveBeenCalledWith(7)
 

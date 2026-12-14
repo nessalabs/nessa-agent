@@ -148,7 +148,7 @@ impl ReturnAddress for Sheet<'_> {
     fn redirect_uri(&self) -> String {
         self.browser.redirect_uri()
     }
-    fn wait(&mut self) -> Result<String, HostedError> {
+    fn wait(&mut self, _expected_state: &str) -> Result<String, HostedError> {
         let url = self.shown.take().ok_or(HostedError::Mismatch)?;
         self.browser.authenticate(url).ok_or(HostedError::TimedOut)
     }

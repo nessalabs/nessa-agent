@@ -1,5 +1,5 @@
 {
-  "note": "Fixed loopback return address and host IPC error codes for hosted organization sign-in (RFC 8252 §7.3). Identity providers that compare redirect URIs byte-for-byte — port included — refuse a random port, so desktop and CLI sign-in bind this port and deployment stacks register this exact callback URI.",
+  "note": "Fixed loopback return address, host IPC error codes, and redirect-refusal classification vocabulary for hosted organization sign-in (RFC 8252 §7.3). Identity providers that compare redirect URIs byte-for-byte — port included — refuse a random port, so desktop and CLI sign-in bind this port and deployment stacks register this exact callback URI.",
   "loopbackHost": "127.0.0.1",
   "loopbackPort": 27420,
   "callbackPath": "/callback",
@@ -10,5 +10,43 @@
     "notListening": "not-listening",
     "unavailable": "unavailable",
     "untrustedCaller": "untrusted-caller"
+  },
+  "redirectRefusal": {
+    "directErrors": ["redirect_uri_mismatch", "redirect_mismatch"],
+    "compatibleErrors": ["invalid_request", "invalid_grant", "unauthorized_client"],
+    "nouns": [
+      "redirect_uri",
+      "redirect uri",
+      "redirect-uri",
+      "redirect_mismatch",
+      "redirect mismatch",
+      "callback_url",
+      "callback url",
+      "callback-url",
+      "callback_uri",
+      "callback uri",
+      "callback-uri",
+      "reply_url",
+      "reply url",
+      "reply-url"
+    ],
+    "phrases": [
+      "not registered",
+      "unregistered",
+      "mismatch",
+      "does not match",
+      "doesn't match",
+      "not valid",
+      "invalid",
+      "not allowed",
+      "not permitted",
+      "not authorized",
+      "not accepted",
+      "not whitelisted",
+      "unauthorized",
+      "forbidden",
+      "rejected",
+      "refused"
+    ]
   }
 }

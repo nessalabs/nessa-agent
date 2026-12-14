@@ -76,10 +76,10 @@ export function nativeHostedReturn(): HostedReturnPort {
     return {
       redirectUri: hostedLoopbackRedirectUri(listener.port),
       probeRedirect: hostedSignInProbeRedirect,
-      wait: async () => {
+      wait: async (state) => {
         if (cancelled) throw new Error("cancelled")
         try {
-          const back = await hostedSignInWait(listener.id)
+          const back = await hostedSignInWait(listener.id, state)
           if (cancelled) throw new Error("cancelled")
           return back
         } catch (error) {

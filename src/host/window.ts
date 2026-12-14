@@ -190,9 +190,9 @@ export async function hostedSignInListen(): Promise<HostedSignInListener> {
   return invoke<HostedSignInListener>("hosted_sign_in_listen")
 }
 
-export async function hostedSignInWait(id: number): Promise<string> {
+export async function hostedSignInWait(id: number, state: string): Promise<string> {
   const { invoke } = await import("@tauri-apps/api/core")
-  return invoke<string>("hosted_sign_in_wait", { id })
+  return invoke<string>("hosted_sign_in_wait", { id, state })
 }
 
 export async function hostedSignInCancel(id: number): Promise<void> {
@@ -203,6 +203,7 @@ export async function hostedSignInCancel(id: number): Promise<void> {
 export async function hostedSignInProbeRedirect(
   url: string,
 ): Promise<HostedRedirectProbeAnswer | null> {
+  if (!inTauri) return null
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke<HostedRedirectProbeAnswer | null>("hosted_sign_in_probe_redirect", {
     url,

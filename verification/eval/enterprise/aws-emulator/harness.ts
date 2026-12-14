@@ -676,6 +676,24 @@ async function deployOrAdoptStack(
       for (const key of REQUIRED_STACK_OUTPUTS) {
         assert.ok(outputs.get(key), `adopted stack output ${key} is present`)
       }
+      const userPoolId = outputs.get("UserPoolId") ?? ""
+      const clientId = outputs.get("UserPoolClientId") ?? ""
+      const expectedRedirect = `http://${hostedReturnDefaults.loopbackHost}:${hostedReturnDefaults.loopbackPort}${hostedReturnDefaults.callbackPath}`
+      const described = (await awsJsonAt(
+        endpoint,
+        "cognito-idp",
+        "AWSCognitoIdentityProviderService.DescribeUserPoolClient",
+        { UserPoolId: userPoolId, ClientId: clientId },
+        signal,
+      )) as {
+        readonly UserPoolClient?: { readonly CallbackURLs?: readonly string[] }
+      }
+      const callbacks = described.UserPoolClient?.CallbackURLs ?? []
+      if (!callbacks.includes(expectedRedirect)) {
+        throw new Error(
+          `adopted stack ${stackName} user pool client ${clientId} does not register ${expectedRedirect} (found: ${callbacks.join(", ") || "none"}); delete or recreate the stale emulator stack before running`,
+        )
+      }
       log(`adopted existing stack ${stackName} with ${outputs.size} outputs`)
       return { outputs, created: false }
     }

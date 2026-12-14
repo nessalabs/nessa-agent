@@ -23,6 +23,7 @@
  * them from its read through the provider's answer to its write, and a
  * sign-in or sign-out waits for it rather than being undone by it.
  */
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json"
 import { parseUniqueJson } from "./unique-json.js"
 import type { IdentityProviderDiscovery } from "../generated/product.js"
 import {
@@ -119,57 +120,38 @@ export type HostedRedirectProbe = (
   authorizeUrl: string,
 ) => Promise<HostedRedirectProbeAnswer | null | undefined>
 
-const REDIRECT_NOUNS = [
-  "redirect_uri",
-  "redirect uri",
-  "redirect-uri",
-  "redirect_mismatch",
-  "redirect mismatch",
-  "callback_url",
-  "callback url",
-  "callback-url",
-  "callback_uri",
-  "callback uri",
-  "callback-uri",
-  "reply_url",
-  "reply url",
-  "reply-url",
-]
+const REDIRECT_DIRECT_ERRORS = new Set(hostedReturnDefaults.redirectRefusal.directErrors)
+const REDIRECT_COMPATIBLE_ERRORS = new Set(
+  hostedReturnDefaults.redirectRefusal.compatibleErrors,
+)
+const REDIRECT_NOUNS = hostedReturnDefaults.redirectRefusal.nouns
+const REFUSAL_PHRASES = hostedReturnDefaults.redirectRefusal.phrases
 
-const REFUSAL_PHRASES = [
-  "not registered",
-  "unregistered",
-  "mismatch",
-  "does not match",
-  "doesn't match",
-  "not valid",
-  "invalid",
-  "not allowed",
-  "not permitted",
-  "not authorized",
-  "not accepted",
-  "not whitelisted",
-  "unauthorized",
-  "forbidden",
-  "rejected",
-  "refused",
-]
-
-const REDIRECT_COMPATIBLE_ERRORS = new Set([
-  "invalid_request",
-  "invalid_grant",
-  "unauthorized_client",
-])
-
-function isRedirectRefusal(error: unknown, description: unknown): boolean {
-  const code = typeof error === "string" ? error.trim().toLowerCase() : ""
-  if (code === "redirect_uri_mismatch" || code === "redirect_mismatch") return true
-  if (code !== "" && !REDIRECT_COMPATIBLE_ERRORS.has(code)) return false
-  const detail = typeof description === "string" ? description.toLowerCase() : ""
+function matchesRedirectRefusalText(text: string): boolean {
+  const detail = text.toLowerCase()
   return (
     REDIRECT_NOUNS.some((needle) => detail.includes(needle)) &&
     REFUSAL_PHRASES.some((needle) => detail.includes(needle))
   )
+}
+
+function isRedirectRefusal(error: unknown, description: unknown): boolean {
+  const code = typeof error === "string" ? error.trim().toLowerCase() : ""
+  if (REDIRECT_DIRECT_ERRORS.has(code)) return true
+  if (code !== "" && !REDIRECT_COMPATIBLE_ERRORS.has(code)) return false
+  return typeof description === "string" && matchesRedirectRefusalText(description)
+}
+
+function stripRequestUrls(segment: string): string {
+  return segment.replace(/(?:https?:\/\/|\/)[^\s"'<>]*\?[^\s"'<>]*/gi, " ")
+}
+
+function isHtmlOrTextRedirectRefusal(raw: string): boolean {
+  for (const segment of raw.split(/<[^>]*>|[\r\n]+/)) {
+    const cleaned = stripRequestUrls(segment).trim()
+    if (cleaned !== "" && matchesRedirectRefusalText(cleaned)) return true
+  }
+  return false
 }
 
 function authorizeProbeRefused(
@@ -201,7 +183,7 @@ function authorizeProbeRefused(
       const body = parsed as Record<string, unknown>
       return isRedirectRefusal(body.error, body.error_description)
     }
-    return isRedirectRefusal(undefined, raw)
+    return isHtmlOrTextRedirectRefusal(raw)
   }
   return false
 }

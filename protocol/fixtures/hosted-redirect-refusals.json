@@ -149,6 +149,20 @@
       "redirectRefused": false
     },
     {
+      "name": "400 html unrelated invalid scope echoing authorize query with redirect_uri",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<p>Invalid scope</p><p>Request: /authorize?redirect_uri=http://127.0.0.1:27420/callback</p>",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 text unrelated invalid scope echoing authorize path with redirect_uri",
+      "status": 400,
+      "contentType": "text/plain",
+      "raw": "Invalid scope for /authorize?redirect_uri=http://127.0.0.1:27420/callback",
+      "redirectRefused": false
+    },
+    {
       "name": "400 json with duplicate keys (redirect_uri_mismatch last) does not bypass strict decoding",
       "status": 400,
       "contentType": "application/json",

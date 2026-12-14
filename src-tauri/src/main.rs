@@ -151,6 +151,7 @@ fn main() {
             }
         })
         .manage(preview_forward::Forwards::default())
+        .manage(hosted_sign_in::default_redirect_probe())
         .invoke_handler(tauri::generate_handler![
             platform::set_frosted,
             platform::panel_size,

@@ -204,8 +204,8 @@ pub trait HeldTokens {
 pub trait ReturnAddress {
     /// Where the provider sends the browser back.
     fn redirect_uri(&self) -> String;
-    /// The address the provider sent the browser to.
-    fn wait(&mut self) -> Result<String, HostedError>;
+    /// The address the provider sent the browser to for `expected_state`.
+    fn wait(&mut self, expected_state: &str) -> Result<String, HostedError>;
 }
 
 /// The gateway's origin (`scheme://host[:port]`) for a typed address, which
@@ -351,67 +351,104 @@ pub fn authorization(
     )
 }
 
-fn has_redirect_noun(detail: &str) -> bool {
-    [
-        "redirect_uri",
-        "redirect uri",
-        "redirect-uri",
-        "redirect_mismatch",
-        "redirect mismatch",
-        "callback_url",
-        "callback url",
-        "callback-url",
-        "callback_uri",
-        "callback uri",
-        "callback-uri",
-        "reply_url",
-        "reply url",
-        "reply-url",
-    ]
-    .iter()
-    .any(|needle| detail.contains(needle))
+const RETURN_JSON: &str = include_str!("../../../protocol/defaults/hosted-sign-in-return.json");
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReturnDefaults {
+    redirect_refusal: RedirectRefusalRules,
 }
 
-fn has_refusal_phrase(detail: &str) -> bool {
-    [
-        "not registered",
-        "unregistered",
-        "mismatch",
-        "does not match",
-        "doesn't match",
-        "not valid",
-        "invalid",
-        "not allowed",
-        "not permitted",
-        "not authorized",
-        "not accepted",
-        "not whitelisted",
-        "unauthorized",
-        "forbidden",
-        "rejected",
-        "refused",
-    ]
-    .iter()
-    .any(|needle| detail.contains(needle))
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RedirectRefusalRules {
+    direct_errors: Vec<String>,
+    compatible_errors: Vec<String>,
+    nouns: Vec<String>,
+    phrases: Vec<String>,
+}
+
+fn redirect_refusal_rules() -> RedirectRefusalRules {
+    let value = nessa_protocol::protocol::unique_value(RETURN_JSON)
+        .expect("bundled hosted-sign-in-return.json must parse");
+    serde_json::from_value::<ReturnDefaults>(value)
+        .expect("bundled hosted-sign-in-return.json must match ReturnDefaults")
+        .redirect_refusal
+}
+
+fn matches_redirect_refusal_text(text: &str) -> bool {
+    let rules = redirect_refusal_rules();
+    let detail = text.to_ascii_lowercase();
+    rules.nouns.iter().any(|needle| detail.contains(needle))
+        && rules.phrases.iter().any(|needle| detail.contains(needle))
+}
+
+fn strip_request_urls(segment: &str) -> String {
+    let mut out = String::with_capacity(segment.len());
+    for token in segment.split_whitespace() {
+        let lower = token.to_ascii_lowercase();
+        let is_request_url = (lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with('/'))
+            && token.contains('?');
+        if !is_request_url {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(token);
+        }
+    }
+    out
+}
+
+fn is_html_or_text_redirect_refusal(raw: &str) -> bool {
+    let mut segment = String::new();
+    let mut in_tag = false;
+    let check_segment = |seg: &mut String| -> bool {
+        let cleaned = strip_request_urls(seg);
+        seg.clear();
+        !cleaned.is_empty() && matches_redirect_refusal_text(&cleaned)
+    };
+    for ch in raw.chars() {
+        match ch {
+            '<' => {
+                if check_segment(&mut segment) {
+                    return true;
+                }
+                in_tag = true;
+            }
+            '>' => {
+                in_tag = false;
+            }
+            '\r' | '\n' if !in_tag => {
+                if check_segment(&mut segment) {
+                    return true;
+                }
+            }
+            _ if !in_tag => segment.push(ch),
+            _ => {}
+        }
+    }
+    check_segment(&mut segment)
 }
 
 /// Whether an OAuth error code and description indicate the provider rejected the redirect URI.
 #[must_use]
 pub fn is_redirect_refusal(error: Option<&str>, description: Option<&str>) -> bool {
+    let rules = redirect_refusal_rules();
     let code = error.unwrap_or("").trim().to_ascii_lowercase();
-    if code == "redirect_uri_mismatch" || code == "redirect_mismatch" {
+    if rules.direct_errors.iter().any(|direct| direct == &code) {
         return true;
     }
     if !code.is_empty()
-        && !matches!(
-            code.as_str(),
-            "invalid_request" | "invalid_grant" | "unauthorized_client"
-        )
+        && !rules
+            .compatible_errors
+            .iter()
+            .any(|compatible| compatible == &code)
     {
         return false;
     }
-    let detail = description.unwrap_or("").to_ascii_lowercase();
-    has_redirect_noun(&detail) && has_refusal_phrase(&detail)
+    description.is_some_and(matches_redirect_refusal_text)
 }
 
 /// Whether an authorize endpoint probe response indicates the provider rejected the redirect URI.
@@ -458,7 +495,7 @@ pub fn authorize_probe_refused(
                 value["error_description"].as_str(),
             );
         }
-        return is_redirect_refusal(None, Some(raw));
+        return is_html_or_text_redirect_refusal(raw);
     }
     false
 }
@@ -564,7 +601,7 @@ pub fn sign_in(
     let provider = provider(http, &discovery)?;
     let (url, request) = authorization(&discovery, &provider, &back.redirect_uri(), entropy);
     show(url.as_str());
-    let code = callback_code(&request, &back.wait()?)?;
+    let code = callback_code(&request, &back.wait(&request.state)?)?;
     let tokens = exchange(
         http,
         &discovery,
