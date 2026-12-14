@@ -1,0 +1,222 @@
+{
+  "description": "What a hosted client makes of provider answers that refuse (or do not refuse) the app's redirect URI across callback query parameters, authorization_code token exchange, and authorize endpoint probes. Both @nessa/client and nessa-client-core run every row in their tests.",
+  "message": "This organization's sign-in doesn't accept this app's return address.",
+  "callback": [
+    {
+      "name": "redirect_uri_mismatch code",
+      "error": "redirect_uri_mismatch",
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "redirect_mismatch code",
+      "error": "redirect_mismatch",
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "invalid_request with unregistered redirect_uri description",
+      "error": "invalid_request",
+      "errorDescription": "redirect_uri is not registered for this client",
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "invalid_request with callback url mismatch description",
+      "error": "invalid_request",
+      "errorDescription": "Callback URL mismatch",
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "invalid_request mentioning redirect_uri without refusal phrase",
+      "error": "invalid_request",
+      "errorDescription": "PKCE required for redirect_uri",
+      "outcome": "refused"
+    },
+    {
+      "name": "access_denied is user refusal even when text mentions redirect_uri",
+      "error": "access_denied",
+      "errorDescription": "redirect_uri was not allowed by user",
+      "outcome": "refused"
+    }
+  ],
+  "token": [
+    {
+      "name": "redirect_uri_mismatch on 400",
+      "status": 400,
+      "body": { "error": "redirect_uri_mismatch" },
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "invalid_grant with redirect_uri mismatch description",
+      "status": 400,
+      "body": {
+        "error": "invalid_grant",
+        "error_description": "The redirect_uri does not match"
+      },
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "invalid_request with unregistered redirect_uri",
+      "status": 400,
+      "body": {
+        "error": "invalid_request",
+        "error_description": "redirect_uri is not registered for this client"
+      },
+      "outcome": "redirect_refused"
+    },
+    {
+      "name": "unrelated 400 echoing redirect_uri field",
+      "status": 400,
+      "body": {
+        "error": "invalid_scope",
+        "redirect_uri": "http://127.0.0.1:27420/callback"
+      },
+      "outcome": "mismatch"
+    },
+    {
+      "name": "invalid_grant mentioning redirect_uri without refusal phrase",
+      "status": 400,
+      "body": {
+        "error": "invalid_grant",
+        "error_description": "PKCE required for redirect_uri"
+      },
+      "outcome": "refused"
+    },
+    {
+      "name": "duplicate error key claiming redirect_uri_mismatch last is refused as mismatch",
+      "status": 400,
+      "raw": "{\"error\":\"other\",\"error\":\"redirect_uri_mismatch\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "duplicate error key claiming redirect_uri_mismatch first is refused as mismatch",
+      "status": 400,
+      "raw": "{\"error\":\"redirect_uri_mismatch\",\"error\":\"other\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "duplicate error key with equal redirect_uri_mismatch copies is refused as mismatch",
+      "status": 400,
+      "raw": "{\"error\":\"redirect_uri_mismatch\",\"error\":\"redirect_uri_mismatch\"}",
+      "outcome": "mismatch"
+    },
+    {
+      "name": "429 rate limit takes precedence over redirect description",
+      "status": 429,
+      "body": {
+        "error": "invalid_request",
+        "error_description": "redirect_uri is not registered for this client"
+      },
+      "outcome": "unreachable"
+    },
+    {
+      "name": "503 server error takes precedence over redirect_uri_mismatch",
+      "status": 503,
+      "body": { "error": "redirect_uri_mismatch" },
+      "outcome": "unreachable"
+    }
+  ],
+  "authorize": [
+    {
+      "name": "400 json unregistered redirect_uri",
+      "status": 400,
+      "contentType": "application/json",
+      "raw": "{\"error\":\"invalid_request\",\"error_description\":\"redirect_uri is not registered for this client\"}",
+      "redirectRefused": true
+    },
+    {
+      "name": "302 redirect to Cognito error page with redirect_mismatch",
+      "status": 302,
+      "location": "https://auth.example.test/error?error=redirect_mismatch",
+      "redirectRefused": true
+    },
+    {
+      "name": "302 normal redirect to login page",
+      "status": 302,
+      "location": "https://auth.example.test/login?client_id=client_1&redirect_uri=http%3A%2F%2F127.0.0.1%3A27420%2Fcallback",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 html error page stating redirect_uri is not registered",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<html><body><p>Bad request: redirect_uri is not registered for this client</p></body></html>",
+      "redirectRefused": true
+    },
+    {
+      "name": "400 html error page with inline code tag around redirect_uri",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<p><code>redirect_uri</code> is not registered for this client</p>",
+      "redirectRefused": true
+    },
+    {
+      "name": "400 html error page echoing request URL with redirect_uri parameter",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<html><body><p>Error handling https://auth.example.test/authorize?redirect_uri=http://127.0.0.1:27420/callback</p></body></html>",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 html unrelated invalid scope echoing authorize query with redirect_uri",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<p>Invalid scope</p><p>Request: /authorize?redirect_uri=http://127.0.0.1:27420/callback</p>",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 html unrelated invalid scope with inline code tag naming redirect_uri in a separate block",
+      "status": 400,
+      "contentType": "text/html",
+      "raw": "<p>Invalid scope</p><p><code>redirect_uri</code>: http://127.0.0.1:27420/callback</p>",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 text unrelated invalid scope echoing authorize path with redirect_uri",
+      "status": 400,
+      "contentType": "text/plain",
+      "raw": "Invalid scope for /authorize?redirect_uri=http://127.0.0.1:27420/callback",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 json with duplicate keys (redirect_uri_mismatch last) does not bypass strict decoding",
+      "status": 400,
+      "contentType": "application/json",
+      "raw": "{\"error\":\"other\",\"error\":\"redirect_uri_mismatch\"}",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 json with duplicate keys (redirect_uri_mismatch first) does not bypass strict decoding",
+      "status": 400,
+      "contentType": "application/json",
+      "raw": "{\"error\":\"redirect_uri_mismatch\",\"error\":\"other\"}",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 json with repeated equal redirect_uri_mismatch keys does not bypass strict decoding",
+      "status": 400,
+      "contentType": "application/json",
+      "raw": "{\"error\":\"redirect_uri_mismatch\",\"error\":\"redirect_uri_mismatch\"}",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 json-shaped text/plain with duplicate keys does not bypass strict decoding",
+      "status": 400,
+      "contentType": "text/plain",
+      "raw": "{\"error\":\"other\",\"error\":\"redirect_uri_mismatch\"}",
+      "redirectRefused": false
+    },
+    {
+      "name": "400 json unrelated error echoing redirect_uri field",
+      "status": 400,
+      "contentType": "application/json",
+      "raw": "{\"error\":\"invalid_scope\",\"redirect_uri\":\"http://127.0.0.1:27420/callback\"}",
+      "redirectRefused": false
+    },
+    {
+      "name": "200 html login page",
+      "status": 200,
+      "contentType": "text/html",
+      "raw": "<html><body>Sign in</body></html>",
+      "redirectRefused": false
+    }
+  ]
+}

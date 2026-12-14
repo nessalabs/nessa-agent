@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { NessaRpcError, type OrgApi, type ShareApi } from "@nessa/client"
+import { describe, expect, it, vi } from "vitest"
+import { NessaRpcError, ProductMethod, type OrgApi, type ShareApi } from "@nessa/client"
 import type { OrgLinkPorts } from "./link-mac"
 import { offerKeeper, offerTitle } from "./offer-keeper"
 
@@ -21,6 +21,15 @@ function world() {
     beforeLink: async () => {},
   }
   const org = {
+    methods: [
+      ProductMethod.OrgKeys,
+      ProductMethod.OrgAttestGateway,
+      ProductMethod.ShareOffers,
+      ProductMethod.ShareOffer,
+      ProductMethod.ShareOfferRevoke,
+    ] as string[],
+    keysCalls: 0,
+    sentOffersCalls: 0,
     offers: [] as ShareOfferView[],
     next: 1,
     withdrawn: 0,
@@ -68,18 +77,24 @@ function world() {
     organizations: () => [{ gatewayId: "org-gw", label: "acme.example" }],
     organizationWaiting: () => false,
     organization: async () => ({
-      productSession: { principalId: "owner" },
+      productSession: { principalId: "owner", methods: [...org.methods] },
       org: {
-        keys: async () => ({
-          organizationId: "acme",
-          organizationName: "Acme",
-          keys: ["c".repeat(64)],
-          relay: "relay.acme.test:7443",
-        }),
+        keys: async () => {
+          org.keysCalls += 1
+          return {
+            organizationId: "acme",
+            organizationName: "Acme",
+            keys: ["c".repeat(64)],
+            relay: "relay.acme.test:7443",
+          }
+        },
         attestGateway: () => mac.attest(),
       },
       shares: {
-        sentOffers: async () => ({ offers: [...org.offers] }),
+        sentOffers: async () => {
+          org.sentOffersCalls += 1
+          return { offers: [...org.offers] }
+        },
         offer: async (params) => {
           const offerId = `offer-${org.next++}`
           org.posted.push({ relay: params.relay, title: params.title })
@@ -254,6 +269,47 @@ describe("offerKeeper", () => {
     keeper.ask()
     await keeper.settled()
     expect(subjectsOf(org.offers)).toEqual(["person:kai"])
+  })
+
+  it("makes no org.keys calls and logs no warnings for a gateway that does not advertise org attestation", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { mac, org, ports } = world()
+    org.methods = ["conversation.list"]
+    mac.sharedWith = [{ kind: "person", id: "kai" }]
+    const keeper = offerKeeper(ports())
+    keeper.ask()
+    await keeper.settled()
+    expect(org.keysCalls).toBe(0)
+    expect(org.sentOffersCalls).toBe(0)
+    expect(org.offers).toEqual([])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it("skips share.offers sync without warnings when any share offer method is unadvertised", async () => {
+    const shareMethods = [
+      ProductMethod.ShareOffers,
+      ProductMethod.ShareOffer,
+      ProductMethod.ShareOfferRevoke,
+    ]
+    for (const missing of shareMethods) {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const { mac, org, ports } = world()
+      org.methods = [
+        ProductMethod.OrgKeys,
+        ProductMethod.OrgAttestGateway,
+        ...shareMethods.filter((method) => method !== missing),
+      ]
+      mac.sharedWith = [{ kind: "person", id: "kai" }]
+      const keeper = offerKeeper(ports())
+      keeper.ask()
+      await keeper.settled()
+      expect(org.keysCalls).toBe(1)
+      expect(org.sentOffersCalls).toBe(0)
+      expect(org.offers).toEqual([])
+      expect(warn).not.toHaveBeenCalled()
+      warn.mockRestore()
+    }
   })
 })
 

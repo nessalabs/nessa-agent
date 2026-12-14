@@ -1,24 +1,42 @@
-import { describe, expect, it } from "vitest"
-import type { NessaClient } from "@nessa/client"
+import { describe, expect, it, vi } from "vitest"
+import { ProductMethod, type NessaClient } from "@nessa/client"
 import { reachedPorts } from "./reached-ports"
 
-function clients() {
+function clients(
+  methods: readonly string[] = [
+    ProductMethod.OrgKeys,
+    ProductMethod.OrgAttestGateway,
+    ProductMethod.OrgAttestSession,
+    ProductMethod.ShareOffers,
+  ],
+) {
   let notify = () => {}
   const world = { organizations: ["acme-gw"] as string[] }
+  const onOffers = vi.fn()
   const org = {
+    productSession: { methods },
     shares: {
-      offers: async () => ({
-        offers: [
-          {
-            offerId: "o1",
-            gatewayKey: "mine",
-            from: "saurav",
-            subject: {},
-            offeredAtMs: 1,
-          },
-          { offerId: "o2", gatewayKey: "kais", from: "kai", subject: {}, offeredAtMs: 1 },
-        ],
-      }),
+      offers: async () => {
+        onOffers()
+        return {
+          offers: [
+            {
+              offerId: "o1",
+              gatewayKey: "mine",
+              from: "saurav",
+              subject: {},
+              offeredAtMs: 1,
+            },
+            {
+              offerId: "o2",
+              gatewayKey: "kais",
+              from: "kai",
+              subject: {},
+              offeredAtMs: 1,
+            },
+          ],
+        }
+      },
     },
   } as unknown as NessaClient
   const laptop = {
@@ -44,7 +62,7 @@ function clients() {
     source: () => ({ guests() {}, onGuestRefused: () => () => {}, dispose() {} }),
     newId: () => "id",
   })
-  return { ports, world, notify: () => notify() }
+  return { ports, world, notify: () => notify(), onOffers }
 }
 
 describe("the reaches over the window's clients", () => {
@@ -55,6 +73,22 @@ describe("the reaches over the window's clients", () => {
     const { offers } = await organization.offers()
     expect(organization.organizationId).toBe("acme")
     expect(offers).toMatchObject([{ gatewayKey: "kais", from: "kai" }])
+  })
+
+  it("returns unlinked without calling share.offers when share.offers or org.attestSession is unadvertised", async () => {
+    for (const methods of [
+      [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway],
+      [ProductMethod.OrgKeys, ProductMethod.OrgAttestGateway, ProductMethod.ShareOffers],
+      [
+        ProductMethod.OrgKeys,
+        ProductMethod.OrgAttestGateway,
+        ProductMethod.OrgAttestSession,
+      ],
+    ]) {
+      const { ports, onOffers } = clients(methods)
+      expect(await ports.organization()).toBe("unlinked")
+      expect(onOffers).not.toHaveBeenCalled()
+    }
   })
 
   it("asks for offers again only when the organizations the window is connected to change", () => {

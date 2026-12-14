@@ -164,6 +164,8 @@ function nothingWasDone(
       return "Wait for this conversation's current work to finish before changing approval."
     case "not-connected":
       return "Nessa is not connected to the gateway, so nothing was done."
+    case "share-comment-only":
+      return "You can comment on this chat, not control its agent, so nothing was done."
     // Nothing these add is worth a sentence to somebody who pressed a control:
     // the image codes describe a message, `invalid-request` says only what the
     // sentence already says, and an undefined reason is a code with no word

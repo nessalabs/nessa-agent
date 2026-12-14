@@ -922,6 +922,7 @@ describe("sending a draft that holds images", () => {
     expect(submissionRefusalMessage("agent-not-configured")).toBeUndefined()
     expect(submissionRefusalMessage("agent-startup-deadline")).toBeUndefined()
     expect(submissionRefusalMessage("invalid-request")).toBeUndefined()
+    expect(submissionRefusalMessage("share-comment-only")).toBeUndefined()
   })
 
   const OUTCOMES = ["refused", "applied", "unknown"] as const
@@ -936,6 +937,7 @@ describe("sending a draft that holds images", () => {
     "agent-not-configured",
     "agent-startup-deadline",
     "invalid-request",
+    "share-comment-only",
     undefined,
   ] as const
 

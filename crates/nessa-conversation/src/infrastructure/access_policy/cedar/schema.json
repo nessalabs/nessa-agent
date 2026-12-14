@@ -648,6 +648,15 @@
           }
         }
       },
+      "conversation.share_drive": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.write": {
         "appliesTo": {
           "principalTypes": ["Reader", "WebhookReader"],

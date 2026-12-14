@@ -10,38 +10,86 @@
  * - In a browser: a page on the window's own origin (`hosted-return.html`)
  *   that posts its address on a channel the window listens to.
  */
-import { hostedSignInCancel, hostedSignInListen, hostedSignInWait } from "../../../host"
+import type { HostedRedirectProbe } from "@nessa/client"
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json"
+import {
+  hostedSignInCancel,
+  hostedSignInListen,
+  hostedSignInProbeRedirect,
+  hostedSignInWait,
+  type HostedSignInListener,
+} from "../../../host"
 
 export const HOSTED_RETURN_CHANNEL = "nessa-hosted-sign-in"
+export const HOSTED_RETURN_PORT = hostedReturnDefaults.loopbackPort
+
+export function hostedLoopbackRedirectUri(port: number): string {
+  return `http://${hostedReturnDefaults.loopbackHost}:${port}${hostedReturnDefaults.callbackPath}`
+}
+
+export const HOSTED_RETURN_REDIRECT_URI = hostedLoopbackRedirectUri(HOSTED_RETURN_PORT)
 
 export type HostedReturn = {
   readonly redirectUri: string
-  /**
-   * The address the provider sent the browser to for the sign-in whose
-   * request carries `state`; an answer for any other sign-in is not this
-   * one's. Rejects when cancelled.
-   */
+  readonly probeRedirect?: HostedRedirectProbe
   wait(state: string): Promise<string>
   cancel(): void
 }
 
 export type HostedReturnPort = () => Promise<HostedReturn>
 
-/** The app's loopback return, through the host. */
+function translateHostError(error: unknown): Error {
+  const code = error instanceof Error ? error.message : String(error)
+  const { errors } = hostedReturnDefaults
+  if (code === errors.portInUse)
+    return new Error(
+      `Sign-in needs local port ${HOSTED_RETURN_PORT}, which another app is using. Close it and try again.`,
+      { cause: error },
+    )
+  if (code === errors.timedOut)
+    return new Error("Sign-in timed out before the browser returned. Try again.", {
+      cause: error,
+    })
+  if (code === errors.cancelled) return new Error("cancelled", { cause: error })
+  if (
+    code === errors.unavailable ||
+    code === errors.notListening ||
+    code === errors.untrustedCaller
+  )
+    return new Error("Nessa could not listen for the sign-in return. Try again.", {
+      cause: error,
+    })
+  return error instanceof Error
+    ? error
+    : new Error(code || "Sign-in failed.", { cause: error })
+}
+
 export function nativeHostedReturn(): HostedReturnPort {
   return async () => {
-    const port = await hostedSignInListen()
+    let listener: HostedSignInListener
+    try {
+      listener = await hostedSignInListen()
+    } catch (error) {
+      throw translateHostError(error)
+    }
     let cancelled = false
     return {
-      redirectUri: `http://127.0.0.1:${port}/callback`,
-      wait: async () => {
-        const back = await hostedSignInWait(port)
+      redirectUri: hostedLoopbackRedirectUri(listener.port),
+      probeRedirect: hostedSignInProbeRedirect,
+      wait: async (state) => {
         if (cancelled) throw new Error("cancelled")
-        return back
+        try {
+          const back = await hostedSignInWait(listener.id, state)
+          if (cancelled) throw new Error("cancelled")
+          return back
+        } catch (error) {
+          if (cancelled) throw new Error("cancelled", { cause: error })
+          throw translateHostError(error)
+        }
       },
       cancel: () => {
         cancelled = true
-        void hostedSignInCancel(port).catch(() => {})
+        void hostedSignInCancel(listener.id).catch(() => {})
       },
     }
   }

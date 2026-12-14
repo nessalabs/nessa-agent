@@ -405,4 +405,189 @@ describe("hosted sign-in", () => {
     await signIn.signOut()
     clock = 0
   })
+
+  it("makes of every redirect-refusal answer in the shared table what the table says", async () => {
+    const table = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../../protocol/fixtures/hosted-redirect-refusals.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ) as {
+      message: string
+      callback: Array<{
+        name: string
+        error?: string
+        errorDescription?: string
+        outcome: string
+      }>
+      token: Array<{
+        name: string
+        status: number
+        body?: unknown
+        raw?: string
+        outcome: string
+      }>
+      authorize: Array<{
+        name: string
+        status: number
+        location?: string
+        contentType?: string
+        raw?: string
+        redirectRefused: boolean
+      }>
+    }
+
+    const base = provider()
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, {
+      fetch: base.fetcher,
+      now,
+    }))!
+    for (const row of table.callback) {
+      const pending = await signIn.begin("http://127.0.0.1:27420/callback")
+      const state = new URL(pending.url).searchParams.get("state")!
+      const back = new URL("http://127.0.0.1:27420/callback")
+      back.searchParams.set("state", state)
+      if (row.error !== undefined) back.searchParams.set("error", row.error)
+      if (row.errorDescription !== undefined)
+        back.searchParams.set("error_description", row.errorDescription)
+      await expect(pending.complete(back.href), row.name).rejects.toMatchObject({
+        code: row.outcome,
+        ...(row.outcome === "redirect_refused" ? { message: table.message } : {}),
+      })
+    }
+
+    const tokenCodes: Record<string, string> = {
+      redirect_refused: "redirect_refused",
+      refused: "refused",
+      unreachable: "provider_unreachable",
+      mismatch: "provider_mismatch",
+    }
+    for (const row of table.token) {
+      const tokenFetcher = async (url: string, init?: RequestInit) => {
+        if (url === `${ISSUER}/token`)
+          return new Response(row.raw ?? JSON.stringify(row.body), {
+            status: row.status,
+            headers: { "content-type": "application/json" },
+          })
+        return base.fetcher(url, init)
+      }
+      const tokenSignIn = (await HostedSignIn.forGateway(GATEWAY, {
+        fetch: tokenFetcher,
+        now,
+      }))!
+      const pending = await tokenSignIn.begin("http://127.0.0.1:27420/callback")
+      const state = new URL(pending.url).searchParams.get("state")!
+      await expect(
+        pending.complete(`http://127.0.0.1:27420/callback?code=c&state=${state}`),
+        row.name,
+      ).rejects.toMatchObject({
+        code: tokenCodes[row.outcome],
+        ...(row.outcome === "redirect_refused" ? { message: table.message } : {}),
+      })
+    }
+
+    for (const row of table.authorize) {
+      const probeFetcher = async (url: string, init?: RequestInit) => {
+        if (url.startsWith(`${ISSUER}/authorize`)) {
+          const headers: Record<string, string> = {}
+          if (row.location !== undefined) headers.location = row.location
+          if (row.contentType !== undefined) headers["content-type"] = row.contentType
+          return new Response(row.raw ?? "", { status: row.status, headers })
+        }
+        return base.fetcher(url, init)
+      }
+      const fetchSignIn = (await HostedSignIn.forGateway(GATEWAY, {
+        fetch: probeFetcher,
+        now,
+      }))!
+      if (row.redirectRefused) {
+        await expect(
+          fetchSignIn.verifyRedirect("http://127.0.0.1:54321/callback"),
+          `fetch: ${row.name}`,
+        ).rejects.toMatchObject({
+          code: "redirect_refused",
+          message: table.message,
+        })
+        await expect(
+          signIn.verifyRedirect("http://127.0.0.1:54321/callback", {
+            probe: async () => ({
+              status: row.status,
+              location: row.location ?? null,
+              contentType: row.contentType ?? null,
+              body: row.raw ?? null,
+            }),
+          }),
+          `host probe: ${row.name}`,
+        ).rejects.toMatchObject({
+          code: "redirect_refused",
+          message: table.message,
+        })
+      } else {
+        await expect(
+          fetchSignIn.verifyRedirect("http://127.0.0.1:27420/callback"),
+          `fetch: ${row.name}`,
+        ).resolves.toBeUndefined()
+        await expect(
+          signIn.verifyRedirect("http://127.0.0.1:27420/callback", {
+            probe: async () => ({
+              status: row.status,
+              location: row.location ?? null,
+              contentType: row.contentType ?? null,
+              body: row.raw ?? null,
+            }),
+          }),
+          `host probe: ${row.name}`,
+        ).resolves.toBeUndefined()
+      }
+    }
+  })
+
+  it("uses a fresh disposable state for verifyRedirect and tolerates CORS failures", async () => {
+    const base = provider()
+    const seenStates: string[] = []
+    const signIn = (await HostedSignIn.forGateway(GATEWAY, {
+      fetch: async (url, init) => {
+        if (url.startsWith(`${ISSUER}/authorize`)) throw new TypeError("Failed to fetch")
+        return base.fetcher(url, init)
+      },
+      now,
+    }))!
+    await expect(
+      signIn.verifyRedirect("http://127.0.0.1:27420/callback"),
+    ).resolves.toBeUndefined()
+
+    await signIn.verifyRedirect("http://127.0.0.1:27420/callback", {
+      probe: async (url) => {
+        seenStates.push(new URL(url).searchParams.get("state")!)
+        return { status: 200, location: null, contentType: "text/html", body: null }
+      },
+    })
+    const live = await signIn.authorization("http://127.0.0.1:27420/callback")
+    expect(seenStates).toHaveLength(1)
+    expect(seenStates[0]).not.toBe(live.request.state)
+
+    const failingBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"error":"invalid_request"'))
+        controller.error(new TypeError("network reset"))
+      },
+    })
+    const stalling = (await HostedSignIn.forGateway(GATEWAY, {
+      fetch: async (url, init) => {
+        if (url.startsWith(`${ISSUER}/authorize`))
+          return new Response(failingBody, {
+            status: 400,
+            headers: { "content-type": "application/json" },
+          })
+        return base.fetcher(url, init)
+      },
+      now,
+    }))!
+    await expect(
+      stalling.verifyRedirect("http://127.0.0.1:27420/callback"),
+    ).resolves.toBeUndefined()
+  })
 })

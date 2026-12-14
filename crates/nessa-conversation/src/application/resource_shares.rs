@@ -1,7 +1,7 @@
 use super::ConversationFuture;
 use nessa_auth::application::org_link::OrgLink;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
-use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 
 pub const MAX_RESOURCE_SHARES: i64 = 64;
 pub const MAX_RECEIVED_PAGE: usize = 32;
@@ -147,14 +147,11 @@ impl AgentBilling {
     }
 }
 
-/// What the agent of `conversation` runs on, asked at each question: what
-/// its running process started with, or, when none runs here, what its next
-/// start would read. An agent with no credential of its own runs on its
-/// owner's sign-in.
 pub trait AgentBillings: Send + Sync {
     fn billing(
         &self,
         conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
+        owner: &Owner,
         agent: nessa_protocol::agents::AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
 }

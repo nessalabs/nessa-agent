@@ -8,7 +8,7 @@ summary: The gateway mints a two-minute, single-use login code with no
   Origin and Host by the cookie rule, consumes the code once, mints the browser
   credential and sets a session. Bearer clients keep today's Origin rule.
 parent: host-startup
-sourceRevision: "fcb96677e2b857148a6cce5a474906450bbdca8a"
+sourceRevision: "c0e293ec3d3ac5b54454cd06144626fe213ff89c"
 sources:
   - crates/nessa-gateway/src/browser_session/entrypoint/http.rs
   - crates/nessa-gateway/src/browser_session/entrypoint/page_origin.rs
@@ -105,7 +105,7 @@ stateDiagram-v2
 
 The gateway stores a random code with its expiry, and only the code's digest. No credential is made yet, so a link nobody opens leaves nothing that could sign in. Minting runs on the gateway, asked by `nessa host open` over SSH, so only someone who can already run commands as the gateway's user can mint one.
 
-On the host itself, two commands hand the person a link they only click. `nessa web link` asks the running gateway for a code with the CLI's own credential (the owner's: by default `auth/surfaces/nessa-cli.token`, which `nessa auth init` and `nessa server --provision-local` both write) and prints `http://127.0.0.1:<port>/#login=<code>`. `nessa server`, when it serves the window and its stderr is a terminal, does the same once it listens and prints the link there. A gateway run as a service writes no link to its log, so a code never lands in a file. Through a port forward to the same port, the printed link opens as it is. Both go through `browser.loginCode`, so the code is minted by a live operator session as above, and the claim checks that session again.
+On the host itself, two commands hand the person a link they only click. `nessa web link` asks the running gateway for a code with the CLI's own credential (the owner's: by default `auth/surfaces/nessa-cli.token`, which `nessa auth init` and `nessa server --provision-local` both write) and prints `http://127.0.0.1:<port>/#login=<code>`. `nessa server`, when it serves the window on loopback without a hosted identity provider and its stderr is a terminal, does the same once it listens and prints the link there. A gateway run as a service writes no link to its log, so a code never lands in a file. Through a port forward to the same port, the printed link opens as it is. Both go through `browser.loginCode`, so the code is minted by a live operator session as above, and the claim checks that session again.
 
 ## Origin and Host rules by kind of authentication
 

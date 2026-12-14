@@ -22,7 +22,12 @@ import {
   type ReachedGateway,
   type ReachShown,
 } from "../model/reached"
-import { RECEIVED_PAGES, type SharesRead } from "../model/shares"
+import {
+  RECEIVED_PAGES,
+  knownSubjectName,
+  type Candidates,
+  type SharesRead,
+} from "../model/shares"
 
 type ShareOffersResult = Awaited<ReturnType<ShareApi["offers"]>>
 
@@ -106,6 +111,7 @@ export interface ReachedGateways<W> {
   subscribe(listener: () => void): () => void
   /** Hears each change of which organizations the window is connected to: a time to read again. */
   onOrganizations(listener: () => void): () => void
+  setCandidates?(candidates: Candidates | undefined): void
   /** Ends every reach and holds nothing; a later read starts again. */
   stop(): Promise<void>
 }
@@ -121,11 +127,16 @@ export function reachedGatewayId(gatewayKey: string, route: number): string {
 }
 
 /** A gateway's guest chats as its source is told them: each says the gateway is away while it is. */
-export function reachedGuests(gateway: ReachedGateway): readonly GuestChat[] {
+export function reachedGuests(
+  gateway: ReachedGateway,
+  candidates?: Candidates,
+): readonly GuestChat[] {
   const away = reachedAway(gateway) ? gateway.title : undefined
+  const ownerName = gateway.from ? knownSubjectName(gateway.from, candidates) : undefined
   return gateway.chats.map((chat) => ({
     conversationId: chat.conversationId,
     access: chat.access,
+    ...(ownerName === undefined ? {} : { ownerName }),
     ...(chat.title === undefined ? {} : { title: chat.title }),
     ...(chat.channelId === undefined ? {} : { channelId: chat.channelId }),
     ...(chat.row === undefined ? {} : { row: chat.row as ConversationRow }),
@@ -144,6 +155,7 @@ export function reachedGateways<S, W extends GuestSource>(
   ports: ReachedPorts<S, W>,
 ): ReachedGateways<W> {
   let held: Reached = new Map()
+  let known: Candidates | undefined
   let generations = 0
   let asked = 0
   let chatsAsked = 0
@@ -238,7 +250,7 @@ export function reachedGateways<S, W extends GuestSource>(
         kept.entry.live !== (gateway.shown === "live")
       )
         kept.entry = entryOf(gateway, kept.source)
-      kept.source.guests(reachedGuests(gateway))
+      kept.source.guests(reachedGuests(gateway, known))
     }
   }
 
@@ -381,6 +393,11 @@ export function reachedGateways<S, W extends GuestSource>(
     reached: () => held,
     asked: () => asked,
     onOrganizations: (listener) => ports.onOrganizations(listener),
+    setCandidates(candidates) {
+      if (known === candidates) return
+      known = candidates
+      sync()
+    },
     entries: () => [...sources.values()].map((kept) => kept.entry),
     subscribe(listener) {
       listeners.add(listener)

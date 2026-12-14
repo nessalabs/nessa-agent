@@ -3,9 +3,9 @@
 use super::shared_use::SharedToolCall;
 use super::*;
 use crate::application::{
-    ConversationFuture, ReceivedCursor, RequestedConversation, ResourceShare, ResourceShareChange,
-    ResourceShareReceipt, ResourceShareTransition, ResourceShares, ShareAnswer, ShareAsk,
-    SharedTarget,
+    ConversationFuture, ReceivedCursor, RequestShape, RequestedConversation, ResourceShare,
+    ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,
+    ShareAnswer, ShareAsk, SharedTarget,
 };
 use crate::conversation_test_support::fixture_with_policy;
 use crate::infrastructure::CedarConversationAccessPolicy;
@@ -16,6 +16,8 @@ use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
 use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
 use nessa_sdk::domain::agent_execution::executions::{Initiator, SharedInitiator};
 use std::sync::atomic::Ordering;
+use std::sync::Mutex;
+use uuid::Uuid;
 
 struct SharedWithKai;
 
@@ -487,6 +489,7 @@ impl crate::application::AgentBillings for OnApiKey {
     fn billing(
         &self,
         _: Option<&ConversationId>,
+        _: &nessa_auth::domain::Owner,
         _: nessa_protocol::agents::AgentId,
     ) -> Result<crate::application::AgentBilling, AccessError> {
         Ok(crate::application::AgentBilling::ApiKey)
@@ -767,4 +770,188 @@ async fn a_shared_command_opens_the_chat_on_its_share_whoever_it_is_opened_as() 
     *rows.0.lock().unwrap() = None;
     assert!(note("n2").await.is_err());
     service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn command_standing_distinguishes_comment_only_shares_from_other_drive_refusals() {
+    let rows = Arc::new(KaiShare(Mutex::new(Some(ShareRole::Comment))));
+    let api_key_policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone())
+        .with_billings(Arc::new(OnApiKey));
+    let (api_key_service, _) = fixture_with_policy(Arc::new(api_key_policy));
+    let id = ConversationId::new(&Uuid::from_u128(91).to_string()).unwrap();
+    api_key_service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+
+    let kai = as_person("kai", "send");
+    assert_eq!(
+        api_key_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::CommentOnly),
+        "comment-only share driving returns CommentOnly"
+    );
+
+    *rows.0.lock().unwrap() = Some(ShareRole::Read);
+    assert_eq!(
+        api_key_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::Forbidden),
+        "read-only share driving stays Forbidden"
+    );
+    assert_eq!(
+        api_key_service
+            .command_standing(&id, &kai, SharedUse::Comment, RequestShape::default())
+            .await,
+        Err(SharedRefusal::Forbidden),
+        "read-only share commenting stays Forbidden"
+    );
+
+    *rows.0.lock().unwrap() = Some(ShareRole::Use);
+    assert!(
+        api_key_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await
+            .is_ok(),
+        "use share on api-key chat is admitted"
+    );
+    assert_eq!(
+        api_key_service
+            .command_standing(
+                &id,
+                &kai,
+                SharedUse::Drive,
+                RequestShape {
+                    attachments: true,
+                    ..RequestShape::default()
+                },
+            )
+            .await,
+        Err(SharedRefusal::Forbidden),
+        "use share blocked by drive.text_only stays Forbidden"
+    );
+
+    let sub_policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(rows.clone());
+    let (sub_service, _) = fixture_with_policy(Arc::new(sub_policy));
+    sub_service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        sub_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::Forbidden),
+        "use share on non-api-key chat stays Forbidden"
+    );
+    *rows.0.lock().unwrap() = Some(ShareRole::Comment);
+    assert_eq!(
+        sub_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::CommentOnly),
+        "comment-only share on non-api-key chat still returns CommentOnly"
+    );
+    *rows.0.lock().unwrap() = None;
+    assert_eq!(
+        sub_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::NotFound),
+        "revoked share returns NotFound"
+    );
+
+    struct CombinedShares;
+    impl ShareRows for CombinedShares {
+        fn reaching(
+            &self,
+            _: &OrganizationId,
+            _: SharedResource<'_>,
+        ) -> Result<Vec<ShareRow>, AccessError> {
+            Ok(vec![
+                ShareRow {
+                    subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
+                    role: ShareRole::Comment,
+                    ends_at_ms: None,
+                },
+                ShareRow {
+                    subject: OwnerRef::Person(PrincipalId::new("kai").unwrap()),
+                    role: ShareRole::Use,
+                    ends_at_ms: None,
+                },
+            ])
+        }
+    }
+    let combined_policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(Arc::new(CombinedShares));
+    let (combined_service, _) = fixture_with_policy(Arc::new(combined_policy));
+    combined_service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        combined_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::Forbidden),
+        "combined comment + use shares on a non-api-key chat stay Forbidden, not CommentOnly"
+    );
+
+    struct BrokenShares;
+    impl ShareRows for BrokenShares {
+        fn reaching(
+            &self,
+            _: &OrganizationId,
+            _: SharedResource<'_>,
+        ) -> Result<Vec<ShareRow>, AccessError> {
+            Err(AccessError::Unavailable)
+        }
+    }
+    let broken_policy = CedarConversationAccessPolicy::new()
+        .unwrap()
+        .with_groups(Arc::new(Members))
+        .with_shares(Arc::new(BrokenShares));
+    let (broken_service, _) = fixture_with_policy(Arc::new(broken_policy));
+    broken_service
+        .create(
+            id.clone(),
+            as_person("person", "create"),
+            RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        broken_service
+            .command_standing(&id, &kai, SharedUse::Drive, RequestShape::default())
+            .await,
+        Err(SharedRefusal::Unavailable),
+        "policy store failure returns Unavailable"
+    );
+
+    api_key_service.shutdown().await.unwrap();
+    sub_service.shutdown().await.unwrap();
+    combined_service.shutdown().await.unwrap();
+    broken_service.shutdown().await.unwrap();
 }

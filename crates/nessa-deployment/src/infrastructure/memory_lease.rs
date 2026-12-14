@@ -166,13 +166,20 @@ impl DeploymentLease for MemoryLease {
         let now = clock::now();
         let epoch = state.epoch;
         match state.holder.as_mut() {
-            Some((holder, deadline))
-                if epoch == grant.epoch.get() && *holder == grant.replica && *deadline > now =>
-            {
-                *deadline = now + self.ttl;
-                Ok(Held::Yours)
+            Some((holder, deadline)) if epoch == grant.epoch.get() && *holder == grant.replica => {
+                if *deadline > now {
+                    *deadline = now + self.ttl;
+                    Ok(Held::Yours)
+                } else {
+                    Ok(Held::Expired {
+                        overdue: now.saturating_duration_since(*deadline),
+                    })
+                }
             }
-            _ => Ok(Held::Lost),
+            Some((holder, deadline)) if *deadline > now => Ok(Held::Lost {
+                holder: Some(holder.clone()),
+            }),
+            _ => Ok(Held::Lost { holder: None }),
         }
     }
 
