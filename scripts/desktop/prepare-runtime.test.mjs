@@ -125,11 +125,12 @@ test("assembly publishes one complete relocatable runtime manifest", (t) => {
     assert.ok(call.args.includes("--ignore-scripts"))
   }
   const envCalls = calls.filter(
-    ({ args, command }) =>
-      (command === "cargo" && args[0] === "build") ||
+    ({ command }) =>
+      command === "rustc" ||
+      command === "cargo" ||
       command === "scripts/terminal/assert-server-omits-ghostty.sh",
   )
-  assert.equal(envCalls.length, 3)
+  assert.equal(envCalls.length, 5)
   for (const call of envCalls) {
     assert.equal(
       call.options.env?.PTY_RUNTIME_GHOSTTY_SOURCE,

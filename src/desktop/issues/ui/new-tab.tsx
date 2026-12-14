@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
@@ -57,6 +58,14 @@ export function NewTab({
   const [at, setAt] = useState(0)
   const [openingTerminal, setOpeningTerminal] = useState(false)
   const openingTerminalRef = useRef(false)
+  const openingTokenRef = useRef(0)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
   useImperativeHandle(
@@ -186,11 +195,13 @@ export function NewTab({
                   disabled={openingTerminal}
                   onOpen={() => {
                     if (openingTerminalRef.current) return
+                    const token = (openingTokenRef.current += 1)
                     openingTerminalRef.current = true
                     setOpeningTerminal(true)
                     openTerminal({
                       channelId: project,
-                      onOpened: (terminalId) =>
+                      isCurrent: () => mountedRef.current,
+                      show: (terminalId) =>
                         dispatch(
                           chooseInNewTab(project, tab, {
                             kind: "terminal",
@@ -198,6 +209,8 @@ export function NewTab({
                           }),
                         ),
                       onSettled: () => {
+                        if (openingTokenRef.current !== token || !mountedRef.current)
+                          return
                         openingTerminalRef.current = false
                         setOpeningTerminal(false)
                       },

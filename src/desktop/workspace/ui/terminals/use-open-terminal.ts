@@ -79,34 +79,35 @@ function useTerminalOpener(
   const open = useCallback(
     (options: OpenTerminalOptions = {}) => {
       const mine = (attempt.current += 1)
-      const isCurrent = () =>
-        attempt.current === mine && (!scopedToMount || mounted.current)
+      const active = () => attempt.current === mine && (!scopedToMount || mounted.current)
+      const current = () => active() && (options.isCurrent?.() ?? true)
       const preferredChannel = options.channelId ?? latestDefaultChannel.current?.()
       const channelId = terminalTargetChannel(
         store.getState().workspace,
         preferredChannel,
       )
       const retryOptions: OpenTerminalOptions = {
-        ...options,
         ...(channelId ? { channelId } : {}),
+        ...(options.beside !== undefined ? { beside: options.beside } : {}),
+        ...(options.target !== undefined ? { target: options.target } : {}),
       }
       void dispatch(
         newTerminal({
           ...(channelId ? { channelId } : {}),
           beside: options.beside,
           target: options.target,
-          isCurrent,
+          isCurrent: current,
+          show: options.show,
         }),
       )
         .then(
           (terminalId) => {
-            if (!isCurrent()) return
-            if (terminalId === undefined) return
+            if (terminalId === undefined || !active()) return
             resolveTerminalOpenFailures(resolve)
             options.onOpened?.(terminalId)
           },
           (error: unknown) => {
-            if (!isCurrent()) return
+            if (!current()) return
             const note = terminalOpenFailureNote(error)
             const hasChannel =
               channelId !== undefined &&

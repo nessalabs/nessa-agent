@@ -108,7 +108,9 @@ export function assembleDesktopRuntime({
   environment = process.env,
   run = execFileSync,
 }) {
-  const host = rustHostTarget(run("rustc", ["-vV"], { encoding: "utf8" }))
+  const host = rustHostTarget(
+    run("rustc", ["-vV"], { encoding: "utf8", env: environment }),
+  )
   if (expectedHostTarget && host !== expectedHostTarget)
     throw new Error(
       `Desktop runtime requires the native Rust target ${expectedHostTarget}`,
@@ -156,6 +158,7 @@ export function assembleDesktopRuntime({
     run("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
       cwd: root,
       encoding: "utf8",
+      env: environment,
     }),
   )
   if (typeof metadata.target_directory !== "string")

@@ -41,6 +41,7 @@ export function newTerminal(
     beside?: boolean
     target?: PaneKey
     isCurrent?: () => boolean
+    show?: (terminalId: string) => void
   } = {},
 ): WorkspaceCommand<Promise<string | undefined>> {
   return async (dispatch, getState, { terminals, newId }) => {
@@ -52,11 +53,13 @@ export function newTerminal(
       return undefined
     }
     dispatch(listedNow(entry))
-    dispatch(
-      options.beside
-        ? openTerminalBeside({ terminalId: entry.id, target: options.target })
-        : workspaceActions.openTerminal({ terminalId: entry.id }),
-    )
+    if (options.show) options.show(entry.id)
+    else
+      dispatch(
+        options.beside
+          ? openTerminalBeside({ terminalId: entry.id, target: options.target })
+          : workspaceActions.openTerminal({ terminalId: entry.id }),
+      )
     return entry.id
   }
 }
