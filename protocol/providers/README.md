@@ -44,14 +44,17 @@ scope and put under the same handle in the new scope. A host that lacks
 access to the destination sees only removal. A late removal from the old
 scope must not delete the new binding. Host-owned links identify both ends
 by host ID. A provider write of linkChange uses handles within one connection.
-Sync returns the issue's full reviewHandles set and its current comments with
+Reading an issue returns its full reviewHandles set and its current comments with
 connection-local identities scoped to the parent. Resolve each review handle
 through the host binding, requiring access to both endpoints before display.
 Conversation and local-change links stay host-owned.
 
 **Sync.** Null starts a consistent full scan of one scope. Non-null resumes
 the exact opaque token. The provider returns ordered changes and a durable
-next cursor, even on an empty page. More means fetch again immediately.
+next cursor, even on an empty page. Each put carries a bounded descriptor
+(handle, address, version and content kind). Commit the descriptor and hide
+superseded hydrated views before requesting the content. A later change in
+the same scope can be committed while any object's content is still loading. More means fetch again immediately.
 A response with more=true must advance. More=false completes the scan;
 future polls resume from its cursor. Serialize per-scope sync. Commit all
 records, host identity bindings, audit and cursor atomically, conditional
@@ -62,6 +65,24 @@ On cursorExpired stage a new full scan under a fresh generation and hide
 stale visibility pending reconciliation. Only its final commit retires
 missing bindings. Revocation invalidates staging and outstanding reads.
 Rate limiting retains the checkpoint and enters bounded exponential backoff.
+
+**Content reads.** Read takes a handle, immutable version and opaque
+continuation (null starts). Each reply carries up to 64 KiB of bytes in
+canonical base64. Concatenate decoded bytes before decoding UTF-8. Null next
+marks the final chunk. Otherwise next must advance. Bind each continuation
+to the caller, scope, handle and version. Retrying the same token yields the
+same bytes or a typed failure. A superseded version returns conflict. On
+an expired continuation restart that item's read. Changed cursors are
+independent of content reads.
+
+Stage bytes in a quota-limited origin-private store. Enforce byte, time and
+chunk-count budgets before allocation. Budget exhaustion marks only this
+item unavailable and leaves the scope checkpoint intact. Join classifications
+of descriptor and every chunk. Check current authority and version on each
+chunk and before publication, validate complete JSON against
+`$defs/content` and its descriptor kind, and discard stale or malformed
+assemblies. Discard staging on restart and safely restart the read from null.
+The host never exposes a partial revision.
 
 **Workflow and mutations.** Nessa's board uses the fixed state referenced
 by the schema. Native workflow name and labels accompany it on reads and
@@ -100,8 +121,7 @@ repositories. A verdict applies to exactly the specified revision.
 Unavailable and rateLimited are retriable reads. CursorExpired requires
 reconciliation. Unsupported removes the indicated affordance pending discovery.
 Uncertain blocks automatic redispatch. No free-text diagnostics cross the
-wire. Issue and review updates are whole replacements. Objects exceeding the
-frame limit require a later bounded artifact-transfer contract.
+wire. Issue and review content represents the full value at one immutable version.
 
 The [wire fixtures](vectors.json) exercise decoding. Behavioral conformance
 also requires the scenarios in the [feature plan](../../design/features/issues/providers.md).

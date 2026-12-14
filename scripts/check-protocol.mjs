@@ -109,7 +109,12 @@ for (const { file, validate } of fixtureSpecs) {
 ajv.addSchema(readJson(join(protocolDir, "product/v1.json")))
 const validateProvider = ajv.compile(readJson(join(protocolDir, "providers/v1.json")))
 const providerVectors = join(protocolDir, "providers/vectors.json")
-for (const { name, valid, frame } of readJson(providerVectors)) {
+const { frames, content } = readJson(providerVectors)
+const validateContent = ajv.getSchema("nessa://protocol/providers/v1#/$defs/content")
+for (const { name, valid, value } of content) {
+  if (validateContent(value) !== valid) fail(providerVectors, name)
+}
+for (const { name, valid, frame } of frames) {
   if (validateProvider(frame) !== valid) fail(providerVectors, name)
 }
 
