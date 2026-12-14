@@ -629,14 +629,6 @@ button.teams-item,
   gap: 8px;
 }
 
-.teams-mark[data-agent] {
-  font-size: var(--desktop-text-footnote);
-}
-
-.teams-item:has(> .teams-mark[data-agent]) {
+.teams-item:has(> .mark-tile) {
   align-items: center;
-}
-
-.teams-item:has(> .teams-mark[data-agent]) > .teams-mark {
-  margin-block-start: 0;
 }

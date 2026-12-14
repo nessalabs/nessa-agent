@@ -22,6 +22,7 @@ import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import { SkeletonBar } from "../../ui/skeleton"
 import "./agent-runtimes.css"
+import { MarkTile } from "../../ui/mark-tile"
 
 export interface AgentRuntimesHost {
   readonly kind: "local" | "remote"
@@ -207,7 +208,7 @@ function whereOf(host: AgentRuntimesHost): string {
 function Mark({ agent, name }: { agent: string; name: string }) {
   const mark = Object.hasOwn(MARKS, agent) ? MARKS[agent] : undefined
   return (
-    <span className="agent-runtime-mark" aria-hidden="true">
+    <MarkTile>
       {mark ? (
         <svg viewBox="0 0 24 24" width="1em" height="1em" fillRule="evenodd">
           {mark.colour ? (
@@ -221,7 +222,7 @@ function Mark({ agent, name }: { agent: string; name: string }) {
       ) : (
         name.slice(0, 1)
       )}
-    </span>
+    </MarkTile>
   )
 }
 

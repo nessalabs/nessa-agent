@@ -76,19 +76,6 @@ html:not(.dark) .agent-runtimes-list {
   outline-offset: -2px;
 }
 
-.agent-runtime-mark {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--desktop-radius-sm);
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
-  color: var(--foreground);
-  font-size: 16px;
-  font-weight: 500;
-}
-
 .agent-runtime-words {
   display: flex;
   min-width: 0;
@@ -135,7 +122,7 @@ html:not(.dark) .agent-runtimes-list {
   gap: 10px;
 }
 
-.agent-runtime-title .agent-runtime-mark {
+.agent-runtime-title .mark-tile {
   width: 28px;
   height: 28px;
   font-size: 15px;
