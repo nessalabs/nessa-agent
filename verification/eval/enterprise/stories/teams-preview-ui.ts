@@ -25,7 +25,24 @@ const rowGeometry = (page: Page) =>
     const middle = (box: DOMRect) => box.top + box.height / 2
     const failures: string[] = []
     const rows = Array.from(document.querySelectorAll(".teams-item, .teams-row"))
+    let tiled = 0
     for (const row of rows) {
+      const tile = row.querySelector(":scope > .mark-tile")
+      const text = row.querySelector(".teams-row-text")
+      if (tile && text) {
+        tiled += 1
+        const label = row.querySelector(".teams-row-name")?.textContent?.trim() ?? ""
+        const block = middle(text.getBoundingClientRect())
+        for (const [what, part] of [
+          ["tile", tile],
+          ["side", row.querySelector(".teams-row-side")],
+        ] as const) {
+          if (!part) continue
+          const at = middle(part.getBoundingClientRect())
+          if (Math.abs(at - block) > 1)
+            failures.push(`${label}: ${what} centre ${at} vs text block ${block}`)
+        }
+      }
       const name = row.querySelector(".teams-row-name")
       if (!name) continue
       const label = name.textContent?.trim() ?? ""
@@ -63,7 +80,7 @@ const rowGeometry = (page: Page) =>
         }
       }
     }
-    return { failures, rows: rows.length }
+    return { failures, rows: rows.length, tiled }
   })
 
 const headGeometry = (page: Page, longName: string | null) =>
@@ -176,6 +193,7 @@ export default story(
             const rows = await rowGeometry(page)
             assert.deepEqual(rows.failures, [], `${query} row geometry`)
             if (query.startsWith("view=team")) {
+              assert.equal(rows.tiled, 2, "Model keys rows lead with a tile")
               assert.deepEqual((await headGeometry(page, null)).failures, [])
               assert.deepEqual(
                 (

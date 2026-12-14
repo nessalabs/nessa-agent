@@ -628,3 +628,7 @@ button.teams-item,
   align-items: center;
   gap: 8px;
 }
+
+.teams-item:has(> .mark-tile) {
+  align-items: center;
+}
