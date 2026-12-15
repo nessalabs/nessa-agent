@@ -21,7 +21,11 @@ import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store
 import { selectWidgetOpenElsewhere } from "../../adapters/store/selectors"
 import { useInlineWidgetHost } from "../../adapters/store/widget-hosts"
 import { InlineWidget, type WidgetRef } from "../../../widgets"
-import { handoffLine } from "../../model/handoff"
+import { AgentMark } from "../../../../onboarding/ui/agent-mark"
+import { agentName } from "../../model/workspace-index"
+import { viewSelection } from "../../application/workspace-state"
+import { sameSelection, type ModelSelection } from "../../model/model-choice"
+import { handoffLine, modelLabel } from "../../model/handoff"
 import { type Handoff, refusedOpening } from "../../model/transcript"
 import { useSessionModels } from "../../adapters/store/remembered-session"
 import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../model/gateway-id"
@@ -57,6 +61,35 @@ export function messageAuthor(app: MessageApp): Said {
   return ["Sent by ", named(app.tool), ", from ", named(app.server)]
 }
 
+function SwitchMark({ agent }: { agent: string }) {
+  return (
+    <span className="mr-1.5 inline-flex align-middle [&_svg]:size-3.5">
+      <AgentMark id={agent} name={agentName(agent)} />
+    </span>
+  )
+}
+
+function SwitchingRow({
+  sessionId,
+  target,
+}: {
+  sessionId: string
+  target: ModelSelection
+}) {
+  const models = useSessionModels(sessionId)
+  const current = useWorkspaceSelector(({ workspace }) => {
+    const selection = viewSelection(workspace, sessionId)
+    return selection && sameSelection(selection, target)
+  })
+  if (current) return null
+  return (
+    <TranscriptDivider className="mb-6" data-switching-model="">
+      <SwitchMark agent={target.agent} />
+      Switching to {modelLabel({ agent: target.agent, model: target.modelId }, models)}
+    </TranscriptDivider>
+  )
+}
+
 function HandoffRow({
   sessionId,
   handoff,
@@ -75,6 +108,9 @@ function HandoffRow({
       data-new={isNew || undefined}
     >
       <TranscriptDivider className="[overflow-wrap:anywhere]" meta={line.meta}>
+        {handoff.kind === "switch" && handoff.to.agent ? (
+          <SwitchMark agent={handoff.to.agent} />
+        ) : null}
         {line.label}
       </TranscriptDivider>
     </div>
@@ -198,6 +234,9 @@ export const Message = memo(function Message({
         data-sending={message.delivery?.state === "sending" || undefined}
         data-unsent={message.delivery?.state === "failed" || undefined}
       >
+        {message.delivery?.state === "sending" && message.attempt && message.selection ? (
+          <SwitchingRow sessionId={sessionId} target={message.selection} />
+        ) : null}
         <UserCaption message={message} />
         <div className="workspace-bubble">
           {message.parts.map((part, index) =>

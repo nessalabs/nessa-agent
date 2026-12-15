@@ -160,6 +160,7 @@ export async function assertHandoff(
   selection: Selection,
   page: Page,
   view: ConversationView,
+  priorPrompts = 0,
 ) {
   const { firstTurn, current, target, source, destination, seed, abort } = selection
   assert.equal(view.handoffs.length, 1)
@@ -168,7 +169,7 @@ export async function assertHandoff(
   assert.equal(handoff.afterExecutionId, firstTurn.executionId)
   assert.deepEqual(handoff.from, { agent: source.kind, model: current.modelId })
   assert.deepEqual(handoff.to, { agent: destination.kind, model: target.modelId })
-  const prompts = await promptFrames(destination)
+  const prompts = (await promptFrames(destination)).slice(priorPrompts)
   assert.equal(prompts.length, source.kind === destination.kind ? 2 : 1)
   const carried = prompts[prompts.length - 1]
   assert.ok(carried.prompt.includes(seed))

@@ -36,7 +36,7 @@ export function handoffLine(
 }
 
 /** The model's name in the catalogue, or its id when the catalogue has no such model. */
-function modelLabel(side: HandoffAgent, models: readonly ComposerModel[]): string {
+export function modelLabel(side: HandoffAgent, models: readonly ComposerModel[]): string {
   const provider = side.agent && agentChoice(side.agent)?.description.catalogProvider
   return (
     models.find(

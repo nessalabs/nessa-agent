@@ -12,6 +12,7 @@ import { commentOnlyShareSentence } from "../failure-copy"
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react"
 import { playArrival, type Arrival } from "../../adapters/dom/arrival"
 import { Composer } from "../../../ui/composer"
+import { PendingModelSwitch } from "./pending-model-switch"
 import { modelPickerNote } from "./composer-model"
 import {
   changeModel as requestModel,
@@ -195,6 +196,7 @@ export const Conversation = memo(function Conversation({
             <>
               <ChatTray key={sessionId} sessionId={sessionId} jumpSlot={setJumpSlot} />
               <ConversationVoice sessionId={sessionId} />
+              <PendingModelSwitch sessionId={sessionId} />
               <DockComposer sessionId={sessionId} />
             </>
           ) : (

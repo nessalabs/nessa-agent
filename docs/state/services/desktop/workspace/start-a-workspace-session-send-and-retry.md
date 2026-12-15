@@ -131,6 +131,14 @@ The subscription supplies the current agent and model together. An applied
 receipt confirms one request. Before releasing the queue, the workspace asks
 the existing subscription for a snapshot without a cursor and checks the
 latest accepted transcript. The gateway checks the original message guard.
+The composer previews a pending switch from the current model to the staged
+pick. Changing the pick updates the preview. Picking the current model clears
+it. Send initiates the switch.
+The outbox shows the bubble immediately, with “Switching to” and the provider
+mark during a change. Saved handoffs show “Switched to” with that mark above
+the message.
+Waiting and failed rows continue to show their local controls.
+
 After a stale selection refusal, Retry waits for a fresh snapshot before deciding
 whether to change selection or send directly. Personal Retry checks the same
 session, revision and agent/model pair as the read after an applied receipt.
