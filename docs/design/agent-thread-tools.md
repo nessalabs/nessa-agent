@@ -753,7 +753,9 @@ model, approval mode, and active execution ID when available. The selection
 does not identify which upstream backend produced a particular reply.
 `rootConversationId` and `parentConversationId` describe [fork ancestry](conversation-handoffs.md#transcript-access).
 `delegatedBy` identifies a visible spawning conversation. A new delegated
-thread can be its own fork root.
+thread can be its own fork root. For a shared chat, Cedar checks the
+person using the share against each related conversation. Acting as the
+owner in the source chat grants no access to its parent or children.
 
 `subagents` describes direct children on the first SDK ownership page,
 including their Nessa IDs, titles, agent, model and open state. Open does

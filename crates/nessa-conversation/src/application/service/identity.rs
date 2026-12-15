@@ -28,9 +28,14 @@ impl ConversationService {
                 .or_else(|| coordinator.child_lifetime_for_session(&session))
             {
                 ownership_known = true;
+                let reader = ConversationCaller {
+                    principal_id: caller.answerer().clone(),
+                    person: None,
+                    ..caller.clone()
+                };
                 if let Some(binding) = coordinator.spawn_binding_for_lifetime(&lifetime) {
                     if let Ok(parent) = ConversationId::new(binding.parent_session.as_str()) {
-                        if self.check_view_access(&parent, caller).await.is_ok() {
+                        if self.check_view_access(&parent, &reader).await.is_ok() {
                             delegated_by = Some(parent.to_string());
                         }
                     }
@@ -48,7 +53,7 @@ impl ConversationService {
                     else {
                         continue;
                     };
-                    if self.access().admit_reader(&record, caller).is_err() {
+                    if self.access().admit_reader(&record, &reader).is_err() {
                         continue;
                     }
                     subagents.push(SessionChild {
@@ -72,7 +77,7 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         self.access().admit_reader(&record, caller)?;
         let guidance = String::from(
-            "Use search_transcript for earlier decisions, read_transcript for messages and tools,              and read_attachment for retained uploads. Use read_turn for a thread and execution ID.              Check create_thread's agent choices or agents.list in the CLI for available agents.              The model is the committed selection."
+            "Use search_transcript for earlier decisions, read_transcript for messages and tools, and read_attachment for retained uploads. Use read_turn for a thread and execution ID. Check create_thread's agent choices or agents.list in the CLI for available agents. The model is the committed selection."
         );
         Ok(SessionIdentity {
             conversation_id: id.to_string(),

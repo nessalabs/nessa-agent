@@ -277,19 +277,15 @@ export type ConversationApi = {
     before: ConversationPoint | number,
     after?: ConversationPoint | number,
   ) => Promise<ConversationEarlier>
-  /** Inspect committed session settings, ancestry and visible direct subagents. */
   whoami: (conversationId: string) => Promise<SessionIdentity>
-  /** Read this chat newest first. Pass next as before for the preceding page. */
   readTranscript: (
     conversationId: string,
     options?: Omit<ConversationReadTranscriptParams, "conversationId">,
   ) => Promise<TranscriptPage>
-  /** Find literal text in turns and tool activity. Follow next even on empty pages. */
   searchTranscript: (
     conversationId: string,
     options: Omit<ConversationSearchTranscriptParams, "conversationId">,
   ) => Promise<TranscriptPage>
-  /** Fetch base64 bytes of a referenced upload. Pass nextOffset as offset for more. */
   readAttachment: (
     conversationId: string,
     options: Omit<ConversationReadAttachmentParams, "conversationId">,

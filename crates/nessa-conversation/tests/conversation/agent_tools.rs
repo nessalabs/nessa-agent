@@ -541,6 +541,15 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
     assert_eq!(child.delegated_by, Some(source.to_string()));
     assert_eq!(child.root_conversation_id, worker);
     assert!(child.parent_conversation_id.is_none());
+    let mut shared = caller("shared-identity");
+    shared.person = Some(PrincipalId::new("guest").unwrap());
+    let parent_view = service.whoami(&source, &shared).await.unwrap();
+    assert!(parent_view.subagents.is_empty());
+    let child_view = service
+        .whoami(&ConversationId::new(&worker).unwrap(), &shared)
+        .await
+        .unwrap();
+    assert!(child_view.delegated_by.is_none());
     let retried = client
         .call(
             "create_thread",
