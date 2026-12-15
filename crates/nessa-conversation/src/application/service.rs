@@ -8412,24 +8412,35 @@ impl ConversationService {
         Vec<nessa_sdk::application::agent_execution::sessions::ArtifactRecord>,
         ConversationError,
     > {
+        Ok(self
+            .committed_through_head(id)
+            .await?
+            .and_then(|committed| {
+                committed
+                    .snapshot()
+                    .map(|snapshot| snapshot.artifacts.clone())
+            })
+            .unwrap_or_default())
+    }
+
+    pub(super) async fn committed_through_head(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<CommittedSession>, ConversationError> {
         let mut target = None;
         let mut reached = None;
         for _ in 0..PUBLISHED_FILES_READS {
             let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
-                return Ok(Vec::new());
+                return Ok(None);
             };
-            // Without the head, nothing says how far the history reached.
             if committed.status().freshness()
                 == nessa_sdk::application::agent_execution::sessions::CommittedFreshness::Unknown
             {
                 return Err(ConversationError::Unavailable);
             }
             let target = *target.get_or_insert(committed.observed_head());
-            if covers_published_files(&committed, target) {
-                return Ok(committed
-                    .snapshot()
-                    .map(|snapshot| snapshot.artifacts.clone())
-                    .unwrap_or_default());
+            if covers_through(&committed, target) {
+                return Ok(Some(committed));
             }
             if reached.is_some_and(|reached| committed.downloaded() <= reached) {
                 break;
@@ -8811,8 +8822,7 @@ struct StopBy<'a> {
 /// and only saving the record of it failed.
 /// Whether `committed` lists every file recorded at or before `target`: its
 /// history is whole through what it downloaded, and that reaches `target`.
-/// Fresher records do not matter to it (`published_files`).
-fn covers_published_files(
+fn covers_through(
     committed: &nessa_sdk::application::agent_execution::sessions::CommittedSession,
     target: u64,
 ) -> bool {

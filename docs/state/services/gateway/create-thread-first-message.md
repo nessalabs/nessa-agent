@@ -147,8 +147,10 @@ thread, and its report reaches the caller.
 
 ## Ordering
 
-The caller learns the thread's id only from a sent answer, so its own next
-message to the thread lands after the first one. The person may open the
+After a sent answer, the caller's own next message to the thread lands
+after the first one. An unconfirmed answer also names the thread, so a
+caller that sends to it before retrying `create_thread` may land ahead of
+the first message; the description tells it to retry first. The person may open the
 new thread and type before the first message lands; their message queues
 first and the first message queues behind it, once. A thread is named by its
 first message, which is the person's in that case.
@@ -168,8 +170,8 @@ one.
   a conflict's or a later turn's answer says truly whether a first message
   is, under any generation.
 - `NoMessageWithoutThread`: a first message only where the thread was made.
-- `FirstComesBeforeTheCallersNext`: the caller's next message lands after the
-  first one.
+- `FirstComesBeforeTheCallersNext`: after a sent answer, the caller's next
+  message lands after the first one.
 
 Not modelled: the person's own message in the new thread (it only queues;
 no rule here reads it); calls with no `requestId` (each is its own

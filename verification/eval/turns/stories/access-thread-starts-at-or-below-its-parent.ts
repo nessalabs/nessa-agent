@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { openChat } from "../pages/chat.ts"
+import { replyText, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
 const ACCESS_PREFIX = "Access: "
 
@@ -8,13 +9,13 @@ export default story(
   {
     rule: "ACCESS-005",
     scenario: "thread-starts-at-or-below-its-parent",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "world.window.chromium"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId: parentId, firstTurn } = await seedConversation(
+    const { conversationId: parentId } = await seedConversation(
       client,
       (turn) => codex.queueTurn(turn),
       "codex",
@@ -60,11 +61,13 @@ export default story(
     })
 
     const prompt = "start threads at asked access levels"
-    await client.conversation.submit(client.conversation.prepare(parentId, prompt))
+    const window = await people.owner.window("chromium")
+    const dock = await openChat(window.page, parentId)
+    const seen = await sendFromDock(client, parentId, dock, prompt)
     const { turn } = await waitForTurn(
       client,
       parentId,
-      new Set([firstTurn.executionId]),
+      seen,
       prompt,
       abort,
       "the turn that starts threads to complete",
@@ -92,5 +95,6 @@ export default story(
     assert.equal((await client.conversation.read(keptId)).approvalMode, "auto")
     assert.equal((await client.conversation.read(plainId)).approvalMode, "ask")
     assert.equal((await client.conversation.read(parentId)).approvalMode, "auto")
+    assert.deepEqual(window.errors(), [])
   },
 )

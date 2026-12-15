@@ -1,6 +1,16 @@
 export const probes = [
   {
     document: "gateway-create-thread-first-message",
+    name: "Send the first message before the thread is made",
+    expectedRules: ["NoMessageWithoutThread"],
+    mutate: (spec) =>
+      spec.replace(
+        `Next ==\n    \\/ Crash\n`,
+        `Next ==\n    \\/ (~made /\\ hist = <<>> /\\ hist' = <<"first">> /\\ pc' = [c \\in Calls |-> "done"] /\\ UNCHANGED <<text, gen, sub, answer, made, sreq, stext, rec, faults, crashes, retries, lie, laterTurn>>)\n    \\/ Crash\n`,
+      ),
+  },
+  {
+    document: "gateway-create-thread-first-message",
     name: "Move a spent send to the next generation without reading the thread's history",
     expectedRules: ["FirstMessageOnce"],
     mutate: (spec) =>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
-import { replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { openChat } from "../pages/chat.ts"
+import { replyText, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
 
 const FIRST_PREFIX = "First: "
 
@@ -8,13 +9,13 @@ export default story(
   {
     rule: "THREAD-014",
     scenario: "create-sends-first-message",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "world.window.chromium"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const { conversationId: parentId, firstTurn } = await seedConversation(
+    const { conversationId: parentId } = await seedConversation(
       client,
       (turn) => codex.queueTurn(turn),
       "codex",
@@ -66,11 +67,13 @@ export default story(
     })
 
     const prompt = "make a thread and give it work in one call"
-    await client.conversation.submit(client.conversation.prepare(parentId, prompt))
+    const window = await people.owner.window("chromium")
+    const dock = await openChat(window.page, parentId)
+    const seen = await sendFromDock(client, parentId, dock, prompt)
     const { turn } = await waitForTurn(
       client,
       parentId,
-      new Set([firstTurn.executionId]),
+      seen,
       prompt,
       abort,
       "the creating turn to complete",
@@ -104,5 +107,6 @@ export default story(
     assert.equal(firsts[0].executionId, executionId)
     assert.equal(firsts[0].agent?.conversationId, parentId)
     assert.equal(firsts[0].agent?.executionId, turn.executionId)
+    assert.deepEqual(window.errors(), [])
   },
 )

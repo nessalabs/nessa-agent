@@ -62,7 +62,7 @@ the thread its first message is
 
 | Asked | Asking chat runs at | Result |
 | --- | --- | --- |
-| nothing | any | Ask outside a channel, the channel's preset inside one (as before) |
+| nothing | any | Ask outside a channel; inside one, the asking chat's own access at the moment the thread is made (as before) |
 | `ask` | any | starts in Ask |
 | `auto` | Auto or Full | starts in Auto |
 | `full` | Full | starts in Full |

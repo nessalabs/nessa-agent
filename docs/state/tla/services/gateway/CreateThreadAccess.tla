@@ -17,7 +17,7 @@ EXTENDS Naturals, TLC
 VARIABLES pmode, chan, want, pc, readMode, made, acc, ceil, answer,
           crashes, retries, moves, lie
 vars == <<pmode, chan, want, pc, readMode, made, acc, ceil, answer,
-          crashes, retries, moves>>
+          crashes, retries, moves, lie>>
 
 Calls == {1, 2}
 \* Two levels stand for the order Ask < Auto < Full; the policy compares
