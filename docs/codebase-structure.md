@@ -2228,7 +2228,13 @@ each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `agents/infrastructure/runtime_probe.rs` checks each file and asks its version.
 `crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
 launch from the resolved program and admits it at spawn under the catalog
-guard. `agents/application/gateway_catalog.rs` holds the snapshot and
+guard. Its `host_adapter/discovery.rs` follows the local desktop's admitted
+runtime. `LaunchedProvider::discover` supplies the default account's current
+credential. The SDK's `infrastructure/acp/vendors/discovery.rs` reads model
+choices without a prompt using the adapter's profile. The catalog service
+merges those choices after validating configured models and prices, then
+publishes through the same audit and admission gate as an override.
+`agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
 the Re-check budget and the pin command, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
