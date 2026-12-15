@@ -499,6 +499,8 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
 #[cfg(unix)]
 #[test]
 fn spec_catalog_010_per_model_images() {
+    use nessa_sdk::domain::common::value_objects::ImageMediaType;
+
     assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
     assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
     assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
