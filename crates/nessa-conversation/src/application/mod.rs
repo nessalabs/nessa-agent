@@ -229,6 +229,8 @@ pub use review_notice_audit::{
 mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
+#[cfg(unix)]
+pub(crate) use service::transcript;
 mod settings_audit;
 pub use settings_audit::{
     HomeAt, SettingsAudit, SettingsAuditRecord, SettingsChange, SettingsOutcome,

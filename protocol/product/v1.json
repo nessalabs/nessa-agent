@@ -5226,7 +5226,11 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "title": { "type": "string", "maxLength": 2048 },
+        "title": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Conversation title, when set."
+        },
         "rootConversationId": {
           "type": "string",
           "minLength": 36,
@@ -5248,18 +5252,45 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "agent": { "type": "string", "maxLength": 256 },
-        "model": { "type": "string", "maxLength": 1024 },
-        "approvalMode": { "type": "string", "maxLength": 64 },
-        "activeExecutionId": { "type": "string", "maxLength": 1024 },
+        "agent": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Selected agent identifier, when known."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Selected model identifier committed for the conversation."
+        },
+        "approvalMode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Committed tool approval mode for the conversation."
+        },
+        "activeExecutionId": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Identifier of the currently active execution, when running."
+        },
         "subagents": {
           "type": "array",
           "items": { "$ref": "#/$defs/SessionChild" },
-          "maxItems": 50
+          "maxItems": 50,
+          "description": "Direct child conversations visible to this reader."
         },
-        "truncated": { "type": "boolean" },
-        "ownershipKnown": { "type": "boolean" },
-        "guidance": { "type": "string", "maxLength": 2048 }
+        "truncated": {
+          "type": "boolean",
+          "description": "True when more direct child conversations exist beyond the returned cap."
+        },
+        "ownershipKnown": {
+          "type": "boolean",
+          "description": "True when the gateway knows whether this reader owns the conversation."
+        },
+        "guidance": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Short guidance note describing how to interpret this identity summary."
+        }
       },
       "required": [
         "conversationId",
@@ -5284,10 +5315,25 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "title": { "type": "string", "maxLength": 2048 },
-        "agent": { "type": "string", "maxLength": 256 },
-        "model": { "type": "string", "maxLength": 1024 },
-        "open": { "type": "boolean" }
+        "title": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Child conversation title, when set."
+        },
+        "agent": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Selected agent identifier for the child conversation, when known."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Selected model identifier for the child conversation."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "True when the child conversation currently has an active provider session."
+        }
       },
       "required": ["conversationId", "model", "open"]
     },
@@ -5309,8 +5355,16 @@
           "maximum": 9007199254740991,
           "description": "Exclusive turn index returned as next."
         },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "includeTools": { "type": "boolean" }
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum number of turns to return in this page."
+        },
+        "includeTools": {
+          "type": "boolean",
+          "description": "When true, include reported tool activity for each turn."
+        }
       },
       "required": ["conversationId"]
     },
@@ -5332,8 +5386,18 @@
           "maximum": 9007199254740991,
           "description": "Exclusive turn index returned as next."
         },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "query": { "type": "string", "maxLength": 512, "minLength": 1 }
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum number of matching turns to return."
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1,
+          "description": "Case-insensitive literal substring to match."
+        }
       },
       "required": ["conversationId", "query"]
     },
@@ -5353,9 +5417,15 @@
           "type": "string",
           "maxLength": 71,
           "minLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Content-addressed `sha256:` identifier of the attachment."
         },
-        "offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Zero-based byte offset to start reading from."
+        }
       },
       "required": ["conversationId", "attachmentId"]
     },
@@ -5368,11 +5438,25 @@
           "type": "string",
           "maxLength": 71,
           "minLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Content-addressed `sha256:` identifier of the attachment."
         },
-        "mimeType": { "type": "string", "maxLength": 256 },
-        "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "name": { "type": "string", "maxLength": 1024 }
+        "mimeType": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "MIME media type of the stored attachment."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total attachment size in bytes."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Original filename of the attachment, when recorded."
+        }
       },
       "required": ["attachmentId", "mimeType", "size"]
     },
@@ -5381,11 +5465,31 @@
       "additionalProperties": false,
       "description": "Public tool activity as reported by the agent.",
       "properties": {
-        "toolId": { "type": "string", "maxLength": 32768 },
-        "title": { "type": "string", "maxLength": 32768 },
-        "status": { "type": "string", "maxLength": 32768 },
-        "input": { "type": "string", "maxLength": 32768 },
-        "details": { "type": "string", "maxLength": 32768 }
+        "toolId": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Identifier of the tool invocation."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Human-readable title of the tool call."
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Reported execution status of the tool call."
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Formatted tool input summary."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Formatted tool output or detail text."
+        }
       },
       "required": ["toolId", "title", "status", "input", "details"]
     },
@@ -5394,21 +5498,43 @@
       "additionalProperties": false,
       "description": "A saved turn or copied fork text. Clipped indicates that details were shortened for this page.",
       "properties": {
-        "turn": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "executionId": { "type": "string", "maxLength": 32768 },
-        "said": { "type": "string", "maxLength": 32768 },
-        "reply": { "type": "string", "maxLength": 32768 },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Zero-based turn index within the transcript."
+        },
+        "executionId": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Execution identifier associated with this turn, when present."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Input text sent to start the turn."
+        },
+        "reply": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Agent reply text produced for the turn."
+        },
         "tools": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptTool" },
-          "maxItems": 100
+          "maxItems": 100,
+          "description": "Reported tool calls during the turn, when requested."
         },
         "attachments": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptAttachment" },
-          "maxItems": 100
+          "maxItems": 100,
+          "description": "Attachments referenced by the turn."
         },
-        "clipped": { "type": "boolean" }
+        "clipped": {
+          "type": "boolean",
+          "description": "True when turn text or tool details were shortened to fit the page budget."
+        }
       },
       "required": ["turn", "said", "reply", "clipped"]
     },
@@ -5438,13 +5564,24 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "omittedTurns": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "omittedTurns": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Count of older turns excluded when copying a fork."
+        },
         "turns": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptTurn" },
-          "maxItems": 50
+          "maxItems": 50,
+          "description": "Transcript turns in newest-first order."
         },
-        "next": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "next": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Exclusive turn cursor to pass as `before` to fetch older turns."
+        }
       },
       "required": ["conversationId", "rootConversationId", "omittedTurns", "turns"]
     },
@@ -5457,13 +5594,37 @@
           "type": "string",
           "maxLength": 71,
           "minLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Content-addressed `sha256:` identifier of the attachment."
         },
-        "mimeType": { "type": "string", "maxLength": 256 },
-        "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "data": { "type": "string", "maxLength": 32768 },
-        "nextOffset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "mimeType": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "MIME media type of the attachment."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total attachment size in bytes."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Zero-based byte offset of the returned chunk."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Base64-encoded bytes starting at `offset`."
+        },
+        "nextOffset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Byte offset for the next chunk, omitted when the end is reached."
+        }
       },
       "required": ["attachmentId", "mimeType", "size", "offset", "data"]
     },

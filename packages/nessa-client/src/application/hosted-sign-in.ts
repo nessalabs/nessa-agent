@@ -23,7 +23,7 @@
  * them from its read through the provider's answer to its write, and a
  * sign-in or sign-out waits for it rather than being undone by it.
  */
-import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json"
+import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
 import { parseUniqueJson } from "./unique-json.js"
 import type { IdentityProviderDiscovery } from "../generated/product.js"
 import {

@@ -1990,6 +1990,7 @@ export interface ConversationWhoamiParams {
 export interface SessionIdentity {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Conversation title, when set. */
   title?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   rootConversationId: string
@@ -1997,22 +1998,34 @@ export interface SessionIdentity {
   parentConversationId?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   delegatedBy?: string
+  /** Selected agent identifier, when known. */
   agent?: string
+  /** Selected model identifier committed for the conversation. */
   model: string
+  /** Committed tool approval mode for the conversation. */
   approvalMode: string
+  /** Identifier of the currently active execution, when running. */
   activeExecutionId?: string
+  /** Direct child conversations visible to this reader. */
   subagents: SessionChild[]
+  /** True when more direct child conversations exist beyond the returned cap. */
   truncated: boolean
+  /** True when the gateway knows whether this reader owns the conversation. */
   ownershipKnown: boolean
+  /** Short guidance note describing how to interpret this identity summary. */
   guidance: string
 }
 /** A direct child visible to this reader. */
 export interface SessionChild {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Child conversation title, when set. */
   title?: string
+  /** Selected agent identifier for the child conversation, when known. */
   agent?: string
+  /** Selected model identifier for the child conversation. */
   model: string
+  /** True when the child conversation currently has an active provider session. */
   open: boolean
 }
 /** Page earlier conversation turns without opening an agent. */
@@ -2021,7 +2034,9 @@ export interface ConversationReadTranscriptParams {
   conversationId: string
   /** Exclusive turn index returned as next. */
   before?: number
+  /** Maximum number of turns to return in this page. */
   limit?: number
+  /** When true, include reported tool activity for each turn. */
   includeTools?: boolean
 }
 /** Literal case-insensitive search in messages and reported tool activity. */
@@ -2030,39 +2045,59 @@ export interface ConversationSearchTranscriptParams {
   conversationId: string
   /** Exclusive turn index returned as next. */
   before?: number
+  /** Maximum number of matching turns to return. */
   limit?: number
+  /** Case-insensitive literal substring to match. */
   query: string
 }
 /** Read a range of an upload referenced by this conversation. */
 export interface ConversationReadAttachmentParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Content-addressed `sha256:` identifier of the attachment. */
   attachmentId: string
+  /** Zero-based byte offset to start reading from. */
   offset?: number
 }
 /** A stored upload referenced by a message. */
 export interface TranscriptAttachment {
+  /** Content-addressed `sha256:` identifier of the attachment. */
   attachmentId: string
+  /** MIME media type of the stored attachment. */
   mimeType: string
+  /** Total attachment size in bytes. */
   size: number
+  /** Original filename of the attachment, when recorded. */
   name?: string
 }
 /** Public tool activity as reported by the agent. */
 export interface TranscriptTool {
+  /** Identifier of the tool invocation. */
   toolId: string
+  /** Human-readable title of the tool call. */
   title: string
+  /** Reported execution status of the tool call. */
   status: string
+  /** Formatted tool input summary. */
   input: string
+  /** Formatted tool output or detail text. */
   details: string
 }
 /** A saved turn or copied fork text. Clipped indicates that details were shortened for this page. */
 export interface TranscriptTurn {
+  /** Zero-based turn index within the transcript. */
   turn: number
+  /** Execution identifier associated with this turn, when present. */
   executionId?: string
+  /** Input text sent to start the turn. */
   said: string
+  /** Agent reply text produced for the turn. */
   reply: string
+  /** Reported tool calls during the turn, when requested. */
   tools?: TranscriptTool[]
+  /** Attachments referenced by the turn. */
   attachments?: TranscriptAttachment[]
+  /** True when turn text or tool details were shortened to fit the page budget. */
   clipped: boolean
 }
 /** Newest first. Parent names the immediate fork source. Omitted turns count older turns excluded when copying a fork. */
@@ -2073,17 +2108,26 @@ export interface TranscriptPage {
   rootConversationId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   parentConversationId?: string
+  /** Count of older turns excluded when copying a fork. */
   omittedTurns: number
+  /** Transcript turns in newest-first order. */
   turns: TranscriptTurn[]
+  /** Exclusive turn cursor to pass as `before` to fetch older turns. */
   next?: number
 }
 /** Base64 bytes at offset. Continue at nextOffset until absent. */
 export interface TranscriptAttachmentRange {
+  /** Content-addressed `sha256:` identifier of the attachment. */
   attachmentId: string
+  /** MIME media type of the attachment. */
   mimeType: string
+  /** Total attachment size in bytes. */
   size: number
+  /** Zero-based byte offset of the returned chunk. */
   offset: number
+  /** Base64-encoded bytes starting at `offset`. */
   data: string
+  /** Byte offset for the next chunk, omitted when the end is reached. */
   nextOffset?: number
 }
 /** Capture the locally active execution without opening a provider. Null means no active execution; bounded transcript views are not used to select it. */
