@@ -1039,7 +1039,7 @@ fn spec_catalog_010_each_listed_model_says_its_own_image_input() {
                 .image_input
         };
         assert!(image_input("gpt-5.6-terra"), "{default_model}");
-        assert!(!image_input("gpt-6-astra"), "{default_model}");
+        assert!(image_input("gpt-6-astra"), "{default_model}");
     }
 }
 

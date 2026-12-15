@@ -502,7 +502,16 @@ fn spec_catalog_010_per_model_images() {
     assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
     assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
     assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
-    assert_eq!(images_for(AgentId::CODEX, "gpt-6-astra"), None);
+    for id in ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna"] {
+        let limits = images_for(AgentId::CODEX, id).unwrap();
+        assert_eq!(limits.max_encoded_bytes(), 5_000_000);
+        assert_eq!(limits.max_raw_bytes(), 3_750_000);
+        assert_eq!(limits.target_long_edge_px(), 2048);
+        assert_eq!(
+            limits.media_types(),
+            &[ImageMediaType::Png, ImageMediaType::Jpeg]
+        );
+    }
     assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
 }
 

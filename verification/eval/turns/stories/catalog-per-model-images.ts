@@ -8,6 +8,11 @@ const TINY_PNG = Buffer.from(
   "base64",
 )
 
+const PNG_4096_BY_64 = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAEAAAAABAAQAAAACyXo8YAAAAN0lEQVR4nO3BMQEAAADCoPVPbQhfoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA1wCAQAABxsP2LwAAAABJRU5ErkJggg==",
+  "base64",
+)
+
 export default story(
   {
     rule: "CATALOG-010",
@@ -15,7 +20,7 @@ export default story(
     needs: ["world.local", "agent.mock"],
     world: {
       gateway: gateway.local(),
-      agents: { claude: mock.claude(), opencode: mock.opencode() },
+      agents: { codex: mock.codex(), claude: mock.claude(), opencode: mock.opencode() },
     },
   },
   async ({ world, people, abort }) => {
@@ -27,49 +32,75 @@ export default story(
       opencode.models.every((model) => !model.imageInput),
       "no OpenCode model takes images",
     )
-    const digest = `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`
-    const begin = (conversationId: string) =>
+    const begin = (conversationId: string, bytes = TINY_PNG) =>
       client.attachments.begin(
         conversationId,
-        { digest, mimeType: "image/png", size: TINY_PNG.length },
+        {
+          digest: "sha256:" + createHash("sha256").update(bytes).digest("hex"),
+          mimeType: "image/png",
+          size: bytes.length,
+        },
         { requestId: `eval-per-model-${world.id}-${conversationId}` },
       )
 
-    const claude = await client.conversation.create({
-      agent: "claude",
-      approvalMode: "ask",
-    })
-    assert.equal(
-      (await client.conversation.read(claude.conversationId)).capabilities.imageInput,
-      true,
-    )
-    const beginning = await begin(claude.conversationId)
-    assert.equal(beginning.state, "upload_required")
-    const uploaded = await client.attachments.upload(beginning.ticket, {
-      mimeType: "image/png",
-      bytes: new Blob([TINY_PNG], { type: "image/png" }),
-    })
-    assert.equal(uploaded.mimeType, "image/png", "the Claude chat keeps the image")
-    await world.agent("claude").queueTurn({
-      steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],
-    })
-    const prompt = "look at this"
-    await client.conversation.submit(
-      client.conversation.prepare(claude.conversationId, prompt, [
-        { digest: uploaded.digest, mimeType: "image/png", size: uploaded.size },
-      ]),
-    )
-    const { turn } = await waitForTurn(
-      client,
-      claude.conversationId,
-      new Set(),
-      prompt,
-      abort,
-      "the Claude chat's image turn",
-    )
-    assert.equal(turn.status, "completed")
-    assert.ok(replyText(turn).includes(`image/png ${TINY_PNG.length} bytes`))
-
+    for (const [agent, model] of [
+      ["claude", "claude-sonnet-5"],
+      ["codex", "gpt-6-astra"],
+    ] as const) {
+      assert.equal(
+        listed.agents
+          .find((a) => a.agent === agent)
+          ?.models.find((m) => m.modelId === model)?.imageInput,
+        true,
+        model,
+      )
+      const chat = await client.conversation.create({
+        agent,
+        model,
+        approvalMode: "ask",
+      })
+      assert.equal(
+        (await client.conversation.read(chat.conversationId)).capabilities.imageInput,
+        true,
+      )
+      const original = agent === "codex" ? PNG_4096_BY_64 : TINY_PNG
+      const beginning = await begin(chat.conversationId, original)
+      assert.equal(beginning.state, "upload_required")
+      const uploaded = await client.attachments.upload(beginning.ticket, {
+        mimeType: "image/png",
+        bytes: new Blob([original], { type: "image/png" }),
+      })
+      assert.equal(uploaded.mimeType, "image/png", model)
+      await world.agent(agent).queueTurn({
+        steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],
+      })
+      const prompt = "look at this"
+      await client.conversation.submit(
+        client.conversation.prepare(chat.conversationId, prompt, [
+          { digest: uploaded.digest, mimeType: "image/png", size: uploaded.size },
+        ]),
+      )
+      const { turn } = await waitForTurn(
+        client,
+        chat.conversationId,
+        new Set(),
+        prompt,
+        abort,
+        model,
+      )
+      assert.equal(turn.status, "completed")
+      assert.ok(replyText(turn).includes(`image/png ${uploaded.size} bytes`))
+      if (agent === "codex") {
+        const image = await client.conversation.readAttachment(chat.conversationId, {
+          attachmentId: uploaded.digest,
+        })
+        const png = Buffer.from(image.data, "base64")
+        assert.equal(png.readUInt32BE(16), 2048)
+        assert.equal(png.readUInt32BE(20), 32)
+      } else {
+        assert.equal(uploaded.size, TINY_PNG.length)
+      }
+    }
     const imageless = await client.conversation.create({
       agent: "opencode",
       approvalMode: "ask",
