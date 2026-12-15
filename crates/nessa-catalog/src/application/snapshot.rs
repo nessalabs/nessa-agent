@@ -79,8 +79,6 @@ impl CatalogMembers {
         })
     }
 
-    /// Entries before the default account's observations. Registered launches
-    /// cannot inherit that account's choices or its modality restrictions.
     pub fn configured_models(&self) -> &ModelCatalog {
         &self.configured
     }

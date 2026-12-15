@@ -76,7 +76,9 @@ A person can pick newly advertised models without waiting for a catalog release.
 - **CATALOG-016**: Use the unique ACP model select values as launch identities, retain aliases verbatim and require exact per-model evidence for new image support.
   Required scenarios: advertised-choices, modality-evidence
 - **CATALOG-017**: A bounded local probe replaces the previous discovery in the audited snapshot, preserves compiled and override metadata and prices, and drops stale additions on failure.
-  Required scenarios: refresh-discovery, offline-fallback
+  Required scenarios: refresh-discovery, offline-fallback, discovery-worker
+
+The worker accepts an injected source of model choices. A late answer for a replaced runtime cannot publish. A failed refresh withdraws additions and a later probe can restore them.
 
 Plan. Probe the admitted desktop default account in an empty directory without a prompt. Match Codex native modalities by exact model. Apply the binding ceilings when upstream omits limits. Use the existing catalog publication and switch acknowledgments.
 

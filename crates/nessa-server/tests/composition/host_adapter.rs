@@ -10,7 +10,11 @@ use nessa_types::agents::runtimes::{AgentRuntimeStatus, CatalogRevision, Snapsho
 use std::sync::Mutex;
 use tokio::sync::watch;
 
+#[path = "host_adapter/discovery.rs"]
+mod discovery_tests;
+
 struct FakeRuntimes {
+    follows_catalog: bool,
     program: Mutex<PathBuf>,
     inode: Mutex<u64>,
     status: Mutex<AgentRuntimeStatus>,
@@ -20,7 +24,12 @@ struct FakeRuntimes {
 
 impl FakeRuntimes {
     fn ready(agent: AgentId, program: &str) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new(Self::installed(agent, program))
+    }
+
+    fn installed(agent: AgentId, program: &str) -> Self {
+        Self {
+            follows_catalog: false,
             program: Mutex::new(PathBuf::from(program)),
             inode: Mutex::new(1),
             status: Mutex::new(AgentRuntimeStatus {
@@ -30,7 +39,7 @@ impl FakeRuntimes {
             }),
             changes: watch::channel(()).0,
             pin_changes: Mutex::new(Vec::new()),
-        })
+        }
     }
 }
 
@@ -65,7 +74,7 @@ impl HostRuntimes for FakeRuntimes {
         _: AgentId,
         admission: &CatalogAdmission,
     ) -> Result<AdmittedRuntime, RuntimeRefusal> {
-        if admission.snapshot().id() > SnapshotId::FIRST {
+        if !self.follows_catalog && admission.snapshot().id() > SnapshotId::FIRST {
             return Err(RuntimeRefusal::Blocked);
         }
         let program = self.program.lock().unwrap().clone();
@@ -987,44 +996,4 @@ fn spec_agent_037_a_launch_runs_only_while_its_digest_is_enabled() {
     renewed.admit().unwrap().release().unwrap();
     renewed.check_turn().unwrap();
     running.release().unwrap();
-}
-
-#[tokio::test]
-async fn spec_catalog_017_discovery_requires_a_stable_sign_in() {
-    use nessa_gateway::agents::application::{AgentProbe, AgentProbeEvidence};
-    use nessa_gateway::agents::domain::SignInVersion;
-    use tokio::sync::Semaphore;
-
-    struct SignIn(Option<SignInVersion>);
-    impl AgentProbe for SignIn {
-        fn evidence(&self, _: AgentId) -> Option<AgentProbeEvidence> {
-            None
-        }
-
-        fn sign_in_version(&self, _: AgentId) -> Option<SignInVersion> {
-            self.0.clone()
-        }
-    }
-
-    let agent = AgentId::CODEX;
-    let host = HostLaunch::new(
-        FakeRuntimes::ready(agent, "/home/person/.local/bin/cli"),
-        Arc::new(baseline().unwrap()),
-        Arc::new(crate::agents::application::UncapturedEnvironment::default()),
-    );
-    let reads = Arc::new(Semaphore::new(1));
-    let observe = |version: Option<&str>| {
-        discovery::Runtime::observe(
-            &host,
-            agent,
-            Arc::new(SignIn(version.map(|v| SignInVersion::new(v.into())))),
-            &reads,
-        )
-    };
-    assert!(observe(None).await.is_none());
-    let before = observe(Some("one")).await.unwrap();
-    assert!(before == observe(Some("one")).await.unwrap());
-    assert!(before != observe(Some("two")).await.unwrap());
-    let _busy = reads.acquire().await.unwrap();
-    assert!(observe(Some("one")).await.is_none());
 }

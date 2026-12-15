@@ -2061,16 +2061,18 @@ async fn conversations(
             {
                 continue;
             }
-            if let Some(runtime) = agents.runtime(agent).filter(|r| !r.mock) {
+            if agents.runtime(agent).is_some_and(|r| !r.mock) {
                 let worker = super::host_adapter::Discovery {
                     sign_in: Arc::new(fixed_probe.with_launch_files(Default::default())),
                     agent,
-                    runtime: runtime.clone(),
-                    config: agents.clone(),
-                    credentials: credentials.clone(),
                     host: host_launch.clone(),
                     catalog: catalog_service.clone(),
-                    gate: gate.clone(),
+                    models: Box::new(super::host_adapter::InstalledModels {
+                        config: agents.clone(),
+                        credentials: credentials.clone(),
+                        host: host_launch.clone(),
+                        gate: gate.clone(),
+                    }),
                 };
                 leader
                     .scheduler()

@@ -1,12 +1,13 @@
-use super::{AgentRuntime, Capture, FileIdentity, HostAdapter, HostLaunch, HostProgram};
-use crate::agents::{application::AgentCredentialSource, infrastructure::LaunchedProvider};
-use crate::composition::agent::{discovery_config, AgentsConfig};
+use super::{Capture, FileIdentity, HostLaunch, HostProgram};
 use nessa_catalog::application::CatalogService;
 use nessa_gateway::agents::{application::AgentProbe, domain::SignInVersion};
 use nessa_sdk::application::model_catalog::ModelChoices;
-use nessa_sdk::infrastructure::acp::vendors::discovery::LocalDiscovery;
-use nessa_types::agents::{launch::OpeningGate, AgentId};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use nessa_types::agents::AgentId;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 use tokio::sync::Semaphore;
 
 #[derive(PartialEq, Eq)]
@@ -17,15 +18,17 @@ pub(super) struct Runtime {
     capture: Capture,
 }
 
+#[async_trait::async_trait]
+pub(in crate::composition) trait ModelDiscovery: Send + Sync {
+    async fn choices(&self, agent: AgentId, cli: &Path, capture: &Capture) -> Option<ModelChoices>;
+}
+
 pub(in crate::composition) struct Discovery {
     pub agent: AgentId,
-    pub runtime: AgentRuntime,
-    pub config: AgentsConfig,
     pub sign_in: Arc<dyn AgentProbe>,
-    pub credentials: Arc<dyn AgentCredentialSource>,
     pub host: HostLaunch,
     pub catalog: Arc<CatalogService>,
-    pub gate: Arc<dyn OpeningGate>,
+    pub models: Box<dyn ModelDiscovery>,
 }
 
 impl Runtime {
@@ -38,7 +41,6 @@ impl Runtime {
         let HostProgram::Ready(cli) = host.program(agent) else {
             return None;
         };
-        // A timed-out keychain read still holds its permit until the blocking call returns.
         let permit = reads.clone().try_acquire_owned().ok()?;
         let read = tokio::task::spawn_blocking(move || {
             let _permit = permit;
@@ -65,35 +67,6 @@ impl Runtime {
 }
 
 impl Discovery {
-    async fn probe(&self, runtime: &Runtime) -> Option<ModelChoices> {
-        let adapter = HostAdapter::new(
-            self.agent,
-            &self.runtime,
-            runtime.cli.clone(),
-            &self.host,
-            &runtime.capture,
-        )
-        .ok()?;
-        let cli = self.host.use_of(
-            self.agent,
-            runtime.cli.clone(),
-            runtime.cli.clone(),
-            &runtime.capture,
-            None,
-        );
-        let config = discovery_config(self.agent, &runtime.capture, &self.config, adapter);
-        LaunchedProvider::discover(
-            LocalDiscovery {
-                agent: self.agent,
-                config,
-                cli: &cli,
-                gate: self.gate.as_ref(),
-            },
-            self.credentials.clone(),
-        )
-        .await
-    }
-
     async fn publish(&self, choices: Option<ModelChoices>) -> bool {
         let catalog = self.catalog.clone();
         let agent = self.agent;
@@ -126,7 +99,10 @@ impl Discovery {
             }
             if refresh {
                 if let Some(runtime) = &cached {
-                    let choices = self.probe(runtime).await;
+                    let choices = self
+                        .models
+                        .choices(self.agent, &runtime.cli, &runtime.capture)
+                        .await;
                     if cached != observe().await {
                         continue;
                     }
