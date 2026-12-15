@@ -4,6 +4,7 @@ use serde_json::json;
 
 fn row(kind: SourceKind, state: SourceState) -> SourceRow {
     SourceRow {
+        provider_revision: None,
         kind,
         state,
         version: 3,

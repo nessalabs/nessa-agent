@@ -197,13 +197,16 @@ impl IssueSources {
     ) -> super::ports::IssueFuture<'_, super::provider::Checkpoint> {
         self.store.checkpoint(binding)
     }
-    pub fn apply_page(
+    pub async fn apply_page(
         &self,
         binding: super::provider::Binding,
         before: super::provider::Checkpoint,
         page: super::provider::ShareablePage,
-    ) -> super::ports::IssueFuture<'_, ()> {
-        self.store.apply_page(binding, before, page)
+    ) -> Result<(), StoreError> {
+        self.store.apply_page(binding.clone(), before, page).await?;
+        self.notifier
+            .source_changed(&binding.owner, &binding.project);
+        Ok(())
     }
 
     pub async fn making(&self, owner: Owner, project: ProjectId) -> Making {

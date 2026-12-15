@@ -117,7 +117,7 @@ impl IssueFixture {
     }
 }
 
-async fn subscribe(client: &mut Client, after: Option<&Value>) -> (String, Value) {
+pub(super) async fn subscribe(client: &mut Client, after: Option<&Value>) -> (String, Value) {
     let mut params = json!({"projectId": "default"});
     if let Some(after) = after {
         params["after"] = after.clone();
@@ -505,21 +505,26 @@ pub(super) fn issues_with_source(
     Arc<nessa_issues::application::LinkedWorkReads>,
 ) {
     let store = Arc::new(LocalIssueStore::open(path).unwrap());
+    struct Wake(IssuesService);
+    impl nessa_issues::application::SourceNotifier for Wake {
+        fn source_changed(&self, owner: &Owner, project: &ProjectId) {
+            self.0.wake(owner, project);
+        }
+    }
+    let service = IssuesService::new(store.clone(), Arc::new(policy), Arc::new(SystemWallClock));
     let sources = nessa_issues::application::IssueSources::new(
         store.clone(),
         store.clone(),
         None,
         Arc::new(SystemWallClock),
-        Arc::new(nessa_issues::application::Quiet),
+        Arc::new(Wake(service.clone())),
     );
     let linked = Arc::new(nessa_issues::application::LinkedWorkReads::new(
         Arc::new(SignedIn),
         Arc::new(SystemWallClock),
         Arc::new(Unheard),
     ));
-    let service = IssuesService::new(store, Arc::new(policy), Arc::new(SystemWallClock))
-        .with_sources(sources)
-        .with_linked(linked.clone());
+    let service = service.with_sources(sources).with_linked(linked.clone());
     (Arc::new(service), linked)
 }
 

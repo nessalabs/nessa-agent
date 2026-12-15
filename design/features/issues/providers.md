@@ -146,7 +146,12 @@ It does not attest executable bytes or the account behind provider-held auth.
 Pass `projectId` and `providerSourceVersion` to `issue.sync` or
 `issue.list`. The latter returns an additional `providerBoard` with
 `sourceVersion`, `more` and read-only cards. Call sync again for each
-paging outcome. Ordinary list, subscriptions and desktop feeds stay separate.
+paging outcome. After a successful page commit the project feed emits
+`issue.sourceChanged` even when the outcome repeats. Only the feed compares
+the checkpoint revision. No descriptor, cursor or revision enters the
+event. Mounted boards reload through a fresh authorized list request.
+Concurrent board reads wait at most one exchange budget for the provider
+slot and recheck admission before launch. Probes and mutations never queue.
 The operator needs the existing probe and selection permissions as well as
 the requested action and project access. The socket writer rechecks admission
 and the saved checkpoint and holds the registry, owner and project guards

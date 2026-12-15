@@ -16,6 +16,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(3);
 pub const FRAME_LIMIT: u64 = 1 << 20;
 
 pub(crate) struct Binding {
@@ -250,11 +251,16 @@ impl Probe {
         job: &mut board::Job,
         scope: Option<board::Scope<'_>>,
     ) -> Result<Option<Permit>, ProbeError> {
-        let mut slot = self
-            .slot
-            .clone()
-            .try_lock_owned()
-            .map_err(|_| ProbeError::Busy)?;
+        let mut slot = if matches!(job, board::Job::Read(..)) {
+            timeout(EXCHANGE_TIMEOUT, self.slot.clone().lock_owned())
+                .await
+                .map_err(|_| ProbeError::Busy)?
+        } else {
+            self.slot
+                .clone()
+                .try_lock_owned()
+                .map_err(|_| ProbeError::Busy)?
+        };
         if matches!(*slot, Slot::Opening) || !self.matches(session) {
             return Err(ProbeError::Busy);
         }
@@ -359,16 +365,12 @@ impl Probe {
             return Phase::StartFailed;
         };
         *slot = Slot::Running(operation, control);
-        let exchange = match timeout(
-            Duration::from_secs(3),
-            job.exchange(input, output, self, scope),
-        )
-        .await
-        {
-            Ok(Ok(())) => Exchange::Readable,
-            Ok(Err(_)) => Exchange::Unavailable,
-            Err(_) => Exchange::TimedOut,
-        };
+        let exchange =
+            match timeout(EXCHANGE_TIMEOUT, job.exchange(input, output, self, scope)).await {
+                Ok(Ok(())) => Exchange::Readable,
+                Ok(Err(_)) => Exchange::Unavailable,
+                Err(_) => Exchange::TimedOut,
+            };
         Phase::Ran {
             exchange,
             cleanup: slot.release().await,

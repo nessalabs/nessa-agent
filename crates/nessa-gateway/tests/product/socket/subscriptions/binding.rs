@@ -891,3 +891,91 @@ async fn board_access_does_not_grant_provider_reviews() {
 
 #[path = "close.rs"]
 mod close;
+
+#[tokio::test]
+async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data() {
+    let (root, state, session, authority) = setup("board", "default").await;
+    grants(
+        &authority,
+        &[
+            "server.read",
+            "credential.manage",
+            "conversation.read",
+            "conversation.write",
+        ],
+    );
+    let mut writer = connect(state.clone(), &session);
+    let mut viewer = connect(state, &session);
+    assert_eq!(select(&mut writer, selection(0)).await["ok"], true);
+    let scenario = root.path().join("scenario");
+    fs::write(&scenario, "contract-feed").unwrap();
+    let params = json!({"projectId":"default","providerSourceVersion":1});
+    let (id, _) = super::super::issues::subscribe(&mut viewer, None).await;
+    let changed = |frame: &Value| frame["event"] == "issue.sourceChanged";
+    viewer.until(&id, changed).await;
+    let mut complete = None;
+    for (step, mut expected) in [
+        ("first", vec!["Original"]),
+        ("second", vec!["Next", "Original"]),
+        ("move", vec!["Moved", "Next", "Replacement"]),
+        ("remove", vec!["Next", "Replacement"]),
+    ] {
+        if step == "move" {
+            fs::write(&scenario, "contract-partial").unwrap();
+            writer.send("failed", "issue.sync", params.clone());
+            assert_eq!(writer.reply("failed").await.0["ok"], false);
+            viewer.quiet(&id).await;
+            fs::write(&scenario, "contract-feed").unwrap();
+        }
+        writer.send(step, "issue.sync", params.clone());
+        assert_eq!(writer.reply(step).await.0["ok"], true);
+        let events = viewer.until(&id, changed).await;
+        let payload = &events.last().unwrap()["payload"];
+        assert!(!payload.to_string().contains("opaque"));
+        if step != "first" {
+            assert_eq!(payload["sync"]["lastOutcome"], "complete");
+            assert_eq!(complete.get_or_insert_with(|| payload.clone()), payload);
+        }
+        viewer.send(step, "issue.list", params.clone());
+        let (reply, _) = viewer.reply(step).await;
+        let mut titles = reply["payload"]["providerBoard"]["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|card| card["title"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        titles.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(titles, expected);
+    }
+    viewer.close().await;
+    writer.close().await;
+}
+
+#[tokio::test]
+async fn overlapping_board_reads_wait_for_the_slot_and_recheck_authority() {
+    for revoked in [false, true] {
+        let (root, state, session, authority) = setup("board", "default").await;
+        let mut first = connect(state.clone(), &session);
+        let mut second = connect(state, &session);
+        assert_eq!(select(&mut first, selection(0)).await["ok"], true);
+        let params = json!({"projectId":"default","providerSourceVersion":1});
+        first.send("sync", "issue.sync", params.clone());
+        assert_eq!(first.reply("sync").await.0["ok"], true);
+        fs::write(root.path().join("scenario"), "hold-read").unwrap();
+        first.send("held", "issue.list", params.clone());
+        started(&root).await;
+        second.send("next", "issue.list", params);
+        assert!(second.within(QUIET).await.is_none());
+        if revoked {
+            grants(&authority, &["server.read", "conversation.write"]);
+        }
+        fs::write(root.path().join("release"), "").unwrap();
+        let (reply, _) = second.reply("next").await;
+        assert_eq!(reply["ok"], !revoked);
+        assert_eq!(reply.to_string().contains("synthetic card"), !revoked);
+        assert_eq!(first.reply("held").await.0["ok"], !revoked);
+        first.close().await;
+        second.close().await;
+    }
+}

@@ -114,6 +114,8 @@ for line in sys.stdin:
             "opaque-α": ("opaque-β", False, [put(second, "A-2")]),
             "opaque-β": ("opaque-γ", False, [put(moved, "B-9"), put(occupant, "A-1")]),
         }
+        if mode == "contract-feed":
+            pages["opaque-γ"] = ("opaque-δ", False, [{"kind": "remove", "handle": "item-1"}])
         cursor, more, changes = pages[body["cursor"]]
         answer = {"more": more, "cursor": cursor, "changes": changes}
         if mode == "contract-partial":

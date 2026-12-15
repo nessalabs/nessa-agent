@@ -77,6 +77,7 @@ impl From<SourceError> for SyncOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceRow {
+    pub provider_revision: Option<u64>,
     pub kind: SourceKind,
     pub state: SourceState,
     pub version: u64,

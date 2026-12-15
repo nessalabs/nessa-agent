@@ -13,7 +13,8 @@ use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row,
 const SOURCE_COLUMNS: &str =
     "kind, state, repo_id, repo_name, source_version, watermark, read_count, \
      synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since, \
-     scan_on, scan_since, scan_began, scan_offset, scan_floor, scan_last, provider_registration";
+     scan_on, scan_since, scan_began, scan_offset, scan_floor, scan_last, provider_registration, \
+     json_extract(provider_checkpoint, '$.revision')";
 
 fn int(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Unavailable)
@@ -45,6 +46,7 @@ fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourcePar
         scan_floor: row.get(17)?,
         scan_last: row.get(18)?,
         registration: row.get(19)?,
+        provider_revision: row.get(20)?,
     })
 }
 
@@ -69,6 +71,7 @@ struct SourceParts {
     scan_floor: Option<i64>,
     scan_last: Option<i64>,
     registration: Option<String>,
+    provider_revision: Option<i64>,
 }
 
 fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
@@ -94,6 +97,7 @@ fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
         _ => return Err(unreadable("source kind")),
     };
     Ok(SourceRow {
+        provider_revision: parts.provider_revision.map(count).transpose()?,
         kind,
         state: match parts.state.as_str() {
             "pending" => SourceState::Pending,
