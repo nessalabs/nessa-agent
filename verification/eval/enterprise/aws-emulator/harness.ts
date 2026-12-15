@@ -488,6 +488,7 @@ async function awsJsonAt(
   service: string,
   target: string,
   payload: Readonly<Record<string, unknown>>,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   const body = JSON.stringify(payload)
   const headers = signAwsRequest({
@@ -504,7 +505,7 @@ async function awsJsonAt(
     body,
     now: wallNow(),
   })
-  const response = await fetch(`${endpoint}/`, { method: "POST", headers, body })
+  const response = await fetch(`${endpoint}/`, { method: "POST", headers, body, signal })
   const text = await response.text()
   if (!response.ok) {
     throw new AwsJsonError(

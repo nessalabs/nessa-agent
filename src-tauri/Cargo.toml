@@ -90,7 +90,7 @@ webview2-com = "0.38"
 # picture is written into an `IStream` and read back.
 windows = { version = "0.61", features = ["Win32_System_Com"] }
 windows-core = "0.61"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"

@@ -169,8 +169,8 @@ export default story(
             recipient.conversation.prepare(teamChat, `${base} comment denied`),
           ),
         ),
-        "forbidden",
-        "comment share refuses driving a team chat with forbidden",
+        "share_comment_only",
+        "comment share refuses driving a team chat with share_comment_only",
       )
 
       const useShare = await admin.shares.grant({
