@@ -2063,6 +2063,7 @@ async fn conversations(
             }
             if let Some(runtime) = agents.runtime(agent).filter(|r| !r.mock) {
                 let worker = super::host_adapter::Discovery {
+                    sign_in: Arc::new(fixed_probe.with_launch_files(Default::default())),
                     agent,
                     runtime: runtime.clone(),
                     config: agents.clone(),

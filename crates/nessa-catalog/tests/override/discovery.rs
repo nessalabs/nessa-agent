@@ -82,10 +82,18 @@ fn spec_catalog_017_refresh_discovery() {
     let first = service
         .replace_choices(agent, Some(choices.clone()))
         .unwrap();
+    let first = first.unwrap();
     assert_eq!(first, *changes.borrow_and_update());
-    assert_eq!(service.replace_choices(agent, Some(choices.clone())), None);
+    assert_eq!(
+        service.replace_choices(agent, Some(choices.clone())),
+        Ok(None)
+    );
     let current = service.catalog().current();
-    assert!(current.members().discovered("openai", "new"));
+    assert!(current
+        .members()
+        .configured_models()
+        .select("openai", "new")
+        .is_err());
     assert_eq!(current.prices().digest(), before.prices().digest());
     let stamps = TurnPriceStamps::new(
         Arc::new(service.catalog().clone()),
@@ -112,7 +120,11 @@ fn spec_catalog_017_refresh_discovery() {
     service.refresh().unwrap();
     let explicit = service.catalog().current();
     assert!(explicit.added_by_override("openai", "new"));
-    assert!(!explicit.members().discovered("openai", "new"));
+    assert!(explicit
+        .members()
+        .configured_models()
+        .select("openai", "new")
+        .is_ok());
     assert!(
         !explicit
             .models()
@@ -122,7 +134,7 @@ fn spec_catalog_017_refresh_discovery() {
             .image
     );
     assert_ne!(explicit.prices().digest(), before.prices().digest());
-    service.replace_choices(agent, None);
+    service.replace_choices(agent, None).unwrap();
     assert!(listed(&service, "new"));
 }
 
@@ -134,7 +146,7 @@ fn spec_catalog_017_offline_fallback() {
     let agent = AgentId::CODEX;
     let baseline = service.catalog().current();
     let update = |id| service.replace_choices(agent, Some(codex(id, true, None)));
-    assert_eq!(update("gpt-6-astra"), None);
+    assert_eq!(update("gpt-6-astra"), Ok(None));
     assert!(baseline
         .members()
         .same_as(service.catalog().current().members()));
@@ -152,6 +164,17 @@ fn spec_catalog_017_offline_fallback() {
             .input
             .image
     );
+    assert!(
+        service
+            .catalog()
+            .current()
+            .members()
+            .configured_models()
+            .select("openai", "gpt-6-astra")
+            .unwrap()
+            .input
+            .image
+    );
     update("gpt-6-astra").unwrap();
     assert!(
         service
@@ -164,12 +187,16 @@ fn spec_catalog_017_offline_fallback() {
             .image
     );
     *audit.failing.lock().unwrap() = true;
-    assert_eq!(update("first"), None);
+    assert!(update("first").is_err());
     assert!(!listed(&service, "first"));
     *audit.failing.lock().unwrap() = false;
     update("first").unwrap();
     update("second").unwrap();
     assert!(!listed(&service, "first") && listed(&service, "second"));
+    *audit.failing.lock().unwrap() = true;
+    assert!(service.replace_choices(agent, None).is_err());
+    assert!(listed(&service, "second"));
+    *audit.failing.lock().unwrap() = false;
     service.replace_choices(agent, None).unwrap();
     assert!(baseline
         .members()
@@ -220,10 +247,9 @@ fn spec_catalog_017_an_alias_can_change_without_rewriting_history() {
         .unwrap()
     };
     let first = advertised("fable", "Fable 5.2");
-    assert_eq!(
-        service.replace_choices(AgentId::CODEX, Some(first.clone())),
-        None
-    );
+    assert!(service
+        .replace_choices(AgentId::CODEX, Some(first.clone()))
+        .is_err());
     service.replace_choices(agent, Some(first)).unwrap();
     let held = service.catalog().current();
     let exact = "claude-fable-5-2[1m]";

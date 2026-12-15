@@ -34,6 +34,16 @@ use crate::infrastructure::acp::wire::ErrorReading;
 use nessa_types::agents::{AgentDescriptor, AgentId, StandardAcpFacts};
 use std::{path::PathBuf, sync::Arc};
 
+/// Maximum context configured by the bundled desktop profiles.
+pub const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
+/// Maximum output configured by the bundled desktop profiles.
+pub const BUNDLED_OUTPUT_TOKENS: u32 = 64_000;
+
+fn binding_limits() -> TokenLimits {
+    TokenLimits::new(BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS)
+        .expect("valid native profile ceilings")
+}
+
 /// Everything a binding is built from. A request can be kept and bound again,
 /// so a wrapper that adds a credential to each launch builds a fresh binding
 /// from the same request every time.

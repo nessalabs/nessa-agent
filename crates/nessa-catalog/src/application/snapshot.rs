@@ -9,7 +9,7 @@ use std::sync::Arc;
 pub struct CatalogMembers {
     models: Arc<ModelCatalog>,
     added: Arc<BTreeSet<(String, String)>>,
-    discovered: Arc<BTreeSet<(String, String)>>,
+    configured: Arc<ModelCatalog>,
     prices: PriceBook,
     runtimes: Arc<RuntimeRules>,
 }
@@ -21,10 +21,11 @@ impl CatalogMembers {
         prices: PriceBook,
         runtimes: RuntimeRules,
     ) -> Self {
+        let models = Arc::new(models);
         Self {
-            models: Arc::new(models),
+            configured: models.clone(),
             added: Arc::new(added),
-            discovered: Arc::default(),
+            models,
             prices,
             runtimes: Arc::new(runtimes),
         }
@@ -38,7 +39,6 @@ impl CatalogMembers {
             return Ok(self);
         }
         let mut models = self.models.models();
-        let mut discovered = BTreeSet::new();
         for group in choices.values() {
             let Some(entry) = self.agents().get(group.agent()) else {
                 continue;
@@ -63,7 +63,6 @@ impl CatalogMembers {
                 if remaining == 0 {
                     continue;
                 }
-                discovered.insert((row.provider.clone(), row.model_id.clone()));
                 models.push(row.clone());
                 remaining -= 1;
             }
@@ -76,13 +75,14 @@ impl CatalogMembers {
         .map_err(|e| e.to_string())?;
         Ok(Self {
             models: Arc::new(models),
-            discovered: Arc::new(discovered),
             ..self
         })
     }
 
-    pub fn discovered(&self, provider: &str, id: &str) -> bool {
-        self.discovered.contains(&(provider.into(), id.into()))
+    /// Entries before the default account's observations. Registered launches
+    /// cannot inherit that account's choices or its modality restrictions.
+    pub fn configured_models(&self) -> &ModelCatalog {
+        &self.configured
     }
 
     pub fn agents(&self) -> &Arc<AgentRegistry> {
@@ -114,7 +114,7 @@ impl CatalogMembers {
     }
 
     pub fn same_as(&self, other: &Self) -> bool {
-        self.discovered == other.discovered
+        self.configured.models() == other.configured.models()
             && self.added == other.added
             && self.prices.digest() == other.prices.digest()
             && self.models.models() == other.models.models()

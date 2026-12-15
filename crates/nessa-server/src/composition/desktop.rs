@@ -4,7 +4,7 @@
 //! [`super::provisioning::ensure_local_credentials`], which the developer loop
 //! asks for by the same name; nothing here provisions separately.
 use super::{
-    agent::{AgentRuntime, AgentsConfig, BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS},
+    agent::{AgentRuntime, AgentsConfig},
     runtime_config::RuntimeConfig,
 };
 use crate::mcp_servers::domain::{
@@ -13,6 +13,7 @@ use crate::mcp_servers::domain::{
 use crate::{core::RunError, desktop_runtime::domain::RunningRuntime};
 use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
+use nessa_sdk::infrastructure::acp::vendors::{BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::File;

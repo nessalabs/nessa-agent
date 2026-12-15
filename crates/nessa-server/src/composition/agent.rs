@@ -413,9 +413,6 @@ pub(super) fn agent_search_path(
     std::env::join_paths(entries).ok().or(inherited)
 }
 
-pub(super) const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
-pub(super) const BUNDLED_OUTPUT_TOKENS: u32 = 64_000;
-
 fn context_tokens() -> u32 {
     100_000
 }
@@ -617,7 +614,7 @@ pub(super) fn model(
     catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ModelMetadata, RunError> {
-    model_by_id(agent, catalog, &runtime.model)
+    model_by_id(agent, catalog, &runtime.model, false)
 }
 
 #[cfg(unix)]
@@ -625,10 +622,15 @@ fn model_by_id(
     agent: AgentId,
     catalog: &CatalogSnapshot,
     model_id: &str,
+    registered: bool,
 ) -> Result<ModelMetadata, RunError> {
+    let models = if registered {
+        catalog.members().configured_models()
+    } else {
+        catalog.models()
+    };
     let model = ModelMetadata::from_dto(
-        catalog
-            .models()
+        models
             .select(catalog_provider(agent, catalog), model_id)
             .map_err(|e| RunError::Agent(e.to_string()))?,
         catalog.agents(),
@@ -675,7 +677,7 @@ pub(super) fn image_limits_for(
     agent: AgentId,
     model_id: &str,
 ) -> Option<ImageInputLimits> {
-    let limits = model_by_id(agent, catalog, model_id)
+    let limits = model_by_id(agent, catalog, model_id, false)
         .ok()?
         .image_input()
         .cloned()?;
@@ -1832,16 +1834,7 @@ pub(super) mod build {
             }
             None => {
                 let snapshot = dependencies.catalog.current();
-                if config.account.is_some()
-                    && snapshot
-                        .members()
-                        .discovered(super::catalog_provider(agent, &snapshot), &runtime.model)
-                {
-                    return Err(RunError::Agent(
-                        "model discovered under another account".into(),
-                    ));
-                }
-                super::model(agent, &snapshot, runtime)?
+                super::model_by_id(agent, &snapshot, &runtime.model, config.account.is_some())?
             }
         };
         let workspace = config

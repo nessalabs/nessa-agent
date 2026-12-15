@@ -289,12 +289,13 @@ impl CatalogService {
         &self,
         agent: AgentId,
         choices: Option<ModelChoices>,
-    ) -> Option<SnapshotId> {
+    ) -> Result<Option<SnapshotId>, String> {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        if choices.as_ref().is_some_and(|c| c.agent() != agent)
-            || held.sources.discovery.get(&agent) == choices.as_ref()
-        {
-            return None;
+        if choices.as_ref().is_some_and(|c| c.agent() != agent) {
+            return Err("model choices belong to another agent".into());
+        }
+        if held.sources.discovery.get(&agent) == choices.as_ref() {
+            return Ok(None);
         }
         let mut sources = held.sources.clone();
         match choices {
@@ -310,15 +311,12 @@ impl CatalogService {
             sources,
             CatalogChangeCause::ModelDiscovery(agent),
         ) {
-            Ok(id) => id,
+            Ok(id) => Ok(id),
             Err(
                 SourcesRefused::Invalid(problem)
                 | SourcesRefused::Unaudited(problem)
                 | SourcesRefused::Stale(problem),
-            ) => {
-                tracing::warn!(agent=agent.name(),%problem,"model discovery was not published");
-                None
-            }
+            ) => Err(problem),
         }
     }
 

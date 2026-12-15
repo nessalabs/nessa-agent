@@ -6,7 +6,6 @@ use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::providers::ExecutableUseSnapshot;
 use crate::application::dto::{KnowledgeCutoffDto, ModalitiesDto, ModelMetadataDto};
 use crate::application::model_catalog::ModelChoices;
-use crate::domain::common::value_objects::TokenLimits;
 use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::json_rpc::{encode, request, Reader, RpcId};
 use crate::infrastructure::process::{probe_process, ProcessScope};
@@ -31,7 +30,6 @@ pub(super) struct NativeList {
     pub modalities: fn(&Value, &str) -> Option<bool>,
 }
 pub(super) struct Profile {
-    pub limits: fn() -> TokenLimits,
     pub validate: fn(&Value) -> Result<(), AgentError>,
     pub documentation: &'static str,
     pub options: fn(&AcpConfig) -> Value,
@@ -76,7 +74,7 @@ impl ModelChoices {
                 duplicates.insert(id);
             }
         }
-        let limits = (profile.limits)();
+        let limits = super::binding_limits();
         let text = ModalitiesDto {
             text: true,
             image: false,

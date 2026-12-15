@@ -26,7 +26,6 @@ pub(crate) mod tools;
 
 use super::discovery::Profile;
 use crate::application::agent_execution::agents::UsageLimit;
-use crate::domain::common::value_objects::TokenLimits;
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use crate::infrastructure::acp::wire::ErrorReading;
 use serde_json::Value;
@@ -53,12 +52,7 @@ impl ErrorReading for Codex {
     }
 }
 
-fn binding_limits() -> TokenLimits {
-    TokenLimits::new(200_000, 64_000).expect("valid native profile ceilings")
-}
-
 pub(super) const DISCOVERY: Profile = Profile {
-    limits: binding_limits,
     validate: sessions::profile::validate_adapter,
     documentation: "https://developers.openai.com/codex/models/",
     forwarded: |_| Default::default(),
