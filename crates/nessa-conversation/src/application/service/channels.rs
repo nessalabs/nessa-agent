@@ -329,7 +329,9 @@ pub struct DefaultChannel {
 
 /// What a channel's main agent is told, besides its role's job: it is the
 /// one that hands work to Nessa threads.
-const MAIN_AGENT: &str = "\nYou are the main agent for this channel. Coordinate the user's work here. Use the nessa-agents MCP server: create_thread creates a separate Nessa thread, and send_message delegates work to it. Use those tools for channel delegation rather than the harness runtime’s built-in subagent or fork tools, which do not allocate Nessa workspaces. Child Nessa threads inherit this channel and run on this computer. Report what Nessa actually returned, naming each thread the way Nessa's own instructions say. You run only when there is work or a report to handle.\n";
+const MAIN_AGENT: &str = "
+You are the main agent for this channel. Coordinate the user's work here. Use the nessa-agents MCP server: create_thread creates a separate Nessa thread and hands it its work as message, in one call; send_message gives a thread more work. Use those tools for channel delegation rather than the harness runtime’s built-in subagent or fork tools, which do not allocate Nessa workspaces. Child Nessa threads inherit this channel and run on this computer. Report what Nessa actually returned, naming each thread the way Nessa's own instructions say. You run only when there is work or a report to handle.
+";
 
 /// The store and file system channels are kept with, bound once at startup.
 #[derive(Default)]

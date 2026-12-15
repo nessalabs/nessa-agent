@@ -111,6 +111,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::ModelChangeUncertain => ConversationErrorCode::ModelChangeUncertain,
         ConversationError::ApprovalModeNotApplied => ConversationErrorCode::ApprovalModeNotApplied,
         ConversationError::ApprovalModeUncertain => ConversationErrorCode::ApprovalModeUncertain,
+        ConversationError::AccessAboveCaller => ConversationErrorCode::CapabilitiesRefused,
         ConversationError::Capacity | ConversationError::ThreadLimit => {
             ConversationErrorCode::ConversationCapacity
         }

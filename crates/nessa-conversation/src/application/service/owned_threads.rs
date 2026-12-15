@@ -25,15 +25,15 @@ use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{CommittedViewState, SessionManager};
 use nessa_sdk::application::agent_execution::subagents::{
     BindResourcesRefusal, ChildFactory, ChildResources, CloseCommand, InitialSubmit,
-    OwnershipCoordinator, PortFailure, PrepareFailure, PrepareRequest, PreparedChild,
-    ResourceReport, SpawnCommand,
+    OwnershipCoordinator, OwnershipFailure, PortFailure, PrepareFailure, PrepareRequest,
+    PreparedChild, ResourceReport, SpawnCommand,
 };
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation};
 use nessa_sdk::domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause, LeasePhase};
 use nessa_sdk::domain::agent_execution::subagents::{
     AgentLifetimeId, ApprovalPolicy, EvidenceFact, HostActor, Initiator, KnownMilestone,
-    LifetimeCause, LifetimeState, OwnershipSnapshot, PhysicalFact, PolicyRead, SpawnBinding,
-    SpawnOrigin, SpawnProgress, SpawnRequestId, TaskReceiptId, MAX_READ_PAGE,
+    LifetimeCause, LifetimeState, OwnershipError, OwnershipSnapshot, PhysicalFact, PolicyRead,
+    SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId, TaskReceiptId, MAX_READ_PAGE,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -84,6 +84,8 @@ struct Preparation {
     environment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     channel: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    access: Option<String>,
 }
 impl Preparation {
     fn caller(&self) -> Result<ConversationCaller, ConversationError> {
@@ -159,10 +161,6 @@ impl ConversationService {
             .map_err(|_| ConversationError::RequestConflict)
     }
 
-    /// Create an empty ordinary child under a verified exact source turn.
-    /// Channel placement and its initial preset come from the existing channel
-    /// start owner; ordinary creation enforces them. Callers cannot provide a
-    /// channel or approval override, and permission answers are not copied.
     pub async fn create_owned_thread(
         &self,
         source: AgentToolSource,
@@ -170,9 +168,10 @@ impl ConversationService {
         requested: RequestedConversation,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let caller = source.caller();
-        if requested.approval_mode.is_some() || requested.channel.is_some() {
+        if requested.channel.is_some() {
             return Err(CreationFailure::Target(ConversationError::InvalidInput));
         }
+        let access = requested.approval_mode;
         let agent = match requested.agent {
             None => None,
             Some(RequestedAgent::Known(agent)) => Some(agent.name().to_owned()),
@@ -189,23 +188,24 @@ impl ConversationService {
             model: requested.model,
             environment: requested.environment,
             channel: None,
+            access: access.map(|mode| mode.as_str().to_owned()),
         };
         let service = self.clone();
         let made = id.clone();
         let parent = source.conversation().clone();
         let asking = caller.clone();
         let thread = made.clone();
-        let (receipt, inherited) = tokio::spawn(async move {
-            let receipt = service
-                .prepare_owned_thread(source, id, caller, preparation)
+        let ((receipt, replay), inherited) = tokio::spawn(async move {
+            let prepared = service
+                .prepare_owned_thread(source, id, caller, preparation, access)
                 .await?;
             let inherited = service.inherit_profile(&asking, &parent, &thread).await;
-            Ok::<_, CreationFailure<ConversationError>>((receipt, inherited))
+            Ok::<_, CreationFailure<ConversationError>>((prepared, inherited))
         })
         .await
         .map_err(|error| CreationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
         if let Some(ownership) = self.inner.ownership.get() {
-            if ownership.live_threads.is_some() {
+            if ownership.live_threads.is_some() && !replay {
                 ownership.unstarted().insert(made);
             }
         }
@@ -230,7 +230,8 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         preparation: Preparation,
-    ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
+        access: Option<ConversationApprovalMode>,
+    ) -> Result<(CreationReceipt, bool), CreationFailure<ConversationError>> {
         let _admission = self
             .agent_thread_admission()
             .await
@@ -261,10 +262,11 @@ impl ConversationService {
         {
             return Err(CreationFailure::Target(ConversationError::Unavailable));
         }
-        let (channel, approval_mode) = self
+        let (channel, preset) = self
             .thread_start(source.conversation())
             .await
             .map_err(CreationFailure::Target)?;
+        let approval_mode = access.or(preset);
         let preparation = Preparation {
             channel: channel.map(|channel| channel.as_str().to_owned()),
             ..preparation
@@ -276,7 +278,12 @@ impl ConversationService {
             .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
         // Counted under the thread admission lock, so two creations at once
         // cannot both take the last place.
-        if let Some(limit) = ownership.live_threads {
+        let replay = self.creation_spawned(
+            caller.principal_id.as_str(),
+            &caller.surface_id,
+            &caller.action_id,
+        );
+        if let (Some(limit), false) = (ownership.live_threads, replay) {
             if self.threads_at_work(ownership, &lifetime, limit).await >= limit {
                 return Err(CreationFailure::Target(ConversationError::ThreadLimit));
             }
@@ -310,7 +317,12 @@ impl ConversationService {
                 conversation_session(&id),
             )
             .await
-            .map_err(|_| CreationFailure::Target(ConversationError::Unavailable))?;
+            .map_err(|failure| match failure {
+                OwnershipFailure::Domain(OwnershipError::RequestConflict) => {
+                    CreationFailure::Conflict
+                }
+                _ => CreationFailure::Target(ConversationError::Unavailable),
+            })?;
         if prepared.progress != SpawnProgress::Ready
             || ownership.coordinator.lifetime_state(&prepared.child) != Some(LifetimeState::Open)
         {
@@ -323,9 +335,11 @@ impl ConversationService {
             .coordinator
             .spawn_binding_for_lifetime(&prepared.child)
             .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
-        self.lookup_child_creation(storage, id, caller, binding.task_digest)
+        let receipt = self
+            .lookup_child_creation(storage, id, caller, binding.task_digest)
             .await?
-            .ok_or(CreationFailure::Target(ConversationError::Unavailable))
+            .ok_or(CreationFailure::Target(ConversationError::Unavailable))?;
+        Ok((receipt, replay))
     }
 
     /// Rebind acknowledged cleanup adapters, then retry retained close owners.
@@ -1244,6 +1258,28 @@ fn creation_policy(mode: Option<ConversationApprovalMode>) -> ApprovalPolicy {
         "gateway-creation",
     )
     .expect("static ordinary creation policy")
+}
+
+pub const CREATE_STEP: &str = "create";
+
+impl ConversationService {
+    pub fn creation_spawned(&self, principal: &str, surface: &str, action: &str) -> bool {
+        self.inner.ownership.get().is_some_and(|ownership| {
+            ownership
+                .coordinator
+                .spawn_progress(&creation_request(principal, surface, action))
+                .is_some()
+        })
+    }
+
+    pub async fn conversation_exists(
+        &self,
+        id: &ConversationId,
+    ) -> Result<bool, ConversationError> {
+        Ok(super::load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .is_some())
+    }
 }
 
 pub(super) fn creation_request(principal: &str, surface: &str, action: &str) -> SpawnRequestId {

@@ -41,25 +41,16 @@ export default story(
         {
           do: "tool",
           title: "create_thread",
-          call: { server: "nessa-agents", tool: "create_thread", arguments: {} },
+          call: {
+            server: "nessa-agents",
+            tool: "create_thread",
+            arguments: { message: "child task from parent" },
+          },
           save: "thread",
         },
         {
-          do: "tool",
-          title: "send_message",
-          call: {
-            server: "nessa-agents",
-            tool: "send_message",
-            arguments: {
-              threadId: "${thread.threadId}",
-              message: "child task from parent",
-            },
-          },
-          save: "sent",
-        },
-        {
           do: "text",
-          chunks: [DELEGATED_PREFIX, "${thread.threadId}", " ", "${sent.executionId}"],
+          chunks: [DELEGATED_PREFIX, "${thread.threadId}", " ", "${thread.executionId}"],
         },
         { do: "end" },
       ],

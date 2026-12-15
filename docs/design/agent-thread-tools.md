@@ -4,10 +4,12 @@ The gateway offers `nessa-agents` beside configured MCP servers and the optional
 `nessa-environments` server. It uses the existing stand-in relay and host-issued
 provider-open token. Agent tools do not require SSH command configuration.
 
-A thread is a conversation. `create_thread` creates an empty thread using the
-ordinary creation defaults. A same-channel child keeps the channel start owner's
+A thread is a conversation. `create_thread` creates a thread using the
+ordinary creation defaults and sends it its first message, in one call (see
+"Making a thread" below). A same-channel child keeps the channel start owner's
 placement and current preset; agent/model choices stay with ordinary creation.
-Outside a channel it starts in Ask.
+Outside a channel it starts in Ask. An asked `access` (ask, auto or full)
+replaces either, and is taken only within the calling chat's access.
 `send_message`
 accepts plain text with `mode`: `queued` (the default) queues a turn;
 `steering` uses existing steering delivery and fallback semantics; `passive`
@@ -22,6 +24,39 @@ when `executionId` is omitted. The application resolves the running execution fr
 snapshot, independently of the bounded message view: later Injected steering
 children do not hide their running parent. Queued work requires an explicit
 execution identity. A stop does not delete or close the conversation.
+
+## Making a thread
+
+`create_thread {message, access?, agent?, model?, requestId?}` is one call
+with two steps, both keyed by its `requestId`:
+
+1. Admission checks the message, then asks Cedar (`owner.start_thread`, refused by `owner.start_thread_above`)
+   (`conversation.start_thread`) whether the asked access is within the
+   calling chat's access as read now. A refusal is `access_above_caller` and
+   makes nothing. A call whose request already made its thread is a replay:
+   it asks no access question, so a person lowering the chat's access between
+   a call and its retry never strands a made thread behind a refusal.
+2. The SDK's spawn record makes the thread (the asked access is part of the
+   request's digest), then the first message is queued under ids derived
+   from the request. Whether it was taken is settled by the one owner that
+   also settles the Issues lead brief, `ConversationService::settle_submission`:
+   a spent request whose turn is in the thread's history was sent; one whose
+   turn is not moves to the next generation (at most `LAST_FIRST_GENERATION`), which a retry reaches
+   in the same order.
+
+The answer carries `threadId` and the first turn's `executionId`, `command`
+and `reportsBack`. A thread made whose first message is not confirmed
+answers `first_message_not_sent` with the `threadId` and `requestId`; the
+same call again in the same turn sends it once. The same `requestId` with
+another message, or from a later turn (the SDK binds a spawn to the turn
+that made it), is `request_conflict`, naming the thread and whether its
+first message is on record. Whether a request already made its thread is
+`ConversationService::creation_spawned`: the SDK's spawn record keyed by the
+creation request, the record that answers the replay. Whether its first
+message is on record is read across every generation by one function,
+`first_on_record`, for every conflict answer. The design and its two models are on
+[create_thread's first message](../state/services/gateway/create-thread-first-message.md)
+and [create_thread's access](../state/services/gateway/create-thread-access.md).
 
 `close_thread` with no argument closes the calling thread once its turn ends.
 With `threadId` it closes a thread the caller created with `create_thread`:

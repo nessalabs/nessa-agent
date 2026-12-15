@@ -959,7 +959,7 @@ async fn a_person_keeps_at_most_the_channels_the_rules_allow() {
 }
 
 #[tokio::test]
-async fn owned_threads_use_channel_start_without_accepting_caller_overrides() {
+async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_override() {
     use crate::application::AgentToolSource;
     use crate::infrastructure::DurableOwnershipAudit;
     use nessa_sdk::application::agent_execution::commands::CreationFailure;
@@ -1169,16 +1169,29 @@ async fn owned_threads_use_channel_start_without_accepting_caller_overrides() {
                 "replay does not prepare the provider again"
             );
         }
-        for requested in [
-            RequestedConversation {
-                approval_mode: Some(ConversationApprovalMode::Full),
-                ..Default::default()
-            },
-            RequestedConversation {
-                channel: Some(channel.id().clone()),
-                ..Default::default()
-            },
-        ] {
+        let asked = new_id();
+        fixture
+            .service
+            .create_owned_thread(
+                source("asked-access"),
+                asked.clone(),
+                RequestedConversation {
+                    approval_mode: Some(ConversationApprovalMode::Full),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        let started =
+            super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &asked)
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(started.approval_mode(), ConversationApprovalMode::Full);
+        for requested in [RequestedConversation {
+            channel: Some(channel.id().clone()),
+            ..Default::default()
+        }] {
             let refused = new_id();
             let before = fixture
                 .source

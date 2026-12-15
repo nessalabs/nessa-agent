@@ -797,6 +797,15 @@ fn context(
             ])?,
         ));
     }
+    if let Some(access) = ask.request.thread_access {
+        pairs.push((
+            "threadAccess".to_owned(),
+            record([
+                ("asked", string(access.asked)),
+                ("current", string(access.current)),
+            ])?,
+        ));
+    }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
             "chat".to_owned(),

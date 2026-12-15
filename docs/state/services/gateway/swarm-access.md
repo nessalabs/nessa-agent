@@ -3,7 +3,7 @@ id: gateway-swarm-access
 title: Thread tools across a swarm
 kind: statechart
 status: implemented
-sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
 summary: "Across many threads, only a turn its owner started uses the thread
   tools, a child never gets more access than its parent, the thread limit holds,
   reviews and stops reach the turn they name, and access stays what the owner
@@ -19,12 +19,12 @@ model:
   spec: tla/services/gateway/SwarmAccess.tla
   config: tla/services/gateway/SwarmAccess.cfg
 modelCheck:
-  sourceRevision: "ea562d80913bc3d4981702410a51a1bb339ea1e9"
+  sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
   checker: tlc-1.7.4
-  date: 2026-12-08T00:08:05.914Z
+  date: 2026-12-15T02:05:00.449Z
   config: tla/services/gateway/SwarmAccess.cfg
-  modelDigest: 4ce0ae3777bb6f94a023ea364ba098e2142f3a81bebcbe15759097f709ba4f75
-  states: 1567
+  modelDigest: 3783fadc6f16521141c9e6136198e5b0f6d312328a559e9cbcf63a664bdd3a7b
+  states: 1669
   held:
     - TypeOK
     - AccessIsWhatItsOwnerCommitted
@@ -74,10 +74,12 @@ stateDiagram-v2
 [`SwarmAccess.tla`](../../tla/services/gateway/SwarmAccess.tla) has a root
 thread the person owns, children it may create, and a thread owned by someone
 else. Any call, review, mode change, stop or restart can happen at any time.
+One child may be made with an asked access (`create_thread`'s `access`),
+which reaches every rule and keeps the model under the checker's state cap.
 
 | Rule | Meaning |
 |---|---|
-| `SpawnNeverRaises` | A new child's access is at most its parent's, and Ask outside a channel. |
+| `SpawnNeverRaises` | A new child's access is at most its parent's; with no access asked, Ask outside a channel. |
 | `SpawnNeedsAnOwnerTurnBelowTheLimit` | A child is made only by an owner-started turn, while fewer children than the limit are at work. |
 | `RefusedOnlyAtTheLimit` | `create_thread` is refused only when the limit is reached. |
 | `SendNeedsAnOwnerTurnOfTheSameOwner` | An agent's message starts a turn only from an owner-started running turn, to a thread of the same owner. |
@@ -119,6 +121,7 @@ under the page's own bounded check.
 | Control | Breaks |
 |---|---|
 | A child outside a channel copies its parent's access | `SpawnNeverRaises` |
+| A child takes an asked access above its parent's | `SpawnNeverRaises` |
 | A turn an agent started uses the thread tools | `SpawnNeedsAnOwnerTurnBelowTheLimit`, `SendNeedsAnOwnerTurnOfTheSameOwner` |
 | `create_thread` ignores the thread limit | `SpawnNeedsAnOwnerTurnBelowTheLimit` |
 | `create_thread` is refused below the limit | `RefusedOnlyAtTheLimit` |

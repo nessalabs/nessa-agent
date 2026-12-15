@@ -174,7 +174,7 @@ pub use artifact_listing::{
 };
 mod agent_tools;
 pub use agent_tools::{
-    AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
+    derived_id, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
     MAX_AGENT_TOOL_ADMISSIONS, MAX_EVENT_READERS,
 };
 mod app_call_policy;
@@ -254,7 +254,7 @@ pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
     GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact,
-    RequestShape, SandboxEgressPolicyEvaluator, ShareTarget,
+    RequestShape, SandboxEgressPolicyEvaluator, ShareTarget, ThreadAccess,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -303,6 +303,7 @@ pub use browser_policy::{
     OpenBrowserBridge,
 };
 pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnvironments};
+#[cfg(unix)]
 pub(crate) use service::browser_act::{site_host, BrowserRequest};
 pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
@@ -363,10 +364,11 @@ pub use service::{
     ThreadEvent,
 };
 pub use service::{
-    AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, ASK_OWNER_TOOL,
-    EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX, LIST_ARTIFACT_COMMENTS_TOOL, MAX_EARLIER_TURNS,
-    MAX_TURN_HOPS, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ChainEnd, Device, TurnChain, TurnOrigin, TurnReading,
+    ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, EVENT_SURFACE_PREFIX,
+    LIST_ARTIFACT_COMMENTS_TOOL, MAX_EARLIER_TURNS, MAX_TURN_HOPS, PUBLISH_FILE_TOOL,
+    READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use service::{
     AgentBrief, AgentPlace, AwaitedTurn, ChannelError, ChannelFolders, ChannelListing,
@@ -415,6 +417,7 @@ pub use service::{
 };
 pub use service::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 pub use service::{SharedChats, MAX_SHARED_CHATS};
+pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
     binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,

@@ -47,7 +47,8 @@ window never shows a choice as made before it is. The sources:
 - **ACCESS-004**: An agent's request for more access shows Nessa's question and the agent's reason with Not now recommended; Approve raises the chat by the person's own command, the agent's next turn runs at the raised mode, and the card lists what was allowed.
   Required scenarios: approve-raises-the-chat, not-now-keeps-the-mode
   Tier: merge
-- **ACCESS-005**: Outside a channel, a thread an agent starts begins in Ask; inside one, at the channel's current preset, never above its parent's access.
+- **ACCESS-005**: A thread an agent starts begins at the access the agent asked for when it is within its parent's, and asking above it makes nothing; with none asked, it begins in Ask outside a channel and at the channel's current preset inside one, never above its parent's access.
+  Model rules: gateway-create-thread-access#NeverAboveTheCaller, gateway-create-thread-access#RefusalMeansNoThread, gateway-create-thread-access#DefaultAccessUnchanged
   Required scenarios: thread-starts-at-or-below-its-parent
   Tier: merge
 
