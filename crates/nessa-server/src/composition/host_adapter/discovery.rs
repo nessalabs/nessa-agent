@@ -7,12 +7,13 @@ use nessa_sdk::application::model_catalog::ModelChoices;
 use nessa_sdk::infrastructure::acp::vendors::discovery::LocalDiscovery;
 use nessa_types::agents::{launch::OpeningGate, AgentId};
 use std::{path::PathBuf, sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
 
 #[derive(PartialEq, Eq)]
-struct Runtime {
+pub(super) struct Runtime {
     cli: PathBuf,
     identity: FileIdentity,
-    sign_in: Option<SignInVersion>,
+    sign_in: SignInVersion,
     capture: Capture,
 }
 
@@ -27,34 +28,43 @@ pub(in crate::composition) struct Discovery {
     pub gate: Arc<dyn OpeningGate>,
 }
 
-impl Discovery {
-    async fn runtime(&self) -> Option<Runtime> {
-        let probe = self.sign_in.clone();
-        let agent = self.agent;
-        let sign_in = tokio::task::spawn_blocking(move || probe.sign_in_version(agent))
-            .await
-            .ok()?;
-        let HostProgram::Ready(cli) = self.host.program(self.agent) else {
+impl Runtime {
+    pub(super) async fn observe(
+        host: &HostLaunch,
+        agent: AgentId,
+        probe: Arc<dyn AgentProbe>,
+        reads: &Arc<Semaphore>,
+    ) -> Option<Self> {
+        let HostProgram::Ready(cli) = host.program(agent) else {
             return None;
         };
-        let capture = self.host.environment.current();
-        let admitted = self
-            .host
-            .check(
-                self.agent,
-                &cli,
-                Some(&capture),
-                &self.host.catalog.admission(),
-            )
+        // A timed-out keychain read still holds its permit until the blocking call returns.
+        let permit = reads.clone().try_acquire_owned().ok()?;
+        let read = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            probe.sign_in_version(agent)
+        });
+        let sign_in = nessa_timer::clock::timeout(
+            crate::composition::current_agent::RESOLUTION_DEADLINE,
+            read,
+        )
+        .await
+        .ok()?
+        .ok()??;
+        let capture = host.environment.current();
+        let admitted = host
+            .check(agent, &cli, Some(&capture), &host.catalog.admission())
             .ok()?;
-        Some(Runtime {
+        Some(Self {
             cli,
             identity: admitted.identity,
             sign_in,
             capture,
         })
     }
+}
 
+impl Discovery {
     async fn probe(&self, runtime: &Runtime) -> Option<ModelChoices> {
         let adapter = HostAdapter::new(
             self.agent,
@@ -99,11 +109,13 @@ impl Discovery {
 
     pub async fn follow(self) {
         let mut changes = self.host.runtimes().changes();
+        let reads = Arc::new(Semaphore::new(1));
+        let observe = || Runtime::observe(&self.host, self.agent, self.sign_in.clone(), &reads);
         let mut cached = None;
         let mut refresh = true;
         let mut deadline = nessa_timer::clock::now();
         loop {
-            let current = self.runtime().await;
+            let current = observe().await;
             if current != cached {
                 if cached.is_some() && !self.publish(None).await {
                     nessa_timer::clock::sleep(Duration::from_secs(30)).await;
@@ -115,7 +127,7 @@ impl Discovery {
             if refresh {
                 if let Some(runtime) = &cached {
                     let choices = self.probe(runtime).await;
-                    if cached != self.runtime().await {
+                    if cached != observe().await {
                         continue;
                     }
                     if !self.publish(choices).await {
