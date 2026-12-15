@@ -87,4 +87,13 @@ runs:
         Acquire::http::Timeout "30";
         Acquire::https::Timeout "30";
         EOF
+        # GitHub's Ubuntu 26.04 (resolute) runner ships a packages.microsoft.com
+        # apt source that returns 403 Forbidden and makes apt-get update exit
+        # 100 inside playwright install --with-deps. None of the browser runtime
+        # libraries come from that repository.
+        for list in /etc/apt/sources.list.d/*; do
+          if [ -f "$list" ] && grep -q "packages.microsoft.com" "$list"; then
+            sudo rm -f "$list"
+          fi
+        done
         pnpm exec playwright install --with-deps chromium webkit
