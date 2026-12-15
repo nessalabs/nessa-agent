@@ -1,0 +1,254 @@
+use super::{adds, listed, private_namespace, recorded, service, write_override};
+use nessa_agent_launch::spec::EgressProvider;
+use nessa_catalog::application::{CatalogChangeCause, CatalogReader};
+use nessa_catalog::infrastructure::{PriceFiles, StampRefused, TurnPriceStamps};
+use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+use nessa_sdk::application::model_catalog::ModelChoices;
+use nessa_sdk::domain::common::value_objects::ImageMediaType;
+use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
+use nessa_sdk::infrastructure::acp::vendors::{approval_modes, with_image_defaults};
+use nessa_types::agents::AgentId;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+fn session(rows: Value) -> Value {
+    json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select","options":rows}]})
+}
+
+#[test]
+fn spec_catalog_016_advertised_choices() {
+    let options = session(json!([
+        {"value":"default","name":"Default"},
+        {"value":"fable","name":"Fable 5.2"},
+        {"value":"haiku","name":"Haiku 5.5"},
+        {"value":"same","name":"A"},{"value":"same","name":"B"},
+        {"value":"bad id","name":"Other"},{"value":"x","name":"x".repeat(257)}
+    ]));
+    let result = ModelChoices::read(AgentId::CLAUDE, &options, true, None).unwrap();
+    let models = result.models();
+    assert_eq!(models.len(), 2);
+    assert_eq!(models[0].model_id, "fable");
+    assert_eq!(models[0].display_name, "Fable 5.2");
+    assert_eq!(models[1].model_id, "haiku");
+    assert!(models
+        .iter()
+        .all(|m| !m.input.image && m.image_input.is_none()));
+    let duplicate =
+        json!({"configOptions":[options["configOptions"][0],options["configOptions"][0]]});
+    assert!(ModelChoices::read(AgentId::CLAUDE, &duplicate, true, None).is_none());
+}
+
+fn codex(id: &str, images: bool, native: Option<&Value>) -> ModelChoices {
+    ModelChoices::read(
+        AgentId::CODEX,
+        &session(json!([{"value":id,"name":"New choice"}])),
+        images,
+        native,
+    )
+    .unwrap()
+}
+
+#[test]
+fn spec_catalog_016_modality_evidence() {
+    let native = json!({"data":[{"model":"new","inputModalities":["text","image"]},{"model":"text","inputModalities":["text"]}]});
+    for (id, images, reply, expected) in [
+        ("new", true, Some(&native), true),
+        ("new", false, Some(&native), false),
+        ("new", true, None, false),
+        ("text", true, Some(&native), false),
+        ("missing", true, Some(&native), false),
+    ] {
+        let result = codex(id, images, reply);
+        let row = &result.models()[0];
+        assert_eq!(row.input.image, expected);
+        assert_eq!(
+            (row.max_context_window_tokens, row.max_output_tokens),
+            (200_000, 64_000)
+        );
+        assert!(!row.fast_mode && row.reasoning.is_none());
+    }
+}
+
+#[test]
+fn spec_catalog_017_refresh_discovery() {
+    let ns = private_namespace();
+    let audit = recorded();
+    let service = service(ns.path(), audit.clone());
+    let before = service.catalog().current();
+    let agent = AgentId::CODEX;
+    let native = json!({"data":[{"model":"new","inputModalities":["text","image"]}]});
+    let choices = codex("new", true, Some(&native));
+    let mut changes = service.catalog().changes();
+    let first = service
+        .replace_choices(agent, Some(choices.clone()))
+        .unwrap();
+    assert_eq!(first, *changes.borrow_and_update());
+    assert_eq!(service.replace_choices(agent, Some(choices.clone())), None);
+    let current = service.catalog().current();
+    assert!(current.members().discovered("openai", "new"));
+    assert_eq!(current.prices().digest(), before.prices().digest());
+    let stamps = TurnPriceStamps::new(
+        Arc::new(service.catalog().clone()),
+        PriceFiles::in_namespace(ns.path()),
+    );
+    assert!(matches!(
+        stamps.stamp(EgressProvider::Openai, "new"),
+        Err(StampRefused::ModelUnpriced)
+    ));
+    assert!(
+        current
+            .models()
+            .select("openai", "new")
+            .unwrap()
+            .input
+            .image
+    );
+    let record = audit.records.lock().unwrap().last().unwrap().clone();
+    assert_eq!(record.cause, CatalogChangeCause::ModelDiscovery(agent));
+    assert_eq!(record.agent, Some(agent));
+    assert_eq!(record.snapshot_before, Some(before.id()));
+    assert_eq!(record.snapshot_after, Some(first));
+    write_override(ns.path(), &adds("new"));
+    service.refresh().unwrap();
+    let explicit = service.catalog().current();
+    assert!(explicit.added_by_override("openai", "new"));
+    assert!(!explicit.members().discovered("openai", "new"));
+    assert!(
+        !explicit
+            .models()
+            .select("openai", "new")
+            .unwrap()
+            .input
+            .image
+    );
+    assert_ne!(explicit.prices().digest(), before.prices().digest());
+    service.replace_choices(agent, None);
+    assert!(listed(&service, "new"));
+}
+
+#[test]
+fn spec_catalog_017_offline_fallback() {
+    let ns = private_namespace();
+    let audit = recorded();
+    let service = service(ns.path(), audit.clone());
+    let agent = AgentId::CODEX;
+    let baseline = service.catalog().current();
+    let update = |id| service.replace_choices(agent, Some(codex(id, true, None)));
+    assert_eq!(update("gpt-6-astra"), None);
+    assert!(baseline
+        .members()
+        .same_as(service.catalog().current().members()));
+    let negative = json!({"data":[{"model":"gpt-6-astra","inputModalities":["text"]}]});
+    service
+        .replace_choices(agent, Some(codex("gpt-6-astra", true, Some(&negative))))
+        .unwrap();
+    assert!(
+        !service
+            .catalog()
+            .current()
+            .models()
+            .select("openai", "gpt-6-astra")
+            .unwrap()
+            .input
+            .image
+    );
+    update("gpt-6-astra").unwrap();
+    assert!(
+        service
+            .catalog()
+            .current()
+            .models()
+            .select("openai", "gpt-6-astra")
+            .unwrap()
+            .input
+            .image
+    );
+    *audit.failing.lock().unwrap() = true;
+    assert_eq!(update("first"), None);
+    assert!(!listed(&service, "first"));
+    *audit.failing.lock().unwrap() = false;
+    update("first").unwrap();
+    update("second").unwrap();
+    assert!(!listed(&service, "first") && listed(&service, "second"));
+    service.replace_choices(agent, None).unwrap();
+    assert!(baseline
+        .members()
+        .same_as(service.catalog().current().members()));
+}
+
+#[test]
+fn spec_catalog_010_discovered_images_use_the_same_binding_limits() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let native = json!({"data":[{"model":"new","inputModalities":["text","image"]}]});
+    let agent = AgentId::CODEX;
+    service
+        .replace_choices(agent, Some(codex("new", true, Some(&native))))
+        .unwrap();
+    let current = service.catalog().current();
+    let row = current.models().select("openai", "new").unwrap();
+    let model = ModelMetadata::from_dto(row, current.agents()).unwrap();
+    let model = with_image_defaults(agent, model).unwrap();
+    let limits = model.image_input().unwrap();
+    assert_eq!(
+        limits.media_types(),
+        &[ImageMediaType::Png, ImageMediaType::Jpeg]
+    );
+    assert_eq!(limits.max_encoded_bytes(), 5_000_000);
+    assert_eq!(limits.target_long_edge_px(), 2048);
+    assert_eq!(
+        approval_modes(agent, "new")
+            .iter()
+            .map(|mode| mode.id)
+            .collect::<Vec<_>>(),
+        [ApprovalMode::Ask]
+    );
+}
+
+#[test]
+fn spec_catalog_017_an_alias_can_change_without_rewriting_history() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let agent = AgentId::CLAUDE;
+    let advertised = |id: &str, label: &str| {
+        ModelChoices::read(
+            agent,
+            &session(json!([{"value":id,"name":label}])),
+            true,
+            None,
+        )
+        .unwrap()
+    };
+    let first = advertised("fable", "Fable 5.2");
+    assert_eq!(
+        service.replace_choices(AgentId::CODEX, Some(first.clone())),
+        None
+    );
+    service.replace_choices(agent, Some(first)).unwrap();
+    let held = service.catalog().current();
+    let exact = "claude-fable-5-2[1m]";
+    service
+        .replace_choices(agent, Some(advertised(exact, "Fable 5.2")))
+        .unwrap();
+    let current = service.catalog().current();
+    assert!(held.models().select("anthropic", "fable").is_ok());
+    assert!(current.models().select("anthropic", "fable").is_err());
+    assert_eq!(
+        current
+            .models()
+            .select("anthropic", exact)
+            .unwrap()
+            .model_id,
+        exact
+    );
+    assert!(current
+        .models()
+        .select("anthropic", "claude-fable-5-1")
+        .unwrap()
+        .image_input
+        .is_some());
+    assert!(ModelChoices::read(AgentId::OPENCODE, &session(json!([])), true, None).is_none());
+    assert!(
+        ModelChoices::read(agent, &session(json!(vec![Value::Null; 257])), true, None).is_none()
+    );
+}

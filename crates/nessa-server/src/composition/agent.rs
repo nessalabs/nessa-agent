@@ -36,6 +36,8 @@
 //! up here, which is a fact about this installation and not about the machine —
 //! rather than substituted for at startup.
 #[cfg(unix)]
+use super::host_adapter::HostAdapter;
+#[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
 use crate::agents::application::Capture;
@@ -57,6 +59,8 @@ use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE,
 };
+#[cfg(unix)]
+use nessa_sdk::infrastructure::acp::sessions::AcpConfig;
 #[cfg(unix)]
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, UserImageSource},
@@ -512,6 +516,29 @@ fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
         }
     }
     environment
+}
+
+#[cfg(unix)]
+pub(super) fn discovery_config(
+    agent: AgentId,
+    capture: &Capture,
+    config: &AgentsConfig,
+    adapter: HostAdapter,
+) -> AcpConfig {
+    let mut environment = build::environment(agent, capture, credential_environment(agent));
+    environment.process.extend(adapter.environment);
+    let (environment, settings) =
+        build::on_account(agent, None, environment, |name| std::env::var_os(name));
+    let mut acp = build::launch_configuration(
+        config,
+        &adapter.runtime,
+        config.workspace.clone(),
+        environment.process,
+        environment.credentials,
+        None,
+    );
+    acp.provider_settings = settings;
+    acp
 }
 
 /// Exactly what a launched agent's environment is, for anything that has to
@@ -1803,7 +1830,19 @@ pub(super) mod build {
                     "a keyed agent's policy was supplied to another agent".into(),
                 ));
             }
-            None => super::model(agent, &dependencies.catalog.current(), runtime)?,
+            None => {
+                let snapshot = dependencies.catalog.current();
+                if config.account.is_some()
+                    && snapshot
+                        .members()
+                        .discovered(super::catalog_provider(agent, &snapshot), &runtime.model)
+                {
+                    return Err(RunError::Agent(
+                        "model discovered under another account".into(),
+                    ));
+                }
+                super::model(agent, &snapshot, runtime)?
+            }
         };
         let workspace = config
             .workspace

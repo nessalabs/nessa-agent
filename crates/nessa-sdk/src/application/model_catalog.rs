@@ -8,7 +8,8 @@ use crate::domain::model_metadata::{
     value_objects::{ModelKey, ModelProvider},
     MetadataError,
 };
-use nessa_types::agents::AgentRegistry;
+use nessa_types::agents::{AgentId, AgentRegistry};
+use std::collections::BTreeSet;
 use std::{error::Error, fmt, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,5 +121,30 @@ impl ModelCatalog {
                 provider: provider.into(),
                 model_id: model_id.into(),
             })
+    }
+}
+
+/// A local session's choices. The account may still refuse a later turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelChoices {
+    pub(crate) agent: AgentId,
+    pub(crate) models: Vec<ModelMetadataDto>,
+    pub(crate) text_only: BTreeSet<String>,
+}
+
+impl ModelChoices {
+    /// The adapter whose select values these are.
+    pub fn agent(&self) -> AgentId {
+        self.agent
+    }
+    /// Bounded, unique choices in the adapter's order, without prices.
+    pub fn models(&self) -> &[ModelMetadataDto] {
+        &self.models
+    }
+
+    /// Explicit negative evidence narrows a verified catalog entry. Missing
+    /// native evidence leaves that entry intact.
+    pub fn refuses_images(&self, id: &str) -> bool {
+        self.text_only.contains(id)
     }
 }

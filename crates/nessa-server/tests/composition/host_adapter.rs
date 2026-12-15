@@ -914,6 +914,7 @@ fn quokka_members(
         &CatalogSources {
             layer: Some(serde_json::to_vec(&layer).unwrap()),
             enablements,
+            ..Default::default()
         },
     )
     .unwrap()

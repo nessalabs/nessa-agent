@@ -1,5 +1,7 @@
+mod discovery;
 use super::agent::AgentRuntime;
 use crate::core::RunError;
+pub(super) use discovery::Discovery;
 use nessa_catalog::application::{CatalogAdmission, CatalogReader, CatalogSnapshot};
 use nessa_catalog::domain::{BandAdapter, CliVersion};
 use nessa_gateway::agents::application::{

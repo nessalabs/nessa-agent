@@ -1,6 +1,7 @@
 //! Explicit DTO/domain translation; constructors remain the only invariant owners.
 use super::dto::{
-    EffectiveCapabilitiesDto, ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto, ReasoningDto,
+    EffectiveCapabilitiesDto, ImageInputLimitsDto, KnowledgeCutoffDto, ModalitiesDto,
+    ModelMetadataDto, ReasoningDto,
 };
 use crate::domain::common::value_objects::TokenLimits;
 use crate::domain::common::value_objects::{Date, ImageMediaType, Url};
@@ -108,7 +109,10 @@ impl ModelMetadata {
             )?,
             ModelDescription::new(
                 dto.display_name,
-                Date::new(dto.knowledge_cutoff)?,
+                match dto.knowledge_cutoff {
+                    KnowledgeCutoffDto::Published(date) => Some(Date::new(date)?),
+                    KnowledgeCutoffDto::Unreported => None,
+                },
                 Url::new(dto.documentation_url)?,
             )?,
             ModelFeatures::new(
@@ -136,7 +140,10 @@ impl From<&ModelMetadata> for ModelMetadataDto {
             provider: model.key().provider().as_str().into(),
             model_id: model.key().model_id().into(),
             display_name: model.description().display_name().into(),
-            knowledge_cutoff: model.description().knowledge_cutoff().as_str().into(),
+            knowledge_cutoff: model
+                .description()
+                .knowledge_cutoff()
+                .map_or(KnowledgeCutoffDto::Unreported, |d| d.as_str().into()),
             documentation_url: model.description().documentation_url().as_str().into(),
             input: model.features().input().into(),
             image_input: model.image_input().map(|limits| ImageInputLimitsDto {

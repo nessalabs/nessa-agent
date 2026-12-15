@@ -69,6 +69,19 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 - **CATALOG-010**: An image is fitted to the conversation's own model; an image-capable Codex model missing explicit limits uses PNG/JPEG, 5,000,000 base64 bytes and a 2048 px long edge. Explicit limits win. Text-only models, other models with no limits and unsupported encodings still refuse images. `agents.list`, the conversation view, send and upload apply one rule, and a held image the current model's limits refuse (after a switch) is refused at send before it is accepted. An upload ticket follows the conversation's committed model; while an agent or model switch is being committed the view and send follow the running agent, so for that moment a ticket or a send can be refused.
   Required scenarios: per-model-images
 
+### Installed model discovery
+
+A person can pick newly advertised models without waiting for a catalog release.
+
+- **CATALOG-016**: Use the unique ACP model select values as launch identities, retain aliases verbatim and require exact per-model evidence for new image support.
+  Required scenarios: advertised-choices, modality-evidence
+- **CATALOG-017**: A bounded local probe replaces the previous discovery in the audited snapshot, preserves compiled and override metadata and prices, and drops stale additions on failure.
+  Required scenarios: refresh-discovery, offline-fallback
+
+Plan. Probe the admitted desktop default account in an empty directory without a prompt. Match Codex native modalities by exact model. Apply the binding ceilings when upstream omits limits. Use the existing catalog publication and switch acknowledgments.
+
+Adversarial review. Recheck runtime identity after I/O, exclude registered accounts from default-account additions and merge after validating overrides. Preserve explicit negatives and use verified metadata only for exact keys.
+
 ### Desktop (P1-C-desktop)
 
 - **CATALOG-020** [model]: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload. A listing is taken only from the current `agents.subscribe` or from a read nothing was written after, never older than the one held by `(gatewayEpoch, snapshotId)`; nothing under `src/` names a catalog file.

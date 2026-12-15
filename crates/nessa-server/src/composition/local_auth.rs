@@ -703,6 +703,7 @@ pub(super) async fn product_state(
                     agent_credentials.clone(),
                     packaged_agents,
                     ConversationSettings {
+                        catalog_service: catalog_service.clone(),
                         gateway_catalog: gateway_catalog.clone(),
                         host_environment: host_environment.clone(),
                         #[cfg(unix)]
@@ -1340,6 +1341,7 @@ struct BuiltConversations {
 // Read only where conversations run: Unix process supervision.
 #[cfg_attr(not(unix), allow(dead_code))]
 struct ConversationSettings {
+    catalog_service: Arc<nessa_catalog::application::CatalogService>,
     gateway_catalog: nessa_gateway::agents::application::GatewayCatalog,
     host_environment: Arc<dyn nessa_gateway::agents::application::HostEnvironment>,
     #[cfg(unix)]
@@ -1713,6 +1715,7 @@ async fn conversations(
     settings: ConversationSettings,
 ) -> Result<BuiltConversations, RunError> {
     let ConversationSettings {
+        catalog_service,
         gateway_catalog,
         host_environment,
         host: host_launch,
@@ -2050,6 +2053,30 @@ async fn conversations(
         .filter_map(|(_, profile)| profile.configured())
         .map(|profile| (profile.spec().agent, profile.model_id().to_owned()))
         .collect::<Vec<_>>();
+    if packaged_agents && local_team.is_none() && sandboxes.is_none() && agents.account.is_none() {
+        for &agent in &host_adapters {
+            if built.started_sources.get(agent)
+                != crate::agents::application::StartedSource::Default
+                || !nessa_sdk::infrastructure::acp::vendors::discovery::supported(agent)
+            {
+                continue;
+            }
+            if let Some(runtime) = agents.runtime(agent).filter(|r| !r.mock) {
+                let worker = super::host_adapter::Discovery {
+                    agent,
+                    runtime: runtime.clone(),
+                    config: agents.clone(),
+                    credentials: credentials.clone(),
+                    host: host_launch.clone(),
+                    catalog: catalog_service.clone(),
+                    gate: gate.clone(),
+                };
+                leader
+                    .scheduler()
+                    .spawn("model_discovery", Box::pin(worker.follow()));
+            }
+        }
+    }
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
         host_adapters,

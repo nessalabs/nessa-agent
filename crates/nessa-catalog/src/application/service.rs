@@ -1,6 +1,7 @@
 use super::Catalog;
 use super::CatalogMembers;
 use crate::domain::{override_sha256, CatalogSource, OverrideState};
+use nessa_sdk::application::model_catalog::ModelChoices;
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, EnabledLaunch};
 use std::collections::BTreeMap;
@@ -12,6 +13,7 @@ pub const OVERRIDE_POLL: Duration = Duration::from_secs(10);
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CatalogSources {
     pub layer: Option<Vec<u8>>,
+    pub discovery: BTreeMap<AgentId, ModelChoices>,
     pub enablements: BTreeMap<AgentId, EnabledLaunch>,
 }
 
@@ -64,6 +66,7 @@ pub enum CatalogChangeCause {
     GatewayStart,
     OverrideFileChanged,
     AgentLayerChanged,
+    ModelDiscovery(AgentId),
     AgentEnablement,
 }
 
@@ -72,6 +75,7 @@ impl CatalogChangeCause {
         match self {
             Self::GatewayStart => "gateway_start",
             Self::OverrideFileChanged => "override_file_changed",
+            Self::ModelDiscovery(_) => "model_discovery",
             Self::AgentLayerChanged => "agent_layer_changed",
             Self::AgentEnablement => "agent_enablement",
         }
@@ -281,6 +285,43 @@ impl CatalogService {
         self.refresh_override(&mut held).or(layered)
     }
 
+    pub fn replace_choices(
+        &self,
+        agent: AgentId,
+        choices: Option<ModelChoices>,
+    ) -> Option<SnapshotId> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if choices.as_ref().is_some_and(|c| c.agent() != agent)
+            || held.sources.discovery.get(&agent) == choices.as_ref()
+        {
+            return None;
+        }
+        let mut sources = held.sources.clone();
+        match choices {
+            Some(choices) => {
+                sources.discovery.insert(agent, choices);
+            }
+            None => {
+                sources.discovery.remove(&agent);
+            }
+        }
+        match self.republish(
+            &mut held,
+            sources,
+            CatalogChangeCause::ModelDiscovery(agent),
+        ) {
+            Ok(id) => id,
+            Err(
+                SourcesRefused::Invalid(problem)
+                | SourcesRefused::Unaudited(problem)
+                | SourcesRefused::Stale(problem),
+            ) => {
+                tracing::warn!(agent=agent.name(),%problem,"model discovery was not published");
+                None
+            }
+        }
+    }
+
     fn refresh_layer(&self, held: &mut Held) -> Option<SnapshotId> {
         let read = self.ports.layer.read();
         if held.layer_seen.as_ref() == Some(&read) {
@@ -373,7 +414,10 @@ impl CatalogService {
             snapshot_after: Some(after),
             problem: None,
             correlation: None,
-            agent: None,
+            agent: match cause {
+                CatalogChangeCause::ModelDiscovery(agent) => Some(agent),
+                _ => None,
+            },
         };
         if self.ports.audit.record(&record).is_err() {
             return Err(SourcesRefused::Unaudited(
@@ -662,7 +706,11 @@ fn starting_sources(
         OverrideRead::Present(bytes) => Some(bytes.clone()),
         _ => None,
     };
-    let sources = CatalogSources { layer, enablements };
+    let sources = CatalogSources {
+        layer,
+        enablements,
+        ..Default::default()
+    };
     match ports.inputs.members_with(None, &sources) {
         Ok(_) => (sources, Some(read), unreadable),
         Err(problem) => {

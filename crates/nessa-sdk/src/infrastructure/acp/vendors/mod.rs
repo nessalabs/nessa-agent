@@ -11,6 +11,7 @@
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
+pub mod discovery;
 pub mod kiro;
 pub mod opencode;
 pub mod standard;
@@ -146,6 +147,7 @@ pub(crate) struct Vendor {
     approval_modes: fn(&str) -> &'static [ApprovalModeChoice],
     /// The policy check of an agent that signs in with a kept API key.
     validate_policy: Option<PolicyCheck>,
+    discovery: Option<discovery::Profile>,
     image_defaults: Option<fn() -> Result<ImageInputLimits, MetadataError>>,
 }
 
@@ -157,6 +159,7 @@ type PolicyCheck = fn(&ModelMetadata, TokenLimits, bool) -> Result<(), AgentErro
 pub(crate) const VENDORS: &[Vendor] = &[
     Vendor {
         descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        discovery: Some(claude::DISCOVERY),
         errors: &claude::Claude,
         bind: bind_with::<claude::Claude>,
         approval_modes: claude::Claude::approval_modes,
@@ -165,6 +168,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
+        discovery: Some(codex::DISCOVERY),
         errors: &codex::Codex,
         bind: bind_with::<codex::Codex>,
         approval_modes: codex::Codex::approval_modes,
@@ -173,6 +177,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
+        discovery: None,
         errors: &opencode::Opencode,
         bind: bind_with::<opencode::Opencode>,
         approval_modes: opencode::Opencode::approval_modes,
@@ -181,6 +186,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
+        discovery: None,
         errors: &kiro::Kiro,
         bind: bind_with::<kiro::Kiro>,
         approval_modes: kiro::Kiro::approval_modes,
@@ -189,6 +195,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::antigravity::DESCRIPTOR,
+        discovery: None,
         errors: &antigravity::Antigravity,
         bind: bind_with::<antigravity::Antigravity>,
         approval_modes: antigravity::Antigravity::approval_modes,
