@@ -1095,7 +1095,7 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
 }
 
 async fn wait_attached(service: &ConversationService, conversation: &ConversationId, action: &str) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    nessa_timer::clock::timeout(Duration::from_secs(5), async {
         loop {
             let view = service
                 .read(conversation.clone(), caller(action))
@@ -1104,7 +1104,7 @@ async fn wait_attached(service: &ConversationService, conversation: &Conversatio
             if view.lifecycle.phase == ConversationLifecyclePhase::Attached {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            nessa_timer::clock::sleep(Duration::from_millis(10)).await;
         }
     })
     .await

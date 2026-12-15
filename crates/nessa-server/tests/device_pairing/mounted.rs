@@ -196,7 +196,7 @@ impl Gateway {
     }
     fn settled_owner(&self) -> ProductClient {
         let mut owner = self.owner();
-        owner.event("pairing.waiting");
+        owner.event_within("pairing.waiting", WAIT);
         owner
     }
 }
