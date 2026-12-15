@@ -12,6 +12,8 @@
 //! Arrows show ownership and validation flow. Local queue selection is saved
 //! before another command can reorder the remainder; it is not provider dispatch.
 //!
+//! SessionSnapshot::submission_effect joins the saved input with actual queue
+//! admission, confirmed injection or the scheduler's failed steering attempt.
 //! SessionManager owns local session identity, saved evidence, and the storage lease.
 //! InvocationRecord.decline retains original preparation and audit acknowledgement;
 //! the same semantic writer/validator and checkpoint codec own both. No empty
@@ -140,7 +142,8 @@ pub use storage::{
     InvocationRecord, InvocationSchedulingEvent, ProviderContext, QueueHistoryRecord,
     SessionChange, SessionLoad, SessionLoadState, SessionSaveBackend, SessionSaveGeneration,
     SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
-    StorageError, StorageFuture, StorageShutdownFailure, SubmissionAcknowledgement, UnreadablePart,
+    SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
+    SubmissionAcknowledgement, SubmissionEffect, UnreadablePart,
 };
 pub use turn_outcomes::{HostTurnOutcome, TurnOutcomeError, TurnOutcomeRecord};
 

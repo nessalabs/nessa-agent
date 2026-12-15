@@ -472,6 +472,80 @@ describe("model choices", () => {
     ).toEqual([failed.selection, failed.selection])
   })
 
+  it.each([
+    ["wrong session", { sessionId: "b" }],
+    ["missing agent", { agent: undefined }],
+    ["missing model", { model: undefined }],
+    ["empty model ID", { model: { ...astra, modelId: "" } }],
+  ] as const)(
+    "keeps the personal Retry row on a fresh view with %s",
+    async (_, invalid) => {
+      const { source, store } = await ready()
+      source.refuse("send", "not-supported", {
+        code: "selection_changed",
+        message: "stale",
+      })
+      expect(await send(store, "retry later")).toBe("refused")
+      const [failed] = store.getState().workspace.outbox.a
+      source.refuse("send", undefined)
+      const submit = vi.spyOn(source, "send")
+      const read = vi.spyOn(source, "transcript").mockResolvedValueOnce({
+        ...emptyTranscript("a"),
+        revision: 2,
+        agent: "codex",
+        model: astra,
+        ...invalid,
+      })
+      expect(await retry(store, failed.id)).toBe("unknown")
+      expect(read).toHaveBeenCalledWith("a", "fresh")
+      expect(store.getState().workspace.outbox.a[0]).toBe(failed)
+      expect(asked(source, "setModel")).toHaveLength(0)
+      expect(submit).not.toHaveBeenCalled()
+      await turn(source, 3, false, "claude")
+      expect(await retry(store, failed.id)).toBe("sent")
+      expect(asked(source, "send").at(-1)?.[1]).toMatchObject({
+        messageId: failed.id,
+        selection: failed.selection,
+        text: "retry later",
+      })
+    },
+  )
+
+  it.each([
+    ["missing agent", { agent: undefined }],
+    ["mismatched provider", { agent: "claude" }],
+    ["missing model", { model: undefined }],
+    ["blank model", { model: { ...astra, modelId: " " } }],
+  ] as const)(
+    "[MODEL-080|test|retry-invalid-snapshot-keeps-queue] rejects %s before an idle snapshot can wake a sibling",
+    async (_, invalid) => {
+      const { source, store } = await ready()
+      source.refuse("send", "not-supported", {
+        code: "selection_changed",
+        message: "stale",
+      })
+      expect(await send(store, "retry later")).toBe("refused")
+      source.refuse("send", undefined)
+      await turn(source, 2, true, "claude")
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+      expect(await send(store, "sibling")).toBe("waiting")
+      const { outbox, transcripts } = store.getState().workspace
+      vi.spyOn(source, "transcript").mockResolvedValueOnce({
+        ...emptyTranscript("a"),
+        revision: 3,
+        agent: "codex",
+        model: astra,
+        ...invalid,
+      })
+      expect(await retry(store, outbox.a[0].id)).toBe("unknown")
+      await settle(20)
+      expect(asked(source, "setModel")).toHaveLength(0)
+      expect(asked(source, "send")).toHaveLength(1)
+      expect(store.getState().workspace.transcripts.a).toBe(transcripts.a)
+      expect(store.getState().workspace.outbox.a).toBe(outbox.a)
+    },
+  )
+
   it("keeps a stale refusal retryable if the requested snapshot fails", async () => {
     const { source, store } = await ready()
     source.refuse("send", "not-supported", {

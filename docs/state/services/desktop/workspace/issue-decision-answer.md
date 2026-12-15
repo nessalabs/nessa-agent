@@ -16,6 +16,8 @@ sources:
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/chrome/decisions-source.tsx
   - src/desktop/issues/model/question-entry.ts
+  - src/desktop/issues/model/question-entry.property.test.ts
+  - src/desktop/issues/ui/sections/question-entry.test.tsx
   - src/desktop/issues/ui/sections/question-entry.tsx
   - src/desktop/issues/ui/issue-detail.tsx
 diagramLinks: {}
@@ -73,8 +75,8 @@ choice takes the answer back from the box. A plain comment is never an answer.
   window's copy lags it, and can skip changes that come close together.
 - **What the person picked, which answers are going, and which asks were
   answered here** belong to the window's one answers holder
-  (`DecisionAnswersProvider`, running the viewer reducer). The issue entry and
-  the Needs you viewer both read and write it, so a pick shows in both and at
+  (`DecisionAnswersProvider`, running the viewer reducer). The issue entry,
+  per-chat dialog and Needs you viewer share it, so a pick shows in each and at
   most one answer goes to a chat at a time.
 - **Which ask the comment box answers** is the issue page's, and only while
   the ask still waits and its draft is the person's own words.
@@ -86,12 +88,16 @@ stateDiagram-v2
     Reading --> Settled: the record says decided or replaced
     Reading --> Forgotten: the record no longer has it
     Open --> Sending: Send, admitted by the holder
-    Sending --> Held: sent, the list still shows the ask
-    Sending --> Settled: sent, the list already dropped it
+    Sending --> Checking: message accepted or seen in transcript
+    Checking --> Held: matching manual decision and list still shows the ask
+    Checking --> Settled: matching manual decision and list dropped it
+    Checking --> Unsure: decision unconfirmed
+    Sending --> Stale: original ask gone before submission or gateway refuses stale ask
     Sending --> Open: refused, Send again
-    Sending --> Unsure: unknown, never sent again
+    Sending --> Unsure: admission unknown
+    Unsure --> Checking: accepted transcript retires the unconfirmed answer
+    Unsure --> Unsure: ask disappears without confirmation
     Held --> Settled: the list drops the ask
-    Held --> Open: a read after the answer says it waits again
     Settled --> Open: an auto-pick is taken back
     Open --> Settled: answered elsewhere or auto-picked
 ```
@@ -100,30 +106,24 @@ stateDiagram-v2
 
 1. **One answer per ask, from any place.** The entry and the viewer send only
    what the holder admits, and the holder admits one answer to a chat at a
-   time. A sent answer is held as answered so neither place offers it again
+   time. A confirmed answer is held so no place offers it again
    while the window's list still shows it.
 2. **Only what the list shows waiting is sent.** The send names the ask the
    window's list shows. The record read is never the reason to send: it can be
    older than the list.
-3. **The window's word never outlives the gateway's.** A held answer lasts
-   only while the list still shows the ask. If the list no longer showed the
-   ask when the answer came back, nothing is held at all, since the record
-   says where it stands. After a sent answer the holder reads the chat's
-   decisions again; when that read, started after the answer, says the ask
-   waits (an auto-pick whose send failed and was taken back, so the person's
-   message answered nothing), the holder lets it go and the question shows
-   again.
+3. **The conversation confirms the answer.** After message delivery the
+   holder reads the original ask's decision. Only a matching manual answer
+   can be held, and only while the list still shows the ask. An unconfirmed
+   answer blocks another send from the window for this ask.
 4. **The entry is a view.** It is worked out on each render from the list,
    the holder and the record (`questionView`), never stored. The issue's
    Activity shows "You decided X" (or "Auto-pick picked X") at the answer's
    time from the same view (`decidedRows`), so the row and the entry can
    never disagree, and nothing is written to the issue.
 
-The gateway does not take an ask id with the message, by the decision to keep
-Issues to views (2026-11-30). If the agent replaces its question between the
-window's check and the message arriving, the message answers the new
-question. The entry then shows the record's word (replaced for the old ask);
-closing that moment needs the gateway to take the ask id.
+The [shared answer flow](needs-you-viewer.md) keeps the ask ID through
+queueing and Retry. The gateway refuses a reply to a replaced question.
+The issue entry shows the replacement from the conversation record.
 
 ```mermaid
 sequenceDiagram
@@ -135,11 +135,11 @@ sequenceDiagram
     P->>E: pick Yes, Send
     E->>H: send a1 in chat c
     H->>H: admit, one flight for c
-    H->>G: message in c Yes
-    G-->>H: sent
-    H->>H: hold a1 while the list shows it
+    H->>G: message in c Yes for a1
+    G-->>H: message accepted
     H->>R: read c's decisions again
-    R-->>H: a1 decided
+    R-->>H: a1 decided manually with Yes
+    H->>H: hold a1 while the list shows it
     G-)E: c asks nothing, the list drops a1
     E->>E: Decided Yes, from the record
 ```
@@ -172,10 +172,11 @@ it shows two holders both admitting one ask. The property test
 [question-entry.property.test.ts](../../../../../src/desktop/issues/model/question-entry.property.test.ts)
 replays the same world against the real reducer and `questionView`.
 
-It leaves out a read's reply arriving after a newer one (the reads keep only
-the newest, `DecisionReads`), how the gateway reads a message against a
-replaced question (stated above), a person renaming the chat during a send,
-keys and drawing.
+The existing model leaves out the gateway's exact ask check and the ordering
+of the confirmation read before the hold. The uncommitted changes for #2268
+exercise these boundaries in the shared viewer and issue entry tests. The
+model also omits out-of-order reads (`DecisionReads` keeps the newest),
+chat renames during a send, keys and drawing.
 
 ## Model coverage
 
@@ -185,7 +186,7 @@ owner slice and finite abstraction.
 Excluded: All exclusions stated in the owning Bounded rule model section
 remain outside verification.
 
-Source review scope: the answers holder, the viewer reducer's hold and
-release, the decisions reads' read-now, and the issue question entry.
+Source review scope: the answers holder, the viewer reducer's hold, the
+decisions reads' read-now, and the issue question entry.
 A model result establishes bounded design safety only. Browser appearance and
 interaction are checked by the desktop browser check and the stress suite.

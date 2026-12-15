@@ -52,6 +52,7 @@
     "requestId": "create"
   },
   "ConversationSendParams": {
+    "expectedAskId": "0123456789abcdef0123456789abcdef",
     "expectedSelection": { "agent": "claude", "model": "claude-haiku-4-5-20251001" },
     "conversationId": "00000000-0000-4000-8000-000000000001",
     "requestId": "send",

@@ -199,8 +199,15 @@ Every message runs only on the selection it was written for.
   preserve approval-mode guards, and handle busy waiting, queued pick-less
   messages, `turn_running` vs. terminal S6, `unknown` retry, `refused` retry,
   `selection_changed` retry, repick while waiting, late answers, removed
-  entries, and session close.
-  Required scenarios: selection-matches-no-rpc, send-while-turn-runs-waits, queued-pickless-inherits-selection, turn-running-waits-s6-refuses, retry-unknown-reuses-attempt, retry-refused-mints-attempt, retry-selection-changed-retargets, repick-while-waiting, late-answer-dropped, waiting-entry-removed, session-closed-forgets
+  entries, and session close. A bad personal refresh leaves the queue asleep.
+  The chat dialog, Decisions and transcript Retry share answer flights. A lost
+  send acknowledgement stays uncertain when the ask disappears. Queued answers retain
+  their original ask through dispatch. A live selection waiter protects publication
+  until it settles or expires. The client reports whether admission is uncertain.
+  Direct, queued and retried answers use the same receipt or transcript retirement
+  to check the original decision on the chat's owning gateway, even after a
+  lost acknowledgement. A connection failure before submission permits Retry.
+  Required scenarios: selection-matches-no-rpc, send-while-turn-runs-waits, queued-pickless-inherits-selection, turn-running-waits-s6-refuses, retry-unknown-reuses-attempt, retry-refused-mints-attempt, retry-selection-changed-retargets, repick-while-waiting, late-answer-dropped, waiting-entry-removed, session-closed-forgets, retry-invalid-snapshot-keeps-queue, chat-answer-flight, transcript-answer-flight, answer-admission-unknown, queued-ask-replaced, queued-ask-confirmation, selection-waiters, answer-delivery
 
 ## Verification
 

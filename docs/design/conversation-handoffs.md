@@ -75,16 +75,19 @@ sequenceDiagram
     G->>J: metadata.selection(id, R): same request already? answer as it did
     G->>G: settle any prior pending selection (S19), refuse same agent / busy
     G->>G: resolve target_mode via resolve_for (stepping down to ask if needed)
-    G->>J: begin: pending (origin, prior/requested agent+model, prior/target mode)
+    G->>J: begin: pending (origin, agents, prior identity, catalog target, prior/target mode)
     G->>G: record Requested
     G->>A: stop (suspend), release the exact prior slot
     A-->>G: release confirmed
     G->>G: record PriorStopped and authorize this opening
     G->>B: open on the requested agent with target_mode and HandoffIntent::Switch
+    B->>B: verify the prior identity under the exclusive history lease
     B-->>G: prepared agent and history writer
     G->>G: retain both with the switch initiator before saving Issued
     alt opening succeeds
-        G->>B: verify approval mode and model, attach and save handoff
+        G->>G: verify catalog identity and approval mode
+        G->>J: save the bound target identity or verify the one already recorded
+        G->>B: authorize attachment and save the handoff
     else opening fails after issuance
         G->>G: retain diagnostic and close the exact lease as Closed
         G->>G: retry missing release or evidence before retiring the slot
@@ -94,13 +97,24 @@ sequenceDiagram
     G->>L: if made, commit one causal invalidation (Agent, R)
     G->>J: finish: applied (agent + model + approval_mode = target_mode) or not applied (keeping failure_code)
     G-->>W: {requestId, applied, approvalMode?}
-    W->>G: next message (with expectedSelection)
-    G->>B: first turn takes the handoff, given the earlier turns first
+    opt switch applied
+        W->>G: request a fresh conversation subscription
+        G-->>W: send the current conversation view
+        W->>W: accept the transcript before releasing the queued message
+        W->>G: next message (with expectedSelection)
+        G->>B: first admitted turn takes the handoff, given the earlier turns first
+    end
 ```
 
-The journal is written before the old agent is stopped, with `origin`,
-`prior_mode`, and `target_mode` immutable once pending, so a gateway that stops
-anywhere in the middle finds a pending switch on its next start. The slot
+A new handoff records the prior identity from committed history and the
+catalog target before stopping the old agent. The SDK checks the prior
+identity under the exclusive history lease before preparing the switch.
+The opening checks the new catalog resolution against the admitted target,
+then records the actual provider identity supplied by the execution environment
+before authorizing attachment. A native fallback already has this bound
+identity from its original request. A later opening must match it. Recovery
+compares the saved switch with both bound identities, including provider,
+model and context, without consulting the current catalog. The slot
 owner confirms release. A pending journal entry alone proves neither that
 release nor delivery of the audit records. The selection owner checks for a
 saved handoff first. Otherwise it records `Requested`, suspends any retained
@@ -108,7 +122,7 @@ prior slot, and records `PriorStopped` only after confirmed release. Only
 then does it authorize one opening for the exact pending request.
 That opening (`opening_plan`) runs the requested agent under
 `target_mode` with the same switch intent, verifies the prepared agent's
-approval mode and model id before `authorize_attachment`, and settles lock-free
+approval mode and provider identity before `authorize_attachment`, and settles lock-free
 when that opening ends. On opening or attachment failure, `note_switch_failure`
 tries to persist `failure_code` before slot publication or release so first
 answers and retries replay the same typed refusal. If that write fails, the
@@ -206,11 +220,13 @@ Each row has at least one test (gate 15).
 
 | Row | State or ordering | What happens | Test |
 | --- | --- | --- | --- |
-| W1 | Idle conversation, another agent asked | Journal pending, old agent stopped, new agent opened, history holds the handoff, journal applied, row takes the agent and model | `a_switch_carries_the_conversation_on_under_another_agent` |
+| W1 | Idle conversation, another agent asked | Journal pending, old agent stopped, new agent opened, history holds the handoff, journal applied, row takes the agent and model | `spec_model_033_s14_handoff_applied` |
 | W2 | Same agent asked, or a turn running, waiting, or owed after a restart | `invalid_request`, or `turn_running`; nothing journaled, the agent stays | `a_switch_is_refused_to_the_same_agent_and_while_a_turn_runs`, `a_switch_is_refused_while_a_restart_left_a_turn_owed` |
-| W3 | Gateway stopped with a switch pending | The next opening runs the requested agent with the same switch and settles it | `a_pending_switch_is_carried_on_by_the_next_opening` |
-| W4 | The same request again, after it settled or while pending | Answers as it did (including `approvalMode` when applied, or `failure_code` when refused); a pending one is carried on first. Another selection request while one is pending settles the pending one first, re-reads, and evaluates from S1 (S19); cannot settle -> `model_change_uncertain` | `a_switch_carries_the_conversation_on_under_another_agent`, `spec_model_033_s19_settle_before_new_request` |
-| W5 | The new agent's history does not hold the handoff (it failed to open, or stopped before saving) | Journal not applied (keeping persisted `failure_code`), the conversation stays on its agent, any agent of the requested provider is stopped, its next turn runs there given nothing; first answer and replay return the same typed refusal | `a_switch_whose_agent_cannot_open_is_not_made`, `spec_model_040_lost_answer_replays_failure_code` |
+| W3 | Gateway stopped with a switch pending | A request that can open an agent resumes the same switch and settles it | `spec_model_033_s16_resume_pending` |
+| W3a | An app message or named-file nudge reaches a pending switch after its opening ended | Use only the live slot. With no slot, refuse before asking a provider and leave recovery pending. | `app_messages_leave_a_stopped_switch_pending`, `named_file_nudges_leave_a_stopped_switch_pending` |
+| W3b | A restored Switch matches the actor and request but either provider identity differs | Report an identity mismatch before opening, invalidating a limit or committing the selection and approval mode. Leave the request pending. | `restored_switch_requires_both_admitted_provider_identities` |
+| W4 | The same request again, after it settled or while pending | Answers as it did (including `approvalMode` when applied, or `failure_code` when refused); a pending one is carried on first. Another selection request while one is pending settles the pending one first, re-reads, and evaluates from S1 (S19); cannot settle -> `model_change_uncertain` | `spec_model_033_s14_handoff_applied`, `spec_model_033_s19_settle_before_new_request` |
+| W5 | The new agent's history does not hold the handoff (it failed to open, or stopped before saving) | Journal not applied (keeping persisted `failure_code`), the conversation stays on its agent, any agent of the requested provider is stopped, its next turn runs there given nothing; first answer and replay return the same typed refusal | `spec_model_033_s15_handoff_not_applied`, `spec_model_040_lost_answer_replays_failure_code` |
 
 An approval-mode change begun while a switch is pending is refused
 `request_conflict` (S20, `store.rs`). A new `setModel` or `switchAgent` while
@@ -243,10 +259,10 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | S10 | recovery pending | prior configuration verified on fresh attachment; cause `provider_answer`; idle; history present; `target_mode` resolved | handoff pending | M `application='refused'`, `recovery='prior_verified'`, then T-fallback (preflight failures take S5a/S5b) | `spec_model_032_s10_recover_prior_fallback` |
 | S11 | recovery pending | prior verified; cause not eligible, or not idle | **NotApplied** | M `not_applied` | `spec_model_032_s11_recover_prior_not_applied` |
 | S12 | recovery pending | neither established | recovery pending | none — `model_change_uncertain`, submissions refused | `spec_model_032_s12_recover_uncertain` |
-| S13 | M `pending` + `application='refused'` (crash after observation, before T-fallback or `not_applied`) | any retry, opening, submit, read | S5/S5a/S5b/S6/S7 or S10/S11 decided **from the row** | as that row; **no native control, no retire, no re-attach** | `spec_model_032_s13_resume_refused_from_row` |
-| S14 | handoff pending | history holds this request's Switch; invalidation committed | **Applied** | S `applied` + `conversations` (agent, model, `approval_mode = target_mode`) | `spec_model_033_s14_handoff_applied` |
+| S13 | M `pending` + `application='refused'` (crash after observation, before T-fallback or `not_applied`) | a request allowed to recover the selection | S5/S5a/S5b/S6/S7 or S10/S11 decided **from the row** | as that row; **no native control, no retire, no re-attach** | `spec_model_032_s13_resume_refused_from_row` |
+| S14 | handoff pending | history holds this request’s Switch with both recorded identities and the invalidation has committed | **Applied** | S `applied` + `conversations` (agent, model, `approval_mode = target_mode`) | `spec_model_033_s14_handoff_applied` |
 | S15 | handoff pending | nothing running can save it and history does not hold it | **NotApplied** | S `not_applied` (keeps `failure_code`) | `spec_model_033_s15_handoff_not_applied` |
-| S16 | any pending | retry of `R` / restart then any opening, submit, read | resumes the same operation | none new | `spec_model_033_s16_resume_pending` |
+| S16 | any pending | retry of `R` / restart then a request allowed to open a session | resumes the same operation | none new | `spec_model_033_s16_resume_pending` |
 | S17 | terminal | retry of `R`, same method and target | saved outcome | none | `spec_model_033_s17_replay_terminal` |
 | S18 | any | `R` reused with another target, initiator, surface, or method | `request_conflict` | none | `spec_model_033_s18_request_conflict` |
 | S19 | another request pending | new request `R2` | settle pending first, re-read, evaluate `R2` from S1; cannot settle -> `model_change_uncertain` | — | `spec_model_033_s19_settle_before_new_request` |
@@ -262,6 +278,10 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Same, Switch **already** saved | `settle_if_saved` needs no opening: Applied with `target_mode`; later openings fail `approval_mode_unavailable` until the person changes access | `spec_model_050_catalog_drops_target_after_save` |
 | Catalog starts offering `prior_mode` again after admission | Ignored; `target_mode` stands | `spec_model_050_catalog_restores_prior_ignored` |
 | The writer commits Issued then panics before returning | The slot already owns the prepared agent, writer and switch initiator. LiveLease closes that exact lease. While Ended cannot be saved the request stays Pending. Retry saves the accounting before NotApplied without opening another target. | `issuance_panic_after_commit_keeps_the_original_owner` |
+| The metadata file has the old draft v19 switch table without provider identities | Refuse to open it in place. Do not infer missing identities from the catalog. | `the_draft_v19_switch_without_identity_evidence_is_refused_in_place` |
+| The environment adapts the catalog provider for a direct switch or a native fallback | Record the bound identity before attachment. Recovery checks the same identity. | `adapted_handoffs_bind_the_executable_target` |
+| The prior identity differs before any Switch is saved | Leave the selection pending. The SDK refuses under the exclusive history lease before writing a switch or opening a provider. | `a_changed_prior_identity_prevents_a_new_handoff`, `a_switch_checks_its_prior_identity_before_preparation` |
+| The provider context changes after admission but before opening | Refuse attachment before the provider starts. Keep the old selection and replay the refusal. | `changed_context_cannot_attach_a_pending_switch` |
 | An issued target fails Opened, verification or Verified | The opening keeps the switch initiator for issuance and close. LiveLease records Ending (Closed) and Ended before NotApplied. No Switch or provider start. Retry returns the original diagnostic. | `spec_model_050_verify_mismatch_clean_close` |
 | The lifetime seals before attachment authorization | The SDK refuses attachment. The opening closes the issued lease with the original actor before releasing its slot. | `attachment_authorization_refusal_ends_the_issued_lease` |
 | Release goes unanswered after issuance | The same slot keeps the agent, lease and writer. Stop retries that owner and accounts for interrupted cleanup before settlement. | `spec_model_050_verify_mismatch_cleanup_uncertain` |
@@ -318,6 +338,24 @@ interleavings checked by `ModelChangeSettle.tla` and `ConversationAccount.tla`.
 | Another window changes Auto to Ask before a switch that keeps Ask | The shield reports only the confirmed mode, without attributing the change or inferring support | `model-commands.test.ts` |
 | Retry after `selection_changed` (from `send`, `steer`, or `setModel`) | Refresh the existing conversation subscription first. A failed refresh leaves the row unsent. Old receipt is not replayed; Retry starts a new attempt for the entry's own `selection` (new `requestId`, method chosen again; no RPC if current again), then sends with the same `expectedSelection` | `[MODEL-080\|test\|retry-selection-changed-retargets]` |
 | Repick C while M (target B) waits | M keeps B; C stages for the next message | `[MODEL-080\|test\|repick-while-waiting]` |
+| Retry reads an idle snapshot with a missing or inconsistent personal selection while a sibling waits | Reject the snapshot before publication. Keep the failed row, sibling and prior transcript unchanged. | `[MODEL-080\|test\|retry-invalid-snapshot-keeps-queue]` |
+| Preference refresh supersedes a pending selection read, then a snapshot lacks a usable selection | Reject both reads before publication or sibling dispatch. | `[MODEL-080\|test\|selection-waiters]` |
+| Selection read rejects or expires, then a preference refresh receives a snapshot without a selection | The preference publishes. Only a live selection waiter requires a usable selection. | `[MODEL-080\|test\|selection-waiters]` |
+| Two selection reads overlap and one expires, then an invalid snapshot arrives | The surviving waiter still prevents publication. | `[MODEL-080\|test\|selection-waiters]` |
+| Startup deadline or lost acknowledgement, both reported as unavailable | The client’s definite refusal allows Retry with the same ask, ID and words. An uncertain submission stays unconfirmed. | `[MODEL-080\|test\|answer-admission-unknown]` |
+| Gateway routing or connection fails, or the call expires before the submit callback runs | The adapter knows the answer did not go. Keep Retry available. Expiry after dispatch leaves admission uncertain. | `[MODEL-080\|test\|answer-admission-unknown]` |
+| A local and remote chat have the same raw ID | Resolve the qualified chat through the window's gateway client lookup. Read decisions on the owning gateway with the raw ID. A missing remote cannot fall back to the local chat. | `[MODEL-080\|test\|answer-delivery]` |
+| Lost acknowledgement precedes an accepted transcript | Release the send flight. While its unconfirmed row remains, retirement by the same chat and message starts one check of that ask and those words. A newer flight keeps its reservation. Discard and session removal end the correlation without a read. | `[MODEL-080\|test\|answer-delivery]` |
+| Retry refreshes while the failed row is still held | Keep the flight through the read. An accepted snapshot containing the message starts decision confirmation and stops resubmission. A failed read leaves Retry available. | `[MODEL-080\|test\|answer-delivery]` |
+| Direct answer, Retry or queued drain reaches the transcript before a lost acknowledgement | The outbox retirement for that chat and message starts one decision read, even if retention evicts the transcript. Ignore the late failure. | `[MODEL-080\|test\|answer-delivery]` |
+| Receipt precedes transcript, or unrelated or rejected transcript precedes lost acknowledgement | A receipt triggers one read. A different chat, another message, a rejected revision, discard or session removal provides no delivery evidence. | `[MODEL-080\|test\|answer-delivery]` |
+| Delivery confirmed, but original decision missing, automatic, replaced or for different words | Only the original ask with a manual decision matching the trimmed answer counts. Otherwise keep it unconfirmed. | `[MODEL-080\|test\|queued-ask-confirmation]` |
+| The person answers in the chat dialog or Decisions while another answer waits | Both use the window’s answer flight, message identity, queue status and outcome. | `[MODEL-080\|test\|chat-answer-flight]` |
+| Transcript Retry follows a refused owner answer while either Decisions view tries to send | The same answer provider reserves the chat before retrying the selected outbox ID and words. It keeps the reservation through queueing and the decision read. | `[MODEL-080\|test\|transcript-answer-flight]` |
+| A model change has an unknown result before the answer goes to the source | The model attempt retains its request ID. The answer is still unsent, so the person can retry the same outbox row. | `[MODEL-080\|test\|answer-admission-unknown]` |
+| The answer's acknowledgement is lost, then the ask disappears before the transcript catches up | Keep admission unconfirmed. The desktop has no retained prepared command to replay. Neither disappearance nor Retry proves refusal. A definite refusal before the ask changed still permits a local stale result. | `[MODEL-080\|test\|answer-admission-unknown]` |
+| An owner ask changes before drain, during model selection or at gateway admission | Keep the original ask ID on the row and prepared send or steer, including retries. A stale answer ends unsent. A later ask stays open. | `[MODEL-080\|test\|queued-ask-replaced]` |
+| A receipt or the transcript confirms the message | Read the original ask’s decision before counting it as answered. Missing, waiting or replaced records cannot confirm it. | `[MODEL-080\|test\|queued-ask-confirmation]` |
 | Late answer for an attempt no longer on its entry | Matched by entry id + `requestId`, otherwise dropped | `[MODEL-080\|test\|late-answer-dropped]` |
 | Waiting entry removed | Unasked: dropped, staged pick stays. Asked and unsettled: choice stays `unknown` with its attempt; next entry with same `selection` reuses it, another target lets gateway settle first (S19) | `[MODEL-080\|test\|waiting-entry-removed]` |
 | Session closed / access ended | `forgetSession` drops entries; `stillHeld` retires an in-flight ask | `[MODEL-080\|test\|session-closed-forgets]` |

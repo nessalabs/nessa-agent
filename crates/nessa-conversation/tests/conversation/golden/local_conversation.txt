@@ -106,7 +106,10 @@ invocations: [
                         request_id: "send-1",
                     },
                 ),
-                at_ms: None,
+                steering_failure: None,
+                at_ms: Some(
+                    1792000000000,
+                ),
             },
             InvocationSchedulingEvent {
                 kind: Queued,
@@ -117,6 +120,7 @@ invocations: [
                 stage: Running,
                 cause: Dispatched,
                 actor: None,
+                steering_failure: None,
                 at_ms: Some(
                     1792000000000,
                 ),
@@ -130,6 +134,7 @@ invocations: [
                 stage: Settled,
                 cause: ExecutionSettled,
                 actor: None,
+                steering_failure: None,
                 at_ms: Some(
                     1792000000000,
                 ),

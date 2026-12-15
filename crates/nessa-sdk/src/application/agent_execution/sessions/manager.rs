@@ -920,6 +920,11 @@ impl SessionManager {
                     "a conversation with no history has nothing to switch".into(),
                 ));
             }
+            (Some(HandoffIntent::Switch { before, .. }), Some(snapshot))
+                if before != &snapshot.provider =>
+            {
+                return Err(AgentError::Storage(StorageError::IdentityMismatch));
+            }
             (Some(HandoffIntent::Restart { .. }), None) => {
                 return Err(AgentError::InvalidInput(
                     "a conversation with no history has nothing to restart".into(),
@@ -952,7 +957,7 @@ impl SessionManager {
                     // S1 and S2, unless the host asked for this switch: then
                     // a new native session is opened as in S6, and attach
                     // saves the switch with its id.
-                    let Some(HandoffIntent::Switch { actor, at_ms }) = &intent else {
+                    let Some(HandoffIntent::Switch { actor, at_ms, .. }) = &intent else {
                         return Err(AgentError::Storage(StorageError::IdentityMismatch));
                     };
                     self.open_fresh_context.store(true, Ordering::Relaxed);
@@ -1476,7 +1481,7 @@ impl SessionManager {
         request: ExecutionRequest,
         submitter: Submitter,
         submission: SubmissionMode,
-        scheduling: Vec<InvocationSchedulingEvent>,
+        mut scheduling: Vec<InvocationSchedulingEvent>,
         notes: NoteIntake,
         resumed_from: Option<ExecutionId>,
     ) -> Result<usize, AgentError> {
@@ -1513,6 +1518,9 @@ impl SessionManager {
         // Read under the lock, as a note's acceptance is: a turn that waited
         // for it retires and takes notes as of its own admission.
         let now_ms = self.message_commit_clock.unix_milliseconds();
+        if let Some(submitted) = scheduling.first_mut() {
+            submitted.at_ms = Some(now_ms);
+        }
         tokio::spawn(async move {
             let snapshot = evidence.observed().expect("initialized agent session");
             if evidence.invocation(&request.execution_id).is_some() {

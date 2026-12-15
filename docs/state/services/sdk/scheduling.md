@@ -14,6 +14,16 @@ sources:
   - "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs"
   - "crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs"
   - "crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs"
+  - "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs"
+  - "crates/nessa-sdk/src/application/agent_execution/sessions/validation.rs"
+  - "crates/nessa-sdk/src/application/agent_execution/sessions/records.rs"
+  - "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs"
+  - "crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs"
+  - "crates/nessa-sdk/tests/application/agent_execution/sessions/steering_position.rs"
+  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/images.rs"
+  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/input_files.rs"
+  - "crates/nessa-sdk/tests/application/agent_execution/agents/coordination.rs"
+  - "crates/nessa-sdk/tests/application/agent_execution/scheduling.rs"
   - "crates/nessa-sdk/tests/application/agent_execution/agents/conformance/resu\
     mption.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
@@ -48,10 +58,11 @@ Retrying the same input can join its existing receipt or recover a retained resu
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Queued: Scheduled admission / retain original input
+    [*] --> Queued: Save submitted input and record time
+    Queued --> Queued: Queue admission / retain membership
     Queued --> Running: Dispatched / select invocation slot
     Queued --> Cancelled: Withdrawn, SessionClosed, RunnerStopped, Suspended or Interrupted
-    Queued --> Settled: DispatchFailed / failed attachment settlement
+    Queued --> Settled: DispatchFailed / retain steering delivery evidence on failure
     Running --> Settled: ExecutionSettled or ExecutionFailed
     Running --> Cancelled: Local cancellation edge, Suspended or Interrupted
     Cancelled --> Cancelled: NotResumed, only after Suspended, Interrupted or RunnerStopped
@@ -64,7 +75,7 @@ stateDiagram-v2
         A person's stop or a session close already captured on a
         Queued or Running turn is recorded as that edge and not continued.
     end note
-    [*] --> Injected: Native steering acknowledged / retain target
+    Queued --> Injected: Provider accepts steering / retain target and record time
     note right of Injected
         Target execution owns output and eventual settlement.
         Injection is not a second completed invocation.
@@ -74,6 +85,26 @@ stateDiagram-v2
         Later provider evidence remains a separate fact.
     end note
 ```
+
+## Recovering an answer
+
+The initial `Queued` edge records input before queue admission or native
+steering. To recover a question’s answer, the gateway asks the SDK for
+[delivery evidence](../../../../crates/nessa-sdk/docs/agent_execution/scheduling.md#reading-delivery-evidence)
+for that execution. The SDK returns the input together with the admission
+or injection record time if known. A failed steer retains whether it
+stopped before handoff or could have reached the provider. Its stop cause
+and the acknowledgement of any audit write remain separate.
+
+ACP releases the host lock on both handoff and early refusal. A typed
+pre-send failure establishes non-delivery. A lost reply after sending
+leaves delivery uncertain. Restoration and later settlement updates
+reject uncertainty paired with non-delivery or confirmed injection,
+including when a cleanup failure wraps the original error.
+
+The uncommitted #2268 review covers submission evidence and the steering
+edges above. The existing model abstracts timestamps and audit failures.
+The source checkpoint awaits the implementation commit.
 
 ## Steering configuration admission
 

@@ -10,20 +10,25 @@ import {
 } from "react"
 import {
   answerQuestion,
+  observeAnswerDelivery,
+  watchUnconfirmedAnswers,
+  refuseStaleAnswer,
   resendMessage,
   sendMessage,
+  type AnswerDelivery,
   type QuestionOutcome,
-  type SendOutcome,
 } from "../../adapters/store/commands"
 import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
+import { messageText } from "../../model/transcript"
 import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
   entryOf,
   openViewer,
+  pendingAnswer,
   questionAnswer,
   viewerReducer,
   type SendOutcomeWord,
@@ -31,6 +36,7 @@ import {
   type ViewerState,
 } from "../../model/decisions-viewer"
 import type { WaitingDecision } from "../../model/waiting-decisions"
+import { resendable } from "../failure-copy"
 import { useReadDecisionsNow } from "../chrome/decisions-source"
 
 export type ViewerChange = (event: ViewerEvent) => {
@@ -42,7 +48,11 @@ export interface DecisionAnswers {
   readonly viewer: ViewerState
   readonly change: ViewerChange
   readonly read: () => ViewerState
-  readonly send: (decision: WaitingDecision, text: string) => Promise<boolean>
+  readonly send: (
+    decision: WaitingDecision,
+    text: string,
+    retryId?: string,
+  ) => Promise<boolean>
   /**
    * Sends the one answer to the question `decision` is a page of, once every
    * page is decided; or declines it (`skip`), whatever was decided.
@@ -52,15 +62,17 @@ export interface DecisionAnswers {
 
 export const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
   "not-asked": "Not sent: this chat no longer asks it.",
+  unconfirmed: "Message sent. Check the chat to see whether the decision was recorded.",
   failed: "Not sent. Send again, or answer in the chat.",
   unknown: "Not known if it was sent. Check the chat before answering again.",
 }
 
-const outcomeWords: Record<SendOutcome, SendOutcomeWord> = {
-  waiting: "unknown",
+const outcomeWords: Record<AnswerDelivery, SendOutcomeWord | "awaiting-transcript"> = {
   sent: "sent",
+  stale: "not-asked",
   "not-asked": "failed",
   unknown: "unknown",
+  "awaiting-transcript": "awaiting-transcript",
   refused: "failed",
 }
 
@@ -78,6 +90,20 @@ function questionWord(outcome: QuestionOutcome): SendOutcomeWord {
     case "unknown":
       return "unknown"
   }
+}
+
+export function useWaitingAnswer(decision: WaitingDecision | undefined) {
+  const { viewer } = useDecisionAnswers()
+  const message = decision && entryOf(viewer.messages, decision.item)
+  return useWorkspaceSelector(
+    (state) =>
+      !!decision &&
+      entryOf(viewer.flights, decision.sessionId) === decision.item &&
+      !!message &&
+      selectOutbox(state, decision.sessionId).some(
+        (row) => row.id === message.id && row.delivery?.state === "waiting",
+      ),
+  )
 }
 
 const AnswersContext = createContext<DecisionAnswers | null>(null)
@@ -103,19 +129,65 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
     change({ type: "listed", listed })
   }, [change, listed])
 
+  const confirm = useCallback(
+    async (sessionId: string, askId: string, text: string) => {
+      const decisions = await readNow(sessionId)
+      const outcome = decisions?.find((one) => one.ask.askId === askId)?.outcome
+      return outcome?.state === "decided" && !outcome.auto && outcome.text === text.trim()
+        ? ("sent" as const)
+        : ("unconfirmed" as const)
+    },
+    [readNow],
+  )
+
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const lifetime = new AbortController()
+    active.current = lifetime
+    const stop = watchUnconfirmedAnswers(
+      store,
+      async (sessionId, item, messageId, delivered) => {
+        const message = pendingAnswer(read(), sessionId, item, messageId)
+        if (!message) return
+        const outcome = await (delivered
+          ? confirm(sessionId, item, message.text)
+          : "unknown")
+        if (lifetime.signal.aborted) return
+        change({
+          type: "retired",
+          sessionId,
+          item,
+          messageId,
+          outcome,
+          listed: selectWaitingDecisions(store.getState()),
+        })
+      },
+    )
+    return () => {
+      active.current = null
+      stop()
+      lifetime.abort()
+    }
+  }, [change, confirm, read, store])
+
   const send = useCallback(
-    (each: WaitingDecision, text: string) => {
+    (each: WaitingDecision, text: string, retryId?: string) => {
+      const lifetime = active.current
+      if (!lifetime) return Promise.resolve(false)
       const askId = each.ask.askId
       const sessionId = each.sessionId
       const current = selectWaitingDecisions(store.getState())
       const prior = entryOf(read().messages, askId)
-      const retry =
-        prior !== undefined &&
-        prior.text === text &&
-        selectOutbox(store.getState(), sessionId).some(
-          (message) => message.id === prior.id && message.delivery?.state === "failed",
-        )
-      const message = retry ? prior : { id: crypto.randomUUID(), text }
+      const candidate = retryId ?? (prior?.text === text ? prior.id : undefined)
+      const retry = selectOutbox(store.getState(), sessionId).find(
+        (row) =>
+          row.id === candidate &&
+          row.expectedAskId === askId &&
+          row.delivery?.state === "failed" &&
+          messageText(row) === text.trim(),
+      )
+      if (retryId !== undefined && !retry) return Promise.resolve(false)
+      const message = { id: retry?.id ?? crypto.randomUUID(), text }
       const { before, after } = change({
         type: "send",
         sessionId,
@@ -135,26 +207,35 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
       }
       const going = retry
         ? resendMessage({ sessionId, messageId: message.id, initiator: "person" })
-        : sendMessage({ sessionId, text, messageId: message.id, initiator: "person" })
-      return dispatch(going).then((outcome) => {
-        const word = outcomeWords[outcome]
-        const { after: settled } = change({
+        : sendMessage({
+            sessionId,
+            text,
+            messageId: message.id,
+            expectedAskId: askId,
+            initiator: "person",
+          })
+      return observeAnswerDelivery(
+        store,
+        sessionId,
+        message.id,
+        going,
+        lifetime.signal,
+      ).then(async (result) => {
+        if (!result || lifetime.signal.aborted) return false
+        const word =
+          result === "sent" ? await confirm(sessionId, askId, text) : outcomeWords[result]
+        if (lifetime.signal.aborted) return false
+        change({
           type: "settled",
           sessionId,
           item: askId,
           outcome: word,
           listed: selectWaitingDecisions(store.getState()),
         })
-        if (word === "sent" && settled.decided.includes(askId))
-          void readNow(sessionId).then((decisions) => {
-            const record = decisions?.find((one) => one.ask.askId === askId)
-            if (record?.outcome.state === "waiting")
-              change({ type: "released", item: askId })
-          })
         return word === "sent"
       })
     },
-    [change, dispatch, read, readNow, store],
+    [change, confirm, read, store],
   )
 
   const answer = useCallback(
@@ -205,6 +286,30 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
 /** The window's answers, or null where no provider holds them (a test, a lone panel). */
 export function useDecisionAnswersIfAny(): DecisionAnswers | null {
   return useContext(AnswersContext)
+}
+
+export function useRetryMessage(sessionId: string) {
+  const store = useWorkspaceStore()
+  const dispatch = useWorkspaceDispatch()
+  const send = useDecisionAnswersIfAny()?.send
+  return useCallback(
+    async (messageId: string) => {
+      const state = store.getState()
+      const row = selectOutbox(state, sessionId).find((each) => each.id === messageId)
+      if (row?.delivery?.state !== "failed" || !resendable(row.delivery)) return
+      if (row.expectedAskId === undefined) {
+        await dispatch(resendMessage({ sessionId, messageId, initiator: "person" }))
+        return
+      }
+      const decision = selectWaitingDecisions(state).find(
+        (each) =>
+          each.sessionId === sessionId && !each.page && each.item === row.expectedAskId,
+      )
+      if (decision) await send?.(decision, messageText(row), row.id)
+      else dispatch(refuseStaleAnswer(sessionId, row))
+    },
+    [dispatch, send, sessionId, store],
+  )
 }
 
 export function useDecisionAnswers(): DecisionAnswers {

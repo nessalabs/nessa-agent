@@ -170,9 +170,8 @@ pub trait ProviderSessionBackend: Send + Sync {
     ) -> ProviderOperationFuture<'a, SteeringOutcome> {
         Box::pin(async move {
             started();
-            Err(ProviderOperationFailure::new(
+            Err(ProviderOperationFailure::before_effect(
                 AgentError::Unsupported("provider does not support steering".into()),
-                ProviderSessionState::Usable,
             ))
         })
     }

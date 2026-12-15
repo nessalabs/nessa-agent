@@ -116,6 +116,7 @@ export type Delivery =
       readonly diagnostic?: FailureDiagnostic
       readonly model?: ModelRef
       readonly selectionApplied?: true
+      readonly answerUnconfirmed?: true
     }
 
 export const refusedOpening = (delivery: Delivery | undefined): boolean =>
@@ -232,6 +233,7 @@ export interface TurnMessage {
   /** Latest published execution observed when this local message began. */
   readonly observedInput?: string | null
   readonly delivery?: Delivery
+  readonly expectedAskId?: string
   readonly selection?: ModelSelection
   readonly selectionIntent?: "guard" | "pick" | "retry"
   readonly attempt?: ModelAttempt

@@ -106,7 +106,7 @@ use super::{
     ObservedConversations, OwnerAccess, PairedAccess, PairedParty, Reader, RevisionHold,
     RuntimeReadiness, ShareGrants, StopFailure, SubmittedMessage, UnfinishedDeletions,
 };
-use crate::application::{ConversationAgentSwitch, SwitchAuditPhase};
+use crate::application::{AnswerAttempt, ConversationAgentSwitch, SwitchAuditPhase};
 use crate::domain::{
     Conversation, ConversationDeletion, Creation, ProviderSessionErasure, ProviderSessionLink,
     ToolSource,
@@ -2913,11 +2913,13 @@ impl ConversationService {
                                 if let Some(switch) = &plan.switch {
                                     service.audit_switch(switch, SwitchAuditPhase::Opened).await?;
                                     if agent.approval_mode() != Some(provider_approval_mode(plan.approval_mode))
-                                        || agent.provider_identity().model_id() != plan.model.as_str()
+                                        || identity != switch.catalog_identity
                                     {
                                         return Err(ConversationError::ApprovalModeUncertain);
                                     }
-                                    service.audit_switch(switch, SwitchAuditPhase::Verified).await?;
+                                    let bound = switch.bind_target(agent.provider_identity())?;
+                                    service.inner.metadata.bind_switch_target(bound.clone()).await?;
+                                    service.audit_switch(&bound, SwitchAuditPhase::Verified).await?;
                                 }
                                 agent.authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
                                     .map_err(ConversationError::Agent)
@@ -4271,6 +4273,8 @@ impl ConversationService {
             });
             if committed.incarnation() != incarnation
                 || committed.status().freshness() == CommittedFreshness::Unknown
+                || !committed.unreadable().is_empty()
+                || committed.unreadable_truncated()
                 || reached.is_some_and(|last| committed.downloaded() <= last)
             {
                 return Err(ConversationError::Unavailable);
@@ -4915,15 +4919,20 @@ impl ConversationService {
                 (_, Some(guard)) => SelectionHeld::of_guard(guard),
                 _ => unreachable!(),
             };
-            service
-                .recover_submission_selection(held_selection, &id, &caller)
-                .await?;
+            if writer.opens_nothing() {
+                service.refuse_pending_model_change(&id, &caller).await?;
+            } else {
+                service
+                    .recover_submission_selection(held_selection, &id, &caller)
+                    .await?;
+            }
             if nudge::settled_execution(&execution_id).is_some()
                 && !matches!(writer, Writer::Nudge(_))
             {
                 Err(ConversationError::InvalidInput)?;
             }
             let actor = caller.actor()?;
+            let expected_ask_id = message.expected_ask_id.clone();
             let expected_selection = message.expected_selection.clone();
             let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
@@ -5335,6 +5344,7 @@ impl ConversationService {
                     .await
                 {
                     Ok(origin) => Some(origin),
+                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
                     Err(error) => {
                         tracing::warn!(%id, ?error, "who sent the message could not be read");
                         None
@@ -5461,66 +5471,6 @@ impl ConversationService {
                     reserved_output_tokens: reserved,
                 }
             };
-            // Just before the enqueue, still under the submission lock, which
-            // every submission to this conversation takes: an app's message is
-            // for the opening it was admitted in, its mount not released
-            // (`m10_a_release_before_the_submission_lock_refuses_the_message`).
-            writer.still_admitted(&live)?;
-            // Idle: nothing runs and nothing waits, so a message admitted now
-            // starts at once, with nothing ahead of it to reorder or remove.
-            // Only such a message carries what apps hold
-            // (`c10_a_message_queued_behind_a_turn_carries_no_context_and_leaves_it_held`),
-            // and an app's own message is only ever admitted so
-            // (`m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs`).
-            // A retry is the agent's to settle, whatever runs now.
-            let idle = !known && live.agent.idle_for_approval_change().await;
-            if writer.is_app() && !known && !idle {
-                return Err(ConversationError::TurnRunning.into());
-            }
-            // Past every refusal that takes nothing (M10's recheck above, and
-            // `turn_running`): a message admitted while idle takes what is
-            // held, and from here they are its own. A release or an end finds
-            // them gone, and a mount's newer update is held anew
-            // (`c9_a_message_takes_the_contexts_and_a_release_meanwhile_drops_none`).
-            // What it took is this task's own: should the task end, however,
-            // before the agent was asked, each is reported dropped unsent as
-            // it goes (row C11).
-            // An earlier offer of this message to this same agent, refused
-            // to be offered again, took them already: they are offered again
-            // as they were. One taken from an agent since replaced, or not
-            // carried now, is reported dropped unsent as it goes.
-            let mut taken = None;
-            let offered_before = carried
-                .lock()
-                .expect("carried contexts")
-                .take()
-                .filter(|(from, _)| std::sync::Weak::ptr_eq(from, &Arc::downgrade(&live)))
-                .map(|(_, took)| took);
-            let contexts = match known {
-                true => request.user_message.app_model_context().to_vec(),
-                false if idle && !writer.is_internal() => {
-                    let took = offered_before.unwrap_or_else(|| live.app_reviews.take_held());
-                    let contexts = took.contexts();
-                    taken = Some(took);
-                    contexts
-                }
-                false => Vec::new(),
-            };
-            let message = message
-                .sent_by(writer.sender())
-                .with_app_model_context(contexts)
-                .map_err(|_| ConversationError::InvalidInput)?;
-            if let Some(rules) = service.inner.permission_rules.get() {
-                rules.arm(
-                    &id.to_string(),
-                    &execution,
-                    writer.offers_remember() && matches!(initiation.initiator(), Initiator::Owner),
-                );
-            }
-            let request = ExecutionRequest {
-                user_message: message.clone(),
-                ..request
-            };
             // A fresh Drive turn names the grant and revision admission
             // read. The note verdict is taken before that grant is held, so
             // a slow verdict does not block a revoke. A retry of a turn
@@ -5566,6 +5516,111 @@ impl ConversationService {
                 revision_hold = Some(grants.hold_revision(&id, &receiver, revision).await?);
                 saved_grant = Some((grants, receiver, revision));
             }
+            // Just before the enqueue, still under the submission lock, which
+            // every submission to this conversation takes: an app's message is
+            // for the opening it was admitted in, its mount not released
+            // (`m10_a_release_before_the_submission_lock_refuses_the_message`).
+            writer.still_admitted(&live)?;
+            // Idle: nothing runs and nothing waits, so a message admitted now
+            // starts at once, with nothing ahead of it to reorder or remove.
+            // Only such a message carries what apps hold
+            // (`c10_a_message_queued_behind_a_turn_carries_no_context_and_leaves_it_held`),
+            // and an app's own message is only ever admitted so
+            // (`m11_an_apps_message_waits_for_nobody_it_is_refused_while_a_turn_runs`).
+            // A retry is the agent's to settle, whatever runs now.
+            let idle = !known && live.agent.idle_for_approval_change().await;
+            if writer.is_app() && !known && !idle {
+                return Err(ConversationError::TurnRunning.into());
+            }
+            let personal = caller.surface_id != AUTO_PICK_SURFACE && writer.is_person();
+            let _ordinary_writing =
+                (personal && expected_ask_id.is_none()).then(|| service.person_writing(&id));
+            let answered = match &origin {
+                Some(origin) if personal => match service
+                    .waiting_ask_answered(
+                        &id,
+                        origin.as_ref(),
+                        &caller,
+                        initiation.initiator(),
+                        expected_ask_id.as_deref(),
+                    )
+                    .await
+                {
+                    Ok(answer) => answer,
+                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
+                    Err(error) => {
+                        tracing::warn!(%id, ?error, "the waiting ask could not be read");
+                        None
+                    }
+                },
+                _ => None,
+            };
+            if expected_ask_id.is_some() && answered.is_none() {
+                return Err(ConversationError::AskChanged.into());
+            }
+            let (answered, mut answer_writes) =
+                answered.map(turn_origins::AnsweredAsk::into_parts).unzip();
+            if let Some(ask) = answered.as_deref() {
+                service
+                    .inner
+                    .summaries
+                    .bind_answer(
+                        &id,
+                        ask,
+                        AnswerAttempt {
+                            execution: execution.clone(),
+                            actor: actor.clone(),
+                        },
+                    )
+                    .await?;
+            }
+            let _answer_writing = expected_ask_id
+                .as_ref()
+                .map(|_| service.person_writing(&id));
+            // Past every refusal that takes nothing (M10's recheck above, and
+            // `turn_running`): a message admitted while idle takes what is
+            // held, and from here they are its own. A release or an end finds
+            // them gone, and a mount's newer update is held anew
+            // (`c9_a_message_takes_the_contexts_and_a_release_meanwhile_drops_none`).
+            // What it took is this task's own: should the task end, however,
+            // before the agent was asked, each is reported dropped unsent as
+            // it goes (row C11).
+            // An earlier offer of this message to this same agent, refused
+            // to be offered again, took them already: they are offered again
+            // as they were. One taken from an agent since replaced, or not
+            // carried now, is reported dropped unsent as it goes.
+            let mut taken = None;
+            let offered_before = carried
+                .lock()
+                .expect("carried contexts")
+                .take()
+                .filter(|(from, _)| std::sync::Weak::ptr_eq(from, &Arc::downgrade(&live)))
+                .map(|(_, took)| took);
+            let contexts = match known {
+                true => request.user_message.app_model_context().to_vec(),
+                false if idle && !writer.is_internal() => {
+                    let took = offered_before.unwrap_or_else(|| live.app_reviews.take_held());
+                    let contexts = took.contexts();
+                    taken = Some(took);
+                    contexts
+                }
+                false => Vec::new(),
+            };
+            let message = message
+                .sent_by(writer.sender())
+                .with_app_model_context(contexts)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            if let Some(rules) = service.inner.permission_rules.get() {
+                rules.arm(
+                    &id.to_string(),
+                    &execution,
+                    writer.offers_remember() && matches!(initiation.initiator(), Initiator::Owner),
+                );
+            }
+            let request = ExecutionRequest {
+                user_message: message.clone(),
+                ..request
+            };
             // Marked before the agent is asked, so a restart from here on
             // finds this conversation and resumes the turn (`resumption`).
             service.mark_unfinished(&id).await?;
@@ -5579,18 +5634,6 @@ impl ConversationService {
             // Saved as started by whom it was admitted for: the owner, or
             // the Drive grant as it stood at admission, its tools checked
             // (rows J15 and J27).
-            // A shared person's message answers what was asked of them; the
-            // chat is opened as its owner, so they are named from the turn.
-            let sender = match initiation.initiator() {
-                Initiator::Shared(person) => match PrincipalId::new(person.person()) {
-                    Ok(principal_id) => ConversationCaller {
-                        principal_id,
-                        ..caller.clone()
-                    },
-                    Err(_) => return Err(ConversationError::InvalidInput.into()),
-                },
-                _ => caller.clone(),
-            };
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
             let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
@@ -5612,28 +5655,12 @@ impl ConversationService {
                         receiver,
                         revision,
                     }));
+                } else if let Some(writes) = answer_writes.take() {
+                    submitter = submitter.with_after_save(Arc::new(ReleaseAnswer(
+                        std::sync::Mutex::new(Some(writes)),
+                    )));
                 }
             }
-            // The owner's new message is their answer to whatever the agent
-            // asked them (`ask_owner`), a tapped choice or not. Someone it is
-            // shared with, a continuation, or an external event sent for the
-            // owner does not answer it. Read before the agent has the
-            // message, so a question it asks after it is not taken for the
-            // one answered; taken down with the message's summary below.
-            // Auto-pick answers nothing here: it recorded its answer before
-            // it sent it (`auto_picks.rs`), so whatever is waiting now is
-            // newer, and the owner's.
-            let auto = caller.surface_id == AUTO_PICK_SURFACE;
-            // Held until the message's summary is written, below.
-            let _writing = (!auto && writer.is_person()).then(|| service.person_writing(&id));
-            let answered = match &origin {
-                Some(origin) if !auto && writer.is_person() => {
-                    service
-                        .waiting_ask_answered(&id, origin.as_ref(), &sender)
-                        .await
-                }
-                _ => None,
-            };
             let delivery = match (mode, notes) {
                 (SubmissionMode::Queue, Some(candidates)) => live
                     .agent
@@ -5725,7 +5752,7 @@ impl ConversationService {
             // the list never shows the message and the question still up.
             if !known && !writer.is_internal() {
                 service
-                    .summarize_message(&id, &message, answered.as_ref())
+                    .summarize_message(&id, &message, answered.as_deref(), answer_writes)
                     .await;
             }
             match delivery {
@@ -6327,7 +6354,8 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         message: &UserMessage,
-        answered: Option<&turn_origins::AnsweredAsk>,
+        answered: Option<&str>,
+        writes: Option<OwnedMutexGuard<()>>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
@@ -6335,14 +6363,10 @@ impl ConversationService {
             .first()
             .map(LinkedFile::name)
             .or_else(|| message.uploads().first().map(|file| file.name()));
-        self.change_summary(id, |previous| {
+        self.change_summary(id, writes, |previous| {
             Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
-                    .answering(
-                        answered.map(turn_origins::AnsweredAsk::ask_id),
-                        message.text_str(),
-                        false,
-                    ),
+                    .answering(answered, message.text_str(), false, at_ms),
             )
         })
         .await;
@@ -6350,7 +6374,7 @@ impl ConversationService {
     /// Record in the conversation's summary that the agent replied `reply`.
     async fn summarize_reply(&self, id: &ConversationId, reply: &str) {
         let at_ms = self.inner.clock.unix_milliseconds();
-        self.change_summary(id, |previous| {
+        self.change_summary(id, None, |previous| {
             ConversationSummary::after_reply(previous, reply, at_ms)
         })
         .await;
@@ -6371,9 +6395,13 @@ impl ConversationService {
     async fn change_summary(
         &self,
         id: &ConversationId,
+        writes: Option<OwnedMutexGuard<()>>,
         change: impl FnOnce(Option<&ConversationSummary>) -> Option<ConversationSummary>,
     ) {
-        let _writes = self.inner.records.summary_writes().lock(id).await;
+        let _writes = match writes {
+            Some(writes) => writes,
+            None => self.inner.records.summary_writes().lock(id).await,
+        };
         match load_conversation(self.inner.metadata.as_ref(), id).await {
             Ok(Some(record)) if record.deletion().is_none() => {}
             Ok(_) => return,
@@ -6400,15 +6428,22 @@ impl ConversationService {
         let Some(next) = change(previous.as_ref()) else {
             return;
         };
-        let settled = next.settled().cloned();
-        if let Err(error) = self.inner.summaries.record(id, next).await {
+        if let Err(error) = self.record_summary(id, next).await {
             tracing::warn!(
                 conversation_id = %id,
                 %error,
                 "conversation summary could not be written; the list shows the last one"
             );
-            return;
         }
+    }
+
+    async fn record_summary(
+        &self,
+        id: &ConversationId,
+        next: ConversationSummary,
+    ) -> Result<(), ConversationError> {
+        let settled = next.settled().cloned();
+        self.inner.summaries.record(id, next).await?;
         if let Some(settled) = settled {
             self.inner
                 .decision_traces
@@ -6416,6 +6451,7 @@ impl ConversationService {
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);
+        Ok(())
     }
     /// Reorder the complete pending queue without changing message identities or priority.
     /// Dispatch/removal races return QueueChanged; failed writes may have applied the move.
@@ -9453,6 +9489,26 @@ fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Optio
         }
     }
     (!reply.is_empty()).then_some(reply)
+}
+
+struct ReleaseAnswer(std::sync::Mutex<Option<OwnedMutexGuard<()>>>);
+
+impl AfterSaveCheck for ReleaseAnswer {
+    fn after_save(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<(), AfterSaveRefusal>> + Send + '_>> {
+        Box::pin(async move {
+            drop(
+                self.0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take(),
+            );
+            Ok(())
+        })
+    }
+
+    fn provider_operation_started(&self) {}
 }
 
 /// Whether the saved session still has a turn that names images and has not

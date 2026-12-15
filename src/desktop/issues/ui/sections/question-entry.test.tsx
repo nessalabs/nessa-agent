@@ -107,7 +107,18 @@ async function render({
     ),
   })
   const reads: DecisionSource = {
-    decisions: () => Promise.resolve(decisions),
+    decisions: async () => {
+      const sent = sends(source)[0]?.[1] as { text: string } | undefined
+      if (waiting && sent)
+        return [
+          {
+            ask: waiting,
+            askedAtMs: 1,
+            outcome: { state: "decided", atMs: 2, text: sent.text },
+          },
+        ]
+      return decisions
+    },
     pauseAutoPick: () => Promise.resolve(true),
   }
   const store = testStore(source)

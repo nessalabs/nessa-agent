@@ -1113,10 +1113,9 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 let generation = self.generation.lock().await;
                 if generation.stopped() {
                     started();
-                    return Err(ProviderOperationFailure::new(
-                        AgentError::Closed,
-                        ProviderSessionState::CleanupRequired,
-                    ));
+                    return Err(
+                        ProviderOperationFailure::before_effect(AgentError::Closed).fenced()
+                    );
                 }
                 generation.commands.clone()
             };
@@ -1137,12 +1136,11 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 .await
                 .map_err(|error| {
                     started();
-                    let state = if error == AgentError::Closed {
-                        ProviderSessionState::CleanupRequired
+                    if error == AgentError::Closed {
+                        ProviderOperationFailure::before_effect(error).fenced()
                     } else {
-                        ProviderSessionState::Usable
-                    };
-                    ProviderOperationFailure::new(error, state)
+                        ProviderOperationFailure::before_effect(error)
+                    }
                 })?;
             let prompt = DispatchedPrompt {
                 input,
@@ -1155,7 +1153,7 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
             )
             .map_err(|error| {
                 started();
-                ProviderOperationFailure::new(error, ProviderSessionState::Usable)
+                ProviderOperationFailure::before_effect(error)
             })?;
             // The harness has the steer. The host may release what it held
             // until this handoff, before the response wait below.
@@ -1315,12 +1313,11 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
         deadline: Option<ClockInstant>,
     ) -> Result<ExecutionRequest, ProviderOperationFailure> {
         let clock = &*self.factory.config.clock;
-        let refused = |error| ProviderOperationFailure::new(error, ProviderSessionState::Usable);
+        let refused = ProviderOperationFailure::before_effect;
         // A resolver's diagnostic says nothing about the native connection.
         // Only this backend's close or channel observation can retire it.
-        let context_closed = || {
-            ProviderOperationFailure::new(AgentError::Closed, ProviderSessionState::CleanupRequired)
-        };
+        let context_closed =
+            || ProviderOperationFailure::before_effect(AgentError::Closed).fenced();
         if closing.has_changed().unwrap_or(true) || commands.is_closed() {
             return Err(context_closed());
         }
@@ -1344,10 +1341,7 @@ impl<P: AcpProfile + Clone> AcpSession<P> {
         match answer {
             // Keep a known source failure as the cause, even when independent
             // close evidence now requires cleanup. Diagnostics never retire it.
-            Err(failure) if context_lost => Err(ProviderOperationFailure::new(
-                failure.into_error(),
-                ProviderSessionState::CleanupRequired,
-            )),
+            Err(failure) if context_lost => Err(failure.fenced()),
             Err(failure) => Err(failure),
             Ok(_) if context_lost => Err(context_closed()),
             // A ready success cannot authorize dispatch after its budget.

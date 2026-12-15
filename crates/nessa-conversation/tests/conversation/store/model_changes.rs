@@ -6,8 +6,10 @@ use crate::application::{
     ConversationModelRequest, ConversationModelRequestState, ConversationModelSelection,
     ConversationRepository, SelectionRecord, SwitchOrigin,
 };
+use crate::infrastructure::ConversationStoreOpenError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
+use nessa_local_database::OpenError;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
@@ -333,6 +335,10 @@ fn switch(m: &ConversationModelRequest, origin: SwitchOrigin) -> ConversationAge
         initiator_principal_id: m.initiator_principal_id.clone(),
         initiator_surface_id: m.initiator_surface_id.clone(),
         origin,
+        prior_identity: m.prior_identity.clone(),
+        catalog_identity: m.requested_identity.clone(),
+        requested_identity: (origin == SwitchOrigin::SetModelFallback)
+            .then(|| m.requested_identity.clone()),
         prior_agent: m.agent,
         prior_model: m.prior_model.clone(),
         prior_mode: m.prior_approval_mode,
@@ -430,6 +436,10 @@ async fn spec_model_040_resolver_damaged_metadata() {
         "UPDATE model_requests SET agent='codex'",
         "UPDATE agent_switches SET prior_mode='auto'",
         "UPDATE agent_switches SET requested_at_ms=999",
+        "UPDATE agent_switches SET prior_provider='other'",
+        "UPDATE agent_switches SET requested_provider='other'",
+        "UPDATE agent_switches SET prior_context='other'",
+        "UPDATE agent_switches SET requested_context='other'",
         "UPDATE agent_switches SET prior_model='other'",
         "UPDATE agent_switches SET requested_model='other'",
         "UPDATE agent_switches SET failure_code='unrecognized'",
@@ -582,4 +592,42 @@ async fn spec_model_033_s20_mode_change_conflict() {
         .await
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn the_draft_v19_switch_without_identity_evidence_is_refused_in_place() {
+    let opened = opened();
+    drop(opened.store);
+    let db = raw(&opened.path);
+    let version = || {
+        db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+            .unwrap()
+    };
+    assert_eq!(version(), 19);
+    for column in [
+        "prior_provider",
+        "prior_context",
+        "catalog_provider",
+        "catalog_context",
+        "requested_provider",
+        "requested_context",
+    ] {
+        db.execute_batch(&format!("ALTER TABLE agent_switches DROP COLUMN {column};"))
+            .unwrap();
+    }
+    let shape = || {
+        db.query_row(
+            "SELECT sql FROM sqlite_master WHERE name='agent_switches'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap()
+    };
+    let before = shape();
+    assert!(matches!(
+        LocalConversationStore::open(&opened.path),
+        Err(ConversationStoreOpenError::Metadata(OpenError::Damaged(_)))
+    ));
+    assert_eq!(shape(), before);
+    assert_eq!(version(), 19);
 }

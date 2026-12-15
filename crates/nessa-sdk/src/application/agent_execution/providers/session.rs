@@ -265,10 +265,7 @@ impl ProviderSession {
         Box::pin(async move {
             if let Err(error) = self.validate_with_capabilities(capabilities, &input) {
                 started();
-                return Err(ProviderOperationFailure::new(
-                    error,
-                    ProviderSessionState::Usable,
-                ));
+                return Err(ProviderOperationFailure::before_effect(error));
             }
             let session = self.clone();
             let binding = capabilities.clone();

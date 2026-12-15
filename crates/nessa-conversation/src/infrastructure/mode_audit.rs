@@ -224,6 +224,7 @@ mod tests {
     use crate::application::ConversationModeRequestState;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
+    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     struct TestClock(AtomicU64);
@@ -341,6 +342,7 @@ mod tests {
         )
         .unwrap();
         let actor = request();
+        let target = ProviderIdentity::new("gateway-test", "second-model", "test").unwrap();
         let switch = ConversationAgentSwitch {
             conversation_id: actor.conversation_id,
             organization_id: actor.organization_id,
@@ -351,6 +353,9 @@ mod tests {
             prior_mode: ConversationApprovalMode::Full,
             target_mode: ConversationApprovalMode::Ask,
             failure_code: Some(ConversationErrorCode::AgentSignInRequired),
+            prior_identity: ProviderIdentity::new("gateway-test", "test", "test").unwrap(),
+            catalog_identity: target.clone(),
+            requested_identity: Some(target),
             prior_agent: AgentId::CLAUDE,
             prior_model: ConversationModelId::new("test").unwrap(),
             requested_agent: AgentId::CLAUDE,

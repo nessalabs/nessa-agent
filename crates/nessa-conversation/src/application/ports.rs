@@ -15,7 +15,9 @@ use nessa_protocol::conversation::domain::{
 use nessa_protocol::conversation::view::MAX_DECISIONS_KEPT;
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::{prompts::ImageReference, sessions::ExecutionSessionId};
 use std::{future::Future, num::NonZeroU64, pin::Pin};
 
@@ -399,6 +401,7 @@ pub trait ConversationRepository: Send + Sync {
         &self,
         id: &ConversationId,
     ) -> ConversationFuture<'_, Option<ConversationAgentSwitch>>;
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()>;
     fn note_switch_failure(
         &self,
         id: &ConversationId,
@@ -709,6 +712,17 @@ pub struct ListedConversation {
 /// and a summary that could not be written leaves the list stale, never the
 /// conversation broken.
 pub trait ConversationSummaries: Send + Sync {
+    fn bind_answer(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        attempt: AnswerAttempt,
+    ) -> ConversationFuture<'_, ()>;
+    fn answer_attempt(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, Option<AnswerAttempt>>;
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<ConversationSummary>>;
     /// Replace the conversation's summary with `summary`. A deleted identity
     /// refuses late writes, preserving its catalogue deletion marker.
@@ -755,6 +769,12 @@ pub trait ConversationSummaries: Send + Sync {
     ) -> ConversationFuture<'_, ()>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnswerAttempt {
+    pub execution: ExecutionId,
+    pub actor: ActionContext,
+}
+
 /// A decision auto-pick may answer: still waiting, not paused, with who owns
 /// its conversation and how their decisions behave.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -781,6 +801,7 @@ pub struct SubmittedImage {
 /// and a caller that forgets one should not compile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubmittedMessage {
+    pub expected_ask_id: Option<String>,
     pub expected_selection: Option<(AgentId, ConversationModelId)>,
     /// Non-image uploads held by this conversation.
     pub uploads: Vec<SubmittedUpload>,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import type { ConversationExpectedSelection, ConversationView } from "@nessa/client"
 import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chat, openChat, pickModel } from "../../turns/pages/chat.ts"
+import { answerReviewCard, chat, openChat, pickModel } from "../../turns/pages/chat.ts"
 import { seedConversation, STEP_MS } from "../../turns/turns.ts"
 
 async function visibleRow(row: Locator) {
@@ -13,6 +13,52 @@ async function visibleRow(row: Locator) {
   })
   assert.ok(size.width > 0 && size.height > 0 && size.overflow <= 1, JSON.stringify(size))
   return size
+}
+
+async function captionContrast(row: Locator) {
+  const root = row.page().locator("html")
+  const original = await root.evaluate((el) => el.classList.contains("dark"))
+  const readings = []
+  try {
+    for (const theme of ["light", "dark"]) {
+      await root.evaluate(
+        (el, dark) => el.classList.toggle("dark", dark),
+        theme === "dark",
+      )
+      const png = await row.screenshot({
+        animations: "disabled",
+        scale: "css",
+        timeout: STEP_MS,
+      })
+      const ratio = await row
+        .locator(".workspace-unsent-why")
+        .evaluate(async (caption, data) => {
+          const image = new Image()
+          image.src = "data:image/png;base64," + data
+          await image.decode()
+          const ctx = document.createElement("canvas").getContext("2d")
+          if (!ctx) throw new Error("Missing canvas for caption contrast")
+          ctx.drawImage(image, 0, 0)
+          const luminance = () => {
+            const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (byte) => {
+              const value = byte / 255
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+            })
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+          }
+          const background = luminance()
+          ctx.fillStyle = getComputedStyle(caption).color
+          ctx.fillRect(0, 0, 1, 1)
+          const text = luminance()
+          return (Math.max(background, text) + 0.05) / (Math.min(background, text) + 0.05)
+        }, png.toString("base64"))
+      assert.ok(ratio >= 4.5, `${theme} caption contrast ${ratio}:1`)
+      readings.push({ theme, ratio })
+    }
+  } finally {
+    await root.evaluate((el, dark) => el.classList.toggle("dark", dark), original)
+  }
+  return readings
 }
 
 export default story(
@@ -36,6 +82,7 @@ export default story(
         "codex",
         `Choose a model in ${engine}`,
         abort,
+        "ask",
       )
       const view: ConversationView = await client.conversation.read(conversationId)
       type ListedModel = { modelId: string; displayName: string }
@@ -66,6 +113,8 @@ export default story(
       try {
         const sent: unknown[] = []
         const messages: { executionId: string; text: string }[] = []
+        const answers: { executionId: string; expectedAskId: string; text: string }[] = []
+        let loseAnswer: (() => void) | undefined
         let teamModel: string | undefined
         const teamId = "group-rows"
         let frames = 0
@@ -109,8 +158,23 @@ export default story(
               frame.method === "conversation.send" ||
               frame.method === "conversation.steer"
             ) {
+              const { executionId, text, expectedAskId } = frame.params
+              if (expectedAskId) {
+                answers.push({ executionId, expectedAskId, text })
+                const refuse = (code: string) =>
+                  socket.send(
+                    JSON.stringify({
+                      type: "res",
+                      id: frame.id,
+                      ok: false,
+                      error: { code, message: code },
+                    }),
+                  )
+                if (answers.length === 1) refuse("invalid_request")
+                else loseAnswer = () => refuse("submission_unresolved")
+                return
+              }
               sent.push(frame.params.expectedSelection)
-              const { executionId, text } = frame.params
               messages.push({ executionId, text })
               sentAfter.push(frames)
               socket.send(
@@ -161,6 +225,7 @@ export default story(
         await field.press("Enter")
         const changed = pane.locator("[data-unsent].workspace-unsent")
         const changedSize = await visibleRow(changed)
+        const changedContrast = await captionContrast(changed)
         assert.ok(
           (await changed.innerText()).includes("The model changed in another window"),
         )
@@ -185,7 +250,49 @@ export default story(
         await changed.locator("[data-unsent-dismiss]").click()
         await codex.queueTurn({
           steps: [
+            {
+              do: "tool",
+              title: "Ask for a decision",
+              call: {
+                server: "nessa-agents",
+                tool: "ask_owner",
+                arguments: {
+                  question: "Keep the current format?",
+                  choices: [
+                    { label: "Keep it", consequence: "The format stays the same." },
+                    { label: "Change it", consequence: "The format changes." },
+                  ],
+                  recommended: 0,
+                  reason: "Keep the scripts working.",
+                },
+              },
+            },
             { do: "text", chunks: ["Working until stopped."] },
+            {
+              do: "permission",
+              title: "Review the format",
+              kind: "execute",
+              rawInput: { command: "echo format" },
+              allow: [{ do: "text", chunks: ["Reviewing the format."] }],
+              deny: [{ do: "text", chunks: ["Review declined."] }],
+            },
+            {
+              do: "tool",
+              title: "Ask a new question",
+              call: {
+                server: "nessa-agents",
+                tool: "ask_owner",
+                arguments: {
+                  question: "Keep the new title?",
+                  choices: [
+                    { label: "Keep it", consequence: "The title stays the same." },
+                    { label: "Change it", consequence: "The title changes." },
+                  ],
+                  recommended: 0,
+                  reason: "Make the title clear.",
+                },
+              },
+            },
             { do: "wait-cancel" },
           ],
         })
@@ -201,10 +308,89 @@ export default story(
         await field.press("Enter")
         const waiting = pane.locator("[data-waiting-model]")
         const waitingSize = await visibleRow(waiting)
+        const waitingContrast = await captionContrast(waiting)
         assert.ok((await waiting.innerText()).includes("Waiting for this turn to finish"))
         await waiting.getByRole("button", { name: "Remove" }).click()
         await waiting.waitFor({ state: "detached", timeout: STEP_MS })
+        await pane.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
+        const decisions = page.locator(chat.decisionsView)
+        await decisions
+          .locator('[data-decisions-choice="Keep it"]')
+          .click({ timeout: STEP_MS })
+        const decide = decisions.locator("[data-decisions-send]")
+        await decide.click({ timeout: STEP_MS })
+        const status = decisions.locator("[data-decisions-waiting]")
+        await status.waitFor({ state: "visible", timeout: STEP_MS })
+        assert.equal(await decisions.locator("[data-decisions-failure]").count(), 0)
+        assert.ok(await decide.isDisabled())
+        const queued = await status.innerText()
+        await page.keyboard.press("Escape")
+        await decisions.waitFor({ state: "detached", timeout: STEP_MS })
+        assert.equal(await waiting.locator(".workspace-unsent-why").innerText(), queued)
+        await waiting.getByRole("button", { name: "Remove" }).click()
+        await waiting.waitFor({ state: "detached", timeout: STEP_MS })
+        const original = await pane
+          .locator("[data-owner-ask]")
+          .getAttribute("data-owner-ask")
+        assert.ok(original)
+        await pane.locator("[data-chat-context-button]").click({ timeout: STEP_MS })
+        await pane
+          .locator('[data-chat-context-open="decisions"]')
+          .click({ timeout: STEP_MS })
+        const dialog = page.locator("[data-decisions-dialog]")
+        await dialog.locator('[data-decisions-pick="0"]').click({ timeout: STEP_MS })
+        const answer = dialog.locator("[data-decisions-send]")
+        await answer.click({ timeout: STEP_MS })
+        const dialogStatus = dialog.locator("[data-decisions-waiting]")
+        const dialogSize = await visibleRow(dialogStatus)
+        assert.equal(await dialogStatus.innerText(), queued)
+        assert.equal(await dialog.locator("[data-decisions-failure]").count(), 0)
+        assert.ok(await answer.isDisabled())
+        await page.keyboard.press("Escape")
+        await dialog.waitFor({ state: "detached", timeout: STEP_MS })
+        await pane.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
+        await status.waitFor({ state: "visible", timeout: STEP_MS })
+        assert.ok(await decide.isDisabled())
+        await page.keyboard.press("Escape")
+        await decisions.waitFor({ state: "detached", timeout: STEP_MS })
+        assert.equal(await waiting.count(), 1)
+        await answerReviewCard(
+          client,
+          page,
+          conversationId,
+          "allow",
+          abort,
+          "Review the format",
+        )
+        const replaced = await waitFor(
+          () => client.conversation.decisions(conversationId),
+          ({ decisions }) =>
+            decisions.some(
+              ({ ask, outcome }) =>
+                ask.askId === original && outcome?.state === "replaced",
+            ),
+          abort,
+          "the new question to replace the queued answer’s original ask",
+        )
+        const replacement = replaced.decisions.find(({ ask }) => ask.askId === original)
+          ?.outcome?.by
+        assert.ok(replacement)
+        await pane
+          .locator(`[data-owner-ask="${replacement}"]`)
+          .waitFor({ state: "visible", timeout: STEP_MS })
+        await changed.waitFor({ state: "visible", timeout: STEP_MS })
+        assert.ok(
+          (await changed.innerText()).includes("This question is no longer waiting"),
+        )
+        assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
+        await changed.locator("[data-unsent-dismiss]").click()
         await dock.getByRole("button", { name: "Stop", exact: true }).click()
+        const afterStop = await client.conversation.decisions(conversationId)
+        assert.ok(
+          afterStop.decisions.some(
+            ({ ask, outcome }) => ask.askId === replacement && !outcome,
+          ),
+        )
         assert.deepEqual(sent, [to, to])
         teamModel = current.modelId
         await page.reload({ waitUntil: "domcontentloaded" })
@@ -212,10 +398,63 @@ export default story(
         await teamDock
           .locator('[data-profile-picker][aria-label="Profile: Review"]')
           .waitFor({ timeout: STEP_MS })
+        await pane.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
+        await decisions
+          .locator('[data-decisions-choice="Keep it"]')
+          .click({ timeout: STEP_MS })
+        await decide.click({ timeout: STEP_MS })
+        await decisions.locator("[data-decisions-failure]").waitFor({ timeout: STEP_MS })
+        await page.keyboard.press("Escape")
+        await decisions.waitFor({ state: "detached", timeout: STEP_MS })
+        await changed.locator("[data-unsent-retry]").click({ timeout: STEP_MS })
+        await waitFor(
+          () => answers.length,
+          (count) => count === 2,
+          abort,
+          "answer retry",
+        )
+        await pane.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
+        await decide.waitFor({ timeout: STEP_MS })
+        assert.ok(await decide.isDisabled(), "Decisions enabled during transcript Retry")
+        assert.equal(await decide.innerText(), "Sending")
+        await page.keyboard.press("Escape")
+        await decisions.waitFor({ state: "detached", timeout: STEP_MS })
+        await pane.locator("[data-chat-context-button]").click({ timeout: STEP_MS })
+        await pane
+          .locator('[data-chat-context-open="decisions"]')
+          .click({ timeout: STEP_MS })
+        await answer.waitFor({ timeout: STEP_MS })
+        assert.ok(
+          await answer.isDisabled(),
+          "Chat answer enabled during transcript Retry",
+        )
+        assert.ok(loseAnswer)
+        loseAnswer()
+        await dialog.locator("[data-decisions-failure]").waitFor({ timeout: STEP_MS })
+        assert.ok((await dialog.innerText()).includes("Not known if it was sent"))
+        await page.keyboard.press("Escape")
+        await dialog.waitFor({ state: "detached", timeout: STEP_MS })
+        await client.conversation.submit(
+          client.conversation.prepare(conversationId, "Change it"),
+        )
+        await pane.locator(`[data-owner-ask="${replacement}"]`).waitFor({
+          state: "detached",
+          timeout: STEP_MS,
+        })
+        const unknownSize = await visibleRow(changed)
+        assert.ok((await changed.innerText()).includes("Answer unconfirmed"))
+        assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
+        assert.equal(answers.length, 2)
+        assert.ok(answers[0].executionId)
+        assert.equal(answers[0].expectedAskId, replacement)
+        assert.equal(answers[0].text, "Keep it")
+        assert.deepEqual(answers[1], answers[0])
+        await changed.locator("[data-unsent-dismiss]").click()
         const teamField = teamDock.getByRole("textbox", { name: "Message" }).first()
         await teamField.fill("Review the original words")
         await teamField.press("Enter")
         const teamSize = await visibleRow(changed)
+        const teamContrast = await captionContrast(changed)
         const retry = changed.locator("[data-unsent-retry]")
         assert.equal(await retry.innerText(), "Retry")
         teamModel = target.modelId
@@ -240,6 +479,14 @@ export default story(
             changedSize,
             waitingSize,
             teamSize,
+            unknownSize,
+            guardedAttempts: answers.length,
+            changedContrast,
+            waitingContrast,
+            teamContrast,
+            queued,
+            dialogSize,
+            replacementWaiting: true,
             beforeRetry,
             sentAfter,
           }),

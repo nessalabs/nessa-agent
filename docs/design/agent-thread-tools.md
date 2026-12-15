@@ -69,9 +69,48 @@ A message refused on its way writes no summary and answers nothing, and
 neither does a message from someone the conversation is shared with, a
 usage-limit continuation or an external event the gateway sends for the
 owner: whether a message is the owner's own is read from the same saved
-facts `read_turn` reads. Known limits: a queued answer the owner later
-removes still took the ask down, and a tapped choice still waiting to send
-when the agent asks again answers the newer ask. Cedar's `owner.ask_owner` (`conversation.ask_owner`) admits
+facts `read_turn` reads. Removing an accepted answer from the queue
+does not restore the question. A reply from a question card carries
+`expectedAskId` on send or steer and on receipt lookup. The command binds
+the ID with the message bytes. Cedar decides whether this person can answer
+the current question. The gateway checks that decision and the exact ID
+before attempting delivery. Under the summary lock it checks again before
+taking app context or arming permission rules, and links the waiting decision
+to the execution and caller about to answer it. The link records an attempt.
+The SDK invocation owns admission and the answer text. The command receipt
+owns replay. Recovery reads committed history without taking a command lease.
+At both checks the gateway compares the question ID before repairing an
+earlier attempt. SDK queue membership or a native injection repairs only
+the matching decision. The SDK records submission time on the initial
+scheduling edge and injection time when it records provider acceptance.
+The decision uses the relevant record time and preserves newer summary
+content. Audit and storage acknowledgements remain independent. Missing
+time or uncertain delivery leaves the attempt pending.
+
+A native steer releases the summary lock once its input is saved, before
+waiting on the provider. A new question can then replace the old one while
+the provider decides whether it took the steer. The later acknowledgement
+leaves that replacement waiting.
+
+| Ordering | Result | Evidence |
+| --- | --- | --- |
+| Question B replaces A before a queued reply to A arrives | Settle with `stale_permission` and no effect. B stays open even when its labels match A. | `a_queued_answer_cannot_answer_the_replacement_ask` |
+| A disappears or changes during preparation | Refuse before taking held app context or arming permissions. The next valid message carries the context. | `a_replacement_during_preparation_refuses_the_answer` |
+| B has an unwritable answer when a reply to A arrives or finishes preparation | Refuse A before reading B’s attempt. Keep B’s binding. | `an_unwritten_answer_blocks_another_request_after_reopen`, `a_replacement_during_preparation_refuses_the_answer` |
+| Binding precedes the first SDK write | Complete history without that execution allows a fresh answer. A mismatched actor fails closed. | `a_bound_answer_requires_matching_saved_evidence` |
+| The cold read reaches its head with an unreadable unit | Keep the binding. A skipped unit could contain the original answer. | `a_cold_history_gap_cannot_clear_a_bound_answer` |
+| ACP releases the lock after refusing preparation or enqueue | A typed pre-send failure permits a fresh answer. A timeout after sending keeps the answer guarded. | `steering_distinguishes_failed_preparation_from_a_lost_reply`, `pending_or_ready_file_preparation_cannot_dispatch_at_steering_expiry` |
+| A restored result or later settlement contradicts non-delivery or injection | Reject the contradiction even when cleanup wraps the original error. | `steering_evidence_survives_settlement_revisions_and_restore` |
+| Native steering fails before the first provider poll or after explicit nonconsumption | The saved refusal leaves the question answerable by a fresh request. | `scheduling_a_close_before_native_steer_is_polled_releases_the_save_check`, `a_bound_answer_requires_matching_saved_evidence` |
+| Only input is saved, or delivery is uncertain after handoff | Block a second answer and auto-pick. | `scheduling_close_interrupts_stalled_native_steering_and_retains_caller_cause`, `scheduling_unsupported_and_ambiguous_steering_are_never_replayed`, `an_unconfirmed_steer_blocks_card_replies_and_auto_pick` |
+| Queue admission or injection survives missing or failed acknowledgement | Recover the recorded answer time and text once. The original command keeps its failure. | `an_injected_answer_recovers_its_record_time_despite_a_failed_audit`, `an_unwritten_answer_blocks_another_request_after_reopen` |
+| The decision write fails after queue admission | Repair from the saved answer, even on exact replay. A fresh request cannot send it twice. | `a_failed_decision_write_recovers_the_admitted_answer` |
+| The decision store remains unavailable after admission | Keep the original receipt and refuse duplicate admission even after reopening. | `an_unwritten_answer_blocks_another_request_after_reopen` |
+| The provider waits on a new question before acknowledging a steer | The new question lands and stays open through acknowledgement. | `a_native_answer_allows_the_provider_to_ask_before_acknowledging` |
+| B is answered, C arrives, then the client retries | Replay the original result. Changing or dropping the bound ID conflicts. | `a_queued_answer_cannot_answer_the_replacement_ask` |
+| An ordinary message arrives without an ID | Continue answering the current question when the sender is eligible. A missed decision write is recovered before a card reply. | `a_queued_answer_cannot_answer_the_replacement_ask`, `a_saved_ordinary_answer_is_recovered_before_another_card_reply` |
+
+Cedar's `owner.ask_owner` (`conversation.ask_owner`) admits
 any turn of the owner's agents on their own live conversation, one another
 agent started included: a coordinator woken by a thread's report is who most
 needs to ask. Asking changes nothing else.
@@ -80,6 +119,7 @@ needs to ask. Asking changes nothing else.
 sequenceDiagram
     participant Agent
     participant Tools as nessa-agents
+    participant Gateway
     participant Meta as metadata summaries.ask
     participant List as list subscription
     participant Window as desktop window
@@ -95,8 +135,18 @@ sequenceDiagram
     Window->>Host: notice titled with the question (review notice path)
     Panel->>Panel: tab added at the end with a dot, not shown
     Window->>Window: card with choices in the chat
-    Window->>Meta: owner's message (a tapped label): its summary write takes the ask down
-    List->>Window: row without ask: card and notice go
+    Window->>Gateway: send the tapped label with expectedAskId
+    Gateway->>Meta: check the waiting question and its addressee
+    alt question changed or sender cannot answer
+        Gateway-->>Window: settle stale_permission without a turn
+    else question still matches
+        Gateway->>Meta: lock, recheck and link the question to this execution
+        opt native steer
+            Gateway->>Meta: release the lock after save, before the provider replies
+        end
+        Gateway->>Meta: after admission, save the message and clear only the answered ID
+        List->>Window: row without ask, card and notice go
+    end
 ```
 
 `request_access {access, reason}` asks the owner to raise the conversation's

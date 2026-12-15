@@ -9,6 +9,7 @@ import {
   wrongStageSentence,
   type StageMismatch,
 } from "../../../host/startup-refusals"
+import type { Delivery } from "../model/transcript"
 import type { WorkspaceFailureReason } from "../model/failure"
 import { LOCAL_GATEWAY_ID } from "../model/gateway-id"
 
@@ -91,8 +92,20 @@ export function commentOnlyShareSentence(ownerName?: string): string {
 }
 
 /** Whether a message that did not go may be sent again from its row. */
-export const resendable = (code: string | undefined): boolean =>
-  code !== "steering_unconfirmed" && code !== "share_comment_only"
+export function resendable(delivery: Extract<Delivery, { state: "failed" }>): boolean {
+  const code = delivery.diagnostic?.code
+  return (
+    !delivery.answerUnconfirmed &&
+    delivery.reason !== "not-waiting" &&
+    code !== "stale_permission" &&
+    code !== "steering_unconfirmed" &&
+    code !== "share_comment_only"
+  )
+}
+
+export const answerUnconfirmed = "Answer unconfirmed"
+
+export const waitingForTurn = "Waiting for this turn to finish"
 
 export function unsentLabel(
   reason: WorkspaceFailureReason,
@@ -105,6 +118,8 @@ export function unsentLabel(
   if (code === "agent_exited" && message) return message
   // A cause the person can fix themselves is named first.
   switch (code) {
+    case "stale_permission":
+      return "This question is no longer waiting"
     case "selection_changed":
       return "The model changed in another window"
     case "model_refresh_failed":

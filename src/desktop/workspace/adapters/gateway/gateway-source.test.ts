@@ -1910,6 +1910,42 @@ describe("every call settles on its own timer (C4)", () => {
 })
 
 describe("a connection that could not be made says why (#419)", () => {
+  it.each(["rejected", "expired", "submitted"] as const)(
+    "[MODEL-080|test|answer-admission-unknown] preserves dispatch certainty when the connection is %s",
+    async (phase) => {
+      const warn = quiet()
+      const gateway = fakeGateway()
+      const connection = deferred<typeof gateway.client>()
+      const { source, advance } = started(gateway, () => connection.promise)
+      const held = deferred<unknown>()
+      gateway.once("send", () => held.promise)
+      const result = source
+        .send({
+          sessionId: conversationS,
+          messageId: "m",
+          expectedAskId: "a".repeat(32),
+          text: "Hello",
+          model,
+          initiator: "person",
+        })
+        .catch((error: unknown) => error)
+      await flush()
+      if (phase === "rejected") connection.reject(new Error("offline"))
+      if (phase === "submitted") connection.resolve(gateway.client)
+      await flush()
+      await advance(timing.callMs)
+      const error = await result
+      if (phase === "expired") connection.resolve(gateway.client)
+      await flush()
+      warn.mockRestore()
+      expect(gateway.count("send")).toBe(phase === "submitted" ? 1 : 0)
+      expect(error).toMatchObject({ reason: "unavailable" })
+      if (phase === "submitted") expect(error).not.toMatchObject({ uncertain: false })
+      else expect(error).toMatchObject({ uncertain: false })
+      source.dispose()
+    },
+  )
+
   const failing = (error: unknown) => started(fakeGateway(), () => Promise.reject(error))
   const unauthorized = new NessaRpcError("unauthorized", "message text nobody parses")
 
@@ -2988,6 +3024,30 @@ describe("writes", () => {
       },
       { method: "subscribe", args: [conversationS, {}] },
     ])
+  })
+
+  it("keeps the original ask on a steer and a queued submission", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(conversationA, view(conversationA, { messages: [running()] }))
+    await source.transcript(conversationA)
+    const expectedAskId = "a".repeat(32)
+    for (const queued of [false, true]) {
+      await source.send({
+        sessionId: conversationA,
+        messageId: queued ? "later" : "now",
+        model,
+        initiator: "person",
+        text: "Answer",
+        expectedAskId,
+        ...(queued ? { queued: true } : {}),
+      })
+    }
+    const sent = gateway.calls.filter((call) => call.method === "send")
+    expect(sent.map(({ args }) => args[4])).toMatchObject([
+      { executionId: "now", expectedAskId, mode: "steering" },
+      { executionId: "later", expectedAskId },
+    ])
+    expect(sent[1].args[4]).not.toHaveProperty("mode")
   })
 
   it("MIDTURN-002: a message typed while another waits is queued behind it, never steered ahead", async () => {
@@ -4538,8 +4598,66 @@ describe("writes", () => {
   })
 })
 
+it.each([false, true])(
+  "[MODEL-080|test|selection-waiters] expires one selection read with another still pending: %s",
+  async (overlap) => {
+    const { gateway, source, advance, updates, follow } = started()
+    gateway.views.set("a", view("a"))
+    follow()
+    await source.transcript("a")
+    const firstFrame = deferred()
+    gateway.once("subscribe", async (normal) => {
+      await firstFrame.promise
+      return normal()
+    })
+    const first = expect(source.transcript("a", "fresh")).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    await advance(timing.callMs / 2)
+    const other = overlap
+      ? expect(source.transcript("a", "fresh")).rejects.toMatchObject({
+          reason: "unavailable",
+        })
+      : undefined
+    await advance(timing.callMs / 2)
+    await first
+    const preference = source.setUsageLimitAutoContinue(true, "person")
+    const result = overlap
+      ? expect(preference).rejects.toMatchObject({ reason: "unavailable" })
+      : expect(preference).resolves.toBeUndefined()
+    await flush()
+    firstFrame.resolve()
+    await Promise.all([other, result])
+    expect(
+      updates.some(
+        (update) =>
+          update.kind === "transcript" && update.transcript.usageLimitAutoContinue,
+      ),
+    ).toBe(!overlap)
+    source.dispose()
+  },
+)
+
 describe("refusals are typed (F)", () => {
   const rpc = (code: string) => new NessaRpcError(code, "message text nobody parses")
+
+  it.each([
+    ["agent_startup_deadline", false],
+    [undefined, true],
+  ] as const)(
+    "[MODEL-080|test|answer-admission-unknown] keeps the client's admission certainty for %s",
+    (code, uncertain) => {
+      const error = new NessaConversationMutationError(
+        "a",
+        "request",
+        "message",
+        code ? rpc(code) : new Error("lost acknowledgement"),
+        async () => {},
+        true,
+      )
+      expect(refusalOf(error)).toMatchObject({ reason: "unavailable", uncertain })
+    },
+  )
 
   it("F1: a deleted conversation, or one not found, is an unknown session", () => {
     expect(refusalOf(rpc("conversation_deleted"))).toMatchObject({
@@ -5985,6 +6103,33 @@ describe("the subscription after a model receipt", () => {
       publish,
     }
   }
+
+  it("[MODEL-080|test|retry-invalid-snapshot-keeps-queue] rejects the idle subscription frame before publishing it to a waiting sibling", async () => {
+    const { gateway, source, store, pick, send, retry, submit } = await chat(true)
+    gateway.once("send", async () => {
+      throw new NessaConversationMutationError(
+        sessionId,
+        "action",
+        "m",
+        rpcCode("selection_changed"),
+        async () => {},
+      )
+    })
+    expect(await send("m")).toBe("refused")
+    pick(switched)
+    expect(await send("sibling")).toBe("waiting")
+    const before = store.getState().workspace
+    gateway.views.set(sessionId, view(sessionId))
+    expect(await retry()).toBe("unknown")
+    await flush()
+    expect(store.getState().workspace.transcripts[sessionId]).toBe(
+      before.transcripts[sessionId],
+    )
+    expect(store.getState().workspace.outbox[sessionId]).toBe(before.outbox[sessionId])
+    expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(0)
+    expect(submit()).toHaveLength(1)
+    source.dispose()
+  })
 
   it("projects the runtime pair while the previous summary is still visible", async () => {
     const { store, source, shown, publish } = await chat()

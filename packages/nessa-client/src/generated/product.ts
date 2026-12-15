@@ -2213,6 +2213,8 @@ export interface ConversationSendParams {
   files: LinkedFile[]
   /** The person said this message aloud and it was transcribed, rather than typed. Kept on the turn's origin audit record as the client's claim; it changes nothing about how the message is handled. Omitted means typed. */
   spoken?: boolean
+  /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
+  expectedAskId?: string
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
   expectedSelection?: ConversationExpectedSelection
 }
@@ -2283,6 +2285,8 @@ export interface ConversationReceiptParams {
   operation: ConversationCommandOperation
   /** Required for submit, steer, and stop. The captured turn. */
   executionId?: string
+  /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
+  expectedAskId?: string
   /** Original submit or steer text. Required for those operations, omitted for create and stop. */
   text?: string
   /** Original submit or steer images, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */

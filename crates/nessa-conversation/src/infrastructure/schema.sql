@@ -124,6 +124,12 @@ CREATE TABLE agent_switches (
     target_mode TEXT NOT NULL CHECK (target_mode IN ('ask','auto','full')),
     failure_code TEXT CHECK (state <> 'applied' OR failure_code IS NULL),
     prior_agent TEXT NOT NULL,
+    prior_provider TEXT NOT NULL,
+    prior_context TEXT NOT NULL,
+    catalog_provider TEXT NOT NULL,
+    catalog_context TEXT NOT NULL,
+    requested_provider TEXT,
+    requested_context TEXT,
     prior_model TEXT NOT NULL,
     requested_agent TEXT NOT NULL,
     requested_model TEXT NOT NULL,
@@ -205,6 +211,7 @@ CREATE TABLE owner_decisions (
     asked_at_ms INTEGER NOT NULL,
     ask TEXT NOT NULL CHECK (length(CAST(ask AS BLOB)) BETWEEN 2 AND 8192),
     outcome TEXT CHECK (outcome IS NULL OR length(CAST(outcome AS BLOB)) BETWEEN 2 AND 8192),
+    answer_attempt TEXT,
     auto_pick_paused_at_ms INTEGER CHECK (auto_pick_paused_at_ms IS NULL OR auto_pick_paused_at_ms >= 0),
     PRIMARY KEY (conversation_id, ask_id)
 ) STRICT;

@@ -2300,6 +2300,8 @@ pub struct ConversationSendParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoken: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_selection: Option<ConversationExpectedSelection>,
 }
 #[derive(Deserialize, Serialize)]
@@ -2404,6 +2406,8 @@ pub struct ConversationReceiptParams {
     pub operation: ConversationCommandOperation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ask_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

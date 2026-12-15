@@ -439,7 +439,8 @@ against a private scripted gateway.
   `src/desktop/model/counts.ts`. The preview is the window preference
   `useSubagentsPreview`, offered under Settings › Advanced › Experimental.
 - The desktop model picker stages a selection for the next message.
-  `workspace/model/model-choice.ts` defines the target and request identity.
+  `workspace/model/model-choice.ts` defines the target, request identity and
+  usable selection check shared by the subscription and Retry.
   `adapters/store/session-commands.ts` captures the target on admission and
   drains waiting messages in order. `adapters/store/model-commands.ts` chooses
   the method at first dispatch and settles the matching attempt. A stale
@@ -447,8 +448,18 @@ against a private scripted gateway.
   Team chats get the target from `adapters/store/profile-commands.ts` and bind
   the profile before submission. `model-commands.test.ts` exercises ordering,
   removal and retry.
+  In `adapters/gateway/gateway-source.ts`, each pending read owns its snapshot
+  requirement across subscription replacements. `gateway-source-usage-limit.test.ts`
+  checks overlaps between preference and selection reads.
+  `workspace/ui/decisions/decision-answers.tsx` owns answers across
+  the per-chat dialog, viewer and issue entry. Its `useRetryMessage` routes
+  an owner answer from the transcript, overview or profile picker through the
+  same provider. The outbox keeps the original ask ID and records when delivery
+  is uncertain. `observeAnswerDelivery` in `adapters/store/session-commands.ts`
+  watches the outbox through direct send, queueing and Retry. The first receipt
+  or matching transcript retirement triggers the provider’s decision read.
   `verification/eval/desktop/stories/model-selection-rows.ts` checks waiting
-  and retry rows and handoff dividers in Chromium and WebKit.
+  and retry rows, replacement questions and handoff dividers in Chromium and WebKit.
 - The desktop composer's Send and Stop controls have separate DOM identities
   (`src/desktop/ui/composer.tsx`). A gesture that began on one cannot invoke
   the replacement action after a source phase change; the unsent draft stays.
@@ -1192,6 +1203,10 @@ raise the list bound, and it does not open a provider. `LocalConversationStore`
 tables of one private SQLite file, `conversations/metadata.sqlite3`, defined
 once in `infrastructure/schema.sql` and opened by `crates/nessa-local-database`
 ([ADR 196](adr/done/196-conversation-metadata-database.md)).
+A waiting decision in `owner_decisions` links an attempted answer to its
+execution and caller. `application/service/agent_tools.rs` reconciles that
+link with committed SDK history under the summary lock. The command
+coordinator owns [replay](design/agent-thread-tools.md).
 The receiver journal is a different file, `receiver-access/receiver-access.sqlite3`
 under the namespace: retirement treats `conversations/` as conversation data,
 so the journal is not kept there.

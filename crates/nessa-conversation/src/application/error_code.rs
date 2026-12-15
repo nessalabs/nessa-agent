@@ -104,6 +104,7 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
         ConversationError::ChildCreationRefused(cause) => error_code(cause),
         ConversationError::TurnRunning => ConversationErrorCode::TurnRunning,
         ConversationError::SandboxResetDenied => ConversationErrorCode::SandboxResetDenied,
+        ConversationError::AskChanged => ConversationErrorCode::StalePermission,
         ConversationError::SelectionChanged => ConversationErrorCode::SelectionChanged,
         ConversationError::SelectionNotApplied { code } => *code,
         ConversationError::ModelChangeNotApplied => ConversationErrorCode::ModelChangeNotApplied,

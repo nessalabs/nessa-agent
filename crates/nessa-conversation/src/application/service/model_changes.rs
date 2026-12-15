@@ -139,25 +139,10 @@ impl ConversationService {
                 .await?;
             match step {
                 Step::Handoff => {
-                    let request = ConversationAgentSwitch {
-                        conversation_id: id.clone(),
-                        organization_id: caller.organization_id.clone(),
-                        request_id: caller.action_id.clone(),
-                        initiator_principal_id: caller.principal_id.clone(),
-                        initiator_surface_id: caller.surface_id.clone(),
-                        origin: SwitchOrigin::SetModelDirect,
-                        prior_agent: agent,
-                        prior_model: record.model().clone(),
-                        prior_mode: record.approval_mode(),
-                        target_mode: record.approval_mode(),
-                        failure_code: None,
-                        requested_agent: agent,
-                        requested_model: model,
-                        state: ConversationAgentSwitchState::Pending,
-                        requested_at_ms: self.inner.clock.unix_milliseconds(),
-                    };
                     return handoff_selection(
-                        &self.begin_selection_handoff(held, caller, request).await?,
+                        &self
+                            .begin_choice_handoff(held, caller, &record, agent, model)
+                            .await?,
                     );
                 }
                 Step::NotApplied(Reason::TurnRunning) => {
@@ -371,41 +356,57 @@ impl ConversationService {
             .refused_step(&m.conversation_id, cause, evidence)
             .await?
         {
-            Step::Handoff => {
-                let request = ConversationAgentSwitch {
-                    conversation_id: m.conversation_id.clone(),
-                    organization_id: m.organization_id.clone(),
-                    request_id: m.request_id.clone(),
-                    initiator_principal_id: m.initiator_principal_id.clone(),
-                    initiator_surface_id: m.initiator_surface_id.clone(),
-                    prior_agent: m.agent,
-                    prior_model: m.prior_model.clone(),
-                    prior_mode: m.prior_approval_mode,
-                    requested_agent: m.agent,
-                    requested_model: m.requested_model.clone(),
-                    target_mode: m.prior_approval_mode,
-                    origin: SwitchOrigin::SetModelFallback,
-                    failure_code: None,
-                    state: ConversationAgentSwitchState::Pending,
-                    requested_at_ms: m.requested_at_ms,
-                };
-                match self.begin_selection_handoff(held, caller, request).await {
-                    Ok(_) => return Ok(()),
-                    Err(
-                        error @ (ConversationError::ModelUnavailable
-                        | ConversationError::ApprovalModeUnavailable
-                        | ConversationError::AgentUnsupported),
-                    ) => error_code(&error),
-                    Err(ConversationError::TurnRunning) => {
-                        ConversationErrorCode::ModelChangeNotApplied
-                    }
-                    Err(error) => return Err(error),
-                }
-            }
+            Step::Handoff => match self.begin_fallback_handoff(held, caller, m).await {
+                Ok(_) => return Ok(()),
+                Err(
+                    error @ (ConversationError::ModelUnavailable
+                    | ConversationError::ApprovalModeUnavailable
+                    | ConversationError::AgentUnsupported),
+                ) => error_code(&error),
+                Err(ConversationError::TurnRunning) => ConversationErrorCode::ModelChangeNotApplied,
+                Err(error) => return Err(error),
+            },
             Step::NotApplied(_) => ConversationErrorCode::ModelChangeNotApplied,
             _ => return Err(ConversationError::ModelChangeUncertain),
         };
         self.finish_native(m, Some(code)).await
+    }
+
+    async fn begin_fallback_handoff(
+        &self,
+        held: SelectionHeld<'_>,
+        caller: &ConversationCaller,
+        m: &ConversationModelRequest,
+    ) -> Result<ConversationAgentSwitch, ConversationError> {
+        let (target_mode, requested_identity) = self
+            .switch_target(
+                &m.conversation_id,
+                m.agent,
+                &m.requested_model,
+                m.prior_approval_mode,
+            )
+            .await?;
+        let request = ConversationAgentSwitch {
+            conversation_id: m.conversation_id.clone(),
+            organization_id: m.organization_id.clone(),
+            request_id: m.request_id.clone(),
+            initiator_principal_id: m.initiator_principal_id.clone(),
+            initiator_surface_id: m.initiator_surface_id.clone(),
+            prior_agent: m.agent,
+            prior_model: m.prior_model.clone(),
+            prior_mode: m.prior_approval_mode,
+            requested_agent: m.agent,
+            requested_model: m.requested_model.clone(),
+            target_mode,
+            prior_identity: m.prior_identity.clone(),
+            catalog_identity: requested_identity,
+            requested_identity: Some(m.requested_identity.clone()),
+            origin: SwitchOrigin::SetModelFallback,
+            failure_code: None,
+            state: ConversationAgentSwitchState::Pending,
+            requested_at_ms: m.requested_at_ms,
+        };
+        self.begin_selection_handoff(held, caller, request).await
     }
 
     async fn finish_native(

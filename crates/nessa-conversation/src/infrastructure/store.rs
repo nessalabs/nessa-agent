@@ -23,7 +23,7 @@ pub use export::{
 
 use super::catalogue_changes::CatalogueChanges;
 
-use crate::application::WaitingAutoPick;
+use crate::application::{AnswerAttempt, WaitingAutoPick};
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
     CataloguePageRequest, CatalogueValue, ChangeCursor, Changed, ChangedConversations,
@@ -57,6 +57,8 @@ use nessa_protocol::conversation::domain::{
 use nessa_protocol::conversation::view::{
     DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, MAX_DECISIONS_KEPT,
 };
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_sync::replication::catalogue::{
     validate_manifest_request, CataloguePass, EntryKey, ManifestRequest, MAX_CATALOGUE_ENTRIES,
@@ -257,6 +259,13 @@ impl LocalConversationStore {
         })?;
         model_changes::validate_shape(&connection)?;
         agent_switches::validate_shape(&connection)?;
+        connection
+            .prepare("SELECT answer_attempt FROM owner_decisions LIMIT 0")
+            .map_err(|error| {
+                OpenError::Damaged(format!(
+                    "conversation metadata lacks answer attempts: {error}"
+                ))
+            })?;
         connection.set_prepared_statement_cache_capacity(cached::STATEMENTS);
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
@@ -1297,6 +1306,9 @@ impl ConversationRepository for LocalConversationStore {
             agent_switches::selection(&tx, &id, &request_id)
         })
     }
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()> {
+        agent_switches::bind_target(self, bound)
+    }
     fn note_switch_failure(
         &self,
         id: &ConversationId,
@@ -1926,7 +1938,7 @@ fn record_decisions(
             .cached_execute(
                 "INSERT INTO owner_decisions (conversation_id, ask_id, asked_at_ms, ask, outcome)
                  VALUES (?1, ?2, ?3, ?4, ?5)
-                 ON CONFLICT (conversation_id, ask_id) DO UPDATE SET outcome = excluded.outcome
+                 ON CONFLICT (conversation_id, ask_id) DO UPDATE SET outcome = excluded.outcome, answer_attempt = NULL
                  WHERE outcome IS NULL",
                 params![
                     id.to_string(),
@@ -1977,6 +1989,66 @@ fn record_decisions(
 }
 
 impl ConversationSummaries for LocalConversationStore {
+    fn bind_answer(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        attempt: AnswerAttempt,
+    ) -> ConversationFuture<'_, ()> {
+        let id = id.to_string();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            let actor = &attempt.actor;
+            let saved = to_json(&(
+                attempt.execution.as_str(),
+                actor.principal_id(),
+                actor.surface_id(),
+                actor.request_id(),
+            ))?;
+            let changed = connection
+                .cached_execute(
+                    "UPDATE owner_decisions SET answer_attempt = ?3
+                 WHERE conversation_id = ?1 AND ask_id = ?2 AND outcome IS NULL",
+                    params![id, ask_id, saved],
+                )
+                .map_err(failed)?;
+            (changed == 1)
+                .then_some(())
+                .ok_or(ConversationError::AskChanged)
+        })
+    }
+
+    fn answer_attempt(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, Option<AnswerAttempt>> {
+        let id = id.to_string();
+        let ask_id = ask_id.to_owned();
+        self.run(move |connection| {
+            let saved: Option<String> = connection
+                .cached_row(
+                    "SELECT answer_attempt FROM owner_decisions
+                 WHERE conversation_id = ?1 AND ask_id = ?2 AND outcome IS NULL",
+                    params![id, ask_id],
+                    |row| row.get(0),
+                )
+                .map_err(failed)?;
+            saved
+                .map(|saved| {
+                    let (execution, principal, surface, request): (String, String, String, String) =
+                        serde_json::from_str(&saved).map_err(|_| ConversationError::Metadata)?;
+                    Ok(AnswerAttempt {
+                        execution: ExecutionId::new(execution)
+                            .map_err(|_| ConversationError::Metadata)?,
+                        actor: ActionContext::new(principal, surface, request)
+                            .map_err(|_| ConversationError::Metadata)?,
+                    })
+                })
+                .transpose()
+        })
+    }
+
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<ConversationSummary>> {
         let id = id.clone();
         self.run(move |connection| {

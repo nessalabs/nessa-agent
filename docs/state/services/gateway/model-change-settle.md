@@ -12,6 +12,8 @@ summary: The gateway settles each selection against SDK history before admitting
 sources:
   - crates/nessa-conversation-core/src/selection.rs
   - crates/nessa-conversation/src/application/service/handoffs.rs
+  - crates/nessa-conversation/src/application/agent_switches.rs
+  - crates/nessa-conversation/src/infrastructure/schema.sql
   - crates/nessa-conversation/src/infrastructure/store/agent_switches.rs
   - crates/nessa-conversation/src/application/service/model_changes.rs
   - crates/nessa-conversation/src/application/service/scheduled_messages.rs
@@ -19,7 +21,15 @@ sources:
   - crates/nessa-conversation/src/application/service/opening_resources.rs
   - crates/nessa-conversation/src/application/environment.rs
   - crates/nessa-conversation/src/application/service/mutation.rs
+  - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/agent_tools.rs
+  - crates/nessa-conversation/src/infrastructure/store.rs
+  - crates/nessa-conversation/tests/conversation/mutation_commands.rs
+  - crates/nessa-sdk/src/application/agent_execution/commands/mutation.rs
   - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
+  - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
+  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
+  - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ModelChangeSettle.tla
@@ -64,7 +74,9 @@ stateDiagram-v2
     Refused --> Refused: transient preflight failure / retry from saved refusal
     Refused --> NotApplied: ineligible, busy, no history or terminal preflight refusal
     Handoff --> Applied: matching Switch saved / invalidate and commit target mode
-    Handoff --> Handoff: history incomplete / retry before deciding absence
+    Handoff --> Handoff: history incomplete or unreadable / retry before deciding absence
+    Handoff --> Handoff: provider identity mismatch / refuse settlement
+    Handoff --> Handoff: app message or named-file nudge without a live session / refuse the message
     Handoff --> Handoff: failed opening / retry release and evidence on the same slot
     Handoff --> NotApplied: release and evidence confirmed, no saved Switch
     Pending --> Owed: native answer lost / answered uncertain
@@ -77,15 +89,26 @@ stateDiagram-v2
 
 The gateway answers retries from the request and switch journals together.
 A fallback keeps the original native cause and transfers responsibility for
-the outcome to the matching switch. The handoff checks model and approval
-mode before attachment. Only a selection owner that has recorded the request
-and the prior stop can start the target. Recovery confirms both audit writes
+the outcome to the matching switch. Under the history lease the SDK checks
+the prior identity before preparing a switch. The opening verifies its
+catalog selection and approval mode. Before attachment it records the
+execution environment’s bound identity, or checks it against the binding
+already saved for a fallback or an interrupted opening. Only a selection owner that
+has recorded the request and the prior stop can start the target. Recovery confirms both audit writes
 again. A general opening cannot use a pending journal row as authorization.
 
+App messages and named-file nudges require a live session. If the session
+has ended, the gateway refuses the message and leaves the switch pending
+for a caller that can open a provider.
+
 Saved SDK history decides an acknowledged native change or a switch even
-if the offering disappears from the catalogue. A failed opening tries to record its
-diagnostic before publishing failure. Before awaiting issuance, the opening
-keeps the prepared agent, its history writer and the switch initiator. If the
+if the offering disappears from the catalogue. Recovery matches the provider
+name, model and context before and after the switch against the journal.
+A mismatch leaves the selection and approval mode unchanged.
+
+A failed opening tries to record its diagnostic before publishing failure.
+Before awaiting issuance, the opening keeps the prepared agent, its history
+writer and the switch initiator. If the
 writer commits and then panics, the same owner can still close the issued
 lease and retry any missing records before settlement. The close records the
 switch initiator and `Closed`, even when a different caller starts recovery.
@@ -104,11 +127,38 @@ or model settles the command before an attempt. A lost answer replays the
 refusal. A previously admitted turn uses its settled command and the original
 invocation in SDK history, even while a new switch waits for audit.
 
-The SDK may return a prefix on a cold read. Replay, admission checks and
-selection recovery follow the same history incarnation through the head
-seen on the first read. A later append does not move that target. A stalled
-or incomplete read, a change of incarnation or an unknown head leaves the
-decision unavailable. A display can still show the prefix while it catches up.
+A reply sent from a question card also carries the original question ID.
+The gateway includes that ID in the command fingerprint. Before an attempt
+it checks the current question and Cedar’s decision for the sender. It
+rechecks under the summary lock before taking app context or arming
+permissions. A replacement before either check settles the command with
+no effect. Ordinary messages still answer the waiting question when the
+sender qualifies.
+
+The waiting decision names the attempted execution and caller. Enqueue
+keeps the lock through the summary write. Native steering releases it
+after the SDK saves the input so the provider can ask a new question
+before acknowledging the steer. If the decision write fails, the gateway
+[checks the saved answer](../../../../design/agent-thread-tools.md)
+before accepting another. Both checks compare the expected ID before
+repairing any pending answer. A fresh request can answer after complete
+history shows no saved input or the SDK proves non-delivery. Uncertain
+delivery blocks a second answer and auto-pick. Queue admission or native
+injection lets the gateway recover the original text and record time even
+when audit failed. An exact retry keeps its original receipt and can repair
+a dispatched answer without sending it again.
+
+The SDK may return a prefix on a cold read. Replay, admission checks,
+selection recovery and usage-limit classification follow the same history
+incarnation through the head seen on the first read. A later append does
+not move that target. A stalled or incomplete read, a change of incarnation
+or an unknown head leaves the decision unavailable. The scheduler must reach that head before recording
+that no usage limit was found or a scheduled execution was never saved.
+A read can reach the head while skipping unreadable records. Such a read
+cannot establish absence. Recovery keeps the answer binding in place.
+A retry first reads the original invalidation receipt, including a recorded
+absence. It can finish the matching command cleanup even when history is
+unavailable. A display can still show the prefix while it catches up.
 
 ## Why each step is there
 
@@ -141,7 +191,9 @@ opening directly from the pending refusal. The model abstracts lease cleanup and
 history reads. Their ordering is checked by the [handoff regressions](../../../design/conversation-handoffs.md#recovery-and-admission-ordering).
 The source review covered issued lease cleanup and bounded history recovery
 for issue #2268. The focused tests cover replay on cold history and a panic
-after an issuance write commits.
+after an issuance write commits. The uncommitted follow-up also covers
+live-only submissions, guarded answer recovery from SDK evidence, bound switch identities, invalidation
+replay and usage-limit settlement against cold history. Its source checkpoint awaits the implementation commit.
 
 The seven negative controls are registered in
 [gateway-host.mjs](../../../../scripts/state-docs/probes/gateway-host.mjs) and

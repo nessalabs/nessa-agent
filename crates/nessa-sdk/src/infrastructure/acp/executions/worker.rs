@@ -1834,10 +1834,10 @@ impl<P: AcpProfile> Worker<P> {
                     let _ = reply.send(ProviderExecutionReply::Rejected(AgentError::Closed));
                 }
                 Command::Steer(_, _, _, reply) => {
-                    let _ = reply.send(Err(ProviderOperationFailure::new(
+                    let _ = reply.send(Err(ProviderOperationFailure::before_effect(
                         AgentError::Closed,
-                        ProviderSessionState::CleanupRequired,
-                    )));
+                    )
+                    .fenced()));
                 }
                 Command::SetModel(_, reply) => {
                     let _ = reply.send(Err(ProviderOperationFailure::new(
@@ -2456,10 +2456,9 @@ impl<P: AcpProfile> Worker<P> {
             )
             .await;
         if let Some(error) = interruption(&readiness) {
-            let _ = reply.send(Err(ProviderOperationFailure::new(
-                error.clone(),
-                ProviderSessionState::CleanupRequired,
-            )));
+            let _ = reply.send(Err(
+                ProviderOperationFailure::before_effect(error.clone()).fenced()
+            ));
             return readiness.map(|_| ());
         }
         if reply.is_closed() {
@@ -2479,14 +2478,19 @@ impl<P: AcpProfile> Worker<P> {
         let blocks = match self.prompt_blocks(&input.user_message, images) {
             Ok(blocks) => blocks,
             Err(error) => {
-                let _ = reply.send(Err(ProviderOperationFailure::new(
-                    error,
-                    ProviderSessionState::Usable,
-                )));
+                let _ = reply.send(Err(ProviderOperationFailure::before_effect(error)));
                 return Ok(());
             }
         };
-        let id = self.pending_id()?;
+        let id = match self.pending_id() {
+            Ok(id) => id,
+            Err(error) => {
+                let _ = reply.send(Err(
+                    ProviderOperationFailure::before_effect(error.clone()).fenced()
+                ));
+                return Err(error.into());
+            }
+        };
         let frame = match json_rpc::encode(
             json_rpc::request(
                 id,
@@ -2501,10 +2505,7 @@ impl<P: AcpProfile> Worker<P> {
         ) {
             Ok(frame) => frame,
             Err(error) => {
-                let _ = reply.send(Err(ProviderOperationFailure::new(
-                    error,
-                    ProviderSessionState::Usable,
-                )));
+                let _ = reply.send(Err(ProviderOperationFailure::before_effect(error)));
                 return Ok(());
             }
         };
@@ -2543,15 +2544,14 @@ impl<P: AcpProfile> Worker<P> {
         capabilities: &EffectiveCapabilities,
     ) -> Option<ProviderOperationResult<SteeringOutcome>> {
         if self.close_requested.borrow().is_some() {
-            return Some(Err(ProviderOperationFailure::new(
+            return Some(Err(ProviderOperationFailure::before_effect(
                 AgentError::Closed,
-                ProviderSessionState::CleanupRequired,
-            )));
+            )
+            .fenced()));
         }
         if !self.steering_supported {
-            return Some(Err(ProviderOperationFailure::new(
+            return Some(Err(ProviderOperationFailure::before_effect(
                 AgentError::Unsupported("provider does not support steering".into()),
-                ProviderSessionState::Usable,
             )));
         }
         if self.active.as_ref().map(|active| &active.execution_id) != Some(target) {
@@ -2565,17 +2565,13 @@ impl<P: AcpProfile> Worker<P> {
             return Some(Ok(SteeringOutcome::PromptRequired));
         }
         if self.steering.is_some() {
-            return Some(Err(ProviderOperationFailure::new(
+            return Some(Err(ProviderOperationFailure::before_effect(
                 AgentError::Busy,
-                ProviderSessionState::Usable,
             )));
         }
         match self.profile.validate_execution(input, capabilities) {
             Ok(()) => None,
-            Err(error) => Some(Err(ProviderOperationFailure::new(
-                error,
-                ProviderSessionState::Usable,
-            ))),
+            Err(error) => Some(Err(ProviderOperationFailure::before_effect(error))),
         }
     }
     /// Withdraw one pending review on the caller's behalf: record the decision,

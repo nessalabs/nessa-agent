@@ -119,6 +119,7 @@ async fn send(
             caller("panel", execution),
             execution.into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),

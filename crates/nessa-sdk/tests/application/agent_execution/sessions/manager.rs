@@ -1017,6 +1017,7 @@ async fn queued_admission_resets_consumed_message_cadence() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor),
+                steering_failure: None,
                 at_ms: None,
             },
             SubmissionMode::Queued,
@@ -1338,6 +1339,7 @@ async fn admission_saves_a_steering_target_with_its_offset_or_refuses_it() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor.clone()),
+                steering_failure: None,
                 at_ms: None,
             },
         )
@@ -3056,6 +3058,7 @@ mod note_records {
                     stage: InvocationStage::Queued,
                     cause: SchedulingCause::Submitted,
                     actor: Some(actor),
+                    steering_failure: None,
                     at_ms: None,
                 },
                 SubmissionMode::Queued,
@@ -3422,6 +3425,7 @@ async fn evidence_preparation_preserves_retained_refusal_across_failed_save_and_
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(queued_actor.clone()),
+                steering_failure: None,
                 at_ms: None,
             },
             SubmissionMode::Queued,
@@ -3575,12 +3579,35 @@ async fn lease_record_preparation_preserves_a_selected_fresh_context() {
 }
 
 #[tokio::test]
+async fn a_switch_checks_its_prior_identity_before_preparation() {
+    let (mut manager, lease, _) = manager(1).await;
+    let saved = lease.load().await.unwrap().snapshot().unwrap().clone();
+    manager.expect_handoff(HandoffIntent::Switch {
+        before: ProviderIdentity::new(
+            saved.provider.name(),
+            saved.provider.model_id(),
+            "other-context",
+        )
+        .unwrap(),
+        actor: ActionContext::new("person", "panel", "switch").unwrap(),
+        at_ms: 42,
+    });
+    assert!(matches!(
+        manager.prepare(&RecordOnlyProvider).await,
+        Err(AgentError::Storage(StorageError::IdentityMismatch))
+    ));
+    assert!(!manager.switching());
+    assert_eq!(lease.load().await.unwrap().snapshot(), Some(&saved));
+}
+
+#[tokio::test]
 async fn lease_record_preparation_preserves_a_pending_and_selected_switch() {
     let (mut manager, lease, _) = manager(0).await;
     let before = lease.load().await.unwrap().snapshot().unwrap().clone();
     let actor = ActionContext::new("person", "panel", "original-switch").unwrap();
     let at_ms = 731;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: before.provider.clone(),
         actor: actor.clone(),
         at_ms,
     });
@@ -3644,6 +3671,7 @@ async fn expected_handoff_slot_holds_at_most_one_kind_and_preserves_restart_acro
     let before = lease.load().await.unwrap().snapshot().unwrap().clone();
     let switch_actor = ActionContext::new("person", "panel", "switch-req").unwrap();
     manager.expect_handoff(HandoffIntent::Switch {
+        before: before.provider.clone(),
         actor: switch_actor.clone(),
         at_ms: 100,
     });
@@ -3719,6 +3747,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(record.actor.clone()),
+        steering_failure: None,
         at_ms: None,
     };
     let interrupted = InvocationSchedulingEvent {
@@ -3728,6 +3757,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::Interrupted,
         actor: None,
+        steering_failure: None,
         at_ms: None,
     };
     let declined = InvocationSchedulingEvent {
@@ -3737,6 +3767,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::NotResumed,
         actor: Some(ActionContext::new("person", "panel", "original-close").unwrap()),
+        steering_failure: None,
         at_ms: None,
     };
     record.scheduling = vec![queued, interrupted];

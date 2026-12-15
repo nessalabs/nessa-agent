@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
 import { FocusView } from "@nessa-ui/react/focus-view"
@@ -26,12 +26,17 @@ import {
 import { agentName, agentOf } from "../../model/workspace-index"
 import { answerText } from "../../model/waiting-decisions"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession } from "../../adapters/store/selectors"
+import { selectSession, selectWaitingDecisions } from "../../adapters/store/selectors"
 import { undoLabels } from "../../../../conversation"
 import { openSettings, useAutoPickWords } from "../../../settings"
 import { DesktopIcon } from "../../../ui/icons"
-import { sendMessage } from "../../adapters/store/commands"
-import { useWorkspaceDispatch } from "../../adapters/store/hooks"
+import { canSend, entryOf } from "../../model/decisions-viewer"
+import {
+  failureWords,
+  useDecisionAnswers,
+  useWaitingAnswer,
+} from "../decisions/decision-answers"
+import { waitingForTurn } from "../failure-copy"
 import { AutoPickLine, ChangeAnswer } from "../chrome/auto-pick"
 import { useDecisions } from "../chrome/decisions-source"
 import type { ViewFrame } from "./view-frame"
@@ -92,43 +97,41 @@ function DecisionsFocus({
 }) {
   const title = useWorkspaceSelector((state) => selectSession(state, sessionId)?.title)
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
-  const liveAsk = useWorkspaceSelector(
-    (state) => selectSession(state, sessionId)?.ask?.askId,
-  )
+  const waitingDecisions = useWorkspaceSelector(selectWaitingDecisions)
+  const { viewer, change, send } = useDecisionAnswers()
   const autoPickWords = useAutoPickWords()
-  const dispatch = useWorkspaceDispatch()
   const [selected, setSelected] = useState(openOn)
   if (selected === null && openOn !== null) setSelected(openOn)
   const [filter, setFilter] = useState<DecisionsFilter>(() =>
     filterFor(decisions.find((decision) => decision.ask.askId === openOn)),
   )
-  const [picked, setPicked] = useState<number | null>(null)
-  const [note, setNote] = useState("")
-  const [sending, setSending] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
   const listed = decisionsFiltered(decisions, filter)
   const decision = decisions.find((each) => each.ask.askId === selected)
-  // An access request is answered on its red card in the chat, where
-  // Approve raises the access; here it is only shown.
   const live =
-    decision?.outcome.state === "waiting" &&
-    decision.ask.askId === liveAsk &&
-    !decision.ask.access
-      ? decision
+    decision?.outcome.state === "waiting"
+      ? waitingDecisions.find(
+          (each) => each.sessionId === sessionId && !each.page && each.item === selected,
+        )
       : undefined
-  // A pick is for one decision: choosing another starts again.
-  useEffect(() => {
-    setPicked(null)
-    setNote("")
-    setFailure(null)
-  }, [selected, liveAsk])
-  const pick = (index: number) => {
-    if (live && !sending && index < live.ask.choices.length) setPicked(index)
-  }
+  const draft = live && entryOf(viewer.drafts, live.item)
+  const picked = draft && "choice" in draft ? draft.choice : null
+  const [pendingNote, setPendingNote] = useState("")
+  useEffect(() => setPendingNote(""), [selected])
+  const note = draft && "choice" in draft ? (draft.note ?? "") : pendingNote
+  const blocked = !live || !canSend(viewer, waitingDecisions, sessionId, live.item)
+  const waiting = useWaitingAnswer(live)
+  const failure = live && entryOf(viewer.failures, live.item)
+  const pick = useCallback(
+    (index: number, words = note) => {
+      if (live && !blocked && index < live.ask.choices.length)
+        change({ type: "draft", askId: live.item, draft: { choice: index, note: words } })
+    },
+    [blocked, change, live, note],
+  )
   // 1–4 picks a choice wherever focus is in the dialog, unless typing.
   const choices = live?.ask.choices.length ?? 0
   useEffect(() => {
-    if (!choices || sending) return
+    if (!choices || blocked) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)
@@ -136,24 +139,15 @@ function DecisionsFocus({
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (!/^[1-4]$/.test(event.key)) return
       const index = Number(event.key) - 1
-      if (index < choices) setPicked(index)
+      if (index < choices) pick(index)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [choices, sending])
+  }, [choices, blocked, pick])
   const answer = () => {
-    const text =
-      live && picked !== null ? answerText(live.ask, { choice: picked, note }) : undefined
-    if (!text || sending) return
-    setSending(true)
-    setFailure(null)
-    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
-      (outcome) => {
-        setSending(false)
-        if (outcome !== "sent")
-          setFailure("Not sent. Answer again, or write your answer in the chat.")
-      },
-    )
+    if (!live || blocked || picked === null) return
+    const text = answerText(live.ask, { choice: picked, note })
+    if (text) void send(live, text)
   }
   const sidebar = (
     <>
@@ -243,9 +237,13 @@ function DecisionsFocus({
         aria-label="Note for the agent"
         placeholder="Add a note (optional)"
         value={note}
-        disabled={sending}
+        disabled={blocked}
         data-decisions-note=""
-        onChange={(event) => setNote(event.target.value)}
+        onChange={(event) =>
+          picked === null
+            ? setPendingNote(event.target.value)
+            : pick(picked, event.target.value)
+        }
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault()
@@ -254,17 +252,27 @@ function DecisionsFocus({
         }}
       />
       <Button
-        disabled={picked === null || sending}
+        disabled={picked === null || blocked}
         data-decisions-send=""
         onClick={answer}
       >
-        {picked === null
-          ? "Pick a choice"
-          : `Answer: ${live.ask.choices[picked]?.label ?? ""}`}
+        {waiting
+          ? "Queued"
+          : picked === null
+            ? "Pick a choice"
+            : `Answer: ${live.ask.choices[picked]?.label ?? ""}`}
       </Button>
-      {failure ? (
-        <p role="status" className="auto-pick-failed decisions-answer-failure">
-          {failure}
+      {waiting ? (
+        <p role="status" className="decisions-answer-failure" data-decisions-waiting="">
+          {waitingForTurn}
+        </p>
+      ) : failure && failure !== "sent" ? (
+        <p
+          role="status"
+          className="auto-pick-failed decisions-answer-failure"
+          data-decisions-failure=""
+        >
+          {failureWords[failure]}
         </p>
       ) : null}
     </div>
@@ -295,6 +303,7 @@ function DecisionsFocus({
           asker={model ? agentName(agentOf(model)) : undefined}
           now={now}
           answering={live !== undefined}
+          blocked={blocked}
           picked={live ? picked : null}
           onPick={pick}
         />
@@ -321,6 +330,7 @@ function DecisionDetail({
   asker,
   now,
   answering,
+  blocked,
   picked,
   onPick,
 }: {
@@ -329,6 +339,7 @@ function DecisionDetail({
   asker: string | undefined
   now: number
   answering: boolean
+  blocked: boolean
   picked: number | null
   onPick: (index: number) => void
 }) {
@@ -457,6 +468,7 @@ function DecisionDetail({
                   type="button"
                   className="decisions-choice"
                   aria-pressed={on}
+                  disabled={blocked}
                   data-decisions-pick={index}
                   onClick={() => onPick(index)}
                 >

@@ -29,6 +29,12 @@ impl AgentError {
         }
         .bounded()
     }
+    pub(crate) fn contains_unconfirmed_steering(&self) -> bool {
+        let mut found = matches!(self, Self::SteeringUnconfirmed);
+        children(self, |child| found |= child.contains_unconfirmed_steering());
+        found
+    }
+
     /// Borrowed preflight includes spare allocations, nested errors and hook failures.
     pub(crate) fn validate_retained_size(&self) -> Result<(), StorageError> {
         self.retained_size().map(|_| ())

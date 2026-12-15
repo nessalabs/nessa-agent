@@ -312,6 +312,14 @@ impl ScheduledMessageStore for RecordingStore {
         Box::pin(async move { result })
     }
 
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {
         Box::pin(async { Ok(None) })
     }
@@ -860,6 +868,14 @@ impl ScheduledMessageStore for NotifyOnDue {
     ) -> ConversationFuture<'_, Option<ScheduledCommandEvidence>> {
         let _ = (conversation, execution);
         refused()
+    }
+
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {
@@ -2543,6 +2559,14 @@ impl ScheduledMessageStore for ScriptedSchedule {
     ) -> ConversationFuture<'_, Option<ScheduledCommandEvidence>> {
         let _ = (conversation, execution);
         Box::pin(async { Err(ConversationError::Metadata) })
+    }
+
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {

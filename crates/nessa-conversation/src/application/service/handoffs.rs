@@ -36,6 +36,7 @@ use nessa_protocol::conversation::domain::{
 use nessa_sdk::application::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
+    providers::ProviderIdentity,
     sessions::{HandoffIntent, HandoffKind, StorageError},
 };
 use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
@@ -149,25 +150,55 @@ impl ConversationService {
         if prior_agent == agent {
             return Err(ConversationError::InvalidInput);
         }
+        let settled = self
+            .begin_choice_handoff(held, caller, &record, agent, model)
+            .await?;
+        switch_answer(&settled)
+    }
+
+    pub(super) async fn begin_choice_handoff(
+        &self,
+        held: SelectionHeld<'_>,
+        caller: &ConversationCaller,
+        record: &Conversation,
+        agent: AgentId,
+        model: ConversationModelId,
+    ) -> Result<ConversationAgentSwitch, ConversationError> {
+        let id = record.id();
+        let prior_agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
+        let (target_mode, requested_identity) = self
+            .switch_target(id, agent, &model, record.approval_mode())
+            .await?;
+        let prior_identity = self
+            .committed_history(id)
+            .await?
+            .and_then(|history| history.snapshot().map(|snapshot| snapshot.provider.clone()))
+            .ok_or(ConversationError::ModelChangeNotApplied)?;
         let request = ConversationAgentSwitch {
             conversation_id: id.clone(),
             organization_id: caller.organization_id.clone(),
             request_id: caller.action_id.clone(),
             initiator_principal_id: caller.principal_id.clone(),
             initiator_surface_id: caller.surface_id.clone(),
+            prior_identity,
+            catalog_identity: requested_identity,
+            requested_identity: None,
             prior_agent,
             prior_model: record.model().clone(),
             prior_mode: record.approval_mode(),
-            target_mode: record.approval_mode(),
+            target_mode,
             requested_agent: agent,
             requested_model: model,
-            origin: SwitchOrigin::SwitchAgent,
+            origin: if prior_agent == agent {
+                SwitchOrigin::SetModelDirect
+            } else {
+                SwitchOrigin::SwitchAgent
+            },
             failure_code: None,
             state: ConversationAgentSwitchState::Pending,
             requested_at_ms: self.inner.clock.unix_milliseconds(),
         };
-        let settled = self.begin_selection_handoff(held, caller, request).await?;
-        switch_answer(&settled)
+        self.begin_selection_handoff(held, caller, request).await
     }
 
     pub(super) async fn selection_owner(
@@ -208,6 +239,37 @@ impl ConversationService {
         Ok(record)
     }
 
+    pub(super) async fn switch_target(
+        &self,
+        id: &ConversationId,
+        agent: AgentId,
+        model: &ConversationModelId,
+        prior_mode: ConversationApprovalMode,
+    ) -> Result<(ConversationApprovalMode, ProviderIdentity), ConversationError> {
+        if self.holds_work(id).await? {
+            return Err(ConversationError::TurnRunning);
+        }
+        let place = self.agent_brief(id).await?;
+        let resolve = |mode| {
+            self.inner
+                .agents
+                .resolve_for(agent, model.as_str(), mode, &place)
+        };
+        let (mode, configured) = match resolve(prior_mode).await {
+            Ok(configured) => (prior_mode, configured),
+            Err(ConversationError::ApprovalModeUnavailable)
+                if prior_mode != ConversationApprovalMode::Ask =>
+            {
+                (
+                    ConversationApprovalMode::Ask,
+                    resolve(ConversationApprovalMode::Ask).await?,
+                )
+            }
+            Err(error) => return Err(error),
+        };
+        Ok((mode, configured.provider.identity()))
+    }
+
     pub(super) async fn begin_selection_handoff(
         &self,
         held: SelectionHeld<'_>,
@@ -215,36 +277,8 @@ impl ConversationService {
         request: ConversationAgentSwitch,
     ) -> Result<ConversationAgentSwitch, ConversationError> {
         let id = &request.conversation_id.clone();
-        if self.holds_work(id).await? {
-            return Err(ConversationError::TurnRunning);
-        }
-        let place = self.agent_brief(id).await?;
-        let agent = request.requested_agent;
-        let model = request.requested_model.as_str();
-        let target_mode = match self
-            .inner
-            .agents
-            .resolve_for(agent, model, request.prior_mode, &place)
-            .await
-        {
-            Ok(_) => request.prior_mode,
-            Err(ConversationError::ApprovalModeUnavailable)
-                if request.prior_mode != ConversationApprovalMode::Ask =>
-            {
-                self.inner
-                    .agents
-                    .resolve_for(agent, model, ConversationApprovalMode::Ask, &place)
-                    .await?;
-                ConversationApprovalMode::Ask
-            }
-            Err(error) => return Err(error),
-        };
         let slots = self.inner.conversations.lock().await;
         let slot = slots.get(id).cloned();
-        let request = ConversationAgentSwitch {
-            target_mode,
-            ..request
-        };
         let begun = if request.origin == SwitchOrigin::SetModelFallback {
             self.inner
                 .metadata
@@ -667,19 +701,34 @@ impl ConversationService {
         let Some(snapshot) = committed.snapshot() else {
             return Ok(false);
         };
-        let saved = snapshot.correlate_handoff(
+        let Some(saved) = snapshot.correlate_handoff(
             pending.initiator_principal_id.as_str(),
             &pending.initiator_surface_id,
             &pending.request_id,
-        );
-        Ok(saved.is_some_and(|record| {
-            matches!(
-                record.kind,
-                HandoffKind::Switch { before, after }
-                    if before.model_id() == pending.prior_model.as_str()
-                        && after.model_id() == pending.requested_model.as_str()
-            )
-        }))
+        ) else {
+            if snapshot.provider != pending.prior_identity {
+                return Err(ConversationError::Storage(StorageError::IdentityMismatch));
+            }
+            return Ok(false);
+        };
+        let journal = self
+            .inner
+            .metadata
+            .selection(id, &pending.request_id)
+            .await?
+            .and_then(SelectionRecord::switch)
+            .filter(|journal| journal.same_request(pending))
+            .ok_or(ConversationError::Metadata)?;
+        match saved.kind {
+            HandoffKind::Switch { before, after }
+                if before == &journal.prior_identity
+                    && Some(after) == journal.requested_identity.as_ref()
+                    && after == &snapshot.provider =>
+            {
+                Ok(true)
+            }
+            _ => Err(ConversationError::Storage(StorageError::IdentityMismatch)),
+        }
     }
 
     /// Settle `pending` as the committed history decided: applied when it
@@ -771,6 +820,7 @@ impl ConversationService {
                 model: switch.requested_model.clone(),
                 approval_mode: switch.target_mode,
                 handoff: Some(HandoffIntent::Switch {
+                    before: switch.prior_identity.clone(),
                     actor,
                     at_ms: switch.requested_at_ms,
                 }),
@@ -1017,7 +1067,7 @@ impl ConversationService {
                 return;
             }
         };
-        self.change_summary(id, |previous| {
+        self.change_summary(id, None, |previous| {
             previous
                 .is_none()
                 .then(|| ConversationSummary::after_forking(&copied, at_ms))

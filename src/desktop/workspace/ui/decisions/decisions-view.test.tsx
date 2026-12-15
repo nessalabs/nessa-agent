@@ -2,12 +2,31 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
-import { followWorkspace, loadWorkspace } from "../../adapters/store/commands"
+import {
+  changeModel,
+  discardUnsent,
+  followWorkspace,
+  loadWorkspace,
+  resendMessage,
+} from "../../adapters/store/commands"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { OpeningRefused } from "../transcript/opening-refused"
+import { UnsentRow } from "../transcript/unsent-row"
 import type { OwnerAsk } from "../../model/workspace-index"
-import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
-import type { DecisionSource } from "../../application/ports"
+import { emptyTranscript, refusedOpening } from "../../model/transcript"
+import {
+  astra,
+  fakeSource,
+  opus,
+  settle,
+  summary,
+  testIndex,
+  testStore,
+} from "../../testing"
+import { WorkspaceSourceError, type DecisionSource } from "../../application/ports"
+import { retention } from "../../model/retention"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionsHost, type DecisionTarget, type IssueLink } from "./decisions-opening"
@@ -39,22 +58,47 @@ const ask = (askId: string, undo: "easy" | "no"): OwnerAsk => ({
   reason: `Why yes on ${askId}.`,
 })
 
+function TranscriptFailures() {
+  const rows = useWorkspaceSelector((state) => state.workspace.outbox.a)
+  if (rows?.some((row) => refusedOpening(row.delivery)))
+    return <OpeningRefused sessionId="a" agent="claude" />
+  return rows?.map((message) => (
+    <UnsentRow key={message.id} sessionId="a" message={message} />
+  ))
+}
+
 async function open(
   on?: DecisionTarget,
   decisions?: DecisionSource,
   extra: { title?: string; issueLink?: IssueLink; onClose?: () => void } = {},
 ) {
   const index = testIndex()
-  const source = fakeSource({
-    ...index,
-    sessions: index.sessions.map((session) =>
-      session.id === "a"
-        ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", "easy") })
-        : session.id === "b"
-          ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "no") })
-          : session,
-    ),
-  })
+  const sessions = index.sessions.map((session) =>
+    session.id === "a"
+      ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", "easy") })
+      : session.id === "b"
+        ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "no") })
+        : session,
+  )
+  const source = fakeSource({ ...index, sessions })
+  const records: DecisionSource = {
+    decisions: async (sessionId) => {
+      const item = sessions.find((row) => row.id === sessionId)?.ask
+      const sent = sends(source)
+        .map(([, message]) => message as { sessionId: string; text: string })
+        .filter((message) => message.sessionId === sessionId)
+        .at(-1)
+      if (!item || !sent) return []
+      return [
+        {
+          ask: item,
+          askedAtMs: 1,
+          outcome: { state: "decided", atMs: 2, text: sent.text },
+        },
+      ]
+    },
+    pauseAutoPick: async () => true,
+  }
   const store = testStore(source)
   await store.dispatch(loadWorkspace())
   store.dispatch(followWorkspace())
@@ -63,8 +107,9 @@ async function open(
     root.render(
       <Provider store={store}>
         <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
-          <DecisionsProvider source={decisions}>
+          <DecisionsProvider source={decisions ?? records}>
             <DecisionAnswersProvider>
+              <TranscriptFailures />
               <DecisionsHost
                 open
                 on={on}
@@ -78,7 +123,7 @@ async function open(
       </Provider>,
     ),
   )
-  return source
+  return Object.assign(source, { store })
 }
 
 /** The one element `selector` names under `from`, or a failure saying which. */
@@ -155,6 +200,572 @@ it("sends nothing on a pick, and the picked label on Decide, then shows the next
       ?.getAttribute("data-decisions-decide"),
   ).toBe("two")
   expect(view().querySelector("[data-decisions-of]")?.textContent).toContain("1 / 1")
+})
+
+async function queueAnswer(decisions?: DecisionSource) {
+  const source = await open({ sessionId: "a" }, decisions)
+  const { store } = source
+  await act(async () => {
+    source.emit({
+      kind: "transcript",
+      transcript: {
+        ...emptyTranscript("a"),
+        revision: 2,
+        agent: "claude",
+        model: opus,
+        activity: { label: "Working", since: 1 },
+      },
+    })
+    store.dispatch(changeModel({ sessionId: "a", model: astra }))
+  })
+  await act(async () => find('[data-decisions-choice="No one"]', view()).click())
+  await act(async () => find("[data-decisions-send]", view()).click())
+  const [row] = store.getState().workspace.outbox.a
+  expect(row.delivery?.state).toBe("waiting")
+  expect(sends(source)).toEqual([])
+  expect(view().querySelector("[data-decisions-failure]")).toBeNull()
+  expect(find("[data-decisions-waiting]", view()).textContent).toBe(
+    "Waiting for this turn to finish",
+  )
+  const button = find<HTMLButtonElement>("[data-decisions-send]", view())
+  expect(button.disabled).toBe(true)
+  expect(button.textContent).toBe("Queued")
+  return { source, row }
+}
+
+async function finishTurn(source: ReturnType<typeof fakeSource>) {
+  await act(async () => {
+    source.emit({
+      kind: "transcript",
+      transcript: { ...emptyTranscript("a"), revision: 3, agent: "claude", model: opus },
+    })
+    await settle(20)
+  })
+}
+
+it("[MODEL-080|test|queued-ask-replaced] refuses the original answer before changing model or submitting on a replacement ask", async () => {
+  const { source, row } = await queueAnswer()
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: summary("a", "desktop", 300, "needs-you", {
+        ask: ask("three", "no"),
+        revision: 2,
+      }),
+    })
+  })
+  await finishTurn(source)
+  expect(sends(source)).toEqual([])
+  expect(source.calls.filter(([method]) => method === "setModel")).toEqual([])
+  expect(source.store.getState().workspace.outbox.a[0]).toMatchObject({
+    id: row.id,
+    expectedAskId: "one",
+    delivery: { state: "failed", reason: "not-waiting" },
+  })
+  expect(view().querySelector("[data-decisions-answered]")).toBeNull()
+  await act(async () => find('[data-decisions-row="three"]', view()).click())
+  await act(async () => find('[data-decisions-choice="No three"]', view()).click())
+  expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(false)
+})
+
+it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as const)(
+  "[MODEL-080|test|queued-ask-confirmation] does not count a delivered message as an answer when its decision is %s",
+  async (state) => {
+    const { source } = await queueAnswer({
+      decisions: async () => [
+        {
+          ask: ask("three", "no"),
+          askedAtMs: 2,
+          outcome: { state: "decided", atMs: 3, text: "No one" },
+        },
+        ...(state === "missing"
+          ? []
+          : [
+              {
+                ask: ask("one", "easy"),
+                askedAtMs: 1,
+                outcome:
+                  state === "auto" || state === "different"
+                    ? {
+                        state: "decided" as const,
+                        ...(state === "auto" ? { auto: true as const } : {}),
+                        atMs: 2,
+                        text: state === "auto" ? "No one" : "Yes one",
+                      }
+                    : { state, atMs: 2 },
+              },
+            ]),
+      ],
+      pauseAutoPick: async () => true,
+    })
+    await finishTurn(source)
+    expect(sends(source)).toHaveLength(1)
+    expect(inFrontAsk()).toBe("one")
+    expect(view().querySelector("[data-decisions-answered]")).toBeNull()
+    expect(find("[data-decisions-failure]", view()).textContent).toContain("Message sent")
+    expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(true)
+  },
+)
+
+it("checks the original ask again after the model change", async () => {
+  const { source } = await queueAnswer()
+  source.hold("setModel")
+  await finishTurn(source)
+  expect(source.calls.filter(([method]) => method === "setModel")).toHaveLength(1)
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: summary("a", "desktop", 300, "needs-you", {
+        ask: ask("three", "no"),
+        revision: 2,
+      }),
+    })
+    await source.release("setModel")
+    await settle(20)
+  })
+  expect(sends(source)).toEqual([])
+  expect(source.store.getState().workspace.outbox.a[0].delivery).toMatchObject({
+    state: "failed",
+    reason: "not-waiting",
+  })
+})
+
+it("keeps the original ask and message on Retry, then treats a gateway stale question as terminal", async () => {
+  const { source, row } = await queueAnswer()
+  source.refuse("send", "not-supported")
+  await finishTurn(source)
+  source.refuse("send", "not-waiting", { code: "stale_permission", message: "stale" })
+  await act(async () => find("[data-decisions-send]", view()).click())
+  const answer = { messageId: row.id, expectedAskId: "one", text: "No one" }
+  expect(sends(source).map(([, message]) => message)).toMatchObject([answer, answer])
+  expect(find("[data-decisions-failure]", view()).textContent).toContain("no longer asks")
+  expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(true)
+  expect(
+    await source.store.dispatch(
+      resendMessage({ sessionId: "a", messageId: row.id, initiator: "person" }),
+    ),
+  ).toBe("stale")
+  expect(sends(source)).toHaveLength(2)
+})
+
+it.each(["unsent", "opening"])(
+  "[MODEL-080|test|transcript-answer-flight] keeps the selected answer in flight through %s Retry and decision confirmation",
+  async (surface) => {
+    const { source, row } = await queueAnswer()
+    source.refuse(
+      "send",
+      "not-supported",
+      surface === "opening"
+        ? { code: "context_not_restored", message: "Could not restore" }
+        : undefined,
+    )
+    await finishTurn(source)
+    source.refuse("send", undefined)
+    source.hold("send")
+    await act(async () => find(`[data-${surface}-retry]`, host).click())
+    const send = find<HTMLButtonElement>("[data-decisions-send]", view())
+    await act(async () => send.click())
+    const answer = { messageId: row.id, expectedAskId: "one", text: "No one" }
+    expect(sends(source).map(([, message]) => message)).toEqual([
+      expect.objectContaining(answer),
+      expect.objectContaining(answer),
+    ])
+    expect(source.store.getState().workspace.outbox.a).toHaveLength(1)
+    expect(send.disabled).toBe(true)
+    expect(send.textContent).toBe("Sending")
+    await act(async () => source.release("send"))
+    expect(inFrontAsk()).toBe("two")
+  },
+)
+
+it("[MODEL-080|test|transcript-answer-flight] retries the original row after a different draft was refused", async () => {
+  const { source, row } = await queueAnswer()
+  source.refuse("send", "not-supported")
+  await finishTurn(source)
+  await act(async () => find('[data-decisions-choice="Yes one"]', view()).click())
+  await act(async () => find("[data-decisions-send]", view()).click())
+  expect(source.store.getState().workspace.outbox.a).toHaveLength(2)
+  source.refuse("send", undefined)
+  await act(async () => find("[data-unsent-retry]", host).click())
+  expect(sends(source)).toHaveLength(3)
+  expect(sends(source)[2][1]).toMatchObject({
+    messageId: row.id,
+    expectedAskId: "one",
+    text: "No one",
+  })
+  expect(inFrontAsk()).toBe("two")
+})
+
+it("[MODEL-080|test|answer-admission-unknown] allows Retry after an uncertain model change before submission", async () => {
+  const { source, row } = await queueAnswer()
+  source.refuse("setModel", "unavailable")
+  await finishTurn(source)
+  expect(sends(source)).toHaveLength(0)
+  expect(find("[data-decisions-failure]", view()).textContent).toContain("Not sent.")
+  source.refuse("setModel", undefined)
+  await act(async () => find("[data-unsent-retry]", host).click())
+  expect(sends(source)).toHaveLength(1)
+  expect(sends(source)[0][1]).toMatchObject({
+    messageId: row.id,
+    expectedAskId: "one",
+    text: "No one",
+  })
+  expect(inFrontAsk()).toBe("two")
+})
+
+it.each([
+  ["unavailable", "unknown", "unavailable"],
+  ["not-supported", "stale", "not-waiting"],
+] as const)(
+  "[MODEL-080|test|answer-admission-unknown] keeps %s distinct from a stale refusal when the ask disappears",
+  async (reason, result, after) => {
+    const { source, row } = await queueAnswer()
+    source.refuse("send", reason)
+    await finishTurn(source)
+    await act(async () => {
+      source.emit({
+        kind: "session",
+        session: summary("a", "desktop", 300, "idle", { revision: 20 }),
+      })
+    })
+    expect(source.store.getState().workspace.sessions.a.ask).toBeUndefined()
+    await act(async () => {
+      expect(
+        await source.store.dispatch(
+          resendMessage({ sessionId: "a", messageId: row.id, initiator: "person" }),
+        ),
+      ).toBe(result)
+    })
+    expect(source.store.getState().workspace.outbox.a[0]).toMatchObject({
+      id: row.id,
+      expectedAskId: "one",
+      delivery: { state: "failed", reason: after },
+    })
+    expect(sends(source)).toHaveLength(1)
+    expect(host.querySelector("[data-unsent-retry]")).toBeNull()
+    expect(find("[data-unsent]", host).textContent).toContain(
+      result === "unknown" ? "Answer unconfirmed" : "This question is no longer waiting",
+    )
+  },
+)
+
+it("shows the same queued status in Accept all without a second submission", async () => {
+  const { source } = await queueAnswer()
+  await act(async () => find("[data-decisions-accept-all]", view()).click())
+  const accept = find("[data-decisions-accept]", view())
+  expect(find("[data-decisions-waiting]", accept).textContent).toBe(
+    "Waiting for this turn to finish",
+  )
+  expect(accept.querySelector("[data-decisions-failure]")).toBeNull()
+  expect(find<HTMLButtonElement>("[data-decisions-accept-send]", accept).disabled).toBe(
+    true,
+  )
+  expect(sends(source)).toEqual([])
+})
+
+it("keeps a queued answer in flight until the original message goes", async () => {
+  const { source, row } = await queueAnswer()
+  await finishTurn(source)
+  expect(sends(source)).toHaveLength(1)
+  expect(sends(source)[0][1]).toMatchObject({
+    messageId: row.id,
+    text: "No one",
+    expectedAskId: "one",
+  })
+  expect(inFrontAsk()).toBe("two")
+})
+
+it.each([
+  ["not-supported", "Not sent.", false],
+  ["unavailable", "Not known if it was sent.", true],
+] as const)(
+  "shows the actual %s outcome only after the queued answer goes",
+  async (reason, words, disabled) => {
+    const { source } = await queueAnswer()
+    source.refuse("send", reason)
+    await finishTurn(source)
+    expect(sends(source)).toHaveLength(1)
+    expect(view().querySelector("[data-decisions-waiting]")).toBeNull()
+    expect(find("[data-decisions-failure]", view()).textContent).toContain(words)
+    expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(
+      disabled,
+    )
+  },
+)
+
+function manualDecision() {
+  return {
+    decisions: vi.fn(async (sessionId: string) =>
+      sessionId === "a"
+        ? [
+            {
+              ask: ask("one", "easy"),
+              askedAtMs: 1,
+              outcome: { state: "decided" as const, atMs: 2, text: "No one" },
+            },
+          ]
+        : [],
+    ),
+    pauseAutoPick: async () => true,
+  }
+}
+
+async function directAnswer(source: Awaited<ReturnType<typeof open>>) {
+  await act(async () => find('[data-decisions-choice="No one"]', view()).click())
+  await act(async () => find("[data-decisions-send]", view()).click())
+  return source.store.getState().workspace.outbox.a[0]
+}
+
+it("[MODEL-080|test|answer-admission-unknown] retries a definite startup refusal under the original message and ask", async () => {
+  const source = await open({ sessionId: "a" }, manualDecision())
+  const send = vi
+    .spyOn(source, "send")
+    .mockRejectedValueOnce(
+      new WorkspaceSourceError(
+        "unavailable",
+        undefined,
+        { code: "agent_startup_deadline", message: "Starting" },
+        false,
+      ),
+    )
+  const row = await directAnswer(source)
+  expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(false)
+  await act(async () => find("[data-unsent-retry]", host).click())
+  const expected = { messageId: row.id, expectedAskId: "one", text: "No one" }
+  expect(send.mock.calls.map(([message]) => message)).toMatchObject([expected, expected])
+  expect(inFrontAsk()).toBe("two")
+})
+
+it.each(["delivered", "failed"] as const)(
+  "[MODEL-080|test|answer-delivery] ignores the old refusal until the Retry snapshot is %s",
+  async (result) => {
+    const records = manualDecision()
+    const source = await open({ sessionId: "a" }, records)
+    records.decisions.mockClear()
+    source.refuse("send", "not-supported", {
+      code: "selection_changed",
+      message: "Changed",
+    })
+    const row = await directAnswer(source)
+    source.hold("transcript")
+    await act(async () => find("[data-unsent-retry]", host).click())
+    expect(source.store.getState().workspace.outbox.a[0]).toBe(row)
+    expect(find("[data-decisions-send]", view()).textContent).toBe("Sending")
+    expect(records.decisions).not.toHaveBeenCalled()
+    if (result === "delivered")
+      source.transcripts.set("a", {
+        ...emptyTranscript("a"),
+        revision: 5,
+        messages: [{ id: row.id, at: row.at, role: "user", parts: row.parts }],
+      })
+    else source.refuse("transcript", "unavailable")
+    await act(async () => source.release("transcript"))
+    expect(sends(source)).toHaveLength(1)
+    if (result === "delivered") {
+      expect(inFrontAsk()).toBe("two")
+      expect(records.decisions.mock.calls.filter(([id]) => id === "a")).toHaveLength(1)
+    } else {
+      expect(records.decisions).not.toHaveBeenCalled()
+      expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(
+        false,
+      )
+    }
+  },
+)
+
+it.each(["direct", "retry", "queued", "offscreen"] as const)(
+  "[MODEL-080|test|answer-delivery] confirms %s delivery from the transcript before a lost acknowledgement",
+  async (path) => {
+    const records = manualDecision()
+    const queued = path === "queued" ? await queueAnswer(records) : undefined
+    const source = queued?.source ?? (await open({ sessionId: "a" }, records))
+    records.decisions.mockClear()
+    if (path === "retry") {
+      source.refuse("send", "not-supported")
+      await directAnswer(source)
+    }
+    source.hold("send")
+    source.refuse("send", "unavailable")
+    if (queued) await finishTurn(source)
+    else if (path === "retry")
+      await act(async () => find("[data-unsent-retry]", host).click())
+    else await directAnswer(source)
+    const [row] = source.store.getState().workspace.outbox.a
+    expect(row.delivery?.state).toBe("sending")
+    expect(sends(source)).toHaveLength(path === "retry" ? 2 : 1)
+    expect(records.decisions).not.toHaveBeenCalled()
+    await act(async () => {
+      if (path === "offscreen") {
+        for (let i = 0; i < retention.unshownConversations; i++) {
+          const id = "newer-" + i
+          source.emit({ kind: "session", session: summary(id, "desktop", 1000 + i) })
+          source.emit({
+            kind: "transcript",
+            transcript: { ...emptyTranscript(id), revision: 1 },
+          })
+        }
+      }
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 10,
+          messages: [{ id: row.id, at: row.at, role: "user", parts: row.parts }],
+        },
+      })
+    })
+    expect(source.store.getState().workspace.outbox.a).toBeUndefined()
+    if (path === "offscreen")
+      expect(source.store.getState().workspace.transcripts.a).toBeUndefined()
+    expect(inFrontAsk()).toBe("two")
+    await act(async () => source.release("send"))
+    expect(inFrontAsk()).toBe("two")
+    expect(records.decisions.mock.calls.filter(([id]) => id === "a")).toHaveLength(1)
+    expect(sends(source)).toHaveLength(path === "retry" ? 2 : 1)
+  },
+)
+
+it.each([
+  "direct",
+  "queued",
+  "retry",
+  "dismissed",
+  "unmounted",
+  "wrong ask",
+  "different words",
+  "auto",
+] as const)(
+  "[MODEL-080|test|answer-delivery] checks a late transcript after acknowledgement loss for %s",
+  async (path) => {
+    const decisions = vi.fn(async (sessionId: string) =>
+      sessionId !== "a"
+        ? []
+        : [
+            {
+              ask: ask(path === "wrong ask" ? "other" : "one", "easy"),
+              askedAtMs: 1,
+              outcome: {
+                state: "decided" as const,
+                atMs: 2,
+                text: path === "different words" ? "Yes one" : "No one",
+                ...(path === "auto" ? { auto: true as const } : {}),
+              },
+            },
+          ],
+    )
+    const records = { decisions, pauseAutoPick: async () => true }
+    const queued = path === "queued" ? await queueAnswer(records) : undefined
+    const source = queued?.source ?? (await open({ sessionId: "a" }, records))
+    decisions.mockClear()
+    if (path === "retry") {
+      source.refuse("send", "not-supported")
+      await directAnswer(source)
+    }
+    source.refuse("send", "unavailable")
+    if (queued) await finishTurn(source)
+    else if (path === "retry")
+      await act(async () => find("[data-unsent-retry]", host).click())
+    else await directAnswer(source)
+    const [row] = source.store.getState().workspace.outbox.a
+    expect(find("[data-decisions-failure]", view()).textContent).toContain("Not known")
+    expect(host.querySelector("[data-unsent-retry]")).toBeNull()
+    const emit = (sessionId: string, id: string, revision: number) =>
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript(sessionId),
+          revision,
+          messages: [{ id, at: row.at, role: "user", parts: row.parts }],
+        },
+      })
+    await act(async () => {
+      emit("b", row.id, 8)
+      emit("a", "other", 8)
+      emit("a", row.id, 7)
+      if (path === "dismissed")
+        source.store.dispatch(discardUnsent({ sessionId: "a", messageId: row.id }))
+      if (path === "unmounted") root.render(null)
+    })
+    expect(decisions).not.toHaveBeenCalled()
+    await act(async () => {
+      emit("a", row.id, 9)
+      emit("a", row.id, 10)
+    })
+    expect(source.store.getState().workspace.outbox.a).toBeUndefined()
+    expect(sends(source)).toHaveLength(path === "retry" ? 2 : 1)
+    if (path === "dismissed" || path === "unmounted") {
+      expect(decisions).not.toHaveBeenCalled()
+      if (path === "dismissed") expect(inFrontAsk()).toBe("one")
+      return
+    }
+    expect(decisions.mock.calls.filter(([id]) => id === "a")).toHaveLength(1)
+    if (path === "direct" || path === "queued" || path === "retry") {
+      expect(inFrontAsk()).toBe("two")
+    } else {
+      expect(inFrontAsk()).toBe("one")
+      expect(find("[data-decisions-failure]", view()).textContent).toContain(
+        "Message sent",
+      )
+      expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(true)
+    }
+  },
+)
+
+it.each(["receipt", "unrelated", "removal"] as const)(
+  "[MODEL-080|test|answer-delivery] uses only accepted evidence for the same message after %s",
+  async (path) => {
+    const records = manualDecision()
+    const source = await open({ sessionId: "a" }, records)
+    records.decisions.mockClear()
+    if (path !== "receipt") source.hold("send")
+    const row = await directAnswer(source)
+    const message = { id: row.id, at: row.at, role: "user" as const, parts: row.parts }
+    await act(async () => {
+      source.emit({
+        kind: "transcript",
+        transcript: { ...emptyTranscript("b"), revision: 5, messages: [message] },
+      })
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 5,
+          messages: [{ ...message, id: "other" }],
+        },
+      })
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: path === "receipt" ? 6 : 4,
+          messages: [message],
+        },
+      })
+      if (path === "removal")
+        source.emit({ kind: "session-removed", sessionId: "a", revision: 20 })
+      source.refuse("send", "unavailable")
+      await source.release("send")
+    })
+    expect(records.decisions.mock.calls.filter(([id]) => id === "a")).toHaveLength(
+      path === "receipt" ? 1 : 0,
+    )
+    if (path === "unrelated")
+      expect(find("[data-decisions-failure]", view()).textContent).toContain("Not known")
+    expect(sends(source)).toHaveLength(1)
+  },
+)
+
+it("[MODEL-080|test|answer-delivery] lets the person answer again after removing the queued message", async () => {
+  const records = manualDecision()
+  const { source, row } = await queueAnswer(records)
+  records.decisions.mockClear()
+  await act(async () => {
+    source.store.dispatch(discardUnsent({ sessionId: "a", messageId: row.id }))
+  })
+  expect(records.decisions).not.toHaveBeenCalled()
+  expect(view().querySelector("[data-decisions-waiting]")).toBeNull()
+  expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(false)
+  expect(sends(source)).toEqual([])
 })
 
 it("sends the person's own words for Something else", async () => {

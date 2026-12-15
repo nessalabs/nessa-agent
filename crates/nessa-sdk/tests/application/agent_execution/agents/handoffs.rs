@@ -58,6 +58,7 @@ async fn a_switch_opens_a_fresh_session_and_carries_the_turns_before_it() {
     ));
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: first.identity(),
         actor: asked("switch"),
         at_ms: 5,
     });
@@ -234,6 +235,7 @@ async fn a_switch_without_history_is_refused_and_one_to_the_same_provider_record
     let provider = TestProvider::new();
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: provider.identity(),
         actor: asked("switch"),
         at_ms: 5,
     });
@@ -251,6 +253,7 @@ async fn a_switch_without_history_is_refused_and_one_to_the_same_provider_record
     drop(agent);
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: provider.identity(),
         actor: asked("switch"),
         at_ms: 5,
     });
@@ -361,7 +364,7 @@ async fn agent_origin_survives_provider_switch_and_a_fork_of_that_history() {
     .unwrap();
     let storage = MemoryStorage::default();
     let first = TestProvider::new();
-    let agent = attached_agent(first, storage.manager().await)
+    let agent = attached_agent(first.clone(), storage.manager().await)
         .await
         .unwrap();
     let mut input = request("first");
@@ -380,6 +383,7 @@ async fn agent_origin_survives_provider_switch_and_a_fork_of_that_history() {
     let other = other_provider();
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: first.identity(),
         actor: asked("switch-origin"),
         at_ms: 5,
     });

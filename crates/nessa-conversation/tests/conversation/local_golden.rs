@@ -234,6 +234,7 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
             caller("send-1"),
             "turn-1".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),

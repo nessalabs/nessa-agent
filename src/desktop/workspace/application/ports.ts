@@ -119,6 +119,7 @@ export interface OutgoingMessage {
   readonly artifact?: ArtifactAsk
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
+  readonly expectedAskId?: string
   readonly selection?: ModelSelection
   readonly queued?: true
   readonly profileId?: string
@@ -356,10 +357,25 @@ export class WorkspaceSourceError extends Error {
   readonly reason: WorkspaceFailureReason
   readonly stages?: StageMismatch
 
+  static beforeAnswerSubmission(
+    error: unknown,
+    expectedAskId: string | undefined,
+  ): never {
+    if (expectedAskId === undefined) throw error
+    const refusal = error instanceof WorkspaceSourceError ? error : undefined
+    throw new WorkspaceSourceError(
+      failureReason(error),
+      refusal?.stages,
+      refusal?.diagnostic,
+      false,
+    )
+  }
+
   constructor(
     reason: WorkspaceFailureReason,
     stages?: StageMismatch,
     readonly diagnostic?: FailureDiagnostic,
+    readonly uncertain?: boolean,
   ) {
     super(`The workspace source refused: ${reason}`)
     this.name = "WorkspaceSourceError"
@@ -370,12 +386,14 @@ export class WorkspaceSourceError extends Error {
 
 /** A model control's uncertainty is preserved independently of its reason. */
 export class WorkspaceModelError extends WorkspaceSourceError {
+  declare readonly uncertain: boolean
+
   constructor(
     reason: WorkspaceFailureReason,
-    readonly uncertain: boolean,
+    uncertain: boolean,
     diagnostic?: FailureDiagnostic,
   ) {
-    super(reason, undefined, diagnostic)
+    super(reason, undefined, diagnostic, uncertain)
     this.name = "WorkspaceModelError"
   }
 }

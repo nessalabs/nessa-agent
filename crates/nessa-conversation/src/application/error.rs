@@ -149,6 +149,7 @@ pub enum ConversationError {
     TurnRunning,
     SandboxResetDenied,
     RevisionChanged,
+    AskChanged,
     SelectionChanged,
     SelectionNotApplied {
         code: ConversationErrorCode,

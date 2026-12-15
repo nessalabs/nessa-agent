@@ -23,7 +23,6 @@ interface World {
   row: number
   rows: number
   beforeRow: number
-  wrote: boolean
   listedAsk: string | undefined
   listedRow: number
   viewer: ViewerState
@@ -116,7 +115,6 @@ function run(seed: number, steps: number) {
     row: 0,
     rows: 0,
     beforeRow: 0,
-    wrote: false,
     listedAsk: undefined,
     listedRow: 0,
     viewer: openViewer([], undefined),
@@ -145,13 +143,11 @@ function run(seed: number, steps: number) {
       autoUsed = true
       world.rec.set(now, "auto")
       world.beforeRow = world.row
-      world.wrote = false
       newRow(world)
     } else if (roll < 0.2 && last && world.rec.get(last) === "auto") {
       world.rec.set(last, "waiting")
       world.count.set(last, 0)
-      if (world.wrote) newRow(world)
-      else world.row = world.beforeRow
+      world.row = world.beforeRow
     } else if (roll < 0.4) {
       const moved = world.listedRow !== world.row
       world.listedAsk = waitingAsk(world)
@@ -174,12 +170,10 @@ function run(seed: number, steps: number) {
       }
     } else if (roll < 0.65) {
       const flight = world.flight
-      if (flight && !flight.arrived) {
+      if (flight && !flight.arrived && waitingAsk(world) === flight.askId) {
         flight.arrived = true
-        const at = waitingAsk(world)
-        if (at) world.rec.set(at, "decided")
+        world.rec.set(flight.askId, "decided")
         world.count.set(flight.askId, (world.count.get(flight.askId) ?? 0) + 1)
-        if (world.rec.get(last ?? "") === "auto") world.wrote = true
         newRow(world)
       }
     } else if (roll < 0.8) {
@@ -199,9 +193,6 @@ function run(seed: number, steps: number) {
     } else if (world.reread) {
       world.reread = false
       world.known = world.asked.map((askId) => record(world, askId))
-      for (const decision of world.known)
-        if (decision.outcome.state === "waiting")
-          apply({ type: "released", item: decision.ask.askId })
     }
     for (const [askId, count] of world.count)
       if (count > 1) throw new Error(`AtMostOneAnswer broke for ${askId} at ${where}`)
@@ -319,7 +310,7 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
     expect(viewer.decided).toEqual([])
   })
 
-  it("lets go of a held ask when a later read says it waits again", () => {
+  it("keeps the ask visible without recording an answer when delivery is unconfirmed", () => {
     const one: WaitingDecision = {
       sessionId: chat,
       item: "a1",
@@ -340,10 +331,11 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       type: "settled",
       sessionId: chat,
       item: "a1",
-      outcome: "sent",
+      outcome: "unconfirmed",
       listed: [one],
     })
-    viewer = viewerReducer(viewer, { type: "released", item: "a1" })
+    expect(viewer.answered).toEqual([])
+    expect(viewer.unsure).toEqual(["a1"])
     expect(viewer.decided).toEqual([])
   })
 

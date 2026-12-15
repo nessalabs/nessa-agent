@@ -295,14 +295,13 @@
   gap: 2px;
   max-width: 100%;
   margin-top: 6px;
-  color: var(--desktop-muted);
+  color: var(--desktop-ink-2);
   font-size: var(--desktop-text-footnote);
 }
 
 .workspace-unsent-why {
   min-width: 0;
   margin-inline-end: 6px;
-  color: var(--desktop-faint);
   overflow-wrap: anywhere;
   text-align: end;
 }
@@ -316,7 +315,7 @@
   border: 0;
   border-radius: var(--desktop-radius-pill);
   background: transparent;
-  color: var(--desktop-muted);
+  color: inherit;
   font: inherit;
   font-weight: 500;
   white-space: nowrap;

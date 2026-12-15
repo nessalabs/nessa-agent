@@ -6,6 +6,7 @@ use super::{
 };
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
+use nessa_protocol::conversation::view::is_interaction_key;
 use nessa_sdk::application::agent_execution::agents::{AgentError, AttachmentPhase, QueueRemoval};
 use nessa_sdk::application::agent_execution::commands::{
     CreationFuture, CreationInitializationFailure, CreationStorage, CreationTaskFault,
@@ -283,6 +284,7 @@ impl ConversationService {
         let service = self.clone();
         let delivery = Arc::new(Mutex::new(None));
         let captured = delivery.clone();
+        let answer = message.expected_ask_id.clone().map(|ask| (id.clone(), ask));
         let progress = tokio::spawn(async move {
             let _admission = if selection.is_some() {
                 None
@@ -295,7 +297,7 @@ impl ConversationService {
                         .map_err(MutationFailure::Target)?,
                 )
             };
-            let guarded = message.expected_selection.is_some();
+            let guarded = message.expected_selection.is_some() || message.expected_ask_id.is_some();
             let coordinator = MutationCoordinator::new(storage);
             let mut target = SubmitTarget {
                 service: service.clone(),
@@ -333,6 +335,11 @@ impl ConversationService {
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
+        if let (Some((id, ask)), Some(MutationOutcome::Dispatched)) = (answer, progress.outcome()) {
+            if let Err(error) = self.repair_decision(&id, Some(&ask)).await {
+                tracing::warn!(%id, ?error, "the dispatched answer still needs its decision recorded");
+            }
+        }
         match progress.outcome() {
             Some(MutationOutcome::NoEffect | MutationOutcome::RefusedBeforeAttempt) => {
                 return Err(MutationFailure::Target(ConversationError::Revoked));
@@ -342,6 +349,9 @@ impl ConversationService {
                 | MutationOutcome::AgentChangedBeforeAttempt,
             ) => {
                 return Err(MutationFailure::Target(ConversationError::SelectionChanged));
+            }
+            Some(MutationOutcome::AskChanged) => {
+                return Err(MutationFailure::Target(ConversationError::AskChanged));
             }
             Some(MutationOutcome::RefusedAfterSave) => {
                 return Err(MutationFailure::Target(ConversationError::RevokedAfterSave));
@@ -533,6 +543,15 @@ struct SubmitTarget {
     selection: Option<Arc<SubmissionPermit>>,
     on_admission: Option<Arc<dyn AdmissionNotice>>,
 }
+impl SubmitTarget {
+    fn writer(&self) -> Writer {
+        match self.initiation.initiator() {
+            Initiator::Agent(source) => Writer::Agent(source.clone()),
+            _ => Writer::Person(self.initiation.clone(), self.offers_remember),
+        }
+    }
+}
+
 impl MutationTarget for SubmitTarget {
     type Error = ConversationError;
     fn check(
@@ -547,12 +566,43 @@ impl MutationTarget for SubmitTarget {
     }
     fn classify(&self, _: &MutationBinding) -> CreationFuture<'_, MutationPlan, Self::Error> {
         Box::pin(async move {
-            let expected = self
+            let (expected, ask) = self
                 .message
                 .lock()
                 .map_err(|_| ConversationError::Unavailable)?
                 .as_ref()
-                .and_then(|message| message.expected_selection.clone());
+                .map(|message| {
+                    (
+                        message.expected_selection.clone(),
+                        message.expected_ask_id.clone(),
+                    )
+                })
+                .ok_or(ConversationError::RequestConflict)?;
+            if let Some(ask) = ask {
+                let origin = self
+                    .service
+                    .submission_origin(
+                        &self.id,
+                        &self.execution_id,
+                        &self.writer().sender(),
+                        &self.caller.surface_id,
+                        self.initiation.initiator(),
+                    )
+                    .await?;
+                let answer = self
+                    .service
+                    .waiting_ask_answered(
+                        &self.id,
+                        Some(&origin),
+                        &self.caller,
+                        self.initiation.initiator(),
+                        Some(&ask),
+                    )
+                    .await?;
+                if answer.is_none() {
+                    return Ok(MutationPlan::AskChanged);
+                }
+            }
             let Some(expected) = expected else {
                 return Ok(MutationPlan::Effect);
             };
@@ -604,8 +654,7 @@ impl MutationTarget for SubmitTarget {
         let service = self.service.clone();
         let id = self.id.clone();
         let caller = self.caller.clone();
-        let initiation = self.initiation.clone();
-        let offers_remember = self.offers_remember;
+        let writer = self.writer();
         let execution_id = self.execution_id.clone();
         let mode = self.mode;
         let delivery = self.delivery.clone();
@@ -620,10 +669,7 @@ impl MutationTarget for SubmitTarget {
                     execution_id,
                     message.map_err(CreationInitializationFailure::Target)?,
                     mode,
-                    match initiation.initiator() {
-                        Initiator::Agent(source) => Writer::Agent(source.clone()),
-                        _ => Writer::Person(initiation, offers_remember),
-                    },
+                    writer,
                     true,
                     selection,
                     on_admission,
@@ -638,6 +684,7 @@ impl MutationTarget for SubmitTarget {
                 // enqueued. After the save, the SDK already cached
                 // `RefusedAfterSave` or `AfterSaveUnavailable`; the receipt
                 // keeps that answer.
+                Err(ConversationError::AskChanged) => return Ok(MutationOutcome::AskChanged),
                 Err(ConversationError::Revoked) => return Ok(MutationOutcome::NoEffect),
                 Err(ConversationError::RevokedAfterSave) => {
                     return Ok(MutationOutcome::RefusedAfterSave)
@@ -1029,6 +1076,15 @@ pub(super) fn submission_fingerprint(
             .as_array_mut()
             .ok_or(ConversationError::InvalidInput)?
             .push(artifact);
+    }
+    if let Some(ask_id) = &message.expected_ask_id {
+        if !is_interaction_key(ask_id) {
+            return Err(ConversationError::InvalidInput);
+        }
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(serde_json::json!(["ask", ask_id]));
     }
     let canonical = serde_json::to_vec(&canonical).map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();

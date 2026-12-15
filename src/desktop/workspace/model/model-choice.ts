@@ -1,3 +1,4 @@
+import { agentForProvider } from "../../model/composer-options"
 import type { ModelRef } from "./workspace-index"
 import type { WorkspaceFailureReason } from "./failure"
 
@@ -9,6 +10,13 @@ export interface ModelSelection {
 export interface ModelAttempt {
   readonly requestId: string
   readonly method: "setModel" | "switchAgent"
+}
+
+export function usableSelection(
+  agent: string | undefined,
+  model: ModelRef | undefined,
+): boolean {
+  return !!agent && !!model?.modelId.trim() && agentForProvider(model.provider) === agent
 }
 
 export function sameSelection(a: ModelSelection, b: ModelSelection): boolean {

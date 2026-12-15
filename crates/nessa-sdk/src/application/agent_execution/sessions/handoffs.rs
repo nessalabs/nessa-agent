@@ -232,6 +232,10 @@ pub enum HandoffIntent {
     /// model differs from the one the history holds. Refused when the
     /// conversation has no history yet.
     Switch {
+        /// The exact provider identity the host admitted this switch from.
+        /// Preparation checks it against history under the storage lease
+        /// before any switch write or provider open.
+        before: ProviderIdentity,
         /// Who asked, as the host verified.
         actor: ActionContext,
         /// When the host admitted it, in milliseconds since the Unix epoch:

@@ -1,5 +1,7 @@
 use super::*;
+use crate::application::{ScheduleActor, ScheduledMessageStore, SelectionChange, SelectionRequest};
 use crate::conversation_test_support::ColdHistory;
+use crate::infrastructure::LocalScheduledMessages;
 use nessa_local_database::rusqlite::Connection;
 use nessa_sdk::application::agent_execution::sessions::{CommittedStatus, StorageFuture};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
@@ -147,6 +149,15 @@ async fn incomplete_history_cannot_prove_absence() {
         .create(id.clone(), caller(), RequestedConversation::default())
         .await
         .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("gateway");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let schedule = Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
+    service.bind_scheduled_messages(schedule.clone());
+    let selection = SelectionRequest {
+        change: SelectionChange::Agent,
+        id: "incomplete",
+    };
     let stale = |n| {
         Some(page(
             &id,
@@ -203,13 +214,37 @@ async fn incomplete_history_cannot_prove_absence() {
                 .await,
             Err(ConversationError::Unavailable)
         ));
-        *reads.pages.lock().unwrap() = script.into();
+        *reads.pages.lock().unwrap() = script.clone().into();
         assert!(matches!(
             service
                 .has_submission(&id, &ExecutionId::new("missing").unwrap())
                 .await,
             Err(ConversationError::Unavailable)
         ));
+        *reads.pages.lock().unwrap() = script.clone().into();
+        assert!(matches!(
+            service.execution_saved(&id, "missing").await,
+            Err(ConversationError::Unavailable)
+        ));
+        *reads.pages.lock().unwrap() = script.into();
+        assert!(matches!(
+            service
+                .invalidate_selection_usage_limit(
+                    selection.change,
+                    &id,
+                    selection.id,
+                    ScheduleActor::system()
+                )
+                .await,
+            Err(ConversationError::Unavailable)
+        ));
+        assert_eq!(
+            schedule
+                .selection_invalidation_causal(selection, &id.to_string())
+                .await
+                .unwrap(),
+            None
+        );
     }
     assert!(matches!(
         service
@@ -350,5 +385,55 @@ async fn cold_history_keeps_the_acknowledged_approval_mode() {
         *provider.mode_updates.lock().unwrap(),
         [ProviderApprovalMode::Full, ProviderApprovalMode::Ask]
     );
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_saved_invalidation_precedes_an_unreadable_history() {
+    let reads = Arc::new(Reads::default());
+    let (mut service, _, _, _, _) = mode_fixture();
+    Arc::get_mut(&mut service.inner).unwrap().storage = reads.clone();
+    let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    service
+        .create(id.clone(), caller(), RequestedConversation::default())
+        .await
+        .unwrap();
+    service.read(id.clone(), caller()).await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("gateway");
+    nessa_local_storage::create_directory(&root).unwrap();
+    let schedule = Arc::new(LocalScheduledMessages::open(&root.join("scheduled.sqlite3")).unwrap());
+    service.bind_scheduled_messages(schedule.clone());
+    let invalidate = || {
+        service.invalidate_selection_usage_limit(
+            SelectionChange::Agent,
+            &id,
+            "saved",
+            ScheduleActor::system(),
+        )
+    };
+    invalidate().await.unwrap();
+    assert_eq!(
+        schedule
+            .selection_invalidation_causal(
+                SelectionRequest {
+                    change: SelectionChange::Agent,
+                    id: "saved"
+                },
+                &id.to_string()
+            )
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("")
+    );
+    *reads.pages.lock().unwrap() = [
+        Some(page(&id, "same", 1, 1, 2, CommittedFreshness::Stale, None)),
+        None,
+    ]
+    .into();
+    invalidate().await.unwrap();
+    assert_eq!(reads.pages.lock().unwrap().len(), 2);
+    reads.pages.lock().unwrap().clear();
     service.shutdown().await.unwrap();
 }

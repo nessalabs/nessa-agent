@@ -2,9 +2,9 @@
 //! agent is stopped before anything is erased, the deletion is recorded before
 //! its history goes, and a repeat finishes whatever did not.
 use super::*;
-use crate::application::SelectionRecord;
 use crate::application::{
-    ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
+    ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
+    ConversationModelRequestState, SelectionRecord,
 };
 use crate::conversation_test_support::{
     claude_erasers, only, AcceptingCreationAudit, MemoryAttachments, MemoryListing,
@@ -774,6 +774,9 @@ impl ConversationRepository for Unfenceable {
     ) -> ConversationFuture<'_, Option<SelectionRecord>> {
         self.0.selection(id, request_id)
     }
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()> {
+        self.0.bind_switch_target(bound)
+    }
     fn note_switch_failure(
         &self,
         id: &ConversationId,
@@ -1024,6 +1027,9 @@ impl ConversationRepository for Faulty {
         request_id: &str,
     ) -> ConversationFuture<'_, Option<SelectionRecord>> {
         self.repository.selection(id, request_id)
+    }
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()> {
+        self.repository.bind_switch_target(bound)
     }
     fn note_switch_failure(
         &self,
@@ -2182,6 +2188,7 @@ async fn a_late_reply_cannot_write_back_a_deleted_summary() {
             &id,
             &UserMessage::text_only(PromptText::new("late").unwrap()),
             None,
+            None,
         )
         .await;
     assert_eq!(summary(&fixture, &id), None);
@@ -2225,6 +2232,9 @@ impl ConversationRepository for PausingRepository {
         request_id: &str,
     ) -> ConversationFuture<'_, Option<SelectionRecord>> {
         self.inner.selection(id, request_id)
+    }
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()> {
+        self.inner.bind_switch_target(bound)
     }
     fn note_switch_failure(
         &self,
@@ -2600,6 +2610,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
             caller("send-1"),
             "turn-1".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),

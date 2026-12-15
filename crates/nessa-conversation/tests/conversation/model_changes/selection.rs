@@ -929,6 +929,10 @@ impl Case {
                 origin: SwitchOrigin::SetModelDirect,
                 prior_mode: ConversationApprovalMode::Full,
                 target_mode: ConversationApprovalMode::Ask,
+                prior_identity: ProviderIdentity::new("gateway-test", "test", "test").unwrap(),
+                requested_identity: None,
+                catalog_identity: ProviderIdentity::new("gateway-test", "second-model", "test")
+                    .unwrap(),
                 prior_agent: AgentId::CLAUDE,
                 requested_agent: AgentId::CLAUDE,
                 prior_model: ConversationModelId::new("test").unwrap(),

@@ -12,16 +12,16 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_local_database::OpenError;
 use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationId, ConversationModelId};
-use nessa_protocol::{
-    conversation::domain::ConversationApprovalMode,
-    product_contract::generated::ConversationErrorCode,
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationId, ConversationModelId,
 };
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 
 /// Opening refuses a file whose `agent_switches` is not the current shape.
 pub(super) fn validate_shape(connection: &Connection) -> Result<(), OpenError> {
     connection
-        .prepare("SELECT conversation_id,request_id,initiator,surface,prior_agent,prior_model,requested_agent,requested_model,state,requested_at_ms,origin,prior_mode,target_mode,failure_code FROM agent_switches LIMIT 0")
+        .prepare("SELECT conversation_id,request_id,initiator,surface,prior_agent,prior_model,requested_agent,requested_model,state,requested_at_ms,origin,prior_mode,target_mode,failure_code,prior_provider,prior_context,catalog_provider,catalog_context,requested_provider,requested_context FROM agent_switches LIMIT 0")
         .map_err(|error| OpenError::Damaged(format!("conversation metadata lacks the current agent-switch shape: {error}")))?;
     let pending_index: bool = connection
         .query_row(
@@ -44,7 +44,7 @@ pub(super) fn read_switch(
     id: &ConversationId,
     request: Option<&str>,
 ) -> Result<Option<ConversationAgentSwitch>, ConversationError> {
-    let query = "SELECT s.request_id,s.initiator,s.surface,s.prior_agent,s.prior_model,s.requested_agent,s.requested_model,s.state,s.requested_at_ms,c.organization_id,s.origin,s.prior_mode,s.target_mode,s.failure_code FROM agent_switches s JOIN conversations c ON c.id=s.conversation_id WHERE s.conversation_id=?1 AND ((?2 IS NULL AND s.state='pending') OR s.request_id=?2)";
+    let query = "SELECT s.request_id,s.initiator,s.surface,s.prior_agent,s.prior_model,s.requested_agent,s.requested_model,s.state,s.requested_at_ms,c.organization_id,s.origin,s.prior_mode,s.target_mode,s.failure_code,s.prior_provider,s.prior_context,s.catalog_provider,s.catalog_context,s.requested_provider,s.requested_context FROM agent_switches s JOIN conversations c ON c.id=s.conversation_id WHERE s.conversation_id=?1 AND ((?2 IS NULL AND s.state='pending') OR s.request_id=?2)";
     connection
         .query_row(query, params![id.to_string(), request], |row| {
             Ok((
@@ -62,6 +62,12 @@ pub(super) fn read_switch(
                 row.get::<_, String>(11)?,
                 row.get::<_, String>(12)?,
                 row.get::<_, Option<String>>(13)?,
+                row.get::<_, String>(14)?,
+                row.get::<_, String>(15)?,
+                row.get::<_, String>(16)?,
+                row.get::<_, String>(17)?,
+                row.get::<_, Option<String>>(18)?,
+                row.get::<_, Option<String>>(19)?,
             ))
         })
         .optional()
@@ -82,6 +88,12 @@ pub(super) fn read_switch(
                 prior_mode,
                 target_mode,
                 failure_code,
+                prior_provider,
+                prior_context,
+                catalog_provider,
+                catalog_context,
+                requested_provider,
+                requested_context,
             )| {
                 let invalid = || unreadable("agent_switches", &id.to_string());
                 let request = ConversationAgentSwitch {
@@ -100,6 +112,26 @@ pub(super) fn read_switch(
                     request_id,
                     initiator_principal_id: PrincipalId::new(initiator).map_err(|_| invalid())?,
                     initiator_surface_id: surface,
+                    prior_identity: ProviderIdentity::new(
+                        prior_provider,
+                        &prior_model,
+                        prior_context,
+                    )
+                    .map_err(|_| invalid())?,
+                    catalog_identity: ProviderIdentity::new(
+                        catalog_provider,
+                        &requested_model,
+                        catalog_context,
+                    )
+                    .map_err(|_| invalid())?,
+                    requested_identity: match (requested_provider, requested_context) {
+                        (Some(name), Some(context)) => Some(
+                            ProviderIdentity::new(name, &requested_model, context)
+                                .map_err(|_| invalid())?,
+                        ),
+                        (None, None) => None,
+                        _ => return Err(invalid()),
+                    },
                     prior_agent: AgentId::parse(&prior_agent).ok_or_else(invalid)?,
                     prior_model: ConversationModelId::new(prior_model).map_err(|_| invalid())?,
                     requested_agent: AgentId::parse(&requested_agent).ok_or_else(invalid)?,
@@ -183,7 +215,7 @@ pub(super) fn begin(
         }
         transaction
                 .execute(
-                    "INSERT INTO agent_switches(conversation_id,request_id,initiator,surface,prior_agent,prior_model,requested_agent,requested_model,state,requested_at_ms,origin,prior_mode,target_mode) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?11,?12)",
+                    "INSERT INTO agent_switches(conversation_id,request_id,initiator,surface,prior_agent,prior_model,requested_agent,requested_model,state,requested_at_ms,origin,prior_mode,target_mode,prior_provider,prior_context,catalog_provider,catalog_context,requested_provider,requested_context) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)",
                     params![
                         id.to_string(),
                         request.request_id,
@@ -197,6 +229,12 @@ pub(super) fn begin(
                         request.origin.as_str(),
                         request.prior_mode.as_str(),
                         request.target_mode.as_str(),
+                        request.prior_identity.name(),
+                        request.prior_identity.context(),
+                        request.catalog_identity.name(),
+                        request.catalog_identity.context(),
+                        request.requested_identity.as_ref().map(ProviderIdentity::name),
+                        request.requested_identity.as_ref().map(ProviderIdentity::context),
                     ],
                 )
                 .map_err(failed)?;
@@ -207,6 +245,31 @@ pub(super) fn begin(
         }
         transaction.commit().map_err(failed)?;
         Ok(saved)
+    })
+}
+
+pub(super) fn bind_target(
+    store: &LocalConversationStore,
+    bound: ConversationAgentSwitch,
+) -> ConversationFuture<'_, ()> {
+    store.run(move |connection| {
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(failed)?;
+        let current = selection(&tx, &bound.conversation_id, &bound.request_id)?
+            .and_then(SelectionRecord::switch).ok_or(ConversationError::Metadata)?;
+        let target = bound.requested_identity.as_ref().ok_or(ConversationError::Metadata)?;
+        if current.bind_target(target.clone())? != bound {
+            return Err(ConversationError::RequestConflict);
+        }
+        if current.requested_identity.is_none() {
+            let written = tx.execute(
+                "UPDATE agent_switches SET requested_provider=?1,requested_context=?2 WHERE conversation_id=?3 AND request_id=?4 AND state='pending' AND requested_provider IS NULL AND requested_context IS NULL",
+                params![target.name(),target.context(),bound.conversation_id.to_string(),bound.request_id],
+            ).map_err(failed)?;
+            if written != 1 {
+                return Err(ConversationError::Metadata);
+            }
+        }
+        tx.commit().map_err(failed)
     })
 }
 
@@ -238,7 +301,8 @@ pub(super) fn finish<'a>(
         }
         let current = read(&transaction, &id)?.ok_or(ConversationError::NotFound)?;
         if state == ConversationAgentSwitchState::Applied {
-            if current.approval_mode() != request.prior_mode
+            if request.requested_identity.is_none()
+                || current.approval_mode() != request.prior_mode
                 || current.agent() != Some(request.prior_agent)
                 || current.model() != &request.prior_model
             {

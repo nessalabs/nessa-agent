@@ -1228,6 +1228,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor()),
+            steering_failure: None,
             at_ms: None,
         }];
         if stage == InvocationStage::Running {
@@ -1238,6 +1239,7 @@ async fn restored_unresolved_admission_is_never_redispatched_by_retry() {
                 stage,
                 cause: SchedulingCause::Dispatched,
                 actor: None,
+                steering_failure: None,
                 at_ms: None,
             });
         }

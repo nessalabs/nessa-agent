@@ -36,6 +36,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
             caller("a"),
             "a".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -61,6 +62,7 @@ async fn reordered_view_matches_real_dispatch_and_stale_order_cannot_resubmit() 
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),

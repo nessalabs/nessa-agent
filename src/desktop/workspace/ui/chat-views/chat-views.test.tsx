@@ -26,6 +26,7 @@ import {
   testStore,
   type AnimationFrames,
 } from "../../testing"
+import { DecisionAnswersProvider } from "../decisions/decision-answers"
 import { ThreeColumns } from "../layouts/three-columns"
 
 let host: HTMLDivElement
@@ -75,7 +76,9 @@ async function render() {
       <Provider store={store}>
         <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
           <ClockProvider now={() => 0} elapsed={() => 0}>
-            <ThreeColumns hostKind="browser" browserSurface />
+            <DecisionAnswersProvider>
+              <ThreeColumns hostKind="browser" browserSurface />
+            </DecisionAnswersProvider>
           </ClockProvider>
         </WidgetRegistryProvider>
       </Provider>,

@@ -818,6 +818,7 @@ fn receipt(receipt: &MutationReceipt) -> Value {
         MutationOutcome::NoEffect
         | MutationOutcome::RefusedBeforeAttempt
         | MutationOutcome::ModelChangedBeforeAttempt
+        | MutationOutcome::AskChanged
         | MutationOutcome::AgentChangedBeforeAttempt => "noEffect",
         MutationOutcome::RefusedAfterSave => "refusedAfterSave",
         MutationOutcome::UnavailableAfterSave => "unavailableAfterSave",

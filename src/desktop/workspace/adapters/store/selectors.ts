@@ -54,7 +54,7 @@ import {
   isOverviewTerminalAgent,
   type TerminalEntry,
 } from "../../model/terminal"
-import { atWork, type Message, type Transcript } from "../../model/transcript"
+import { atWork, type TurnMessage, type Transcript } from "../../model/transcript"
 import {
   channelOf,
   canChooseModel,
@@ -195,10 +195,10 @@ export const selectTranscript = (
   state: Root,
   sessionId: string,
 ): Transcript | undefined => entry(state.workspace.transcripts, sessionId)
-const nothingSent: readonly Message[] = []
+const nothingSent: readonly TurnMessage[] = []
 
 /** What the person sent to a session that its conversation does not hold yet. */
-export const selectOutbox = (state: Root, sessionId: string): readonly Message[] =>
+export const selectOutbox = (state: Root, sessionId: string): readonly TurnMessage[] =>
   entry(state.workspace.outbox, sessionId) ?? nothingSent
 
 /** What is typed in a session's composer and not sent. */

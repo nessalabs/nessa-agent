@@ -20,6 +20,7 @@
 //! share write ─▶ guard write ─▶ change ─▶ stop every shared turn nothing lets run
 //! end time / registry change ─▶ settle_shared_turns ─▶ stop and withdraw its asks
 //! ```
+use super::agent_tools::AnswerState;
 use super::{
     load_conversation, AccessAsk, AccessDecision, AccessDenial, ConversationCaller,
     ConversationError, ConversationService, LiveConversation,
@@ -768,6 +769,12 @@ impl ConversationService {
         else {
             return Ok(());
         };
+        if matches!(
+            self.recover_answer(id, Some(&summary), &_writes).await?,
+            AnswerState::Answered
+        ) {
+            return Ok(());
+        }
         let next = summary.withdrawing(&ask.ask_id, self.inner.clock.unix_milliseconds());
         let settled = next.settled().cloned();
         self.inner.summaries.record(id, next).await?;

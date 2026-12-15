@@ -8,9 +8,11 @@ use crate::application::{
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerAsk, OwnerDecision, RaisedAccess};
+use nessa_sdk::application::agent_execution::sessions::SubmissionEffect;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
 use tokio::sync::watch;
+use tokio::sync::OwnedMutexGuard;
 
 /// The one agent tool that only reads, and so is admitted under
 /// [`AccessAction::ReadTurns`] in any turn of the owner's, one another agent
@@ -62,7 +64,75 @@ pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 /// [`AccessAction::PlanWrite`] in any turn of the owner's.
 pub const UPDATE_PLAN_TOOL: &str = nessa_protocol::conversation::plan::PLAN_TOOL;
 
+pub(super) enum AnswerState {
+    Waiting,
+    Unconfirmed,
+    Answered,
+}
+
 impl ConversationService {
+    pub(super) async fn recover_answer(
+        &self,
+        id: &ConversationId,
+        summary: Option<&ConversationSummary>,
+        _writes: &OwnedMutexGuard<()>,
+    ) -> Result<AnswerState, ConversationError> {
+        let Some(summary) = summary else {
+            return Ok(AnswerState::Waiting);
+        };
+        let Some(ask) = summary.ask() else {
+            return Ok(AnswerState::Waiting);
+        };
+        let Some(attempt) = self.inner.summaries.answer_attempt(id, &ask.ask_id).await? else {
+            return Ok(AnswerState::Waiting);
+        };
+        let history = self.committed_history(id).await?;
+        let Some((invocation, effect)) = history
+            .as_ref()
+            .and_then(|history| history.snapshot())
+            .map(|snapshot| snapshot.submission_effect(&attempt.execution))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(AnswerState::Waiting);
+        };
+        if invocation.actor != attempt.actor {
+            return Err(ConversationError::Metadata);
+        }
+        let at_ms = match effect {
+            SubmissionEffect::NotDelivered => return Ok(AnswerState::Waiting),
+            SubmissionEffect::Unconfirmed => return Ok(AnswerState::Unconfirmed),
+            SubmissionEffect::QueueAdmitted { at_ms }
+            | SubmissionEffect::Injected { at_ms, .. } => {
+                at_ms.ok_or(ConversationError::Unavailable)?
+            }
+        };
+        let next = summary.clone().answering(
+            Some(&ask.ask_id),
+            invocation.request.user_message.text_str(),
+            false,
+            at_ms,
+        );
+        self.record_summary(id, next).await?;
+        Ok(AnswerState::Answered)
+    }
+
+    pub(super) async fn repair_decision(
+        &self,
+        id: &ConversationId,
+        expected: Option<&str>,
+    ) -> Result<(), ConversationError> {
+        let writes = self.inner.records.summary_writes().lock(id).await;
+        let previous = self.inner.summaries.load(id).await?;
+        let Some(ask) = previous.as_ref().and_then(ConversationSummary::ask) else {
+            return Ok(());
+        };
+        if expected.is_none_or(|expected| ask.ask_id == expected) {
+            self.recover_answer(id, previous.as_ref(), &writes).await?;
+        }
+        Ok(())
+    }
+
     /// Keep the question an admitted turn asked its conversation's owner, in
     /// place of any earlier one, until the owner writes in the conversation,
     /// dated now. It is kept on the conversation's summary, written as every
@@ -128,7 +198,14 @@ impl ConversationService {
             None => return Err(ConversationError::NotFound),
         };
         ask.asked_of = Some(asked_of.as_str().to_owned());
-        let previous = self.inner.summaries.load(conversation).await?;
+        let mut previous = self.inner.summaries.load(conversation).await?;
+        if matches!(
+            self.recover_answer(conversation, previous.as_ref(), &_writes)
+                .await?,
+            AnswerState::Answered
+        ) {
+            previous = self.inner.summaries.load(conversation).await?;
+        }
         let next = ConversationSummary::after_asking(previous.as_ref(), ask.clone());
         let replaced = next.settled().cloned();
         self.inner.summaries.record(conversation, next).await?;
@@ -170,6 +247,7 @@ impl ConversationService {
             .await?
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
+        self.repair_decision(&conversation, None).await?;
         let decisions = self.inner.summaries.decisions(&conversation).await?;
         let access = self.access();
         let mut mine = Vec::with_capacity(decisions.len());

@@ -323,8 +323,8 @@ pub use permission_rules::{
     RuleSubject, StoredPermissionRule,
 };
 pub use ports::{
-    AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
-    ConversationAttachments, ConversationCreation, ConversationCreationAudit,
+    AnswerAttempt, AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed,
+    ChangedConversations, ConversationAttachments, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
     ConversationCreations, ConversationDeletionAudit, ConversationDeletionAuditRecord,
     ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,

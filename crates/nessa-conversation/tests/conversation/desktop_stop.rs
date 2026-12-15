@@ -205,6 +205,7 @@ impl Fixture {
                     caller(&action),
                     action.clone(),
                     SubmittedMessage {
+                        expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,
                         uploads: Vec::new(),
@@ -775,6 +776,7 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         caller("reopens"),
         "reopens".into(),
         SubmittedMessage {
+            expected_ask_id: None,
             expected_selection: None,
             sent_from: None,
             uploads: Vec::new(),

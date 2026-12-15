@@ -196,6 +196,13 @@ async fn answer(
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         ));
     };
+    if frame
+        .params
+        .get("expectedAskId")
+        .is_some_and(Value::is_null)
+    {
+        return Err(ConversationError::InvalidInput);
+    }
     macro_rules! params {
         ($kind:ty) => {
             match serde_json::from_value::<$kind>(frame.params) {
@@ -796,6 +803,7 @@ async fn answer(
                     }
                     ConversationCommandOperation::Stop => {
                         if has_creation_hints(&params)
+                            || params.expected_ask_id.is_some()
                             || params.text.is_some()
                             || params.attachments.is_some()
                             || params.files.is_some()
@@ -1921,6 +1929,7 @@ fn requested_conversation_from_receipt(
     params: &ConversationReceiptParams,
 ) -> Result<RequestedConversation, ConversationError> {
     if params.execution_id.is_some()
+        || params.expected_ask_id.is_some()
         || params.text.is_some()
         || params.attachments.is_some()
         || params.files.is_some()
@@ -2113,6 +2122,7 @@ fn submitted_message(
     client: Option<&str>,
 ) -> Result<SubmittedMessage, ConversationError> {
     Ok(SubmittedMessage {
+        expected_ask_id: params.expected_ask_id.clone(),
         expected_selection: params
             .expected_selection
             .as_ref()
@@ -2175,6 +2185,7 @@ fn submitted_message_from_receipt(
         return Err(ConversationError::InvalidInput);
     }
     Ok(SubmittedMessage {
+        expected_ask_id: params.expected_ask_id.clone(),
         expected_selection: None,
         sent_from: None,
         uploads: params
@@ -2259,6 +2270,7 @@ fn command_receipt(request_id: &str, receipt: &MutationReceipt) -> ConversationC
             MutationOutcome::NoEffect
             | MutationOutcome::RefusedBeforeAttempt
             | MutationOutcome::ModelChangedBeforeAttempt
+            | MutationOutcome::AskChanged
             | MutationOutcome::AgentChangedBeforeAttempt => ConversationCommandOutcome::NoEffect,
             MutationOutcome::RefusedAfterSave => ConversationCommandOutcome::RefusedAfterSave,
             MutationOutcome::UnavailableAfterSave => {

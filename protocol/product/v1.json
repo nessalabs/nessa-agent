@@ -5873,6 +5873,13 @@
           "type": "boolean",
           "description": "The person said this message aloud and it was transcribed, rather than typed. Kept on the turn's origin audit record as the client's claim; it changes nothing about how the message is handled. Omitted means typed."
         },
+        "expectedAskId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
+        },
         "expectedSelection": {
           "$ref": "#/$defs/ConversationExpectedSelection",
           "description": "Refuse a new send or steer with selection_changed if this selection no longer matches."
@@ -6020,6 +6027,13 @@
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
           "description": "Required for submit, steer, and stop. The captured turn."
+        },
+        "expectedAskId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[0-9a-f]{32}$",
+          "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
         "text": {
           "type": "string",

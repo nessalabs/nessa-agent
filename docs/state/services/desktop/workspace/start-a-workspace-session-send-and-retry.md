@@ -15,6 +15,7 @@ sources:
   - "src/desktop/workspace/adapters/gateway/gateway-views.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
   - "src/desktop/workspace/adapters/gateway/gateway-source.test.ts"
+  - "src/desktop/workspace/adapters/gateway/gateway-source-usage-limit.test.ts"
   - "src/desktop/workspace/adapters/store/model-commands.ts"
   - "src/desktop/workspace/adapters/store/model-commands.test.ts"
   - "src/desktop/workspace/adapters/store/effects.ts"
@@ -23,6 +24,9 @@ sources:
   - "src/desktop/workspace/adapters/store/session-commands.test.ts"
   - "src/desktop/workspace/adapters/in-memory/in-memory-source.ts"
   - "src/desktop/workspace/adapters/in-memory/scripted-replies.ts"
+  - "src/desktop/workspace/ui/decisions/decision-answers.tsx"
+  - "src/desktop/workspace/ui/decisions/decisions-view.test.tsx"
+  - "src/desktop/workspace/ui/transcript/unsent-row.tsx"
   - "src/desktop/workspace/ui/panes/conversation.tsx"
   - "src/desktop/workspace/application/usecases/sessions.test.ts"
   - "src/desktop/workspace/adapters/in-memory/in-memory-source.test.ts"
@@ -85,15 +89,22 @@ stateDiagram-v2
     Admitted --> PendingReceipt: No change needed / ask source
     PendingReceipt --> Unsent: Selection changed / keep original target
     Unsent --> Refreshing: Retry after selection changed / ask subscription for a snapshot
-    Refreshing --> Unsent: Snapshot unavailable or team profile unconfirmed
-    Refreshing --> Selecting: Personal chat snapshot received and row held / compare captured target
+    Refreshing --> Unsent: Snapshot unavailable, personal selection unusable or team profile unconfirmed
+    Refreshing --> Selecting: Usable personal chat snapshot and row held / compare captured target
     Refreshing --> PendingReceipt: Team snapshot and profile refreshed and row held / use current profile
     Refreshing --> Retired: Row removed or access lost
     Unsent --> Selecting: Other retry / reuse only an unconfirmed attempt
     Unsent --> WaitingForTurn: Retry while busy and selection needed
     Admitted --> Retired: Exact row removed before source dispatch
+    PendingReceipt --> AnswerUnconfirmed: owner answer may have arrived / withhold Retry
+    PendingReceipt --> Unsent: connection fails before submission / allow Retry
+    AnswerUnconfirmed --> AnswerUnconfirmed: list drops the ask
+    AnswerUnconfirmed --> Settled: accepted transcript retires this message / check original decision
+    AnswerUnconfirmed --> Retired: person dismisses row or session removed
+    class AnswerUnconfirmed uncertain
     PendingReceipt --> Settled: Other receipt [exact row still held] / settle its delivery
-    PendingReceipt --> Retired: Exact row removed / ignore later receipt for local settlement
+    PendingReceipt --> Settled: Accepted transcript retires the matching row
+    PendingReceipt --> Retired: Session removed / ignore later receipt for local settlement
     class Selected start
     class Admitted working
     class WaitingForTurn waiting
@@ -121,15 +132,28 @@ receipt confirms one request. Before releasing the queue, the workspace asks
 the existing subscription for a snapshot without a cursor and checks the
 latest accepted transcript. The gateway checks the original message guard.
 After a stale selection refusal, Retry waits for a fresh snapshot before deciding
-whether to change selection or send directly.
-A lost answer keeps that method and request ID. A refusal or a selection change
+whether to change selection or send directly. Personal Retry checks the same
+session, revision and agent/model pair as the read after an applied receipt.
+The subscription checks the snapshot before publication while a selection
+read is waiting. The command checks the latest accepted view before routing.
+An unusable snapshot leaves the row available for Retry and keeps a waiting
+sibling asleep.
+A lost model change receipt keeps that method and request ID. A refusal or a selection change
 in another window lets Retry choose again for the same target. Removing an
 unconfirmed request leaves its identity available to the next matching row.
 See [conversation handoffs](../../../../design/conversation-handoffs.md).
 
+An owner answer follows the [shared answer flow](needs-you-viewer.md).
+The uncommitted #2268 regressions in `decisions-view.test.tsx` distinguish
+loss of the answer receipt from a refusal before the question changed.
+`gateway-source.test.ts` checks connection rejection and expiry on either
+side of submission. A late transcript can still prove delivery while the
+unconfirmed row remains in the outbox.
+
 The source checkpoint and model check cover composer admission. The waiting
 and selection transitions describe the uncommitted changes for #2268, checked
-by `model-commands.test.ts` and `gateway-source.test.ts`.
+by `model-commands.test.ts`, `gateway-source.test.ts` and
+`gateway-source-usage-limit.test.ts`.
 
 ## Order of selection changes
 
@@ -148,7 +172,11 @@ Summary revisions count local publications and cannot date a gateway commit.
 | Lost B receipt replayed after C | Reuse the original method and request ID. Fresh C wins. |
 | Fresh B, then C accepted before the waiting command resumes | The transcript revision check keeps C. A callback from the retired subscription is ignored by its token. |
 | Snapshot times out, is refused, or lacks a usable pair | Leave the message retryable. Require a fresh read before further routing. Retry sends the original guard without repeating the successful mutation. |
+| Personal Retry reads idle with a missing model ID or mismatched agent and provider | Keep the last accepted transcript. The sibling stays queued until a usable frame arrives. |
 | Queued row still needs a snapshot | Hold followers until retry or discard. After discard the next row reads before choosing a method. |
+| A preference refresh replaces a pending selection refresh | Keep the selection requirement with the waiting reads. A snapshot without a usable selection does not reach the outbox. |
+| One selection read expires while another is pending | The remaining read still requires a usable selection, even after the subscription reopens. |
+| The last selection read fails or times out before a preference change | The preference read requires a fresh snapshot and can publish it without a usable selection. |
 | New Send while a snapshot is still required | Refresh before capturing a selection. If the person changes the staged pick during the read, keep the new pick and leave the input unsent. |
 | Row, session or attempt replaced during either wait | Ignore the stale result. A new staged pick, including a repeat of B, belongs to the next send. |
 

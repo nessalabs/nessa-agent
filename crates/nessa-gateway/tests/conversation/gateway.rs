@@ -5,6 +5,7 @@ mod gateway {
     use super::*;
     use crate::conversation::application::ConversationLimits;
     use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_protocol::conversation::view::RaisedAccess;
     use nessa_protocol::protocol::ResponseFrame;
     use std::collections::HashMap;
     use tokio::sync::oneshot;
@@ -801,6 +802,65 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             );
         }
         assert_eq!(provider.open_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_queued_answer_cannot_answer_the_replacement_ask() {
+        let (service, provider, _, _) = chat_fixture();
+        let state = chat_state().with_conversations(Arc::new(service.clone()));
+        let owner = chat_session(&state, "owner-phone").await;
+        let id = "00000000-0000-4000-8000-00000000000d";
+        let conversation = ConversationId::new(id).unwrap();
+        let person = PrincipalId::new("owner").unwrap();
+        let ask = |key: &str| RaisedAccess::Full.ask(key.repeat(32), "Run the checks.".into());
+        let reply = |request: &str, key: &str| json!({
+            "conversationId":id,"requestId":request,"executionId":request,
+            "text":"Wait","attachments":[],"files":[],"expectedAskId":key.repeat(32)
+        });
+        let decisions = || chat_request(&state, &owner, "conversation.decisions", json!({"conversationId":id}));
+        assert!(chat_request(&state, &owner, "conversation.create", json!({"conversationId":id,"requestId":"create"})).await.ok);
+        service.ask_owner(&conversation, &person, ask("a")).await.unwrap();
+        for invalid in [json!(null), json!("A".repeat(32)), json!("a".repeat(31))] {
+            let mut malformed = reply("malformed", "a");
+            malformed["expectedAskId"] = invalid;
+            let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
+            assert_eq!(refused.error.unwrap().code, "invalid_request");
+        }
+        let queued = reply("queued", "a");
+        service.ask_owner(&conversation, &person, ask("b")).await.unwrap();
+        let before = decisions().await.payload.unwrap();
+        for (method, operation, params) in [
+            ("conversation.send", "submit", queued.clone()),
+            ("conversation.steer", "steer", reply("steering", "a")),
+        ] {
+            let refused = chat_request(&state, &owner, method, params.clone()).await;
+            assert_eq!(refused.error.unwrap().code, "stale_permission");
+            let mut receipt = params;
+            receipt["operation"] = json!(operation);
+            let saved = chat_request(&state, &owner, "conversation.receipt", receipt.clone()).await.payload.unwrap();
+            assert_eq!(saved["stage"], "settled");
+            assert_eq!(saved["outcome"], "no_effect");
+            receipt.as_object_mut().unwrap().remove("expectedAskId");
+            let conflict = chat_request(&state, &owner, "conversation.receipt", receipt).await;
+            assert_eq!(conflict.error.unwrap().code, "submission_conflict");
+        }
+        let rebound = chat_request(&state, &owner, "conversation.send", reply("queued", "b")).await;
+        assert_eq!(rebound.error.unwrap().code, "submission_conflict");
+        assert_eq!(decisions().await.payload.unwrap(), before);
+        assert!(provider.executions.lock().unwrap().is_empty());
+        let answer = reply("answer", "b");
+        assert!(chat_request(&state, &owner, "conversation.send", answer.clone()).await.ok);
+        service.ask_owner(&conversation, &person, ask("c")).await.unwrap();
+        let after = decisions().await.payload.unwrap();
+        assert!(chat_request(&state, &owner, "conversation.send", answer).await.ok);
+        let replay = chat_request(&state, &owner, "conversation.send", queued).await;
+        assert_eq!(replay.error.unwrap().code, "stale_permission");
+        assert_eq!(decisions().await.payload.unwrap(), after);
+        let mut ordinary = reply("ordinary", "c");
+        ordinary.as_object_mut().unwrap().remove("expectedAskId");
+        assert!(chat_request(&state, &owner, "conversation.send", ordinary).await.ok);
+        let decided = decisions().await.payload.unwrap();
+        assert_eq!(decided["decisions"][0]["outcome"]["text"], "Wait");
     }
 
     #[tokio::test]

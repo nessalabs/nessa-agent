@@ -603,6 +603,7 @@ fn outcome_byte(outcome: Option<MutationOutcome>) -> u8 {
         Some(MutationOutcome::RefusedBeforeAttempt) => 8,
         Some(MutationOutcome::ModelChangedBeforeAttempt) => 9,
         Some(MutationOutcome::AgentChangedBeforeAttempt) => 10,
+        Some(MutationOutcome::AskChanged) => 11,
         Some(MutationOutcome::RefusedAfterSave) => 6,
         Some(MutationOutcome::UnavailableAfterSave) => 7,
     }
@@ -705,6 +706,7 @@ fn decode_mutation(event: &NewEvent) -> Result<MutationReceipt, StorageError> {
         8 => Some(MutationOutcome::RefusedBeforeAttempt),
         9 => Some(MutationOutcome::ModelChangedBeforeAttempt),
         10 => Some(MutationOutcome::AgentChangedBeforeAttempt),
+        11 => Some(MutationOutcome::AskChanged),
         _ => return Err(corrupt("unknown command outcome")),
     };
     match (stage, outcome) {
@@ -714,6 +716,7 @@ fn decode_mutation(event: &NewEvent) -> Result<MutationReceipt, StorageError> {
             2,
             Some(
                 outcome @ (MutationOutcome::AlreadyFinal
+                | MutationOutcome::AskChanged
                 | MutationOutcome::RefusedBeforeAttempt
                 | MutationOutcome::ModelChangedBeforeAttempt
                 | MutationOutcome::AgentChangedBeforeAttempt),

@@ -23,7 +23,7 @@ use crate::application::{
             ProviderOperationFuture, ProviderSession, ProviderSessionBackend, ProviderSessionState,
             SteeringOutcome,
         },
-        sessions::SessionManager,
+        sessions::{SessionManager, SessionSnapshot, SessionStorage, SubmissionEffect},
     },
     dto::{ModalitiesDto, ModelMetadataDto},
 };
@@ -325,7 +325,7 @@ use crate::domain::{
         value_objects::{Modalities, ModelFeatures},
     },
 };
-use crate::infrastructure::session_storage::InMemoryStorage;
+use crate::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
 use std::{
     future::Future,
     pin::Pin,
@@ -1210,7 +1210,19 @@ impl AfterSaveCheck for HoldForUnshare {
 /// releases the save check. The provider is never asked to take the steer.
 #[tokio::test]
 async fn scheduling_a_close_before_native_steer_is_polled_releases_the_save_check() {
-    let (agent, backend) = agent_with_backend().await;
+    let storage = Arc::new(InMemoryStorage::new());
+    let id = SessionId::new("close-before-poll").unwrap();
+    let manager = SessionManager::open(
+        Some(id.clone()),
+        storage.clone(),
+        Arc::new(RuntimeMessageCommitClock::new()),
+    )
+    .await
+    .unwrap();
+    let backend = Arc::new(Backend::default());
+    let agent = attached_agent(Arc::new(Provider(backend.clone())), manager)
+        .await
+        .unwrap();
     backend.hold_events.store(true, Ordering::SeqCst);
     let (execute_release, execute_hold) = oneshot::channel();
     *backend.execute_hold.lock().unwrap() = Some(execute_hold);
@@ -1236,11 +1248,10 @@ async fn scheduling_a_close_before_native_steer_is_polled_releases_the_save_chec
         .inner
         .lifecycle
         .pause_before_native_steer_poll(paused, waiting);
-    let steer = agent.steer(
+    let mut steer = Box::pin(agent.steer(
         turn("correction"),
         Submitter::owner(actor()).with_after_save(check.clone()),
-    );
-    tokio::pin!(steer);
+    ));
     timeout(Duration::from_secs(5), async {
         tokio::select! {
             _ = &mut steer => panic!("steer finished before the provider future existed"),
@@ -1283,7 +1294,21 @@ async fn scheduling_a_close_before_native_steer_is_polled_releases_the_save_chec
         Duration::from_secs(5),
         agent.inner.lifecycle.complete_stop(&attempt),
     )
-    .await;
+    .await
+    .unwrap();
+    drop(steer);
+    drop(agent);
+    let lease = storage.open_existing(id.clone()).await.unwrap().unwrap();
+    let snapshot = SessionSnapshot::load_saved(lease.as_ref(), &id)
+        .await
+        .unwrap()
+        .unwrap();
+    let (record, effect) = snapshot
+        .submission_effect(&turn("correction").execution_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(record.result, Some(Err(AgentError::Closed)));
+    assert_eq!(effect, SubmissionEffect::NotDelivered);
 }
 
 fn turn(id: &str) -> ExecutionRequest {

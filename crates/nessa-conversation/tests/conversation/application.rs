@@ -7,9 +7,9 @@ use super::{
     ProviderSessionErasers, RequestedAgent, RequestedConversation, RuntimeReadiness,
     SubmissionMode, SubmittedMessage, UnfinishedDeletions,
 };
-use crate::application::SelectionRecord;
 use crate::application::{
-    ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
+    ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
+    ConversationModelRequestState, SelectionRecord,
 };
 use crate::domain::Creation;
 use crate::{
@@ -1496,6 +1496,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
                 caller("panel", "send-1"),
                 "send-1".into(),
                 SubmittedMessage {
+                    expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),
@@ -1537,6 +1538,7 @@ async fn read_and_send_cannot_open_a_provider_before_the_creation_audit_is_recon
             caller("phone", "send-2"),
             "send-2".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -1858,6 +1860,7 @@ async fn permission_consumption_case(
             caller("panel", "send"),
             "review".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -2001,6 +2004,7 @@ async fn settled_permission_answers_wake_readers_and_expose_the_next_review() {
                 caller("panel", "send"),
                 "reviews".into(),
                 SubmittedMessage {
+                    expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),
@@ -2122,6 +2126,7 @@ async fn every_review_the_agent_may_hold_open_is_offered_and_answered_ones_leave
             caller("panel", "send"),
             "reviews".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -2220,6 +2225,7 @@ async fn a_large_write_review_is_listed_and_read_whole_from_its_live_owner_befor
             caller("panel", "send"),
             "reviews".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -2371,6 +2377,7 @@ async fn asking(service: &ConversationService) -> ConversationId {
             caller("panel", "send"),
             "asks".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -2768,6 +2775,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -2787,6 +2795,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("phone", "second"),
             "second".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -2812,6 +2821,7 @@ async fn queued_turns_finish_in_order_and_retries_do_not_dispatch_twice() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -3018,6 +3028,9 @@ impl ConversationRepository for GatedCreateRepository {
         request_id: &str,
     ) -> ConversationFuture<'_, Option<SelectionRecord>> {
         self.inner.selection(id, request_id)
+    }
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()> {
+        self.inner.bind_switch_target(bound)
     }
     fn note_switch_failure(
         &self,
@@ -3672,6 +3685,7 @@ async fn bounded_queue_controls_complete_while_attachment_waits_for_runtime() {
                     caller("panel", execution_id),
                     execution_id.into(),
                     SubmittedMessage {
+                        expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,
                         uploads: Vec::new(),
@@ -4281,6 +4295,7 @@ async fn restart_restores_saved_messages_without_replaying_input() {
             caller("panel", "first"),
             "first".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -4504,6 +4519,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             caller("panel", "running"),
             "running".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -4523,6 +4539,7 @@ async fn boundary_steering_can_be_removed_without_dispatch() {
             caller("phone", "steer"),
             "steer".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -4576,6 +4593,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("panel", "original"),
             "original".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -4599,6 +4617,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("panel", "original"),
             "original".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -4628,6 +4647,7 @@ async fn close_then_replay_recovers_without_redispatch_and_new_input_still_works
             caller("phone", "new"),
             "new".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -4833,6 +4853,7 @@ async fn desktop_quit_keeps_gateway_admission_open() {
             caller("panel", "submit-next"),
             "next".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
@@ -5651,6 +5672,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
                 caller("panel", wiped),
                 "execution".into(),
                 SubmittedMessage {
+                    expected_ask_id: None,
                     expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),
@@ -5676,6 +5698,7 @@ async fn a_caller_context_too_damaged_to_record_is_refused_by_every_command() {
             caller("panel", "send"),
             "execution".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),

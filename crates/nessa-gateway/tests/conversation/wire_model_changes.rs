@@ -579,6 +579,14 @@ impl ScheduledMessageStore for ScheduleReads {
         Box::pin(async move { result })
     }
 
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {
         schedule_unavailable()
     }

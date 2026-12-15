@@ -1,4 +1,4 @@
-import { knownToSource } from "../../model/revision"
+import { fromSource, knownToSource } from "../../model/revision"
 /** Deliberate model choices; a draft nobody picked for follows its channel's default. */
 import {
   WorkspaceSourceError,
@@ -18,6 +18,7 @@ import type { FailureDiagnostic, WorkspaceFailureReason } from "../../model/fail
 import { agentForProvider } from "../../../model/composer-options"
 import {
   sameSelection,
+  usableSelection,
   type ModelAttempt,
   type ModelSelection,
 } from "../../model/model-choice"
@@ -106,12 +107,28 @@ export function selectionForMessage(
   return agent ? { agent, modelId: model.modelId } : undefined
 }
 
-function acceptSelection(sessionId: string, transcript: Transcript): WorkspaceCommand {
+function usableSnapshot(
+  transcript: Transcript | undefined,
+  sessionId: string,
+): transcript is Transcript {
+  return (
+    !!transcript &&
+    transcript.sessionId === sessionId &&
+    fromSource(transcript) &&
+    usableSelection(transcript.agent, transcript.model)
+  )
+}
+
+export function acceptSelection(
+  sessionId: string,
+  transcript: Transcript,
+): WorkspaceCommand {
   return (dispatch, getState) => {
-    if (transcript.sessionId !== sessionId) throw new WorkspaceSourceError("unavailable")
+    if (!usableSnapshot(transcript, sessionId))
+      throw new WorkspaceSourceError("unavailable")
     dispatch(workspaceActions.transcriptLoaded({ transcript }))
     const latest = entry(getState().workspace.transcripts, sessionId)
-    if (!latest?.agent || !latest.model?.modelId || latest.revision < transcript.revision)
+    if (!usableSnapshot(latest, sessionId) || latest.revision < transcript.revision)
       throw new WorkspaceSourceError("unavailable")
   }
 }

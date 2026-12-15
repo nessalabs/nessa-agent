@@ -1435,6 +1435,7 @@ pub(super) fn scheduled(
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            steering_failure: None,
             at_ms: None,
         },
         InvocationSchedulingEvent {
@@ -1448,6 +1449,7 @@ pub(super) fn scheduled(
                 SchedulingCause::Withdrawn
             },
             actor: (stage != InvocationStage::Injected).then_some(actor),
+            steering_failure: None,
             at_ms: None,
         },
     ];
@@ -2123,6 +2125,7 @@ fn the_running_turn_stays_listed_past_the_recent_message_window() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            steering_failure: None,
             at_ms: None,
         }];
         snapshot.queue_history.push(QueueHistoryRecord {
@@ -4382,6 +4385,7 @@ fn failed_turn(id: &ExecutionId, error: AgentError) -> InvocationRecord {
         stage,
         cause,
         actor: None,
+        steering_failure: None,
         at_ms: None,
     };
     record.scheduling = vec![

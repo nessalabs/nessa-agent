@@ -9,8 +9,8 @@ use crate::application::{
     SwitchOrigin, UnfinishedTurns,
 };
 use crate::conversation_test_support::{
-    AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, Provider, ProviderFactory,
-    RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
+    AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, ColdHistory, Provider,
+    ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
 use nessa_auth::application::ports::Clock;
@@ -29,6 +29,7 @@ use nessa_sdk::application::agent_execution::providers::{
     ProviderSessionState,
 };
 use nessa_sdk::application::agent_execution::sessions::HandoffKind;
+use nessa_sdk::domain::agent_execution::tools::{McpTool, ToolCallId};
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
 
 const BOUND: Duration = Duration::from_secs(10);
@@ -271,8 +272,8 @@ impl Fixture {
     }
 
     async fn snapshot(&self, id: &ConversationId) -> SessionSnapshot {
-        self.storage
-            .read_committed(conversation_session(id))
+        self.service
+            .read_committed(id)
             .await
             .unwrap()
             .unwrap()
@@ -316,6 +317,9 @@ impl Fixture {
                 prior_mode: ConversationApprovalMode::Ask,
                 target_mode: ConversationApprovalMode::Ask,
                 failure_code: None,
+                prior_identity: ProviderIdentity::new("gateway-test", "test", "test").unwrap(),
+                requested_identity: None,
+                catalog_identity: ProviderIdentity::new("codex-acp", CODEX_MODEL, "test").unwrap(),
                 prior_agent: AgentId::CLAUDE,
                 prior_model: ConversationModelId::new("test").unwrap(),
                 requested_agent: AgentId::CODEX,
@@ -613,6 +617,122 @@ async fn spec_model_033_s16_resume_pending() {
         .unwrap();
     assert_eq!(given.history().unwrap().turns().len(), 1);
     fixture.retire().await;
+}
+
+#[tokio::test]
+async fn changed_context_cannot_attach_a_pending_switch() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    fixture.interrupt_switch(&id).await;
+    let db = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE agent_switches SET catalog_context='other' WHERE request_id='interrupted'",
+        [],
+    )
+    .unwrap();
+    for _ in 0..2 {
+        assert!(matches!(
+            fixture.switch(&id, "interrupted").await,
+            Err(ConversationError::SelectionNotApplied {
+                code: ConversationErrorCode::ApprovalModeUncertain
+            })
+        ));
+    }
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
+    assert!(fixture.snapshot(&id).await.handoffs.is_empty());
+    fixture.retire().await;
+}
+
+async fn submit_after_switch_stopped(
+    fixture: Fixture,
+    id: ConversationId,
+    execution: String,
+    writer: Writer,
+) {
+    fixture.interrupt_switch(&id).await;
+    let opens = || {
+        (
+            fixture.claude.open_calls.load(Ordering::SeqCst),
+            fixture.codex.open_calls.load(Ordering::SeqCst),
+        )
+    };
+    let before = opens();
+    let result = fixture
+        .service
+        .submit_as(
+            id.clone(),
+            caller("late"),
+            execution,
+            SubmittedMessage {
+                text: "late".into(),
+                ..Default::default()
+            },
+            SubmissionMode::Queue,
+            writer,
+        )
+        .await;
+    assert_eq!(opens(), before);
+    assert!(matches!(
+        result,
+        Err(SubmitFailure::NotAsked(ConversationError::McpApp(
+            McpAppError::Cancelled
+        )))
+    ));
+    assert!(fixture
+        .metadata
+        .pending_agent_switch(&id)
+        .await
+        .unwrap()
+        .is_some());
+    assert!(!fixture
+        .service
+        .inner
+        .conversations
+        .lock()
+        .await
+        .contains_key(&id));
+    fixture.retire().await;
+}
+
+#[tokio::test]
+async fn app_messages_leave_a_stopped_switch_pending() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    let writer = Writer::App {
+        sender: McpAppSource::new(
+            ExecutionId::new("turn").unwrap(),
+            ToolCallId::new("tool").unwrap(),
+            McpTool::new("server", "widget").unwrap(),
+        )
+        .unwrap(),
+        apps: fixture.service.apps_of(&id),
+        epoch: fixture
+            .service
+            .resolve(&id, &caller("app"))
+            .await
+            .unwrap()
+            .app_epoch,
+        mount: McpAppRef {
+            execution_id: "turn".into(),
+            tool_id: "tool".into(),
+            instance_id: "widget".into(),
+        },
+    };
+    submit_after_switch_stopped(fixture, id, "app-message".into(), writer).await;
+}
+
+#[tokio::test]
+async fn named_file_nudges_leave_a_stopped_switch_pending() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    submit_after_switch_stopped(
+        fixture,
+        id,
+        nudge::nudge_execution("turn"),
+        Writer::Nudge(Initiation::owner()),
+    )
+    .await;
 }
 
 /// Rows F1–F3: a fork is a new conversation on the source's agent and
@@ -1070,6 +1190,72 @@ async fn an_agent_switch_invalidates_the_original_limit_before_applying() {
         assert!(schedule.open(&id.to_string()).await.unwrap().is_none());
         fixture.retire().await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cold_history_invalidates_the_limit_beyond_the_first_page() {
+    let mut fixture = Fixture::new();
+    let history = Arc::new(ColdHistory::new(
+        fixture._directory.path().join("gateway/cold"),
+    ));
+    Arc::get_mut(&mut fixture.service.inner).unwrap().storage = history.clone();
+    let id = fixture.create().await;
+    fixture
+        .service
+        .close(id.clone(), caller("close"))
+        .await
+        .unwrap();
+    history.extend(&id).await;
+    fixture.blocked(&id, "late-limit", AgentId::CLAUDE).await;
+
+    fixture
+        .service
+        .close(id.clone(), caller("stop"))
+        .await
+        .unwrap();
+    history.restart().await;
+    assert!(fixture
+        .service
+        .execution_saved(&id, "late-limit")
+        .await
+        .unwrap());
+    assert!(history
+        .first_prefix()
+        .snapshot()
+        .is_none_or(|snapshot| snapshot.invocations.is_empty()));
+    history.restart().await;
+    let schedule = fixture.schedules(true).await;
+    fixture
+        .service
+        .invalidate_selection_usage_limit(
+            SelectionChange::Agent,
+            &id,
+            "switch",
+            ScheduleActor::system(),
+        )
+        .await
+        .unwrap();
+    let db = Connection::open(fixture._directory.path().join("gateway/scheduled.sqlite3")).unwrap();
+    let causal: Option<String> = db
+        .query_row(
+            "SELECT causal_execution FROM usage_limit_invalidation WHERE request_id='switch'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(causal.as_deref(), Some("late-limit"));
+    assert!(history
+        .first_prefix()
+        .snapshot()
+        .is_none_or(|snapshot| snapshot.invocations.is_empty()));
+    fixture
+        .service
+        .reconcile_usage_limit_schedule(&id)
+        .await
+        .unwrap();
+    assert!(schedule.open(&id.to_string()).await.unwrap().is_none());
+    fixture.retire().await;
+    history.shutdown().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -2417,6 +2603,9 @@ async fn recover_scheduled_fallback(transferred: bool) {
                 initiator_principal_id: m.initiator_principal_id,
                 initiator_surface_id: m.initiator_surface_id,
                 request_id: m.request_id.clone(),
+                prior_identity: m.prior_identity,
+                catalog_identity: m.requested_identity.clone(),
+                requested_identity: Some(m.requested_identity),
                 prior_agent: m.agent,
                 requested_agent: m.agent,
                 prior_model: m.prior_model,
@@ -2550,7 +2739,7 @@ async fn spec_model_060_competing_settlement_one_invalidation() {
     fixture.retire().await;
 }
 
-async fn recover_saved_mode(drop_target: bool) {
+async fn saved_mode_before_commit() -> (Fixture, ConversationId, ConversationModelId) {
     let fixture = Fixture::new().with_models();
     let id = fixture.create().await;
     fixture.turn(&id, "first").await;
@@ -2580,6 +2769,63 @@ async fn recover_saved_mode(drop_target: bool) {
     );
     let fixture = fixture.restart().await.with_models();
     db.execute_batch("DROP TRIGGER block_applied").unwrap();
+    (fixture, id, model)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn restored_switch_requires_both_admitted_provider_identities() {
+    let (fixture, id, model) = saved_mode_before_commit().await;
+    let db = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    let _schedule = fixture.schedules(true).await;
+    for field in [
+        "prior_provider",
+        "requested_provider",
+        "prior_context",
+        "requested_context",
+    ] {
+        let original: String = db
+            .query_row(
+                &format!("SELECT {field} FROM agent_switches WHERE request_id='saved'"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let update = format!("UPDATE agent_switches SET {field}=?1 WHERE request_id='saved'");
+        db.execute(&update, ["other"]).unwrap();
+        let result = fixture
+            .service
+            .set_model(
+                id.clone(),
+                caller("saved"),
+                Some(AgentId::CLAUDE),
+                model.clone(),
+            )
+            .await;
+        assert!(
+            matches!(
+                result,
+                Err(ConversationError::Storage(StorageError::IdentityMismatch))
+            ),
+            "{field}: {result:?}"
+        );
+        let current = fixture.record(&id).await;
+        assert_eq!(current.model().as_str(), "test");
+        assert_eq!(current.approval_mode(), ConversationApprovalMode::Full);
+        assert!(fixture
+            .metadata
+            .pending_agent_switch(&id)
+            .await
+            .unwrap()
+            .is_some());
+        assert_eq!(fixture.claude.open_calls.load(Ordering::SeqCst), 0);
+        assert!(fixture.invalidations("saved").is_empty());
+        db.execute(&update, [original]).unwrap();
+    }
+    fixture.retire().await;
+}
+
+async fn recover_saved_mode(drop_target: bool) {
+    let (fixture, id, model) = saved_mode_before_commit().await;
     if drop_target {
         *fixture.claude.target_error.lock().unwrap() =
             Some(ConversationError::ApprovalModeUnavailable);
@@ -2849,5 +3095,33 @@ async fn spec_model_060_retry_stops_retained_prior_before_audit() {
         .iter()
         .any(|(_, phase, _)| *phase == SwitchAuditPhase::PriorStopped));
     assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 1);
+    fixture.retire().await;
+}
+
+#[tokio::test]
+async fn a_changed_prior_identity_prevents_a_new_handoff() {
+    let fixture = Fixture::new();
+    let id = fixture.create().await;
+    fixture.interrupt_switch(&id).await;
+    let before = fixture.snapshot(&id).await;
+    let db = Connection::open(fixture._directory.path().join("gateway/metadata.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE agent_switches SET prior_context='other' WHERE request_id='interrupted'",
+        [],
+    )
+    .unwrap();
+    assert!(matches!(
+        fixture.switch(&id, "interrupted").await,
+        Err(ConversationError::Storage(StorageError::IdentityMismatch))
+    ));
+    assert_eq!(fixture.codex.open_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.record(&id).await.agent(), Some(AgentId::CLAUDE));
+    assert_eq!(fixture.snapshot(&id).await, before);
+    assert!(fixture
+        .metadata
+        .pending_agent_switch(&id)
+        .await
+        .unwrap()
+        .is_some());
     fixture.retire().await;
 }

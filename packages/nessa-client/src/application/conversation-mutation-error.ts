@@ -330,13 +330,16 @@ export class NessaConversationMutationError<T> extends Error {
     readonly executionId: string | undefined,
     cause: unknown,
     private readonly repeat: () => Promise<T>,
+    ownerAnswer = false,
   ) {
     super(refusal(cause) ?? "Conversation command failed", { cause })
     this.code = rejectionCode(cause)
     // A refusal is a decision this gateway has already made, so the command
     // never reached an agent and nothing about it is in doubt. Everything else
     // may have been admitted before the failure and is reported as uncertain.
-    this.uncertain = !(this.code !== undefined && rejectedBeforeDispatch(this.code))
+    this.uncertain =
+      !(ownerAnswer && this.code === ConversationErrorCode.StalePermission) &&
+      !(this.code !== undefined && rejectedBeforeDispatch(this.code))
     this.name = "NessaConversationMutationError"
   }
 

@@ -12,6 +12,7 @@ use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationAgentSwitchState {
@@ -37,6 +38,9 @@ pub struct ConversationAgentSwitch {
     pub prior_mode: ConversationApprovalMode,
     pub target_mode: ConversationApprovalMode,
     pub failure_code: Option<ConversationErrorCode>,
+    pub prior_identity: ProviderIdentity,
+    pub catalog_identity: ProviderIdentity,
+    pub requested_identity: Option<ProviderIdentity>,
     pub prior_agent: AgentId,
     pub prior_model: ConversationModelId,
     pub requested_agent: AgentId,
@@ -53,6 +57,10 @@ impl ConversationAgentSwitch {
             && self.request_id == other.request_id
             && self.initiator_principal_id == other.initiator_principal_id
             && self.initiator_surface_id == other.initiator_surface_id
+            && self.prior_identity == other.prior_identity
+            && self.catalog_identity == other.catalog_identity
+            && (self.origin != SwitchOrigin::SetModelFallback
+                || self.requested_identity == other.requested_identity)
             && self.requested_agent == other.requested_agent
             && self.requested_model == other.requested_model
     }
@@ -76,8 +84,34 @@ impl SwitchOrigin {
 }
 
 impl ConversationAgentSwitch {
+    pub fn bind_target(&self, target: ProviderIdentity) -> Result<Self, ConversationError> {
+        if self.state != ConversationAgentSwitchState::Pending
+            || target.model_id() != self.requested_model.as_str()
+            || self
+                .requested_identity
+                .as_ref()
+                .is_some_and(|bound| bound != &target)
+        {
+            return Err(ConversationError::ApprovalModeUncertain);
+        }
+        Ok(Self {
+            requested_identity: Some(target),
+            ..self.clone()
+        })
+    }
+
     pub fn valid_target(&self) -> bool {
-        if self.target_mode != self.prior_mode && self.target_mode != ConversationApprovalMode::Ask
+        if self.prior_identity.model_id() != self.prior_model.as_str()
+            || self.catalog_identity.model_id() != self.requested_model.as_str()
+            || self
+                .requested_identity
+                .as_ref()
+                .is_some_and(|target| target.model_id() != self.requested_model.as_str())
+            || (self.requested_identity.is_none()
+                && (self.origin == SwitchOrigin::SetModelFallback
+                    || self.state == ConversationAgentSwitchState::Applied))
+            || (self.target_mode != self.prior_mode
+                && self.target_mode != ConversationApprovalMode::Ask)
         {
             return false;
         }
@@ -98,6 +132,8 @@ impl ConversationAgentSwitch {
             && self.request_id == model.request_id
             && self.initiator_principal_id == model.initiator_principal_id
             && self.initiator_surface_id == model.initiator_surface_id
+            && self.prior_identity == model.prior_identity
+            && self.requested_identity.as_ref() == Some(&model.requested_identity)
             && self.prior_agent == model.agent
             && self.prior_model == model.prior_model
             && self.prior_mode == model.prior_approval_mode

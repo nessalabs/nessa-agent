@@ -135,7 +135,16 @@ and the original window's prepared value owns explicit same-command replay.
 Reorder and durable retry-intent serialization remain distinct #797 work.
 
 The desktop `gateway-source.ts::send` captures its identified message and model
-before connection or creation awaits. Its fake consumes an original prepared
+before connection or creation awaits. For an owner answer the prepared send
+or steer also binds the [original ask ID](agent-thread-tools.md). After a
+definite refusal the desktop keeps the message ID, words and ask ID for Retry.
+It does not retain the prepared command after an uncertain send. A new call
+would choose a new request ID and could change the delivery mode, so the
+[answer stays unconfirmed](../state/services/desktop/workspace/needs-you-viewer.md)
+unless the accepted transcript retires that message and the chat's gateway
+confirms the manual decision. A failure to connect before submission leaves
+the answer unsent and eligible for Retry.
+Its fake consumes an original prepared
 value, so normal fixture messages pass the real validator rather than a second
 permissive send shape.
 

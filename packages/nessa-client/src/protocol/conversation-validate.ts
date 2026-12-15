@@ -1484,6 +1484,11 @@ function planProgress(value: unknown): ConversationPlanProgress {
 
 const madeChannelIdPattern = /^ch_[a-z2-7]{10}$/
 
+export function validOwnerAskId(value: unknown): value is string {
+  const shape = productShape("OwnerAsk")?.properties?.askId
+  return shape !== undefined && mismatch(value, shape, "askId") === undefined
+}
+
 /**
  * A decision an agent asked the owner, held to the schema's bounds: a short
  * question, two to four choices with distinct labels, the index of the one
@@ -1493,7 +1498,7 @@ const madeChannelIdPattern = /^ch_[a-z2-7]{10}$/
 function ownerAsk(value: unknown): OwnerAsk {
   const ask = record(value)
   const askId = text(ask, "askId", 32, false)
-  if (!/^[0-9a-f]{32}$/.test(askId)) throw new Error("Invalid conversation askId")
+  if (!validOwnerAskId(askId)) throw new Error("Invalid conversation askId")
   const choices = items(ask, "choices", 4).map((choice) => {
     const undo = word(choice, "undo", ["easy", "costly", "no"] as const)
     const effort = word(choice, "effort", ["small", "medium", "large"] as const)
@@ -1691,7 +1696,7 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
       )
         throw new Error("Invalid conversation decision")
       const by = text(outcome, "by", 32, false)
-      if (!/^[0-9a-f]{32}$/.test(by) || by === ask.askId)
+      if (!validOwnerAskId(by) || by === ask.askId)
         throw new Error("Invalid conversation decision")
       return { ask, outcome: { state: "replaced", by, atMs } }
     }

@@ -808,6 +808,9 @@ export function fakeGateway(
             {
               executionId: prepared.executionId,
               requestId: prepared.requestId,
+              ...(prepared.expectedAskId
+                ? { expectedAskId: prepared.expectedAskId }
+                : {}),
               expectedSelection: prepared.expectedSelection,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),

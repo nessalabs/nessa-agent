@@ -74,6 +74,7 @@ import {
   conversationDecisions,
   decisionSettings,
   pauseAutoPickApplied,
+  validOwnerAskId,
   conversationObserve,
   conversationView,
   conversationEarlier,
@@ -125,6 +126,7 @@ export type ConversationActionOptions = {
 }
 /** Optional IDs and delivery mode, filled by the client preparation wrapper. */
 export type ConversationPrepareOptions = ConversationActionOptions & {
+  expectedAskId?: string
   expectedSelection?: Readonly<ConversationExpectedSelection>
   /** Original stored inputs. Files are placed where the agent executes. */ uploads?: readonly UploadedFileAttachment[]
   /** Reuse only for the same logical message. */ executionId?: string
@@ -659,6 +661,7 @@ function validConversationId(value: string): string {
 
 /** Complete logical message intent before create/admission starts. */
 export type SubmissionInput = {
+  readonly expectedAskId?: string
   readonly expectedSelection?: Readonly<ConversationExpectedSelection>
   readonly conversationId: string
   readonly executionId: string
@@ -760,12 +763,16 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     boundedText(text, "Message", 8192)
   else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
     throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
+  const expectedAskId = input.expectedAskId
+  if (expectedAskId !== undefined && !validOwnerAskId(expectedAskId))
+    throw new TypeError("Invalid expected ask ID")
   const expectedSelection = input.expectedSelection
   const expected =
     expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
   if (expected && !fitsProductShape(expected, "ConversationExpectedSelection"))
     throw new TypeError("Invalid expected conversation selection")
   const prepared = Object.freeze({
+    ...(expectedAskId === undefined ? {} : { expectedAskId }),
     ...(expected ? { expectedSelection: expected } : {}),
     conversationId,
     executionId,
@@ -905,6 +912,7 @@ export function createConversationApi(
           command.executionId,
           cause,
           perform,
+          command.expectedAskId !== undefined,
         )
       }
     }
@@ -1148,6 +1156,7 @@ export function createConversationApi(
         attachments,
         files,
         uploads: options.uploads,
+        expectedAskId: options.expectedAskId,
         expectedSelection: options.expectedSelection,
         ...(options.spoken === true ? { spoken: true } : {}),
         mode: options.mode ?? "queued",
@@ -1166,6 +1175,7 @@ export function createConversationApi(
         uploads,
         spoken,
         artifact,
+        expectedAskId,
         expectedSelection,
         target,
       } = preparedSubmissionFields(prepared)
@@ -1183,6 +1193,7 @@ export function createConversationApi(
           ...(uploads.length ? { uploads } : {}),
           ...(spoken ? { spoken: true } : {}),
           ...(artifact ? { artifact } : {}),
+          ...(expectedAskId === undefined ? {} : { expectedAskId }),
           ...(expectedSelection ? { expectedSelection } : {}),
         },
         (value) =>
@@ -1403,7 +1414,7 @@ export function createConversationApi(
       )
     },
     pauseAutoPick: async (id, askId, paused) => {
-      if (!/^[0-9a-f]{32}$/.test(askId)) throw new Error("Invalid ask ID")
+      if (!validOwnerAskId(askId)) throw new Error("Invalid ask ID")
       const answer = await session.request(ProductMethod.ConversationPauseAutoPick, {
         conversationId: validConversationId(id),
         askId,

@@ -285,7 +285,7 @@ export function sendFailed(
     reason: WorkspaceFailureReason
     diagnostic?: FailureDiagnostic
     model?: ModelRef
-    failureAt?: "selection" | "refresh"
+    failureAt?: "selection" | "refresh" | "answer-unconfirmed"
   },
 ): WorkspaceState {
   const delivery = {
@@ -294,6 +294,7 @@ export function sendFailed(
     diagnostic,
     model,
     ...(failureAt === "refresh" ? { selectionApplied: true as const } : {}),
+    ...(failureAt === "answer-unconfirmed" ? { answerUnconfirmed: true as const } : {}),
   }
   const sent = entry(state.outbox, sessionId)
   const index = sent?.findIndex((row) => row.id === messageId) ?? -1

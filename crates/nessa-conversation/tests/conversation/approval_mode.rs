@@ -2230,6 +2230,7 @@ async fn two_waiting_reviews(
             caller(),
             "reviews".into(),
             SubmittedMessage {
+                expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),

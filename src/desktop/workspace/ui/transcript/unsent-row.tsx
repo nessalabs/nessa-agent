@@ -6,18 +6,21 @@ import { useClipboardWrite } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import { openSettings } from "../../../settings"
 import { useFeature } from "../../../app-mode"
-import { discardUnsent, resendMessage } from "../../adapters/store/commands"
+import { useRetryMessage } from "../decisions/decision-answers"
+import { discardUnsent } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { entry } from "../../application/workspace-state"
 import { setupFailedFor } from "../../model/machine-setup"
 import { type TurnMessage } from "../../model/transcript"
 import { parseQualifiedId } from "../../model/gateway-id"
 import {
+  answerUnconfirmed,
   commentOnlyShareSentence,
   failureCopy,
   offersModelKeys,
   resendable,
   unsentLabel,
+  waitingForTurn,
 } from "../failure-copy"
 import { useOwnerName } from "../panes/use-viewer"
 
@@ -34,6 +37,7 @@ export function UnsentRow({
   message: TurnMessage
 }) {
   const dispatch = useWorkspaceDispatch()
+  const retry = useRetryMessage(sessionId)
   const models = useSessionModels(sessionId)
   const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const write = useClipboardWrite()
@@ -54,7 +58,7 @@ export function UnsentRow({
   if (message.delivery?.state === "waiting")
     return (
       <div className="workspace-unsent" role="status" data-waiting-model="">
-        <span className="workspace-unsent-why">Waiting for this turn to finish</span>
+        <span className="workspace-unsent-why">{waitingForTurn}</span>
         <button
           type="button"
           className="workspace-unsent-action"
@@ -66,13 +70,15 @@ export function UnsentRow({
     )
   if (message.delivery?.state !== "failed") return null
   const { reason, diagnostic } = message.delivery
-  const label = unsentLabel(
-    reason,
-    diagnostic?.code,
-    setupFailedFor(setups, message.id, answered),
-    diagnostic?.message,
-    ownerName,
-  )
+  const label = message.delivery.answerUnconfirmed
+    ? answerUnconfirmed
+    : unsentLabel(
+        reason,
+        diagnostic?.code,
+        setupFailedFor(setups, message.id, answered),
+        diagnostic?.message,
+        ownerName,
+      )
   const details =
     diagnostic?.code === "share_comment_only"
       ? commentOnlyShareSentence(ownerName)
@@ -92,16 +98,12 @@ export function UnsentRow({
           Add a key
         </button>
       ) : null}
-      {resendable(diagnostic?.code) ? (
+      {resendable(message.delivery) ? (
         <button
           type="button"
           className="workspace-unsent-action"
           data-unsent-retry=""
-          onClick={() =>
-            void dispatch(
-              resendMessage({ sessionId, messageId: message.id, initiator: "person" }),
-            )
-          }
+          onClick={() => void retry(message.id)}
         >
           {diagnostic?.code !== "selection_changed"
             ? "Send again"
