@@ -28,7 +28,7 @@ const review = {
   revisions: [{ files: [] }],
 }
 
-it.each(["allowed", "denied"])(
+it.each(["allowed", "denied", "superseded by sync"])(
   "after review withdrawal, fresh board %s",
   async (access) => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
@@ -46,7 +46,7 @@ it.each(["allowed", "denied"])(
         .mockResolvedValueOnce(board)
         .mockResolvedValueOnce({ ...board, issues: [{ ...card, reviews: [review] }] })
         .mockRejectedValueOnce(new Error("unavailable"))
-        .mockReturnValueOnce(recovery)
+        .mockReturnValue(recovery)
       const gateway = { ...inMemoryIssues(), providerBoard: read }
       let check!: () => void
       const timers = {
@@ -76,12 +76,16 @@ it.each(["allowed", "denied"])(
       )
       await act(async () => cards.reviews("first"))
       expect(cards.detail?.reviews).toEqual([review])
-      await act(async () => check())
+      const syncing = access === "superseded by sync"
+      await act(async () => {
+        check()
+        if (syncing) cards.sync()
+      })
       expect(cards.detail).toBeUndefined()
       expect(cards.board).toBeUndefined()
       expect(cards.pending).toBe(true)
-      expect(read).toHaveBeenLastCalledWith("desktop", 4, false, undefined)
-      if (access === "allowed") {
+      expect(read).toHaveBeenLastCalledWith("desktop", 4, syncing, undefined)
+      if (access !== "denied") {
         const fresh = { ...board, issues: [{ ...card, title: "fresh" }] }
         await act(async () => resolve(fresh))
         expect(cards.board).toEqual(fresh)
