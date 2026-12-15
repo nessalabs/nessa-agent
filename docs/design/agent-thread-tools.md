@@ -735,3 +735,29 @@ Claims can suppress a report still waiting to be submitted. A report already
 submitted has the existing duplicate allowance; a failed store settlement leaves
 the durable row available after restart. The claim map is transient coordination,
 not ownership of a child or an alternative durable store.
+
+## Inspect the calling session
+
+In a live agent turn, call `whoami({})` on `nessa-agents`. The relay binds
+the read to the calling conversation. It rejects an override and checks
+that the admitted execution is still active before returning. A CLI or
+external MCP client supplies the target because its signed-in session can
+have several conversations running at once.
+
+```sh
+nessa call conversation.whoami --params '{"conversationId":"00000000-0000-4000-8000-000000000001"}'
+```
+
+The result includes the chat ID and title when set, committed agent and
+model, approval mode, and active execution ID when available. The selection
+does not identify which upstream backend produced a particular reply.
+`rootConversationId` and `parentConversationId` describe [fork ancestry](conversation-handoffs.md#transcript-access).
+`delegatedBy` identifies a visible spawning conversation. A new delegated
+thread can be its own fork root.
+
+`subagents` describes direct children on the first SDK ownership page,
+including their Nessa IDs, titles, agent, model and open state. Open does
+not imply running. Check `truncated` for a partial page and `ownershipKnown`
+before treating an empty result as evidence of no children. Other chats
+require their own read access. Tool guidance suggests ways to continue.
+Each actual call still goes through its own admission checks.

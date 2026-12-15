@@ -1289,6 +1289,34 @@
       "destructive": false
     },
     {
+      "name": "conversation.whoami",
+      "params": "ConversationWhoamiParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "conversation.readTranscript",
+      "params": "ConversationReadTranscriptParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "conversation.searchTranscript",
+      "params": "ConversationSearchTranscriptParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "conversation.readAttachment",
+      "params": "ConversationReadAttachmentParams",
+      "grant": "conversation.read",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "conversation.peek",
       "params": "ConversationReadParams",
       "grant": "conversation.write",

@@ -106,6 +106,8 @@ pub enum HandoffKind {
     Fork {
         /// The conversation it was copied from.
         source: SessionId,
+        /// First conversation in the fork lineage, retained independently of the source.
+        root: SessionId,
         /// What was copied: that conversation's turns as a native session is
         /// given them.
         history: CarriedHistory,
@@ -257,6 +259,8 @@ pub enum HandoffIntent {
     Fork {
         /// The conversation the history was copied from.
         source: SessionId,
+        /// First conversation in the fork lineage, retained independently of the source.
+        root: SessionId,
         /// What was copied ([`SessionSnapshot::carried_history`]).
         history: CarriedHistory,
         /// Who asked, as the host verified.
@@ -277,6 +281,14 @@ impl HandoffIntent {
 }
 
 impl SessionSnapshot {
+    /// The original conversation across forks, or this session for an unbranched chat.
+    pub fn root_conversation(&self) -> &SessionId {
+        match self.handoffs.first().map(|record| &record.kind) {
+            Some(HandoffKind::Fork { root, .. }) => root,
+            _ => &self.id,
+        }
+    }
+
     /// The handoff `principal` asked for under request `request`, if one was
     /// recorded: how a host finds its switch, restart, or fork again.
     pub fn handoff(&self, principal: &str, request: &str) -> Option<&HandoffRecord> {
@@ -497,13 +509,13 @@ pub(super) fn admit_saved(
                 return Err(corrupt("a restart follows no turn"));
             }
         }
-        HandoffKind::Fork { source, .. } => {
+        HandoffKind::Fork { source, root, .. } => {
             if !snapshot.invocations.is_empty() || !snapshot.handoffs.is_empty() {
                 return Err(corrupt(
                     "a fork is not the first thing a conversation holds",
                 ));
             }
-            if source == &snapshot.id {
+            if source == &snapshot.id || root == &snapshot.id {
                 return Err(corrupt("a conversation is forked from itself"));
             }
         }
@@ -551,8 +563,8 @@ pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageEr
                 corrupt("a handoff follows a turn the conversation does not hold")
             })?),
         };
-        if let HandoffKind::Fork { source, .. } = &handoff.kind {
-            if index != 0 || after.is_some() || source == &snapshot.id {
+        if let HandoffKind::Fork { source, root, .. } = &handoff.kind {
+            if index != 0 || after.is_some() || source == &snapshot.id || root == &snapshot.id {
                 return Err(corrupt(
                     "a fork is not the first thing a conversation holds",
                 ));

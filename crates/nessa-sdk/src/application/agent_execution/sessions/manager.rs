@@ -1005,6 +1005,7 @@ impl SessionManager {
             false,
             Some(HandoffIntent::Fork {
                 source,
+                root,
                 history,
                 actor,
                 at_ms,
@@ -1013,7 +1014,11 @@ impl SessionManager {
         {
             changes.push(SessionChange::Handoff(HandoffRecord::following(
                 observed.snapshot.as_ref(),
-                super::HandoffKind::Fork { source, history },
+                super::HandoffKind::Fork {
+                    source,
+                    root,
+                    history,
+                },
                 actor,
                 at_ms,
             )));

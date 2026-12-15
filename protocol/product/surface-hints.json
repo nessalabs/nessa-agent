@@ -647,6 +647,22 @@
     "readOnly": true,
     "destructive": false
   },
+  "conversation.whoami": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "conversation.readTranscript": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "conversation.searchTranscript": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "conversation.readAttachment": {
+    "readOnly": true,
+    "destructive": false
+  },
   "conversation.peek": {
     "readOnly": true,
     "destructive": false

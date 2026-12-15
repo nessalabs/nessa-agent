@@ -2731,14 +2731,21 @@ at exit; the gateway socket passes its handshake client id to each send
 
 ## Agent thread tools
 
-`crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts five MCP tools to the
-conversation application. `conversation/application/service/agent_tools.rs`
+`crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts the built-in MCP tools to the
+conversation application. Its sibling `transcript_tools.rs` binds transcript
+and attachment reads to the calling chat. `application/service/transcript.rs`
+serves these reads and the product methods from committed history, the
+public turn projection and conversation-scoped attachment holds.
+`crates/nessa-projection/src/transcript.rs` owns the page cursor, text
+search and bounded turn representation. `application/service/identity.rs`
+combines the same lineage with current settings and visible SDK delegation
+relationships for `whoami`. `conversation/application/service/agent_tools.rs`
 resolves the source actor and calls the existing Cedar access evaluator before
 using ordinary target command/read paths. `application/agent_tools.rs` owns
 admission evidence and its audit port; `infrastructure/agent_tool_audit.rs`
 persists it. The built-in collection in relay composition keeps these tools
 independent of optional environment commands. See the [ordering and ownership
-contract](design/agent-thread-tools.md). The fifth, `read_window`, reads the
+contract](design/agent-thread-tools.md). `read_window` reads the
 windows `product/workspace.rs` holds for each connection — panes and the
 focused chat's right panel — in
 `application/workspace_windows.rs` (domain shape in

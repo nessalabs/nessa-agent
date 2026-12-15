@@ -1014,6 +1014,89 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     }
 
     #[tokio::test]
+    async fn transcript_calls_return_only_the_accessible_conversation() {
+        let (service, _, _, _) = chat_fixture();
+        let state = chat_state().with_conversations(Arc::new(service));
+        let owner = chat_session(&state, "owner-phone").await;
+        let other = chat_session(&state, "other-device").await;
+        let id = "00000000-0000-4000-8000-00000000000b";
+        assert!(
+            chat_request(
+                &state,
+                &owner,
+                "conversation.create",
+                json!({"conversationId":id,"requestId":"create"})
+            )
+            .await
+            .ok
+        );
+        assert!(chat_request(&state,&owner,"conversation.send",json!({"conversationId":id,"requestId":"send","executionId":"send","text":"Proof","attachments":[],"files":[]})).await.ok);
+        let owner = chat_session(&state, "owner-device").await;
+        let who = json!({"conversationId":id});
+        let identity = chat_request(&state, &owner, "conversation.whoami", who.clone())
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(identity["conversationId"], id);
+        assert_eq!(identity["rootConversationId"], id);
+        assert_eq!(
+            chat_request(&state, &other, "conversation.whoami", who)
+                .await
+                .error
+                .unwrap()
+                .code,
+            "conversation_not_found"
+        );
+        for (method, params) in [
+            (
+                "conversation.readTranscript",
+                json!({"conversationId":id,"limit":1}),
+            ),
+            (
+                "conversation.searchTranscript",
+                json!({"conversationId":id,"query":"proof"}),
+            ),
+        ] {
+            let page = chat_request(&state, &owner, method, params.clone())
+                .await
+                .payload
+                .unwrap();
+            assert_eq!(page["rootConversationId"], id);
+            assert_eq!(page["turns"][0]["said"], "Proof");
+            assert_eq!(
+                chat_request(&state, &other, method, params)
+                    .await
+                    .error
+                    .unwrap()
+                    .code,
+                "conversation_not_found"
+            );
+        }
+        let params = json!({"conversationId":id,"attachmentId":format!("sha256:{}","a".repeat(64))});
+        assert_eq!(
+            chat_request(
+                &state,
+                &owner,
+                "conversation.readAttachment",
+                params.clone()
+            )
+            .await
+            .error
+            .unwrap()
+            .code,
+            "attachment_not_found"
+        );
+        assert_eq!(
+            chat_request(&state, &other, "conversation.readAttachment", params)
+                .await
+                .error
+                .unwrap()
+                .code,
+            "conversation_not_found"
+        );
+    }
+
+    #[tokio::test]
     async fn rename_answers_as_a_mutation_and_refuses_a_title_the_domain_would_not_hold() {
         let (service, _, _, _) = chat_fixture();
         let state = chat_state().with_conversations(Arc::new(service));

@@ -30,6 +30,7 @@ Each tool exposed by `nessa mcp` maps one-to-one to a Nessa gateway product meth
 ## Creating and running turns\n\
 - `conversation.create` opens a conversation and returns its identifier.\n\
 - `conversation.send` submits a user message; `conversation.receipt` and `conversation.messageStatus` report delivery state.\n\
+- Call `conversation.whoami` with conversationId for the selected model, title, ancestry and child threads. Call `conversation.readTranscript` with conversationId and optional includeTools, or `conversation.searchTranscript` with conversationId and query. Pass next as before until absent. Read an upload with `conversation.readAttachment` using its conversationId and attachmentId, following nextOffset as offset for base64 ranges.\n\
 - `conversation.read` and `conversation.readEarlier` paginate transcript history; `conversation.recordsHead` / `conversation.recordsPage` inspect the underlying record stream.\n\n\
 ## Reviews, approvals, and lifecycle\n\
 - Use `conversation.setApprovalMode` or `conversation.setModel` to adjust execution settings.\n\

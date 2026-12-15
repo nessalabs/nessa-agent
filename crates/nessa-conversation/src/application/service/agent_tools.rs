@@ -556,9 +556,13 @@ impl ConversationService {
         let decision = self.inner.access_policy.evaluate(&AccessAsk {
             subject,
             action: match tool.as_str() {
-                READ_TURN_TOOL | READ_ARTIFACT_TOOL | LIST_ARTIFACT_COMMENTS_TOOL => {
-                    AccessAction::ReadTurns
-                }
+                READ_TURN_TOOL
+                | READ_ARTIFACT_TOOL
+                | LIST_ARTIFACT_COMMENTS_TOOL
+                | super::transcript::WHOAMI
+                | super::transcript::READ
+                | super::transcript::SEARCH
+                | super::transcript::ATTACHMENT => AccessAction::ReadTurns,
                 ASK_OWNER_TOOL => AccessAction::AskOwner,
                 REQUEST_ACCESS_TOOL => AccessAction::RequestAccess,
                 READ_CHANGES_TOOL => AccessAction::ChangesRead,

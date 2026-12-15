@@ -3099,3 +3099,61 @@ it.each(["setModel", "switchAgent"] as const)(
     })
   },
 )
+
+it("reads and searches a fork and correlates attachment ranges", async () => {
+  const request = vi.fn()
+  const api = createConversationApi({ request }, () => "generated")
+  const rootConversationId = "00000000-0000-4000-8000-000000000002"
+  const page = {
+    conversationId,
+    rootConversationId,
+    parentConversationId: rootConversationId,
+    omittedTurns: 0,
+    turns: [],
+  }
+  request.mockResolvedValueOnce(page).mockResolvedValueOnce(page)
+  expect(
+    await api.readTranscript(conversationId, { before: 2, includeTools: true }),
+  ).toEqual(page)
+  expect(await api.searchTranscript(conversationId, { query: "hello" })).toEqual(page)
+  expect(request.mock.calls.map(([method]) => method)).toEqual([
+    "conversation.readTranscript",
+    "conversation.searchTranscript",
+  ])
+  await expect(api.readTranscript(conversationId, { limit: 0 })).rejects.toThrow()
+  request.mockResolvedValueOnce({ ...page, conversationId: rootConversationId })
+  await expect(api.readTranscript(conversationId)).rejects.toThrow()
+  const attachmentId = "sha256:" + "a".repeat(64)
+  const range = { attachmentId, mimeType: "image/png", size: 2, offset: 1, data: "Ag==" }
+  request.mockResolvedValue(range)
+  expect(await api.readAttachment(conversationId, { attachmentId, offset: 1 })).toEqual(
+    range,
+  )
+  await expect(
+    api.readAttachment(conversationId, { attachmentId, offset: 0 }),
+  ).rejects.toThrow()
+})
+
+it("checks the target of a session identity read", async () => {
+  const identity = {
+    conversationId,
+    rootConversationId: conversationId,
+    model: "selected",
+    approvalMode: "ask",
+    subagents: [],
+    truncated: false,
+    ownershipKnown: false,
+    guidance: "Use read_transcript",
+  }
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({
+      ...identity,
+      conversationId: "00000000-0000-4000-8000-000000000002",
+    })
+  const api = createConversationApi({ request }, () => "generated")
+  expect(await api.whoami(conversationId)).toEqual(identity)
+  expect(request).toHaveBeenCalledWith("conversation.whoami", { conversationId })
+  await expect(api.whoami(conversationId)).rejects.toThrow("Mismatched session identity")
+})

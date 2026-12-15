@@ -408,3 +408,43 @@ it from the row's More menu, and talks to both: the first turn of each new
 session is the one given the earlier turns. The eval story
 `fresh-start-after-refused-resume.ts` (FRESH-003) restarts the gateway with
 the mock refusing `session/resume` and goes on with Start fresh.
+
+## Transcript access
+
+A switch keeps the Nessa conversation ID. A fork gets its own ID and saves
+the source ID and root ID with its copied history. Read and search pages
+return `conversationId`, `rootConversationId` and, for forks,
+`parentConversationId`. An original is its own root. A nested fork retains
+these IDs even after an ancestor is deleted. An issue's `threadId` continues
+to identify the assigned conversation. Forking does not move that assignment.
+
+Inside a chat, the `nessa-agents` MCP tools `read_transcript`,
+`search_transcript` and `read_attachment` use the calling chat. The client
+API and the signed-in CLI and MCP catalog use explicit conversation IDs.
+For example, replace the example ID and use a returned attachment digest.
+
+```sh
+nessa call conversation.readTranscript --params '{"conversationId":"00000000-0000-4000-8000-000000000001","includeTools":true}'
+nessa call conversation.searchTranscript --params '{"conversationId":"00000000-0000-4000-8000-000000000001","query":"build"}'
+nessa call conversation.readAttachment --params '{"conversationId":"00000000-0000-4000-8000-000000000001","attachmentId":"sha256:<digest>","offset":0}'
+```
+
+Read newest first. The default limit is 10 turns and the allowed range is
+1–50. Pass `next` back as the exclusive `before` position until it is
+absent. To exclude the active search call itself, set `before` to the active
+turn’s zero-based `turn` value. A scan covers up to 256 positions, so even an empty search page can
+have a continuation. Search ignores case and matches literal text in visible
+messages and reported tool titles, inputs and details. A page budgets 30 KiB
+for turns. Check `clipped` for shortened entries and `omittedTurns` for turns
+left out of the fork copy.
+
+Copied turns contain frozen text. Reading a fork never follows its parent
+for later messages, tools or attachment bytes. Read an ancestor separately
+with its own access check. Local turns can include projected tool activity
+and retained upload IDs. These reads do not expose raw provider frames,
+hidden reasoning or local file paths for opening attachments.
+
+Use the returned `attachmentId` to read base64 chunks of up to 21 KiB,
+passing `nextOffset` as `offset` until absent. Each request checks the
+conversation's retained upload. Without an offset, the in-chat MCP tool
+can return a supported image directly when it fits the relay.

@@ -27,6 +27,12 @@ import type {
   ConversationMessageReceipt,
   ConversationMessageStatusResult,
   ConversationDecisionsResult,
+  ConversationReadTranscriptParams,
+  ConversationSearchTranscriptParams,
+  ConversationReadAttachmentParams,
+  SessionIdentity,
+  TranscriptPage,
+  TranscriptAttachmentRange,
   DecisionSettings,
   ConversationObserveCursor,
   ConversationObserveResult,
@@ -271,6 +277,23 @@ export type ConversationApi = {
     before: ConversationPoint | number,
     after?: ConversationPoint | number,
   ) => Promise<ConversationEarlier>
+  /** Inspect committed session settings, ancestry and visible direct subagents. */
+  whoami: (conversationId: string) => Promise<SessionIdentity>
+  /** Read this chat newest first. Pass next as before for the preceding page. */
+  readTranscript: (
+    conversationId: string,
+    options?: Omit<ConversationReadTranscriptParams, "conversationId">,
+  ) => Promise<TranscriptPage>
+  /** Find literal text in turns and tool activity. Follow next even on empty pages. */
+  searchTranscript: (
+    conversationId: string,
+    options: Omit<ConversationSearchTranscriptParams, "conversationId">,
+  ) => Promise<TranscriptPage>
+  /** Fetch base64 bytes of a referenced upload. Pass nextOffset as offset for more. */
+  readAttachment: (
+    conversationId: string,
+    options: Omit<ConversationReadAttachmentParams, "conversationId">,
+  ) => Promise<TranscriptAttachmentRange>
   /**
    * List the conversations the authenticated caller owns, most recently
    * updated first, at most 500: each with its title, the last thing said in
@@ -982,7 +1005,70 @@ export function createConversationApi(
       shape,
     )
   }
+  async function transcriptPage(
+    id: string,
+    method:
+      | typeof ProductMethod.ConversationReadTranscript
+      | typeof ProductMethod.ConversationSearchTranscript,
+    options:
+      | Omit<ConversationReadTranscriptParams, "conversationId">
+      | Omit<ConversationSearchTranscriptParams, "conversationId">,
+  ) {
+    const params = { ...options, conversationId: validConversationId(id) }
+    checkedShape(
+      method,
+      params,
+      method === ProductMethod.ConversationReadTranscript
+        ? "ConversationReadTranscriptParams"
+        : "ConversationSearchTranscriptParams",
+    )
+    const page = checkedShape(
+      method,
+      await session.request(method, params),
+      "TranscriptPage",
+    ) as TranscriptPage
+    if (
+      page.conversationId !== id ||
+      (options.before !== undefined &&
+        page.next !== undefined &&
+        page.next >= options.before)
+    )
+      throw new Error("Mismatched transcript page")
+    return page
+  }
   return {
+    whoami: async (id) => {
+      const method = ProductMethod.ConversationWhoami
+      const result = checkedShape(
+        method,
+        await session.request(method, { conversationId: validConversationId(id) }),
+        "SessionIdentity",
+      ) as SessionIdentity
+      if (result.conversationId !== id) throw new Error("Mismatched session identity")
+      return result
+    },
+    readTranscript: (id, options = {}) =>
+      transcriptPage(id, ProductMethod.ConversationReadTranscript, options),
+    searchTranscript: (id, options) =>
+      transcriptPage(id, ProductMethod.ConversationSearchTranscript, options),
+    readAttachment: async (id, options) => {
+      const method = ProductMethod.ConversationReadAttachment
+      const params = { ...options, conversationId: validConversationId(id) }
+      checkedShape(method, params, "ConversationReadAttachmentParams")
+      const range = checkedShape(
+        method,
+        await session.request(method, params),
+        "TranscriptAttachmentRange",
+      ) as TranscriptAttachmentRange
+      if (
+        range.attachmentId !== params.attachmentId ||
+        range.offset !== (params.offset ?? 0) ||
+        (range.nextOffset !== undefined &&
+          (range.nextOffset <= range.offset || range.nextOffset >= range.size))
+      )
+        throw new Error("Mismatched attachment range")
+      return range
+    },
     create: (options = {}) => {
       const id = validConversationId(options.conversationId ?? newId())
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)

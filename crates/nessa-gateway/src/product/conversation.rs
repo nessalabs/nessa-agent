@@ -39,19 +39,21 @@ use nessa_protocol::product::generated::{
     ConversationPermissionReviewResult, ConversationPermissionRulesParams,
     ConversationPermissionRulesResult, ConversationPermissionSelectionState,
     ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
-    ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
-    ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
-    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
+    ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
+    ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
+    ConversationRemoveParams, ConversationRenameParams, ConversationReorderParams,
+    ConversationResetSandboxParams, ConversationResetSandboxResult,
     ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    ConversationSandbox, ConversationSelectionErrorDetails, ConversationSelectionOutcome,
-    ConversationSendParams, ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
-    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-    ConversationStartFreshParams, ConversationStopParams, ConversationSummary,
-    ConversationSwitchAgentParams, ConversationSwitchAgentResult,
-    ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
-    OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
-    PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
+    ConversationSandbox, ConversationSearchTranscriptParams, ConversationSelectionErrorDetails,
+    ConversationSelectionOutcome, ConversationSendParams, ConversationSetApprovalModeParams,
+    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
+    ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
+    ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
+    ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
+    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionSettings,
+    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
+    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
+    MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
@@ -333,6 +335,91 @@ async fn answer(
                         conversation_id: params.conversation_id,
                     },
                 ))
+            }
+            "conversation.whoami" => {
+                let params = params!(nessa_protocol::product::generated::ConversationWhoamiParams);
+                let id = conversation_id(&params.conversation_id)?;
+                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let mut identity = service
+                    .whoami(&id, &session_caller(frame.id.clone()))
+                    .await?;
+                let visible = |raw: String| async move {
+                    let Ok(target) = conversation_id(&raw) else {
+                        return false;
+                    };
+                    super::read_access::admit_conversation(state, session, &target)
+                        .await
+                        .is_ok()
+                };
+                if let Some(parent) = identity.delegated_by.as_ref() {
+                    if !visible(parent.clone()).await {
+                        identity.delegated_by = None;
+                    }
+                }
+                for child in std::mem::take(&mut identity.subagents) {
+                    if visible(child.conversation_id.clone()).await {
+                        identity.subagents.push(child);
+                    }
+                }
+                Ok(success(&frame.id, &identity))
+            }
+            "conversation.readTranscript" | "conversation.searchTranscript" => {
+                let (raw, before, limit, tools, query) =
+                    if frame.method == "conversation.readTranscript" {
+                        let params = params!(ConversationReadTranscriptParams);
+                        (
+                            params.conversation_id,
+                            params.before,
+                            params.limit,
+                            params.include_tools.unwrap_or(false),
+                            None,
+                        )
+                    } else {
+                        let params = params!(ConversationSearchTranscriptParams);
+                        (
+                            params.conversation_id,
+                            params.before,
+                            params.limit,
+                            true,
+                            Some(params.query),
+                        )
+                    };
+                let id = conversation_id(&raw)?;
+                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let page = service
+                    .read_transcript(
+                        &id,
+                        &session_caller(frame.id.clone()),
+                        before,
+                        limit,
+                        tools,
+                        query.as_deref(),
+                    )
+                    .await?;
+                Ok(success(&frame.id, &page))
+            }
+            "conversation.readAttachment" => {
+                let params = params!(ConversationReadAttachmentParams);
+                let id = conversation_id(&params.conversation_id)?;
+                if let Err(code) = super::read_access::peer_artifact_read(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let bytes = service
+                    .read_attachment(
+                        &id,
+                        &session_caller(frame.id.clone()),
+                        &params.attachment_id,
+                        params.offset.unwrap_or_default(),
+                    )
+                    .await?;
+                Ok(success(&frame.id, &bytes))
             }
             "conversation.peek" => {
                 let params = target_params!(ConversationReadParams);

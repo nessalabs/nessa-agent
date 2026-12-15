@@ -101,6 +101,11 @@ stateDiagram-v2
     Lost --> [*]
 ```
 
+The same read path serves `conversation.whoami`, `conversation.readTranscript`,
+`conversation.searchTranscript` and `conversation.readAttachment`. The caller
+supplies a Nessa conversation ID. A returned parent or root ID grants no
+access to that conversation. See [transcript access](../../../design/conversation-handoffs.md#transcript-access).
+
 ## The catalog accepts the call
 
 Checking happens in this process, before a socket write, when the method is

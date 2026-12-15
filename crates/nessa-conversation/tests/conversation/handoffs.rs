@@ -4,13 +4,14 @@
 use super::*;
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, FailureBackoff, HistoryGeneration,
-    PlanToken, ProviderSessionErasers, RequestedConversation, ScheduleActor, ScheduleSettlement,
-    ScheduledMessageStore, SelectionChange, SelectionRecord, SelectionRequest, SubmittedMessage,
-    SwitchOrigin, UnfinishedTurns,
+    PlanToken, RequestedConversation, ScheduleActor, ScheduleSettlement, ScheduledMessageStore,
+    SelectionChange, SelectionRecord, SelectionRequest, SubmittedMessage, SwitchOrigin,
+    UnfinishedTurns,
 };
 use crate::conversation_test_support::{
-    AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, ColdHistory, Provider,
-    ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
+    claude_erasers, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit,
+    ColdHistory, Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit,
+    TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
 use nessa_auth::application::ports::Clock;
@@ -159,7 +160,7 @@ impl Fixture {
                 summaries: metadata.clone(),
                 listing: metadata.clone(),
                 deletion_audit: Arc::new(AcceptingDeletionAudit),
-                provider_sessions: ProviderSessionErasers::default(),
+                provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
                 clock: Arc::new(TestClock),
@@ -3124,4 +3125,112 @@ async fn a_changed_prior_identity_prevents_a_new_handoff() {
         .unwrap()
         .is_some());
     fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    let service = &fixture.service;
+    let read = caller("read");
+    let original = service
+        .read_transcript(&source, &read, None, None, false, None)
+        .await
+        .unwrap();
+    assert_eq!(original.root_conversation_id, source.to_string());
+    assert!(original.parent_conversation_id.is_none());
+    assert!(original.turns.is_empty());
+    fixture.turn(&source, "first").await;
+    let store = service.commands().unwrap();
+    let parent = new_id();
+    let child = new_id();
+    service
+        .fork(
+            store.clone(),
+            parent.clone(),
+            caller("first-fork"),
+            source.clone(),
+        )
+        .await
+        .unwrap();
+    fixture.turn(&parent, "second").await;
+    service
+        .fork(store, child.clone(), caller("next-fork"), parent.clone())
+        .await
+        .unwrap();
+    fixture.turn(&parent, "private").await;
+    fixture.turn(&child, "third").await;
+    service
+        .delete(source.clone(), caller("delete-source"))
+        .await
+        .unwrap();
+    let fixture = fixture.restart().await;
+    let service = &fixture.service;
+    assert!(service
+        .read_transcript(&source, &read, None, None, false, None)
+        .await
+        .is_err());
+    assert!(service
+        .committed_history(&source)
+        .await
+        .unwrap()
+        .is_none_or(|history| history
+            .snapshot()
+            .is_none_or(|snapshot| snapshot.invocations.is_empty())));
+    let latest = service
+        .read_transcript(&child, &read, None, Some(1), false, None)
+        .await
+        .unwrap();
+    assert_eq!(latest.parent_conversation_id, Some(parent.to_string()));
+    assert_eq!(latest.root_conversation_id, source.to_string());
+    assert_eq!(latest.turns[0].said, "said third");
+    assert!(latest.turns[0].tools.is_none());
+    assert_eq!(latest.next, Some(2));
+    fixture.turn(&child, "fourth").await;
+    let earlier = service
+        .read_transcript(&child, &read, latest.next, None, true, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        earlier
+            .turns
+            .iter()
+            .map(|t| t.said.as_str())
+            .collect::<Vec<_>>(),
+        ["said second", "said first"]
+    );
+    assert_eq!(earlier.next, None);
+    let hits = service
+        .read_transcript(&child, &read, None, None, false, Some("SaId THI"))
+        .await
+        .unwrap();
+    assert_eq!(hits.turns.len(), 1);
+    assert!(hits.turns[0].tools.is_some());
+    assert!(service
+        .read_transcript(&child, &read, None, None, true, Some("private"))
+        .await
+        .unwrap()
+        .turns
+        .is_empty());
+    for (before, limit, q) in [
+        (Some(20), None, None),
+        (None, Some(0), None),
+        (None, Some(51), None),
+        (None, None, Some(" ")),
+    ] {
+        assert!(matches!(
+            service
+                .read_transcript(&child, &read, before, limit, false, q)
+                .await,
+            Err(ConversationError::InvalidInput)
+        ));
+    }
+    let stranger = ConversationCaller {
+        principal_id: PrincipalId::new("stranger").unwrap(),
+        ..caller("read")
+    };
+    assert!(service
+        .read_transcript(&child, &stranger, None, None, true, None)
+        .await
+        .is_err());
 }

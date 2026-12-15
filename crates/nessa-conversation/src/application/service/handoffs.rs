@@ -942,16 +942,19 @@ impl ConversationService {
         let agent = record
             .agent()
             .ok_or(target(ConversationError::AgentUnsupported))?;
-        let history = self
+        let (history, root) = self
             .committed_history(&source)
             .await
             .map_err(target)?
             .and_then(|committed| {
-                committed
-                    .snapshot()
-                    .map(|snapshot| snapshot.carried_history())
+                committed.snapshot().map(|snapshot| {
+                    (
+                        snapshot.carried_history(),
+                        snapshot.root_conversation().clone(),
+                    )
+                })
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| (Default::default(), super::conversation_session(&source)));
         // A source an earlier build placed on another machine has its
         // agent's session there: no fork of it can run here.
         if self
@@ -980,6 +983,7 @@ impl ConversationService {
             surface: caller.surface_id.clone(),
             intent: HandoffIntent::Fork {
                 source: super::conversation_session(&source),
+                root,
                 history,
                 actor,
                 at_ms,

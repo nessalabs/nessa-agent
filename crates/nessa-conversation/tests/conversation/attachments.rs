@@ -1085,3 +1085,68 @@ async fn a_close_whose_reads_stop_short_of_the_head_lets_go_of_nothing() {
     assert_eq!(attachments.held.lock().unwrap().len(), 1);
     service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn transcript_attachment_requires_both_a_turn_and_a_current_hold() {
+    let attachments = Arc::new(MemoryAttachments::default());
+    let (service, _provider, _, _) = image_fixture(true, Some(attachments.clone()));
+    let id = new_id();
+    let reader = caller("panel", "read");
+    service
+        .create(
+            id.clone(),
+            caller("panel", "create"),
+            crate::application::RequestedConversation::default(),
+        )
+        .await
+        .unwrap();
+    for held in [image(1), image(2)] {
+        attachments.held.lock().unwrap().push((
+            OrganizationId::new("org").unwrap(),
+            id.clone(),
+            held,
+        ));
+        attachments
+            .files
+            .lock()
+            .unwrap()
+            .push((id.clone(), held.digest().to_hex(), vec![7; 1024]));
+    }
+    send(&service, &id, "first", "picture", &[image(1)])
+        .await
+        .unwrap();
+    let page = service
+        .read_transcript(&id, &reader, None, None, false, None)
+        .await
+        .unwrap();
+    let digest = &page.turns[0].attachments.as_ref().unwrap()[0].attachment_id;
+    assert_eq!(digest, &image(1).digest().to_string());
+    let whole = service
+        .attachment_range(&id, &reader, digest, 0, 2048)
+        .await
+        .unwrap();
+    assert_eq!(whole.mime_type, "image/png");
+    assert_eq!(whole.data.len(), 1368);
+    assert_eq!(whole.next_offset, None);
+    assert!(matches!(
+        service
+            .read_attachment(&id, &reader, &image(2).digest().to_string(), 0)
+            .await,
+        Err(ConversationError::AttachmentNotFound)
+    ));
+    assert!(matches!(
+        service.read_attachment(&id, &reader, digest, 1024).await,
+        Err(ConversationError::InvalidInput)
+    ));
+    let last = service
+        .read_attachment(&id, &reader, digest, 1023)
+        .await
+        .unwrap();
+    assert_eq!(last.data, "Bw==");
+    assert_eq!(last.next_offset, None);
+    attachments.files.lock().unwrap().clear();
+    assert!(matches!(
+        service.read_attachment(&id, &reader, digest, 0).await,
+        Err(ConversationError::AttachmentNotFound)
+    ));
+}

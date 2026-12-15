@@ -1976,6 +1976,111 @@ export interface ConversationCreateResult {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
 }
+/** Inspect the selected Nessa session without opening an agent. */
+export interface ConversationWhoamiParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+}
+/** Committed conversation settings and visible direct delegation relationships. The selected model is not provider attestation. */
+export interface SessionIdentity {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  title?: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  rootConversationId: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  parentConversationId?: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  delegatedBy?: string
+  agent?: string
+  model: string
+  approvalMode: string
+  activeExecutionId?: string
+  subagents: SessionChild[]
+  truncated: boolean
+  ownershipKnown: boolean
+  guidance: string
+}
+/** A direct child visible to this reader. */
+export interface SessionChild {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  title?: string
+  agent?: string
+  model: string
+  open: boolean
+}
+/** Page earlier conversation turns without opening an agent. */
+export interface ConversationReadTranscriptParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Exclusive turn index returned as next. */
+  before?: number
+  limit?: number
+  includeTools?: boolean
+}
+/** Literal case-insensitive search in messages and reported tool activity. */
+export interface ConversationSearchTranscriptParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Exclusive turn index returned as next. */
+  before?: number
+  limit?: number
+  query: string
+}
+/** Read a range of an upload referenced by this conversation. */
+export interface ConversationReadAttachmentParams {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  attachmentId: string
+  offset?: number
+}
+/** A stored upload referenced by a message. */
+export interface TranscriptAttachment {
+  attachmentId: string
+  mimeType: string
+  size: number
+  name?: string
+}
+/** Public tool activity as reported by the agent. */
+export interface TranscriptTool {
+  toolId: string
+  title: string
+  status: string
+  input: string
+  details: string
+}
+/** A saved turn or copied fork text. Clipped indicates that details were shortened for this page. */
+export interface TranscriptTurn {
+  turn: number
+  executionId?: string
+  said: string
+  reply: string
+  tools?: TranscriptTool[]
+  attachments?: TranscriptAttachment[]
+  clipped: boolean
+}
+/** Newest first. Parent names the immediate fork source. Omitted turns count older turns excluded when copying a fork. */
+export interface TranscriptPage {
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  conversationId: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  rootConversationId: string
+  /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
+  parentConversationId?: string
+  omittedTurns: number
+  turns: TranscriptTurn[]
+  next?: number
+}
+/** Base64 bytes at offset. Continue at nextOffset until absent. */
+export interface TranscriptAttachmentRange {
+  attachmentId: string
+  mimeType: string
+  size: number
+  offset: number
+  data: string
+  nextOffset?: number
+}
 /** Capture the locally active execution without opening a provider. Null means no active execution; bounded transcript views are not used to select it. */
 export interface ConversationPeekResult {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
@@ -8897,7 +9002,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 313,
+  maxReadyMethods: 317,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9320,6 +9425,10 @@ export const ProductMethod = {
   ReplyStyleSet: "replyStyle.set",
   ConversationSubscribeEvents: "conversation.subscribeEvents",
   ConversationReadEarlier: "conversation.readEarlier",
+  ConversationWhoami: "conversation.whoami",
+  ConversationReadTranscript: "conversation.readTranscript",
+  ConversationSearchTranscript: "conversation.searchTranscript",
+  ConversationReadAttachment: "conversation.readAttachment",
   ConversationPeek: "conversation.peek",
   ConversationSetModel: "conversation.setModel",
   ConversationSwitchAgent: "conversation.switchAgent",
@@ -9658,6 +9767,10 @@ export const productReadyMethods = [
   "replyStyle.set",
   "conversation.subscribeEvents",
   "conversation.readEarlier",
+  "conversation.whoami",
+  "conversation.readTranscript",
+  "conversation.searchTranscript",
+  "conversation.readAttachment",
   "conversation.peek",
   "conversation.setModel",
   "conversation.switchAgent",
@@ -9975,6 +10088,10 @@ export const productMethodGrants = {
   "replyStyle.set": "conversation.write",
   "conversation.subscribeEvents": "conversation.write",
   "conversation.readEarlier": "conversation.write",
+  "conversation.whoami": "conversation.read",
+  "conversation.readTranscript": "conversation.read",
+  "conversation.searchTranscript": "conversation.read",
+  "conversation.readAttachment": "conversation.read",
   "conversation.peek": "conversation.write",
   "conversation.setModel": "conversation.write",
   "conversation.switchAgent": "conversation.write",
