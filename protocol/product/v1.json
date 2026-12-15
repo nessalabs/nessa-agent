@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 313,
+          "maxItems": 314,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -872,6 +872,21 @@
       },
       "required": ["requestId", "credentialId"],
       "description": "Wire input for credential.revoke. Prefer client.credentials.revoke to generate and preserve the request ID."
+    },
+    "CredentialIssueWindowParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9-]+$",
+          "description": "Stable client key (such as a laptop's host-client key), carried in the issued credential id so later mints for the same client revoke only its earlier credentials."
+        }
+      },
+      "required": ["client"],
+      "description": "Wire input for credential.issueWindow: mint one credential on the gateway's catalogue-owner principal (surface:nessa-panel when provisioned, else the owner) with its grants, without rotating existing credentials."
     },
     "IssuedCredentialResult": {
       "type": "object",
@@ -12544,9 +12559,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["removed"],
-      "properties": {
-        "removed": { "type": "boolean" }
-      },
+      "properties": { "removed": { "type": "boolean" } },
       "description": "Result returned by github.unreactComment."
     },
     "PeerEnrollParams": {

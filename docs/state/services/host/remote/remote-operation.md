@@ -243,14 +243,19 @@ pinned one at the target at this moment, not only at the status check.
 
 ## One credential, from the gateway it names
 
-`nessa host add` needs a desktop credential. `nessa service credential --key
-<client> --gateway <id>` mints one for this client's key and revokes the
-key's earlier one, so a credential minted on a connection that then dropped
-never stays live. The call names the pinned id and the host checks it under
-its flock, refusing `wrongGateway`: the status check came earlier, and a
-reinstall can fall in between. `nessa host update` mints nothing: it keeps
-the credential the client already holds, so an update that drops cannot
-revoke the credential the app uses.
+`nessa host add` needs a desktop credential. `nessa service credential --client
+<client> --gateway <id>` mints one through `credential.issueWindow` on the
+host's catalogue-owner principal (`surface:nessa-panel` when provisioned, else
+the owner) — the same principal `nessa host open` signs a browser in as, so both
+list the same chats — with a credential id carrying the client key
+(`host-client:<client>:<uuid>`), and revokes that client key's earlier
+credentials (including any legacy `host-client:<client>` principal credential),
+so a credential minted on a connection that then dropped never stays live. The
+call names the pinned id and the host checks it under its flock, refusing
+`wrongGateway`: the status check came earlier, and a reinstall can fall in
+between. `nessa host update` mints nothing: it keeps the credential the client
+already holds, so an update that drops cannot revoke the credential the app
+uses.
 
 Registering writes the gateway, under the pinned id and with the credential
 the ready reply accepted, through the laptop gateway's `remote.add` (R41).

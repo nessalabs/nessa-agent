@@ -267,6 +267,59 @@ export default story(
         0,
         `new credential signs in: ${secondCall.stderr || secondCall.stdout}`,
       )
+      assert.match(
+        again.receipt?.credentialId ?? "",
+        /^host-client:laptop:/,
+        "host credential id carries the client key",
+      )
+      const [tcpHost, tcpPort] = listening.tcp.split(":")
+      const listed = processes.run(
+        nessa,
+        ["call", "credential.list", "--params", "{}", "--credential-file", secondFile],
+        {
+          ...environment,
+          NESSA_HOST: tcpHost,
+          NESSA_PORT: tcpPort,
+          NESSA_STAGE: "prod",
+          NESSA_DATA_DIR: join(home, ".nessa/host/data"),
+        },
+        tag,
+      )
+      assert.equal(
+        listed.status,
+        0,
+        `host credential lists credentials as owner: ${listed.stderr || listed.stdout}`,
+      )
+      const credentials = (
+        JSON.parse(listed.stdout) as {
+          readonly credentials: readonly {
+            readonly id: string
+            readonly principalId: string
+            readonly revokedAt: number | null
+          }[]
+        }
+      ).credentials
+      const currentCredential = credentials.find(
+        (entry) => entry.id === again.receipt?.credentialId,
+      )
+      assert.equal(
+        currentCredential?.principalId,
+        "surface:nessa-panel",
+        "host credential acts as the catalogue owner (surface:nessa-panel)",
+      )
+      assert.equal(
+        credentials.some((entry) => entry.principalId.startsWith("host-client:")),
+        false,
+        "no separate host-client principal is minted",
+      )
+      assert.equal(
+        credentials.filter(
+          (entry) =>
+            entry.id.startsWith("host-client:laptop:") && entry.revokedAt === null,
+        ).length,
+        1,
+        "only one live credential remains for the client key",
+      )
 
       const marker = join(home, ".nessa/host/data/host-service-marker")
       writeFileSync(marker, "kept")

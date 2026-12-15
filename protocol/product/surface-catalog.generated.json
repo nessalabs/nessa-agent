@@ -151,6 +151,10 @@
     {
       "method": "remote.credential",
       "reason": "A remote gateway's credential is a secret for Nessa's own clients: the app's listener and `nessa host update`. No agent, CLI call or MCP tool is answered one."
+    },
+    {
+      "method": "credential.issueWindow",
+      "reason": "Mints a credential on the host's catalogue-owner principal for `nessa service credential` during `nessa host add`. No agent, CLI call or MCP tool mints one directly."
     }
   ],
   "methods": [
