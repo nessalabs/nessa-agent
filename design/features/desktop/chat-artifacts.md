@@ -82,6 +82,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: tables-fill-the-page-width
 - **ARTIFACT-021**: The comments rail closes before the artifact does: Esc, or a click outside the rail, closes only the rail, in the artifact view and in Outputs. A click that belongs to commenting (a comment highlight, selected text, the Comment or Ask agent buttons, the rail's edge, a menu or tooltip) leaves it open, and so does any click or Esc while the person has an unsent comment typed.
   Required scenarios: rail-closes-before-the-view
+- **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
+  Required scenarios: soft-breaks-flow-to-the-page-width
 
 ## Plan
 
