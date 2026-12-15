@@ -438,6 +438,34 @@ reads. It does not install a policy in the supplied fixture's gateway.
 The profile checks projected Markdown source and existing links. Rendering,
 review writes, verdicts, checkout and push are outside its scope.
 
+### Exercise conditional close with the trusted fake
+
+With Cargo available, run the polling and default denial checks followed
+by the gateway's conditional-write tests.
+
+```sh
+python3 scripts/provider-conformance.py target/debug \
+  --fixture crates/nessa-gateway/tests/providers/board.py \
+  --check-conditional-write
+```
+
+This option accepts only the repository's board fixture and its default
+scope. The supplied host must deny the close even when the fake declares
+`writeBack`. The authorized cases use the same fake embedded in isolated
+gateway socket tests with an explicit test-only Cedar permit. Those tests
+authenticate and call `providers.closeIssue` with the displayed card token.
+
+| Scenario | Required outcome |
+| --- | --- |
+| Current item | `applied` once. Sync reads back done with the original title, labels and workflow name |
+| Upstream edits between read and mutation | `conflict`. Preserve the local checkpoint and audited intent. The next sync keeps the issue ID and shows the edited title and labels without applying the close |
+| Provider applies then drops its reply | `unknown`. Reopen the registration. An uncertain receipt keeps the result unknown, then an applied receipt confirms the close. Sync reads back the change after exactly one dispatch |
+
+The profile checks preservation of the attempted close as an audited
+operation. Resolving a conflict still requires a new decision on the
+refreshed card. No production policy changes, third-party write grants or
+GitHub writes are involved.
+
 ## Run the shared Product fixtures
 
 On Linux with the same Python dependencies as above, `/usr/bin/python3` for the

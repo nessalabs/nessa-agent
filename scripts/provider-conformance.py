@@ -511,6 +511,13 @@ def socket_tests(selector):
     return result.stdout
 
 
+def conditional_writes():
+    output = socket_tests("close::")
+    for name in ("close_version", "close_denied", "close_receipt"):
+        assert f"::spec_provider_018_{name} ... ok" in output
+    print("PASS built-in fake only: applied, competing edit preserved, receipt without redispatch")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run trusted synthetic provider fixtures only")
     parser.add_argument("binaries", type=Path, help="directory containing the built nessa binary")
@@ -519,6 +526,11 @@ def main():
     parser.add_argument("--check-write-denial", action="store_true", help="require close-ok mode")
     parser.add_argument(
         "--check-reviews", action="store_true", help="require links-snapshots and Cargo"
+    )
+    parser.add_argument(
+        "--check-conditional-write",
+        action="store_true",
+        help="built-in board.py only, requires Cargo and the default synthetic scope",
     )
     args = parser.parse_args()
     if not __debug__:
@@ -529,6 +541,12 @@ def main():
         parser.error("fixture options require --fixture")
     binaries = args.binaries.resolve()
     scope = SCOPE if args.scope is None else args.scope
+    if args.check_conditional_write:
+        if not args.fixture or args.fixture.resolve() != FIXTURE or scope != SCOPE:
+            parser.error(
+                "--check-conditional-write requires the built-in board.py and default scope"
+            )
+        args.fixture = FIXTURE
     if args.check_reviews:
         with tempfile.TemporaryDirectory() as tmp:
             review_profile(Path(tmp), binaries, args.fixture, scope)
@@ -544,8 +562,10 @@ def main():
                 None,
                 fixture=args.fixture,
                 scope=scope,
-                denial=args.check_write_denial,
+                denial=args.check_write_denial or args.check_conditional_write,
             )
+            if args.check_conditional_write:
+                conditional_writes()
             return
         poll(Path(tmp), binaries, None, denial=True)
     with (
@@ -560,9 +580,7 @@ def main():
     print(
         "PASS GitHub read-only, unsupported mutate/receipt/append and GET-only HTTP. Checking conditional close on the write-capable fake only."
     )
-    output = socket_tests("close::")
-    for name in ("close_version", "close_denied", "close_receipt"):
-        assert f"::spec_provider_018_{name} ... ok" in output
+    conditional_writes()
 
 
 if __name__ == "__main__":

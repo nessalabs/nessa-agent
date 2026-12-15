@@ -56,6 +56,9 @@ if mode == "links-bad-verdict":
     metadata["verdicts"][0]["revision"] = "missing"
 if mode.startswith("close-"):
     card["title"] = "Original"
+if mode == "close-refresh":
+    item["version"] = Path("upstream").read_text()
+    card = json.loads(Path("updated-card").read_text())
 if linked:
     card["reviewHandles"] = [] if mode == "links-empty" else [review["handle"]]
 contract = mode.startswith("contract-")
@@ -85,10 +88,15 @@ for line in sys.stdin:
                         "workflow": {**card["workflow"], "state": "done"}}}
         current = Path("upstream")
         if mode == "close-race":
+            card["title"] = "Edited upstream"
+            card["workflow"]["labels"].append("triaged")
+            Path("updated-card").write_text(json.dumps(card))
             current.write_text("v2-edited")
         if current.read_text() != body["expectedVersion"]:
             print(json.dumps({"v":1, "direction":"failure", "id":request["id"], "code":"conflict","classification":"shareable"}), flush=True)
             continue
+        card["workflow"] = body["edit"]["workflow"]
+        Path("updated-card").write_text(json.dumps(card))
         current.write_text("v2-done")
         if mode == "close-drop":
             break
@@ -114,8 +122,9 @@ for line in sys.stdin:
             break
     elif op == "changed":
         Path("changed-" + mode).touch()
-        assert body == {"cursor": None}
-        answer = {"more": False, "cursor": "opaque+cursor", "changes": [
+        refresh = mode == "close-refresh"
+        assert body == {"cursor": "opaque+cursor" if refresh else None}
+        answer = {"more": False, "cursor": "after-close" if refresh else "opaque+cursor", "changes": [
             {**item, "kind": "put", "contentKind": "issue", "address": {"scope": scope, "item": "A-1"}}
         ]}
         if linked:

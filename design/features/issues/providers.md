@@ -333,7 +333,7 @@ reactions, or multi-repository feed.
 | Input | Expected result |
 | --- | --- |
 | Current card token and matching upstream version | Preserve labels and native workflow name. Apply done once and audit the outcome |
-| Concurrent provider edit | Report conflict without overwriting upstream |
+| Concurrent provider edit | Report conflict and retain the local checkpoint and audited close intent. On sync, show the competing title and labels under the same issue ID |
 | Missing grant, stale registration, restricted content or missing capability | Send no mutation |
 | Lost reply or repeated close | Consult the receipt for the durable operation. Report unknown if uncertain. Never redispatch |
 
@@ -413,6 +413,7 @@ and PROVIDER-020 together. The polling fixtures share the same board assertions.
 | Conditional close on the write fixture | Reject conflicting edits, reconcile ambiguous dispatch using receipts and never repeat a pending write |
 
 The [fixture runner](../../../scripts/provider-conformance.py) exercises both
-polling sources through the authenticated Product socket. The existing close
-socket tests own the fake-only write cases. See the
+polling sources through the authenticated Product socket. The optional conditional-write profile uses the built-in fake and existing
+close socket tests. After a lost reply, reopen the registration and confirm
+that receipt recovery and sync expose the applied change after one dispatch. See the
 [provider protocol](../../../protocol/providers/README.md) for scope and prerequisites.

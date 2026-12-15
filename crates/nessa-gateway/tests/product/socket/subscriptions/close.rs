@@ -82,6 +82,48 @@ async fn send(client: &mut Client, params: &Value) -> Value {
     response
 }
 
+fn checkpoint(root: &TempDir) -> String {
+    use nessa_local_database::rusqlite::Connection;
+    Connection::open(root.path().join("private/issues.sqlite3"))
+        .unwrap()
+        .query_row(
+            "SELECT provider_checkpoint FROM project_sources WHERE project='default'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+async fn assert_refresh(root: &TempDir, client: &mut Client, params: &Value, conflict: bool) {
+    fs::write(root.path().join("scenario"), "close-refresh").unwrap();
+    let board = json!({"projectId":"default","providerSourceVersion":1});
+    client.send("refresh", "issue.sync", board.clone());
+    assert_eq!(client.reply("refresh").await.0["ok"], true);
+    client.send("after", "issue.list", board);
+    let after = client.reply("after").await.0;
+    let cards = after["payload"]["providerBoard"]["issues"]
+        .as_array()
+        .unwrap();
+    assert_eq!(cards.len(), 1);
+    let card = &cards[0];
+    assert_eq!(card["issueId"], params["issueId"]);
+    assert_eq!(card["native"], "Second reader");
+    if conflict {
+        assert_eq!(card["title"], "Edited upstream");
+        assert_eq!(card["status"], "review");
+        assert_eq!(card["labels"], json!(["sev-2", "triaged"]));
+    } else {
+        assert_eq!(card["title"], "Original");
+        assert_eq!(card["status"], "done");
+        assert_eq!(card["labels"], json!(["sev-2"]));
+    }
+    let dispatch = fs::read_to_string(root.path().join("dispatch")).unwrap();
+    assert_eq!(
+        dispatch,
+        format!("{}\n", params["closeToken"].as_str().unwrap())
+    );
+}
+
 #[tokio::test]
 async fn spec_provider_018_close_version() {
     for (mode, outcome, after) in [
@@ -90,8 +132,10 @@ async fn spec_provider_018_close_version() {
     ] {
         let (root, mut client, _, params) = prepare(true).await;
         fs::write(root.path().join("scenario"), mode).unwrap();
+        let before = checkpoint(&root);
         let reply = send(&mut client, &params).await;
         assert_eq!(reply["payload"]["outcome"], outcome, "{reply}");
+        assert_eq!(checkpoint(&root), before);
         assert_eq!(
             fs::read_to_string(root.path().join("upstream")).unwrap(),
             after
@@ -105,6 +149,7 @@ async fn spec_provider_018_close_version() {
             && r["credential_id"] == intent["credential_id"]
             && r["phase"]["Close"]["Finished"] == outcome));
         assert!(!json!(audit).to_string().contains("Second reader"));
+        assert_refresh(&root, &mut client, &params, outcome == "conflict").await;
         client.close().await;
     }
 }
@@ -183,6 +228,7 @@ async fn spec_provider_018_close_receipt() {
             .count(),
         1
     );
+    assert_refresh(&root, &mut client, &params, false).await;
     client.close().await;
 }
 
