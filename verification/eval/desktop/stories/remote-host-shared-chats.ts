@@ -12,7 +12,6 @@ import { createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { BrowserContext, Page } from "playwright"
-import { WebSocket } from "ws"
 import { repoRoot, webWindowDirectory } from "../../src/capabilities.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { openHostPage } from "../../src/host-window.ts"
@@ -76,7 +75,6 @@ function abortError(abort: AbortSignal): Error {
 
 async function openSocket(options: {
   readonly url: string
-  readonly headers?: Readonly<Record<string, string>>
   readonly credential: string
   readonly clientId: string
   readonly surfaceKind: "web" | "desktop"
@@ -85,7 +83,7 @@ async function openSocket(options: {
   if (options.abort.aborted) {
     throw abortError(options.abort)
   }
-  const socket = new WebSocket(options.url, { headers: options.headers })
+  const socket = new WebSocket(options.url)
   const pending = new Map<
     string,
     {
@@ -130,23 +128,27 @@ async function openSocket(options: {
   const onAbort = () => fail(abortError(options.abort))
   options.abort.addEventListener("abort", onAbort, { once: true })
 
-  socket.once("open", () => {
-    resolveOpen?.()
-    resolveOpen = undefined
-    rejectOpen = undefined
+  socket.addEventListener(
+    "open",
+    () => {
+      resolveOpen?.()
+      resolveOpen = undefined
+      rejectOpen = undefined
+    },
+    { once: true },
+  )
+  socket.addEventListener("error", () => {
+    fail(new Error(`${options.clientId}: socket error`))
   })
-  socket.on("error", (error) => {
-    fail(error instanceof Error ? error : new Error(String(error)))
-  })
-  socket.on("close", (code, reason) => {
+  socket.addEventListener("close", (event) => {
     fail(
       new Error(
-        `${options.clientId}: socket closed (${code}${reason.length ? `: ${String(reason)}` : ""})`,
+        `${options.clientId}: socket closed (${event.code}${event.reason ? `: ${event.reason}` : ""})`,
       ),
     )
   })
-  socket.on("message", (raw) => {
-    const frame = JSON.parse(String(raw)) as Record<string, unknown>
+  socket.addEventListener("message", (event) => {
+    const frame = JSON.parse(String(event.data)) as Record<string, unknown>
     if (frame.type === "event" && frame.event === "session.challenge") {
       const payload = frame.payload as { readonly nonce?: string } | undefined
       if (payload?.nonce) {
