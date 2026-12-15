@@ -37,10 +37,10 @@ let_underscore_future = "warn"
 
 # Profiles must live on the workspace root. With a root Cargo.toml, cargo ignores
 # [profile.*] in member crates (and warns). Keep release/dev settings here so
-# Tauri builds still get fat LTO, one codegen unit, strip, and leaner debug info.
+# Tauri builds still get thin LTO, one codegen unit, strip, and leaner debug info.
 [profile.release]
 opt-level = 3
-lto = "fat"
+lto = "thin"
 codegen-units = 1
 strip = true
 
