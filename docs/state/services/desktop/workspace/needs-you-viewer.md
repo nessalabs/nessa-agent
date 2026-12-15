@@ -137,8 +137,10 @@ The desktop tests for #2268 cover delivery order, Retry and
 replacements in `decisions-view.test.tsx` and `chat-decisions.test.tsx`,
 and gateway routing in `dependencies.test.ts`.
 The browser story `model-selection-rows.ts` covers queueing and replacement.
-A newer dialog refresh can supersede a successful confirmation read and leave
-a delivered answer unconfirmed if the refresh fails. The existing bounded check treats
+The answer holder receives the result of its own confirmation request even
+when the dialog refreshes the same chat. Only the newest request updates
+the displayed list. A failed refresh cannot erase a matching confirmation,
+and an older confirmation cannot replace a newer display result. The existing bounded check treats
 waiting and confirmation as part of the flight. It does not check the wire guard.
 
 ## The rules the viewer keeps

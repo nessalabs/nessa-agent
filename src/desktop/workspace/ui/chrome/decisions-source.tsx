@@ -45,11 +45,6 @@ class DecisionReads {
         readonly found: ReadonlyMap<string, DecisionsRead>
       }
     | undefined
-  private readonly waiting = new Set<{
-    readonly sessionId: string
-    readonly from: number
-    readonly resolve: (decisions: readonly Decision[] | undefined) => void
-  }>()
 
   constructor(readonly source: DecisionSource) {}
 
@@ -104,11 +99,7 @@ class DecisionReads {
   }
 
   readNow = (sessionId: string): Promise<readonly Decision[] | undefined> =>
-    new Promise((resolve) => {
-      const from = this.reads + 1
-      this.waiting.add({ sessionId, from, resolve })
-      this.read(sessionId, this.asked.get(sessionId))
-    })
+    this.read(sessionId, this.asked.get(sessionId))
 
   /** Read every chat something shows again: what the person's settings decide changed. */
   refresh = () => {
@@ -124,32 +115,21 @@ class DecisionReads {
       state: "reading",
       ...(last?.decisions ? { decisions: last.decisions } : {}),
     })
-    this.source.decisions(sessionId).then(
+    return this.source.decisions(sessionId).then(
       (decisions) => {
-        if (this.latest.get(sessionId) !== current) return
-        this.set(sessionId, { state: "read", decisions })
-        this.answer(sessionId, current, decisions)
+        if (this.latest.get(sessionId) === current)
+          this.set(sessionId, { state: "read", decisions })
+        return decisions
       },
       (error: unknown) => {
         console.error("Reading a chat's decisions failed", error)
-        if (this.latest.get(sessionId) !== current) return
-        const kept = this.held.get(sessionId)?.decisions
-        this.set(sessionId, { state: "failed", ...(kept ? { decisions: kept } : {}) })
-        this.answer(sessionId, current, undefined)
+        if (this.latest.get(sessionId) === current) {
+          const kept = this.held.get(sessionId)?.decisions
+          this.set(sessionId, { state: "failed", ...(kept ? { decisions: kept } : {}) })
+        }
+        return undefined
       },
     )
-  }
-
-  private answer(
-    sessionId: string,
-    read: number,
-    decisions: readonly Decision[] | undefined,
-  ) {
-    for (const waiter of this.waiting) {
-      if (waiter.sessionId !== sessionId || waiter.from > read) continue
-      this.waiting.delete(waiter)
-      waiter.resolve(decisions)
-    }
   }
 
   private set(sessionId: string, held: Held) {

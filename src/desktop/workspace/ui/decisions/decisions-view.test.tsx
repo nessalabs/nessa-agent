@@ -27,7 +27,7 @@ import {
 } from "../../testing"
 import { WorkspaceSourceError, type DecisionSource } from "../../application/ports"
 import { retention } from "../../model/retention"
-import { DecisionsProvider } from "../chrome/decisions-source"
+import { DecisionsProvider, useDecisions } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionsHost, type DecisionTarget, type IssueLink } from "./decisions-opening"
 
@@ -67,10 +67,24 @@ function TranscriptFailures() {
   ))
 }
 
+function DialogRead() {
+  const read = useDecisions("a")
+  return read.state === "none" ? null : (
+    <button data-dialog-read={read.state} onClick={read.retry}>
+      Refresh
+    </button>
+  )
+}
+
 async function open(
   on?: DecisionTarget,
   decisions?: DecisionSource,
-  extra: { title?: string; issueLink?: IssueLink; onClose?: () => void } = {},
+  extra: {
+    watchDialog?: boolean
+    title?: string
+    issueLink?: IssueLink
+    onClose?: () => void
+  } = {},
 ) {
   const index = testIndex()
   const sessions = index.sessions.map((session) =>
@@ -110,6 +124,7 @@ async function open(
           <DecisionsProvider source={decisions ?? records}>
             <DecisionAnswersProvider>
               <TranscriptFailures />
+              {extra.watchDialog && <DialogRead />}
               <DecisionsHost
                 open
                 on={on}
@@ -395,6 +410,53 @@ it("[MODEL-080|test|transcript-answer-flight] retries the original row after a d
   })
   expect(inFrontAsk()).toBe("two")
 })
+
+it.each(["confirmation first", "refresh first"])(
+  "[MODEL-080|test|answer-delivery] keeps late confirmation when a dialog refresh fails (%s)",
+  async (order) => {
+    const records = manualDecision()
+    const answer = await records.decisions("a")
+    records.decisions.mockResolvedValue([])
+    const source = await open({ sessionId: "a" }, records, { watchDialog: true })
+    source.refuse("send", "unavailable")
+    const row = await directAnswer(source)
+    let confirm!: () => void
+    let fail!: () => void
+    records.decisions
+      .mockClear()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            confirm = () => resolve(answer)
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject(new Error("refresh failed"))
+          }),
+      )
+    await act(async () =>
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 9,
+          messages: [{ id: row.id, at: row.at, role: "user", parts: row.parts }],
+        },
+      }),
+    )
+    await act(async () => find("[data-dialog-read]", host).click())
+    expect(records.decisions.mock.calls).toEqual([["a"], ["a"]])
+    const steps = order === "confirmation first" ? [confirm, fail] : [fail, confirm]
+    for (const finish of steps) await act(async () => finish())
+    expect(inFrontAsk()).toBe("two")
+    expect(find("[data-dialog-read]", host).getAttribute("data-dialog-read")).toBe(
+      "failed",
+    )
+    expect(sends(source)).toHaveLength(1)
+  },
+)
 
 it("[MODEL-080|test|answer-admission-unknown] allows Retry after an uncertain model change before submission", async () => {
   const { source, row } = await queueAnswer()

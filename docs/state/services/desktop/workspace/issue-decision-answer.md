@@ -112,7 +112,8 @@ stateDiagram-v2
    window's list shows. The record read is never the reason to send: it can be
    older than the list.
 3. **The conversation confirms the answer.** After message delivery the
-   holder reads the original ask's decision. Only a matching manual answer
+   holder reads the original ask's decision. A concurrent dialog refresh
+   updates the visible list independently. Only a matching manual answer
    can be held, and only while the list still shows the ask. An unconfirmed
    answer blocks another send from the window for this ask.
 4. **The entry is a view.** It is worked out on each render from the list,

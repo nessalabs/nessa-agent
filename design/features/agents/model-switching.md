@@ -207,6 +207,9 @@ Every message runs only on the selection it was written for.
   Direct, queued and retried answers use the same receipt or transcript retirement
   to check the original decision on the chat's owning gateway, even after a
   lost acknowledgement. A connection failure before submission permits Retry.
+  A competing dialog refresh cannot replace the confirmation response. Only
+  the newest read updates the displayed list. Check both completion orders
+  in the answer-delivery regression.
   Required scenarios: selection-matches-no-rpc, send-while-turn-runs-waits, queued-pickless-inherits-selection, turn-running-waits-s6-refuses, retry-unknown-reuses-attempt, retry-refused-mints-attempt, retry-selection-changed-retargets, repick-while-waiting, late-answer-dropped, waiting-entry-removed, session-closed-forgets, retry-invalid-snapshot-keeps-queue, chat-answer-flight, transcript-answer-flight, answer-admission-unknown, queued-ask-replaced, queued-ask-confirmation, selection-waiters, answer-delivery
 
 ## Verification
