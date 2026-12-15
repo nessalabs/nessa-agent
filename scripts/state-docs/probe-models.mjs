@@ -295,13 +295,7 @@ export function defaultConcurrency(parallelism = availableParallelism()) {
 }
 
 export function isTransientTlcFailure(run) {
-  if (run?.state !== "failed") return false
-  const message = typeof run.message === "string" ? run.message : ""
-  return (
-    message.includes("exit code 150") ||
-    message.includes("*** Abort messages:") ||
-    message.includes("Unable to create NamedInputStream")
-  )
+  return run?.state === "failed"
 }
 
 const TRANSIENT_TLC_RETRIES = 3
