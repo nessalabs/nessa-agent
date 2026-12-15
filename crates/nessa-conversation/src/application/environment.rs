@@ -628,7 +628,7 @@ pub async fn issue(
     environment: &dyn Environment,
     opening: &LeaseOpening,
     actor: &ActionContext,
-) -> Result<(), LeaseIssueError> {
+) -> Result<LeaseCommit<Option<LeaseRefusal>>, LeaseIssueError> {
     let earlier = manager
         .snapshot()
         .await
@@ -665,12 +665,14 @@ pub async fn issue(
                     actor: actor.clone(),
                 },
             });
-            (records, Ok(()))
+            (records, Ok(opening.refusal))
         })
         .await
         .map_err(LeaseIssueError::Record)?;
-    commit.decided?;
-    commit.saved.map_err(LeaseIssueError::Record)
+    Ok(LeaseCommit {
+        decided: commit.decided?,
+        saved: commit.saved,
+    })
 }
 
 /// Why an opening's lease was not recorded.
@@ -1110,6 +1112,56 @@ impl LiveLease {
                 })
             }
         }
+    }
+
+    pub(super) async fn close_opening(
+        &self,
+        agent: &Agent,
+        actor: ActionContext,
+        deadline: Duration,
+    ) -> Result<(), AgentError> {
+        let manager = agent.session_manager();
+        let issued = manager
+            .record_lease(|current| {
+                let held = current.and_then(CurrentLease::held);
+                (
+                    Vec::new(),
+                    held.is_some_and(|lease| lease.id() == self.id()),
+                )
+            })
+            .await
+            .map_err(|_| AgentError::CleanupUncertain)?
+            .decided;
+        if !issued {
+            if let Err(error) = agent.close(actor).await {
+                tracing::error!(lease = self.lease.as_str(), %error, "a failed preparation's close did not finish");
+            }
+            if agent.may_hold_provider_resources() || !self.release_preparation(deadline).await {
+                return Err(AgentError::CleanupUncertain);
+            }
+            return Ok(());
+        }
+        self.close(
+            agent,
+            LeaseEndCause::Closed,
+            actor,
+            deadline,
+            AgentEnd::Close,
+        )
+        .await?;
+        let accounted = manager
+            .read_snapshot(|snapshot| {
+                snapshot
+                    .lease
+                    .as_ref()
+                    .and_then(CurrentLease::held)
+                    .is_some_and(|held| held.id() == self.id() && !needs_accounting(held))
+            })
+            .await;
+        if self.cleanup().is_none() || accounted != Some(true) {
+            return Err(AgentError::CleanupUncertain);
+        }
+        Ok(())
     }
 
     /// Record `cleanup` as this lease's cleanup evidence.

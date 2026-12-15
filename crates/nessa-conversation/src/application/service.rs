@@ -80,6 +80,7 @@ mod voice_reads;
 pub use voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
 mod workspace_windows;
 use self::mutation::SubmissionPermit;
+use self::records::SelectionHeld;
 use super::background_tasks::BackgroundTarget;
 use super::metadata_target::{load_conversation, validate_target};
 use super::session_key::conversation_session;
@@ -109,6 +110,7 @@ use super::{
     ObservedConversations, OwnerAccess, PairedAccess, PairedParty, Reader, RevisionHold,
     RuntimeReadiness, ShareGrants, StopFailure, SubmittedMessage, UnfinishedDeletions,
 };
+use crate::application::{AnswerAttempt, ConversationAgentSwitch, SwitchAuditPhase};
 use crate::domain::{
     Conversation, ConversationDeletion, Creation, ProviderSessionErasure, ProviderSessionLink,
     ToolSource,
@@ -156,6 +158,7 @@ use nessa_protocol::conversation::view::{
     SubmissionReceipt, AUTO_PICK_SURFACE,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
+use nessa_sdk::application::agent_execution::commands::MutationPlan;
 use nessa_sdk::application::agent_execution::{
     agents::{
         AdmissionEvidence, AdmissionEvidenceFailure, Agent, AgentError, AttachmentFailure,
@@ -176,8 +179,9 @@ use nessa_sdk::application::agent_execution::{
         ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
     },
     sessions::{
-        CommittedSession, InvocationRecord, LeaseRecordError, MessageCommitClock, PublishedFile,
-        SessionManager, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+        ArtifactRecord, CommittedCompleteness, CommittedFreshness, CommittedSession,
+        InvocationRecord, LeaseCommit, MessageCommitClock, PublishedFile, SessionManager,
+        SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
 use nessa_sdk::domain::agent_execution::{
@@ -333,8 +337,7 @@ const MAX_AGENTS_ASKED_AT_ONCE: usize = 2;
 /// How long a stopping gateway waits for every MCP App call to record its
 /// last step.
 const APP_CALLS_SETTLE: Duration = Duration::from_secs(10);
-/// Most committed reads a close makes to list a conversation's files.
-const PUBLISHED_FILES_READS: usize = 8;
+const COMMITTED_HISTORY_READS: usize = 8;
 
 /// Authenticated identity and stable logical action supplied by the gateway boundary.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1058,9 +1061,7 @@ struct LiveConversation {
     projection: Mutex<Projection>,
     watched: Mutex<HashSet<String>>,
     attachment_owner: Mutex<AttachmentOwner>,
-    /// Why its attachment failed to open, once it has: what a caller that
-    /// waited for the opening (a switch to another agent) answers with.
-    opening_failure: Arc<std::sync::Mutex<Option<AgentError>>>,
+    attachment_failure: Arc<OnceLock<(AgentError, bool)>>,
     /// Its MCP Apps' state — the conversation's, kept by the service — and
     /// the epoch of this opening of it.
     app_reviews: Arc<AppReviews>,
@@ -1099,6 +1100,12 @@ enum AttachmentOwner {
     Finished(Result<(), CreationTaskFault>),
 }
 impl LiveConversation {
+    fn diagnostic_persisted(&self) -> bool {
+        self.attachment_failure
+            .get()
+            .is_none_or(|(_, persisted)| *persisted)
+    }
+
     // Holding this same owner through await makes a dropped join waiter safe:
     // its original handle stays Running, and every completed waiter sees the
     // retained result. Creation readiness consumes it; ordinary cleanup logs
@@ -1126,6 +1133,7 @@ impl LiveConversation {
 /// Provider attachment failures occur after publication and stay on the SDK's
 /// typed attachment lifecycle instead of becoming preparation failures here.
 struct OpeningFailure {
+    pending_diagnostic: Option<Box<ConversationAgentSwitch>>,
     cause: ConversationError,
     /// Whether what it launched may still be held. Stopping it cannot confirm
     /// otherwise, so a deletion stays unfinished while it does
@@ -1177,6 +1185,11 @@ struct Slot {
     offered: std::sync::Mutex<Option<crate::mcp_servers::application::TeamSession>>,
 }
 impl Slot {
+    fn failed_opening_released(&self) -> bool {
+        matches!(self.value.get(), Some(Err(failure)) if failure.pending_diagnostic.is_none())
+            && self.acquisition.can_retire()
+    }
+
     // Read the actual SDK/lease owner's resource receipt for this exact Slot,
     // independent of the close diagnostic and any replacement conversation.
     fn resource_cleanup(&self) -> Option<LeaseCleanup> {
@@ -2390,6 +2403,7 @@ impl ConversationService {
                         actor.clone(),
                         owned_preparation,
                         true,
+                        None,
                     );
                     slot
                 }
@@ -2481,7 +2495,7 @@ impl ConversationService {
         if self.inner.metadata.pending_mode_change(id).await?.is_some() {
             return Err(ConversationError::ApprovalModeUncertain.into());
         }
-        self.resolve_unchecked_opening(id, caller, open).await
+        self.resolve_unchecked_opening(id, caller, open, None).await
     }
     async fn resolve_unchecked(
         &self,
@@ -2489,7 +2503,7 @@ impl ConversationService {
         caller: &ConversationCaller,
     ) -> Result<Arc<LiveConversation>, ConversationError> {
         Ok(self
-            .resolve_unchecked_opening(id, caller, true)
+            .resolve_unchecked_opening(id, caller, true, None)
             .await
             .map(|(_, live)| live)?)
     }
@@ -2498,8 +2512,12 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         open: bool,
+        switch: Option<handoffs::SwitchOpening>,
     ) -> Result<(Arc<Slot>, Arc<LiveConversation>), Halt> {
-        let actor = caller.actor()?;
+        let actor = match &switch {
+            Some(authorization) => authorization.actor()?,
+            None => caller.actor()?,
+        };
         let record = load_conversation(self.inner.metadata.as_ref(), id)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -2512,10 +2530,41 @@ impl ConversationService {
                 return Err(Halt::Retired);
             }
             let slot = if let Some(slot) = owners.get(id) {
+                if open
+                    && matches!(slot.value.get(), Some(Err(_)))
+                    && slot.acquisition.has_prepared()
+                {
+                    let failed = slot.clone();
+                    drop(owners);
+                    self.stop_and_release(
+                        id,
+                        failed,
+                        &actor,
+                        &McpAppInitiator::System,
+                        LeaseEndCause::Closed,
+                        AgentEnd::Close,
+                    )
+                    .await
+                    .map_err(|stop| match stop {
+                        StopFailure::Failed(error) => ConversationError::Agent(error),
+                        StopFailure::OverBudget => ConversationError::Unavailable,
+                    })?;
+                    continue;
+                }
                 slot.clone()
             } else if !open {
                 return Err(ConversationError::McpApp(McpAppError::Cancelled).into());
             } else {
+                if switch.is_none()
+                    && self
+                        .inner
+                        .metadata
+                        .pending_agent_switch(id)
+                        .await?
+                        .is_some()
+                {
+                    return Err(ConversationError::RequestConflict.into());
+                }
                 if owners.len() + self.inner.creating.load(Ordering::SeqCst)
                     >= self.inner.limits.max_conversations
                 {
@@ -2527,7 +2576,7 @@ impl ConversationService {
                 }
                 let slot = Arc::new(Slot::new(self.inner.clock.unix_milliseconds()));
                 owners.insert(id.clone(), slot.clone());
-                self.start_slot(id.clone(), slot.clone(), actor.clone(), None, false);
+                self.start_slot(id.clone(), slot.clone(), actor.clone(), None, false, switch);
                 slot
             };
             slot.touch(self.inner.clock.unix_milliseconds());
@@ -2584,6 +2633,7 @@ impl ConversationService {
         owned_preparation: Option<Arc<dyn OwnedLifetime>>,
         // Opened by a chat's creation, for no message yet.
         for_creation: bool,
+        switch: Option<handoffs::SwitchOpening>,
     ) {
         let service = self.clone();
         let owner = slot.clone();
@@ -2607,10 +2657,12 @@ impl ConversationService {
                             let record = load_conversation(service.inner.metadata.as_ref(), &id)
                                 .await
                                 .map_err(|cause| OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 })?
                                 .ok_or(OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause: ConversationError::NotFound,
                                     holds: false,
                                 })?;
@@ -2621,12 +2673,14 @@ impl ConversationService {
                             // (`a_create_racing_a_delete_cannot_republish_it`).
                             if record.deletion().is_some() {
                                 return Err(OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause: ConversationError::Deleted,
                                     holds: false,
                                 });
                             }
                             service.reconcile_creation_audit(&record).await.map_err(|cause| {
                                 OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 }
@@ -2637,6 +2691,7 @@ impl ConversationService {
                             // parked once idle, as the one that closed it was.
                             service.refresh_closing(&id, &owner).await.map_err(|cause| {
                                 OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 }
@@ -2645,8 +2700,9 @@ impl ConversationService {
                             // adapter for is read, listed, and deletable,
                             // and never opened on some other agent. A
                             // pending switch opens the agent it asked for.
-                            let plan = service.opening_plan(&record).await.map_err(|cause| {
+                            let plan = service.opening_plan(&record, switch).await.map_err(|cause| {
                                 OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 }
@@ -2656,6 +2712,7 @@ impl ConversationService {
                             *carried.lock().expect("carried switch") = plan.switch.clone();
                             let place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 }
@@ -2665,16 +2722,18 @@ impl ConversationService {
                                 resolved = service.inner.agents.resolve_for(
                                     agent,
                                     plan.model.as_str(),
-                                    record.approval_mode(),
+                                    plan.approval_mode,
                                     &place,
                                 ) => {
                                     resolved.map_err(|cause| OpeningFailure {
+                                        pending_diagnostic: None,
                                         cause,
                                         holds: false,
                                     })?
                                 }
                                 _ = stops.changed() => {
                                     return Err(OpeningFailure {
+                                        pending_diagnostic: None,
                                         cause: ConversationError::Unavailable,
                                         holds: false,
                                     });
@@ -2687,6 +2746,7 @@ impl ConversationService {
                                 .run_open_preparation(&id)
                                 .await
                                 .map_err(|cause| OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 })?;
@@ -2708,6 +2768,7 @@ impl ConversationService {
                                 }) => opened,
                                 _ = stops.changed() => {
                                     return Err(OpeningFailure {
+                                        pending_diagnostic: None,
                                         cause: ConversationError::Unavailable,
                                         holds: false,
                                     });
@@ -2716,6 +2777,7 @@ impl ConversationService {
                             let mut manager = opened.map_err(|error| {
                                 tracing::error!(conversation_id = %id, %error, "conversation storage opening failed");
                                 OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause: ConversationError::Storage(error),
                                     holds: false,
                                 }
@@ -2726,6 +2788,7 @@ impl ConversationService {
                             let identity = configured.provider.identity();
                             let work = AgentWork::new(agent.name(), identity.model_id())
                                 .map_err(|_| OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause: ConversationError::InvalidInput,
                                     holds: false,
                                 })?;
@@ -2735,7 +2798,7 @@ impl ConversationService {
                             let ownership = match owned_preparation {
                                 Some(ref gate) => Some(gate.clone()),
                                 None => service.ownership_gate(&id, &actor, Some(owner.acquisition.clone())).await
-                                    .map_err(|cause| OpeningFailure { cause, holds: false })?,
+                                    .map_err(|cause| OpeningFailure { pending_diagnostic: None, cause, holds: false })?,
                             };
                             service.team_session_opened(&id).await;
                             let environment = service
@@ -2743,11 +2806,11 @@ impl ConversationService {
                                 .environment
                                 .for_lease(&id, Some(actor.principal_id()))
                                 .await
-                                .map_err(|cause| OpeningFailure { cause, holds: false })?;
+                                .map_err(|cause| OpeningFailure { pending_diagnostic: None, cause, holds: false })?;
                             // Check the same lifetime before the lease is
                             // acquired.
                             if ownership.as_ref().is_some_and(|gate| gate.is_sealed()) {
-                                return Err(OpeningFailure { cause: ConversationError::Unavailable, holds: false });
+                                return Err(OpeningFailure { pending_diagnostic: None, cause: ConversationError::Unavailable, holds: false });
                             }
                             let opening = open_lease(
                                 environment.as_ref(),
@@ -2798,12 +2861,13 @@ impl ConversationService {
                             .await
                             .map_err(|error| {
                                 OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause: ConversationError::Agent(error.cause().clone()),
                                     holds: error.needs_cleanup(),
                                 }
                             })?;
                             if let Some(gate) = ownership {
-                                agent.install_owned_lifetime(gate).map_err(|error| OpeningFailure { cause: ConversationError::Agent(error), holds: true })?;
+                                agent.install_owned_lifetime(gate).map_err(|error| OpeningFailure { pending_diagnostic: None, cause: ConversationError::Agent(error), holds: true })?;
                             }
                             // Before anything can run: every call a Drive
                             // grant's turn asks about is checked against its
@@ -2834,101 +2898,42 @@ impl ConversationService {
                                     lease: opening.lease.clone(),
                                 },
                             ));
-                            let issued = issue(
-                                agent.session_manager(),
-                                environment.as_ref(),
-                                &opening,
-                                &actor,
-                            )
-                            .await;
-                            // A lease issued whose record only failed to save is
-                            // retained, and the close below saves it: it is ended
-                            // with that close, so the stream never keeps a Live
-                            // lease nothing runs under.
-                            let retained = opening.refusal.is_none()
-                                && matches!(
-                                    issued,
-                                    Err(LeaseIssueError::Record(LeaseRecordError::Storage(_)))
-                                );
-                            let refused = match (issued, opening.refusal) {
-                                (Ok(()), None) => None,
-                                // Nothing ran. The refusal is the cause once its
-                                // record is durable; until then the cause is the
-                                // storage failure, as for an issued lease whose
-                                // record failed (one rule: a lease record a
-                                // command made is saved, or it answers a storage
-                                // failure).
-                                // Any other failure to issue falls through to
-                                // its own answer below: nothing was retained, so
-                                // nothing of the refusal is in the records.
-                                (
-                                    issued @ (Ok(())
-                                    | Err(LeaseIssueError::Record(LeaseRecordError::Storage(_)))),
-                                    Some(refusal),
-                                ) => {
-                                    let saved = match issued {
-                                        Ok(()) => Ok(()),
-                                        Err(error) => {
-                                            tracing::error!(conversation_id = %id, %error, "a refused lease could not be recorded");
-                                            // A refused opening is never attached,
-                                            // so its close saves nothing: what the
-                                            // failed write left retained is written
-                                            // here
-                                            // (`l2_a_refusal_whose_record_failed_to_save_is_still_the_refusal`).
-                                            agent
-                                                .session_manager()
-                                                .save_retained_lease_records()
-                                                .await
-                                        }
-                                    };
-                                    Some(match saved {
-                                        Ok(()) => ConversationError::LeaseRefused(refusal),
-                                        Err(error) => {
-                                            tracing::error!(conversation_id = %id, %error, ?refusal, "a refused lease could not be saved");
-                                            ConversationError::Storage(error)
-                                        }
-                                    })
+                            owner.acquisition.prepared(agent.clone(), actor.clone());
+                            let authorization = async {
+                                let LeaseCommit { decided, saved } = issue(
+                                    agent.session_manager(),
+                                    environment.as_ref(),
+                                    &opening,
+                                    &actor,
+                                ).await?;
+                                if let Some(refusal) = decided {
+                                    if let Err(error) = saved {
+                                        tracing::error!(conversation_id = %id, %error, "a refused lease could not be recorded");
+                                        agent.session_manager().save_retained_lease_records().await
+                                            .map_err(ConversationError::Storage)?;
+                                    }
+                                    return Err(ConversationError::LeaseRefused(refusal));
                                 }
-                                (Err(error), _) => {
-                                    tracing::error!(conversation_id = %id, %error, "a lease could not be recorded");
-                                    Some(error.into())
+                                saved.map_err(LeaseIssueError::Record)?;
+                                if let Some(switch) = &plan.switch {
+                                    service.audit_switch(switch, SwitchAuditPhase::Opened).await?;
+                                    if agent.approval_mode() != Some(provider_approval_mode(plan.approval_mode))
+                                        || identity != switch.catalog_identity
+                                    {
+                                        return Err(ConversationError::ApprovalModeUncertain);
+                                    }
+                                    let bound = switch.bind_target(agent.provider_identity())?;
+                                    service.inner.metadata.bind_switch_target(bound.clone()).await?;
+                                    service.audit_switch(&bound, SwitchAuditPhase::Verified).await?;
                                 }
-                            };
-                            if let Some(cause) = refused {
-                                // Nothing was attached; the Agent holds only
-                                // the history, which its close lets go of.
-                                let closed = if retained {
-                                    lease
-                                        .close(
-                                            &agent,
-                                            LeaseEndCause::Closed,
-                                            actor.clone(),
-                                            service.inner.deletion_budgets.stop,
-                                            AgentEnd::Close,
-                                        )
-                                        .await
-                                } else {
-                                    agent.close(actor.clone()).await
-                                };
-                                if let Err(error) = &closed {
-                                    tracing::error!(conversation_id = %id, %error, "a failed opening's close did not finish");
-                                }
-                                // What it holds is the Agent's own fact, not the
-                                // close's diagnostic: a close whose only failure
-                                // is a record it could not save holds nothing, and
-                                // a failed opening that holds nothing is let go,
-                                // so the next command opens it again
-                                // (`l2_a_refusal_that_cannot_be_saved_is_a_storage_failure_and_is_retried_once_storage_recovers`).
-                                let holds = agent.may_hold_provider_resources();
-                                return Err(OpeningFailure { cause, holds });
-                            }
+                                agent.authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
+                                    .map_err(ConversationError::Agent)
+                            }.await.map_err(|cause| OpeningFailure {
+                                pending_diagnostic: None,
+                                cause,
+                                holds: false,
+                            })?;
                             owner.acquisition.start_sdk_attachment();
-                            let authorization = agent
-                                .authorize_attachment(AttachmentRequest::CallerRequested(actor.clone()))
-                                .map_err(|error| OpeningFailure {
-                                    cause: ConversationError::Agent(error),
-                                    holds: true,
-                                })?;
                             let snapshot = agent.session_manager().snapshot().await;
                             let operation_capabilities = agent.operation_capabilities();
                             let capabilities = ConversationCapabilities {
@@ -2949,7 +2954,7 @@ impl ConversationService {
                             projection.selection(ConversationSelectionView {
                                 agent: plan.agent,
                                 model: plan.model.as_str().into(),
-                                approval_mode: record.approval_mode(),
+                                approval_mode: plan.approval_mode,
                             });
                             projection.lifecycle(lifecycle_view(&agent));
                             // Where its agent works, said in its view.
@@ -2979,9 +2984,9 @@ impl ConversationService {
                             let attachment_id = id.clone();
                             let attachment_service = service.clone();
                             let readiness = configured.readiness.clone();
-                            let opening_failure: Arc<std::sync::Mutex<Option<AgentError>>> =
-                                Arc::default();
-                            let failed_opening = opening_failure.clone();
+                            let attachment_failure = Arc::new(OnceLock::new());
+                            let failure = attachment_failure.clone();
+                            let attachment_switch = plan.switch.clone();
                             let setup_ending = setup_opening.clone().map(|(steps, opening)| SetupEnding {
                                 steps,
                                 id: id.clone(),
@@ -3011,7 +3016,14 @@ impl ConversationService {
                                 };
                                 if let Some(error) = failed {
                                     report_opening_failure(&attachment_id, &error);
-                                    *failed_opening.lock().expect("opening failure") = Some(error);
+                                    let persisted = match attachment_switch {
+                                        Some(switch) => attachment_service
+                                            .note_switch_failure(&switch, &ConversationError::Agent(error.clone()))
+                                            .await
+                                            .is_ok(),
+                                        None => true,
+                                    };
+                                    let _ = failure.set((error, persisted));
                                 } else if attachment.attachment_status().phase() == AttachmentPhase::Attached {
                                     if let Some(ending) = setup_ending.as_mut() {
                                         ending.end = super::SetupEnd::Ready;
@@ -3036,7 +3048,7 @@ impl ConversationService {
                                 projection: Mutex::new(projection),
                                 watched: Mutex::new(HashSet::new()),
                                 attachment_owner: Mutex::new(AttachmentOwner::Running(owner)),
-                                opening_failure,
+                                attachment_failure,
                                 app_reviews,
                                 app_epoch,
                                 tool_source,
@@ -3046,16 +3058,25 @@ impl ConversationService {
                             });
                             Ok(live)
                         };
-                        let result = match AssertUnwindSafe(preparation).catch_unwind().await {
+                        let mut result = match AssertUnwindSafe(preparation).catch_unwind().await {
                             Ok(result) => result,
                             Err(payload) => {
                                 mem::forget(payload);
                                 Err(OpeningFailure {
+                                    pending_diagnostic: None,
                                     cause: ConversationError::Unavailable,
-                                    holds: true,
+                                    holds: !owner.acquisition.has_prepared(),
                                 })
                             }
                         };
+                        if let Err(failure) = &mut result {
+                            let switch = carried.lock().expect("carried switch").clone();
+                            if let Some(switch) = switch {
+                                if service.note_switch_failure(&switch, &failure.cause).await.is_err() {
+                                    failure.pending_diagnostic = Some(Box::new(switch));
+                                }
+                            }
+                        }
                         match &result {
                             Ok(_) => { owner.acquisition.transferred(); owner.acquisition.complete(true, service.inner.deletion_budgets.stop).await; }
                             Err(failure) => {
@@ -3074,11 +3095,18 @@ impl ConversationService {
                 // ended: attached, or failed, its history decides.
                 let switch = carried.lock().expect("carried switch").take();
                 if let Some(switch) = switch {
-                    if let Ok(live) = result {
-                        let _ = live.join_attachment_owner().await;
-                    }
+                    let persisted = match result {
+                        Ok(live) => {
+                            live.join_attachment_owner().await.is_ok()
+                                && live.diagnostic_persisted()
+                        }
+                        Err(failure) => failure.pending_diagnostic.is_none(),
+                    };
                     match service.settle_if_saved(&id, &switch).await {
                         Ok(Some(_)) => {}
+                        Ok(None) if !persisted => {
+                            tracing::warn!(conversation_id=%id,"switch diagnostic could not be persisted");
+                        }
                         Ok(None) => {
                             // Not saved: settled once the requested agent is
                             // stopped, which waits for this opening to be ready.
@@ -3099,7 +3127,7 @@ impl ConversationService {
                     }
                 }
                 owner.ready.notify_waiters();
-                if result.is_err() && owner.acquisition.can_retire() {
+                if owner.failed_opening_released() {
                     let mut owners = service.inner.conversations.lock().await;
                     if owners
                         .get(&id)
@@ -3203,7 +3231,7 @@ impl ConversationService {
                     .as_ref()
                     .cloned()
                     .map_err(|failure| failure.cause.clone());
-                if result.is_err() && slot.acquisition.can_retire() {
+                if slot.failed_opening_released() {
                     let mut owners = self.inner.conversations.lock().await;
                     if owners
                         .get(id)
@@ -3314,10 +3342,10 @@ impl ConversationService {
         if request.prior != request.requested {
             self.finish_stopped_selection(id).await?;
         }
-        let committed = self.committed_if_present_with_order(id).await?;
+        let committed = self.committed_history(id).await?;
         let configuration = committed
             .as_ref()
-            .and_then(|(committed, _)| committed.snapshot())
+            .and_then(CommittedSession::snapshot)
             .and_then(|snapshot| snapshot.current_configuration.as_ref());
         if request.prior == request.requested
             || configuration.is_some_and(|configuration| {
@@ -3538,7 +3566,10 @@ impl ConversationService {
             // mode change until something else opens the conversation. A
             // pending mode change still refuses this one until an opening
             // or a send has settled it.
-            service.recover_model_change(&id, &caller).await?;
+            if service.inner.metadata.pending_agent_switch(&id).await?.is_some() {
+                return Err(ConversationError::RequestConflict);
+            }
+            service.recover_model_change(SelectionHeld::of_guard(&_mode), &id, &caller).await?;
             service.refuse_pending_model_change(&id, &caller).await?;
             if service.inner.metadata.pending_mode_change(&id).await?.is_some() {
                 return Err(ConversationError::ApprovalModeUncertain);
@@ -3558,7 +3589,7 @@ impl ConversationService {
             let live = if let Some(slot) = live_slot {
                 Some(service.wait_for_slot(&id, slot).await?)
             } else if mode != record.approval_mode()
-                && service.committed_if_present_with_order(&id).await?.is_some_and(|(committed, _)| {
+                && service.committed_history(&id).await?.is_some_and(|committed| {
                     committed.snapshot().is_some_and(|snapshot| snapshot.current_configuration.is_some())
                 })
             {
@@ -3865,8 +3896,22 @@ impl ConversationService {
         };
         match opening {
             ReadOpening::Open => {
-                let recovered = match self.recover_model_change(&id, &caller).await {
-                    Ok(()) => self.recover_mode_change(&id, &caller).await,
+                let recovered = match self
+                    .recover_model_change(SelectionHeld::of_guard(&_selection), &id, &caller)
+                    .await
+                {
+                    Ok(()) => {
+                        if let Some(pending) = self.inner.metadata.pending_agent_switch(&id).await?
+                        {
+                            self.carry_switch(
+                                SelectionHeld::of_guard(&_selection),
+                                &caller,
+                                &pending,
+                            )
+                            .await?;
+                        }
+                        self.recover_mode_change(&id, &caller).await
+                    }
                     Err(error) => Err(error),
                 };
                 if let Err(error) = recovered {
@@ -3900,21 +3945,7 @@ impl ConversationService {
                 None => return self.read_unopened(&id, &caller).await,
             },
         };
-        let session_id = conversation_session(&id);
-        let committed = self
-            .inner
-            .storage
-            .read_committed(session_id.clone())
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        if committed.id() != &session_id {
-            return Err(ConversationError::Storage(StorageError::IdentityMismatch));
-        }
-        let order = committed
-            .snapshot()
-            .map(SessionSnapshot::pending_order)
-            .transpose()?
-            .unwrap_or_default();
+        let (committed, order) = self.committed_with_order(&id).await?;
         let active = live.agent.active_execution_id();
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
             .await?
@@ -4213,9 +4244,9 @@ impl ConversationService {
         execution: &ExecutionId,
     ) -> Result<bool, ConversationError> {
         Ok(self
-            .committed_if_present_with_order(id)
+            .committed_history(id)
             .await?
-            .and_then(|(committed, _)| {
+            .and_then(|committed| {
                 committed.snapshot().map(|snapshot| {
                     snapshot
                         .invocations
@@ -4226,10 +4257,65 @@ impl ConversationService {
             .unwrap_or(false))
     }
 
+    async fn committed_history(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<CommittedSession>, ConversationError> {
+        let mut target = None;
+        let mut reached = None;
+        for _ in 0..COMMITTED_HISTORY_READS {
+            let Some(committed) = self.read_committed(id).await? else {
+                return match target {
+                    None => Ok(None),
+                    Some(_) => Err(ConversationError::Unavailable),
+                };
+            };
+            let (incarnation, head) = target.get_or_insert_with(|| {
+                (
+                    committed.incarnation().to_owned(),
+                    committed.observed_head(),
+                )
+            });
+            if committed.incarnation() != incarnation
+                || committed.status().freshness() == CommittedFreshness::Unknown
+                || !committed.unreadable().is_empty()
+                || committed.unreadable_truncated()
+                || reached.is_some_and(|last| committed.downloaded() <= last)
+            {
+                return Err(ConversationError::Unavailable);
+            }
+            if committed.downloaded() >= *head
+                && matches!(
+                    committed.status().completeness(),
+                    CommittedCompleteness::Complete | CommittedCompleteness::CompleteEmpty
+                )
+            {
+                return Ok(Some(committed));
+            }
+            reached = Some(committed.downloaded());
+        }
+        Err(ConversationError::Unavailable)
+    }
+
     async fn committed_if_present_with_order(
         &self,
         id: &ConversationId,
     ) -> Result<Option<(CommittedSession, Vec<ExecutionId>)>, ConversationError> {
+        let Some(committed) = self.read_committed(id).await? else {
+            return Ok(None);
+        };
+        let order = committed
+            .snapshot()
+            .map(SessionSnapshot::pending_order)
+            .transpose()?
+            .unwrap_or_default();
+        Ok(Some((committed, order)))
+    }
+
+    async fn read_committed(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<CommittedSession>, ConversationError> {
         let session_id = conversation_session(id);
         let Some(committed) = self
             .inner
@@ -4242,12 +4328,7 @@ impl ConversationService {
         if committed.id() != &session_id {
             return Err(ConversationError::Storage(StorageError::IdentityMismatch));
         }
-        let order = committed
-            .snapshot()
-            .map(SessionSnapshot::pending_order)
-            .transpose()?
-            .unwrap_or_default();
-        Ok(Some((committed, order)))
+        Ok(Some(committed))
     }
     /// The one fold of committed records with no agent: a fresh read-only
     /// projection, no execution active.
@@ -4849,15 +4930,26 @@ impl ConversationService {
                 Some(service.inner.records.mode_changes().lock(&id).await)
             };
             let _selection = selection;
-            service.recover_mode_change(&id, &caller).await?;
-            service.recover_model_change(&id, &caller).await?;
-            service.refuse_pending_model_change(&id, &caller).await?;
+            let held_selection = match (&_selection, &_mode) {
+                (Some(permit), _) => SelectionHeld::of_permit(permit),
+                (_, Some(guard)) => SelectionHeld::of_guard(guard),
+                _ => unreachable!(),
+            };
+            if writer.opens_nothing() {
+                service.refuse_pending_model_change(&id, &caller).await?;
+            } else {
+                service
+                    .recover_submission_selection(held_selection, &id, &caller)
+                    .await?;
+            }
             if nudge::settled_execution(&execution_id).is_some()
                 && !matches!(writer, Writer::Nudge(_))
             {
                 Err(ConversationError::InvalidInput)?;
             }
             let actor = caller.actor()?;
+            let expected_ask_id = message.expected_ask_id.clone();
+            let expected_selection = message.expected_selection.clone();
             let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
                 service.inner.limits.max_input_bytes,
@@ -4970,6 +5062,16 @@ impl ConversationService {
                                 )
                             })
                     });
+                if original.is_none() {
+                    if let Some(expected) = &expected_selection {
+                        if !matches!(
+                            service.classify_selection(&id, expected).await?,
+                            MutationPlan::Effect
+                        ) {
+                            return Err(ConversationError::SelectionChanged.into());
+                        }
+                    }
+                }
                 if refused && original.is_none() {
                     return Err(ConversationError::Agent(AgentError::AttachmentUnavailable(
                         AttachmentPhase::Failed(AttachmentFailureCode::ContextNotRestored),
@@ -5258,6 +5360,7 @@ impl ConversationService {
                     .await
                 {
                     Ok(origin) => Some(origin),
+                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
                     Err(error) => {
                         tracing::warn!(%id, ?error, "who sent the message could not be read");
                         None
@@ -5327,6 +5430,20 @@ impl ConversationService {
                 }
                 None => team_turn,
             };
+            let team_turn = match (
+                _selection.as_ref().and_then(|permit| permit.profile.get()),
+                team_turn,
+            ) {
+                (Some(selected), Some(current))
+                    if selected.owner == current.owner
+                        && selected.root == current.root
+                        && selected.profile.id == current.profile.id =>
+                {
+                    Some(selected.clone())
+                }
+                (Some(_), _) => return Err(ConversationError::ProfileNotUsable.into()),
+                (None, current) => current,
+            };
             let host_facts = match (&team_turn, known) {
                 (_, true) => saved_facts.flatten(),
                 (None, false) => None,
@@ -5359,12 +5476,7 @@ impl ConversationService {
                 // conservatively reserve the verified effective context budget.
                 let capabilities = live.agent.capabilities();
                 let limits = capabilities.limits();
-                let budget = live.model_budget.lock().await;
-                if budget.identity != live.agent.provider_identity() {
-                    return Err(ConversationError::ModelChangeUncertain.into());
-                }
-                let reserved = budget.reserved_output_tokens;
-                drop(budget);
+                let reserved = service.reserved_for_submission(&id, &live).await?;
                 if reserved > limits.max_output() || reserved >= limits.max_context_window() {
                     return Err(ConversationError::InvalidInput.into());
                 }
@@ -5375,6 +5487,35 @@ impl ConversationService {
                     reserved_output_tokens: reserved,
                 }
             };
+            let fresh_grant = if fresh {
+                match initiation.initiator() {
+                    Initiator::Grant(grant) => {
+                        Some((grant.grant().to_owned(), grant.policy_revision()))
+                    }
+                    Initiator::Owner | Initiator::Shared(_) | Initiator::Agent(_) => None,
+                }
+            } else {
+                None
+            };
+            let notes = if offers_notes(known, writer.is_person(), &mode) {
+                Some(service.note_candidates(&id, &live).await)
+            } else {
+                None
+            };
+            let mut revision_hold = None;
+            let mut saved_grant = None;
+            if let Some((receiver, revision)) = fresh_grant {
+                let grants = Arc::clone(
+                    &service
+                        .inner
+                        .drive
+                        .get()
+                        .ok_or(ConversationError::DrivePolicyUnenforceable)?
+                        .grants,
+                );
+                revision_hold = Some(grants.hold_revision(&id, &receiver, revision).await?);
+                saved_grant = Some((grants, receiver, revision));
+            }
             // Just before the enqueue, still under the submission lock, which
             // every submission to this conversation takes: an app's message is
             // for the opening it was admitted in, its mount not released
@@ -5391,6 +5532,51 @@ impl ConversationService {
             if writer.is_app() && !known && !idle {
                 return Err(ConversationError::TurnRunning.into());
             }
+            let personal = caller.surface_id != AUTO_PICK_SURFACE && writer.is_person();
+            let _ordinary_writing =
+                (personal && expected_ask_id.is_none()).then(|| service.person_writing(&id));
+            let answered = match &origin {
+                Some(origin) if personal => match service
+                    .waiting_ask_answered(
+                        &id,
+                        origin.as_ref(),
+                        &caller,
+                        initiation.initiator(),
+                        expected_ask_id.as_deref(),
+                    )
+                    .await
+                {
+                    Ok(answer) => answer,
+                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
+                    Err(error) => {
+                        tracing::warn!(%id, ?error, "the waiting ask could not be read");
+                        None
+                    }
+                },
+                _ => None,
+            };
+            if expected_ask_id.is_some() && answered.is_none() {
+                return Err(ConversationError::AskChanged.into());
+            }
+            let (answered, mut answer_writes) =
+                answered.map(turn_origins::AnsweredAsk::into_parts).unzip();
+            if let Some(ask) = answered.as_deref() {
+                service
+                    .inner
+                    .summaries
+                    .bind_answer(
+                        &id,
+                        ask,
+                        AnswerAttempt {
+                            execution: execution.clone(),
+                            actor: actor.clone(),
+                        },
+                    )
+                    .await?;
+            }
+            let _answer_writing = expected_ask_id
+                .as_ref()
+                .map(|_| service.person_writing(&id));
             // Past every refusal that takes nothing (M10's recheck above, and
             // `turn_running`): a message admitted while idle takes what is
             // held, and from here they are its own. A release or an end finds
@@ -5435,51 +5621,6 @@ impl ConversationService {
                 user_message: message.clone(),
                 ..request
             };
-            // A fresh Drive turn names the grant and revision admission
-            // read. The note verdict is taken before that grant is held, so
-            // a slow verdict does not block a revoke. A retry of a turn
-            // already saved is answered from that save and is not checked
-            // again (row J31).
-            let fresh_grant = if fresh {
-                match initiation.initiator() {
-                    Initiator::Grant(grant) => {
-                        Some((grant.grant().to_owned(), grant.policy_revision()))
-                    }
-                    Initiator::Owner | Initiator::Shared(_) | Initiator::Agent(_) => None,
-                }
-            } else {
-                None
-            };
-            // A person's queued message may start the next turn, so it may
-            // take the notes waiting for one: each author is checked now, and
-            // the agent decides under its own lock whether the turn takes any
-            // (only when admitted while idle) and which of those still
-            // allowed (row J23). Never a steer, an app's message, or a retry.
-            let notes = if offers_notes(known, writer.is_person(), &mode) {
-                Some(service.note_candidates(&id, &live).await)
-            } else {
-                None
-            };
-            // The hold is this grant only. Taken before the agent is asked,
-            // so a revoke that already landed is `NotAsked`. A queued turn
-            // keeps it until enqueue returns. A native steer moves it into
-            // the save check, which drops the first permit after the save,
-            // compares the live revision, and keeps that second permit until
-            // the provider operation starts (row J31).
-            let mut revision_hold = None;
-            let mut saved_grant = None;
-            if let Some((receiver, revision)) = fresh_grant {
-                let grants = Arc::clone(
-                    &service
-                        .inner
-                        .drive
-                        .get()
-                        .ok_or(ConversationError::DrivePolicyUnenforceable)?
-                        .grants,
-                );
-                revision_hold = Some(grants.hold_revision(&id, &receiver, revision).await?);
-                saved_grant = Some((grants, receiver, revision));
-            }
             // Marked before the agent is asked, so a restart from here on
             // finds this conversation and resumes the turn (`resumption`).
             service.mark_unfinished(&id).await?;
@@ -5493,18 +5634,6 @@ impl ConversationService {
             // Saved as started by whom it was admitted for: the owner, or
             // the Drive grant as it stood at admission, its tools checked
             // (rows J15 and J27).
-            // A shared person's message answers what was asked of them; the
-            // chat is opened as its owner, so they are named from the turn.
-            let sender = match initiation.initiator() {
-                Initiator::Shared(person) => match PrincipalId::new(person.person()) {
-                    Ok(principal_id) => ConversationCaller {
-                        principal_id,
-                        ..caller.clone()
-                    },
-                    Err(_) => return Err(ConversationError::InvalidInput.into()),
-                },
-                _ => caller.clone(),
-            };
             let shared_turn = matches!(initiation.initiator(), Initiator::Shared(_));
             let mut submitter = Submitter::new(actor, initiation).with_host_facts(host_facts);
             if let Some(notice) = on_admission {
@@ -5526,28 +5655,12 @@ impl ConversationService {
                         receiver,
                         revision,
                     }));
+                } else if let Some(writes) = answer_writes.take() {
+                    submitter = submitter.with_after_save(Arc::new(ReleaseAnswer(
+                        std::sync::Mutex::new(Some(writes)),
+                    )));
                 }
             }
-            // The owner's new message is their answer to whatever the agent
-            // asked them (`ask_owner`), a tapped choice or not. Someone it is
-            // shared with, a continuation, or an external event sent for the
-            // owner does not answer it. Read before the agent has the
-            // message, so a question it asks after it is not taken for the
-            // one answered; taken down with the message's summary below.
-            // Auto-pick answers nothing here: it recorded its answer before
-            // it sent it (`auto_picks.rs`), so whatever is waiting now is
-            // newer, and the owner's.
-            let auto = caller.surface_id == AUTO_PICK_SURFACE;
-            // Held until the message's summary is written, below.
-            let _writing = (!auto && writer.is_person()).then(|| service.person_writing(&id));
-            let answered = match &origin {
-                Some(origin) if !auto && writer.is_person() => {
-                    service
-                        .waiting_ask_answered(&id, origin.as_ref(), &sender)
-                        .await
-                }
-                _ => None,
-            };
             let delivery = match (mode, notes) {
                 (SubmissionMode::Queue, Some(candidates)) => live
                     .agent
@@ -5639,7 +5752,7 @@ impl ConversationService {
             // the list never shows the message and the question still up.
             if !known && !writer.is_internal() {
                 service
-                    .summarize_message(&id, &message, answered.as_ref())
+                    .summarize_message(&id, &message, answered.as_deref(), answer_writes)
                     .await;
             }
             match delivery {
@@ -6241,7 +6354,8 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         message: &UserMessage,
-        answered: Option<&turn_origins::AnsweredAsk>,
+        answered: Option<&str>,
+        writes: Option<OwnedMutexGuard<()>>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
         let first_file = message
@@ -6249,14 +6363,10 @@ impl ConversationService {
             .first()
             .map(LinkedFile::name)
             .or_else(|| message.uploads().first().map(|file| file.name()));
-        self.change_summary(id, |previous| {
+        self.change_summary(id, writes, |previous| {
             Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
-                    .answering(
-                        answered.map(turn_origins::AnsweredAsk::ask_id),
-                        message.text_str(),
-                        false,
-                    ),
+                    .answering(answered, message.text_str(), false, at_ms),
             )
         })
         .await;
@@ -6264,7 +6374,7 @@ impl ConversationService {
     /// Record in the conversation's summary that the agent replied `reply`.
     async fn summarize_reply(&self, id: &ConversationId, reply: &str) {
         let at_ms = self.inner.clock.unix_milliseconds();
-        self.change_summary(id, |previous| {
+        self.change_summary(id, None, |previous| {
             ConversationSummary::after_reply(previous, reply, at_ms)
         })
         .await;
@@ -6285,9 +6395,13 @@ impl ConversationService {
     async fn change_summary(
         &self,
         id: &ConversationId,
+        writes: Option<OwnedMutexGuard<()>>,
         change: impl FnOnce(Option<&ConversationSummary>) -> Option<ConversationSummary>,
     ) {
-        let _writes = self.inner.records.summary_writes().lock(id).await;
+        let _writes = match writes {
+            Some(writes) => writes,
+            None => self.inner.records.summary_writes().lock(id).await,
+        };
         match load_conversation(self.inner.metadata.as_ref(), id).await {
             Ok(Some(record)) if record.deletion().is_none() => {}
             Ok(_) => return,
@@ -6314,15 +6428,22 @@ impl ConversationService {
         let Some(next) = change(previous.as_ref()) else {
             return;
         };
-        let settled = next.settled().cloned();
-        if let Err(error) = self.inner.summaries.record(id, next).await {
+        if let Err(error) = self.record_summary(id, next).await {
             tracing::warn!(
                 conversation_id = %id,
                 %error,
                 "conversation summary could not be written; the list shows the last one"
             );
-            return;
         }
+    }
+
+    async fn record_summary(
+        &self,
+        id: &ConversationId,
+        next: ConversationSummary,
+    ) -> Result<(), ConversationError> {
+        let settled = next.settled().cloned();
+        self.inner.summaries.record(id, next).await?;
         if let Some(settled) = settled {
             self.inner
                 .decision_traces
@@ -6330,6 +6451,7 @@ impl ConversationService {
         }
         // A view shows the summary's title.
         self.inner.live_changes.publish(id);
+        Ok(())
     }
     /// Reorder the complete pending queue without changing message identities or priority.
     /// Dispatch/removal races return QueueChanged; failed writes may have applied the move.
@@ -8386,13 +8508,6 @@ impl ConversationService {
             .await
     }
 
-    /// The files `id`'s records list, read while the publish gate is held.
-    /// A read may stop short of the newest record and still list every file:
-    /// what it must reach is the end of the history as it stood once the
-    /// gate was taken, which the first read's observed head is at or past.
-    /// Records after it are not publishes. Each read goes on from where the
-    /// last stopped, so a history that keeps growing is followed only while
-    /// reads make progress, and for at most [`PUBLISHED_FILES_READS`] reads.
     async fn published_files(
         &self,
         id: &ConversationId,
@@ -8408,46 +8523,14 @@ impl ConversationService {
     pub(super) async fn committed_artifacts(
         &self,
         id: &ConversationId,
-    ) -> Result<
-        Vec<nessa_sdk::application::agent_execution::sessions::ArtifactRecord>,
-        ConversationError,
-    > {
+    ) -> Result<Vec<ArtifactRecord>, ConversationError> {
         Ok(self
-            .committed_through_head(id)
+            .committed_history(id)
             .await?
-            .and_then(|committed| {
-                committed
-                    .snapshot()
-                    .map(|snapshot| snapshot.artifacts.clone())
-            })
+            .as_ref()
+            .and_then(CommittedSession::snapshot)
+            .map(|snapshot| snapshot.artifacts.clone())
             .unwrap_or_default())
-    }
-
-    pub(super) async fn committed_through_head(
-        &self,
-        id: &ConversationId,
-    ) -> Result<Option<CommittedSession>, ConversationError> {
-        let mut target = None;
-        let mut reached = None;
-        for _ in 0..PUBLISHED_FILES_READS {
-            let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
-                return Ok(None);
-            };
-            if committed.status().freshness()
-                == nessa_sdk::application::agent_execution::sessions::CommittedFreshness::Unknown
-            {
-                return Err(ConversationError::Unavailable);
-            }
-            let target = *target.get_or_insert(committed.observed_head());
-            if covers_through(&committed, target) {
-                return Ok(Some(committed));
-            }
-            if reached.is_some_and(|reached| committed.downloaded() <= reached) {
-                break;
-            }
-            reached = Some(committed.downloaded());
-        }
-        Err(ConversationError::Unavailable)
     }
 
     /// Join `stop` for at most the owner's stop budget. Past that, this
@@ -8607,13 +8690,14 @@ impl ConversationService {
                     // One rule for a failed opening: while it may still hold
                     // what it launched, its stop cannot be confirmed.
                     Err(failed) if failed.holds => Err(AgentError::CleanupUncertain),
-                    Err(_) => {
-                        if !slot
-                            .acquisition
-                            .released(self.inner.deletion_budgets.stop)
-                            .await
-                        {
-                            return Err(AgentError::CleanupUncertain);
+                    Err(failure) => {
+                        slot.acquisition
+                            .stop(self.inner.deletion_budgets.stop)
+                            .await?;
+                        if let Some(switch) = &failure.pending_diagnostic {
+                            self.note_switch_failure(switch, &failure.cause)
+                                .await
+                                .map_err(|_| AgentError::CleanupUncertain)?;
                         }
                         if on_confirm != ConfirmedClose::HoldSlot {
                             self.release_slot(id, &slot).await;
@@ -8820,19 +8904,6 @@ struct StopBy<'a> {
 
 /// Whether a stop let its agent go: it closed, or it confirmed the cleanup
 /// and only saving the record of it failed.
-/// Whether `committed` lists every file recorded at or before `target`: its
-/// history is whole through what it downloaded, and that reaches `target`.
-fn covers_through(
-    committed: &nessa_sdk::application::agent_execution::sessions::CommittedSession,
-    target: u64,
-) -> bool {
-    use nessa_sdk::application::agent_execution::sessions::CommittedCompleteness;
-    matches!(
-        committed.status().completeness(),
-        CommittedCompleteness::Complete | CommittedCompleteness::CompleteEmpty
-    ) && committed.downloaded() >= target
-}
-
 fn let_go(stopped: &Result<(), AgentError>, resources: Option<LeaseCleanup>) -> bool {
     match stopped {
         Ok(()) => true,
@@ -9413,6 +9484,26 @@ fn completed_reply(snapshot: Option<&SessionSnapshot>, execution: &str) -> Optio
     (!reply.is_empty()).then_some(reply)
 }
 
+struct ReleaseAnswer(std::sync::Mutex<Option<OwnedMutexGuard<()>>>);
+
+impl AfterSaveCheck for ReleaseAnswer {
+    fn after_save(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<(), AfterSaveRefusal>> + Send + '_>> {
+        Box::pin(async move {
+            drop(
+                self.0
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take(),
+            );
+            Ok(())
+        })
+    }
+
+    fn provider_operation_started(&self) {}
+}
+
 /// Whether the saved session still has a turn that names images and has not
 /// settled. Such a turn is dispatched when the agent next opens, and its images
 /// are read then, so its conversation's files must outlive a close that did not
@@ -9504,9 +9595,11 @@ mod activity;
 mod event_read;
 mod handoffs;
 mod host_notes;
+mod identity;
 mod notes;
 mod parking;
 mod raised_access;
+pub(crate) mod transcript;
 use parking::ParkWhen;
 mod resumption;
 mod sandboxes;

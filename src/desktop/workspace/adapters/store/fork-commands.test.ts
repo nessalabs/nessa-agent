@@ -46,7 +46,21 @@ it("says a switch by the agent and model it went to, and a fork by what it left 
       { kind: "switch", from: { model: "a" }, to: { model: "b" } },
       listedModels(),
     ).label,
-  ).toBe("Switched to another agent")
+  ).toBe("Switched to b")
+  expect(handoffLine({ kind: "restart", to: { model: "b" } }, [])).toEqual({
+    label: "Started fresh",
+    meta: "b",
+  })
+  expect(
+    handoffLine(
+      {
+        kind: "switch",
+        from: { agent: "claude", model: "a" },
+        to: { agent: "claude", model: "b" },
+      },
+      [],
+    ),
+  ).toEqual({ label: "Switched to b" })
   expect(handoffLine({ kind: "fork", omittedTurns: 0 }, [])).toEqual({
     label: "Forked from another chat",
   })

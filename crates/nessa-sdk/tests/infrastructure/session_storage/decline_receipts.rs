@@ -25,6 +25,7 @@ fn decline_receipt_checkpoint_semantic_and_atomic_rollback_preserve_original_own
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            steering_failure: None,
             at_ms: None,
         },
         InvocationSchedulingEvent {
@@ -34,6 +35,7 @@ fn decline_receipt_checkpoint_semantic_and_atomic_rollback_preserve_original_own
             stage: InvocationStage::Cancelled,
             cause: SchedulingCause::Interrupted,
             actor: None,
+            steering_failure: None,
             at_ms: None,
         },
     ];
@@ -44,6 +46,7 @@ fn decline_receipt_checkpoint_semantic_and_atomic_rollback_preserve_original_own
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::NotResumed,
         actor: Some(ActionContext::new("original", "panel", "first-close").unwrap()),
+        steering_failure: None,
         at_ms: None,
     };
     let prepare = SessionChange::DeclinePrepared {
@@ -295,6 +298,7 @@ fn cancellation_receipt_semantic_checkpoint_and_refusal_keep_original_input() {
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(record.actor.clone()),
+        steering_failure: None,
         at_ms: None,
     }];
     let id = record.request.execution_id.clone();
@@ -305,6 +309,7 @@ fn cancellation_receipt_semantic_checkpoint_and_refusal_keep_original_input() {
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::SessionClosed,
         actor: Some(ActionContext::new("first-person", "panel", "original-cancel").unwrap()),
+        steering_failure: None,
         at_ms: None,
     };
     let prep = SessionChange::CancellationPrepared {
@@ -449,6 +454,7 @@ async fn cancellation_receipt_rejected_and_lost_history_acks_rejoin_the_same_wri
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            steering_failure: None,
             at_ms: None,
         }];
         let id = original.id.clone();
@@ -491,6 +497,7 @@ async fn cancellation_receipt_rejected_and_lost_history_acks_rejoin_the_same_wri
             stage: InvocationStage::Cancelled,
             cause: SchedulingCause::SessionClosed,
             actor: Some(ActionContext::new("first-person", "panel", "original-cancel").unwrap()),
+            steering_failure: None,
             at_ms: None,
         };
         if mode == 1 || mode == 4 {

@@ -1,9 +1,11 @@
 /// Product conversation boundaries exercise current authorization before any agent effect.
 mod gateway {
+    include!("gateway_selection.rs");
     use super::super::conversation_support;
     use super::*;
     use crate::conversation::application::ConversationLimits;
     use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_protocol::conversation::view::RaisedAccess;
     use nessa_protocol::protocol::ResponseFrame;
     use std::collections::HashMap;
     use tokio::sync::oneshot;
@@ -803,6 +805,65 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     }
 
     #[tokio::test]
+    async fn a_queued_answer_cannot_answer_the_replacement_ask() {
+        let (service, provider, _, _) = chat_fixture();
+        let state = chat_state().with_conversations(Arc::new(service.clone()));
+        let owner = chat_session(&state, "owner-phone").await;
+        let id = "00000000-0000-4000-8000-00000000000d";
+        let conversation = ConversationId::new(id).unwrap();
+        let person = PrincipalId::new("owner").unwrap();
+        let ask = |key: &str| RaisedAccess::Full.ask(key.repeat(32), "Run the checks.".into());
+        let reply = |request: &str, key: &str| json!({
+            "conversationId":id,"requestId":request,"executionId":request,
+            "text":"Wait","attachments":[],"files":[],"expectedAskId":key.repeat(32)
+        });
+        let decisions = || chat_request(&state, &owner, "conversation.decisions", json!({"conversationId":id}));
+        assert!(chat_request(&state, &owner, "conversation.create", json!({"conversationId":id,"requestId":"create"})).await.ok);
+        service.ask_owner(&conversation, &person, ask("a")).await.unwrap();
+        for invalid in [json!(null), json!("A".repeat(32)), json!("a".repeat(31))] {
+            let mut malformed = reply("malformed", "a");
+            malformed["expectedAskId"] = invalid;
+            let refused = chat_request(&state, &owner, "conversation.send", malformed).await;
+            assert_eq!(refused.error.unwrap().code, "invalid_request");
+        }
+        let queued = reply("queued", "a");
+        service.ask_owner(&conversation, &person, ask("b")).await.unwrap();
+        let before = decisions().await.payload.unwrap();
+        for (method, operation, params) in [
+            ("conversation.send", "submit", queued.clone()),
+            ("conversation.steer", "steer", reply("steering", "a")),
+        ] {
+            let refused = chat_request(&state, &owner, method, params.clone()).await;
+            assert_eq!(refused.error.unwrap().code, "stale_permission");
+            let mut receipt = params;
+            receipt["operation"] = json!(operation);
+            let saved = chat_request(&state, &owner, "conversation.receipt", receipt.clone()).await.payload.unwrap();
+            assert_eq!(saved["stage"], "settled");
+            assert_eq!(saved["outcome"], "no_effect");
+            receipt.as_object_mut().unwrap().remove("expectedAskId");
+            let conflict = chat_request(&state, &owner, "conversation.receipt", receipt).await;
+            assert_eq!(conflict.error.unwrap().code, "submission_conflict");
+        }
+        let rebound = chat_request(&state, &owner, "conversation.send", reply("queued", "b")).await;
+        assert_eq!(rebound.error.unwrap().code, "submission_conflict");
+        assert_eq!(decisions().await.payload.unwrap(), before);
+        assert!(provider.executions.lock().unwrap().is_empty());
+        let answer = reply("answer", "b");
+        assert!(chat_request(&state, &owner, "conversation.send", answer.clone()).await.ok);
+        service.ask_owner(&conversation, &person, ask("c")).await.unwrap();
+        let after = decisions().await.payload.unwrap();
+        assert!(chat_request(&state, &owner, "conversation.send", answer).await.ok);
+        let replay = chat_request(&state, &owner, "conversation.send", queued).await;
+        assert_eq!(replay.error.unwrap().code, "stale_permission");
+        assert_eq!(decisions().await.payload.unwrap(), after);
+        let mut ordinary = reply("ordinary", "c");
+        ordinary.as_object_mut().unwrap().remove("expectedAskId");
+        assert!(chat_request(&state, &owner, "conversation.send", ordinary).await.ok);
+        let decided = decisions().await.payload.unwrap();
+        assert_eq!(decided["decisions"][0]["outcome"]["text"], "Wait");
+    }
+
+    #[tokio::test]
     async fn decisions_list_what_was_asked_and_what_became_of_it_to_the_owner_alone() {
         use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
         let (service, _, _, _) = chat_fixture();
@@ -950,6 +1011,89 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
         assert_eq!(read(&owner).await.payload, Some(hour));
         let extra = chat_request(&state, &owner, "conversation.decisionSettings", json!({"x": 1})).await;
         assert_eq!(extra.error.unwrap().code, "invalid_request");
+    }
+
+    #[tokio::test]
+    async fn transcript_calls_return_only_the_accessible_conversation() {
+        let (service, _, _, _) = chat_fixture();
+        let state = chat_state().with_conversations(Arc::new(service));
+        let owner = chat_session(&state, "owner-phone").await;
+        let other = chat_session(&state, "other-device").await;
+        let id = "00000000-0000-4000-8000-00000000000b";
+        assert!(
+            chat_request(
+                &state,
+                &owner,
+                "conversation.create",
+                json!({"conversationId":id,"requestId":"create"})
+            )
+            .await
+            .ok
+        );
+        assert!(chat_request(&state,&owner,"conversation.send",json!({"conversationId":id,"requestId":"send","executionId":"send","text":"Proof","attachments":[],"files":[]})).await.ok);
+        let owner = chat_session(&state, "owner-device").await;
+        let who = json!({"conversationId":id});
+        let identity = chat_request(&state, &owner, "conversation.whoami", who.clone())
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(identity["conversationId"], id);
+        assert_eq!(identity["rootConversationId"], id);
+        assert_eq!(
+            chat_request(&state, &other, "conversation.whoami", who)
+                .await
+                .error
+                .unwrap()
+                .code,
+            "conversation_not_found"
+        );
+        for (method, params) in [
+            (
+                "conversation.readTranscript",
+                json!({"conversationId":id,"limit":1}),
+            ),
+            (
+                "conversation.searchTranscript",
+                json!({"conversationId":id,"query":"proof"}),
+            ),
+        ] {
+            let page = chat_request(&state, &owner, method, params.clone())
+                .await
+                .payload
+                .unwrap();
+            assert_eq!(page["rootConversationId"], id);
+            assert_eq!(page["turns"][0]["said"], "Proof");
+            assert_eq!(
+                chat_request(&state, &other, method, params)
+                    .await
+                    .error
+                    .unwrap()
+                    .code,
+                "conversation_not_found"
+            );
+        }
+        let params = json!({"conversationId":id,"attachmentId":format!("sha256:{}","a".repeat(64))});
+        assert_eq!(
+            chat_request(
+                &state,
+                &owner,
+                "conversation.readAttachment",
+                params.clone()
+            )
+            .await
+            .error
+            .unwrap()
+            .code,
+            "attachment_not_found"
+        );
+        assert_eq!(
+            chat_request(&state, &other, "conversation.readAttachment", params)
+                .await
+                .error
+                .unwrap()
+                .code,
+            "conversation_not_found"
+        );
     }
 
     #[tokio::test]

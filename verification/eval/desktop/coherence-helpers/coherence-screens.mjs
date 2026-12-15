@@ -1,3 +1,4 @@
+import { selectionScreens, settleChat, turnOutcomesPage } from "./model-selection.mjs"
 import { awsSetupPage, openAwsSetup } from "./aws-setup-fixture.mjs"
 import { seededSearch } from "./seeded-load.mjs"
 import {
@@ -1601,15 +1602,17 @@ export const screens = [
     },
     sources: ["src/desktop/usage/ui/cost-limit-section.tsx"],
   },
+  ...selectionScreens,
   {
     name: "turn-outcomes",
-    page: "/verification/desktop/fixtures/turn-outcomes/index.html",
-    ready: "[data-usage-stop]",
-    scope: ".workspace-transcript",
+    page: turnOutcomesPage("outcomes"),
+    ready: costLimits.stop,
+    scope: css.transcript,
     size: { width: 1280, height: 1400 },
+    open: settleChat,
     check: async (page) => {
       const [words, button] = await page
-        .locator("[data-usage-stop]")
+        .locator(costLimits.stop)
         .first()
         .evaluate((row) =>
           [row.querySelector("span"), row.querySelector("button")].map((node) => {
@@ -1619,7 +1622,8 @@ export const screens = [
           }),
         )
       if (words === null) return ["the cost limit line has no words"]
-      if (button !== null && Math.abs(words - button) > 0.5)
+      if (button === null) return ["the cost limit line has no Change limit button"]
+      if (Math.abs(words - button) > 0.5)
         return [
           `the cost limit words sit ${(button - words).toFixed(1)}px off Change limit`,
         ]

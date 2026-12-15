@@ -446,6 +446,36 @@ async fn scheduling_native_injection_saves_input_and_correlates_with_active_exec
     assert_eq!(correction.target_event_offset, Some(0));
     assert_eq!(correction.result, None);
     assert!(correction.events.is_empty());
+    let mut snapshot = storage.snapshot();
+    let id = &correction.request.execution_id;
+    let index = snapshot
+        .invocations
+        .iter()
+        .position(|record| &record.request.execution_id == id)
+        .unwrap();
+    for acknowledgement in [
+        SubmissionAcknowledgement::Pending,
+        SubmissionAcknowledgement::Failed {
+            audit: Some(AgentError::AuditFailure),
+            storage: None,
+        },
+    ] {
+        snapshot.invocations[index].acknowledgement = acknowledgement;
+        snapshot.invocations[index].scheduling[0].at_ms = Some(10);
+        snapshot.invocations[index].scheduling[1].at_ms = Some(20);
+        assert_eq!(
+            snapshot.submission_effect(id).unwrap().unwrap().1,
+            SubmissionEffect::Injected {
+                target: &request("active").execution_id,
+                at_ms: Some(20),
+            }
+        );
+    }
+    snapshot.invocations[index].scheduling[1].at_ms = None;
+    assert!(matches!(
+        snapshot.submission_effect(id).unwrap().unwrap().1,
+        SubmissionEffect::Injected { at_ms: None, .. }
+    ));
     let transition = &correction.scheduling[1];
     assert_eq!(transition.target.as_ref().unwrap().as_str(), "active");
     assert_eq!(transition.before, Some(InvocationStage::Queued));
@@ -517,6 +547,15 @@ async fn scheduling_a_refused_save_check_is_not_injected() {
     assert_eq!(
         record(&storage, "correction").result,
         Some(Err(AgentError::RefusedAfterSave))
+    );
+    assert_eq!(
+        storage
+            .snapshot()
+            .submission_effect(&request("correction").execution_id)
+            .unwrap()
+            .unwrap()
+            .1,
+        SubmissionEffect::NotDelivered
     );
     complete(running);
     within(first.wait()).await.unwrap();
@@ -698,6 +737,15 @@ async fn scheduling_unsupported_and_ambiguous_steering_are_never_replayed() {
         );
         complete(running);
         within(first.wait()).await.unwrap();
+        assert_eq!(
+            storage
+                .snapshot()
+                .submission_effect(&request("correction").execution_id)
+                .unwrap()
+                .unwrap()
+                .1,
+            SubmissionEffect::Unconfirmed
+        );
         // Every rejection in this fixture explicitly reports a usable provider.
         // Diagnostic wording cannot cancel unrelated waiting input.
         complete(started(&mut calls, "pending").await);
@@ -742,6 +790,41 @@ async fn scheduling_idle_and_prompt_required_steering_run_at_next_boundary() {
     complete(started(&mut calls, "correction").await);
     within(correction.wait()).await.unwrap();
     assert_lifecycle(&record(&storage, "correction"), InvocationKind::Steering);
+    let mut snapshot = storage.snapshot();
+    let id = &request("correction").execution_id;
+    let index = snapshot
+        .invocations
+        .iter()
+        .position(|record| &record.request.execution_id == id)
+        .unwrap();
+    let submitted = snapshot.invocations[index].scheduling[0].at_ms.unwrap();
+    for acknowledgement in [
+        SubmissionAcknowledgement::Pending,
+        SubmissionAcknowledgement::Failed {
+            audit: Some(AgentError::AuditFailure),
+            storage: None,
+        },
+    ] {
+        snapshot.invocations[index].acknowledgement = acknowledgement;
+        assert_eq!(
+            snapshot.submission_effect(id).unwrap().unwrap().1,
+            SubmissionEffect::QueueAdmitted {
+                at_ms: Some(submitted)
+            }
+        );
+    }
+    snapshot.invocations[index].scheduling[0].at_ms = None;
+    assert_eq!(
+        snapshot.submission_effect(id).unwrap().unwrap().1,
+        SubmissionEffect::QueueAdmitted { at_ms: None }
+    );
+    snapshot
+        .queue_history
+        .retain(|entry| entry.mutation.id() != Some(id));
+    assert_eq!(
+        snapshot.submission_effect(id).unwrap().unwrap().1,
+        SubmissionEffect::Unconfirmed
+    );
     assert!(record(&storage, "correction")
         .scheduling
         .iter()
@@ -1082,6 +1165,15 @@ async fn scheduling_close_interrupts_stalled_native_steering_and_retains_caller_
     within(provider.steering_started.notified()).await;
     let pending = record(&storage, "stalled");
     assert_eq!(pending.scheduling.len(), 1);
+    assert_eq!(
+        storage
+            .snapshot()
+            .submission_effect(&pending.request.execution_id)
+            .unwrap()
+            .unwrap()
+            .1,
+        SubmissionEffect::Unconfirmed
+    );
     within(agent.close(close_action())).await.unwrap();
     assert!(matches!(
         within(steering).await.unwrap(),
@@ -1091,6 +1183,43 @@ async fn scheduling_close_interrupts_stalled_native_steering_and_retains_caller_
     let saved = record(&storage, "stalled");
     assert_eq!(saved.result, Some(Err(AgentError::SteeringUnconfirmed)));
     let event = saved.scheduling.last().unwrap();
+    assert_eq!(event.steering_failure, Some(SteeringFailure::Unconfirmed));
+    drop(agent);
+    let restored = attached_agent(
+        Arc::new(GatedFactory(provider.clone())),
+        storage.manager().await,
+    )
+    .await
+    .unwrap();
+    let snapshot = restored.session_manager().snapshot().await.unwrap();
+    assert_eq!(
+        snapshot
+            .submission_effect(&pending.request.execution_id)
+            .unwrap()
+            .unwrap()
+            .1,
+        SubmissionEffect::Unconfirmed
+    );
+    let mut contradictory = snapshot.clone();
+    let failed = contradictory
+        .invocations
+        .iter_mut()
+        .find(|record| record.request.execution_id == pending.request.execution_id)
+        .unwrap();
+    failed.scheduling.last_mut().unwrap().steering_failure = Some(SteeringFailure::NotDelivered);
+    assert!(matches!(
+        CommittedSession::new(
+            contradictory.id.clone(),
+            "incarnation".into(),
+            1,
+            1,
+            1,
+            Some(contradictory),
+            CommittedStatus::new(CommittedCompleteness::Complete, CommittedFreshness::Current)
+        ),
+        Err(StorageError::Corrupt(_))
+    ));
+    restored.close(close_action()).await.unwrap();
     assert_eq!(event.before, Some(InvocationStage::Queued));
     assert_eq!(event.stage, InvocationStage::Cancelled);
     assert_eq!(event.cause, SchedulingCause::SessionClosed);

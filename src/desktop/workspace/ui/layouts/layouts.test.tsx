@@ -1365,19 +1365,38 @@ describe("a source removing a session", () => {
           ?.closest(".desktop-tip-anchor")
           ?.getAttribute("data-tooltip")
       const refused = "Model didn’t change. Choose again to try."
+      const choice = {
+        messageId: "message",
+        model: opus,
+        selection: { agent: "claude", modelId: opus.modelId },
+        attempt: { method: "setModel" as const, requestId: "ask" },
+      }
       await act(async () => {
+        store.dispatch(
+          workspaceActions.messageSent({
+            sessionId: "b",
+            initiator: "person",
+            message: {
+              id: choice.messageId,
+              role: "user",
+              selection: choice.selection,
+              delivery: { state: "sending" },
+              at: 1,
+              parts: [{ kind: "text", text: "test" }],
+            },
+          }),
+        )
         store.dispatch(
           workspaceActions.modelChoiceAsked({
             sessionId: "b",
-            choice: { requestId: "ask", model: opus, state: "asking" },
+            choice: { ...choice, state: "asking" },
           }),
         )
         store.dispatch(
           workspaceActions.modelChoiceSettled({
             sessionId: "b",
             choice: {
-              requestId: "ask",
-              model: opus,
+              ...choice,
               state: "refused",
               reason: "not-supported",
               code: "model_change_not_applied",

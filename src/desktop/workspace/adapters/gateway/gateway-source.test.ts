@@ -32,7 +32,15 @@ import { catalogModels } from "../../../model/model-catalog"
 import { fixtureCatalog, fixtureListing } from "../in-memory/fixture-catalog"
 import { atWork, messageText } from "../../model/transcript"
 import { settle, testStore } from "../../testing"
-import { followWorkspace, loadWorkspace, sendMessage } from "../store/commands"
+import {
+  changeModel,
+  followWorkspace,
+  loadWorkspace,
+  resendMessage,
+  sendMessage,
+} from "../store/commands"
+import { selectNextModel } from "../store/selectors"
+import { viewSelection } from "../../application/workspace-state"
 import { approvalId } from "./gateway-views"
 import {
   deferred,
@@ -1902,6 +1910,42 @@ describe("every call settles on its own timer (C4)", () => {
 })
 
 describe("a connection that could not be made says why (#419)", () => {
+  it.each(["rejected", "expired", "submitted"] as const)(
+    "[MODEL-080|test|answer-admission-unknown] preserves dispatch certainty when the connection is %s",
+    async (phase) => {
+      const warn = quiet()
+      const gateway = fakeGateway()
+      const connection = deferred<typeof gateway.client>()
+      const { source, advance } = started(gateway, () => connection.promise)
+      const held = deferred<unknown>()
+      gateway.once("send", () => held.promise)
+      const result = source
+        .send({
+          sessionId: conversationS,
+          messageId: "m",
+          expectedAskId: "a".repeat(32),
+          text: "Hello",
+          model,
+          initiator: "person",
+        })
+        .catch((error: unknown) => error)
+      await flush()
+      if (phase === "rejected") connection.reject(new Error("offline"))
+      if (phase === "submitted") connection.resolve(gateway.client)
+      await flush()
+      await advance(timing.callMs)
+      const error = await result
+      if (phase === "expired") connection.resolve(gateway.client)
+      await flush()
+      warn.mockRestore()
+      expect(gateway.count("send")).toBe(phase === "submitted" ? 1 : 0)
+      expect(error).toMatchObject({ reason: "unavailable" })
+      if (phase === "submitted") expect(error).not.toMatchObject({ uncertain: false })
+      else expect(error).toMatchObject({ uncertain: false })
+      source.dispose()
+    },
+  )
+
   const failing = (error: unknown) => started(fakeGateway(), () => Promise.reject(error))
   const unauthorized = new NessaRpcError("unauthorized", "message text nobody parses")
 
@@ -2019,8 +2063,15 @@ describe("a connection that could not be made says why (#419)", () => {
     const { source } = started(gateway, () =>
       ++attempts === 1 ? Promise.resolve(gateway.client) : Promise.reject(unauthorized),
     )
+    gateway.agentsCatalog = fixtureListing
     gateway.rows.set(conversationA, row(conversationA))
-    gateway.views.set(conversationA, view(conversationA))
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        model: model.modelId,
+        runtime: runtime(model.modelId, "claude"),
+      }),
+    )
     const store = testStore(source)
     await store.dispatch(loadWorkspace())
     await flush()
@@ -2964,11 +3015,39 @@ describe("writes", () => {
           "Hello",
           [],
           [],
-          { executionId: "m", requestId: expect.any(String) },
+          {
+            executionId: "m",
+            requestId: expect.any(String),
+            expectedSelection: { agent: "codex", model: "gpt-5" },
+          },
         ],
       },
       { method: "subscribe", args: [conversationS, {}] },
     ])
+  })
+
+  it("keeps the original ask on a steer and a queued submission", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(conversationA, view(conversationA, { messages: [running()] }))
+    await source.transcript(conversationA)
+    const expectedAskId = "a".repeat(32)
+    for (const queued of [false, true]) {
+      await source.send({
+        sessionId: conversationA,
+        messageId: queued ? "later" : "now",
+        model,
+        initiator: "person",
+        text: "Answer",
+        expectedAskId,
+        ...(queued ? { queued: true } : {}),
+      })
+    }
+    const sent = gateway.calls.filter((call) => call.method === "send")
+    expect(sent.map(({ args }) => args[4])).toMatchObject([
+      { executionId: "now", expectedAskId, mode: "steering" },
+      { executionId: "later", expectedAskId },
+    ])
+    expect(sent[1].args[4]).not.toHaveProperty("mode")
   })
 
   it("MIDTURN-002: a message typed while another waits is queued behind it, never steered ahead", async () => {
@@ -2990,7 +3069,11 @@ describe("writes", () => {
     })
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map((call) => call.args[4])).toEqual([
-      { executionId: "later", requestId: expect.any(String) },
+      {
+        executionId: "later",
+        requestId: expect.any(String),
+        expectedSelection: { agent: "claude", model: model.modelId },
+      },
     ])
   })
 
@@ -3014,8 +3097,17 @@ describe("writes", () => {
       })
     const sent = gateway.calls.filter((call) => call.method === "send")
     expect(sent.map((call) => call.args[4])).toEqual([
-      { executionId: conversationA, requestId: expect.any(String), mode: "steering" },
-      { executionId: conversationB, requestId: expect.any(String) },
+      {
+        executionId: conversationA,
+        requestId: expect.any(String),
+        expectedSelection: { agent: "claude", model: model.modelId },
+        mode: "steering",
+      },
+      {
+        executionId: conversationB,
+        requestId: expect.any(String),
+        expectedSelection: { agent: "claude", model: model.modelId },
+      },
     ])
   })
 
@@ -3052,7 +3144,11 @@ describe("writes", () => {
       "",
       [{ digest, mimeType: "image/png", size: 3 }],
       [],
-      { executionId: "m", requestId: expect.any(String) },
+      {
+        executionId: "m",
+        requestId: expect.any(String),
+        expectedSelection: { agent: "codex", model: "gpt-5" },
+      },
     ])
   })
 
@@ -3111,6 +3207,7 @@ describe("writes", () => {
       {
         executionId: "m",
         requestId: expect.any(String),
+        expectedSelection: { agent: "codex", model: "gpt-5" },
         uploads: [
           {
             digest: digest(pdf),
@@ -3970,43 +4067,143 @@ describe("writes", () => {
     expect(kinds(updates)).toEqual(["session-removed"])
   })
 
-  it("W8: a message asking another model than the one the gateway says it runs is refused, and nothing is sent", async () => {
-    const { gateway, source } = started()
-    gateway.agentsCatalog = fixtureListing
-    await source.index()
-    const [runs, agent] = lastListed()
-    const other = catalogModels(fixtureCatalog).find(
-      (each) => each.modelId !== runs.modelId || each.provider !== runs.provider,
-    )!
-    gateway.views.set(
-      conversationS,
-      view(conversationS, { model: runs.modelId, runtime: runtime(runs.modelId, agent) }),
-    )
-    await source.transcript(conversationS)
-    const asking = (messageId: string, chosen: { provider: string; modelId: string }) =>
-      source.send({
-        sessionId: conversationS,
-        messageId,
-        text: "Again",
-        model: { provider: chosen.provider, modelId: chosen.modelId },
-        initiator: "person",
+  it.each([false, true])(
+    "lets the gateway check the entry against a newer selection, running %s",
+    async (busy) => {
+      const { gateway, source } = started()
+      gateway.agentsCatalog = fixtureListing
+      await source.index()
+      gateway.views.set(
+        conversationS,
+        view(conversationS, {
+          model: model.modelId,
+          runtime: runtime(model.modelId, "claude"),
+          messages: busy ? [running()] : [],
+        }),
+      )
+      await source.transcript(conversationS)
+      gateway.once("send", () =>
+        Promise.reject(
+          new NessaConversationMutationError(
+            conversationS,
+            "action",
+            "m",
+            new NessaRpcError("selection_changed", "other window"),
+            async () => {},
+          ),
+        ),
+      )
+      await expect(
+        source.send({
+          sessionId: conversationS,
+          messageId: "m",
+          text: "Again",
+          model: { provider: "openai", modelId: "gpt-5" },
+          selection: { agent: "codex", modelId: "gpt-5" },
+          initiator: "person",
+        }),
+      ).rejects.toMatchObject({
+        reason: "not-supported",
+        diagnostic: { code: "selection_changed" },
       })
-    await expect(asking("m1", other)).rejects.toMatchObject({ reason: "not-supported" })
-    // Carrying `start` changes nothing: only the gateway's word counts.
-    await expect(
-      source.send({
-        sessionId: conversationS,
-        messageId: "m2",
-        text: "Again",
-        model: { provider: other.provider, modelId: other.modelId },
-        initiator: "person",
-        start: { channelId: "gateway-conversations", title: "Again" },
-      }),
-    ).rejects.toMatchObject({ reason: "not-supported" })
-    expect(gateway.count("send")).toBe(0)
-    await asking("m3", runs)
-    expect(gateway.count("send")).toBe(1)
-  })
+      const [call] = gateway.calls.filter((call) => call.method === "send")
+      expect(call.args[4]).toMatchObject({
+        expectedSelection: { agent: "codex", model: "gpt-5" },
+        ...(busy ? { mode: "steering" } : {}),
+      })
+      expect(gateway.count("send")).toBe(1)
+    },
+  )
+
+  it.each(["send", "steer", "setModel"] as const)(
+    "[MODEL-080|test|retry-selection-changed-retargets] refreshes before immediate Retry after %s",
+    async (method) => {
+      for (const restored of [false, true]) {
+        const { gateway, source } = started()
+        gateway.agentsCatalog = fixtureListing
+        const sessionId = conversationA
+        gateway.rows.set(sessionId, row(sessionId))
+        gateway.views.set(
+          sessionId,
+          view(sessionId, {
+            model: model.modelId,
+            runtime: runtime(model.modelId, "claude"),
+            messages: method === "steer" ? [running()] : [],
+          }),
+        )
+        const store = testStore(source)
+        store.dispatch(followWorkspace())
+        await store.dispatch(loadWorkspace())
+        await source.transcript(sessionId)
+        await flush()
+        const target =
+          method === "setModel" ? { ...model, modelId: "claude-sonnet-5" } : model
+        const error = rpcCode("selection_changed")
+        if (method === "setModel") {
+          store.dispatch(changeModel({ sessionId, model: target }))
+          gateway.once("setModel", async () => {
+            throw new NessaConversationControlError(
+              sessionId,
+              "request",
+              undefined,
+              error,
+            )
+          })
+        } else {
+          gateway.once("send", async () => {
+            throw new NessaConversationMutationError(
+              sessionId,
+              "action",
+              "m",
+              error,
+              async () => {},
+            )
+          })
+        }
+        const message = { sessionId, initiator: "person" as const, messageId: "m" }
+        expect(
+          await store.dispatch(sendMessage({ ...message, text: "Keep this selection" })),
+        ).toBe("refused")
+        const submissions = () => gateway.calls.filter((call) => call.method === "send")
+        if (method === "steer")
+          expect(submissions()[0].args[4]).toMatchObject({ mode: "steering" })
+        const before = submissions().length
+        const fresh = deferred()
+        gateway.once("subscribe", async (normal) => {
+          await fresh.promise
+          return normal()
+        })
+        const retried = store.dispatch(resendMessage(message))
+        await flush()
+        expect(submissions()).toHaveLength(before)
+        expect(gateway.count("switchAgent")).toBe(0)
+        expect(gateway.count("setModel")).toBe(method === "setModel" ? 1 : 0)
+        const actual = restored ? target.modelId : "gpt-6-astra"
+        gateway.views.set(
+          sessionId,
+          view(sessionId, {
+            model: actual,
+            runtime: runtime(actual, restored ? "claude" : "codex"),
+          }),
+        )
+        fresh.resolve()
+        expect(await retried).toBe("sent")
+        expect(subscribesOf(gateway, sessionId).at(-1)).toEqual({})
+        expect(gateway.count("read")).toBe(0)
+        expect(gateway.count("setModel")).toBe(method === "setModel" ? 1 : 0)
+        expect(gateway.count("switchAgent")).toBe(restored ? 0 : 1)
+        expect(submissions()).toHaveLength(before + 1)
+        for (const { args } of submissions()) {
+          expect(args[1]).toBe("Keep this selection")
+          expect(args[4]).toMatchObject({
+            executionId: message.messageId,
+            expectedSelection: { agent: "claude", model: target.modelId },
+          })
+        }
+        source.dispose()
+      }
+    },
+  )
 
   it("W8: a first message and a resend on another model, before any frame, record nothing the gateway did not say", async () => {
     const { gateway, source } = started()
@@ -4052,7 +4249,7 @@ describe("writes", () => {
     expect(gateway.count("send")).toBe(1)
   })
 
-  it("W8: the model is checked at the send, after anything the call waited on", async () => {
+  it("a frame during creation cannot replace the expected selection", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = fixtureListing
     await source.index()
@@ -4078,8 +4275,27 @@ describe("writes", () => {
         initiator: "person",
         start: { channelId: "gateway-conversations", title: "Hi" },
       }),
+    ).resolves.toBeUndefined()
+    expect(gateway.calls.find((call) => call.method === "send")?.args[4]).toMatchObject({
+      expectedSelection: { model: other.modelId },
+    })
+  })
+
+  it("does not send or create a chat when the model has no catalogue agent", async () => {
+    const { gateway, source } = started()
+    await expect(
+      source.send({
+        sessionId: conversationA,
+        messageId: "m",
+        text: "hello",
+        model: { provider: "missing-provider", modelId: model.modelId },
+        initiator: "person",
+        start: { channelId: "gateway-conversations", title: "Hi" },
+      }),
     ).rejects.toMatchObject({ reason: "not-supported" })
-    expect(gateway.count("send")).toBe(0)
+    expect(
+      gateway.calls.filter((call) => call.method === "send" || call.method === "create"),
+    ).toEqual([])
   })
 
   it("F5: a message the client refuses before sending is not supported, not a fault", async () => {
@@ -4382,8 +4598,66 @@ describe("writes", () => {
   })
 })
 
+it.each([false, true])(
+  "[MODEL-080|test|selection-waiters] expires one selection read with another still pending: %s",
+  async (overlap) => {
+    const { gateway, source, advance, updates, follow } = started()
+    gateway.views.set("a", view("a"))
+    follow()
+    await source.transcript("a")
+    const firstFrame = deferred()
+    gateway.once("subscribe", async (normal) => {
+      await firstFrame.promise
+      return normal()
+    })
+    const first = expect(source.transcript("a", "fresh")).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    await advance(timing.callMs / 2)
+    const other = overlap
+      ? expect(source.transcript("a", "fresh")).rejects.toMatchObject({
+          reason: "unavailable",
+        })
+      : undefined
+    await advance(timing.callMs / 2)
+    await first
+    const preference = source.setUsageLimitAutoContinue(true, "person")
+    const result = overlap
+      ? expect(preference).rejects.toMatchObject({ reason: "unavailable" })
+      : expect(preference).resolves.toBeUndefined()
+    await flush()
+    firstFrame.resolve()
+    await Promise.all([other, result])
+    expect(
+      updates.some(
+        (update) =>
+          update.kind === "transcript" && update.transcript.usageLimitAutoContinue,
+      ),
+    ).toBe(!overlap)
+    source.dispose()
+  },
+)
+
 describe("refusals are typed (F)", () => {
   const rpc = (code: string) => new NessaRpcError(code, "message text nobody parses")
+
+  it.each([
+    ["agent_startup_deadline", false],
+    [undefined, true],
+  ] as const)(
+    "[MODEL-080|test|answer-admission-unknown] keeps the client's admission certainty for %s",
+    (code, uncertain) => {
+      const error = new NessaConversationMutationError(
+        "a",
+        "request",
+        "message",
+        code ? rpc(code) : new Error("lost acknowledgement"),
+        async () => {},
+        true,
+      )
+      expect(refusalOf(error)).toMatchObject({ reason: "unavailable", uncertain })
+    },
+  )
 
   it("F1: a deleted conversation, or one not found, is an unknown session", () => {
     expect(refusalOf(rpc("conversation_deleted"))).toMatchObject({
@@ -4603,8 +4877,15 @@ describe("through the window's store, unchanged", () => {
 
   it("sends a message the window's conversation then shows under its id", async () => {
     const { gateway, source } = started()
+    gateway.agentsCatalog = fixtureListing
     gateway.rows.set(conversationA, row(conversationA))
-    gateway.views.set(conversationA, view(conversationA))
+    gateway.views.set(
+      conversationA,
+      view(conversationA, {
+        model: model.modelId,
+        runtime: runtime(model.modelId, "claude"),
+      }),
+    )
     const store = testStore(source)
     store.dispatch(followWorkspace())
     await store.dispatch(loadWorkspace())
@@ -5038,7 +5319,11 @@ it("PS16: captures immutable workspace intent before creation can await", async 
     "original",
     [],
     [],
-    { executionId: "original-turn", requestId: expect.any(String) },
+    {
+      executionId: "original-turn",
+      requestId: expect.any(String),
+      expectedSelection: { agent: "claude", model: model.modelId },
+    },
   ])
   expect(gateway.live(conversationS)).toBe(1)
   expect(gateway.live(conversationB)).toBe(0)
@@ -5088,7 +5373,11 @@ it("PS16: a message with images keeps its words, its images and its conversation
     "original",
     [{ digest, mimeType: "image/png", size: 1 }],
     [],
-    { executionId: "original-turn", requestId: expect.any(String) },
+    {
+      executionId: "original-turn",
+      requestId: expect.any(String),
+      expectedSelection: { agent: "claude", model: model.modelId },
+    },
   ])
   expect(gateway.live(conversationB)).toBe(0)
 })
@@ -5756,5 +6045,403 @@ describe("RUNUPD-002: each agent's runtime status, followed", () => {
       { gatewayEpoch: fixtureListing.gatewayEpoch, statuses: [claude(2, "ready")] },
     ])
     stop()
+  })
+})
+
+describe("the subscription after a model receipt", () => {
+  const sessionId = conversationA
+  const a = { ...model, agent: "claude" }
+  const native = { ...a, modelId: "claude-sonnet-5" }
+  const switched = { agent: "codex", provider: "openai", modelId: "gpt-6-astra" }
+  const message = { sessionId, initiator: "person" as const, messageId: "m" }
+  const frame = (selection: typeof a, busy = false) =>
+    view(sessionId, {
+      model: selection.modelId,
+      runtime: runtime(selection.modelId, selection.agent),
+      messages: busy ? [running()] : [],
+    })
+  const expected = (target: typeof a) => ({
+    expectedSelection: { agent: target.agent, model: target.modelId },
+  })
+  async function chat(busy = false) {
+    const { gateway, source, advance } = started()
+    const subscribe = gateway.client.subscriptions.view
+    const views = vi.spyOn(gateway.client.subscriptions, "view")
+    gateway.agentsCatalog = fixtureListing
+    gateway.rows.set(sessionId, row(sessionId))
+    gateway.views.set(sessionId, frame(a, busy))
+    const store = testStore(source)
+    store.dispatch(followWorkspace())
+    await store.dispatch(loadWorkspace())
+    await source.transcript(sessionId)
+    await flush()
+    const pick = (model: typeof a) => store.dispatch(changeModel({ sessionId, model }))
+    const send = (text: string) =>
+      store.dispatch(sendMessage({ ...message, messageId: text, text }))
+    const retry = () => store.dispatch(resendMessage(message))
+    const shown = () => selectNextModel(store.getState(), sessionId)
+    const submit = () => gateway.calls.filter((call) => call.method === "send")
+    const commit = (selection: typeof a) => gateway.views.set(sessionId, frame(selection))
+    const publish = async (selection: typeof a) => {
+      commit(selection)
+      gateway.publish(sessionId)
+      await flush()
+    }
+    return {
+      gateway,
+      source,
+      store,
+      subscribe,
+      views,
+      advance,
+      pick,
+      send,
+      retry,
+      shown,
+      submit,
+      commit,
+      publish,
+    }
+  }
+
+  it("[MODEL-080|test|retry-invalid-snapshot-keeps-queue] rejects the idle subscription frame before publishing it to a waiting sibling", async () => {
+    const { gateway, source, store, pick, send, retry, submit } = await chat(true)
+    gateway.once("send", async () => {
+      throw new NessaConversationMutationError(
+        sessionId,
+        "action",
+        "m",
+        rpcCode("selection_changed"),
+        async () => {},
+      )
+    })
+    expect(await send("m")).toBe("refused")
+    pick(switched)
+    expect(await send("sibling")).toBe("waiting")
+    const before = store.getState().workspace
+    gateway.views.set(sessionId, view(sessionId))
+    expect(await retry()).toBe("unknown")
+    await flush()
+    expect(store.getState().workspace.transcripts[sessionId]).toBe(
+      before.transcripts[sessionId],
+    )
+    expect(store.getState().workspace.outbox[sessionId]).toBe(before.outbox[sessionId])
+    expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(0)
+    expect(submit()).toHaveLength(1)
+    source.dispose()
+  })
+
+  it("projects the runtime pair while the previous summary is still visible", async () => {
+    const { store, source, shown, publish } = await chat()
+    const pairs: unknown[] = []
+    const stop = store.subscribe(() => {
+      const state = store.getState().workspace
+      if (
+        state.transcripts[sessionId]?.agent === switched.agent &&
+        state.sessions[sessionId]?.model.modelId === a.modelId
+      )
+        pairs.push({ shown: shown(), selection: viewSelection(state, sessionId) })
+    })
+    await publish(switched)
+    stop()
+    expect(pairs.length).toBeGreaterThan(0)
+    for (const pair of pairs)
+      expect(pair).toEqual({
+        shown: { provider: switched.provider, modelId: switched.modelId },
+        selection: { agent: switched.agent, modelId: switched.modelId },
+      })
+    source.dispose()
+  })
+
+  describe.each([
+    { method: "setModel", b: native, c: switched },
+    { method: "switchAgent", b: switched, c: native },
+  ] as const)("$method", ({ method, b, c }) => {
+    it.each(["refused", "refused before C is visible", "completed"])(
+      "[MODEL-080|test|queued-pickless-inherits-selection] keeps C until explicit retry after the first submission is %s",
+      async (outcome) => {
+        const { gateway, source, store, pick, send, submit, publish, commit, shown } =
+          await chat(true)
+        pick(b)
+        expect(await send("first")).toBe("waiting")
+        const text = "Written for B"
+        expect(await store.dispatch(sendMessage({ ...message, text }))).toBe("waiting")
+        if (outcome !== "completed") {
+          gateway.once(method, async (apply) => {
+            const receipt = apply()
+            if (outcome === "refused") commit(c)
+            return receipt
+          })
+          gateway.once("send", async () => {
+            commit(c)
+            throw new NessaConversationMutationError(
+              sessionId,
+              "action",
+              "first",
+              rpcCode("selection_changed"),
+              async () => {},
+            )
+          })
+        } else {
+          gateway.once("send", async (accept) => {
+            const receipt = accept()
+            gateway.views.set(sessionId, {
+              ...frame(c),
+              messages: [{ ...running("first"), status: "completed" }],
+            })
+            gateway.publish(sessionId)
+            await flush()
+            return receipt
+          })
+        }
+        await publish(a)
+        await settle(150)
+        expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(1)
+        const visible = outcome === "refused before C is visible" ? b : c
+        expect(shown()).toEqual({ provider: visible.provider, modelId: visible.modelId })
+        expect(submit().map((call) => call.args[4])).toMatchObject([expected(b)])
+        const follower = store
+          .getState()
+          .workspace.outbox[sessionId].find((row) => row.id === message.messageId)!
+        expect(messageText(follower)).toBe(text)
+        expect(follower).toMatchObject({
+          selection: { agent: b.agent, modelId: b.modelId },
+          delivery: { state: "failed", diagnostic: { code: "selection_changed" } },
+        })
+        expect(follower.attempt).toBeUndefined()
+        const before = gateway.calls.length
+        expect(await store.dispatch(resendMessage(message))).toBe("sent")
+        expect(
+          gateway.calls
+            .slice(before)
+            .map((call) => call.method)
+            .filter((name) =>
+              ["subscribe", "setModel", "switchAgent", "send"].includes(name),
+            ),
+        ).toEqual(["subscribe", "switchAgent", "subscribe", "send"])
+        expect(submit()[1].args[1]).toBe(text)
+        expect(submit()[1].args[4]).toMatchObject({
+          executionId: message.messageId,
+          ...expected(b),
+        })
+        source.dispose()
+      },
+    )
+
+    it("[MODEL-080|test|repick-while-waiting] honors a deliberate queued return to A", async () => {
+      const { gateway, source, pick, send, submit, publish, shown } = await chat(true)
+      pick(b)
+      expect(await send("first")).toBe("waiting")
+      pick(a)
+      expect(await send("back to A")).toBe("waiting")
+      await publish(a)
+      await settle(150)
+      expect(gateway.count(method)).toBe(2)
+      expect(shown()).toEqual(model)
+      expect(submit().map((call) => call.args[4])).toMatchObject([
+        expected(b),
+        expected(a),
+      ])
+      source.dispose()
+    })
+
+    it.each(["view", "receipt"])(
+      "[MODEL-080|test|repick-while-waiting] holds a queued repick until the snapshot with %s first",
+      async (first) => {
+        const { gateway, source, store, pick, send, submit, publish, shown } =
+          await chat(true)
+        pick(b)
+        expect(await send("first")).toBe("waiting")
+        pick(c)
+        expect(await send("second")).toBe("waiting")
+        const snapshot = deferred()
+        const opened = deferred()
+        gateway.once(method, async (apply) => {
+          const receipt = apply()
+          if (first === "view") await publish(b)
+          return receipt
+        })
+        gateway.once("subscribe", async (normal) => {
+          opened.resolve()
+          await snapshot.promise
+          return normal()
+        })
+        await publish(a)
+        await opened.promise
+        expect(submit()).toEqual([])
+        expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(1)
+        expect(store.getState().workspace.modelChoices[sessionId]?.state).toBe("asking")
+        expect(shown()).toEqual({ provider: c.provider, modelId: c.modelId })
+        snapshot.resolve()
+        await settle(150)
+        expect(
+          gateway.calls
+            .filter(({ method }) => method === "switchAgent" || method === "setModel")
+            .map(({ method }) => method),
+        ).toEqual([method, "switchAgent"])
+        expect(submit().map((call) => call.args[4])).toMatchObject([
+          expected(b),
+          expected(c),
+        ])
+        expect(store.getState().workspace.modelChoices[sessionId]).toBeUndefined()
+        source.dispose()
+      },
+    )
+
+    it.each([
+      "C before B",
+      "B before C",
+      "B then silent C",
+      "B back to A",
+      "B then repeated A",
+      "B already visible",
+      "B receipt first",
+    ])("routes from a fresh subscription with %s", async (order) => {
+      const {
+        gateway,
+        source,
+        store,
+        views,
+        pick,
+        send,
+        commit,
+        publish,
+        shown,
+        submit,
+      } = await chat()
+      const initial = store.getState().workspace.transcripts[sessionId]
+      const before = subscribesOf(gateway, sessionId).length
+      const stale = views.mock.calls[0][1]
+      const latest =
+        order === "B before C" || order === "B then silent C"
+          ? c
+          : order === "B back to A" || order === "B then repeated A"
+            ? a
+            : b
+      gateway.once(method, async (apply) => {
+        if (order === "C before B") await publish(c)
+        const receipt = apply()
+        if (
+          order === "B before C" ||
+          order === "B already visible" ||
+          order === "B then repeated A"
+        )
+          await publish(latest)
+        else commit(latest)
+        return receipt
+      })
+      pick(b)
+      expect(await send("m")).toBe("sent")
+      expect(subscribesOf(gateway, sessionId).slice(before)).toEqual([{}])
+      expect(gateway.count("read")).toBe(0)
+      if (latest === a) {
+        expect(initial?.model).toEqual(model)
+        expect(store.getState().workspace.transcripts[sessionId]).toBe(initial)
+      }
+      stale.view({ cursor: gateway.cursor(sessionId), view: frame(latest === c ? a : c) })
+      expect(shown()).toEqual({ provider: latest.provider, modelId: latest.modelId })
+      expect(await send("follow")).toBe("sent")
+      expect(submit().map((call) => call.args[4])).toMatchObject([
+        expected(b),
+        expected(latest),
+      ])
+      expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(1)
+      source.dispose()
+    })
+
+    it("keeps C when it follows fresh B before the receipt continuation resumes", async () => {
+      const { gateway, source, subscribe, views, pick, send, submit, shown, commit } =
+        await chat()
+      views.mockImplementationOnce((id, handlers, options) =>
+        subscribe(
+          id,
+          {
+            ...handlers,
+            view: (fresh) => {
+              handlers.view(fresh)
+              commit(c)
+              handlers.view({ cursor: gateway.cursor(sessionId), view: frame(c) })
+            },
+          },
+          options,
+        ),
+      )
+      pick(b)
+      expect(await send("m")).toBe("sent")
+      expect(shown()).toEqual({ provider: c.provider, modelId: c.modelId })
+      expect(await send("follow")).toBe("sent")
+      expect(submit().map((call) => call.args[4])).toMatchObject([
+        expected(b),
+        expected(c),
+      ])
+      source.dispose()
+    })
+
+    it("replays a lost receipt after C with the original attempt and reads C", async () => {
+      const { gateway, source, pick, send, retry, publish, shown, submit } = await chat()
+      let receipt: unknown
+      gateway.once(method, async (apply) => {
+        receipt = apply()
+        throw new NessaConnectionClosedError(1006, "")
+      })
+      pick(b)
+      expect(await send("m")).toBe("unknown")
+      await publish(c)
+      gateway.once(method, async () => receipt)
+      expect(await retry()).toBe("sent")
+      const requests = gateway.calls.filter((call) => call.method === method)
+      expect(requests).toHaveLength(2)
+      expect(requests[1]).toEqual(requests[0])
+      expect(shown()).toEqual({ provider: c.provider, modelId: c.modelId })
+      expect(submit().map((call) => call.args[4])).toMatchObject([expected(b)])
+      source.dispose()
+    })
+
+    it.each(["timeout", "refusal", "missing pair"])(
+      "retries the snapshot after %s without repeating an applied change",
+      async (failure) => {
+        const {
+          gateway,
+          source,
+          store,
+          advance,
+          pick,
+          send,
+          retry,
+          submit,
+          commit,
+          shown,
+        } = await chat()
+        const stalled = deferred()
+        gateway.once("subscribe", async (normal) => {
+          if (failure === "timeout") await stalled.promise
+          if (failure === "refusal") throw rpcCode("unavailable")
+          if (failure === "missing pair") gateway.views.set(sessionId, view(sessionId))
+          return normal()
+        })
+        pick(b)
+        const pending = send("m")
+        if (failure === "timeout") {
+          await advance(timing.callMs)
+          stalled.resolve()
+        }
+        expect(await pending).not.toBe("sent")
+        expect(submit()).toEqual([])
+        expect(store.getState().workspace.modelChoices[sessionId]?.state).toBe(
+          "refresh-required",
+        )
+        const [failed] = store.getState().workspace.outbox[sessionId]
+        expect(failed.delivery).toMatchObject({ state: "failed", selectionApplied: true })
+        expect(failed.attempt).toBeUndefined()
+        commit(c)
+        const before = subscribesOf(gateway, sessionId).length
+        expect(await retry()).toBe("sent")
+        expect(subscribesOf(gateway, sessionId).slice(before)).toEqual([{}])
+        expect(gateway.count("setModel") + gateway.count("switchAgent")).toBe(1)
+        expect(submit().map((call) => call.args[4])).toMatchObject([expected(b)])
+        expect(shown()).toEqual({ provider: c.provider, modelId: c.modelId })
+        source.dispose()
+      },
+    )
   })
 })

@@ -298,8 +298,7 @@ async fn source_visible_commit_before_lost_ack_retries_same_generation_once() {
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     });
     manager.begin_dispatch(&active_id);
     let waiting = manager.clone();
@@ -404,8 +403,7 @@ async fn measure_growing_history_message_commit_latency() {
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     let mut latencies = Vec::new();
@@ -570,8 +568,7 @@ async fn measure_save_cost_as_history_grows() {
             attachment: Arc::new(AttachmentLease::empty()),
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
-            switching: std::sync::Mutex::new(None),
-            restarting: std::sync::Mutex::new(None),
+            expected: std::sync::Mutex::new(None),
         };
         manager.begin_dispatch(&active_id);
         let mut saves = Vec::new();
@@ -663,8 +660,7 @@ async fn dense_control_output_flushes_before_the_record_body_limit_and_reopens()
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     for _ in 0..7 {
@@ -923,8 +919,7 @@ async fn manager_asked(
         attachment: Arc::new(AttachmentLease::empty()),
         open_fresh_context: AtomicBool::new(false),
         handoff: std::sync::Mutex::new(None),
-        switching: std::sync::Mutex::new(None),
-        restarting: std::sync::Mutex::new(None),
+        expected: std::sync::Mutex::new(None),
     };
     manager.begin_dispatch(&active_id);
     (manager, lease, active_id)
@@ -1022,6 +1017,7 @@ async fn queued_admission_resets_consumed_message_cadence() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor),
+                steering_failure: None,
                 at_ms: None,
             },
             SubmissionMode::Queued,
@@ -1343,6 +1339,7 @@ async fn admission_saves_a_steering_target_with_its_offset_or_refuses_it() {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor.clone()),
+                steering_failure: None,
                 at_ms: None,
             },
         )
@@ -3061,6 +3058,7 @@ mod note_records {
                     stage: InvocationStage::Queued,
                     cause: SchedulingCause::Submitted,
                     actor: Some(actor),
+                    steering_failure: None,
                     at_ms: None,
                 },
                 SubmissionMode::Queued,
@@ -3427,6 +3425,7 @@ async fn evidence_preparation_preserves_retained_refusal_across_failed_save_and_
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(queued_actor.clone()),
+                steering_failure: None,
                 at_ms: None,
             },
             SubmissionMode::Queued,
@@ -3580,12 +3579,35 @@ async fn lease_record_preparation_preserves_a_selected_fresh_context() {
 }
 
 #[tokio::test]
+async fn a_switch_checks_its_prior_identity_before_preparation() {
+    let (mut manager, lease, _) = manager(1).await;
+    let saved = lease.load().await.unwrap().snapshot().unwrap().clone();
+    manager.expect_handoff(HandoffIntent::Switch {
+        before: ProviderIdentity::new(
+            saved.provider.name(),
+            saved.provider.model_id(),
+            "other-context",
+        )
+        .unwrap(),
+        actor: ActionContext::new("person", "panel", "switch").unwrap(),
+        at_ms: 42,
+    });
+    assert!(matches!(
+        manager.prepare(&RecordOnlyProvider).await,
+        Err(AgentError::Storage(StorageError::IdentityMismatch))
+    ));
+    assert!(!manager.switching());
+    assert_eq!(lease.load().await.unwrap().snapshot(), Some(&saved));
+}
+
+#[tokio::test]
 async fn lease_record_preparation_preserves_a_pending_and_selected_switch() {
     let (mut manager, lease, _) = manager(0).await;
     let before = lease.load().await.unwrap().snapshot().unwrap().clone();
     let actor = ActionContext::new("person", "panel", "original-switch").unwrap();
     let at_ms = 731;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: before.provider.clone(),
         actor: actor.clone(),
         at_ms,
     });
@@ -3600,16 +3622,111 @@ async fn lease_record_preparation_preserves_a_pending_and_selected_switch() {
         "cleanup must leave the requested provider switch available"
     );
     assert!(manager.open_fresh_context.load(Ordering::Relaxed));
+    assert!(manager.switching());
     assert_eq!(
-        *manager.switching.lock().unwrap(),
-        Some((actor.clone(), at_ms))
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Switch {
+            actor: actor.clone(),
+            at_ms,
+        })
     );
     manager
         .prepare_for_lease_record(&RecordOnlyProvider)
         .await
         .unwrap();
     assert!(manager.open_fresh_context.load(Ordering::Relaxed));
-    assert_eq!(*manager.switching.lock().unwrap(), Some((actor, at_ms)));
+    assert!(manager.switching());
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Switch { actor, at_ms })
+    );
+    assert_eq!(lease.load().await.unwrap().snapshot().unwrap(), &before);
+}
+
+#[tokio::test]
+async fn expected_handoff_slot_holds_at_most_one_kind_and_preserves_restart_across_cleanup() {
+    struct SameProvider;
+    impl AgentProvider for SameProvider {
+        fn harness_host_identity(
+            &self,
+        ) -> crate::application::agent_execution::providers::HarnessHostIdentity<'_> {
+            panic!("evidence preparation does not acquire a host")
+        }
+        fn identity(&self) -> ProviderIdentity {
+            ProviderIdentity::new("fixture", "model", "workspace").unwrap()
+        }
+        fn capabilities(
+            &self,
+        ) -> &crate::domain::effective_capabilities::value_objects::EffectiveCapabilities {
+            panic!("evidence preparation does not inspect capabilities")
+        }
+        fn open(
+            &self,
+            _: ProviderOpenRequest,
+        ) -> crate::application::agent_execution::providers::ProviderOpenFuture<'_> {
+            panic!("evidence preparation does not open a provider")
+        }
+    }
+    let (mut manager, lease, _) = manager(1).await;
+    let before = lease.load().await.unwrap().snapshot().unwrap().clone();
+    let switch_actor = ActionContext::new("person", "panel", "switch-req").unwrap();
+    manager.expect_handoff(HandoffIntent::Switch {
+        before: before.provider.clone(),
+        actor: switch_actor.clone(),
+        at_ms: 100,
+    });
+    assert_eq!(
+        manager.prepare(&RecordOnlyProvider).await.unwrap(),
+        ProviderContext::Absent
+    );
+    assert!(manager.switching());
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Switch {
+            actor: switch_actor,
+            at_ms: 100,
+        })
+    );
+
+    let restart_actor = ActionContext::new("person", "panel", "restart-req").unwrap();
+    manager.expect_handoff(HandoffIntent::Restart {
+        actor: restart_actor.clone(),
+        at_ms: 200,
+    });
+    manager
+        .prepare_for_lease_record(&SameProvider)
+        .await
+        .unwrap();
+    assert!(manager.switching());
+    assert_eq!(
+        manager.prepare(&SameProvider).await.unwrap(),
+        ProviderContext::Absent
+    );
+    assert!(!manager.switching());
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Restart {
+            actor: restart_actor.clone(),
+            at_ms: 200,
+        })
+    );
+    manager
+        .prepare_for_lease_record(&RecordOnlyProvider)
+        .await
+        .unwrap();
+    assert!(manager.open_fresh_context.load(Ordering::Relaxed));
+    assert_eq!(
+        *manager.expected.lock().unwrap(),
+        Some(ExpectedHandoff::Restart {
+            actor: restart_actor,
+            at_ms: 200,
+        })
+    );
+
+    let _ = manager.prepare(&SameProvider).await.unwrap();
+    assert!(!manager.open_fresh_context.load(Ordering::Relaxed));
+    assert!(!manager.switching());
+    assert_eq!(*manager.expected.lock().unwrap(), None);
     assert_eq!(lease.load().await.unwrap().snapshot().unwrap(), &before);
 }
 
@@ -3623,6 +3740,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(record.actor.clone()),
+        steering_failure: None,
         at_ms: None,
     };
     let interrupted = InvocationSchedulingEvent {
@@ -3632,6 +3750,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::Interrupted,
         actor: None,
+        steering_failure: None,
         at_ms: None,
     };
     let declined = InvocationSchedulingEvent {
@@ -3641,6 +3760,7 @@ fn prepared_decline_record(applied: bool, acknowledged: bool) -> InvocationRecor
         stage: InvocationStage::Cancelled,
         cause: SchedulingCause::NotResumed,
         actor: Some(ActionContext::new("person", "panel", "original-close").unwrap()),
+        steering_failure: None,
         at_ms: None,
     };
     record.scheduling = vec![queued, interrupted];

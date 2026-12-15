@@ -1091,6 +1091,13 @@ describe("a conversation view as a transcript", () => {
             from: { agent: "claude", model: "claude-opus-5" },
             to: { agent: "codex", model: "gpt-6-astra" },
           },
+          {
+            handoffId: "restart",
+            kind: "restart",
+            atMs: 3,
+            afterExecutionId: "e2",
+            to: { model: "gpt-6-astra" },
+          },
           // After a turn the bounded view left out: older than every turn shown.
           {
             handoffId: "dropped",
@@ -1122,6 +1129,7 @@ describe("a conversation view as a transcript", () => {
       [handoffId("switch"), "handoff"],
       [inputId("e2"), "user"],
       [replyId("e2"), "agent"],
+      [handoffId("restart"), "handoff"],
     ])
     const lines = transcript.messages.flatMap((message) =>
       message.role === "handoff" ? [message.handoff] : [],
@@ -1138,9 +1146,10 @@ describe("a conversation view as a transcript", () => {
         from: { agent: "claude", model: "claude-opus-5" },
         to: { agent: "codex", model: "gpt-6-astra" },
       },
+      { kind: "restart", to: { model: "gpt-6-astra" } },
     ])
     expect(messageText(transcript.messages[0]!)).toBe("Plan a trip")
-    expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(11)
+    expect(new Set(transcript.messages.map((message) => message.id)).size).toBe(12)
   })
 
   it("ends with one line when more records could not be read than the view lists", () => {

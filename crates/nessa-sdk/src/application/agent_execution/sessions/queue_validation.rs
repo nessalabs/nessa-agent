@@ -124,6 +124,10 @@ impl QueueReplay {
                 let (record, edge) = checkpoint.expect("single-input event");
                 if edge.stage != InvocationStage::Queued
                     || edge.kind != *kind
+                    || record.ending().is_some_and(|ending| {
+                        ending.steering_failure.is_some()
+                            || ending.stage == InvocationStage::Injected
+                    })
                     || entry.actor.as_ref() != Some(&record.actor)
                 {
                     return Err(corrupt("queue admission disagrees with submitted input"));
@@ -230,6 +234,10 @@ impl QueueReplay {
     /// fact, even when a later queue decision would make the final snapshot valid.
     pub(super) fn selected(&self, id: &ExecutionId) -> bool {
         self.selected.contains(id)
+    }
+
+    pub(super) fn admitted(&self, id: &ExecutionId) -> bool {
+        self.queue.admitted(id)
     }
 
     pub(super) fn validate_current_checkpoint(

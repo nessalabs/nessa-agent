@@ -260,4 +260,28 @@ export const probes = [
         '~(acct["a2"] = "gone" /\\ committed = "a2" /\\ chat = "live" /\\ ver = 0)',
       ),
   },
+  {
+    document,
+    name: "Attach and save a switch handoff without verifying the prepared agent's approval mode matches target_mode",
+    expectedRules: ["SwitchModeIsTheRowsMode"],
+    mutate: (spec) => flip(spec, "VerifyBeforeAttach", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Allow public switchAgent to admit a same-agent switch",
+    expectedRules: ["SameAgentSwitchOnlyBySetModel"],
+    mutate: (spec) => flip(spec, "OriginChecked", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Require the initiator's selection lock before settling a saved switch",
+    expectedRules: ["SettlementNeedsNoInitiator"],
+    mutate: (spec) => flip(spec, "SettleLockFree", "TRUE", "FALSE"),
+  },
+  {
+    document,
+    name: "Release the selection lock between a refused live change and T-fallback",
+    expectedRules: ["NoAdmissionBetweenFailureAndHandoff"],
+    mutate: (spec) => flip(spec, "HoldThroughFallback", "TRUE", "FALSE"),
+  },
 ]

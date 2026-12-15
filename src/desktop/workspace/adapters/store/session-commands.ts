@@ -1,10 +1,19 @@
+import { addListener, type UnknownAction } from "@reduxjs/toolkit"
+import type { DesktopStore } from "../../../store"
 import type { SignInAgent } from "../../../../provider-authentication/model/recovery"
 /**
  * The session commands: what the source is asked to do to a session — send,
  * answer, stop, pin, archive, rename, delete — and whether this host can
  * open a provider's login. Re-exported by `commands.ts`, the one list.
  */
-import { applyStagedModel, modelChanging } from "./model-commands"
+import {
+  acceptSelection,
+  applyStagedModel,
+  modelChanging,
+  retryModelRefresh,
+  selectionForMessage,
+  modelUnsettled,
+} from "./model-commands"
 import {
   atWork,
   messageText,
@@ -21,6 +30,7 @@ import {
   type WorkspaceDependencies,
 } from "../../application/ports"
 import type { WorkspaceFailureReason } from "../../model/failure"
+import { sameSelection } from "../../model/model-choice"
 import type { ModelRef } from "../../model/workspace-index"
 import type { TranscriptQuestion } from "../../model/transcript"
 import type { ArtifactAsk } from "../../model/artifacts"
@@ -50,6 +60,7 @@ import {
   entry,
   holdsOutboxEntry,
   modelForNextTurn,
+  viewSelection,
   onScreen,
   sessionOf,
   type ComposerDraft,
@@ -63,7 +74,7 @@ import {
   profileBindingAnswered,
   readChatProfiles,
   profileToBindNow,
-  profileStartNow,
+  profileTurnNow,
   chatProfilesSettled,
   teamChat,
   startsIn,
@@ -109,10 +120,11 @@ function deliver(
     const session = sessionOf(state, sessionId)
     const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
     if (!session || !holdsOutboxEntry(state, sessionId, message)) return "not-asked"
-    const profileStart = knownToSource(session)
-      ? undefined
-      : profileStartNow(state, sessionId)
-    const runsOn = profileStart?.model ?? model
+    if (dispatch(refuseStaleAnswer(sessionId, message))) return "stale"
+    const profile = profileTurnNow(state, sessionId)
+    const profileStart = knownToSource(session) ? undefined : profile
+    const runsOn = profile?.model ?? model
+    const selection = profile?.selection ?? message.selection
     if (!knownToSource(session) && teamChat(state, sessionId) && !profileStart) {
       dispatch(
         sendFailed({
@@ -160,10 +172,15 @@ function deliver(
         initiator,
         messageId: message.id,
         text: messageText(message),
+        ...(message.expectedAskId === undefined
+          ? {}
+          : { expectedAskId: message.expectedAskId }),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         ...(message.artifact ? { artifact: message.artifact } : {}),
         model: runsOn,
+        ...(selection ? { selection } : {}),
+        ...(message.queued ? { queued: true } : {}),
         ...(binding && profileRequestId !== undefined
           ? {
               profileId: binding.profileId,
@@ -205,6 +222,11 @@ function deliver(
       return "sent"
     } catch (error) {
       const reason = failureReason(error)
+      const uncertain =
+        message.expectedAskId !== undefined && error instanceof WorkspaceSourceError
+          ? error.uncertain
+          : undefined
+      const outcome = messageOutcome(reason, uncertain)
       if (stillHeld())
         dispatch(
           sendFailed({
@@ -212,6 +234,9 @@ function deliver(
             messageId: message.id,
             reason,
             model: runsOn,
+            ...(message.expectedAskId !== undefined && outcome === "unknown"
+              ? { failureAt: "answer-unconfirmed" as const }
+              : {}),
             diagnostic:
               error instanceof WorkspaceSourceError
                 ? error.diagnostic
@@ -223,7 +248,7 @@ function deliver(
                   },
           }),
         )
-      return outcomeOf(reason)
+      return outcome
     }
   }
 }
@@ -234,7 +259,39 @@ function deliver(
  * outbox, marked not sent — or `not-asked`: nothing to send, or no session
  * or draft to send it to.
  */
-export type SendOutcome = "sent" | "refused" | "unknown" | "not-asked"
+export type SendOutcome =
+  "sent" | "refused" | "unknown" | "not-asked" | "waiting" | "stale"
+
+function messageOutcome(reason: WorkspaceFailureReason, uncertain?: boolean) {
+  if (uncertain) return "unknown"
+  if (reason === "not-waiting") return "stale"
+  return uncertain === false ? "refused" : outcomeOf(reason)
+}
+
+export function refuseStaleAnswer(
+  sessionId: string,
+  message: TurnMessage,
+): WorkspaceCommand<boolean> {
+  return (dispatch, getState) => {
+    if (
+      message.expectedAskId === undefined ||
+      sessionOf(getState().workspace, sessionId)?.ask?.askId === message.expectedAskId
+    )
+      return false
+    dispatch(
+      sendFailed({
+        sessionId,
+        messageId: message.id,
+        reason: "not-waiting",
+        diagnostic: {
+          code: "stale_permission",
+          message: "This question is no longer waiting.",
+        },
+      }),
+    )
+    return true
+  }
+}
 
 /**
  * Sends a message. It shows at once in the outbox, marked as sending; a draft
@@ -246,6 +303,7 @@ export function sendMessage({
   text,
   initiator,
   messageId,
+  expectedAskId,
   spoken = false,
   selection,
   artifact,
@@ -257,32 +315,53 @@ export function sendMessage({
    * execution id is the message's); otherwise a new one.
    */
   messageId?: string
+  expectedAskId?: string
 } & (
   | { initiator: Initiator; text: string; spoken?: boolean; selection?: never }
   | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
 )): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState, { now, newId }) => {
     const content = (selection?.draft?.text ?? text ?? "").trim()
+    if (!content && !selection?.imageIds?.length) return "not-asked"
+    const before = getState().workspace
+    if (entry(before.modelChoices, sessionId)?.state === "refresh-required") {
+      const pick = entry(before.stagedModels, sessionId)
+      if (
+        !(await dispatch(retryModelRefresh(sessionId))) ||
+        entry(getState().workspace.stagedModels, sessionId) !== pick
+      )
+        return "not-asked"
+    }
     const state = getState().workspace
     const model = modelForNextTurn(state, sessionId)
-    if (
-      (!content && !selection?.imageIds?.length) ||
-      !model ||
-      !hasCurrentHome(state, sessionId) ||
-      modelChanging(state, sessionId)
-    )
+    if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
       return "not-asked"
+    const team = teamChat(state, sessionId)
+    const session = sessionOf(state, sessionId)
+    const target =
+      team && session && knownToSource(session)
+        ? profileTurnNow(state, sessionId)?.selection
+        : selectionForMessage(state, sessionId, model)
+    if (session && knownToSource(session) && !team && !target) return "not-asked"
+    const previous = entry(state.outbox, sessionId)
+    const takesPick =
+      entry(state.stagedModels, sessionId) === model &&
+      !previous?.some(
+        (row) => row.delivery?.state === "waiting" && row.delivery.model === model,
+      )
     const message: TurnMessage = {
+      ...(expectedAskId === undefined ? {} : { expectedAskId }),
+      ...(target ? { selection: target } : {}),
+      ...(target && !team ? { selectionIntent: takesPick ? "pick" : "guard" } : {}),
       id: messageId ?? newId(),
       role: "user",
       at: now(),
       parts: [{ kind: "text", text: content }],
       ...(spoken ? { spoken: true as const } : {}),
       ...(artifact ? { artifact } : {}),
-      ...(teamChat(state, sessionId) ? { defaultProfileRequestId: newId() } : {}),
+      ...(team ? { defaultProfileRequestId: newId() } : {}),
       delivery: { state: "sending" },
     }
-    const previous = entry(getState().workspace.outbox, sessionId)
     dispatch(messageSent({ sessionId, message, initiator, selection }))
     const admitted = entry(getState().workspace.outbox, sessionId)?.find(
       (row) => row.id === message.id && !previous?.includes(row),
@@ -352,12 +431,174 @@ export function addComposerImages({
 /** Takes one image off a session's next message. */
 export const removeComposerImage = workspaceActions.composerImageRemoved
 
-/**
- * Delivers a message already in the outbox after the model staged in its
- * session's composer is applied (`applyStagedModel`): the switch happens
- * when the message is sent, not when the model is picked. A change the
- * source did not confirm marks the message not sent, with why.
- */
+export type AnswerDelivery = Exclude<SendOutcome, "waiting"> | "awaiting-transcript"
+
+const listen = addListener.withTypes<{ workspace: WorkspaceState }>()
+
+function transcriptFrom(action: UnknownAction) {
+  if (workspaceActions.transcriptLoaded.match(action)) return action.payload.transcript
+  if (
+    workspaceActions.updateReceived.match(action) &&
+    action.payload.update.kind === "transcript"
+  )
+    return action.payload.update.transcript
+}
+
+function failedAnswer(message: TurnMessage | undefined) {
+  const delivery = message?.delivery
+  if (delivery?.state === "failed")
+    return delivery.answerUnconfirmed
+      ? "awaiting-transcript"
+      : messageOutcome(delivery.reason, false)
+}
+
+function transcriptConfirms(action: UnknownAction, sessionId: string, messageId: string) {
+  const transcript = transcriptFrom(action)
+  return (
+    transcript?.sessionId === sessionId &&
+    transcript.messages.some((message) => message.id === messageId)
+  )
+}
+
+export function watchUnconfirmedAnswers(
+  store: DesktopStore,
+  retired: (
+    sessionId: string,
+    askId: string,
+    messageId: string,
+    delivered: boolean,
+  ) => void,
+) {
+  return store.dispatch(
+    listen({
+      predicate: (_, current, previous) =>
+        current.workspace.outbox !== previous.workspace.outbox,
+      effect: (action, api) => {
+        const before = api.getOriginalState().workspace.outbox
+        const after = api.getState().workspace.outbox
+        for (const [sessionId, rows] of Object.entries(before)) {
+          const remaining = entry(after, sessionId)
+          if (rows === remaining) continue
+          for (const row of rows) {
+            if (
+              row.expectedAskId === undefined ||
+              row.delivery?.state !== "failed" ||
+              !row.delivery.answerUnconfirmed ||
+              remaining?.some((message) => message.id === row.id)
+            )
+              continue
+            retired(
+              sessionId,
+              row.expectedAskId,
+              row.id,
+              transcriptConfirms(action, sessionId, row.id),
+            )
+          }
+        }
+      },
+    }),
+  )
+}
+
+export function observeAnswerDelivery(
+  store: DesktopStore,
+  sessionId: string,
+  messageId: string,
+  command: WorkspaceCommand<Promise<SendOutcome>>,
+  ended: AbortSignal,
+): Promise<AnswerDelivery | undefined> {
+  const row = (state: WorkspaceState) =>
+    entry(state.outbox, sessionId)?.find((message) => message.id === messageId)
+  return new Promise((resolve) => {
+    if (ended.aborted) return resolve(undefined)
+    let settled = false
+    const finish = (result?: AnswerDelivery) => {
+      if (settled) return
+      settled = true
+      stop()
+      ended.removeEventListener("abort", cancel)
+      resolve(result)
+    }
+    const cancel = () => finish()
+    const stop = store.dispatch(
+      listen({
+        predicate: (_, current, previous) =>
+          current.workspace.outbox !== previous.workspace.outbox,
+        effect: (action, api) => {
+          const before = row(api.getOriginalState().workspace)
+          const after = row(api.getState().workspace)
+          if (after === before) return
+          if (!after) {
+            if (transcriptConfirms(action, sessionId, messageId)) finish("sent")
+            else finish(before?.delivery?.state === "sending" ? "unknown" : "not-asked")
+            return
+          }
+          if (!after.delivery) return finish("sent")
+          if (after.delivery !== before?.delivery && after.delivery.state === "failed")
+            finish(failedAnswer(after))
+        },
+      }),
+    )
+    ended.addEventListener("abort", cancel, { once: true })
+    void store.dispatch(command).then(
+      (result) => {
+        if (settled || result === "waiting") return
+        finish(failedAnswer(row(store.getState().workspace)) ?? result)
+      },
+      (error: unknown) => {
+        if (settled) return
+        console.error("Sending a decision answer failed", error)
+        finish("unknown")
+      },
+    )
+  })
+}
+
+function queuedEntry(state: WorkspaceState, sessionId: string) {
+  return entry(state.outbox, sessionId)?.find(
+    (row) =>
+      row.delivery?.state === "waiting" ||
+      (row.queued &&
+        (row.delivery?.state === "sending" ||
+          (row.delivery?.state === "failed" && row.delivery.selectionApplied))),
+  )
+}
+
+function turnBusy(state: WorkspaceState, sessionId: string) {
+  const transcript = entry(state.transcripts, sessionId)
+  return transcript ? atWork(transcript) : sessionOf(state, sessionId)?.status !== "idle"
+}
+
+export function sendWaitingMessage(sessionId: string): WorkspaceCommand {
+  return (dispatch, getState) => {
+    const state = getState().workspace
+    const next = queuedEntry(state, sessionId)
+    if (
+      next?.delivery?.state !== "waiting" ||
+      dispatch(refuseStaleAnswer(sessionId, next))
+    )
+      return
+    if (
+      turnBusy(state, sessionId) ||
+      modelChanging(state, sessionId) ||
+      entry(state.accessChoices, sessionId)?.state === "changing"
+    )
+      return
+    const { initiator, model, afterRevision } = next.delivery
+    if (
+      afterRevision !== undefined &&
+      (entry(state.transcripts, sessionId)?.revision ?? 0) <= afterRevision
+    )
+      return
+    dispatch(messageResent({ sessionId, messageId: next.id }))
+    const admitted = entry(getState().workspace.outbox, sessionId)?.find(
+      (row) => row.id === next.id && row.delivery?.state === "sending",
+    )
+    if (admitted)
+      void dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
+  }
+}
+
 function deliverOnStagedModel(
   sessionId: string,
   message: TurnMessage,
@@ -365,16 +606,71 @@ function deliverOnStagedModel(
   initiator: Initiator,
 ): WorkspaceCommand<Promise<SendOutcome>> {
   return async (dispatch, getState) => {
-    const staged = await dispatch(applyStagedModel(sessionId, message))
-    if (staged.applied)
-      return dispatch(deliver(sessionId, message, staged.model, initiator))
-    if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"
+    if (
+      entry(getState().workspace.modelChoices, sessionId)?.state === "refresh-required" &&
+      !(await dispatch(retryModelRefresh(sessionId, message)))
+    ) {
+      if (!holdsOutboxEntry(getState().workspace, sessionId, message)) return "not-asked"
+      dispatch(
+        sendFailed({ sessionId, messageId: message.id, model, reason: "unavailable" }),
+      )
+      return "unknown"
+    }
+    const state = getState().workspace
+    if (!holdsOutboxEntry(state, sessionId, message)) return "not-asked"
+    if (dispatch(refuseStaleAnswer(sessionId, message))) return "stale"
+    if (teamChat(state, sessionId))
+      return dispatch(deliver(sessionId, message, model, initiator))
+    const ahead = queuedEntry(state, sessionId)
+    const current = viewSelection(state, sessionId)
+    const changing =
+      message.selection &&
+      (message.attempt ||
+        modelUnsettled(state, sessionId) ||
+        !current ||
+        !sameSelection(current, message.selection))
+    if ((ahead && ahead !== message) || (changing && turnBusy(state, sessionId))) {
+      dispatch(
+        workspaceActions.messageWaiting({
+          sessionId,
+          messageId: message.id,
+          delivery: { state: "waiting", model, initiator },
+        }),
+      )
+      return "waiting"
+    }
+    const staged = await dispatch(applyStagedModel(sessionId, message, model, initiator))
+    const held = entry(getState().workspace.outbox, sessionId)?.find(
+      (row) =>
+        row.id === message.id &&
+        row.delivery?.state === "sending" &&
+        (row === message || (message.selection && row.selection === message.selection)),
+    )
+    if (!held || !staged) return "not-asked"
+    if (staged.state === "ready")
+      return dispatch(deliver(sessionId, held, model, initiator))
+    if (staged.state === "waiting") {
+      dispatch(
+        workspaceActions.messageWaiting({
+          sessionId,
+          messageId: message.id,
+          delivery: {
+            state: "waiting",
+            model,
+            initiator,
+            afterRevision: staged.afterRevision,
+          },
+        }),
+      )
+      return "waiting"
+    }
     dispatch(
       sendFailed({
         sessionId,
         messageId: message.id,
         reason: staged.reason,
         model,
+        failureAt: staged.state,
         ...(staged.diagnostic ? { diagnostic: staged.diagnostic } : {}),
       }),
     )
@@ -395,36 +691,70 @@ export function resendMessage({
   messageId: string
   initiator: Initiator
 }): WorkspaceCommand<Promise<SendOutcome>> {
-  return async (dispatch, getState) => {
+  return async (dispatch, getState, { workspace }) => {
     const state = getState().workspace
     const refused = entry(state.outbox, sessionId)?.find(
-      (message) => message.id === messageId && message.delivery?.state === "failed",
+      (message) => message.id === messageId,
     )
-    const model = modelForNextTurn(state, sessionId)
+    if (refused?.delivery?.state !== "failed") return "not-asked"
+    if (refused.delivery.answerUnconfirmed) return "unknown"
     if (
-      !refused ||
-      !model ||
-      !hasCurrentHome(state, sessionId) ||
-      modelChanging(state, sessionId)
+      refused.delivery.reason === "not-waiting" ||
+      dispatch(refuseStaleAnswer(sessionId, refused))
     )
+      return "stale"
+    const model = refused.selection
+      ? refused.delivery.model
+      : modelForNextTurn(state, sessionId)
+    if (!model || !hasCurrentHome(state, sessionId) || modelChanging(state, sessionId))
       return "not-asked"
+    if (entry(state.modelChoices, sessionId)?.state === "refresh-required") {
+      if (!(await dispatch(retryModelRefresh(sessionId, refused)))) return "unknown"
+      if (
+        !holdsOutboxEntry(getState().workspace, sessionId, refused) ||
+        modelChanging(getState().workspace, sessionId)
+      )
+        return "not-asked"
+    } else if (refused.delivery.diagnostic?.code === "selection_changed") {
+      try {
+        const transcript = await workspace.transcript(sessionId, "fresh")
+        if (!holdsOutboxEntry(getState().workspace, sessionId, refused))
+          return "not-asked"
+        if (teamChat(getState().workspace, sessionId)) {
+          dispatch(workspaceActions.transcriptLoaded({ transcript }))
+          const refreshed = await dispatch(readChatProfiles(sessionId, true))
+          if (!refreshed) return "unknown"
+          if (!profileTurnNow(getState().workspace, sessionId)) return "not-asked"
+        } else dispatch(acceptSelection(sessionId, transcript))
+      } catch (error) {
+        return outcomeOf(failureReason(error))
+      }
+      const current = getState().workspace
+      if (
+        !holdsOutboxEntry(current, sessionId, refused) ||
+        modelChanging(current, sessionId)
+      )
+        return "not-asked"
+    }
     dispatch(messageResent({ sessionId, messageId }))
     const admitted = entry(getState().workspace.outbox, sessionId)?.find(
       (row) => row.id === messageId && row.delivery?.state === "sending",
     )
     if (!admitted) return "not-asked"
+    if (refused.delivery.selectionApplied)
+      return dispatch(deliver(sessionId, admitted, model, initiator))
     return dispatch(deliverOnStagedModel(sessionId, admitted, model, initiator))
   }
 }
 
 export function retryOpening({
   sessionId,
-  initiator,
+  retry,
 }: {
   sessionId: string
-  initiator: Initiator
+  retry: (messageId: string) => Promise<void>
 }): WorkspaceCommand<Promise<"started" | "refused">> {
-  return async (dispatch, getState, { workspace }) => {
+  return async (_, getState, { workspace }) => {
     const started = workspace.startFresh
       ? await workspace.startFresh(sessionId).catch(() => false)
       : false
@@ -432,8 +762,7 @@ export function retryOpening({
       entry(getState().workspace.outbox, sessionId)?.filter((message) =>
         refusedOpening(message.delivery),
       ) ?? []
-    for (const message of refused)
-      await dispatch(resendMessage({ sessionId, messageId: message.id, initiator }))
+    for (const message of refused) await retry(message.id)
     return started ? "started" : "refused"
   }
 }

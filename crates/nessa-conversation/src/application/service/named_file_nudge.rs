@@ -298,8 +298,8 @@ impl ConversationService {
             return;
         }
         let permit = Arc::new(SubmissionPermit {
-            _threads: threads,
-            _admission: admission,
+            profile: Default::default(),
+            _outer: Some((threads, admission)),
             _selection: self.inner.records.mode_changes().lock(conversation).await,
         });
         match audit

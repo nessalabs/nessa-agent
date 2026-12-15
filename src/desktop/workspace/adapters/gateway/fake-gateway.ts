@@ -808,6 +808,10 @@ export function fakeGateway(
             {
               executionId: prepared.executionId,
               requestId: prepared.requestId,
+              ...(prepared.expectedAskId
+                ? { expectedAskId: prepared.expectedAskId }
+                : {}),
+              expectedSelection: prepared.expectedSelection,
               // Named only when the message carries other files.
               ...(prepared.uploads.length ? { uploads: prepared.uploads } : {}),
               ...(prepared.mode === "steering" ? { mode: "steering" } : {}),
@@ -941,6 +945,7 @@ export function fakeGateway(
           if (current)
             views.set(id, {
               ...current,
+              model,
               runtime: current.runtime && { ...current.runtime, model },
             })
           return {
@@ -978,7 +983,7 @@ export function fakeGateway(
             ],
             runtime: current.runtime && { ...current.runtime, agent, model },
           })
-          return { requestId, applied: true }
+          return { requestId, applied: true, approvalMode: current.approvalMode }
         }) as never,
       // As the gateway: a new conversation on the source's model, whose view
       // lists the source's turns as the fork it began as, and says nothing

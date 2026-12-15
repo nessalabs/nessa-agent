@@ -9,6 +9,7 @@
 import { NessaRpcError, type ConversationApi, type OwnerDecision } from "@nessa/client"
 import type { DecisionSource } from "../../application/ports"
 import type { Decision, DecisionOutcome } from "../../model/decisions"
+import { parseQualifiedId } from "../../model/gateway-id"
 import { askFrom } from "./gateway-views"
 
 /** What reading decisions asks of the window's gateway client. */
@@ -16,16 +17,27 @@ export interface DecisionsClient {
   readonly conversation: Pick<ConversationApi, "decisions" | "pauseAutoPick">
 }
 
+export function asDecisionsClient(client: object): DecisionsClient {
+  const { conversation } = client as Partial<DecisionsClient>
+  if (!conversation?.decisions || !conversation.pauseAutoPick)
+    throw new Error("This gateway cannot read a chat's decisions.")
+  return { conversation }
+}
+
 export function decisionsGateway({
   connected,
 }: {
-  connected: () => Promise<DecisionsClient>
+  connected: (gatewayId: string) => Promise<DecisionsClient>
 }): DecisionSource {
+  const reach = async (sessionId: string) => {
+    const { gatewayId, rawId } = parseQualifiedId(sessionId)
+    return { conversation: (await connected(gatewayId)).conversation, rawId }
+  }
   return {
     async decisions(sessionId) {
-      const client = await connected()
+      const { conversation, rawId } = await reach(sessionId)
       try {
-        const { decisions } = await client.conversation.decisions(sessionId)
+        const { decisions } = await conversation.decisions(rawId)
         return decisions.map(decisionFrom)
       } catch (error) {
         if (error instanceof NessaRpcError && error.code === "conversation_not_found")
@@ -34,7 +46,8 @@ export function decisionsGateway({
       }
     },
     async pauseAutoPick(sessionId, askId, paused) {
-      return (await connected()).conversation.pauseAutoPick(sessionId, askId, paused)
+      const { conversation, rawId } = await reach(sessionId)
+      return conversation.pauseAutoPick(rawId, askId, paused)
     },
   }
 }

@@ -45,7 +45,7 @@ async fn open(
     provider: Arc<dyn AgentProvider>,
     storage_path: &Path,
     id: &SessionId,
-    switching: bool,
+    before: Option<ProviderIdentity>,
 ) -> Result<(Agent, Arc<RecordStorage>), AgentError> {
     // Reconstruct the adapter as well as the native process: a previous
     // in-memory snapshot cannot provide the admission watermark on reopen.
@@ -57,8 +57,9 @@ async fn open(
     )
     .await
     .unwrap();
-    if switching {
+    if let Some(before) = before {
         manager.expect_handoff(HandoffIntent::Switch {
+            before,
             actor: ActionContext::new("fixture-host", "fixture-tests", "switch-current-context")
                 .unwrap(),
             at_ms: 5,
@@ -96,9 +97,7 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
     let storage_root = tempfile::tempdir().unwrap();
     let storage_path = storage_root.path().join("sessions");
     let id = SessionId::new("current-context-admission").unwrap();
-    let (first, first_storage) = open(prior.clone(), &storage_path, &id, false)
-        .await
-        .unwrap();
+    let (first, first_storage) = open(prior.clone(), &storage_path, &id, None).await.unwrap();
     assert_eq!(
         first
             .invoke(
@@ -122,9 +121,14 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
     }
     let current = Arc::new(provider(config, &model));
     assert_ne!(prior.identity(), current.identity());
-    let (second, second_storage) = open(current.clone(), &storage_path, &id, switching)
-        .await
-        .unwrap();
+    let (second, second_storage) = open(
+        current.clone(),
+        &storage_path,
+        &id,
+        switching.then(|| prior.identity()),
+    )
+    .await
+    .unwrap();
     let fresh = second.session_manager().snapshot().await.unwrap();
     assert_eq!(fresh.invocations, old.invocations);
     assert_eq!(fresh.provider, current.identity());
@@ -155,7 +159,7 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
     second.close(close_action()).await.unwrap();
     drop(second);
     second_storage.shutdown().await.unwrap();
-    let (third, third_storage) = open(current.clone(), &storage_path, &id, false)
+    let (third, third_storage) = open(current.clone(), &storage_path, &id, None)
         .await
         .unwrap();
     let restored = third.session_manager().snapshot().await.unwrap();
@@ -199,7 +203,7 @@ async fn current_context_survives_cold_reopen(switching: bool, used: bool) {
         // opening the adapter anew must retain the original invocation evidence.
         std::fs::remove_file(root.path().join("saved-session")).unwrap();
         std::fs::write(root.path().join("new-session-refused"), "").unwrap();
-        let error = open(current, &storage_path, &id, false)
+        let error = open(current, &storage_path, &id, None)
             .await
             .err()
             .expect("missing used context must fail");
@@ -250,7 +254,7 @@ async fn admission_while_fresh_context_opens_still_requires_native_resume_after_
     let storage_root = tempfile::tempdir().unwrap();
     let storage_path = storage_root.path().join("sessions");
     let id = SessionId::new("admission-during-native-open").unwrap();
-    let (first, first_storage) = open(original, &storage_path, &id, false).await.unwrap();
+    let (first, first_storage) = open(original, &storage_path, &id, None).await.unwrap();
     assert_eq!(
         first
             .invoke(
@@ -327,7 +331,7 @@ async fn admission_while_fresh_context_opens_still_requires_native_resume_after_
     drop(agent);
     storage.shutdown().await.unwrap();
 
-    let (restored, restored_storage) = open(current, &storage_path, &id, false).await.unwrap();
+    let (restored, restored_storage) = open(current, &storage_path, &id, None).await.unwrap();
     let after = restored.session_manager().snapshot().await.unwrap();
     assert_eq!(after.provider_context, used.provider_context);
     assert_eq!(after.invocations, used.invocations);
@@ -356,7 +360,7 @@ async fn withdrawal_while_fresh_context_opens_preserves_admitted_work_after_rest
     let storage_root = tempfile::tempdir().unwrap();
     let storage_path = storage_root.path().join("sessions");
     let id = SessionId::new("withdrawal-during-native-open").unwrap();
-    let (first, first_storage) = open(original, &storage_path, &id, false).await.unwrap();
+    let (first, first_storage) = open(original, &storage_path, &id, None).await.unwrap();
     assert_eq!(
         first
             .invoke(
@@ -462,7 +466,7 @@ async fn withdrawal_while_fresh_context_opens_preserves_admitted_work_after_rest
         Some(old.provider_context.recorded().unwrap().as_str())
     );
     std::fs::write(root.path().join("new-session-refused"), "").unwrap();
-    let error = open(current, &storage_path, &id, false)
+    let error = open(current, &storage_path, &id, None)
         .await
         .err()
         .expect("admitted then withdrawn work still requires the saved native context");

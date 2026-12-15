@@ -441,6 +441,14 @@ export function inMemorySource(
       )
     )
       return
+    if (
+      message.expectedAskId !== undefined &&
+      message.expectedAskId !== existing?.ask?.askId
+    )
+      throw new WorkspaceSourceError("not-waiting", undefined, {
+        code: "stale_permission",
+        message: "This question is no longer waiting.",
+      })
     const found = stateOf(message.sessionId)
     const reply = replyTo(
       message.text,

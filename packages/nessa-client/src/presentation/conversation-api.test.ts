@@ -1,3 +1,6 @@
+import { productMethodResults } from "../generated/product-shapes.js"
+import { checkedAnswer } from "../protocol/product-shape.js"
+import { conversationMutation } from "../protocol/conversation-validate.js"
 import { questionTargets } from "../application/question-target.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import { expect, it, vi } from "vitest"
@@ -434,11 +437,12 @@ it("switches a conversation's agent under its own request identity", async () =>
   const request = vi.fn(async (_method: string, params: unknown) => ({
     requestId: (params as { requestId: string }).requestId,
     applied: true,
+    approvalMode: "auto",
   }))
   const api = createConversationApi({ request }, () => "switch")
   await expect(
     api.switchAgent(conversationId, "codex", "gpt-5.5-codex"),
-  ).resolves.toEqual({ requestId: "switch", applied: true })
+  ).resolves.toEqual({ requestId: "switch", applied: true, approvalMode: "auto" })
   expect(request).toHaveBeenCalledWith("conversation.switchAgent", {
     conversationId,
     requestId: "switch",
@@ -446,9 +450,95 @@ it("switches a conversation's agent under its own request identity", async () =>
     model: "gpt-5.5-codex",
   })
   expect(() => api.switchAgent("not-a-uuid", "codex", "m")).toThrow(TypeError)
-  request.mockResolvedValueOnce({ requestId: "other", applied: true })
+  request.mockResolvedValueOnce({
+    requestId: "other",
+    applied: true,
+    approvalMode: "auto",
+  })
   await expect(api.switchAgent(conversationId, "codex", "m")).rejects.toThrow()
 })
+it("[MODEL-070|test|client-decodes-switch-result-and-mutation-users] checks the mode only for switch receipts", async () => {
+  const request = vi.fn()
+  const api = createConversationApi({ request }, () => "switch")
+  for (const response of [
+    { requestId: "switch", applied: true, approvalMode: "ask" },
+    { requestId: "switch", applied: false },
+  ]) {
+    request.mockResolvedValueOnce(response)
+    await expect(api.switchAgent(conversationId, "codex", "m")).resolves.toEqual(response)
+  }
+  for (const response of [
+    { requestId: "switch", applied: true },
+    { requestId: "switch", applied: false, approvalMode: "ask" },
+    { requestId: "switch", applied: true, approvalMode: "invented" },
+  ]) {
+    request.mockResolvedValueOnce(response)
+    await expect(api.switchAgent(conversationId, "codex", "m")).rejects.toBeInstanceOf(
+      NessaConversationControlError,
+    )
+  }
+  const mutations = Object.entries(productMethodResults).filter(([, results]) =>
+    results?.includes("ConversationMutationResult"),
+  )
+  expect(mutations).toHaveLength(15)
+  for (const [method] of mutations)
+    for (const applied of [true, false]) {
+      const response = { requestId: "action", applied }
+      expect(conversationMutation(checkedAnswer(method, response), "action")).toEqual(
+        response,
+      )
+    }
+})
+
+it.each(["queued", "steering"] as const)(
+  "copies and checks expected selection before a %s submission",
+  async (mode) => {
+    const request = vi
+      .fn()
+      .mockRejectedValue(new NessaRpcError("selection_changed", "changed"))
+    const api = createConversationApi({ request }, () => "command")
+    const expectedSelection = { agent: "claude", model: "original" }
+    const prepared = api.prepare(conversationId, "hello", [], [], {
+      expectedSelection,
+      mode,
+    })
+    expectedSelection.model = "edited"
+    expect(Object.isFrozen(prepared.expectedSelection)).toBe(true)
+    await expect(api.submit(prepared)).rejects.toMatchObject({
+      uncertain: false,
+      code: "selection_changed",
+    })
+    expect(request).toHaveBeenCalledWith(
+      mode === "queued" ? "conversation.send" : "conversation.steer",
+      expect.objectContaining({
+        expectedSelection: { agent: "claude", model: "original" },
+      }),
+    )
+    expect(() =>
+      api.prepare(conversationId, "hello", [], [], {
+        expectedSelection: { agent: "", model: "m" },
+      }),
+    ).toThrow(TypeError)
+    expect(request).toHaveBeenCalledTimes(1)
+  },
+)
+
+it("carries the intended agent and reports a stale selection as terminal", async () => {
+  const request = vi
+    .fn()
+    .mockRejectedValue(new NessaRpcError("selection_changed", "changed"))
+  const api = createConversationApi({ request }, () => "command")
+  await expect(
+    api.setModel(conversationId, "m", { agent: "claude" }),
+  ).rejects.toMatchObject({ uncertain: false, code: "selection_changed" })
+  expect(request).toHaveBeenCalledWith("conversation.setModel", {
+    conversationId,
+    requestId: "command",
+    model: "m",
+    agent: "claude",
+  })
+})
+
 it("starts a conversation fresh under its own request identity", async () => {
   const request = vi.fn(async (_method: string, params: unknown) => ({
     requestId: (params as { requestId: string }).requestId,
@@ -2976,4 +3066,94 @@ it("keeps a running row's start and plan, and refuses a start on a row that is n
   await expect(
     listed({ ...running, plan: { completed: 3, inProgress: 2, total: 4 } }),
   ).rejects.toThrow(/plan/)
+})
+
+it.each(["setModel", "switchAgent"] as const)(
+  "uses the settled refusal on %s even after a lost answer",
+  async (method) => {
+    const code = ConversationErrorCode.ApprovalModeUncertain
+    const request = vi.fn()
+    const api = createConversationApi({ request }, () => "unused")
+    const options = { requestId: "same-selection" }
+    const select = () =>
+      method === "setModel"
+        ? api.setModel(conversationId, "m", options)
+        : api.switchAgent(conversationId, "codex", "m", options)
+    for (const [details, uncertain] of [
+      [{ selectionOutcome: "notApplied" }, false],
+      [undefined, true],
+      [{ selectionOutcome: "unknown" }, true],
+      [{ selectionOutcome: "notApplied", extra: true }, true],
+    ] as const) {
+      request.mockRejectedValue(new NessaRpcError(code, code, details))
+      await expect(select()).rejects.toMatchObject({ code, uncertain, ...options })
+      request.mockRejectedValueOnce(new Error("lost answer"))
+      await expect(select()).rejects.toMatchObject({ uncertain: true, ...options })
+      await expect(select()).rejects.toMatchObject({ code, uncertain, ...options })
+    }
+    request.mockRejectedValue(
+      new NessaRpcError(code, code, { selectionOutcome: "notApplied" }),
+    )
+    await expect(api.close(conversationId, options)).rejects.toMatchObject({
+      uncertain: true,
+    })
+  },
+)
+
+it("reads and searches a fork and correlates attachment ranges", async () => {
+  const request = vi.fn()
+  const api = createConversationApi({ request }, () => "generated")
+  const rootConversationId = "00000000-0000-4000-8000-000000000002"
+  const page = {
+    conversationId,
+    rootConversationId,
+    parentConversationId: rootConversationId,
+    omittedTurns: 0,
+    turns: [],
+  }
+  request.mockResolvedValueOnce(page).mockResolvedValueOnce(page)
+  expect(
+    await api.readTranscript(conversationId, { before: 2, includeTools: true }),
+  ).toEqual(page)
+  expect(await api.searchTranscript(conversationId, { query: "hello" })).toEqual(page)
+  expect(request.mock.calls.map(([method]) => method)).toEqual([
+    "conversation.readTranscript",
+    "conversation.searchTranscript",
+  ])
+  await expect(api.readTranscript(conversationId, { limit: 0 })).rejects.toThrow()
+  request.mockResolvedValueOnce({ ...page, conversationId: rootConversationId })
+  await expect(api.readTranscript(conversationId)).rejects.toThrow()
+  const attachmentId = "sha256:" + "a".repeat(64)
+  const range = { attachmentId, mimeType: "image/png", size: 2, offset: 1, data: "Ag==" }
+  request.mockResolvedValue(range)
+  expect(await api.readAttachment(conversationId, { attachmentId, offset: 1 })).toEqual(
+    range,
+  )
+  await expect(
+    api.readAttachment(conversationId, { attachmentId, offset: 0 }),
+  ).rejects.toThrow()
+})
+
+it("checks the target of a session identity read", async () => {
+  const identity = {
+    conversationId,
+    rootConversationId: conversationId,
+    model: "selected",
+    approvalMode: "ask",
+    subagents: [],
+    truncated: false,
+    ownershipKnown: false,
+    guidance: "Use read_transcript",
+  }
+  const request = vi
+    .fn()
+    .mockResolvedValueOnce(identity)
+    .mockResolvedValueOnce({
+      ...identity,
+      conversationId: "00000000-0000-4000-8000-000000000002",
+    })
+  const api = createConversationApi({ request }, () => "generated")
+  expect(await api.whoami(conversationId)).toEqual(identity)
+  expect(request).toHaveBeenCalledWith("conversation.whoami", { conversationId })
+  await expect(api.whoami(conversationId)).rejects.toThrow("Mismatched session identity")
 })

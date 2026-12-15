@@ -58,6 +58,7 @@ async fn a_switch_opens_a_fresh_session_and_carries_the_turns_before_it() {
     ));
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: first.identity(),
         actor: asked("switch"),
         at_ms: 5,
     });
@@ -72,6 +73,15 @@ async fn a_switch_opens_a_fresh_session_and_carries_the_turns_before_it() {
             before: first.identity.clone(),
             after: other.identity.clone(),
         }
+    );
+    let correlated = saved
+        .correlate_handoff("person", "desktop", "switch")
+        .expect("correlated switch");
+    assert_eq!(correlated.before, Some(&first.identity));
+    assert_eq!(correlated.after, Some(&other.identity));
+    assert_eq!(
+        saved.correlate_handoff("person", "other-surface", "switch"),
+        None
     );
     assert_eq!(
         handoff.after_execution,
@@ -143,6 +153,11 @@ async fn a_restart_opens_a_fresh_session_of_the_same_provider_and_carries_the_tu
             identity: provider.identity.clone(),
         }
     );
+    let correlated = saved
+        .correlate_handoff("person", "desktop", "restart")
+        .expect("correlated restart");
+    assert_eq!(correlated.before, Some(&provider.identity));
+    assert_eq!(correlated.after, Some(&provider.identity));
     assert_eq!(
         handoff.after_execution,
         Some(ExecutionId::new("first").unwrap())
@@ -220,6 +235,7 @@ async fn a_switch_without_history_is_refused_and_one_to_the_same_provider_record
     let provider = TestProvider::new();
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: provider.identity(),
         actor: asked("switch"),
         at_ms: 5,
     });
@@ -237,6 +253,7 @@ async fn a_switch_without_history_is_refused_and_one_to_the_same_provider_record
     drop(agent);
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: provider.identity(),
         actor: asked("switch"),
         at_ms: 5,
     });
@@ -260,6 +277,7 @@ async fn a_fork_starts_a_conversation_from_the_turns_it_copied() {
     )
     .unwrap();
     let intent = HandoffIntent::Fork {
+        root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: copied.clone(),
         actor: asked("fork"),
@@ -291,6 +309,7 @@ async fn a_fork_starts_a_conversation_from_the_turns_it_copied() {
     // Another fork into it is refused.
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
+        root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: copied,
         actor: asked("again"),
@@ -315,6 +334,7 @@ async fn a_fork_is_saved_by_a_later_opening_while_nothing_came_before_it() {
     drop(agent);
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
+        root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: CarriedHistory::new(
             vec![CarriedTurn::new(Some("hello"), Some("hi"), None).unwrap()],
@@ -347,7 +367,7 @@ async fn agent_origin_survives_provider_switch_and_a_fork_of_that_history() {
     .unwrap();
     let storage = MemoryStorage::default();
     let first = TestProvider::new();
-    let agent = attached_agent(first, storage.manager().await)
+    let agent = attached_agent(first.clone(), storage.manager().await)
         .await
         .unwrap();
     let mut input = request("first");
@@ -366,6 +386,7 @@ async fn agent_origin_survives_provider_switch_and_a_fork_of_that_history() {
     let other = other_provider();
     let mut manager = storage.manager().await;
     manager.expect_handoff(HandoffIntent::Switch {
+        before: first.identity(),
         actor: asked("switch-origin"),
         at_ms: 5,
     });
@@ -381,6 +402,7 @@ async fn agent_origin_survives_provider_switch_and_a_fork_of_that_history() {
     let fork_storage = MemoryStorage::default();
     let mut manager = fork_storage.manager().await;
     manager.expect_handoff(HandoffIntent::Fork {
+        root: SessionId::new("source-chat").unwrap(),
         source: SessionId::new("source-chat").unwrap(),
         history: copied.clone(),
         actor: asked("fork-origin"),

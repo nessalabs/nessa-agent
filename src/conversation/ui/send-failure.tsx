@@ -27,6 +27,7 @@ export function useClipboardWrite(): ((text: string) => Promise<void>) | null {
  * the composer below it stays free of anything said.
  */
 export function SendFailure({
+  heading = "Error sending",
   details,
   code,
   summary,
@@ -34,6 +35,7 @@ export function SendFailure({
   onDiscard,
   pending = false,
 }: {
+  heading?: string
   details: string
   code?: string
   /** A few plain words of why; the details stay behind Copy. */
@@ -55,7 +57,7 @@ export function SendFailure({
       data-send-failure
     >
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="nessa-text-1 text-muted-foreground">Error sending</span>
+        <span className="nessa-text-1 text-muted-foreground">{heading}</span>
         {summary || code ? (
           <span className="truncate nessa-text-2">{summary ?? code}</span>
         ) : null}

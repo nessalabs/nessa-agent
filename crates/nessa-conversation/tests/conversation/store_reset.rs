@@ -1,6 +1,7 @@
 //! The conversations folder starts again only for an older store, never for
 //! a newer one (docs/state/services/storage/conversation-store-reset.md).
 use super::*;
+use crate::infrastructure::LocalConversationStore;
 use nessa_local_database::rusqlite::Connection;
 
 fn version(schema: Result<Schema, OpenError>) -> i64 {
@@ -85,4 +86,19 @@ fn a_folder_left_aside_by_a_stopped_start_is_removed() {
     assert!(!reset_older_stores(&root).unwrap());
     assert!(!left.exists());
     assert!(root.join("sessions").join("records.sqlite3").is_file());
+}
+
+#[test]
+fn version_18_resets_to_version_19() {
+    let (_directory, root) = folder();
+    let path = root.join(METADATA_FILE);
+    write_at(&path, 18);
+    assert!(reset_older_stores(&root).unwrap());
+    nessa_local_storage::create_directory(&root).unwrap();
+    drop(LocalConversationStore::open(&path).unwrap());
+    let version: i64 = Connection::open(path)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 19);
 }

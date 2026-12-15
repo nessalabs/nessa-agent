@@ -34,6 +34,7 @@ async fn a_model_request_stays_pending_until_usage_limit_invalidation_commits() 
         .set_model(
             id.clone(),
             actor.clone(),
+            None,
             ConversationModelId::new("second-model").unwrap()
         )
         .await
@@ -143,6 +144,7 @@ async fn a_submission_retry_keeps_its_original_budget_after_a_model_change() {
             .set_model(
                 id.clone(),
                 caller(),
+                None,
                 ConversationModelId::new("second-model").unwrap(),
             )
             .await
@@ -257,6 +259,7 @@ async fn a_confirmed_model_effect_survives_detached_reads_and_reopening() {
         .set_model(
             id.clone(),
             caller(),
+            None,
             ConversationModelId::new("second-model").unwrap(),
         )
         .await
@@ -276,6 +279,7 @@ async fn a_confirmed_model_effect_survives_detached_reads_and_reopening() {
         .set_model(
             id.clone(),
             caller(),
+            None,
             ConversationModelId::new("test").unwrap(),
         )
         .await
@@ -334,6 +338,7 @@ async fn a_model_effect_requires_the_matching_committed_request() {
         .set_model(
             id.clone(),
             actor.clone(),
+            None,
             ConversationModelId::new("second-model").unwrap(),
         )
         .await
@@ -348,11 +353,11 @@ async fn a_model_effect_requires_the_matching_committed_request() {
         "UPDATE model_requests SET requested_context='another-context'",
         "UPDATE model_requests SET applied_mode='auto'",
         "UPDATE model_requests SET effect='subsequent_responses'",
-        "UPDATE model_requests SET state='not_applied',application='refused',applied_mode=NULL,effect=NULL",
+        "UPDATE model_requests SET state='not_applied',application='refused',failure_cause='audit',applied_mode=NULL,effect=NULL",
         "UPDATE conversations SET model='test'",
         "UPDATE model_requests SET state='pending'",
     ] {
-        raw.execute("UPDATE model_requests SET initiator='person',surface='desktop',request_id=?1,prior_context='test',requested_context='test',state='applied',application='applied',applied_mode='ask',effect='next_turn'", [&actor.action_id]).unwrap();
+        raw.execute("UPDATE model_requests SET initiator='person',surface='desktop',request_id=?1,prior_context='test',requested_context='test',state='applied',application='applied',failure_cause=NULL,applied_mode='ask',effect='next_turn'", [&actor.action_id]).unwrap();
         raw.execute("UPDATE conversations SET model='second-model'", []).unwrap();
         raw.execute(mutation, []).unwrap();
         if mutation == "UPDATE model_requests SET state='pending'" {

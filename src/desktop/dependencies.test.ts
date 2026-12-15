@@ -488,6 +488,51 @@ describe("the window's workspace", () => {
     gatewayRegistry.dispose()
   })
 
+  it("[MODEL-080|test|answer-delivery] checks the original decision on the chat's own gateway", async () => {
+    const local = fakeGateway()
+    const remote = fakeGateway()
+    const { gatewayRegistry, decisions } = createDesktopDependencies({
+      gateway: async () => ({
+        ...local.client,
+        ...settingsParts,
+        mcpApps: {} as McpAppsApi,
+      }),
+      gatewayStore: { read: () => [], write: () => {} },
+      connectRemote: async () => ({
+        ...remote.client,
+        productSession: { gatewayId: "cloud-1" },
+        attachments: { ...remote.client.attachments, fetch: async () => new Blob() },
+      }),
+    })
+    if (!gatewayRegistry || !decisions) throw new Error("missing decision source")
+    await gatewayRegistry.add({
+      label: "Cloud Box",
+      url: "wss://cloud.example",
+      credential: "test",
+    })
+    const chat = qualifyEntityId("cloud-1", conversation)
+    await decisions.decisions(chat)
+    await decisions.pauseAutoPick(chat, "ask", true)
+    expect(
+      remote.calls.filter(
+        ({ method }) => method === "decisions" || method === "pauseAutoPick",
+      ),
+    ).toMatchObject([
+      { method: "decisions", args: [conversation] },
+      { method: "pauseAutoPick", args: [conversation, "ask", true] },
+    ])
+    expect(local.count("decisions")).toBe(0)
+    expect(local.count("pauseAutoPick")).toBe(0)
+    await decisions.decisions(conversation)
+    expect(local.calls.find(({ method }) => method === "decisions")?.args).toEqual([
+      conversation,
+    ])
+    await gatewayRegistry.remove("cloud-1")
+    await expect(decisions.decisions(chat)).rejects.toThrow()
+    expect(local.count("decisions")).toBe(1)
+    gatewayRegistry.dispose()
+  })
+
   it("reads held attachments from the conversation's owning gateway", async () => {
     const local = fakeGateway()
     const remote = fakeGateway()

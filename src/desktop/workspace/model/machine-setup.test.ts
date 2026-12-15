@@ -79,8 +79,13 @@ describe("why a message did not go, in two or three words", () => {
     expect(unsentLabel("unavailable", "steering_unconfirmed", false)).toBe(
       "May not have reached the agent",
     )
-    expect(resendable("steering_unconfirmed")).toBe(false)
-    expect(resendable("agent_operation_failed")).toBe(true)
+    const failed = (code: string) => ({
+      state: "failed" as const,
+      reason: "unavailable" as const,
+      diagnostic: { code, message: code },
+    })
+    expect(resendable(failed("steering_unconfirmed"))).toBe(false)
+    expect(resendable(failed("agent_operation_failed"))).toBe(true)
     expect(unsentLabel("agent-not-configured", undefined, false)).toBe(
       "Agent needs setup",
     )

@@ -499,10 +499,21 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
 #[cfg(unix)]
 #[test]
 fn spec_catalog_010_per_model_images() {
+    use nessa_sdk::domain::common::value_objects::ImageMediaType;
+
     assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
     assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
     assert!(images_for(AgentId::CODEX, "gpt-5.6-terra").is_some());
-    assert_eq!(images_for(AgentId::CODEX, "gpt-6-astra"), None);
+    for id in ["gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna"] {
+        let limits = images_for(AgentId::CODEX, id).unwrap();
+        assert_eq!(limits.max_encoded_bytes(), 5_000_000);
+        assert_eq!(limits.max_raw_bytes(), 3_750_000);
+        assert_eq!(limits.target_long_edge_px(), 2048);
+        assert_eq!(
+            limits.media_types(),
+            &[ImageMediaType::Png, ImageMediaType::Jpeg]
+        );
+    }
     assert_eq!(images_for(AgentId::CLAUDE, "no-such-model"), None);
 }
 
@@ -1049,4 +1060,41 @@ fn spec_hostrt_013_the_selected_codex_providers_key_reaches_the_default_account_
     let on_work = launch(Some(&account));
     assert!(!on_work.credentials.contains_key(OsStr::new("CORP_KEY")));
     assert!(!on_work.process.contains_key(OsStr::new("CORP_KEY")));
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_catalog_010_registered_launch_uses_only_configured_metadata() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_sdk::application::model_catalog::ModelChoices;
+    use serde_json::json;
+
+    let agent = AgentId::CODEX;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let known = "gpt-6-astra";
+    let session = json!({"configOptions":[{"id":"model","type":"select","options":[
+        {"value":known,"name":"Known"}, {"value":"local","name":"Local"}
+    ]}]});
+    let native = json!({"data":[{"model":known,"inputModalities":["text"]}]});
+    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+
+    assert!(image_limits_for(&snapshot, agent, known).is_none());
+    assert!(model_by_id(agent, &snapshot, known, true)
+        .unwrap()
+        .image_input()
+        .is_some());
+    assert!(model_by_id(agent, &snapshot, "local", true).is_err());
+    assert!(model_by_id(agent, &snapshot, "local", false).is_ok());
 }

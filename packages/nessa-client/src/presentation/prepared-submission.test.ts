@@ -9,6 +9,7 @@ import {
   type ExecutionTarget,
 } from "../application/execution-target.js"
 import { NessaConversationMutationError } from "../application/conversation-mutation-error.js"
+import { NessaRpcError } from "../application/rpc-error.js"
 
 const first = "00000000-0000-4000-8000-000000000001"
 const second = "00000000-0000-4000-8000-000000000002"
@@ -56,6 +57,60 @@ it("captures message identities and copied references before any request (PS1)",
     files: [{ path: "/tmp/original" }],
   })
 })
+
+it.each([
+  ["queued", "conversation.send"],
+  ["steering", "conversation.steer"],
+] as const)(
+  "keeps the original owner ask when submitting and retrying %s",
+  async (mode, method) => {
+    const request = vi.fn(async () => ({
+      executionId: "same-turn",
+      disposition: "queued",
+    }))
+    const api = createConversationApi({ request }, () => "generated")
+    const options = { ...intent, mode, expectedAskId: "a".repeat(32) }
+    const prepared = api.prepare(first, "answer", [], [], options)
+    options.expectedAskId = "b".repeat(32)
+    await api.submit(prepared)
+    await api.submit(prepared)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      method,
+      expect.objectContaining({ expectedAskId: "a".repeat(32) }),
+    )
+    expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
+  },
+)
+
+it.each(["queued", "steering"] as const)(
+  "treats a stale owner ask as a settled refusal only for the guarded %s command",
+  async (mode) => {
+    const request = vi.fn(async () => {
+      throw new NessaRpcError("stale_permission", "question replaced")
+    })
+    const api = createConversationApi({ request }, () => "generated")
+    const prepared = prepareSubmission({ ...intent, mode, expectedAskId: "a".repeat(32) })
+    await expect(api.submit(prepared)).rejects.toMatchObject({
+      code: "stale_permission",
+      uncertain: false,
+    })
+    await expect(
+      api.submit(prepareSubmission({ ...intent, mode })),
+    ).rejects.toMatchObject({
+      code: "stale_permission",
+      uncertain: true,
+    })
+  },
+)
+
+it.each(["", "A".repeat(32), "a".repeat(31), "x".repeat(32), Object("a".repeat(32))])(
+  "rejects an invalid ask target %s before submission",
+  (expectedAskId) => {
+    expect(() => prepareSubmission({ ...intent, expectedAskId })).toThrow(TypeError)
+  },
+)
 
 it("fills optional identities once and preserves queued and steering modes (PS2)", async () => {
   let next = 0

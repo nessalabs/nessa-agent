@@ -1,14 +1,15 @@
 use crate::domain::{CatalogSource, OverrideState, PriceBook, RuntimeRules};
-use nessa_sdk::application::model_catalog::ModelCatalog;
+use nessa_sdk::application::model_catalog::{ModelCatalog, ModelChoices};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
-use nessa_types::agents::AgentRegistry;
-use std::collections::BTreeSet;
+use nessa_types::agents::{AgentId, AgentRegistry};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct CatalogMembers {
     models: Arc<ModelCatalog>,
     added: Arc<BTreeSet<(String, String)>>,
+    configured: Arc<ModelCatalog>,
     prices: PriceBook,
     runtimes: Arc<RuntimeRules>,
 }
@@ -20,12 +21,66 @@ impl CatalogMembers {
         prices: PriceBook,
         runtimes: RuntimeRules,
     ) -> Self {
+        let models = Arc::new(models);
         Self {
-            models: Arc::new(models),
+            configured: models.clone(),
             added: Arc::new(added),
+            models,
             prices,
             runtimes: Arc::new(runtimes),
         }
+    }
+
+    pub(crate) fn with_discovery(
+        self,
+        choices: &BTreeMap<AgentId, ModelChoices>,
+    ) -> Result<Self, String> {
+        if choices.is_empty() {
+            return Ok(self);
+        }
+        let mut models = self.models.models();
+        for group in choices.values() {
+            let Some(entry) = self.agents().get(group.agent()) else {
+                continue;
+            };
+            let provider = entry.descriptor().catalog_provider;
+            let mut remaining =
+                256usize.saturating_sub(models.iter().filter(|m| m.provider == provider).count());
+            for row in group.models() {
+                if row.provider != provider {
+                    continue;
+                }
+                if let Some(known) = models
+                    .iter_mut()
+                    .find(|m| m.provider == provider && m.model_id == row.model_id)
+                {
+                    if group.refuses_images(&row.model_id) {
+                        known.input.image = false;
+                        known.image_input = None;
+                    }
+                    continue;
+                }
+                if remaining == 0 {
+                    continue;
+                }
+                models.push(row.clone());
+                remaining -= 1;
+            }
+        }
+        let models = ModelCatalog::from_metadata(
+            self.models.verified_on().into(),
+            models,
+            self.agents().clone(),
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(Self {
+            models: Arc::new(models),
+            ..self
+        })
+    }
+
+    pub fn configured_models(&self) -> &ModelCatalog {
+        &self.configured
     }
 
     pub fn agents(&self) -> &Arc<AgentRegistry> {
@@ -57,7 +112,9 @@ impl CatalogMembers {
     }
 
     pub fn same_as(&self, other: &Self) -> bool {
-        self.prices.digest() == other.prices.digest()
+        self.configured.models() == other.configured.models()
+            && self.added == other.added
+            && self.prices.digest() == other.prices.digest()
             && self.models.models() == other.models.models()
             && self.runtimes.as_ref() == other.runtimes.as_ref()
             && self.agents() == other.agents()

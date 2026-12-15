@@ -105,6 +105,7 @@ import { probes as modelAccountKeys } from "./probes/model-account-keys.mjs"
 import { probes as agentAccounts } from "./probes/agent-accounts.mjs"
 import { probes as antigravityLimit } from "./probes/antigravity-limit.mjs"
 import { probes as conversationAccount } from "./probes/conversation-account.mjs"
+import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
@@ -245,6 +246,7 @@ const probes = [
   ...agentAccounts,
   ...antigravityLimit,
   ...conversationAccount,
+  ...modelChangeSettle,
   ...agentAccountSignIn,
   ...agentAccountKeys,
   ...githubInstallationTokens,

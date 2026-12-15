@@ -77,6 +77,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   // An app's message while the agent is at work, or input waits: nothing
   // was sent, and the app may send it again once the turn is done (M11).
   [ConversationErrorCode.TurnRunning]: { refused: "turn-running" },
+  [ConversationErrorCode.SelectionChanged]: "failed",
   // The server's session, or the conversation it belongs to, is gone.
   [ConversationErrorCode.McpSessionUnavailable]: "server-gone",
   [ConversationErrorCode.ConversationNotFound]: "server-gone",

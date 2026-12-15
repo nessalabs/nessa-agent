@@ -281,6 +281,29 @@ A receipt's waiter is caller code: its `Waker` runs on whichever task
 publishes the result. How a panic from it is contained, and its tests, are in
 [Caller wakers](lifecycle.md#caller-wakers).
 
+## Reading delivery evidence
+
+On a complete committed snapshot, `SessionSnapshot::submission_effect` looks
+up one execution ID and returns its saved input and effect together. A missing
+execution is distinct from a saved input still waiting for delivery evidence.
+To infer absence, the host must read through the observed head and check
+both `CommittedSession::unreadable` and `unreadable_truncated`. A complete
+prefix can still contain skipped records. An audit error or a missing
+receipt can coexist with a delivered input.
+
+| Evidence | What the host can conclude |
+| --- | --- |
+| Initial `Queued` edge alone | The SDK saved input. Delivery is unconfirmed. |
+| `QueueMutation::Admitted` for this execution | The queue took the input. Its submission time comes from the first edge, even after withdrawal. |
+| `Injected` edge | The provider accepted this input into the named target. The edge records when the SDK saved that observation. |
+| Failed steer before handoff, or refused fallback after explicit nonconsumption | The scheduler records `NotDelivered` alongside the original failure and stop cause. |
+| ACP releases the host lock on input preparation failure, failed enqueue or refusal before writing | `ProviderOperationStage::BeforeEffect` preserves `NotDelivered` even when cleanup is required. The release callback alone says nothing about delivery. |
+| Restoration or a later local settlement pairs `SteeringUnconfirmed` with `NotDelivered` or injection | Reject the conflicting record, including uncertainty nested in a cleanup failure. |
+| Interrupted handoff or ambiguous provider failure | The scheduler records `Unconfirmed`. The host should avoid sending a second answer. |
+
+Recorded times are optional Unix milliseconds. Missing time stays unknown.
+This read gives the host no authority to repeat the original request.
+
 ## Idempotent submission retries
 
 Retry `enqueue`, `enqueue_steering`, or `steer` with the same execution ID, exact

@@ -144,6 +144,16 @@ fn stored_under(
     limits: ConversationLimits,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> Stored {
+    stored_with_agents(limits, policy, |provider| {
+        only(Arc::new(Provider::new(provider)))
+    })
+}
+
+fn stored_with_agents(
+    limits: ConversationLimits,
+    policy: Arc<dyn ConversationAccessPolicyEvaluator>,
+    agents: impl FnOnce(Arc<ProviderFactory>) -> crate::application::ConversationAgents,
+) -> Stored {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -159,7 +169,7 @@ fn stored_under(
         ConversationDependencies {
             input_files: None,
             access_policy: policy,
-            agents: only(Arc::new(Provider::new(provider.clone()))),
+            agents: agents(provider.clone()),
             storage: storage.clone(),
             metadata: store.clone(),
             mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
@@ -987,6 +997,8 @@ async fn a_message_of_files_alone_is_titled_by_its_first_file() {
             owner(),
             "files".into(),
             SubmittedMessage {
+                expected_ask_id: None,
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: " ".into(),
@@ -2259,7 +2271,7 @@ async fn a_pending_change_on_group_work_is_settled_for_a_member_and_not_for_a_st
     let id = team[0].clone();
     let pending = |initiator: &str| {
         Connection::open(&listing.path).unwrap().execute(
-            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,?2,?2,'panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            "INSERT INTO model_requests(agent,conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES('claude',?1,?2,?2,'panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
             params![id.to_string(), initiator],
         ).unwrap();
     };
@@ -2537,7 +2549,7 @@ async fn a_pending_change_outlives_a_transfer_to_a_group_its_initiator_is_in() {
     let mine = stored_many(&listing, "org", "person", 2, false, |n| n + 1);
     for id in &mine {
         Connection::open(&listing.path).unwrap().execute(
-            "INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,'change','person','panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
+            "INSERT INTO model_requests(agent,conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES('claude',?1,'change','person','panel','test-model','ask','second-model','pending',1,'gateway-test','test-model','gateway-test','second-model')",
             params![id.to_string()],
         ).unwrap();
     }

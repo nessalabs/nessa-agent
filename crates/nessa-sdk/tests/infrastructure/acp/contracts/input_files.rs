@@ -165,6 +165,7 @@ async fn pending_or_ready_file_preparation_cannot_dispatch_at_steering_expiry() 
             .await
             .unwrap()
             .unwrap_err();
+        assert_eq!(error.stage(), ProviderOperationStage::BeforeEffect);
         assert_eq!(error.session_state(), &ProviderSessionState::Usable);
         assert_eq!(error.into_error(), AgentError::Deadline);
         assert!(!root.path().join("steering-observed").exists());
@@ -222,7 +223,7 @@ async fn file_preparation_spends_the_steering_reply_budget() {
                 &|| {},
             )
             .await
-            .map_err(|error| error.into_error())
+            .map_err(|error| (error.stage(), error.into_error()))
     });
     tokio::select! {
         began = begins.recv() => assert_eq!(began, Some(())),
@@ -235,7 +236,10 @@ async fn file_preparation_spends_the_steering_reply_budget() {
     clock.advance(RESPONSE_TIMEOUT - RESPONSE_TIMEOUT / 2);
     assert_eq!(
         promptly(clock.passing(a_grace, running)).await.unwrap(),
-        Err(AgentError::SteeringUnconfirmed)
+        Err((
+            ProviderOperationStage::EffectUncertain,
+            AgentError::SteeringUnconfirmed
+        ))
     );
     close(&opened, &clock).await;
     let _ = promptly(clock.passing(a_grace, active)).await;
@@ -324,6 +328,7 @@ async fn close_during_steering_file_preparation_releases_the_handoff_without_dis
         .await
         .unwrap()
         .unwrap_err();
+    assert_eq!(error.stage(), ProviderOperationStage::BeforeEffect);
     assert_eq!(
         error.session_state(),
         &ProviderSessionState::CleanupRequired

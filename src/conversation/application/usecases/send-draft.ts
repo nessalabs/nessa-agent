@@ -257,6 +257,8 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "This conversation was deleted, so the message was not sent. It is back in the draft; start a new conversation to send it."
     case "context-not-restored":
       return "The agent could not reopen this chat's saved session, so the message was not sent. It is back in the draft; start fresh to go on in a new session that is given the earlier turns."
+    case "selection-changed":
+      return "The model changed in another window. Your message is back in the draft."
     case "model-unavailable":
       return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
     case "share-comment-only":

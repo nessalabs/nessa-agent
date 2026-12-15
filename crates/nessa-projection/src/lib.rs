@@ -18,6 +18,7 @@
 pub mod projection;
 pub mod records;
 pub mod tool_uis;
+pub mod transcript;
 mod view_of;
 
 pub use projection::*;

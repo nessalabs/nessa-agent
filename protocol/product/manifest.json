@@ -1131,6 +1131,30 @@
       "lane": "requests",
       "result": "ConversationEarlier"
     },
+    "conversation.whoami": {
+      "params": "ConversationWhoamiParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "SessionIdentity"
+    },
+    "conversation.readTranscript": {
+      "params": "ConversationReadTranscriptParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "TranscriptPage"
+    },
+    "conversation.searchTranscript": {
+      "params": "ConversationSearchTranscriptParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "TranscriptPage"
+    },
+    "conversation.readAttachment": {
+      "params": "ConversationReadAttachmentParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "TranscriptAttachmentRange"
+    },
     "conversation.peek": {
       "guest": true,
       "params": "ConversationReadParams",
@@ -1148,7 +1172,7 @@
       "params": "ConversationSwitchAgentParams",
       "grant": "conversation.write",
       "lane": "requests",
-      "result": "ConversationMutationResult"
+      "result": "ConversationSwitchAgentResult"
     },
     "conversation.startFresh": {
       "params": "ConversationStartFreshParams",

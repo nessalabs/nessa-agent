@@ -2,16 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { openSettings } from "../../../settings"
 import { useFeature } from "../../../app-mode"
 import type { ComposerProfile } from "../../../ui/composer-profile-picker"
-import {
-  pickProfile,
-  readChatProfiles,
-  resendMessage,
-} from "../../adapters/store/commands"
+import { pickProfile, readChatProfiles } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { profileForNextTurn, teamChat } from "../../adapters/store/profile-commands"
 import { selectFailedMessage } from "../../adapters/store/selectors"
 import { entry, sessionOf } from "../../application/workspace-state"
 import { knownToSource } from "../../model/revision"
+import { useRetryMessage } from "../decisions/decision-answers"
 import { isProfileRefusal } from "../../model/team-chat-profile"
 
 type Asking =
@@ -21,6 +18,7 @@ type Asking =
 
 export function useComposerProfile(sessionId: string): ComposerProfile | undefined {
   const dispatch = useWorkspaceDispatch()
+  const retry = useRetryMessage(sessionId)
   const team = useWorkspaceSelector((state) => teamChat(state.workspace, sessionId))
   const read = useWorkspaceSelector((state) =>
     entry(state.workspace.chatProfiles, sessionId),
@@ -84,12 +82,9 @@ export function useComposerProfile(sessionId: string): ComposerProfile | undefin
       dispatch(pickProfile({ sessionId, profileId }))
       setAsking(undefined)
       if (pending?.kind === "send") pending.resume()
-      if (pending?.kind === "resend")
-        void dispatch(
-          resendMessage({ sessionId, messageId: pending.messageId, initiator: "person" }),
-        )
+      if (pending?.kind === "resend") void retry(pending.messageId)
     },
-    [dispatch, sessionId],
+    [dispatch, retry, sessionId],
   )
 
   if (!team) return undefined

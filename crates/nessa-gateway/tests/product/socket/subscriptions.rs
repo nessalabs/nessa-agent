@@ -7,7 +7,8 @@ use nessa_projection::IntoView;
 use super::*;
 use crate::conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
-    ConversationDependencies, ConversationFuture, ConversationLimits, ConversationModeAudit,
+    ConversationAgentSwitch, ConversationDependencies, ConversationFuture, ConversationLimits,
+    ConversationModeAudit, SwitchAuditPhase, SwitchFailureCause,
     ConversationModeAuditPhase, ConversationModeRequest, ConversationModeRequestState,
     ConversationRepository, ConversationService, SubmissionMode, SubmittedMessage,
 };
@@ -4791,6 +4792,15 @@ struct HeldModeAudit {
     release: Mutex<Option<oneshot::Receiver<()>>>,
 }
 impl ConversationModeAudit for HeldModeAudit {
+    fn record_switch(
+        &self,
+        _request: ConversationAgentSwitch,
+        _phase: SwitchAuditPhase,
+        _fallback: Option<SwitchFailureCause>,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn record(
         &self,
         _request: ConversationModeRequest,

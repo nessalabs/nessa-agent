@@ -39,18 +39,21 @@ use nessa_protocol::product::generated::{
     ConversationPermissionReviewResult, ConversationPermissionRulesParams,
     ConversationPermissionRulesResult, ConversationPermissionSelectionState,
     ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
-    ConversationReadEarlierParams, ConversationReadParams, ConversationReceiptParams,
-    ConversationReceiptResult, ConversationRemoveParams, ConversationRenameParams,
-    ConversationReorderParams, ConversationResetSandboxParams, ConversationResetSandboxResult,
+    ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
+    ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
+    ConversationRemoveParams, ConversationRenameParams, ConversationReorderParams,
+    ConversationResetSandboxParams, ConversationResetSandboxResult,
     ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    ConversationSandbox, ConversationSendParams, ConversationSetApprovalModeParams,
+    ConversationSandbox, ConversationSearchTranscriptParams, ConversationSelectionErrorDetails,
+    ConversationSelectionOutcome, ConversationSendParams, ConversationSetApprovalModeParams,
     ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
     ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
     ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
     ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationView as WireConversationView, DecisionSettings, ModelChangeEffect, OwnerAsk,
-    OwnerAskAccess, OwnerAskChoice, OwnerDecision, OwnerDecisionOutcome, OwnerDecisionState,
-    PermissionRule, PermissionRuleEffect, MAX_REVIEW_RANGE_BYTES,
+    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionSettings,
+    ModelChangeEffect, OwnerAsk, OwnerAskAccess, OwnerAskChoice, OwnerDecision,
+    OwnerDecisionOutcome, OwnerDecisionState, PermissionRule, PermissionRuleEffect,
+    MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams, ArtifactGetResult,
@@ -112,18 +115,28 @@ pub async fn dispatch_from(
         Ok(response) => response,
         Err(error) => {
             trace_refusal_causes(&method, &error);
-            match error {
-                ConversationError::PermissionAnswer { error, selection } => {
-                    permission_answer_failure(&request_id, error, selection)
-                }
-                error => match agent_exit(&error) {
-                    Some(details) => {
-                        failure_with_details(&request_id, error_code(&error).as_str(), details)
-                    }
-                    None => failure(&request_id, error_code(&error).as_str()),
-                },
-            }
+            conversation_failure(&request_id, error)
         }
+    }
+}
+
+fn conversation_failure(request_id: &str, error: ConversationError) -> OutgoingMessage {
+    match error {
+        ConversationError::SelectionNotApplied { code } => failure_with_details(
+            request_id,
+            code.as_str(),
+            serde_json::to_value(ConversationSelectionErrorDetails {
+                selection_outcome: ConversationSelectionOutcome::NotApplied,
+            })
+            .expect("generated error details serialize"),
+        ),
+        ConversationError::PermissionAnswer { error, selection } => {
+            permission_answer_failure(request_id, error, selection)
+        }
+        error => match agent_exit(&error) {
+            Some(details) => failure_with_details(request_id, error_code(&error).as_str(), details),
+            None => failure(request_id, error_code(&error).as_str()),
+        },
     }
 }
 
@@ -185,6 +198,13 @@ async fn answer(
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         ));
     };
+    if frame
+        .params
+        .get("expectedAskId")
+        .is_some_and(Value::is_null)
+    {
+        return Err(ConversationError::InvalidInput);
+    }
     macro_rules! params {
         ($kind:ty) => {
             match serde_json::from_value::<$kind>(frame.params) {
@@ -316,6 +336,91 @@ async fn answer(
                     },
                 ))
             }
+            "conversation.whoami" => {
+                let params = params!(nessa_protocol::product::generated::ConversationWhoamiParams);
+                let id = conversation_id(&params.conversation_id)?;
+                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let mut identity = service
+                    .whoami(&id, &session_caller(frame.id.clone()))
+                    .await?;
+                let visible = |raw: String| async move {
+                    let Ok(target) = conversation_id(&raw) else {
+                        return false;
+                    };
+                    super::read_access::admit_conversation(state, session, &target)
+                        .await
+                        .is_ok()
+                };
+                if let Some(parent) = identity.delegated_by.as_ref() {
+                    if !visible(parent.clone()).await {
+                        identity.delegated_by = None;
+                    }
+                }
+                for child in std::mem::take(&mut identity.subagents) {
+                    if visible(child.conversation_id.clone()).await {
+                        identity.subagents.push(child);
+                    }
+                }
+                Ok(success(&frame.id, &identity))
+            }
+            "conversation.readTranscript" | "conversation.searchTranscript" => {
+                let (raw, before, limit, tools, query) =
+                    if frame.method == "conversation.readTranscript" {
+                        let params = params!(ConversationReadTranscriptParams);
+                        (
+                            params.conversation_id,
+                            params.before,
+                            params.limit,
+                            params.include_tools.unwrap_or(false),
+                            None,
+                        )
+                    } else {
+                        let params = params!(ConversationSearchTranscriptParams);
+                        (
+                            params.conversation_id,
+                            params.before,
+                            params.limit,
+                            true,
+                            Some(params.query),
+                        )
+                    };
+                let id = conversation_id(&raw)?;
+                if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let page = service
+                    .read_transcript(
+                        &id,
+                        &session_caller(frame.id.clone()),
+                        before,
+                        limit,
+                        tools,
+                        query.as_deref(),
+                    )
+                    .await?;
+                Ok(success(&frame.id, &page))
+            }
+            "conversation.readAttachment" => {
+                let params = params!(ConversationReadAttachmentParams);
+                let id = conversation_id(&params.conversation_id)?;
+                if let Err(code) = super::read_access::peer_artifact_read(state, session, &id).await
+                {
+                    return Ok(failure(&frame.id, code));
+                }
+                let bytes = service
+                    .read_attachment(
+                        &id,
+                        &session_caller(frame.id.clone()),
+                        &params.attachment_id,
+                        params.offset.unwrap_or_default(),
+                    )
+                    .await?;
+                Ok(success(&frame.id, &bytes))
+            }
             "conversation.peek" => {
                 let params = target_params!(ConversationReadParams);
                 let id = conversation_id(&params.conversation_id)?;
@@ -381,6 +486,11 @@ async fn answer(
                     .set_model(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
+                        params
+                            .agent
+                            .as_deref()
+                            .map(|name| AgentId::parse(name).ok_or(ConversationError::InvalidInput))
+                            .transpose()?,
                         ConversationModelId::new(params.model)
                             .map_err(|_| ConversationError::InvalidInput)?,
                     )
@@ -390,11 +500,7 @@ async fn answer(
                     &ConversationSetModelResult {
                         request_id: params.request_id,
                         model: selected.model.as_str().into(),
-                        approval_mode: match selected.approval_mode {
-                            ConversationApprovalMode::Ask => WireApprovalMode::Ask,
-                            ConversationApprovalMode::Auto => WireApprovalMode::Auto,
-                            ConversationApprovalMode::Full => WireApprovalMode::Full,
-                        },
+                        approval_mode: wire_mode(selected.approval_mode),
                         effect: match selected.effect {
                             ConversationModelChangeEffect::SubsequentResponses => {
                                 ModelChangeEffect::SubsequentResponses
@@ -462,7 +568,7 @@ async fn answer(
             "conversation.switchAgent" => {
                 let params = target_params!(ConversationSwitchAgentParams);
                 let agent = AgentId::parse(&params.agent).ok_or(ConversationError::InvalidInput)?;
-                let applied = service
+                let mode = service
                     .switch_agent(
                         conversation_id(&params.conversation_id)?,
                         caller(params.request_id.clone()),
@@ -471,13 +577,7 @@ async fn answer(
                             .map_err(|_| ConversationError::InvalidInput)?,
                     )
                     .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
+                Ok(success(&frame.id, &switch_result(params.request_id, mode)))
             }
             "conversation.startFresh" => {
                 let params = target_params!(ConversationStartFreshParams);
@@ -709,7 +809,7 @@ async fn answer(
                         initiation,
                         offers_remember,
                         execution_id.clone(),
-                        submitted_message(&params, client),
+                        submitted_message(&params, client)?,
                         mode,
                         on_admission,
                     )
@@ -790,6 +890,7 @@ async fn answer(
                     }
                     ConversationCommandOperation::Stop => {
                         if has_creation_hints(&params)
+                            || params.expected_ask_id.is_some()
                             || params.text.is_some()
                             || params.attachments.is_some()
                             || params.files.is_some()
@@ -1915,6 +2016,7 @@ fn requested_conversation_from_receipt(
     params: &ConversationReceiptParams,
 ) -> Result<RequestedConversation, ConversationError> {
     if params.execution_id.is_some()
+        || params.expected_ask_id.is_some()
         || params.text.is_some()
         || params.attachments.is_some()
         || params.files.is_some()
@@ -1931,6 +2033,25 @@ fn requested_conversation_from_receipt(
         fork: false,
     })
 }
+fn switch_result(
+    request_id: String,
+    mode: Option<ConversationApprovalMode>,
+) -> ConversationSwitchAgentResult {
+    ConversationSwitchAgentResult {
+        request_id,
+        applied: mode.is_some(),
+        approval_mode: mode.map(wire_mode),
+    }
+}
+
+fn wire_mode(mode: ConversationApprovalMode) -> WireApprovalMode {
+    match mode {
+        ConversationApprovalMode::Ask => WireApprovalMode::Ask,
+        ConversationApprovalMode::Auto => WireApprovalMode::Auto,
+        ConversationApprovalMode::Full => WireApprovalMode::Full,
+    }
+}
+
 fn approval_mode(mode: WireApprovalMode) -> ConversationApprovalMode {
     match mode {
         WireApprovalMode::Ask => ConversationApprovalMode::Ask,
@@ -2083,8 +2204,23 @@ fn wire_artifact(
 
 /// What `params` asks to send, with where it says it came from: `client`,
 /// the connection's handshake client id, and whether it was spoken.
-fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> SubmittedMessage {
-    SubmittedMessage {
+fn submitted_message(
+    params: &ConversationSendParams,
+    client: Option<&str>,
+) -> Result<SubmittedMessage, ConversationError> {
+    Ok(SubmittedMessage {
+        expected_ask_id: params.expected_ask_id.clone(),
+        expected_selection: params
+            .expected_selection
+            .as_ref()
+            .map(|selection| {
+                Ok::<_, ConversationError>((
+                    AgentId::parse(&selection.agent).ok_or(ConversationError::InvalidInput)?,
+                    ConversationModelId::new(selection.model.clone())
+                        .map_err(|_| ConversationError::InvalidInput)?,
+                ))
+            })
+            .transpose()?,
         sent_from: client.map(|client| SentFrom {
             client: client.to_owned(),
             spoken: params.spoken.unwrap_or(false),
@@ -2119,7 +2255,7 @@ fn submitted_message(params: &ConversationSendParams, client: Option<&str>) -> S
             })
             .collect(),
         artifact: submitted_artifact(params.artifact.as_ref()),
-    }
+    })
 }
 /// A creation's hints, its environment among them, name a creation; a receipt
 /// for any other operation that carries one is malformed, not a lookup.
@@ -2136,6 +2272,8 @@ fn submitted_message_from_receipt(
         return Err(ConversationError::InvalidInput);
     }
     Ok(SubmittedMessage {
+        expected_ask_id: params.expected_ask_id.clone(),
+        expected_selection: None,
         sent_from: None,
         uploads: params
             .uploads
@@ -2219,6 +2357,7 @@ fn command_receipt(request_id: &str, receipt: &MutationReceipt) -> ConversationC
             MutationOutcome::NoEffect
             | MutationOutcome::RefusedBeforeAttempt
             | MutationOutcome::ModelChangedBeforeAttempt
+            | MutationOutcome::AskChanged
             | MutationOutcome::AgentChangedBeforeAttempt => ConversationCommandOutcome::NoEffect,
             MutationOutcome::RefusedAfterSave => ConversationCommandOutcome::RefusedAfterSave,
             MutationOutcome::UnavailableAfterSave => {
@@ -2977,7 +3116,10 @@ mod sent_from {
 
     #[test]
     fn a_send_naming_an_artifact_keeps_it_on_the_submitted_message() {
-        assert_eq!(submitted_message(&params(None), None).artifact, None);
+        assert_eq!(
+            submitted_message(&params(None), None).unwrap().artifact,
+            None
+        );
         let mut asked = params(None);
         asked.artifact = Some(
             serde_json::from_value(serde_json::json!({
@@ -2988,7 +3130,7 @@ mod sent_from {
             .unwrap(),
         );
         assert_eq!(
-            submitted_message(&asked, None).artifact,
+            submitted_message(&asked, None).unwrap().artifact,
             Some(nessa_conversation::application::SubmittedArtifact {
                 artifact: "0123456789abcdef0123456789abcdef".into(),
                 version: 2,
@@ -3003,16 +3145,19 @@ mod sent_from {
     #[test]
     fn a_send_keeps_its_client_and_whether_it_was_spoken() {
         let spoken = submitted_message(&params(Some(true)), Some("nessa-browser"))
+            .unwrap()
             .sent_from
             .unwrap();
         assert_eq!(spoken.client, "nessa-browser");
         assert!(spoken.spoken);
         let typed = submitted_message(&params(None), Some("nessa-cli"))
+            .unwrap()
             .sent_from
             .unwrap();
         assert_eq!(typed.client, "nessa-cli");
         assert!(!typed.spoken);
         assert!(submitted_message(&params(Some(true)), None)
+            .unwrap()
             .sent_from
             .is_none());
     }

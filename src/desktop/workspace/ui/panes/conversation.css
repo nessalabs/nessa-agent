@@ -182,6 +182,32 @@
     padding: 0 var(--workspace-dock-gutter) var(--workspace-dock-gutter);
   }
 
+  .workspace-pending-switch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: var(--desktop-row-gap);
+    row-gap: calc(var(--spacing) * 0.75);
+    margin: 0 0 var(--desktop-row-gap);
+    padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
+    color: var(--desktop-muted);
+    font-size: var(--desktop-text-footnote);
+  }
+
+  .workspace-pending-switch-model {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-pending-switch-model svg {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+  }
+
   .workspace-dock .desktop-composer {
     padding: 16px 12px 8px 16px;
     border-radius: var(--desktop-radius-xl);

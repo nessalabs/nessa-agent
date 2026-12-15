@@ -39,6 +39,7 @@ enum WireKind {
     },
     Fork {
         source: String,
+        root: String,
         history: WireHistory,
     },
 }
@@ -70,8 +71,13 @@ impl From<&HandoffRecord> for WireHandoff {
                 HandoffKind::Restart { identity } => WireKind::Restart {
                     identity: identity.into(),
                 },
-                HandoffKind::Fork { source, history } => WireKind::Fork {
+                HandoffKind::Fork {
+                    source,
+                    root,
+                    history,
+                } => WireKind::Fork {
                     source: source.as_str().into(),
+                    root: root.as_str().into(),
                     history: WireHistory {
                         turns: history
                             .turns()
@@ -104,8 +110,13 @@ impl WireHandoff {
                 WireKind::Restart { identity } => HandoffKind::Restart {
                     identity: identity.decode()?,
                 },
-                WireKind::Fork { source, history } => HandoffKind::Fork {
+                WireKind::Fork {
+                    source,
+                    root,
+                    history,
+                } => HandoffKind::Fork {
                     source: SessionId::new(source).map_err(corrupt)?,
+                    root: SessionId::new(root).map_err(corrupt)?,
                     history: CarriedHistory::new(
                         history
                             .turns
@@ -179,6 +190,7 @@ mod tests {
         HandoffRecord {
             id: HandoffId::of_request(&actor(request)),
             kind: HandoffKind::Fork {
+                root: SessionId::new("family-root").unwrap(),
                 source: SessionId::new("source").unwrap(),
                 history: CarriedHistory::new(
                     vec![
@@ -298,6 +310,12 @@ mod tests {
             changed["kind"]["Fork"]["history"]["turns"][0]["agent"] = agent;
             cases.push(("invalid copied agent", changed));
         }
+        let mut missing = wire.clone();
+        missing["kind"]["Fork"]
+            .as_object_mut()
+            .unwrap()
+            .remove("root");
+        cases.push(("missing root", missing));
         let mut blank = wire.clone();
         blank["kind"]["Fork"]["history"]["turns"] = serde_json::json!([{ "said": " " }]);
         cases.push(("blank turn", blank));

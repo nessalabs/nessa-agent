@@ -113,6 +113,26 @@ describe("the in-memory source", () => {
     ).rejects.toBeInstanceOf(WorkspaceSourceError)
   })
 
+  it("refuses a different owner ask without settling the waiting one", async () => {
+    const { source } = started()
+    const sessionId = "rate-limit"
+    const [waiting] = source.ownerDecisions(sessionId)
+    expect(waiting.outcome.state).toBe("waiting")
+    const request = {
+      sessionId,
+      initiator: "person" as const,
+      messageId: "answer",
+      text: "In the gateway",
+      model: { provider: "anthropic", modelId: "claude-opus-5" },
+    }
+    await expect(
+      source.send({ ...request, expectedAskId: "previous" }),
+    ).rejects.toMatchObject({ reason: "not-waiting" })
+    expect(source.ownerDecisions(sessionId)).toEqual([waiting])
+    await source.send({ ...request, expectedAskId: waiting.ask.askId })
+    expect(source.ownerDecisions(sessionId)[0].outcome.state).toBe("decided")
+  })
+
   it("thinks, reads around, then streams a reply a few words at a time and rests", async () => {
     const { source, updates, advance } = started()
     await source.send({

@@ -29,9 +29,11 @@
 //! - Otherwise the surface is the credential the person signed in with, and
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
+use super::agent_tools::AnswerState;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::AskedOf;
 use nessa_agent_launch::protocol::OriginKind;
+use nessa_auth::domain::PrincipalId;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -48,6 +50,7 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
+use tokio::sync::OwnedMutexGuard;
 
 /// The most turns one read follows. A relay chain longer than this is
 /// answered as cut, with the turns read so far.
@@ -171,61 +174,62 @@ pub enum ChainEnd {
 pub(super) struct AnsweredAsk {
     ask_id: String,
     _asked: AskedOf,
+    writes: OwnedMutexGuard<()>,
 }
 
 impl AnsweredAsk {
-    pub(super) fn ask_id(&self) -> &str {
-        &self.ask_id
+    pub(super) fn into_parts(self) -> (String, OwnedMutexGuard<()>) {
+        (self.ask_id, self.writes)
     }
 }
 
 impl ConversationService {
-    /// The id of the question waiting in `thread` that this message answers:
-    /// the one waiting now, when the message is the owner's own, as its
-    /// `origin` was read ([`Self::submission_origin`]). A usage-limit
-    /// continuation, auto-pick, an external event, or someone the thread is
-    /// shared with does not answer it, and nor does a message whose origin
-    /// could not be read (`None`, said in the log where it was read). A
-    /// waiting question that cannot be read answers nothing and is said in
-    /// the log, so the question stays up rather than the message being
-    /// refused.
     pub(super) async fn waiting_ask_answered(
         &self,
         thread: &ConversationId,
         origin: Option<&TurnOrigin>,
-        sender: &ConversationCaller,
-    ) -> Option<AnsweredAsk> {
+        caller: &ConversationCaller,
+        initiator: &Initiator,
+        expected: Option<&str>,
+    ) -> Result<Option<AnsweredAsk>, ConversationError> {
         if !matches!(origin, Some(TurnOrigin::Person { .. })) {
-            return None;
+            return Ok(None);
         }
-        let ask = match self.inner.summaries.load(thread).await {
-            Ok(summary) => summary?.ask()?.clone(),
-            Err(error) => {
-                tracing::warn!(%thread, ?error, "the waiting ask could not be read");
-                return None;
-            }
+        let writes = self.inner.records.summary_writes().lock(thread).await;
+        let summary = self.inner.summaries.load(thread).await?;
+        let Some(ask) = summary.as_ref().and_then(|summary| summary.ask()) else {
+            return Ok(None);
         };
-        let record = match load_conversation(self.inner.metadata.as_ref(), thread).await {
-            Ok(record) => record?,
-            Err(error) => {
-                tracing::warn!(%thread, ?error, "the waiting ask's conversation could not be read");
-                return None;
-            }
-        };
-        let asked = match self
-            .access()
-            .asked_of(&record, ask.asked_of.as_deref(), sender)
+        if expected.is_some_and(|expected| ask.ask_id != expected) {
+            return Ok(None);
+        }
+        match self
+            .recover_answer(thread, summary.as_ref(), &writes)
+            .await?
         {
-            Ok(asked) => asked?,
-            Err(error) => {
-                tracing::warn!(%thread, ?error, "who the waiting ask is for could not be decided");
-                return None;
-            }
+            AnswerState::Waiting => {}
+            AnswerState::Answered => return Ok(None),
+            AnswerState::Unconfirmed => return Err(ConversationError::Unavailable),
+        }
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), thread).await? else {
+            return Ok(None);
         };
-        Some(AnsweredAsk {
-            ask_id: ask.ask_id,
-            _asked: asked,
-        })
+        let sender = match initiator {
+            Initiator::Shared(person) => ConversationCaller {
+                principal_id: PrincipalId::new(person.person())
+                    .map_err(|_| ConversationError::InvalidInput)?,
+                ..caller.clone()
+            },
+            _ => caller.clone(),
+        };
+        Ok(self
+            .access()
+            .asked_of(&record, ask.asked_of.as_deref(), &sender)?
+            .map(|asked| AnsweredAsk {
+                ask_id: ask.ask_id.clone(),
+                _asked: asked,
+                writes,
+            }))
     }
 
     /// How a submission about to be saved arrived, read as `read_turn` will

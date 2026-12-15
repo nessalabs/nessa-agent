@@ -83,12 +83,28 @@ pub struct ModelMetadataDto {
     /// Whether the provider publishes a fast mode for this model: faster
     /// output, not a reasoning effort level.
     pub fast_mode: bool,
-    /// Published model ceiling, not the binding's default/configured context window
-    /// or an independent maximum input allowance.
+    /// Published model ceiling or the binding ceiling for a discovered choice.
     pub max_context_window_tokens: u32,
     /// Standard API output ceiling, excluding beta/batch extensions.
     pub max_output_tokens: u32,
     /// Provider's published precision: YYYY-MM or YYYY-MM-DD.
-    pub knowledge_cutoff: String,
+    pub knowledge_cutoff: KnowledgeCutoffDto,
     pub documentation_url: String,
+}
+
+/// Local runtime choices need not publish a training cutoff. File entries require a date.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum KnowledgeCutoffDto {
+    /// Date at the precision published by the provider.
+    Published(String),
+    /// Discovery supplied no date. This is unavailable to catalog file authors.
+    #[serde(skip_deserializing)]
+    Unreported,
+}
+
+impl From<&str> for KnowledgeCutoffDto {
+    fn from(value: &str) -> Self {
+        Self::Published(value.to_owned())
+    }
 }

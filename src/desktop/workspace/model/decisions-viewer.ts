@@ -3,12 +3,12 @@ import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
 export type ViewerDraft =
-  | { readonly choice: number; readonly fromCall?: true }
+  | { readonly choice: number; readonly note?: string; readonly fromCall?: true }
   | { readonly picks: readonly number[] }
   | { readonly own: string; readonly fromCall?: true }
   | { readonly none: true }
 
-export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown"
+export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown" | "unconfirmed"
 
 export interface ViewerLock {
   readonly item: string
@@ -83,7 +83,6 @@ export type ViewerEvent =
       readonly askId: string
       readonly listed: readonly WaitingDecision[]
     }
-  | { readonly type: "released"; readonly item: string }
   | {
       readonly type: "refused"
       readonly item: string
@@ -102,7 +101,15 @@ export type ViewerEvent =
       readonly type: "settled"
       readonly sessionId: string
       readonly item: string
-      readonly outcome: SendOutcomeWord
+      readonly outcome: SendOutcomeWord | "awaiting-transcript"
+      readonly listed: readonly WaitingDecision[]
+    }
+  | {
+      readonly type: "retired"
+      readonly sessionId: string
+      readonly item: string
+      readonly messageId: string
+      readonly outcome: "sent" | "unconfirmed" | "unknown"
       readonly listed: readonly WaitingDecision[]
     }
 
@@ -406,6 +413,18 @@ export function entryOf<T>(
   return Object.hasOwn(record, key) ? record[key] : undefined
 }
 
+export function pendingAnswer(
+  state: ViewerState,
+  sessionId: string,
+  item: string,
+  messageId: string,
+): SentMessage | undefined {
+  const message = entryOf(state.messages, item)
+  return message?.id === messageId && entryOf(state.going, item)?.sessionId === sessionId
+    ? message
+    : undefined
+}
+
 function without<T>(record: Readonly<Record<string, T>>, key: string) {
   if (!Object.hasOwn(record, key)) return record
   const { [key]: _, ...rest } = record
@@ -434,10 +453,6 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
       return opened(state, event.listed, event.on)
     case "listed":
       return pinned(heldWhileListed(state, event.listed), event.listed)
-    case "released":
-      return state.decided.includes(event.item)
-        ? { ...state, decided: state.decided.filter((each) => each !== event.item) }
-        : state
     case "undraft":
       return going(state, itemOfDraft(state, event.askId))
         ? state
@@ -521,31 +536,61 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         failures: without(state.failures, event.item),
       }
     }
+    case "retired":
     case "settled": {
-      if (entryOf(state.flights, event.sessionId) !== event.item) return state
+      if (event.type === "retired") {
+        if (
+          !pendingAnswer(state, event.sessionId, event.item, event.messageId) ||
+          entryOf(state.flights, event.sessionId) === event.item
+        )
+          return state
+      } else if (entryOf(state.flights, event.sessionId) !== event.item) return state
       const at = pinned(state, event.listed)
       const shown = shownOf(at, event.listed)
       const index = frontIndex(at, shown)
       const onIt = index >= 0 && shown[index]?.item === event.item
-      const flights = without(at.flights, event.sessionId)
-      if (event.outcome !== "sent")
+      const flights =
+        event.type === "retired" ? at.flights : without(at.flights, event.sessionId)
+      const going =
+        event.outcome === "awaiting-transcript" ? at.going : without(at.going, event.item)
+      if (event.outcome !== "sent") {
+        const outcome =
+          event.outcome === "awaiting-transcript" ? "unknown" : event.outcome
+        const block =
+          outcome === "unknown" ||
+          outcome === "unconfirmed" ||
+          (outcome === "not-asked" && Object.hasOwn(at.messages, event.item))
         return heldWhileListed(
           {
             ...at,
             flights,
-            going: without(at.going, event.item),
-            failures: { ...at.failures, [event.item]: event.outcome },
-            unsure: event.outcome === "unknown" ? [...at.unsure, event.item] : at.unsure,
+            going,
+            failures: { ...at.failures, [event.item]: outcome },
+            unsure:
+              block && !at.unsure.includes(event.item)
+                ? [...at.unsure, event.item]
+                : at.unsure,
           },
           event.listed,
         )
+      }
       const stillListed = event.listed.some((each) => each.item === event.item)
       const decided = stillListed ? [...at.decided, event.item] : at.decided
       const record = entryOf(at.going, event.item)
       const answered = record ? [...at.answered, record] : at.answered
-      const going = without(at.going, event.item)
       const after = heldWhileListed(
-        { ...at, flights, decided, answered, going },
+        {
+          ...at,
+          flights,
+          decided,
+          answered,
+          going,
+          failures: without(at.failures, event.item),
+          unsure:
+            event.type === "retired"
+              ? at.unsure.filter((item) => item !== event.item)
+              : at.unsure,
+        },
         event.listed,
       )
       if (!onIt) return pinned(after, event.listed)

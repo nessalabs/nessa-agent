@@ -1,7 +1,10 @@
 //! Provider observations keep resource ownership separate from diagnostic failures.
 #![deny(missing_docs)]
 
-use super::{CloseOutcome, FinalizedExecutionProjection, FinalizedExecutionSource};
+use super::model_change::ModelControl;
+use super::{
+    CloseOutcome, FinalizedExecutionProjection, FinalizedExecutionSource, ModelChangeCause,
+};
 use crate::application::agent_execution::agents::AgentError;
 use crate::application::agent_execution::executions::ExecutionEvent;
 use crate::application::agent_execution::permissions::PermissionSelectionState;
@@ -191,7 +194,7 @@ pub enum ProviderSessionState {
 /// Whether the SDK owner proved an operation stopped before any provider effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProviderOperationStage {
-    /// Local validation refused before invoking a provider control.
+    /// Local validation or the current adapter proved no native request was sent.
     BeforeEffect,
     /// No owner-issued proof of absence; diagnostics or Usable do not prove it.
     EffectUncertain,
@@ -204,6 +207,8 @@ pub struct ProviderOperationFailure {
     session_state: Box<ProviderSessionState>,
     permission_selection: Option<PermissionSelectionState>,
     stage: ProviderOperationStage,
+    model_change_cause: Option<ModelChangeCause>,
+    model_control: Option<ModelControl>,
 }
 impl ProviderOperationFailure {
     /// Record `error` and the adapter-observed provider session status without inference.
@@ -213,6 +218,8 @@ impl ProviderOperationFailure {
             session_state: Box::new(session_state),
             permission_selection: None,
             stage: ProviderOperationStage::EffectUncertain,
+            model_change_cause: None,
+            model_control: None,
         }
     }
     /// Record a permission-answer failure and the independently observed domain
@@ -227,12 +234,63 @@ impl ProviderOperationFailure {
             session_state: Box::new(session_state),
             permission_selection: Some(selection),
             stage: ProviderOperationStage::EffectUncertain,
+            model_change_cause: None,
+            model_control: None,
         }
     }
     pub(crate) fn before_effect(error: AgentError) -> Self {
         let mut failure = Self::new(error, ProviderSessionState::Usable);
         failure.stage = ProviderOperationStage::BeforeEffect;
         failure
+    }
+    /// Record a pre-send model-change refusal proven to have stopped before any
+    /// native control was written to the provider transport.
+    ///
+    /// Leaves [`Self::session_state`] as [`ProviderSessionState::Usable`] and
+    /// sets [`Self::stage`] to [`ProviderOperationStage::BeforeEffect`] with
+    /// `cause`. Callers must construct this only when the owning layer has
+    /// proven no provider effect occurred.
+    pub(crate) fn before_effect_with_cause(error: AgentError, cause: ModelChangeCause) -> Self {
+        let mut failure = Self::before_effect(error);
+        failure.model_change_cause = Some(cause);
+        failure
+    }
+    pub(super) fn model_declined(error: AgentError, control: Option<ModelControl>) -> Self {
+        let cause = match error {
+            AgentError::Unsupported(_) => ModelChangeCause::LiveChangeUnsupported,
+            _ => ModelChangeCause::ProviderDeclined,
+        };
+        let mut failure = Self::before_effect_with_cause(error, cause);
+        failure.model_control = control;
+        failure
+    }
+    pub(super) fn for_model_control(mut self, control: ModelControl) -> Self {
+        if self.stage == ProviderOperationStage::BeforeEffect
+            && self.model_control.take() != Some(control)
+        {
+            return Self::new(self.error, ProviderSessionState::CleanupRequired)
+                .with_model_change_cause(ModelChangeCause::Interrupted);
+        }
+        self
+    }
+    /// Attach a typed [`ModelChangeCause`] without altering the diagnostic
+    /// error, session state, or operation stage.
+    pub fn with_model_change_cause(mut self, cause: ModelChangeCause) -> Self {
+        self.model_change_cause = Some(cause);
+        self
+    }
+    /// Mark this failure's session state as
+    /// [`ProviderSessionState::CleanupRequired`] while preserving its
+    /// diagnostic error, operation stage, permission selection, and
+    /// [`ModelChangeCause`].
+    pub fn fenced(mut self) -> Self {
+        self.session_state = Box::new(ProviderSessionState::CleanupRequired);
+        self
+    }
+    /// Typed cause when this failure belongs to a live model change,
+    /// independent of diagnostic text and [`Self::stage`].
+    pub fn model_change_cause(&self) -> Option<ModelChangeCause> {
+        self.model_change_cause
     }
     /// Owner-issued effect evidence, independent of error text and session usability.
     pub fn stage(&self) -> ProviderOperationStage {

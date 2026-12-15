@@ -16,11 +16,10 @@ import {
   type GatewayConnectionState,
 } from "../../model/gateway-id"
 import type { AccessMode } from "../../model/access"
-import type { ModelReceipt } from "../../model/model-choice"
+import type { ModelReceipt, ModelSelection, ModelAttempt } from "../../model/model-choice"
 import type { QuestionChoice, Transcript } from "../../model/transcript"
 import type {
   Channel,
-  ModelRef,
   Section,
   SessionSummary,
   WorkspaceIndex,
@@ -278,9 +277,9 @@ export function multiGatewaySource(
       return { sections, channels: [...joined.channels], sessions: [...joined.sessions] }
     },
 
-    async transcript(sessionId: string): Promise<Transcript> {
+    async transcript(sessionId: string, freshness?: "fresh"): Promise<Transcript> {
       const { gateway, rawId } = resolveOwner(sessionId)
-      const transcript = await gateway.workspace.transcript(rawId)
+      const transcript = await gateway.workspace.transcript(rawId, freshness)
       return qualifyTranscript(gateway.gatewayId, transcript)
     },
 
@@ -342,7 +341,9 @@ export function multiGatewaySource(
       // A brand-new draft uses a local UUID for `sessionId`, so route by
       // `start.channelId` when starting a session in a remote channel.
       const routingId = message.start ? message.start.channelId : message.sessionId
-      const { gateway } = await reachable(routingId)
+      const { gateway } = await reachable(routingId).catch((error: unknown) =>
+        WorkspaceSourceError.beforeAnswerSubmission(error, message.expectedAskId),
+      )
       const parsedSession = parseQualifiedId(message.sessionId)
       const rawSessionId =
         parsedSession.gatewayId === gateway.gatewayId
@@ -445,12 +446,12 @@ export function multiGatewaySource(
 
     async setModel(
       sessionId: string,
-      model: ModelRef,
-      requestId: string,
+      selection: ModelSelection,
+      attempt: ModelAttempt,
       initiator: Initiator,
     ): Promise<ModelReceipt> {
       const { gateway, rawId } = resolveOwner(sessionId)
-      return gateway.workspace.setModel(rawId, model, requestId, initiator)
+      return gateway.workspace.setModel(rawId, selection, attempt, initiator)
     },
 
     async setAccess(
