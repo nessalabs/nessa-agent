@@ -128,8 +128,6 @@ impl CatalogMembers {
             .contains(&(provider.to_owned(), model_id.to_owned()))
     }
 
-    /// The model `agent`'s account opens a session on, when its whole list
-    /// was read and names it.
     pub fn account_default(&self, agent: AgentId) -> Option<&str> {
         self.account_defaults.get(&agent).map(String::as_str)
     }
