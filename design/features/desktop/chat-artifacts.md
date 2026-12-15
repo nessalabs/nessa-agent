@@ -76,10 +76,14 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: ask-agent-with-quote
 - **ARTIFACT-013**: An HTML page renders sandboxed: no network, no app IPC, links only through the host opener, view-only, never its source.
   Required scenarios: html-page-sandboxed
-- **ARTIFACT-015**: The agent reads a document or page in pages of one version, lists its comment threads in pages that fit one answer, and replies to a thread as the agent for the person who started its turn, in owner and report-started turns alike; an asked artifact reaches the agent as the chat lists it when each turn starts, or as removed.
+- **ARTIFACT-015**: The agent reads a document or page in pages of one version, lists its comment threads in pages that fit one answer, and replies to a thread as the agent for the person who started its turn, in owner and report-started turns alike; an asked artifact reaches the agent as the chat lists it when each turn starts, or as removed. An ask from a comment thread tells the agent to reply in that thread with what it changed or its answer.
   Required scenarios: agent-reads-and-replies
 - **ARTIFACT-016**: A document's tables fill its page at any page width: choosing Wide widens them, choosing Standard narrows them again, and a resized column keeps its share of the table rather than its pixels.
   Required scenarios: tables-fill-the-page-width
+- **ARTIFACT-021**: The comments rail closes before the artifact does: Esc, or a click outside the rail, closes only the rail, in the artifact view and in Outputs. A click that belongs to commenting (a comment highlight, selected text, the Comment or Ask agent buttons, the rail's edge, a menu or tooltip) leaves it open, and so does any click or Esc while the person has an unsent comment typed.
+  Required scenarios: rail-closes-before-the-view
+- **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
+  Required scenarios: soft-breaks-flow-to-the-page-width
 
 ## Plan
 
@@ -139,7 +143,7 @@ Sources, each quoted where a rule below rests on it:
 
   - `ARTIFACT-017` (proposed): The agent lists the chat's artifacts with `list_artifacts`: each artifact's id, name, media type, newest version and open comment threads, newest change first, in pages that fit one answer, in owner and report-started turns alike.
 
-  - `ARTIFACT-018` (proposed): When an ask names a comment thread, the agent is told to answer in that thread. Its reply and any `edit_artifact` naming the thread (`commentId`) carry the lease of the delivery that made them and are written only while that lease is live (`lease_ended`) and the comment store holds the thread (`comment_target_gone`; a resolved thread takes replies, as for people); one turn answers one ask, in the chat's turn order. The edit's version records the thread as its cause, and the thread shows "Edited" for each such version, read from the versions. The agent has no tool to resolve a thread.
+  - `ARTIFACT-018` (proposed): When an ask names a comment thread, the agent's reply and any `edit_artifact` naming the thread (`commentId`) carry the lease of the delivery that made them and are written only while that lease is live (`lease_ended`) and the comment store holds the thread (`comment_target_gone`; a resolved thread takes replies, as for people); one turn answers one ask, in the chat's turn order. The edit's version records the thread as its cause, and the thread shows "Edited" for each such version, read from the versions. The agent has no tool to resolve a thread.
 
   - `ARTIFACT-019` (proposed): The chat draws an ask that names a thread, with the agent's turn for it, as one folded row that opens the artifact at that thread, with the agent's closing line under it; opening the row shows the ask and the steps.
 

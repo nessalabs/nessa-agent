@@ -211,6 +211,17 @@ async fn an_agent_at_its_live_thread_limit_is_refused_another_until_one_finishes
         ),
         "a thread made and not yet given work counts"
     );
+    let replayed = service
+        .create_owned_thread(
+            source(&parent, "parent", "first"),
+            first.clone(),
+            RequestedConversation::default(),
+        )
+        .await;
+    assert!(
+        replayed.is_ok(),
+        "a retry of the thread already made is answered at the limit"
+    );
     drop(p);
     let working = hold_turn(&service, &provider, &first, "first-turn").await;
     let p = hold_turn(&service, &provider, &parent, "parent-again").await;

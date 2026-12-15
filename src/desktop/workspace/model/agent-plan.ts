@@ -18,7 +18,9 @@ export interface AgentPlan {
   readonly running: boolean
 }
 
+export const NESSA_AGENT_TOOLS = "nessa-agents"
+
 /** A call the view lists that is drawn as the plan, never as a step. */
 export const isPlanCall = (tool: {
   readonly mcp?: { readonly server: string; readonly tool: string }
-}) => tool.mcp?.server === "nessa-agents" && tool.mcp.tool === "update_plan"
+}) => tool.mcp?.server === NESSA_AGENT_TOOLS && tool.mcp.tool === "update_plan"

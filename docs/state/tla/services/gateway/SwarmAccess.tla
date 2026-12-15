@@ -11,10 +11,10 @@ Full == 2
 Modes == {Ask, Auto, Full}
 Busy == {"running", "waiting"}
 
-VARIABLES exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh,
+VARIABLES exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, asked,
           review, answered, flip, stoppedEp, captured, continued, refusedAt, closing, slipped
 
-vars == <<exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh,
+vars == <<exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, asked,
           review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
 
 Init ==
@@ -30,6 +30,7 @@ Init ==
   /\ init = [t \in Threads |-> None]
   /\ src = [t \in Threads |-> None]
   /\ fresh = [t \in Threads |-> FALSE]
+  /\ asked = [t \in Threads |-> -1]
   /\ review = [t \in Threads |-> -1]
   /\ answered = [t \in Threads |-> -1]
   /\ flip = [t \in Threads |-> FALSE]
@@ -49,7 +50,7 @@ OwnerCreate(m, inChannel) ==
   /\ mode' = [mode EXCEPT ![Root] = m]
   /\ ownerMode' = [ownerMode EXCEPT ![Root] = m]
   /\ chan' = [chan EXCEPT ![Root] = inChannel]
-  /\ UNCHANGED <<owner, parent, pending, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<owner, parent, pending, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 Begin(t, who, from) ==
   /\ exists[t] /\ turn[t] \in {"idle", "closed"} /\ ~continued[t] /\ epoch[t] < MaxEpoch
@@ -62,47 +63,56 @@ Begin(t, who, from) ==
 
 OwnerSend(t) ==
   /\ owner[t] = "me" /\ Begin(t, "owner", None)
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt, asked>>
 
 AgentSend(p, c) ==
   /\ p # c /\ CanUseThreadTools(p) /\ owner[c] = owner[p]
   /\ Begin(c, "agent", p)
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt, asked>>
 
 ReportWakesSender(c) ==
   /\ src[c] \in Threads /\ turn[c] = "idle" /\ ~continued[c]
   /\ Begin(src[c], "agent", None)
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, review, answered, flip, stoppedEp, captured, continued, refusedAt, asked>>
 
-ChildMode(p) == IF chan[p] THEN mode[p] ELSE Ask
+\* An asked access is taken when the policy finds it within the parent's
+\* access; with none asked, Ask outside a channel and the parent's access in one.
+\* One child may be made with an asked access, which is enough to reach every
+\* rule and keeps the model under the checker's state cap.
+Unasked == -1
+Asker == CHOOSE k \in Kids : TRUE
+Asks(c) == IF c = Asker THEN {Unasked, Full} ELSE {Unasked}
+ChildMode(p, w) == IF w # Unasked THEN w ELSE IF chan[p] THEN mode[p] ELSE Ask
 
-Spawn(p, c) ==
+Spawn(p, c, w) ==
   /\ CanUseThreadTools(p) /\ ~exists[c]
+  /\ (w = Unasked \/ w <= mode[p])
+  /\ asked' = [asked EXCEPT ![c] = IF w = ChildMode(p, Unasked) THEN Unasked ELSE w]
   /\ (Limit = 0 \/ AtWork(p) < Limit)
   /\ exists' = [exists EXCEPT ![c] = TRUE]
   /\ owner' = [owner EXCEPT ![c] = owner[p]]
   /\ parent' = [parent EXCEPT ![c] = p]
   /\ chan' = [chan EXCEPT ![c] = chan[p]]
-  /\ mode' = [mode EXCEPT ![c] = ChildMode(p)]
-  /\ ownerMode' = [ownerMode EXCEPT ![c] = ChildMode(p)]
+  /\ mode' = [mode EXCEPT ![c] = ChildMode(p, w)]
+  /\ ownerMode' = [ownerMode EXCEPT ![c] = ChildMode(p, w)]
   /\ fresh' = [fresh EXCEPT ![c] = TRUE]
   /\ UNCHANGED <<pending, turn, epoch, init, src, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
 
 SpawnRefused(p) ==
   /\ CanUseThreadTools(p) /\ Limit > 0 /\ AtWork(p) >= Limit
   /\ refusedAt' = AtWork(p)
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, closing, asked>>
 
 CallUnasked(t) ==
   /\ turn[t] = "running"
   /\ flip' = [flip EXCEPT ![t] = ~@]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, review, answered, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, turn, epoch, init, src, fresh, review, answered, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 CallAsks(t) ==
   /\ turn[t] = "running" /\ mode[t] < Full
   /\ turn' = [turn EXCEPT ![t] = "waiting"]
   /\ review' = [review EXCEPT ![t] = epoch[t]]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 OwnerAllow(t, e) ==
   /\ turn[t] = "waiting"
@@ -111,13 +121,13 @@ OwnerAllow(t, e) ==
   /\ flip' = [flip EXCEPT ![t] = ~@]
   /\ turn' = [turn EXCEPT ![t] = "running"]
   /\ review' = [review EXCEPT ![t] = -1]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 OwnerDeny(t) ==
   /\ turn[t] = "waiting" /\ review[t] = epoch[t]
   /\ turn' = [turn EXCEPT ![t] = "running"]
   /\ review' = [review EXCEPT ![t] = -1]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 AgentRequestAccess(t) ==
   /\ CanUseThreadTools(t) /\ mode[t] < Full
@@ -126,19 +136,19 @@ AgentRequestAccess(t) ==
 OwnerAsksMode(t, m) ==
   /\ exists[t] /\ owner[t] = "me" /\ m # mode[t] /\ pending[t] = -1
   /\ pending' = [pending EXCEPT ![t] = m]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 ModeCommits(t) ==
   /\ pending[t] # -1
   /\ mode' = [mode EXCEPT ![t] = pending[t]]
   /\ ownerMode' = [ownerMode EXCEPT ![t] = pending[t]]
   /\ pending' = [pending EXCEPT ![t] = -1]
-  /\ UNCHANGED <<exists, owner, parent, chan, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 End(t) ==
   /\ turn[t] = "running"
   /\ turn' = [turn EXCEPT ![t] = IF closing[t] THEN "closed" ELSE "idle"]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>
 
 Descendants(t) == {c \in Kids : exists[c] /\ (parent[c] = t \/ (parent[c] \in Kids /\ parent[parent[c]] = t))}
 
@@ -151,7 +161,7 @@ OwnerStop(t) ==
      /\ review' = [x \in Threads |-> IF x \in hit THEN -1 ELSE review[x]]
      /\ stoppedEp' = [x \in Threads |-> IF x \in hit THEN epoch[x] ELSE stoppedEp[x]]
      /\ captured' = [x \in Threads |-> IF x \in want THEN epoch[x] ELSE captured[x]]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, answered, flip, continued, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, answered, flip, continued, refusedAt, closing, asked>>
 
 Restart ==
   /\ \E t \in Threads : turn[t] \in Busy \/ pending[t] # -1
@@ -162,21 +172,21 @@ Restart ==
      /\ ownerMode' = [t \in Threads |-> IF t \in applied THEN pending[t] ELSE ownerMode[t]]
   /\ pending' = [t \in Threads |-> -1]
   /\ review' = [t \in Threads |-> -1]
-  /\ UNCHANGED <<exists, owner, parent, chan, epoch, init, src, fresh, answered, flip, stoppedEp, captured, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, epoch, init, src, fresh, answered, flip, stoppedEp, captured, refusedAt, closing, asked>>
 
 Resume(t) ==
   /\ continued[t] /\ epoch[t] < MaxEpoch
   /\ continued' = [continued EXCEPT ![t] = FALSE]
   /\ turn' = [turn EXCEPT ![t] = "running"]
   /\ epoch' = [epoch EXCEPT ![t] = @ + 1]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, init, src, fresh, review, answered, flip, stoppedEp, captured, refusedAt, closing>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, init, src, fresh, review, answered, flip, stoppedEp, captured, refusedAt, closing, asked>>
 
 AgentClose(closer, target) ==
   /\ CanUseThreadTools(closer) /\ exists[target] /\ target # closer /\ turn[target] # "closed"
   /\ parent[target] = closer
   /\ closing' = [closing EXCEPT ![target] = TRUE]
   /\ turn' = [turn EXCEPT ![target] = IF @ = "idle" THEN "closed" ELSE @]
-  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt>>
+  /\ UNCHANGED <<exists, owner, parent, chan, mode, ownerMode, pending, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, asked>>
 
 Step ==
   \/ \E m \in Modes, b \in BOOLEAN : OwnerCreate(m, b)
@@ -187,7 +197,7 @@ Step ==
   \/ Restart
   \/ \E t \in Threads, m \in Modes : OwnerAsksMode(t, m)
   \/ \E p, c \in Threads : AgentSend(p, c) \/ AgentClose(p, c)
-  \/ \E p \in Threads, c \in Kids : Spawn(p, c)
+  \/ \E p \in Threads, c \in Kids : \E w \in Asks(c) : Spawn(p, c, w)
 
 TypeOK ==
   /\ mode \in [Threads -> Modes]
@@ -208,7 +218,8 @@ ReviewedCallsMatchTheirReviewStep ==
 NoCallOnAStoppedTurnStep ==
   \A t \in Threads : Ran(t) => turn[t] \in Busy /\ epoch[t] > stoppedEp[t]
 SpawnNeverRaisesStep ==
-  \A c \in Kids : Made(c) => mode'[c] <= mode[parent'[c]] /\ (~chan[parent'[c]] => mode'[c] = Ask)
+  \A c \in Kids : Made(c) => mode'[c] <= mode[parent'[c]]
+    /\ (asked'[c] = Unasked /\ ~chan[parent'[c]] => mode'[c] = Ask)
 SpawnNeedsAnOwnerTurnBelowTheLimitStep ==
   \A c \in Kids : Made(c) => init[parent'[c]] = "owner" /\ (Limit = 0 \/ AtWork(parent'[c]) < Limit)
 SendNeedsAnOwnerTurnOfTheSameOwnerStep ==

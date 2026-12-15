@@ -4,6 +4,7 @@ use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
+use sha2::{Digest, Sha256};
 
 /// Detached admissions one source conversation retains at once, across all its
 /// tools. A cancelled response does not free this place; other sources are not
@@ -41,6 +42,29 @@ impl AgentToolSource {
     pub fn asked_of(&self) -> &PrincipalId {
         &self.asked_of
     }
+    pub fn step_action(action_id: &str, step: &str) -> String {
+        derived_id(&(action_id, step))
+    }
+
+    pub fn step(&self, step: &str) -> Self {
+        Self {
+            caller: ConversationCaller {
+                action_id: Self::step_action(&self.caller.action_id, step),
+                ..self.caller.clone()
+            },
+            source: self.source.clone(),
+            execution: self.execution.clone(),
+            lease: self.lease.clone(),
+            asked_of: self.asked_of.clone(),
+        }
+    }
+}
+
+pub fn derived_id(parts: &impl serde::Serialize) -> String {
+    let digest = Sha256::digest(serde_json::to_vec(parts).expect("ids serialize"));
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    uuid::Uuid::from_bytes(bytes).to_string()
 }
 
 /// Logical caller identity and the scoped identity used by command/note owners.

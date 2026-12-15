@@ -9,6 +9,10 @@ person stays in charge: Stop reaches everything their turn started. The
 sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 (ADR 329, #330, #331) and [channels](../../../docs/design/channels.md):
 
+- `create_thread` makes a thread and sends it its first message in one call,
+  at the access asked for when that is within the calling chat's; a retry
+  with the same `requestId` makes no second thread and sends nothing twice
+  (agent thread tools, "Making a thread").
 - `send_message` in queued or steering mode reports back when its turn ends,
   as a new turn in the sender's chat; a passive note starts no turn and is
   never reported. Waiting in one `subscribe` call for the turn it sent takes
@@ -38,6 +42,12 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
   view (nessa-agent#1662).
 - The threads an agent started are listed in the chat's Subagents panel, and
   opening one shows its transcript (#330, #331; ADR 329, proposed).
+- Saurav, 2026-12-14, on a reply that said "Started thread `00a1baaa`":
+  "whenver the model creates or rferences a thread in the UI we should show a
+  pill to that thread and ask the model to also reference the thread a
+  certain way", and "we already have something like this for response" (the
+  thread report line's pill). THREAD-012 and THREAD-013 rest on it: one
+  pill, `ChatPill`, wherever a chat is named.
 
 ## Observations and assumptions
 
@@ -84,8 +94,29 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-011**: The chat's Subagents panel lists the threads its agent started in activity order, calls a closed one closed, and opens one's transcript, which follows new lines unless the person scrolled up.
   Required scenarios: subagents-listed-and-opened
   Tier: merge
+- **THREAD-012**: Every agent is told, in Nessa's own instructions at launch, to name a thread in its reply by its full threadId in backticks, exactly as a Nessa tool gave it and never shortened, so the chat can show it as that thread's pill.
+  Required scenarios: agent-told-to-name-threads
+  Tier: pr
+- **THREAD-013**: A thread an agent names is that thread's pill, which opens it: a full threadId the reply writes, in backticks or not, and the step of a call to Nessa's thread tools, from the `threadId` it was given or, for `create_thread`, the `threadId` it answered, so a thread the agent made shows even where the reply does not name it. An id the window has no chat for stays text.
+  Required scenarios: started-thread-is-a-pill
+  Tier: pr
+- **THREAD-014**: `create_thread` makes a thread and sends it its first message, whose turn names the calling turn; a retry with the same requestId answers the same thread and turn, and another message under it is refused.
+  Model rules: gateway-create-thread-first-message#FirstMessageOnce, gateway-create-thread-first-message#TruthfulAnswer, gateway-create-thread-first-message#NoMessageWithoutThread
+  Required scenarios: create-sends-first-message
+  Tier: pr
 
 ## Plan
 
 - [ ] `stories` Stories for THREAD-001 to THREAD-011.
+- [x] `unit` `spec_thread_012_agent_told_to_name_threads_by_full_id` in
+  `crates/nessa-server/tests/conversation/launch_configuration.rs`.
+- [x] `unit` The thread a call names, in
+  `src/desktop/workspace/adapters/gateway/gateway-steps.test.ts`.
+- [x] `eval` Story
+  `verification/eval/desktop/stories/thread-agent-told-to-name-threads.ts` on
+  a local world with mock Claude, which echoes the system prompt it was given.
+- [x] `eval` Story `verification/eval/turns/stories/thread-named-as-pill.ts`
+  on a local world with the Chromium window and mock Codex.
+- [x] `eval` Story `verification/eval/turns/stories/thread-create-sends-first-message.ts`
+  (THREAD-014) on a local world with mock Codex.
 - [ ] `delete` The old steps delegate, await, watch, close, provenance, parent-stop, coordinator, channel, changes and agentPlan and the checks parent-stop and subagents, with their receipts.

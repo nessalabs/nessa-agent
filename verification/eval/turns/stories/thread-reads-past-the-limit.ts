@@ -28,7 +28,11 @@ export default story(
         {
           do: "tool",
           title: "Create watched thread",
-          call: { server: "nessa-agents", tool: "create_thread", arguments: {} },
+          call: {
+            server: "nessa-agents",
+            tool: "create_thread",
+            arguments: { message: "watched work" },
+          },
           save: "thread",
         },
         {

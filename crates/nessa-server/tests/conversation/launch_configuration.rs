@@ -738,6 +738,16 @@ fn spec_publish_002_agent_told_to_publish() {
 }
 
 #[test]
+fn spec_thread_012_agent_told_to_name_threads_by_full_id() {
+    let prompt = super::build::system_prompt(&agents_config()).unwrap();
+    let gateway = prompt.contributions().next().unwrap();
+    assert_eq!(gateway.source().name(), "nessa/gateway");
+    assert!(gateway
+        .text()
+        .contains("write its full threadId in backticks, exactly as a Nessa tool gave it, all 36 characters and never shortened"));
+}
+
+#[test]
 fn a_coordinators_job_is_told_after_the_channel_and_before_its_style() {
     let thread = super::build::system_prompt(&AgentsConfig {
         channel_instructions: Some("This conversation is in the person's channel \"x\".".into()),

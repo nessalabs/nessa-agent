@@ -414,6 +414,205 @@ impl McpClient {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn create_thread_sends_its_first_message_once_at_an_access_within_the_caller() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    provider.turn_cancel.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    super::parent_stop::bind(&service, &storage, &root, true).await;
+    let audit = Arc::new(Audit::default());
+    service.bind_agent_tool_audit(audit.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    let release = hold_turn(&service, &provider, &source, "source-turn").await;
+    let tools = ConversationTools::new(std::sync::Arc::new(
+        nessa_protocol::agents::AgentRegistry::compiled(),
+    ));
+    tools.attach(service.clone());
+    let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
+    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grant = grants.grant(&SessionId::new(source.to_string()).unwrap());
+    let key = ConfigurationKey::new([9; 32]);
+    let digest = built_in_digest(&key, tools.as_ref());
+    let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
+    let (mut client, serving) =
+        McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
+    let first_turns = |worker: String| {
+        let service = service.clone();
+        async move {
+            let live = service
+                .resolve(
+                    &ConversationId::new(&worker).unwrap(),
+                    &caller("first-turns"),
+                )
+                .await
+                .unwrap();
+            let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+            snapshot
+                .invocations
+                .iter()
+                .map(|record| {
+                    (
+                        record.request.execution_id.as_str().to_owned(),
+                        record.request.user_message.text_str().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        }
+    };
+
+    let audited = audit.records.lock().unwrap().len();
+    let empty = client
+        .call("create_thread", json!({"requestId":"first","message":""}))
+        .await;
+    assert!(
+        empty["structuredContent"]["error"]
+            .as_str()
+            .is_some_and(|error| error.starts_with("invalid_request")),
+        "{empty}"
+    );
+    assert_eq!(audit.records.lock().unwrap().len(), audited);
+
+    let above = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","access":"full"}),
+        )
+        .await;
+    assert!(
+        above["structuredContent"]["error"]
+            .as_str()
+            .is_some_and(|error| error.starts_with("access_above_caller")),
+        "{above}"
+    );
+    let refusal = audit.records.lock().unwrap().last().cloned().unwrap();
+    assert!(!refusal.allowed);
+    assert_eq!(refusal.tool, "create_thread");
+    assert_eq!(refusal.reason.as_deref(), Some("access_above_caller"));
+
+    let made = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","access":"ask"}),
+        )
+        .await;
+    assert_eq!(made["isError"], false, "{made}");
+    let worker = made["structuredContent"]["threadId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let execution = made["structuredContent"]["executionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        first_turns(worker.clone()).await,
+        vec![(execution.clone(), "first work".to_owned())],
+        "the refused call made nothing and the first message is the thread's one turn"
+    );
+    assert_eq!(
+        super::super::load_conversation(
+            service.inner.metadata.as_ref(),
+            &ConversationId::new(&worker).unwrap()
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .approval_mode(),
+        nessa_protocol::conversation::domain::ConversationApprovalMode::Ask
+    );
+
+    let retried = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","access":"ask"}),
+        )
+        .await;
+    assert_eq!(retried["structuredContent"]["threadId"], worker.as_str());
+    assert_eq!(
+        retried["structuredContent"]["executionId"],
+        execution.as_str()
+    );
+    assert_eq!(first_turns(worker.clone()).await.len(), 1);
+
+    let changed = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"other work","access":"ask"}),
+        )
+        .await;
+    assert!(
+        changed["structuredContent"]["error"]
+            .as_str()
+            .is_some_and(|error| error.starts_with("request_conflict")
+                && error.contains("was used for another first message")
+                && error.contains(&format!("on record as executionId {execution}"))),
+        "{changed}"
+    );
+    assert_eq!(first_turns(worker.clone()).await.len(), 1);
+
+    drop(release);
+    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
+    let live_source = service.resolve(&source, &caller("idle")).await.unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        loop {
+            let snapshot = live_source
+                .agent
+                .session_manager()
+                .snapshot()
+                .await
+                .unwrap();
+            if snapshot
+                .invocations
+                .iter()
+                .all(|record| record.result.is_some())
+                && live_source.agent.active_execution_id().is_none()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the source is idle once the first message's report ran");
+    let release = hold_turn(&service, &provider, &source, "source-next-turn").await;
+    tokio::time::timeout(TURN_HOLD_HANG, async {
+        while live_source
+            .agent
+            .active_execution_id()
+            .is_none_or(|running| running.as_str() != "source-next-turn")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the next turn runs");
+    let later = client
+        .call(
+            "create_thread",
+            json!({"requestId":"first","message":"first work","access":"ask"}),
+        )
+        .await;
+    let later = later["structuredContent"]["error"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        later.starts_with("request_conflict")
+            && later.contains(&worker)
+            && later.contains(&format!("on record as executionId {execution}")),
+        "a retry from a later turn names the thread and its first message: {later}"
+    );
+    assert_eq!(first_turns(worker.clone()).await.len(), 1);
+
+    drop(release);
+    drop(client);
+    serving.await.unwrap();
+    retire(service, storage, metadata).await;
+}
+
 /// The model-facing path carries only a source grant, then uses actual service
 /// command coordinators and committed reads. A fast worker emits a tool event.
 #[cfg(unix)]
@@ -450,7 +649,7 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let unknown_agent = client
         .call(
             "create_thread",
-            json!({"requestId":"unknown-agent","agent":"not-an-agent"}),
+            json!({"requestId":"unknown-agent","agent":"not-an-agent","message":"first work"}),
         )
         .await;
     assert_eq!(
@@ -459,7 +658,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     );
     assert_eq!(audit.records.lock().unwrap().len(), before_unknown_agent);
     let created = client
-        .call("create_thread", json!({"requestId":"worker-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"worker-create","message":"first work"}),
+        )
         .await;
     assert_eq!(created["isError"], false, "{created}");
     let worker = created["structuredContent"]["threadId"]
@@ -859,7 +1061,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     );
     // The same explicit logical request stays scoped to each tool command.
     let same_request_create = client
-        .call("create_thread", json!({"requestId":"worker-send"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"worker-send","message":"first work"}),
+        )
         .await;
     assert_eq!(
         same_request_create["isError"], false,
@@ -938,7 +1143,10 @@ async fn agent_tools_relay_create_send_replay_and_refuse_a_foreign_target() {
     let (mut other_client, other_serving) =
         McpClient::connect(relay, digest, other_grant.environment()[0].1.clone()).await;
     let other_created = other_client
-        .call("create_thread", json!({"requestId":"worker-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"worker-create","message":"first work"}),
+        )
         .await;
     assert_eq!(other_created["isError"], false, "{other_created}");
     assert_ne!(
@@ -1047,6 +1255,27 @@ async fn reports_in(
     source: &ConversationId,
     count: usize,
 ) -> Vec<String> {
+    reports_after(service, source, 0, count).await
+}
+
+#[cfg(unix)]
+async fn reports_after(
+    service: &ConversationService,
+    source: &ConversationId,
+    skip: usize,
+    count: usize,
+) -> Vec<String> {
+    let count = skip + count;
+    let reports = reports_until(service, source, count).await;
+    reports[skip..].to_vec()
+}
+
+#[cfg(unix)]
+async fn reports_until(
+    service: &ConversationService,
+    source: &ConversationId,
+    count: usize,
+) -> Vec<String> {
     tokio::time::timeout(TURN_HOLD_HANG, async {
         loop {
             let live = service.resolve(source, &caller("reports")).await.unwrap();
@@ -1097,9 +1326,13 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
-        .call("create_thread", json!({"requestId":"report-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"report-create","message":"first work"}),
+        )
         .await;
     assert_eq!(created["isError"], false, "{created}");
+    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
     let worker = created["structuredContent"]["threadId"]
         .as_str()
         .unwrap()
@@ -1131,7 +1364,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .as_str()
         .unwrap()
         .to_owned();
-    let reports = reports_in(&service, &source, 1).await;
+    let reports = reports_after(&service, &source, 1, 1).await;
     assert_eq!(reports.len(), 1, "{reports:?}");
     let parent = service
         .resolve(&source, &caller("report-author"))
@@ -1172,7 +1405,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         )
         .await;
     assert_eq!(retried["structuredContent"]["executionId"], execution);
-    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
+    assert_eq!(reports_after(&service, &source, 1, 1).await.len(), 1);
     // A refused retry of the same request leaves nothing waiting.
     let conflict = client
         .call(
@@ -1181,7 +1414,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         )
         .await;
     assert_eq!(conflict["structuredContent"]["error"], "request_conflict");
-    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
+    assert_eq!(reports_after(&service, &source, 1, 1).await.len(), 1);
 
     // An agent's steer cannot enter a person-initiated running turn, even
     // when the provider supports native steering. It runs as its own turn
@@ -1203,7 +1436,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         .to_owned();
     assert_eq!(service.inner.thread_reports.waiting(), 1);
     drop(release_worker);
-    let reports = reports_in(&service, &source, 2).await;
+    let reports = reports_after(&service, &source, 1, 2).await;
     assert_eq!(reports.len(), 2, "{reports:?}");
     assert!(reports[1].contains(&steer), "{}", reports[1]);
     assert!(reports[1].contains(": completed."), "{}", reports[1]);
@@ -1248,7 +1481,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     })
     .await
     .expect("the queued turn ran");
-    assert_eq!(reports_in(&service, &source, 2).await.len(), 2);
+    assert_eq!(reports_after(&service, &source, 1, 2).await.len(), 2);
 
     // Runner failure leaves queued work owed. Its report must wait for the
     // host's exact Stop decision instead of reporting a premature cancellation.
@@ -1314,7 +1547,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
                 .text_str()
                 .starts_with("[Thread report]"))
             .count(),
-        2
+        3
     );
     assert_eq!(
         service.inner.thread_reports.waiting(),
@@ -1339,7 +1572,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
             .any(|turn| turn.execution_id().as_str() == dropped),
         "{declined}"
     );
-    let reports = reports_in(&service, &source, 3).await;
+    let reports = reports_after(&service, &source, 1, 3).await;
     assert_eq!(reports.len(), 3, "{reports:?}");
     assert!(reports[2].contains(&dropped), "{}", reports[2]);
     assert!(reports[2].contains(": cancelled."), "{}", reports[2]);
@@ -1370,7 +1603,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         )
         .await;
     assert_eq!(stopped["isError"], false, "{stopped}");
-    let reports = reports_in(&service, &source, 4).await;
+    let reports = reports_after(&service, &source, 1, 4).await;
     assert_eq!(reports.len(), 4, "{reports:?}");
     assert!(reports[3].contains(&withdrawn), "{}", reports[3]);
     assert!(reports[3].contains(": cancelled."), "{}", reports[3]);
@@ -1379,7 +1612,10 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
     // The same request id sent to another thread is refused before anything
     // is sent or waits, so two threads never share one report.
     let other = client
-        .call("create_thread", json!({"requestId":"report-create-other"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"report-create-other","message":"first work"}),
+        )
         .await;
     assert_eq!(other["isError"], false, "{other}");
     let other = other["structuredContent"]["threadId"]
@@ -1393,7 +1629,7 @@ async fn a_thread_turn_reports_its_outcome_and_reply_back_to_the_sender() {
         )
         .await;
     assert_eq!(elsewhere["structuredContent"]["error"], "request_conflict");
-    assert_eq!(reports_in(&service, &source, 4).await.len(), 4);
+    assert_eq!(reports_in(&service, &source, 6).await.len(), 6);
 
     // A thread cannot report to itself.
     assert_eq!(
@@ -1447,9 +1683,13 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
-        .call("create_thread", json!({"requestId":"await-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"await-create","message":"first work"}),
+        )
         .await;
     assert_eq!(created["isError"], false, "{created}");
+    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
     let worker = created["structuredContent"]["threadId"]
         .as_str()
         .unwrap()
@@ -1508,7 +1748,7 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
     assert_eq!(waited["structuredContent"]["timedOut"], false, "{waited}");
     // The reply reached the sender in its turn: no report follows.
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(reports_in(&service, &source, 0).await.is_empty());
+    assert!(reports_after(&service, &source, 1, 0).await.is_empty());
 
     // Asked again after it ended, the same call answers at once.
     let started = std::time::Instant::now();
@@ -1584,7 +1824,7 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         "{short}"
     );
     let _ = finish.send(());
-    let reports = reports_in(&service, &source, 1).await;
+    let reports = reports_after(&service, &source, 1, 1).await;
     assert_eq!(reports.len(), 1, "{reports:?}");
     assert!(reports[0].contains("Its reply:\nLater."), "{}", reports[0]);
     // Named after its report was already queued, the call still answers;
@@ -1599,7 +1839,7 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         late["structuredContent"]["turn"]["finished"], true,
         "{late}"
     );
-    assert_eq!(reports_in(&service, &source, 1).await.len(), 1);
+    assert_eq!(reports_after(&service, &source, 1, 1).await.len(), 1);
 
     // Reading the thread's events past a turn's end leaves its report to
     // come: only a call naming the turn takes the reply in its place.
@@ -1641,7 +1881,7 @@ async fn one_subscribe_naming_the_sent_turn_returns_its_reply_in_place_of_the_re
         after = Some(batch["cursor"].as_str().unwrap().into());
     }
     assert!(seen_end, "the streamed turn's end was read");
-    let reports = reports_in(&service, &source, 2).await;
+    let reports = reports_after(&service, &source, 1, 2).await;
     assert!(
         reports[1].contains("Its reply:\nStreamed."),
         "{}",
@@ -1740,7 +1980,10 @@ async fn a_relayed_message_reads_back_to_the_person_and_its_creator_closes_it() 
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
     let created = client
-        .call("create_thread", json!({"requestId":"origin-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"origin-create","message":"first work"}),
+        )
         .await;
     assert_eq!(created["isError"], false, "{created}");
     let worker = created["structuredContent"]["threadId"]
@@ -3444,7 +3687,10 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     let (mut client, _serving) =
         McpClient::connect(relay.clone(), digest, grant.environment()[0].1.clone()).await;
     let created = client
-        .call("create_thread", json!({"requestId":"worker-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"worker-create","message":"first work"}),
+        )
         .await;
     assert_eq!(created["isError"], false, "{created}");
     let worker = created["structuredContent"]["threadId"]
@@ -3455,7 +3701,10 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     let held = service.inner.thread_admission.clone().lock_owned().await;
     let started = std::time::Instant::now();
     let waiting = client
-        .call("create_thread", json!({"requestId":"second-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"second-create","message":"first work"}),
+        )
         .await;
     assert_eq!(
         waiting["structuredContent"]["error"], "temporarily_unavailable",
@@ -3475,7 +3724,10 @@ async fn thread_tools_answer_temporarily_unavailable_while_thread_admission_stay
     drop(held);
 
     let retried = client
-        .call("create_thread", json!({"requestId":"second-create"}))
+        .call(
+            "create_thread",
+            json!({"requestId":"second-create","message":"first work"}),
+        )
         .await;
     assert_eq!(retried["isError"], false, "{retried}");
     drop(release);

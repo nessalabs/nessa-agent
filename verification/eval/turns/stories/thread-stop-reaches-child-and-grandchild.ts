@@ -70,18 +70,12 @@ export default story(
           {
             do: "tool",
             title: "create_thread",
-            call: { server: "nessa-agents", tool: "create_thread", arguments: {} },
-            save: "child",
-          },
-          {
-            do: "tool",
-            title: "send_message",
             call: {
               server: "nessa-agents",
-              tool: "send_message",
-              arguments: { threadId: "${child.threadId}", message: "seed child work" },
+              tool: "create_thread",
+              arguments: { message: "seed child work" },
             },
-            save: "childSeed",
+            save: "child",
           },
           {
             do: "tool",
@@ -99,7 +93,7 @@ export default story(
               OWNED_PREFIX,
               "${child.threadId}",
               " ",
-              "${childSeed.executionId}",
+              "${child.executionId}",
               " ",
               "${unowned.executionId}",
             ],
@@ -181,22 +175,9 @@ export default story(
             call: {
               server: "nessa-agents",
               tool: "create_thread",
-              arguments: { agent: "claude" },
+              arguments: { agent: "claude", message: "run grandchild" },
             },
             save: "grandchild",
-          },
-          {
-            do: "tool",
-            title: "send_message",
-            call: {
-              server: "nessa-agents",
-              tool: "send_message",
-              arguments: {
-                threadId: "${grandchild.threadId}",
-                message: "run grandchild",
-              },
-            },
-            save: "grandchildSent",
           },
           {
             do: "text",
@@ -204,7 +185,7 @@ export default story(
               CHILD_OWNED_PREFIX,
               "${grandchild.threadId}",
               " ",
-              "${grandchildSent.executionId}",
+              "${grandchild.executionId}",
             ],
           },
           { do: "wait-cancel" },

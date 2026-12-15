@@ -288,3 +288,115 @@ it("maps subagent tool steps onto the parent step on this device's clock", () =>
     expect(parentDone.steps?.[0]?.status).toBe("stopped")
   }
 })
+
+describe("a call to Nessa's thread tools names its thread", () => {
+  const made = "0a1b2c3d-1111-4222-8333-444455556666"
+  const call = (tool: string, change: Partial<ConversationTool> = {}) =>
+    toolStep(
+      {
+        executionId: "e1",
+        toolId: "t1",
+        title: tool,
+        kind: "other",
+        status: "completed",
+        details: "",
+        input: "",
+        mcp: { server: "nessa-agents", tool },
+        ...change,
+      },
+      clock,
+    ).detail
+
+  it("create_thread names the thread it answered, bare or quoted inside the harness's wrapping", () => {
+    expect(
+      call("create_thread", { details: `{"threadId":"${made}","stage":"created"}` }),
+    ).toBe(made)
+    expect(
+      call("create_thread", {
+        details: `[{"type":"text","text":"{\\"threadId\\":\\"${made}\\",\\"requestId\\":null}"}]`,
+      }),
+    ).toBe(made)
+  })
+
+  it("create_thread's structured answer decides when the harness passed it on, its text never", () => {
+    const other = "99999999-1111-4222-8333-444455556666"
+    expect(
+      call("create_thread", {
+        structuredContent: JSON.stringify({ threadId: made, stage: "created" }),
+        details: `{"threadId":"${other}"}`,
+      }),
+    ).toBe(made)
+    expect(
+      call("create_thread", {
+        structuredContent: JSON.stringify({ error: "thread_limit_reached" }),
+        details: `{"threadId":"${other}"}`,
+      }),
+    ).toBeUndefined()
+  })
+
+  it("names none for a create_thread that did not finish, or answered no thread", () => {
+    expect(
+      call("create_thread", { status: "running", details: `{"threadId":"${made}"}` }),
+    ).toBeUndefined()
+    expect(
+      call("create_thread", { details: '{"error":"thread_limit_reached"}' }),
+    ).toBeUndefined()
+  })
+
+  it("a call given a thread names that thread, from the arguments the gateway saw or the agent reported", () => {
+    expect(
+      call("send_message", {
+        mcp: {
+          server: "nessa-agents",
+          tool: "send_message",
+          argumentsJson: JSON.stringify({ threadId: made, message: "go" }),
+        },
+      }),
+    ).toBe(made)
+    expect(
+      call("close_thread", {
+        input: JSON.stringify({
+          server: "nessa-agents",
+          tool: "close_thread",
+          arguments: { threadId: made },
+        }),
+      }),
+    ).toBe(made)
+  })
+
+  it("knows a thread tool by its title where the harness named no server", () => {
+    const bare = { mcp: undefined, details: `{"threadId":"${made}"}` }
+    expect(call("create_thread", bare)).toBe(made)
+    expect(
+      call("create_thread", { ...bare, title: "mcp__nessa-agents__create_thread" }),
+    ).toBe(made)
+    expect(
+      call("create_thread", { ...bare, title: "mcp__nessa_agents__create_thread" }),
+    ).toBe(made)
+    expect(
+      call("create_thread", { ...bare, title: "mcp__slack__create_thread" }),
+    ).toBeUndefined()
+    expect(call("create_thread", { ...bare, title: "Read a.ts" })).toBeUndefined()
+  })
+
+  it("names none for another server's tool, or an argument that is not a thread id", () => {
+    expect(
+      call("send_message", {
+        mcp: {
+          server: "slack",
+          tool: "send_message",
+          argumentsJson: JSON.stringify({ threadId: made }),
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      call("send_message", {
+        mcp: {
+          server: "nessa-agents",
+          tool: "send_message",
+          argumentsJson: '{"threadId":"constructor"}',
+        },
+      }),
+    ).toBeUndefined()
+  })
+})

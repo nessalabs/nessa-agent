@@ -2443,16 +2443,18 @@ impl ConversationService {
         id: &ConversationId,
         execution_id: &str,
     ) -> Result<bool, ConversationError> {
-        let session = super::conversation_session(id);
-        let Some(committed) = self.inner.storage.read_committed(session).await? else {
-            return Ok(false);
-        };
-        Ok(committed.snapshot().is_some_and(|snapshot| {
-            snapshot
-                .invocations
-                .iter()
-                .any(|invocation| invocation.request.execution_id.as_str() == execution_id)
-        }))
+        Ok(self
+            .committed_through_head(id)
+            .await?
+            .and_then(|committed| {
+                committed.snapshot().map(|snapshot| {
+                    snapshot
+                        .invocations
+                        .iter()
+                        .any(|invocation| invocation.request.execution_id.as_str() == execution_id)
+                })
+            })
+            .unwrap_or(false))
     }
 }
 

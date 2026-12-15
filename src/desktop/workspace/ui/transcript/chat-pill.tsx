@@ -2,6 +2,7 @@ import { memo, useContext, useSyncExternalStore, type ReactNode } from "react"
 import { ReactReduxContext } from "react-redux"
 import type { SessionSummary } from "../../model/workspace-index"
 import { openSession } from "../../adapters/store/commands"
+import { chatIdsIn } from "../../model/chat-id"
 import type { DesktopStore } from "../../../store"
 import { AgentTile } from "../chrome/agent-tile"
 import "./chat-pill.css"
@@ -79,8 +80,6 @@ export function useKnownChat(id: string): boolean {
   return Object.hasOwn(useChats(), id)
 }
 
-const chatId = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
-
 /**
  * A line of the window's own — a tool step's title or what it acted on —
  * with each chat id the window knows drawn as that chat's pill (`still`
@@ -90,7 +89,7 @@ export function WithChats({ text, still = false }: { text: string; still?: boole
   const sessions = useChats()
   const parts: ReactNode[] = []
   let at = 0
-  for (const match of text.matchAll(chatId)) {
+  for (const match of text.matchAll(chatIdsIn)) {
     const id = match[0]
     if (!Object.hasOwn(sessions, id)) continue
     const index = match.index ?? 0

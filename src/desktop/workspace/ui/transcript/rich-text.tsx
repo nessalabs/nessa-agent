@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import { reducedMotion } from "../../../adapters/motion-preference"
 import { useMessageStreamText } from "@nessa-ui/react/message"
 import { ReplyMarkdown, type ReplyFence } from "@nessa-ui/react/reply-markdown"
+import { chatIdsIn } from "../../model/chat-id"
 import { inlineRuns } from "../../model/transcript"
 import { runnableFence, runRequestBase } from "../../model/run-block"
 import { ChatPill, useKnownChat } from "./chat-pill"
@@ -27,8 +28,6 @@ function ProseChatId({ id }: { id: string }) {
 
 const proseComponents = { code: ProseCode }
 
-const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
-
 /**
  * Each whole id in a run of the reply's prose — `ReplyMarkdown` never hands
  * over text inside code or a link — set apart as `ProseChatId`, which draws
@@ -37,7 +36,7 @@ const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 function chatIds(text: string): React.ReactNode {
   const out: React.ReactNode[] = []
   let at = 0
-  for (const match of text.matchAll(uuid)) {
+  for (const match of text.matchAll(chatIdsIn)) {
     const index = match.index ?? 0
     if (index > at) out.push(text.slice(at, index))
     out.push(<ProseChatId key={index} id={match[0]} />)

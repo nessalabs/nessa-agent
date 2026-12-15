@@ -240,22 +240,35 @@ async fn a_pending_mcp_report_survives_a_conflicting_target_retry() {
     let relay = Arc::new(Relay::new(servers, grants.clone(), key).with_built_in(tools));
     let (mut client, serving) =
         McpClient::connect(relay, digest, grant.environment()[0].1.clone()).await;
-    let first = client
-        .call("create_thread", json!({"requestId":"pending-create-first"}))
-        .await;
-    let other = client
-        .call("create_thread", json!({"requestId":"pending-create-other"}))
-        .await;
-    assert_eq!(first["isError"], false, "{first}");
-    assert_eq!(other["isError"], false, "{other}");
-    let child = first["structuredContent"]["threadId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let other = other["structuredContent"]["threadId"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let made = |request: &'static str| {
+        let service = service.clone();
+        let source = source.clone();
+        async move {
+            let target = id();
+            let (_stop, stopped) = tokio::sync::watch::channel(false);
+            let admitted = service
+                .admit_agent_tool(
+                    source,
+                    format!("{request}-call"),
+                    "create_thread".into(),
+                    Some(target.clone()),
+                    AgentToolRequest {
+                        logical: request.into(),
+                        command: request.into(),
+                    },
+                    stopped,
+                )
+                .await
+                .unwrap();
+            service
+                .create_owned_thread(admitted, target.clone(), RequestedConversation::default())
+                .await
+                .unwrap();
+            target.to_string()
+        }
+    };
+    let child = made("pending-create-first").await;
+    let other = made("pending-create-other").await;
     let child_id = ConversationId::new(&child).unwrap();
     let release_child = hold_turn(&service, &provider, &child_id, "ahead").await;
     let sent = client

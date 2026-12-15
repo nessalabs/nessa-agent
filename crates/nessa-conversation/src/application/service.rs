@@ -28,6 +28,7 @@ mod mutation;
 mod opening_resources;
 mod owned_threads;
 use opening_resources::OpeningResources;
+pub use owned_threads::CREATE_STEP;
 mod named_file_nudge;
 mod parent_stop;
 mod plans;
@@ -50,10 +51,13 @@ mod resource_shares;
 mod running;
 mod scheduled_messages;
 mod settled_turns;
+mod submission_settlement;
 pub use artifact_comments::{
     ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
     ShownThread,
 };
+pub use mutation::SubmittedCommand;
+pub use submission_settlement::SubmissionSettled;
 mod shared_chats;
 mod shared_use;
 pub use resource_shares::{LinkOrgError, SharedWork};
@@ -110,9 +114,10 @@ use crate::domain::{
     ToolSource,
 };
 pub use agent_tools::{
-    AccessRequestOutcome, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
-    PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL, READ_TURN_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
+    AccessRequestOutcome, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
+    LIST_ARTIFACT_COMMENTS_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL,
+    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
+    UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -4412,6 +4417,17 @@ impl ConversationService {
             }
         }
     }
+    pub fn check_message(&self, execution: &str, text: &str) -> Result<(), ConversationError> {
+        Self::canonical_user_message(
+            self.inner.limits.max_input_bytes,
+            execution,
+            SubmittedMessage {
+                text: text.to_owned(),
+                ..SubmittedMessage::default()
+            },
+        )
+        .map(|_| ())
+    }
     /// The command bytes a receipt may name. Invalid input is refused here, before
     /// any durable stage, because a request that was never sent must stay reusable
     /// once its bytes are corrected.
@@ -8396,24 +8412,35 @@ impl ConversationService {
         Vec<nessa_sdk::application::agent_execution::sessions::ArtifactRecord>,
         ConversationError,
     > {
+        Ok(self
+            .committed_through_head(id)
+            .await?
+            .and_then(|committed| {
+                committed
+                    .snapshot()
+                    .map(|snapshot| snapshot.artifacts.clone())
+            })
+            .unwrap_or_default())
+    }
+
+    pub(super) async fn committed_through_head(
+        &self,
+        id: &ConversationId,
+    ) -> Result<Option<CommittedSession>, ConversationError> {
         let mut target = None;
         let mut reached = None;
         for _ in 0..PUBLISHED_FILES_READS {
             let Some((committed, _)) = self.committed_if_present_with_order(id).await? else {
-                return Ok(Vec::new());
+                return Ok(None);
             };
-            // Without the head, nothing says how far the history reached.
             if committed.status().freshness()
                 == nessa_sdk::application::agent_execution::sessions::CommittedFreshness::Unknown
             {
                 return Err(ConversationError::Unavailable);
             }
             let target = *target.get_or_insert(committed.observed_head());
-            if covers_published_files(&committed, target) {
-                return Ok(committed
-                    .snapshot()
-                    .map(|snapshot| snapshot.artifacts.clone())
-                    .unwrap_or_default());
+            if covers_through(&committed, target) {
+                return Ok(Some(committed));
             }
             if reached.is_some_and(|reached| committed.downloaded() <= reached) {
                 break;
@@ -8795,8 +8822,7 @@ struct StopBy<'a> {
 /// and only saving the record of it failed.
 /// Whether `committed` lists every file recorded at or before `target`: its
 /// history is whole through what it downloaded, and that reaches `target`.
-/// Fresher records do not matter to it (`published_files`).
-fn covers_published_files(
+fn covers_through(
     committed: &nessa_sdk::application::agent_execution::sessions::CommittedSession,
     target: u64,
 ) -> bool {
