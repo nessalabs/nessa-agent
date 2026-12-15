@@ -86,7 +86,8 @@ Where a new conversation runs is decided in one place, `decide_place`
 channel names no place: the channel says where, and one naming an
 `environment` is refused. A thread an agent starts with `create_thread` from a
 conversation in a stored channel is always in that channel and keeps its
-starting conversation's approval mode; it runs where the agent named, else
+starting conversation's approval mode, unless the agent asked for an access
+within it; it runs where the agent named, else
 where the channel runs its threads. A fork runs where its source runs and
 stays in its source's channel, even after the channel moved.
 

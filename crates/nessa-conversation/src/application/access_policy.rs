@@ -116,6 +116,7 @@ pub enum AccessAction {
     /// started: an agent nobody asked to work never puts Nessa's own words
     /// "Allow full access" in front of the owner.
     RequestAccess,
+    StartThread,
     PublishFile,
     /// Find the conversation, deleted or not: whether it is the subject's
     /// to be told about at all.
@@ -210,10 +211,11 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 51] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
+        Self::StartThread,
         Self::AskOwner,
         Self::RequestAccess,
         Self::PublishFile,
@@ -269,6 +271,7 @@ impl AccessAction {
             Self::AgentTools => "conversation.agent_tools",
             Self::ReadTurns => "conversation.read_turns",
             Self::CloseCreated => "conversation.close_created",
+            Self::StartThread => "conversation.start_thread",
             Self::AskOwner => "conversation.ask_owner",
             Self::RequestAccess => "conversation.request_access",
             Self::PublishFile => "conversation.publish_file",
@@ -460,6 +463,13 @@ pub struct RequestShape<'a> {
     pub chat_owner: Option<&'a OwnerRef>,
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
+    pub thread_access: Option<ThreadAccess>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThreadAccess {
+    pub asked: &'static str,
+    pub current: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

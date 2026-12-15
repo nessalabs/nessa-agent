@@ -1,9 +1,8 @@
 use crate::conversation::application::{
-    ConversationError, ConversationService, SubmissionMode, SubmittedMessage,
+    ConversationService, SubmissionMode, SubmissionSettled, SubmittedMessage,
 };
 use nessa_issues::application::{BriefRow, BriefState, IssuesService, LeadBriefs};
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::commands::{MutationFailure, MutationOutcome};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
@@ -71,35 +70,6 @@ pub(super) fn send_key(row: &BriefRow) -> SendKey {
                 .collect::<String>()
         ),
         execution: uuid::Uuid::from_bytes(bytes).to_string(),
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Settled {
-    Taken,
-    Dead,
-    Spent,
-    Later,
-}
-
-pub(super) fn sent<T>(
-    answer: &Result<T, MutationFailure<ConversationError>>,
-    dispatched: bool,
-) -> Settled {
-    match answer {
-        Ok(_) if dispatched => Settled::Taken,
-        Ok(_) => Settled::Spent,
-        Err(MutationFailure::Conflict | MutationFailure::Interrupted(_)) => Settled::Spent,
-        Err(MutationFailure::Target(
-            ConversationError::UnavailableAfterSave | ConversationError::IdempotencyConflict,
-        )) => Settled::Spent,
-        Err(MutationFailure::Target(
-            ConversationError::NotFound
-            | ConversationError::Deleted
-            | ConversationError::Revoked
-            | ConversationError::RevokedAfterSave,
-        )) => Settled::Dead,
-        Err(_) => Settled::Later,
     }
 }
 
@@ -202,27 +172,19 @@ impl IssueBriefs {
                 SubmissionMode::Queue,
             )
             .await;
-        let dispatched = answer.as_ref().is_ok_and(|submitted| {
-            submitted.progress.outcome() == Some(MutationOutcome::Dispatched)
-        });
         let now = Self::now();
-        let settled = match sent(&answer, dispatched) {
-            Settled::Spent => match service.execution_saved(&id, &key.execution).await {
-                Ok(true) => Settled::Taken,
-                Ok(false) => Settled::Spent,
-                Err(_) => Settled::Later,
-            },
-            other => other,
-        };
+        let settled = service
+            .settle_submission(&id, &key.execution, &answer)
+            .await;
         match settled {
-            Settled::Taken => {
+            SubmissionSettled::Taken | SubmissionSettled::Conflict { other_taken: true } => {
                 let _ = self
                     .briefs
                     .settle_brief(row.assignment, BriefState::Sent, now)
                     .await;
             }
-            Settled::Dead => self.dead(row).await,
-            Settled::Spent => {
+            SubmissionSettled::Gone => self.dead(row).await,
+            SubmissionSettled::Spent | SubmissionSettled::Conflict { other_taken: false } => {
                 let _ = self
                     .briefs
                     .renew_brief(
@@ -233,7 +195,7 @@ impl IssueBriefs {
                     )
                     .await;
             }
-            Settled::Later => {
+            SubmissionSettled::Later => {
                 tracing::warn!(
                     issue = row.issue.as_str(),
                     attempts = row.attempts,

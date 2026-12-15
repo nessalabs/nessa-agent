@@ -31,17 +31,12 @@ export default story(
         {
           do: "tool",
           title: "create_thread",
-          call: { server: "nessa-agents", tool: "create_thread", arguments: {} },
-          save: "thread",
-        },
-        {
-          do: "tool",
-          title: "send_message",
           call: {
             server: "nessa-agents",
-            tool: "send_message",
-            arguments: { threadId: "${thread.threadId}", message: "child task" },
+            tool: "create_thread",
+            arguments: { message: "child task" },
           },
+          save: "thread",
         },
         { do: "text", chunks: [STARTED, "`${thread.threadId}`", " to do it."] },
         { do: "end" },
@@ -81,9 +76,9 @@ export default story(
     )
     await waitFor(
       async () => await stepPill.count(),
-      (count) => count === 2,
+      (count) => count === 1,
       abort,
-      "both thread steps to show the new thread's pill",
+      "the create_thread step to show the new thread's pill",
     )
 
     await replyPill.first().click({ timeout: STEP_MS })

@@ -260,6 +260,34 @@ when {
     !resource.deleted
 };
 
+@id("owner.start_thread")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.start_thread",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has threadAccess
+};
+
+@id("owner.start_thread_above")
+forbid (
+    principal,
+    action == NessaConversation::Action::"conversation.start_thread",
+    resource
+)
+when {
+    context has threadAccess &&
+    !(context.threadAccess.asked == "ask" ||
+      (context.threadAccess.asked == "auto" &&
+       (context.threadAccess.current == "auto" || context.threadAccess.current == "full")) ||
+      (context.threadAccess.asked == "full" && context.threadAccess.current == "full"))
+};
+
 // A turn the owner started closes a thread its own thread's agent created
 // (`close_thread` with a `threadId`). The SDK's record of the spawn names
 // that creator; a thread no agent created, or another one created, is not

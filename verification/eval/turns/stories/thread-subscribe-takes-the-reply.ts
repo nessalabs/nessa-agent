@@ -40,21 +40,12 @@ export default story(
         {
           do: "tool",
           title: "create_thread",
-          call: { server: "nessa-agents", tool: "create_thread", arguments: {} },
-          save: "thread",
-        },
-        {
-          do: "tool",
-          title: "send_message",
           call: {
             server: "nessa-agents",
-            tool: "send_message",
-            arguments: {
-              threadId: "${thread.threadId}",
-              message: "awaited work for child",
-            },
+            tool: "create_thread",
+            arguments: { message: "awaited work for child" },
           },
-          save: "sent",
+          save: "thread",
         },
         {
           do: "tool",
@@ -64,7 +55,7 @@ export default story(
             tool: "subscribe",
             arguments: {
               threadId: "${thread.threadId}",
-              executionId: "${sent.executionId}",
+              executionId: "${thread.executionId}",
             },
           },
           save: "waited",

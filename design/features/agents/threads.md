@@ -9,6 +9,10 @@ person stays in charge: Stop reaches everything their turn started. The
 sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 (ADR 329, #330, #331) and [channels](../../../docs/design/channels.md):
 
+- `create_thread` makes a thread and sends it its first message in one call,
+  at the access asked for when that is within the calling chat's; a retry
+  with the same `requestId` makes no second thread and sends nothing twice
+  (agent thread tools, "Making a thread").
 - `send_message` in queued or steering mode reports back when its turn ends,
   as a new turn in the sender's chat; a passive note starts no turn and is
   never reported. Waiting in one `subscribe` call for the turn it sent takes
@@ -96,6 +100,10 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-013**: A thread an agent names is that thread's pill, which opens it: a full threadId the reply writes, in backticks or not, and the step of a call to Nessa's thread tools, from the `threadId` it was given or, for `create_thread`, the `threadId` it answered, so a thread the agent made shows even where the reply does not name it. An id the window has no chat for stays text.
   Required scenarios: started-thread-is-a-pill
   Tier: pr
+- **THREAD-014**: `create_thread` makes a thread and sends it its first message, whose turn names the calling turn; a retry with the same requestId answers the same thread and turn, and another message under it is refused.
+  Model rules: gateway-create-thread-first-message#FirstMessageOnce, gateway-create-thread-first-message#TruthfulAnswer, gateway-create-thread-first-message#NoMessageWithoutThread
+  Required scenarios: create-sends-first-message
+  Tier: pr
 
 ## Plan
 
@@ -109,4 +117,6 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
   a local world with mock Claude, which echoes the system prompt it was given.
 - [x] `eval` Story `verification/eval/turns/stories/thread-named-as-pill.ts`
   on a local world with the Chromium window and mock Codex.
+- [x] `eval` Story `verification/eval/turns/stories/thread-create-sends-first-message.ts`
+  (THREAD-014) on a local world with mock Codex.
 - [ ] `delete` The old steps delegate, await, watch, close, provenance, parent-stop, coordinator, channel, changes and agentPlan and the checks parent-stop and subagents, with their receipts.

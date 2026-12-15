@@ -176,22 +176,9 @@ export default story(
             call: {
               server: "nessa-agents",
               tool: "create_thread",
-              arguments: { agent: "claude" },
+              arguments: { agent: "claude", message: "hello from channel" },
             },
             save: "child",
-          },
-          {
-            do: "tool",
-            title: "Ask child thread",
-            call: {
-              server: "nessa-agents",
-              tool: "send_message",
-              arguments: {
-                threadId: "${child.threadId}",
-                message: "hello from channel",
-              },
-            },
-            save: "sent",
           },
           {
             do: "tool",
@@ -201,7 +188,7 @@ export default story(
               tool: "subscribe",
               arguments: {
                 threadId: "${child.threadId}",
-                executionId: "${sent.executionId}",
+                executionId: "${child.executionId}",
               },
             },
             save: "waited",

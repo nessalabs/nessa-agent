@@ -1,12 +1,16 @@
 //! Resolve source authority before delegating to existing target operations.
+use super::owned_threads::CREATE_STEP;
 use super::running::running_turn;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, RequestShape,
+    ThreadAccess,
 };
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
+use nessa_protocol::conversation::domain::{
+    ConversationApprovalMode, ConversationId, ConversationSummary,
+};
 use nessa_protocol::conversation::view::{DecisionSettings, OwnerAsk, OwnerDecision, RaisedAccess};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
@@ -47,6 +51,12 @@ pub enum AccessRequestOutcome {
 /// The agent tool that, given another thread, closes it, and so is also
 /// asked under [`AccessAction::CloseCreated`] on that thread.
 pub const CLOSE_THREAD_TOOL: &str = "close_thread";
+
+pub const CREATE_THREAD_TOOL: &str = "create_thread";
+
+const START_THREAD_ABOVE: &str = "owner.start_thread_above";
+
+pub const ACCESS_ABOVE_CALLER: &str = "access_above_caller";
 
 pub const PUBLISH_FILE_TOOL: &str = "publish_file";
 
@@ -311,6 +321,42 @@ impl ConversationService {
         request: AgentToolRequest,
         stop: watch::Receiver<bool>,
     ) -> Result<AgentToolSource, ConversationError> {
+        self.admit_agent_tool_asking(source, call, tool, target, request, None, stop)
+            .await
+    }
+
+    pub async fn admit_thread_start(
+        &self,
+        source: ConversationId,
+        call: String,
+        target: ConversationId,
+        request: AgentToolRequest,
+        access: Option<ConversationApprovalMode>,
+        stop: watch::Receiver<bool>,
+    ) -> Result<AgentToolSource, ConversationError> {
+        self.admit_agent_tool_asking(
+            source,
+            call,
+            CREATE_THREAD_TOOL.to_owned(),
+            Some(target),
+            request,
+            access,
+            stop,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn admit_agent_tool_asking(
+        &self,
+        source: ConversationId,
+        call: String,
+        tool: String,
+        target: Option<ConversationId>,
+        request: AgentToolRequest,
+        access: Option<ConversationApprovalMode>,
+        stop: watch::Receiver<bool>,
+    ) -> Result<AgentToolSource, ConversationError> {
         if *stop.borrow() {
             return Err(ConversationError::Unavailable);
         }
@@ -333,6 +379,7 @@ impl ConversationService {
                     tool,
                     target,
                     request,
+                    access,
                     stop,
                     _physical,
                     &_admission,
@@ -353,6 +400,7 @@ impl ConversationService {
         tool: String,
         target: Option<ConversationId>,
         request: AgentToolRequest,
+        access: Option<ConversationApprovalMode>,
         stop: watch::Receiver<bool>,
         _physical: crate::application::SourcePermit,
         _admission: &tokio::sync::RwLockReadGuard<'_, ()>,
@@ -471,11 +519,61 @@ impl ConversationService {
             }
             (decision, _) => decision,
         };
+        let fresh_start = access.is_some()
+            && tool == CREATE_THREAD_TOOL
+            && !self.creation_spawned(
+                principal.as_str(),
+                actor.surface_id(),
+                &AgentToolSource::step_action(&request.command, CREATE_STEP),
+            );
+        let starting = match (access, &target) {
+            (Some(asked), Some(_)) if fresh_start => Some(ThreadAccess {
+                asked: asked.as_str(),
+                current: record.approval_mode().as_str(),
+            }),
+            _ => None,
+        };
+        let mut above_caller = false;
+        let decision = match (decision, starting) {
+            (AccessDecision::Allow { mut policies }, Some(thread_access)) => {
+                match self.inner.access_policy.evaluate(&AccessAsk {
+                    subject,
+                    action: AccessAction::StartThread,
+                    resource: AccessResource::of(&record),
+                    held: None,
+                    request: RequestShape {
+                        thread_access: Some(thread_access),
+                        ..RequestShape::default()
+                    },
+                    target: None,
+                }) {
+                    AccessDecision::Allow { policies: starting } => {
+                        policies.extend(starting);
+                        AccessDecision::Allow { policies }
+                    }
+                    AccessDecision::Deny(AccessDenial::Unavailable) => {
+                        AccessDecision::Deny(AccessDenial::Unavailable)
+                    }
+                    refused => {
+                        above_caller = matches!(
+                            &refused,
+                            AccessDecision::Deny(AccessDenial::Forbidden { policies })
+                                if policies.iter().any(|policy| policy == START_THREAD_ABOVE)
+                        );
+                        refused
+                    }
+                }
+            }
+            (decision, _) => decision,
+        };
         let (allowed, policies, reason) = match decision {
             AccessDecision::Allow { .. } if !share_holds => {
                 (false, Vec::new(), Some("share_ended".into()))
             }
             AccessDecision::Allow { policies } => (true, policies, None),
+            AccessDecision::Deny(AccessDenial::Forbidden { policies }) if above_caller => {
+                (false, policies, Some(ACCESS_ABOVE_CALLER.into()))
+            }
             AccessDecision::Deny(AccessDenial::Forbidden { policies }) => {
                 (false, policies, Some("forbidden".into()))
             }
@@ -510,7 +608,11 @@ impl ConversationService {
             })
             .await?;
         if !allowed {
-            return Err(ConversationError::NotFound);
+            return Err(if above_caller {
+                ConversationError::AccessAboveCaller
+            } else {
+                ConversationError::NotFound
+            });
         }
         if *stop.borrow() {
             return Err(ConversationError::Unavailable);

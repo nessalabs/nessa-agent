@@ -16,9 +16,16 @@ export const probes = [
     mutate: (spec) =>
       replaceExactlyOnce(
         spec,
-        "ChildMode(p) == IF chan[p] THEN mode[p] ELSE Ask",
-        "ChildMode(p) == mode[p]",
+        "ChildMode(p, w) == IF w # Unasked THEN w ELSE IF chan[p] THEN mode[p] ELSE Ask",
+        "ChildMode(p, w) == IF w # Unasked THEN w ELSE mode[p]",
       ),
+  },
+  {
+    document: "gateway-swarm-access",
+    name: "A child takes an asked access above its parent's",
+    expectedRules: ["SpawnNeverRaises"],
+    mutate: (spec) =>
+      replaceExactlyOnce(spec, "  /\\ (w = Unasked \\/ w <= mode[p])\n", ""),
   },
   {
     document: "gateway-swarm-access",
@@ -92,7 +99,7 @@ export const probes = [
       replaceExactlyOnce(
         spec,
         "AgentRequestAccess(t) ==\n  /\\ CanUseThreadTools(t) /\\ mode[t] < Full\n  /\\ UNCHANGED vars",
-        "AgentRequestAccess(t) ==\n  /\\ CanUseThreadTools(t) /\\ mode[t] < Full\n  /\\ mode' = [mode EXCEPT ![t] = Full]\n  /\\ UNCHANGED <<exists, owner, parent, chan, ownerMode, pending, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing>>",
+        "AgentRequestAccess(t) ==\n  /\\ CanUseThreadTools(t) /\\ mode[t] < Full\n  /\\ mode' = [mode EXCEPT ![t] = Full]\n  /\\ UNCHANGED <<exists, owner, parent, chan, ownerMode, pending, turn, epoch, init, src, fresh, review, answered, flip, stoppedEp, captured, continued, refusedAt, closing, asked>>",
       ),
   },
   {
