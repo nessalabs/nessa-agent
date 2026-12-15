@@ -19,6 +19,7 @@ import {
   type IssueCounts,
   type IssueSubscribeResult,
 } from "../generated/product.js"
+import { fitsProductShape } from "./product-shape.js"
 import { validSubscriptionId } from "./subscription-validate.js"
 
 function invalid(what: string): never {
@@ -237,7 +238,9 @@ export function issueSourceChangedFrame(
     (source.state !== "armed" ||
       sync.state !== "off" ||
       sync.sourceVersion === 0 ||
-      Object.keys(source).some((key) => key !== "kind" && key !== "state"))
+      !fitsProductShape(source, "IssueSourceView") ||
+      source.repository !== undefined ||
+      source.repositoryId !== undefined)
   )
     invalid("provider source")
   return {

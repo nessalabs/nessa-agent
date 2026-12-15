@@ -382,6 +382,8 @@ describe("issue API", () => {
     ).resolves.toEqual(answer)
     for (const bad of [
       { ...answer, source: { ...answer.source, scope: "other" } },
+      { ...answer, source: { ...answer.source, repository: "owner/repo" } },
+      { ...answer, source: { ...answer.source, repositoryId: 1 } },
       { ...answer, sync: { ...answer.sync, state: "syncing" } },
     ]) {
       await expect(
