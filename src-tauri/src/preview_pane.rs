@@ -1420,6 +1420,7 @@ impl NativeBrowser for WryBrowser {
                         .build_as_child(window)
                         .map_err(|err| err.to_string())?
                     };
+                    use wry::WebViewExtWindows;
                     profile.environment = Some(view.environment());
                     view
                 }

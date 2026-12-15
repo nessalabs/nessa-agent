@@ -283,6 +283,7 @@ fn as_rect(pane: PaneRect) -> Rect {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn bounds_of(pane: PaneRect) -> Bounds {
     Bounds {
         left: pane.left,
