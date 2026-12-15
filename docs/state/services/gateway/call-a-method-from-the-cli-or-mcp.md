@@ -3,7 +3,7 @@ id: gateway-surface-call
 title: Call a gateway method from the CLI or MCP
 kind: operation
 status: implemented
-sourceRevision: "17a573e0b80004cec2d56e8a429c9200af94594a"
+sourceRevision: "385fbebc4fc26f4ea0a4d7cd5347dae1a51535b2"
 summary: The CLI and MCP send one catalog method through the signed-in gateway
   session, and Cedar decides.
 parent: gateway
