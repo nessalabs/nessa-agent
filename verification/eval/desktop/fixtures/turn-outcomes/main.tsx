@@ -8,11 +8,14 @@ import { Provider } from "react-redux"
 import { ClockProvider, monotonicElapsed } from "../../../../../src/clock"
 import { changeFeatures } from "../../../../../src/desktop/app-mode"
 import { createDesktopDependencies } from "../../../../../src/desktop/dependencies"
+import { IssuesProvider } from "../../../../../src/desktop/issues"
+import { inMemoryIssues } from "../../../../../src/desktop/issues/adapters/in-memory/in-memory-issues"
 import { makeDesktopStore } from "../../../../../src/desktop/store"
 import { DesktopWindow } from "../../../../../src/desktop/ui/desktop-window"
 import { DesktopIconFamilyProvider } from "../../../../../src/desktop/ui/icons"
 import { WidgetRegistryProvider } from "../../../../../src/desktop/widgets"
 import {
+  DecisionsProvider,
   followWorkspace,
   gatewaySource,
   loadWorkspace,
@@ -39,7 +42,10 @@ const sessionId = gatewayConversationIds.a
 const current = { agent: "codex", model: "gpt-6-astra" } as const
 const now = () => GATEWAY_NOW_MS
 const state = new URLSearchParams(location.search).get("state")
-const running = state === "waiting" || state === "decisions"
+const running = state === "waiting" || state === "decisions" || state === "chat-decisions"
+const asks = ["decisions", "chat-decisions", "send-failure", "issue-note"].includes(
+  state ?? "",
+)
 const team = state === "team-retry"
 const approval = state === "approval"
 const gateway = fakeGateway()
@@ -121,7 +127,7 @@ async function teamChannel() {
 }
 
 const ask = {
-  askId: "release",
+  askId: "c".repeat(32),
   askedAtMs: now(),
   question: "Where should we publish the release notes?",
   choices: [
@@ -142,7 +148,7 @@ gateway.rows.set(
     preview: messages.at(-1)?.userText,
     updatedAtMs: now(),
     channelId,
-    ...(state === "decisions" ? { ask } : {}),
+    ...(asks ? { ask } : {}),
   }),
 )
 const initial = view(sessionId, {
@@ -161,13 +167,17 @@ const initial = view(sessionId, {
 })
 gateway.views.set(sessionId, initial)
 
-if (team || state === "retry") {
+if (state === "switching") gateway.once("switchAgent", () => new Promise(() => {}))
+
+if (team || state === "retry" || state === "send-failure") {
   gateway.once("send", async () => {
     throw new NessaConversationMutationError(
       sessionId,
       "action",
       "message",
-      new NessaRpcError("selection_changed", "Selection changed"),
+      state === "send-failure"
+        ? new NessaRpcError("submission_unresolved", "Submission unresolved")
+        : new NessaRpcError("selection_changed", "Selection changed"),
       async () => {},
     )
   })
@@ -197,7 +207,25 @@ const workspace = gatewaySource({
     },
   },
 })
-const dependencies = createDesktopDependencies({ workspace, now })
+function issueWithQuestion() {
+  const issues = inMemoryIssues({ now })
+  const issue = issues.seed({
+    projectId: "default",
+    title,
+    status: "working",
+    lead: { threadId: sessionId, startedAt: now() },
+  })
+  issues.touch(issue.issueId, {
+    question: { body: ask.question, decisionId: ask.askId },
+  })
+  return { gateway: () => issues }
+}
+
+const dependencies = createDesktopDependencies({
+  workspace,
+  now,
+  issues: state === "issue-note" ? issueWithQuestion() : undefined,
+})
 const store = makeDesktopStore(dependencies)
 store.dispatch(followWorkspace())
 await store.dispatch(loadWorkspace())
@@ -211,7 +239,26 @@ createRoot(root).render(
     <WidgetRegistryProvider registry={dependencies.widgets}>
       <ClockProvider now={now} elapsed={monotonicElapsed()}>
         <DesktopIconFamilyProvider>
-          <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
+          <IssuesProvider
+            source={dependencies.issues}
+            timers={dependencies.issueTimers}
+            newId={dependencies.newId}
+          >
+            <DecisionsProvider
+              source={
+                asks
+                  ? {
+                      decisions: async () => [
+                        { ask, askedAtMs: now(), outcome: { state: "waiting" } },
+                      ],
+                      pauseAutoPick: async () => true,
+                    }
+                  : undefined
+              }
+            >
+              <DesktopWindow hostKind="browser" browserSurface inspectable={false} />
+            </DecisionsProvider>
+          </IssuesProvider>
         </DesktopIconFamilyProvider>
       </ClockProvider>
     </WidgetRegistryProvider>

@@ -1,3 +1,4 @@
+import { openTasks } from "../../issues/window/issues-view.ts"
 import { chat, openModelPicker, pickModel } from "../../turns/pages/chat.ts"
 import { EDGE_SAME } from "../coherence-measure.ts"
 import { composerControls, css, names } from "./selectors.mjs"
@@ -12,6 +13,8 @@ const transcript = [
 const composer = [
   "src/desktop/ui/composer.tsx",
   "src/desktop/workspace/ui/panes/conversation.tsx",
+  "src/desktop/workspace/ui/panes/conversation.css",
+  "src/desktop/workspace/ui/panes/pending-model-switch.tsx",
 ]
 const delivery = [...transcript, "src/desktop/workspace/ui/transcript/unsent-row.tsx"]
 const waiting = "[data-waiting-model]"
@@ -79,7 +82,93 @@ async function pickerRailFindings(page) {
   })
 }
 
+const dialog = "[data-decisions-dialog]"
+
+async function pickAnswer(page) {
+  await page.locator("[data-chat-context-button]").click()
+  await page.locator('[data-chat-context-open="decisions"]').click()
+  const decisions = page.locator(dialog)
+  await decisions.locator('[data-decisions-pick="0"]').click()
+  return decisions
+}
+
 export const selectionScreens = [
+  screen(
+    "pending",
+    composer,
+    async (page, dock) => {
+      await pickModel(page, dock, target)
+      await dock.locator(chat.pendingModelSwitch).locator("svg").nth(1).waitFor()
+    },
+    chat.dock,
+  ),
+  screen("switching", [...composer, ...transcript], async (page, dock) => {
+    await pickModel(page, dock, target)
+    await send(dock)
+    await page.locator(chat.switchingModel).locator("svg").waitFor()
+  }),
+  screen(
+    "chat-decisions",
+    ["src/desktop/workspace/ui/chat-views/chat-decisions.tsx"],
+    async (page, dock) => {
+      await pickModel(page, dock, names.modelWithLeastLevel)
+      const decisions = await pickAnswer(page)
+      await decisions.locator("[data-decisions-send]").click()
+      await decisions
+        .getByText("Waiting for this turn to finish", { exact: true })
+        .waitFor()
+    },
+    dialog,
+  ),
+  screen(
+    "send-failure",
+    ["src/desktop/workspace/ui/send-failure.tsx", "src/conversation/ui/send-failure.tsx"],
+    async (page) => {
+      const decisions = await pickAnswer(page)
+      await decisions.locator("[data-decisions-send]").click()
+      await decisions.locator("[data-decisions-failure]").waitFor()
+      await page.keyboard.press("Escape")
+      await page.locator(css.sidebar).locator(".agents-overview-entry").first().click()
+      await page
+        .locator("[data-overview-item]")
+        .filter({ hasText: "Release notes" })
+        .first()
+        .click()
+      const card = page.locator(css.sendFailure)
+      await card.getByText("Answer unconfirmed", { exact: true }).waitFor()
+      if ((await card.innerText()).includes("Error sending"))
+        throw new Error("Unconfirmed answer shown as failed")
+    },
+    css.sendFailure,
+  ),
+  screen(
+    "issue-note",
+    [
+      "src/desktop/issues/ui/sections/question-entry.tsx",
+      "src/desktop/issues/ui/issues.css",
+    ],
+    async (page) => {
+      const decisions = await pickAnswer(page)
+      const note = "Include the Safari export case in the release notes."
+      await decisions.locator("[data-decisions-note]").fill(note)
+      await page.keyboard.press("Escape")
+      await decisions.waitFor({ state: "detached" })
+      await openTasks(page)
+      await page
+        .locator('[id^="issue-row-"]')
+        .filter({ hasText: "Release notes" })
+        .first()
+        .click()
+      const question = page.locator(".issue-question")
+      const draft = question.getByText(note, { exact: true })
+      await draft.waitFor()
+      const ink = (element) => getComputedStyle(element).color
+      const label = question.locator(".issue-question-label").first()
+      if ((await draft.evaluate(ink)) !== (await label.evaluate(ink)))
+        throw new Error("The issue draft note should use the question label's text color")
+    },
+    ".issue-question",
+  ),
   {
     ...screen(
       "picker",
@@ -124,6 +213,7 @@ export const selectionScreens = [
   ),
   screen("handoff", transcript, async (page) => {
     await page.locator(chat.handoffLine).nth(2).waitFor()
+    await page.locator(chat.handoffLine).locator("svg").waitFor()
   }),
   screen("approval", [...composer, ...transcript], async (page, dock) => {
     const shield = (mode) =>

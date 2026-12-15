@@ -2126,6 +2126,10 @@ button.issue-git-chip:focus-visible {
   line-height: 1.45;
 }
 
+.issue-question > .issue-question-then {
+  color: var(--foreground);
+}
+
 .issue-question-foot {
   display: flex;
   align-items: center;

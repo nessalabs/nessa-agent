@@ -57,11 +57,12 @@ export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
   return (
     <>
       <SendFailure
+        heading={message.delivery.answerUnconfirmed ? answerUnconfirmed : undefined}
         details={commentOnlyText ?? diagnostic?.message ?? failureCopy(reason)}
         code={diagnostic?.code}
         summary={
           message.delivery.answerUnconfirmed
-            ? answerUnconfirmed
+            ? "Check the chat before answering again."
             : (commentOnlyText ??
               (diagnostic?.code === "agent_sign_in_required" && model
                 ? `${agentName(agentOf(model))} isn’t signed in where this chat runs.`
