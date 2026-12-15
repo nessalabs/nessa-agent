@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 mod agent;
+#[cfg(unix)]
 mod bridge;
 mod content_process;
 mod cookie_helper;
