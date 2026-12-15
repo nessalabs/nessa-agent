@@ -25,7 +25,7 @@ use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::credential_admin::{
     CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-    ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+    IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
 };
 use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
 use nessa_auth::application::ports::{
@@ -44,15 +44,16 @@ use nessa_auth::domain::{Action, AudienceId, CredentialId};
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
-    action_for_method, product_event, CredentialIssueParams, CredentialListParams,
-    CredentialListResult, CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
-    IssuedCredentialResult, PairingWaiting, PermissionReviewNotice, PermissionReviewWaiting,
-    ProductLane, ProductMethod, ProductSessionReady, SessionAuthenticateParams, SessionChallenge,
-    SessionTermination, WorkspaceCommand, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
-    MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
-    MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS, PRODUCT_VERSION,
+    action_for_method, product_event, CredentialIssueParams, CredentialIssueWindowParams,
+    CredentialListParams, CredentialListResult, CredentialRevokeParams, CredentialRevokeResult,
+    ExistingCredentialResult, IssuedCredentialResult, PairingWaiting, PermissionReviewNotice,
+    PermissionReviewWaiting, ProductLane, ProductMethod, ProductSessionReady,
+    SessionAuthenticateParams, SessionChallenge, SessionTermination, WorkspaceCommand,
+    MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
+    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+    MAX_RECORD_RESPONSE_BYTES, MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS,
+    MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS, PRODUCT_HANDSHAKE_METHOD, PRODUCT_READY_METHODS,
+    PRODUCT_VERSION,
 };
 use nessa_protocol::product::handshake::{authentication_close_reason, supports_product_version};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
@@ -3553,6 +3554,50 @@ async fn dispatch_authorized(
                         secret_unavailable: true,
                     },
                 ),
+                Err(error) => failure(&frame.id, credential_admin_code(error)),
+            }
+        }
+        ProductMethod::CredentialIssueWindow => {
+            let Some(windows) = state.accounts.windows.as_ref() else {
+                return failure(&frame.id, "credential_store_unavailable");
+            };
+            let params: CredentialIssueWindowParams = match serde_json::from_value(frame.params) {
+                Ok(params) => params,
+                Err(_) => return failure(&frame.id, "invalid_request"),
+            };
+            if !nessa_host_core::client::valid_client_key(&params.client) {
+                return failure(&frame.id, "invalid_request");
+            }
+            let credential_id = format!(
+                "{}{}",
+                nessa_host_core::client::host_client_credential_prefix(&params.client),
+                Uuid::new_v4()
+            );
+            let outcome = windows
+                .issue_window(IssueWindowRequest {
+                    credential_id,
+                    minter_credential_id: session.context().credential_id().as_str().to_owned(),
+                    lifetime_seconds: None,
+                })
+                .await;
+            match outcome {
+                Ok(IssueCredentialOutcome::Issued {
+                    metadata, evidence, ..
+                }) => {
+                    let Ok(secret) = String::from_utf8(evidence.expose_bytes().to_vec()) else {
+                        return failure(&frame.id, "internal_error");
+                    };
+                    success(
+                        &frame.id,
+                        &IssuedCredentialResult {
+                            credential: metadata,
+                            secret,
+                        },
+                    )
+                }
+                Ok(IssueCredentialOutcome::ExistingSecretUnavailable { .. }) => {
+                    failure(&frame.id, "internal_error")
+                }
                 Err(error) => failure(&frame.id, credential_admin_code(error)),
             }
         }
@@ -9285,6 +9330,198 @@ mod tests {
             }
             task.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn credential_issue_window_mints_for_catalogue_owner_and_rejects_bad_client() {
+        use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
+        use nessa_auth::application::credential_admin::{IssueWindowRequest, WindowCredentials};
+        use nessa_auth::application::dto::{
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
+        };
+        use nessa_auth::application::ports::Clock;
+
+        struct At(u64);
+        impl Clock for At {
+            fn unix_seconds(&self) -> u64 {
+                self.0
+            }
+
+            fn unix_milliseconds(&self) -> u64 {
+                self.0 * 1_000
+            }
+        }
+        struct StoreWindows(Arc<LocalCredentialStore>);
+        impl WindowCredentials for StoreWindows {
+            fn issue_window<'a>(
+                &'a self,
+                request: IssueWindowRequest,
+            ) -> PortFuture<'a, IssueCredentialOutcome, CredentialAdminError> {
+                Box::pin(async move {
+                    self.0
+                        .issue_window(
+                            request.credential_id,
+                            &request.minter_credential_id,
+                            &At(2_000),
+                            request.lifetime_seconds,
+                        )
+                        .map_err(CredentialAdminError::from)
+                })
+            }
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let auth = directory.path().join("auth");
+        nessa_local_storage::create_directory(&auth).unwrap();
+        let store = Arc::new(
+            LocalCredentialStore::open(
+                &auth,
+                "credentials.json",
+                Arc::new(CedarPolicyEvaluator::new().unwrap()),
+            )
+            .unwrap(),
+        );
+        let grant = |action: &str| CredentialGrantDto {
+            action: action.into(),
+            resource: ResourceDto {
+                organization_id: "organization".into(),
+                id: "gateway".into(),
+            },
+        };
+        let owner_grants = vec![
+            grant("server.read"),
+            grant("conversation.read"),
+            grant("conversation.write"),
+            grant("credential.manage"),
+        ];
+        store
+            .bootstrap(BootstrapRequest {
+                gateway_id: "gateway".into(),
+                organization: OrganizationInputDto {
+                    id: "organization".into(),
+                },
+                principal: PrincipalInputDto {
+                    id: "principal".into(),
+                    kind: PrincipalKindDto::Human,
+                    display_name: Some("Ada".to_owned()),
+                },
+                membership: MembershipInputDto {
+                    id: "owner-membership".into(),
+                    principal_id: "principal".into(),
+                    organization_id: "organization".into(),
+                    role: MembershipRoleDto::Admin,
+                    state: MembershipStateDto::Active,
+                },
+                credential_id: "credential".into(),
+                issued_at: 1_000,
+                expires_at: None,
+                grants: owner_grants.clone(),
+            })
+            .unwrap();
+        store
+            .provision_surface(
+                "nessa-panel",
+                "provision-panel".into(),
+                "panel-1".into(),
+                vec![
+                    "server.read".into(),
+                    "conversation.read".into(),
+                    "conversation.write".into(),
+                    "credential.manage".into(),
+                ],
+                1_001,
+                None,
+            )
+            .unwrap();
+
+        let (no_windows, _) = fixture(MembershipRole::Admin);
+        let session = authenticate(&no_windows).await;
+        let (socket, mut peer) = test_socket(None);
+        let task = tokio::spawn(run_authenticated(socket, no_windows, session));
+        peer.input
+            .send(Ok(Message::Text(
+                json!({"type":"req","id":"no-store","method":"credential.issueWindow","params":{"client":"laptop-1"}})
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        let Message::Text(text) = peer.message().await else {
+            panic!("response expected")
+        };
+        let value: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["error"]["code"], "credential_store_unavailable");
+        task.abort();
+
+        let (member_state, _) = fixture(MembershipRole::Member);
+        let member_state = member_state.with_windows(Arc::new(StoreWindows(store.clone())));
+        let member_session = authenticate(&member_state).await;
+        let (socket, mut peer) = test_socket(None);
+        let task = tokio::spawn(run_authenticated(socket, member_state, member_session));
+        peer.input
+            .send(Ok(Message::Text(
+                json!({"type":"req","id":"denied","method":"credential.issueWindow","params":{"client":"laptop-1"}})
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        let Message::Text(text) = peer.message().await else {
+            panic!("response expected")
+        };
+        let value: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["ok"], false);
+        assert_eq!(value["error"]["code"], "forbidden");
+        task.abort();
+
+        let (state, _) = fixture(MembershipRole::Admin);
+        let state = state.with_windows(Arc::new(StoreWindows(store)));
+        let session = authenticate(&state).await;
+        for bad in ["", "bad:key", "a/b", &"x".repeat(65)] {
+            let (socket, mut peer) = test_socket(None);
+            let task = tokio::spawn(run_authenticated(socket, state.clone(), session.clone()));
+            peer.input
+                .send(Ok(Message::Text(
+                    json!({"type":"req","id":"bad","method":"credential.issueWindow","params":{"client":bad}})
+                        .to_string()
+                        .into(),
+                )))
+                .unwrap();
+            let Message::Text(text) = peer.message().await else {
+                panic!("response expected")
+            };
+            let value: Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(value["error"]["code"], "invalid_request", "{bad}: {value}");
+            task.abort();
+        }
+
+        let (socket, mut peer) = test_socket(None);
+        let task = tokio::spawn(run_authenticated(socket, state, session));
+        peer.input
+            .send(Ok(Message::Text(
+                json!({"type":"req","id":"ok","method":"credential.issueWindow","params":{"client":"laptop-1"}})
+                    .to_string()
+                    .into(),
+            )))
+            .unwrap();
+        let Message::Text(text) = peer.message().await else {
+            panic!("response expected")
+        };
+        let value: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["ok"], true, "{value}");
+        assert_eq!(
+            value["payload"]["credential"]["principalId"],
+            "surface:nessa-panel"
+        );
+        assert!(
+            value["payload"]["credential"]["id"]
+                .as_str()
+                .unwrap()
+                .starts_with("host-client:laptop-1:"),
+            "{value}"
+        );
+        assert!(value["payload"]["credential"]["expiresAt"].is_null());
+        assert!(!value["payload"]["secret"].as_str().unwrap().is_empty());
+        task.abort();
     }
 
     #[tokio::test(start_paused = true)]

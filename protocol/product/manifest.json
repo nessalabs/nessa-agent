@@ -56,6 +56,12 @@
       "lane": "requests",
       "result": ["IssuedCredentialResult", "ExistingCredentialResult"]
     },
+    "credential.issueWindow": {
+      "params": "CredentialIssueWindowParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "IssuedCredentialResult"
+    },
     "credential.list": {
       "params": "CredentialListParams",
       "grant": "credential.manage",
