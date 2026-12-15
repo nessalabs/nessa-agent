@@ -3,7 +3,7 @@ id: desktop-workspace-issue-decision-answer
 title: Answer a decision inside an issue
 kind: statechart
 status: implemented
-sourceRevision: "384b39d3f150885a11c706909b1126f50418dced"
+sourceRevision: "ccc31bdad17d461c19ea38dd2daca458f8ceda80"
 parent: desktop-workspace
 summary: A question a thread asks on an issue is answered right in the issue's
   timeline, through the same one answers holder as the Needs you viewer, so an
