@@ -93,7 +93,12 @@ export function useProviderCards(
           ? { project, source: active.source, feed, pending: false, failed: "reviews" }
           : prev,
       )
-    const stop = issues.watchReview(project, active.board, detail.issueId, withdraw)
+    const watched = current.current
+    const stop = issues.watchReview(project, active.board, detail.issueId, () => {
+      if (current.current !== watched) return
+      withdraw()
+      if (!document.hidden) read(false)
+    })
     function hidden() {
       if (document.hidden) {
         stop()
@@ -106,7 +111,7 @@ export function useProviderCards(
       stop()
       document.removeEventListener("visibilitychange", hidden)
     }
-  }, [active, detail, project, feed, issues])
+  }, [active, detail, project, feed, issues, read])
   return {
     board: active?.board,
     detail,
