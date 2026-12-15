@@ -23,8 +23,10 @@ use crate::application::agent_execution::providers::{
 };
 use crate::domain::agent_execution::leases::SandboxProfiles;
 use crate::domain::agent_execution::prompts::SystemPrompt;
-use crate::domain::common::value_objects::TokenLimits;
-use crate::domain::model_metadata::entities::ModelMetadata;
+use crate::domain::common::value_objects::{ImageMediaType, TokenLimits};
+use crate::domain::model_metadata::{
+    entities::ModelMetadata, value_objects::ImageInputLimits, MetadataError,
+};
 use crate::infrastructure::acp::binding::{AcpBinding, VendorWire};
 use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::acp::wire::ErrorReading;
@@ -144,6 +146,7 @@ pub(crate) struct Vendor {
     approval_modes: fn(&str) -> &'static [ApprovalModeChoice],
     /// The policy check of an agent that signs in with a kept API key.
     validate_policy: Option<PolicyCheck>,
+    image_defaults: Option<fn() -> Result<ImageInputLimits, MetadataError>>,
 }
 
 /// A side-effect-free check that a binding can run a model within limits,
@@ -157,6 +160,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         errors: &claude::Claude,
         bind: bind_with::<claude::Claude>,
         approval_modes: claude::Claude::approval_modes,
+        image_defaults: None,
         validate_policy: None,
     },
     Vendor {
@@ -164,6 +168,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         errors: &codex::Codex,
         bind: bind_with::<codex::Codex>,
         approval_modes: codex::Codex::approval_modes,
+        image_defaults: Some(codex_image_limits),
         validate_policy: None,
     },
     Vendor {
@@ -171,6 +176,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         errors: &opencode::Opencode,
         bind: bind_with::<opencode::Opencode>,
         approval_modes: opencode::Opencode::approval_modes,
+        image_defaults: None,
         validate_policy: Some(policy_with::<opencode::Opencode>),
     },
     Vendor {
@@ -178,6 +184,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         errors: &kiro::Kiro,
         bind: bind_with::<kiro::Kiro>,
         approval_modes: kiro::Kiro::approval_modes,
+        image_defaults: None,
         validate_policy: Some(policy_with::<kiro::Kiro>),
     },
     Vendor {
@@ -185,6 +192,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         errors: &antigravity::Antigravity,
         bind: bind_with::<antigravity::Antigravity>,
         approval_modes: antigravity::Antigravity::approval_modes,
+        image_defaults: None,
         validate_policy: Some(policy_with::<antigravity::Antigravity>),
     },
 ];
@@ -193,6 +201,35 @@ fn vendor(agent: AgentId) -> Option<&'static Vendor> {
     VENDORS
         .iter()
         .find(|vendor| vendor.descriptor.name == agent.name())
+}
+
+fn codex_image_limits() -> Result<ImageInputLimits, MetadataError> {
+    ImageInputLimits::new(
+        vec![ImageMediaType::Png, ImageMediaType::Jpeg],
+        5_000_000,
+        2048,
+        2048,
+        2048,
+    )
+}
+
+/// Fill missing limits for a model that already advertises image input.
+/// Explicit model limits take precedence. A vendor without defaults leaves
+/// the model unchanged. This pure lookup never opens a session.
+///
+/// # Errors
+/// Returns the validation error if the vendor profile is invalid.
+pub fn with_image_defaults(
+    agent: AgentId,
+    model: ModelMetadata,
+) -> Result<ModelMetadata, MetadataError> {
+    if !model.features().input().image() || model.image_input().is_some() {
+        return Ok(model);
+    }
+    match vendor(agent).and_then(|vendor| vendor.image_defaults) {
+        Some(limits) => model.with_image_input(limits()?),
+        None => Ok(model),
+    }
 }
 
 fn no_driver(agent: AgentId) -> AgentError {

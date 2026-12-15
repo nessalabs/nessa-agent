@@ -18,8 +18,8 @@ The conversation capability also asks the attachment owner whether it prepares
 images for that conversation's own agent and model (CATALOG-010). The upload
 normalizer reads the model's image limits from the gateway's current catalog
 snapshot on each upload; a ticket is fitted to the model the conversation had
-when the ticket was issued. For an image-capable Codex model with no recorded limits the gateway supplies
-a conservative profile during model resolution. The provider, listing and
+when the ticket was issued. For an image-capable Codex model with no recorded limits the gateway applies
+the SDK ACP vendor registry’s default profile during model resolution. The provider, listing and
 upload normalizer use that same resolution.
 
 | Conversation's model | Model and harness offer images | Conversation behavior |

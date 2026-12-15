@@ -61,7 +61,7 @@ use nessa_sdk::domain::agent_execution::permissions::{
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, UserImageSource},
     domain::{
-        common::value_objects::{ImageMediaType, TokenLimits},
+        common::value_objects::TokenLimits,
         model_metadata::{entities::ModelMetadata, value_objects::ImageInputLimits},
     },
 };
@@ -607,19 +607,8 @@ fn model_by_id(
         catalog.agents(),
     )
     .map_err(|e| RunError::Agent(e.to_string()))?;
-    if agent != AgentId::CODEX || !model.features().input().image() || model.image_input().is_some()
-    {
-        return Ok(model);
-    }
-    ImageInputLimits::new(
-        vec![ImageMediaType::Png, ImageMediaType::Jpeg],
-        5_000_000,
-        2048,
-        2048,
-        2048,
-    )
-    .and_then(|limits| model.with_image_input(limits))
-    .map_err(|e| RunError::Agent(e.to_string()))
+    nessa_sdk::infrastructure::acp::vendors::with_image_defaults(agent, model)
+        .map_err(|e| RunError::Agent(e.to_string()))
 }
 
 /// A keyed agent's model, budgets, and tool policy, validated without effects.
