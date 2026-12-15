@@ -191,7 +191,7 @@ opening directly from the pending refusal. The model abstracts lease cleanup and
 history reads. Their ordering is checked by the [handoff regressions](../../../design/conversation-handoffs.md#recovery-and-admission-ordering).
 The source review covered issued lease cleanup and bounded history recovery
 for issue #2268. The focused tests cover replay on cold history and a panic
-after an issuance write commits. The uncommitted follow-up also covers
+after an issuance write commits. The follow-up also covers
 live-only submissions, guarded answer recovery from SDK evidence, bound switch identities, invalidation
 replay and usage-limit settlement against cold history. The source checkpoint
 covers the reviewed gateway settlement and recovery paths.

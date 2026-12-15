@@ -3,7 +3,7 @@ id: desktop-workspace-issue-decision-answer
 title: Answer a decision inside an issue
 kind: statechart
 status: implemented
-sourceRevision: "16fabff0b7f910159dd1d198d97a7798dfe80431"
+sourceRevision: "384b39d3f150885a11c706909b1126f50418dced"
 parent: desktop-workspace
 summary: A question a thread asks on an issue is answered right in the issue's
   timeline, through the same one answers holder as the Needs you viewer, so an
@@ -173,7 +173,7 @@ it shows two holders both admitting one ask. The property test
 replays the same world against the real reducer and `questionView`.
 
 The existing model leaves out the gateway's exact ask check and the ordering
-of the confirmation read before the hold. The uncommitted changes for #2268
+of the confirmation read before the hold. The tests for #2268
 exercise these boundaries in the shared viewer and issue entry tests. The
 model also omits out-of-order reads (`DecisionReads` keeps the newest),
 chat renames during a send, keys and drawing.

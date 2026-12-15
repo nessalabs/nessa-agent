@@ -5,7 +5,7 @@ kind: "statechart"
 status: "mixed"
 summary: "A new desktop session begins as a local draft."
 parent: "desktop-workspace"
-sourceRevision: "26888ec3f0a14cabf293886e922d5ac6387aa53d"
+sourceRevision: "384b39d3f150885a11c706909b1126f50418dced"
 sources:
   - "src/desktop/workspace/application/usecases/sessions.ts"
   - "src/desktop/workspace/application/usecases/panes.ts"
@@ -28,6 +28,9 @@ sources:
   - "src/desktop/workspace/ui/decisions/decisions-view.test.tsx"
   - "src/desktop/workspace/ui/transcript/unsent-row.tsx"
   - "src/desktop/workspace/ui/panes/conversation.tsx"
+  - "src/desktop/workspace/ui/panes/pending-model-switch.tsx"
+  - "src/desktop/workspace/ui/transcript/message.tsx"
+  - "verification/eval/turns/stories/model-claude-to-codex.ts"
   - "src/desktop/workspace/application/usecases/sessions.test.ts"
   - "src/desktop/workspace/adapters/in-memory/in-memory-source.test.ts"
 diagramLinks: {}
@@ -152,14 +155,14 @@ unconfirmed request leaves its identity available to the next matching row.
 See [conversation handoffs](../../../../design/conversation-handoffs.md).
 
 An owner answer follows the [shared answer flow](needs-you-viewer.md).
-The uncommitted #2268 regressions in `decisions-view.test.tsx` distinguish
+The #2268 regressions in `decisions-view.test.tsx` distinguish
 loss of the answer receipt from a refusal before the question changed.
 `gateway-source.test.ts` checks connection rejection and expiry on either
 side of submission. A late transcript can still prove delivery while the
 unconfirmed row remains in the outbox.
 
-The source checkpoint and model check cover composer admission. The waiting
-and selection transitions describe the uncommitted changes for #2268, checked
+The model check covers composer admission. The source review also covers
+the waiting and selection transitions for #2268, checked
 by `model-commands.test.ts`, `gateway-source.test.ts` and
 `gateway-source-usage-limit.test.ts`.
 

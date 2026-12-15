@@ -3,7 +3,7 @@ id: desktop-workspace-team-chat-profile
 title: Send in a team chat on a profile
 kind: statechart
 status: implemented
-sourceRevision: "8b36856ae81e21a277f16135f792876a20c97b17"
+sourceRevision: "384b39d3f150885a11c706909b1126f50418dced"
 parent: desktop-workspace
 summary: A team chat runs only on a profile its team may use. The composer shows
   the profile the next message goes with (the person's pick, else the one the
@@ -109,8 +109,8 @@ and sends the original words under the same message ID on the current profile.
 A failed or superseded read leaves the row available for another try. The
 last good profile can stay visible while Retry waits for a successful read.
 
-The selection check describes the uncommitted #2268 changes. The source
-checkpoint and the bounded model predate that check. The store and gateway
+The source review covers selection and profile refresh for #2268. The bounded
+model predates that check. The store and gateway
 adapter tests in `profile-commands.test.ts` and `gateway-source-profile.test.ts`
 cover an existing chat changing agents and a lost binding reply.
 `model-selection-rows.ts` simulates a changed team profile in Chromium and

@@ -102,7 +102,7 @@ leaves delivery uncertain. Restoration and later settlement updates
 reject uncertainty paired with non-delivery or confirmed injection,
 including when a cleanup failure wraps the original error.
 
-The uncommitted #2268 review covers submission evidence and the steering
+The #2268 review covers submission evidence and the steering
 edges above. The existing model abstracts timestamps and audit failures.
 This source review covers the saved delivery evidence used by guarded answer
 recovery, including failures before provider handoff and validation on restore.

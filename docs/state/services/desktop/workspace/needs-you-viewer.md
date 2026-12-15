@@ -4,6 +4,7 @@ title: Step through what needs you and answer it
 kind: statechart
 status: implemented
 parent: desktop-workspace
+sourceRevision: "384b39d3f150885a11c706909b1126f50418dced"
 summary: The Needs you viewer steps through the decisions waiting on the person,
   one in front at a time; an answer is the person's own message in the asking
   chat, at most one goes to a chat at once, an answered ask is never offered
@@ -132,11 +133,12 @@ A startup deadline that the client identifies as a refusal before admission
 also allows Retry. When submission is uncertain, the transcript says “Answer unconfirmed” and offers
 Dismiss. Losing the ask from the list cannot tell whether this message arrived.
 
-The uncommitted desktop changes for #2268 cover delivery order, Retry and
+The desktop tests for #2268 cover delivery order, Retry and
 replacements in `decisions-view.test.tsx` and `chat-decisions.test.tsx`,
 and gateway routing in `dependencies.test.ts`.
 The browser story `model-selection-rows.ts` covers queueing and replacement.
-The existing bounded check treats
+A newer dialog refresh can supersede a successful confirmation read and leave
+a delivered answer unconfirmed if the refresh fails. The existing bounded check treats
 waiting and confirmation as part of the flight. It does not check the wire guard.
 
 ## The rules the viewer keeps
