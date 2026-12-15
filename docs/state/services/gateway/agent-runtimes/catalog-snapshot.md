@@ -9,7 +9,7 @@ summary: "The gateway builds one snapshot from the compiled baseline and the
   rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
-sourceRevision: "17a573e0b80004cec2d56e8a429c9200af94594a"
+sourceRevision: "03784ad120bef7ee3427d8f63334ad298c4f5bf5"
 sources:
   - crates/nessa-catalog/src/application/service.rs
   - crates/nessa-catalog/src/application/catalog.rs
