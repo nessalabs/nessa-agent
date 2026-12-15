@@ -1,25 +1,32 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { BrowserContext, Page } from "playwright"
 import { WebSocket } from "ws"
-import { repoRoot } from "../../src/capabilities.ts"
+import { repoRoot, webWindowDirectory } from "../../src/capabilities.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
+import { openHostPage } from "../../src/host-window.ts"
 import { gateway, story, systemProcesses, waitFor } from "../../src/index.ts"
 import {
   fakeHosts,
   hostBundle,
   nessaHost as runHost,
 } from "../host-service/fake-hosts.ts"
+import { chatRow } from "../pages/rows.ts"
+
+const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
+const PANE_HOME = ".workspace-pane-home"
+const SESSION_LIST = ".workspace-list"
 
 type RemoteRow = {
   readonly id: string
@@ -37,13 +44,47 @@ function freePort(): Promise<number> {
   })
 }
 
+function browserPost(page: Page, path: string, body?: unknown): Promise<number> {
+  return page.evaluate(
+    async ({ path, body }) =>
+      (
+        await fetch(path, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-nessa-browser": "1" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        })
+      ).status,
+    { path, body },
+  )
+}
+
+function sessionRows(page: Page): Promise<readonly string[]> {
+  return page
+    .locator(`${SESSION_LIST} [data-session-row]`)
+    .evaluateAll((rows) =>
+      rows
+        .map((row) => row.getAttribute("data-session-row"))
+        .filter((id): id is string => id !== null),
+    )
+}
+
+function abortError(abort: AbortSignal): Error {
+  return abort.reason instanceof Error
+    ? abort.reason
+    : new Error(String(abort.reason ?? "aborted"))
+}
+
 async function openSocket(options: {
   readonly url: string
   readonly headers?: Readonly<Record<string, string>>
   readonly credential: string
   readonly clientId: string
   readonly surfaceKind: "web" | "desktop"
+  readonly abort: AbortSignal
 }) {
+  if (options.abort.aborted) {
+    throw abortError(options.abort)
+  }
   const socket = new WebSocket(options.url, { headers: options.headers })
   const pending = new Map<
     string,
@@ -52,15 +93,67 @@ async function openSocket(options: {
       readonly reject: (reason: Error) => void
     }
   >()
+  let closedReason: Error | undefined
+  let resolveOpen: (() => void) | undefined
+  let rejectOpen: ((reason: Error) => void) | undefined
+  const opened = new Promise<void>((resolve, reject) => {
+    resolveOpen = resolve
+    rejectOpen = reject
+  })
   let resolveChallenge: ((nonce: string) => void) | undefined
-  const challenge = new Promise<string>((resolve) => {
+  let rejectChallenge: ((reason: Error) => void) | undefined
+  const challenge = new Promise<string>((resolve, reject) => {
     resolveChallenge = resolve
+    rejectChallenge = reject
+  })
+  const fail = (reason: Error) => {
+    if (closedReason) return
+    closedReason = reason
+    options.abort.removeEventListener("abort", onAbort)
+    rejectOpen?.(reason)
+    rejectOpen = undefined
+    resolveOpen = undefined
+    rejectChallenge?.(reason)
+    rejectChallenge = undefined
+    resolveChallenge = undefined
+    for (const waiter of pending.values()) {
+      waiter.reject(reason)
+    }
+    pending.clear()
+    if (
+      socket.readyState === WebSocket.CONNECTING ||
+      socket.readyState === WebSocket.OPEN
+    ) {
+      socket.close()
+    }
+  }
+  const onAbort = () => fail(abortError(options.abort))
+  options.abort.addEventListener("abort", onAbort, { once: true })
+
+  socket.once("open", () => {
+    resolveOpen?.()
+    resolveOpen = undefined
+    rejectOpen = undefined
+  })
+  socket.on("error", (error) => {
+    fail(error instanceof Error ? error : new Error(String(error)))
+  })
+  socket.on("close", (code, reason) => {
+    fail(
+      new Error(
+        `${options.clientId}: socket closed (${code}${reason.length ? `: ${String(reason)}` : ""})`,
+      ),
+    )
   })
   socket.on("message", (raw) => {
     const frame = JSON.parse(String(raw)) as Record<string, unknown>
     if (frame.type === "event" && frame.event === "session.challenge") {
       const payload = frame.payload as { readonly nonce?: string } | undefined
-      if (payload?.nonce) resolveChallenge?.(payload.nonce)
+      if (payload?.nonce) {
+        resolveChallenge?.(payload.nonce)
+        resolveChallenge = undefined
+        rejectChallenge = undefined
+      }
       return
     }
     if (frame.type === "res" && typeof frame.id === "string") {
@@ -79,12 +172,12 @@ async function openSocket(options: {
       }
     }
   })
-  await new Promise<void>((resolve, reject) => {
-    socket.once("open", () => resolve())
-    socket.once("error", reject)
-  })
+
+  await opened
   let nextId = 1
   const request = (method: string, params: Record<string, unknown>) => {
+    if (closedReason) return Promise.reject(closedReason)
+    if (options.abort.aborted) return Promise.reject(abortError(options.abort))
     const id = `r-${nextId++}`
     return new Promise<Record<string, unknown>>((resolve, reject) => {
       pending.set(id, { resolve, reject })
@@ -103,7 +196,7 @@ async function openSocket(options: {
   return {
     principalId: String(ready.principalId ?? ""),
     request,
-    close: () => socket.close(),
+    close: () => fail(new Error(`${options.clientId}: closed by caller`)),
   }
 }
 
@@ -111,13 +204,24 @@ export default story(
   {
     rule: "HOSTREM-002",
     scenario: "ssh-host-chats-shared-between-desktop-and-host-open",
-    needs: ["world.local"],
+    needs: ["world.local", "world.window.chromium", "world.window.host"],
     world: { gateway: gateway.local() },
   },
-  async ({ world, abort }) => {
+  async ({ world, people, abort }) => {
     const processes = systemProcesses()
     const nessa = gatewayExecutable(undefined, process.env, repoRoot, "stress")
     assert.ok(existsSync(nessa), `no nessa binary at ${nessa}`)
+    const webDir = webWindowDirectory(process.env, repoRoot)
+    assert.ok(
+      existsSync(join(webDir, "desktop.html")),
+      `no built web window at ${webDir}`,
+    )
+
+    const baseWindow = await people.owner.window("chromium", { host: "desktop" })
+    const browser = baseWindow.page.context().browser()
+    assert.ok(browser, "desktop page exposes browser instance")
+    const viewport = baseWindow.page.viewportSize()
+    const userAgent = await baseWindow.page.evaluate(() => navigator.userAgent)
 
     const scratch = mkdtempSync(join(tmpdir(), "nessa-eval-remote-shared-"))
     const stubBinParent = join(repoRoot, "target/eval")
@@ -144,17 +248,19 @@ export default story(
       '#!/bin/sh\necho "2.1.257 (Claude Code)"\n',
       { mode: 0o755 },
     )
+    const boxUpdatedEnv: Record<string, string> = { ...boxEnv.env, HOME: stubBin }
     writeFileSync(
       boxEnvFile,
       JSON.stringify({
         ...boxEnv,
-        env: { ...boxEnv.env, HOME: stubBin },
+        env: boxUpdatedEnv,
       }),
     )
     mkdirSync(join(laptop, ".ssh"), { recursive: true, mode: 0o700 })
     writeFileSync(join(laptop, ".ssh/config"), "Host box\n  User nessa\n")
 
     const port = await freePort()
+    const laptopUrl = `http://127.0.0.1:${port}`
     const passphrase = join(scratch, "passphrase")
     writeFileSync(passphrase, "remote-host-shared-chats-passphrase\n", { mode: 0o600 })
     const laptopEnvironment: Record<string, string> = {
@@ -187,20 +293,25 @@ export default story(
 
     const laptopGateway = processes.spawn({
       command: nessa,
-      args: ["server", "--provision-local", "--vault-passphrase-file", passphrase],
+      args: [
+        "server",
+        "--provision-local",
+        "--vault-passphrase-file",
+        passphrase,
+        "--web",
+        webDir,
+      ],
       env: laptopEnvironment,
       tag,
     })
 
+    const contexts: BrowserContext[] = []
+    const pageErrors: string[] = []
     try {
       await waitFor(
         () =>
-          processes.run(
-            "curl",
-            ["-sf", `http://127.0.0.1:${port}/health`],
-            laptopEnvironment,
-            tag,
-          ).status === 0,
+          processes.run("curl", ["-sf", `${laptopUrl}/health`], laptopEnvironment, tag)
+            .status === 0,
         (up) => up,
         abort,
         "laptop gateway to answer /health",
@@ -248,6 +359,7 @@ rl.on("line", (line) => {
     if (msg.params?.configId === "mode" && typeof msg.params?.value === "string") mode = msg.params.value
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { configOptions: configOptions() } }) + "\\n")
   } else if (msg.method === "session/prompt") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: msg.params?.sessionId ?? "eval-session-1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "reply from box" } } } }) + "\\n")
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } }) + "\\n")
   } else {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n")
@@ -261,9 +373,54 @@ rl.on("line", (line) => {
         `#!/bin/sh\nexec "${process.execPath}" "${acpStub}"\n`,
         { mode: 0o755 },
       )
+      const boxWebLink = join(stubBin, ".nessa/host/current/web")
+      if (!existsSync(boxWebLink)) {
+        symlinkSync(webDir, boxWebLink)
+      }
+      const stopped = processes.run(
+        join(bin, "systemctl"),
+        ["--user", "stop", "nessa-host.service"],
+        boxUpdatedEnv,
+        tag,
+      )
+      assert.equal(stopped.status, 0, `box service stop failed: ${stopped.stderr}`)
+      const started = processes.run(
+        join(bin, "systemctl"),
+        ["--user", "start", "nessa-host.service"],
+        boxUpdatedEnv,
+        tag,
+      )
+      assert.equal(started.status, 0, `box service start failed: ${started.stderr}`)
+      await waitFor(
+        () => {
+          const checked = processes.run(
+            join(stubBin, ".nessa/host/current/nessa"),
+            ["service", "status", "--nonce", "readycheck1"],
+            boxUpdatedEnv,
+            tag,
+          )
+          const line = checked.stdout
+            .split("\n")
+            .find((text) => text.startsWith("NESSA-RECEIPT readycheck1 "))
+          if (!line) return false
+          const parsed = JSON.parse(line.slice("NESSA-RECEIPT readycheck1 ".length)) as {
+            readonly listening?: { readonly tcp?: unknown } | null
+          }
+          const tcp = parsed.listening?.tcp
+          if (typeof tcp !== "string") return false
+          return (
+            processes.run("curl", ["-sf", `http://${tcp}/health`], boxUpdatedEnv, tag)
+              .status === 0
+          )
+        },
+        (up) => up,
+        abort,
+        "restarted box service to answer /health",
+      )
 
       const rows = (call("remote.list").items ?? []) as readonly RemoteRow[]
       assert.equal(rows.length, 1)
+      const boxGatewayId = rows[0].gatewayId
       const laptopPanelToken = readFileSync(
         join(laptop, "data/auth/surfaces/nessa-panel.token"),
         "utf8",
@@ -273,11 +430,16 @@ rl.on("line", (line) => {
         credential: laptopPanelToken,
         clientId: "nessa-desktop",
         surfaceKind: "desktop",
+        abort,
       })
-      const desktopCredential = (
-        await laptopSession.request("remote.credential", { id: rows[0].id })
-      ).credential
-      laptopSession.close()
+      let desktopCredential: unknown
+      try {
+        desktopCredential = (
+          await laptopSession.request("remote.credential", { id: rows[0].id })
+        ).credential
+      } finally {
+        laptopSession.close()
+      }
       assert.equal(typeof desktopCredential, "string", "remote.credential returns secret")
 
       const opener = processes.spawn({
@@ -288,123 +450,237 @@ rl.on("line", (line) => {
       })
       try {
         await waitFor(
-          () => existsSync(opened),
+          () => {
+            if (existsSync(opened)) return true
+            const exited = opener.exitStatus()
+            if (exited !== undefined) {
+              throw new Error(`nessa host open exited early with status ${exited}`)
+            }
+            return false
+          },
           (ready) => ready,
           abort,
           "host open to write sign-in link",
         )
         const link = readFileSync(opened, "utf8").trim()
         const openUrl = new URL(link)
-        const openOrigin = openUrl.origin
-        const loginCode = openUrl.hash.replace(/^#login=/, "")
+        const boxPort = Number(openUrl.port)
 
-        const claimResponse = await fetch(`${openOrigin}/browser/claim`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-nessa-browser": "1",
-            origin: openOrigin,
-          },
-          body: JSON.stringify({ code: loginCode }),
-        })
-        assert.equal(claimResponse.status, 204, "host open login code claims cleanly")
-        const sessionCookie = (claimResponse.headers.get("set-cookie") ?? "").split(
-          ";",
-        )[0]
+        await waitFor(
+          () =>
+            processes.run(
+              "curl",
+              ["-sf", `${openUrl.origin}/health`],
+              laptopEnvironment,
+              tag,
+            ).status === 0,
+          (up) => up,
+          abort,
+          "box gateway to answer /health through host open forward",
+        )
 
-        const browserSession = await openSocket({
-          url: `ws://${openUrl.host}/browser/session`,
-          headers: { origin: openOrigin, cookie: sessionCookie },
-          credential: "",
-          clientId: "nessa-browser",
-          surfaceKind: "web",
-        })
-        const desktopSession = await openSocket({
+        const boxSession = await openSocket({
           url: `ws://${openUrl.host}/session`,
           credential: desktopCredential as string,
           clientId: "nessa-desktop-remote",
           surfaceKind: "desktop",
+          abort,
         })
         try {
-          assert.equal(browserSession.principalId, "surface:nessa-panel")
           assert.equal(
-            desktopSession.principalId,
+            boxSession.principalId,
             "surface:nessa-panel",
-            "desktop remote and host open browser share one owner principal",
+            "desktop remote signs in as the host owner principal",
           )
 
-          let claudeRuntime: Record<string, unknown> | undefined
-          for (let attempt = 0; attempt < 20; attempt += 1) {
-            const agents = (await browserSession.request("agents.list", {}))
-              .runtimes as readonly Record<string, unknown>[]
-            claudeRuntime = agents.find((runtime) => runtime.agent === "claude")
-            if (
-              claudeRuntime?.state === "ready" &&
-              claudeRuntime?.provisional === false
-            ) {
-              break
-            }
-            await new Promise((resolve) => setTimeout(resolve, 250))
-          }
-          assert.equal(
-            claudeRuntime?.state,
-            "ready",
-            `claude runtime ready on SSH host: ${JSON.stringify(claudeRuntime)}`,
-          )
-
-          const browserChat = randomUUID()
-          await browserSession.request("conversation.create", {
-            conversationId: browserChat,
-            requestId: randomUUID(),
-            agent: "claude",
-          })
-          await browserSession.request("conversation.send", {
-            conversationId: browserChat,
-            requestId: randomUUID(),
-            executionId: randomUUID(),
-            text: "hello from host open",
-            attachments: [],
-            files: [],
-          })
           await waitFor(
             async () => {
-              const desktopListed = (
-                await desktopSession.request("conversation.list", {})
-              ).conversations as readonly { readonly conversationId: string }[]
-              return desktopListed.some((chat) => chat.conversationId === browserChat)
+              const agents = (await boxSession.request("agents.list", {}))
+                .runtimes as readonly Record<string, unknown>[]
+              const claude = agents.find((runtime) => runtime.agent === "claude")
+              return claude?.state === "ready" && claude?.provisional === false
             },
-            (listed) => listed,
+            (ready) => ready,
+            abort,
+            "claude runtime to become ready on SSH host",
+          )
+
+          const browserContext = await browser.newContext({
+            viewport: viewport ?? undefined,
+            userAgent,
+          })
+          contexts.push(browserContext)
+          const browserPage = await browserContext.newPage()
+          browserPage.on("pageerror", (error) =>
+            pageErrors.push(`host-open pageerror: ${error.message}`),
+          )
+          await browserPage.goto(link, {
+            waitUntil: "domcontentloaded",
+            timeout: 60_000,
+          })
+          await waitFor(
+            () => browserPost(browserPage, "/browser/check"),
+            (status) => status === 204,
+            abort,
+            "host open browser login code to establish session",
+          )
+          await waitFor(
+            () => browserPage.locator(".desktop-composer").count(),
+            (count) => count > 0,
+            abort,
+            "host open browser window to render composer",
+          )
+
+          const browserPrompt = "hello from host open"
+          await browserPage.keyboard.press("ControlOrMeta+KeyN")
+          const browserHome = browserPage.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
+          await waitFor(
+            () => browserHome.locator("textarea").count(),
+            (count) => count > 0,
+            abort,
+            "new session composer in host open browser",
+          )
+          await browserHome.locator("textarea").fill(browserPrompt)
+          await browserHome.getByRole("button", { name: "Send" }).click()
+
+          const browserChatId = await waitFor(
+            async () => {
+              const listed = (await boxSession.request("conversation.list", {}))
+                .conversations as readonly {
+                readonly conversationId: string
+                readonly title?: string | null
+                readonly preview?: string | null
+              }[]
+              return (
+                listed.find(
+                  (each) =>
+                    (each.title ?? "").includes(browserPrompt) ||
+                    (each.preview ?? "").includes(browserPrompt),
+                )?.conversationId ?? null
+              )
+            },
+            (id) => id !== null,
+            abort,
+            "host open message to create a conversation on box",
+          )
+          assert.ok(browserChatId, "host open started a conversation")
+
+          const desktopContext = await browser.newContext({
+            viewport: viewport ?? undefined,
+            userAgent,
+            bypassCSP: true,
+          })
+          contexts.push(desktopContext)
+          const desktopPage = await desktopContext.newPage()
+          desktopPage.on("pageerror", (error) =>
+            pageErrors.push(`desktop pageerror: ${error.message}`),
+          )
+          await desktopPage.exposeFunction(
+            "__NESSA_SSH_HOST",
+            (command: string, args: Record<string, unknown>) => {
+              if (command === "ssh_forwards_hold") {
+                const hosts = Array.isArray(args?.hosts)
+                  ? (args.hosts as Array<{ gatewayId?: string }>)
+                  : []
+                return hosts.some((each) => each.gatewayId === boxGatewayId)
+                  ? [
+                      {
+                        forward: "fwd-box",
+                        seq: 1,
+                        gatewayId: boxGatewayId,
+                        sshAlias: "box",
+                        port: boxPort,
+                        phase: "connected",
+                        generation: 1,
+                        fails: 0,
+                        detail: "",
+                      },
+                    ]
+                  : []
+              }
+              if (command === "ssh_host_run") {
+                return {
+                  ok: true,
+                  operation: String(args?.action ?? ""),
+                  host: "",
+                  hosts: [{ alias: "box" }],
+                }
+              }
+              return null
+            },
+          )
+          await openHostPage(desktopPage, {
+            url: laptopUrl,
+            credential: laptopPanelToken,
+          })
+
+          const boxSection = desktopPage.locator("section.workspace-section").filter({
+            has: desktopPage
+              .locator('[data-row="section"]')
+              .getByText("box", { exact: true }),
+          })
+          await waitFor(
+            async () =>
+              (await boxSection.count()) > 0 &&
+              (await boxSection.locator(".workspace-section-status").count()) === 0 &&
+              (await boxSection.getByText("Conversations", { exact: true }).count()) > 0,
+            (ready) => ready,
+            abort,
+            "desktop sidebar to show connected box host with Conversations",
+          )
+          await boxSection.getByText("Conversations", { exact: true }).first().click()
+
+          const qualifiedBrowserChat = `gw:${boxGatewayId}:${browserChatId}`
+          await waitFor(
+            () => chatRow(desktopPage, qualifiedBrowserChat).count(),
+            (count) => count > 0,
             abort,
             "desktop host Conversations to list chat started in host open",
           )
 
-          const desktopChat = randomUUID()
-          await desktopSession.request("conversation.create", {
-            conversationId: desktopChat,
-            requestId: randomUUID(),
-            agent: "claude",
-          })
-          await desktopSession.request("conversation.send", {
-            conversationId: desktopChat,
-            requestId: randomUUID(),
-            executionId: randomUUID(),
-            text: "hello from desktop app",
-            attachments: [],
-            files: [],
-          })
+          const desktopPrompt = "hello from desktop app"
+          await desktopPage.keyboard.press("ControlOrMeta+KeyN")
+          const desktopHome = desktopPage.locator(`${FOCUSED_PANE} ${PANE_HOME}`)
           await waitFor(
+            () => desktopHome.locator("textarea").count(),
+            (count) => count > 0,
+            abort,
+            "new session composer in desktop host Conversations",
+          )
+          await desktopHome.locator("textarea").fill(desktopPrompt)
+          await desktopHome.getByRole("button", { name: "Send" }).click()
+
+          const desktopChatId = await waitFor(
             async () => {
-              const browserListed = (
-                await browserSession.request("conversation.list", {})
-              ).conversations as readonly { readonly conversationId: string }[]
-              return browserListed.some((chat) => chat.conversationId === desktopChat)
+              const listed = (await boxSession.request("conversation.list", {}))
+                .conversations as readonly {
+                readonly conversationId: string
+                readonly title?: string | null
+                readonly preview?: string | null
+              }[]
+              return (
+                listed.find(
+                  (each) =>
+                    each.conversationId !== browserChatId &&
+                    ((each.title ?? "").includes(desktopPrompt) ||
+                      (each.preview ?? "").includes(desktopPrompt)),
+                )?.conversationId ?? null
+              )
             },
-            (listed) => listed,
+            (id) => id !== null,
+            abort,
+            "desktop message to create a conversation on box",
+          )
+          assert.ok(desktopChatId, "desktop app started a conversation on box")
+
+          await waitFor(
+            () => sessionRows(browserPage),
+            (ids) => ids.includes(desktopChatId),
             abort,
             "host open browser to list chat started in desktop app",
           )
 
-          const listedCredentials = (await desktopSession.request("credential.list", {}))
+          const listedCredentials = (await boxSession.request("credential.list", {}))
             .credentials as readonly {
             readonly id: string
             readonly principalId: string
@@ -426,15 +702,18 @@ rl.on("line", (line) => {
             "re-adding the host leaves exactly one live host-client credential",
           )
           assert.equal(liveHostCredentials[0]?.principalId, "surface:nessa-panel")
+          assert.deepEqual(pageErrors, [], "browser and desktop windows logged no errors")
         } finally {
-          browserSession.close()
-          desktopSession.close()
+          boxSession.close()
         }
       } finally {
         processes.signal(opener.pid, "SIGINT")
         await opener.exited
       }
     } finally {
+      for (const context of contexts) {
+        await context.close()
+      }
       if (laptopGateway.exitStatus() === undefined) {
         processes.signalGroup(laptopGateway.pid, "SIGTERM")
         await laptopGateway.exited
@@ -443,5 +722,7 @@ rl.on("line", (line) => {
       rmSync(scratch, { recursive: true, force: true })
       rmSync(stubBin, { recursive: true, force: true })
     }
+
+    assert.deepEqual(baseWindow.errors(), [])
   },
 )
