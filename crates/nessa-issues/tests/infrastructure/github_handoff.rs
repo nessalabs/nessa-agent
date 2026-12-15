@@ -231,6 +231,7 @@ async fn spec_provider_017_github_handoff() {
     let pair = Pair::seed(&store).await;
     drop(store);
     let fallback = path.with_file_name("legacy.sqlite3");
+    nessa_local_storage::open(&fallback, nessa_local_storage::OpenMode::CreateNew).unwrap();
     let mut db = Connection::open(&path).unwrap();
     db.execute("VACUUM INTO ?1", [fallback.to_str().unwrap()])
         .unwrap();
