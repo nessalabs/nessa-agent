@@ -2196,9 +2196,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
       const send = async () => {
         if (prepared) {
           const submitted = prepared
-          // A message that waits on a workspace opens and sends on a budget
-          // each, as the client gives each its own deadline: making the
-          // workspace cannot use up the send's time. Any other keeps one call.
           if (!waitsOnWorkspace)
             return within(async (live) => {
               await open(live)
@@ -2208,11 +2205,6 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
           await within((live) => submit(live, submitted), undefined, budgetMs)
           return
         }
-        // With attachments, each step is a call of its own, on its own budget:
-        // the conversation opened, which must exist to hold them, then each
-        // image and file put into it — an upload stops when its call ends — and
-        // only then the message naming what it holds. A refusal of any is the
-        // message's.
         const read = options.imageBytes
         if (!read) return Promise.reject(new WorkspaceSourceError("not-supported"))
         await within((live) => open(live), undefined, budgetMs)

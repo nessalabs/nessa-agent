@@ -29,10 +29,6 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 impl ConversationService {
-    /// Change the model live or carry an idle conversation to the selected model.
-    /// The native harness determines when an active turn sees the choice. The
-    /// admitted task finishes after caller loss; retries read its original
-    /// request rather than sending a second native control.
     pub async fn set_model(
         &self,
         id: ConversationId,
@@ -295,8 +291,6 @@ impl ConversationService {
             }
         };
         self.finish_native(&observed, None).await?;
-        // Submission holds this same selection lock. Publish the matching
-        // admission reservation before allowing the next message through.
         *live.model_budget.lock().await = ModelBudget {
             identity: live.agent.provider_identity(),
             reserved_output_tokens: configured.reserved_output_tokens,
@@ -306,10 +300,6 @@ impl ConversationService {
             selection.approval_mode,
             selection.effect,
         );
-        // Metadata already holds this model. The selection is not complete
-        // until the open continuation is reconciled: changing away and back
-        // before the due time would otherwise hide the mismatch until
-        // delivery, when the model matches again.
         self.commit_applied_model_plan(id, &intent.request_id)
             .await?;
         Ok(selection)

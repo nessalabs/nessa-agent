@@ -5487,11 +5487,6 @@ impl ConversationService {
                     reserved_output_tokens: reserved,
                 }
             };
-            // A fresh Drive turn names the grant and revision admission
-            // read. The note verdict is taken before that grant is held, so
-            // a slow verdict does not block a revoke. A retry of a turn
-            // already saved is answered from that save and is not checked
-            // again (row J31).
             let fresh_grant = if fresh {
                 match initiation.initiator() {
                     Initiator::Grant(grant) => {
@@ -5502,22 +5497,11 @@ impl ConversationService {
             } else {
                 None
             };
-            // A person's queued message may start the next turn, so it may
-            // take the notes waiting for one: each author is checked now, and
-            // the agent decides under its own lock whether the turn takes any
-            // (only when admitted while idle) and which of those still
-            // allowed (row J23). Never a steer, an app's message, or a retry.
             let notes = if offers_notes(known, writer.is_person(), &mode) {
                 Some(service.note_candidates(&id, &live).await)
             } else {
                 None
             };
-            // The hold is this grant only. Taken before the agent is asked,
-            // so a revoke that already landed is `NotAsked`. A queued turn
-            // keeps it until enqueue returns. A native steer moves it into
-            // the save check, which drops the first permit after the save,
-            // compares the live revision, and keeps that second permit until
-            // the provider operation starts (row J31).
             let mut revision_hold = None;
             let mut saved_grant = None;
             if let Some((receiver, revision)) = fresh_grant {
@@ -8524,13 +8508,6 @@ impl ConversationService {
             .await
     }
 
-    /// The files `id`'s records list, read while the publish gate is held.
-    /// A read may stop short of the newest record and still list every file:
-    /// what it must reach is the end of the history as it stood once the
-    /// gate was taken, which the first read's observed head is at or past.
-    /// Records after it are not publishes. Each read goes on from where the
-    /// last stopped, so a history that keeps growing is followed only while
-    /// reads make progress, and for at most [`COMMITTED_HISTORY_READS`] reads.
     async fn published_files(
         &self,
         id: &ConversationId,

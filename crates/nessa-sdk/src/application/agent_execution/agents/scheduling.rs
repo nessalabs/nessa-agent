@@ -2072,9 +2072,6 @@ impl Agent {
             configured.capabilities(),
             &provider_started,
         ));
-        // The future exists and has not been polled. A close that lands here
-        // makes `run_control_observed` return without polling it, so the provider never
-        // calls `started`. Release on the way out, below.
         #[cfg(test)]
         if let Some((entered, release)) = self.inner.lifecycle.take_before_native_steer_poll() {
             let _ = entered.send(());
@@ -2095,10 +2092,6 @@ impl Agent {
                         Ok(result) => result,
                         Err(_) => {
                             cleanup_needed = true;
-                            // run_control_observed holds the admission read fence while polling.
-                            // Raise the barrier before that fence can accept_work another control.
-                            // The save check's hold is released after this future is
-                            // dropped, before cleanup waits.
                             Poll::Ready(Err(ProviderOperationFailure::new(
                                 AgentError::Protocol("steering delivery panicked".into()),
                                 ProviderSessionState::CleanupRequired,

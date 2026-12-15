@@ -210,12 +210,6 @@ impl ConversationSummary {
             reopened: false,
         }
     }
-    /// The same summary once a message saying `text` that answers ask
-    /// `ask_id` is recorded on it: that ask goes, settled as answered by the
-    /// message, and one asked since it stays
-    /// (`an_ask_goes_only_with_the_message_that_answers_it`). `auto` when
-    /// auto-pick sent it for the owner. `at_ms` is the answer's record time,
-    /// which can precede a later update to the summary.
     #[must_use]
     pub fn answering(mut self, ask_id: Option<&str>, text: &str, auto: bool, at_ms: u64) -> Self {
         if ask_id.is_some() && self.ask.as_ref().map(|ask| ask.ask_id.as_str()) == ask_id {

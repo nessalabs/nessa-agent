@@ -569,7 +569,6 @@ fn correlate_handoff_returns_exact_kind_actor_triple_and_identities() {
     );
     saved.handoffs = vec![fork_rec.clone(), switch_rec.clone(), restart_rec.clone()];
 
-    // Exact triple correlation for Switch.
     let correlated_switch = saved
         .correlate_handoff("person", "desktop", "req-switch")
         .expect("switch correlated");
@@ -582,12 +581,9 @@ fn correlate_handoff_returns_exact_kind_actor_triple_and_identities() {
     assert_eq!(correlated_switch.before, Some(&before));
     assert_eq!(correlated_switch.after, Some(&after));
 
-    // A mismatched surface is refused by correlate_handoff even though
-    // handoff(principal, request) matches on principal + request alone.
     assert!(saved.handoff("person", "req-switch").is_some());
     assert_eq!(saved.correlate_handoff("person", "web", "req-switch"), None);
 
-    // Restart reports the same identity for before and after.
     let correlated_restart = saved
         .correlate_handoff("person", "mobile", "req-restart")
         .expect("restart correlated");
@@ -595,7 +591,6 @@ fn correlate_handoff_returns_exact_kind_actor_triple_and_identities() {
     assert_eq!(correlated_restart.before, Some(&after));
     assert_eq!(correlated_restart.after, Some(&after));
 
-    // Fork reports no before/after provider identities.
     let correlated_fork = saved
         .correlate_handoff("person", "web", "req-fork")
         .expect("fork correlated");
@@ -603,7 +598,6 @@ fn correlate_handoff_returns_exact_kind_actor_triple_and_identities() {
     assert_eq!(correlated_fork.before, None);
     assert_eq!(correlated_fork.after, None);
 
-    // Correlation by HandoffId agrees with triple lookup and returns None for unknown ids.
     assert_eq!(
         saved.correlate_handoff_by_id(&switch_rec.id),
         Some(correlated_switch)

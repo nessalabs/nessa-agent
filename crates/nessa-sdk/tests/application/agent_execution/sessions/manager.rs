@@ -3688,15 +3688,11 @@ async fn expected_handoff_slot_holds_at_most_one_kind_and_preserves_restart_acro
         })
     );
 
-    // Preparing a restart replaces the single slot rather than keeping both
-    // switch and restart active at once.
     let restart_actor = ActionContext::new("person", "panel", "restart-req").unwrap();
     manager.expect_handoff(HandoffIntent::Restart {
         actor: restart_actor.clone(),
         at_ms: 200,
     });
-    // Cleanup-only preparation leaves the queued restart intent and current
-    // selected slot untouched.
     manager
         .prepare_for_lease_record(&SameProvider)
         .await
@@ -3714,8 +3710,6 @@ async fn expected_handoff_slot_holds_at_most_one_kind_and_preserves_restart_acro
             at_ms: 200,
         })
     );
-    // Cleanup-only preparation also preserves the selected restart with its
-    // original actor and timestamp.
     manager
         .prepare_for_lease_record(&RecordOnlyProvider)
         .await
@@ -3729,7 +3723,6 @@ async fn expected_handoff_slot_holds_at_most_one_kind_and_preserves_restart_acro
         })
     );
 
-    // A normal provider preparation without a handoff intent clears the slot.
     let _ = manager.prepare(&SameProvider).await.unwrap();
     assert!(!manager.open_fresh_context.load(Ordering::Relaxed));
     assert!(!manager.switching());

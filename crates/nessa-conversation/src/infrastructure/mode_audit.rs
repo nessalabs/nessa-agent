@@ -1,4 +1,3 @@
-//! Durable evidence for approval changes and conversation handoffs.
 use crate::application::{
     ConversationAgentSwitch, ConversationError, ConversationFuture, ConversationModeApplication,
     ConversationModeAudit, ConversationModeAuditPhase, ConversationModeRequest, SwitchAuditPhase,

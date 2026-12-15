@@ -435,7 +435,6 @@ async fn supervise_control<T>(
             Ok(poll) => poll,
             Err(payload) => {
                 std::mem::forget(payload);
-                // Fence before cleaning up the faulted future's captures.
                 Poll::Ready(Err(panicked()))
             }
         }
@@ -444,8 +443,6 @@ async fn supervise_control<T>(
     if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(operation))) {
         std::mem::forget(payload);
         let failure = panicked();
-        // Preserve any already-returned primary failure and its cause when
-        // cleanup also panics; either way this generation is now uncertain.
         result = Err(match result {
             Err(primary) => {
                 let cause = primary.model_change_cause();

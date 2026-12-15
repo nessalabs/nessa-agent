@@ -390,16 +390,7 @@ pub struct SessionManager {
     // a crash before that save leaves the durable identity unchanged, so the
     // next open takes the same path (docs/design/restoration-fingerprint.md, S6).
     open_fresh_context: AtomicBool,
-    // What the host asked the next preparation to record (`expect_handoff`),
-    // taken by prepare. A switch or restart it accepted waits in `expected`
-    // for attach, which saves it with the new native session's id
-    // (docs/design/conversation-handoffs.md, design/features/agents/start-fresh.md).
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
-    // The single handoff waiting for attach to save with the new native
-    // session's id: at most one of Switch or Restart is active at a time.
-    // Cleared on a new provider preparation, after attach commits its save, or
-    // when an automatic fresh-open fallback fails; untouched by lease-only
-    // cleanup preparation.
     expected: std::sync::Mutex<Option<ExpectedHandoff>>,
 }
 /// The handoff selected for the next fresh native-session attachment.

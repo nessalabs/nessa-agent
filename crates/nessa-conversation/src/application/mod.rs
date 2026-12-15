@@ -40,10 +40,6 @@
 //! repository intent -> attached Agent verification (or deferred cold choice)
 //! -> ConversationModeAudit -> atomic repository result. Uncertain application
 //! retires the old session and restores the last committed choice before a turn.
-//! `service/model_changes` and `service/handoffs` share the admission lock.
-//! `nessa-conversation-core` chooses the next step from native evidence.
-//! `SelectionRecord` joins model_requests and agent_switches for replay.
-//! Recovery correlates the journal with SDK history before publication.
 //! Before a model request becomes applied, `service/scheduled_messages` records
 //! its causal usage-limit invalidation through `ScheduledMessageStore`. The
 //! request receipt prevents a retry from invalidating a later blocked turn.

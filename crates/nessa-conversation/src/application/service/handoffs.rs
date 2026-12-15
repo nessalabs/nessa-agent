@@ -2,21 +2,6 @@
 //! conversation (issue #1080, `docs/design/conversation-handoffs.md`). Both
 //! are one SDK record, a handoff, after which the agent runs in a native
 //! session that has not seen the turns before it and is given them as text.
-//!
-//! ```text
-//! switchAgent or setModel handoff ─▶ submission lock ─▶ idle ─▶ journal: pending
-//!   ─▶ the agent it ran on suspended ─▶ opened on the pending switch's agent,
-//!      its history told to expect the switch ─▶ attached
-//!   ─▶ the history holds the switch? applied (agent, model and mode committed)
-//!                                   : not applied (stays on its agent)
-//! fork ─▶ fetch a deferred source ─▶ its committed history, carried ─▶ seed for the new id
-//!   ─▶ create on the source's agent, model, preset and environment
-//!   ─▶ its opening takes the seed ─▶ the history records the fork first
-//! ```
-//!
-//! The history decides whether a switch happened. Only the selection owner
-//! can authorize a target opening after the request and prior stop audits.
-//! Any observer can settle a switch the history already holds.
 use super::{
     contain_mode_terminal, load_conversation, supervised, ActionContext, AgentEnd,
     ConversationCaller, ConversationError, ConversationId, ConversationService, McpAppInitiator,
@@ -84,9 +69,6 @@ pub(super) fn created_by(record: &Conversation, caller: &ConversationCaller) -> 
 }
 
 impl ConversationService {
-    /// Carry the conversation on under `agent` and `model`, in a new native
-    /// session given its earlier turns with the next message. An applied
-    /// switch returns its committed mode, including on replay.
     pub async fn switch_agent(
         &self,
         id: ConversationId,

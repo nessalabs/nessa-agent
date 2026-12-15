@@ -1355,7 +1355,6 @@ impl<P: AcpProfile> Worker<P> {
                 .params
                 .ok_or_else(|| json_rpc::protocol("missing session update params"))?;
             if let Some(execution) = execution {
-                // Check session correlation and reject output before a prompt is active.
                 self.update(execution, params)?;
             } else {
                 self.accept_startup_advisory(&params)?;

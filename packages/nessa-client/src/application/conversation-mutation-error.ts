@@ -351,7 +351,6 @@ export class NessaConversationMutationError<T> extends Error {
 
 /** A conversation control failed. Read current state before deliberately choosing another action; replaying close could stop newer work. Permission answers retain the gateway's separate selection-state evidence. */
 export class NessaConversationControlError extends Error {
-  /** False when the gateway confirms the command did not apply. */
   readonly uncertain: boolean
   /** Typed conversation rejection code, with the same meaning and the same limits as NessaConversationMutationError.code. */
   readonly code: ConversationErrorCode | undefined
@@ -368,7 +367,6 @@ export class NessaConversationControlError extends Error {
     cause: unknown,
     /** Whether this command is a permission answer whose validated error details carry selection state. @internal */
     permissionAnswer = false,
-    /** @internal */
     selectionControl = false,
   ) {
     // The same refusal, said the same way. `close`, `remove`, `answer`,

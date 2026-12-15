@@ -1,7 +1,3 @@
-//! Handoffs to a different model or agent. The SDK history owns whether
-//! the switch happened (its handoff record); this journal owns the matching
-//! committed agent and model, and which agent the next opening runs.
-//! `docs/design/conversation-handoffs.md`.
 use super::{
     ConversationError, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState,
