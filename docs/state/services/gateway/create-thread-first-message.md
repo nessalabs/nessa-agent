@@ -3,7 +3,7 @@ id: gateway-create-thread-first-message
 title: Make a thread and send its first message in one call
 kind: operation
 status: implemented
-sourceRevision: "4cc5a13992b538bf3e354a899269deda63928dd2"
+sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
 parent: gateway
 summary: An agent's create_thread makes a thread and sends it the work the
   caller hands it, as its first turn. Retries under one requestId reach one
@@ -35,9 +35,9 @@ model:
     CreatorSends: The caller, told the thread, sends it its next message.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "4cc5a13992b538bf3e354a899269deda63928dd2"
+  sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
   checker: tlc-1.7.4
-  date: 2026-12-14T20:43:14.730Z
+  date: 2026-12-15T02:04:47.377Z
   config: tla/services/gateway/CreateThreadFirstMessage.cfg
   modelDigest: 7f943b34108efe35b825b823eece57ba13ef3c3423fd7191fe082e4d650b9460
   states: 1418

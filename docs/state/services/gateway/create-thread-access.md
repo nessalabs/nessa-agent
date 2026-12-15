@@ -3,7 +3,7 @@ id: gateway-create-thread-access
 title: Start a thread at an asked access
 kind: operation
 status: implemented
-sourceRevision: "4cc5a13992b538bf3e354a899269deda63928dd2"
+sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
 parent: gateway
 summary: create_thread may ask the thread it makes to start at an access (ask,
   auto or full). The access policy holds that to the access the asking chat runs
@@ -30,11 +30,11 @@ model:
     Retry: The agent calls again with the same requestId and arguments.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "4cc5a13992b538bf3e354a899269deda63928dd2"
+  sourceRevision: "5b8b1ce118ef076a841f692d6c6e42ecb167534d"
   checker: tlc-1.7.4
-  date: 2026-12-14T20:43:22.471Z
+  date: 2026-12-15T02:04:52.940Z
   config: tla/services/gateway/CreateThreadAccess.cfg
-  modelDigest: c0788d006cfe3ed6474595f0a04678271f6f89d3c7eadff1d9a92c512b71fcd6
+  modelDigest: f4f4905e1b0fdfa40e6b229777d92dacbc6af5bcb75a2089cd30f3d12c18804b
   states: 1200
   held:
     - TypeOK
