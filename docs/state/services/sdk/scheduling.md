@@ -5,7 +5,7 @@ kind: "statechart"
 status: "implemented"
 summary: "Nessa keeps each accepted input's original ID, content, caller and
   delivery mode."
-sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
+sourceRevision: "ff67259dfc53ee4b15046090402991cf7f310ab7"
 parent: "sdk"
 sources:
   - "crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/sched\
@@ -104,7 +104,8 @@ including when a cleanup failure wraps the original error.
 
 The uncommitted #2268 review covers submission evidence and the steering
 edges above. The existing model abstracts timestamps and audit failures.
-The source checkpoint awaits the implementation commit.
+This source review covers the saved delivery evidence used by guarded answer
+recovery, including failures before provider handoff and validation on restore.
 
 ## Steering configuration admission
 
