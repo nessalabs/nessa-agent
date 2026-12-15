@@ -1,19 +1,28 @@
 //! A model journal cannot commit a different request, actor, or half selection.
 use super::{new_id, opened, owned, raw, LocalConversationStore};
 use crate::application::{
-    ConversationError, ConversationModeRequest, ConversationModeRequestState,
-    ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
-    ConversationModelSelection, ConversationRepository,
+    ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError,
+    ConversationModeRequest, ConversationModeRequestState, ConversationModelApplication,
+    ConversationModelRequest, ConversationModelRequestState, ConversationModelSelection,
+    ConversationRepository, SelectionRecord, SwitchOrigin,
 };
+use crate::infrastructure::ConversationStoreOpenError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::selection::Cause;
+use nessa_local_database::OpenError;
+use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
 use nessa_protocol::conversation::view::ConversationModelChangeEffect;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 
 fn intent(id: ConversationId) -> ConversationModelRequest {
     ConversationModelRequest {
+        recovery: None,
+        terminal_failure_code: None,
+        agent: AgentId::CLAUDE,
         conversation_id: id,
         organization_id: OrganizationId::new("org").unwrap(),
         request_id: "model-choice".into(),
@@ -62,7 +71,8 @@ async fn acknowledged_model_and_native_mode_commit_together_and_survive_reopen()
             .finish_model_change(
                 &id,
                 &request.request_id,
-                ConversationModelRequestState::Applied
+                ConversationModelRequestState::Applied,
+                None
             )
             .await,
         Err(ConversationError::ModelChangeUncertain)
@@ -92,7 +102,8 @@ async fn acknowledged_model_and_native_mode_commit_together_and_survive_reopen()
             .finish_model_change(
                 &id,
                 &request.request_id,
-                ConversationModelRequestState::Applied
+                ConversationModelRequestState::Applied,
+                None
             )
             .await
             .unwrap(),
@@ -110,9 +121,10 @@ async fn acknowledged_model_and_native_mode_commit_together_and_survive_reopen()
     let reopened = LocalConversationStore::open(&opened.path).unwrap();
     assert_eq!(
         reopened
-            .model_change(&id, &request.request_id)
+            .selection(&id, &request.request_id)
             .await
-            .unwrap(),
+            .unwrap()
+            .and_then(SelectionRecord::native),
         Some(expected.clone())
     );
     assert_eq!(
@@ -120,7 +132,8 @@ async fn acknowledged_model_and_native_mode_commit_together_and_survive_reopen()
             .finish_model_change(
                 &id,
                 &request.request_id,
-                ConversationModelRequestState::Applied
+                ConversationModelRequestState::Applied,
+                None
             )
             .await
             .unwrap(),
@@ -186,7 +199,7 @@ async fn retries_cannot_change_actor_surface_target_or_native_observation() {
             .observe_model_application(
                 &id,
                 &request.request_id,
-                ConversationModelApplication::Uncertain
+                ConversationModelApplication::Uncertain(Cause::Interrupted)
             )
             .await,
         Err(ConversationError::RequestConflict)
@@ -197,7 +210,8 @@ async fn retries_cannot_change_actor_surface_target_or_native_observation() {
             .finish_model_change(
                 &new_id(),
                 &request.request_id,
-                ConversationModelRequestState::Applied
+                ConversationModelRequestState::Applied,
+                None
             )
             .await,
         Err(ConversationError::NotFound)
@@ -240,7 +254,7 @@ async fn model_and_permission_intents_exclude_each_other_before_effects() {
         .observe_model_application(
             &id,
             &request.request_id,
-            ConversationModelApplication::Refused,
+            ConversationModelApplication::Refused(Cause::Audit),
         )
         .await
         .unwrap();
@@ -250,6 +264,7 @@ async fn model_and_permission_intents_exclude_each_other_before_effects() {
             &id,
             &request.request_id,
             ConversationModelRequestState::NotApplied,
+            None,
         )
         .await
         .unwrap();
@@ -310,4 +325,309 @@ fn a_partial_current_shape_or_missing_pending_constraint_is_refused_at_open() {
         let version:i64=raw(&opened.path).query_row("PRAGMA user_version",[],|row|row.get(0)).unwrap();
         assert_eq!(version,version_before);
     }
+}
+
+fn switch(m: &ConversationModelRequest, origin: SwitchOrigin) -> ConversationAgentSwitch {
+    ConversationAgentSwitch {
+        conversation_id: m.conversation_id.clone(),
+        organization_id: m.organization_id.clone(),
+        request_id: m.request_id.clone(),
+        initiator_principal_id: m.initiator_principal_id.clone(),
+        initiator_surface_id: m.initiator_surface_id.clone(),
+        origin,
+        prior_identity: m.prior_identity.clone(),
+        catalog_identity: m.requested_identity.clone(),
+        requested_identity: (origin == SwitchOrigin::SetModelFallback)
+            .then(|| m.requested_identity.clone()),
+        prior_agent: m.agent,
+        prior_model: m.prior_model.clone(),
+        prior_mode: m.prior_approval_mode,
+        requested_agent: if origin == SwitchOrigin::SwitchAgent {
+            AgentId::CODEX
+        } else {
+            m.agent
+        },
+        requested_model: m.requested_model.clone(),
+        target_mode: ConversationApprovalMode::Ask,
+        requested_at_ms: m.requested_at_ms,
+        state: ConversationAgentSwitchState::Pending,
+        failure_code: None,
+    }
+}
+
+async fn refused(store: &LocalConversationStore, id: &ConversationId) -> ConversationModelRequest {
+    let m = intent(id.clone());
+    store.create(owned(id)).await.unwrap();
+    store.begin_model_change(m.clone()).await.unwrap();
+    store
+        .observe_model_application(
+            id,
+            &m.request_id,
+            ConversationModelApplication::Refused(Cause::ProviderDeclined),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_model_040_resolver_four_shapes() {
+    let db = opened();
+    let id = new_id();
+    let m = refused(&db.store, &id).await;
+    assert_eq!(
+        db.store.selection(&id, &m.request_id).await.unwrap(),
+        Some(SelectionRecord::Native(m.clone()))
+    );
+    let s = switch(&m, SwitchOrigin::SetModelFallback);
+    for _ in 0..2 {
+        assert_eq!(db.store.hand_off_model_request(s.clone()).await.unwrap(), s);
+    }
+    let mut cases = vec![(id, s)];
+    for origin in [SwitchOrigin::SetModelDirect, SwitchOrigin::SwitchAgent] {
+        let id = new_id();
+        db.store.create(owned(&id)).await.unwrap();
+        let m = intent(id.clone());
+        let s = switch(&m, origin);
+        let invalid = ConversationAgentSwitch {
+            requested_agent: if origin == SwitchOrigin::SwitchAgent {
+                AgentId::CLAUDE
+            } else {
+                AgentId::CODEX
+            },
+            ..s.clone()
+        };
+        assert!(matches!(
+            db.store.begin_agent_switch(invalid).await,
+            Err(ConversationError::RequestConflict)
+        ));
+        db.store.begin_agent_switch(s.clone()).await.unwrap();
+        assert!(matches!(
+            db.store.begin_model_change(m).await,
+            Err(ConversationError::RequestConflict)
+        ));
+        cases.push((id, s));
+    }
+    drop(db.store);
+    let reopened = LocalConversationStore::open(&db.path).unwrap();
+    for (id, s) in cases {
+        let Some(SelectionRecord::Switch(saved, prior)) =
+            reopened.selection(&id, &s.request_id).await.unwrap()
+        else {
+            panic!("missing switch")
+        };
+        assert_eq!(saved, s);
+        assert_eq!(
+            prior.map(|m| m.state),
+            (s.origin == SwitchOrigin::SetModelFallback)
+                .then_some(ConversationModelRequestState::HandedOff)
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_model_040_resolver_damaged_metadata() {
+    for damage in [
+        "DELETE FROM model_requests",
+        "DELETE FROM agent_switches",
+        "UPDATE agent_switches SET origin='set_model_direct'",
+        "UPDATE model_requests SET state='pending'",
+        "UPDATE agent_switches SET surface='elsewhere'",
+        "UPDATE agent_switches SET initiator='someone'",
+        "UPDATE model_requests SET agent='codex'",
+        "UPDATE agent_switches SET prior_mode='auto'",
+        "UPDATE agent_switches SET requested_at_ms=999",
+        "UPDATE agent_switches SET prior_provider='other'",
+        "UPDATE agent_switches SET requested_provider='other'",
+        "UPDATE agent_switches SET prior_context='other'",
+        "UPDATE agent_switches SET requested_context='other'",
+        "UPDATE agent_switches SET prior_model='other'",
+        "UPDATE agent_switches SET requested_model='other'",
+        "UPDATE agent_switches SET failure_code='unrecognized'",
+    ] {
+        let db = opened();
+        let id = new_id();
+        let m = refused(&db.store, &id).await;
+        db.store
+            .hand_off_model_request(switch(&m, SwitchOrigin::SetModelFallback))
+            .await
+            .unwrap();
+        raw(&db.path).execute_batch(damage).unwrap();
+        assert!(
+            matches!(
+                db.store.selection(&id, &m.request_id).await,
+                Err(ConversationError::Metadata)
+            ),
+            "{damage}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_model_040_fallback_atomic_fault_injection() {
+    let db = opened();
+    let id = new_id();
+    let m = refused(&db.store, &id).await;
+    let s = switch(&m, SwitchOrigin::SetModelFallback);
+    raw(&db.path).execute_batch("CREATE TRIGGER block_transfer BEFORE INSERT ON agent_switches BEGIN SELECT RAISE(ABORT,'fault'); END;").unwrap();
+    assert!(db.store.hand_off_model_request(s.clone()).await.is_err());
+    assert_eq!(
+        db.store.selection(&id, &m.request_id).await.unwrap(),
+        Some(SelectionRecord::Native(m))
+    );
+    raw(&db.path)
+        .execute_batch("DROP TRIGGER block_transfer")
+        .unwrap();
+    db.store.hand_off_model_request(s).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_model_040_s5a_replays_terminal_code_after_reopen() {
+    for code in [
+        ConversationErrorCode::ModelUnavailable,
+        ConversationErrorCode::ApprovalModeUnavailable,
+        ConversationErrorCode::AgentUnsupported,
+    ] {
+        let db = opened();
+        let id = new_id();
+        let m = refused(&db.store, &id).await;
+        let saved = db
+            .store
+            .finish_model_change(
+                &id,
+                &m.request_id,
+                ConversationModelRequestState::NotApplied,
+                Some(code),
+            )
+            .await
+            .unwrap();
+        assert_eq!(saved.application, m.application);
+        assert_eq!(saved.terminal_failure_code, Some(code));
+        drop(db.store);
+        let reopened = LocalConversationStore::open(&db.path).unwrap();
+        assert_eq!(
+            reopened.selection(&id, &m.request_id).await.unwrap(),
+            Some(SelectionRecord::Native(saved))
+        );
+    }
+}
+
+#[tokio::test]
+async fn switch_failure_survives_reopen_and_applied_clears_it() {
+    for state in [
+        ConversationAgentSwitchState::NotApplied,
+        ConversationAgentSwitchState::Applied,
+    ] {
+        let db = opened();
+        let id = new_id();
+        let m = refused(&db.store, &id).await;
+        db.store
+            .hand_off_model_request(switch(&m, SwitchOrigin::SetModelFallback))
+            .await
+            .unwrap();
+        db.store
+            .note_switch_failure(
+                &id,
+                &m.request_id,
+                ConversationErrorCode::AgentSignInRequired,
+            )
+            .await
+            .unwrap();
+        drop(db.store);
+        let reopened = LocalConversationStore::open(&db.path).unwrap();
+        let s = reopened
+            .finish_agent_switch(&id, &m.request_id, state)
+            .await
+            .unwrap();
+        assert_eq!(
+            s.failure_code,
+            (state == ConversationAgentSwitchState::NotApplied)
+                .then_some(ConversationErrorCode::AgentSignInRequired)
+        );
+        assert_eq!(
+            reopened
+                .selection(&id, &m.request_id)
+                .await
+                .unwrap()
+                .and_then(SelectionRecord::switch),
+            Some(s)
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_model_033_s20_mode_change_conflict() {
+    let opened = opened();
+    let id = new_id();
+    opened.store.create(owned(&id)).await.unwrap();
+    let request = intent(id.clone());
+    let pending = switch(&request, SwitchOrigin::SetModelDirect);
+    opened
+        .store
+        .begin_agent_switch(pending.clone())
+        .await
+        .unwrap();
+    let mode = ConversationModeRequest {
+        conversation_id: id.clone(),
+        organization_id: request.organization_id,
+        request_id: "permission-choice".into(),
+        initiator_principal_id: request.initiator_principal_id,
+        initiator_surface_id: request.initiator_surface_id,
+        prior: request.prior_approval_mode,
+        requested: ConversationApprovalMode::Full,
+        state: ConversationModeRequestState::Pending,
+        application: None,
+        requested_at_ms: 21,
+    };
+    assert!(matches!(
+        opened.store.begin_mode_change(mode).await,
+        Err(ConversationError::RequestConflict)
+    ));
+    assert_eq!(
+        opened.store.pending_agent_switch(&id).await.unwrap(),
+        Some(pending)
+    );
+    assert!(opened
+        .store
+        .pending_mode_change(&id)
+        .await
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn the_draft_v19_switch_without_identity_evidence_is_refused_in_place() {
+    let opened = opened();
+    drop(opened.store);
+    let db = raw(&opened.path);
+    let version = || {
+        db.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+            .unwrap()
+    };
+    assert_eq!(version(), 19);
+    for column in [
+        "prior_provider",
+        "prior_context",
+        "catalog_provider",
+        "catalog_context",
+        "requested_provider",
+        "requested_context",
+    ] {
+        db.execute_batch(&format!("ALTER TABLE agent_switches DROP COLUMN {column};"))
+            .unwrap();
+    }
+    let shape = || {
+        db.query_row(
+            "SELECT sql FROM sqlite_master WHERE name='agent_switches'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap()
+    };
+    let before = shape();
+    assert!(matches!(
+        LocalConversationStore::open(&opened.path),
+        Err(ConversationStoreOpenError::Metadata(OpenError::Damaged(_)))
+    ));
+    assert_eq!(shape(), before);
+    assert_eq!(version(), 19);
 }

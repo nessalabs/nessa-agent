@@ -214,6 +214,7 @@ impl SessionStorage for Records {
             let inner = self.inner.open(id).await?;
             Ok(Box::new(RecordsLease {
                 inner,
+                panic_after_issue: Arc::default(),
                 fail_issue,
                 failing,
                 stall_once,
@@ -239,6 +240,7 @@ impl SessionStorage for Records {
             Ok(self.inner.open_existing(id).await?.map(|inner| {
                 Box::new(RecordsLease {
                     inner,
+                    panic_after_issue: Arc::default(),
                     fail_issue,
                     failing,
                     stall_once,
@@ -252,6 +254,7 @@ impl SessionStorage for Records {
     }
 }
 pub(super) struct RecordsLease {
+    panic_after_issue: Arc<AtomicBool>,
     inner: Box<dyn SessionStorageLease>,
     fail_issue: Arc<AtomicBool>,
     failing: FailingRecords,
@@ -264,10 +267,15 @@ pub(super) struct RecordsLease {
 impl RecordsLease {
     /// `inner`, refusing every save holding a record `failing` names while
     /// it is set; for another test's store.
-    pub(super) fn failing(inner: Box<dyn SessionStorageLease>, failing: FailingRecords) -> Self {
+    pub(super) fn failing(
+        inner: Box<dyn SessionStorageLease>,
+        failing: FailingRecords,
+        panic_after_issue: Arc<AtomicBool>,
+    ) -> Self {
         Self {
             inner,
             fail_issue: Arc::new(AtomicBool::new(false)),
+            panic_after_issue,
             failing,
             stall_once: FailingRecords::default(),
             stall_input: SaveGate::default(),
@@ -362,7 +370,21 @@ impl SessionStorageLease for RecordsLease {
         // The future is lazy: the write starts when it is polled, after the
         // release, so a grant change can be shown waiting on the admission
         // hold while this save has not committed.
+        let panic_after_issue = self.panic_after_issue.load(Ordering::SeqCst)
+            && units
+                .iter()
+                .flat_map(SessionSaveUnit::changes)
+                .any(|change| matches!(change, SessionChange::Lease(LeaseRecord::Issued { .. })));
         let save = self.inner.save_changes(binding, units);
+        if panic_after_issue {
+            return Box::pin(async move {
+                let receipt = save.await?;
+                if self.panic_after_issue.swap(false, Ordering::SeqCst) {
+                    panic!("the writer committed Issued but lost its answer");
+                }
+                Ok(receipt)
+            });
+        }
         if fetch_stall.is_some() || input_stall.is_some() {
             Box::pin(async move {
                 for (entered, release) in [fetch_stall, input_stall].into_iter().flatten() {
@@ -539,6 +561,8 @@ impl Harness {
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    expected_ask_id: None,
+                    expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),
                     text: "hello".into(),
@@ -1018,6 +1042,8 @@ async fn l5_l11_a_lease_whose_record_failed_to_save_ends_with_the_opening_it_fai
             caller("turn-2"),
             "turn-2".into(),
             SubmittedMessage {
+                expected_ask_id: None,
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "hello".into(),
@@ -1062,6 +1088,8 @@ async fn l8_a_turn_running_past_the_cleanup_deadline_settles_and_the_lease_is_ac
             caller("turn-1"),
             "turn-1".into(),
             SubmittedMessage {
+                expected_ask_id: None,
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "hello".into(),
@@ -1163,6 +1191,8 @@ async fn a_latest_lease_this_build_cannot_read_is_never_issued_over(profiles: Sa
             caller("turn-2"),
             "turn-2".into(),
             SubmittedMessage {
+                expected_ask_id: None,
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "hello".into(),
@@ -1512,8 +1542,7 @@ async fn l5_a_desktop_stop_whose_cleanup_record_cannot_be_saved_says_so_and_the_
 }
 
 #[tokio::test]
-async fn l5_l11_an_opening_whose_lease_cannot_be_saved_holds_nothing_and_opens_again_once_storage_recovers(
-) {
+async fn l5_l11_reopening_flushes_the_failed_issuance_before_the_next_lease() {
     let root = tempfile::tempdir().unwrap();
     let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     harness.create().await;
@@ -1538,6 +1567,8 @@ async fn l5_l11_an_opening_whose_lease_cannot_be_saved_holds_nothing_and_opens_a
             caller("turn-2"),
             "turn-2".into(),
             SubmittedMessage {
+                expected_ask_id: None,
+                expected_selection: None,
                 sent_from: None,
                 uploads: Vec::new(),
                 text: "hello".into(),
@@ -1552,8 +1583,6 @@ async fn l5_l11_an_opening_whose_lease_cannot_be_saved_holds_nothing_and_opens_a
         matches!(failed, Err(ConversationError::Storage(_))),
         "{failed:?}"
     );
-    // Nothing was attached, so the failure is not kept: once the disk is
-    // back the conversation opens again and its turn runs.
     *harness.storage.failing.lock().unwrap() = None;
     harness.turn("turn-3").await;
     harness
@@ -1561,9 +1590,6 @@ async fn l5_l11_an_opening_whose_lease_cannot_be_saved_holds_nothing_and_opens_a
         .close(harness.id.clone(), caller("close-again"))
         .await
         .unwrap();
-    // The failed opening's lease never became durable and does not surface
-    // later: the lease now recorded is the third turn's, at the revision
-    // after the first.
     let lease = harness.lease().await;
     assert_eq!(kinds(&lease), ["issued", "ending", "ended"]);
     let LeaseRecord::Issued {
@@ -1572,7 +1598,7 @@ async fn l5_l11_an_opening_whose_lease_cannot_be_saved_holds_nothing_and_opens_a
     else {
         panic!("the lease is issued first: {:?}", lease.records());
     };
-    assert_eq!(*revision, LeaseRevision::new(2).unwrap());
+    assert_eq!(*revision, LeaseRevision::new(3).unwrap());
     assert_eq!(actor.request_id(), "turn-3");
 }
 
@@ -1657,22 +1683,22 @@ async fn the_view_of_an_ended_lease_says_why_it_ended() {
 /// its end with `release`. Every gateway's own environment is the
 /// in-process one, which never ends a lease of its own accord; this keeps
 /// the service's side of that port held.
-struct Host {
+pub(super) struct Host {
     opened: AtomicUsize,
     /// Ends its leases for the cause sent.
     lose: tokio::sync::watch::Sender<Option<LeaseEndCause>>,
     /// The duration it grants each lease, if any.
     lease_ms: Mutex<Option<u64>>,
-    release: Arc<Mutex<Option<LeaseCleanup>>>,
+    pub(super) release: Arc<Mutex<Option<LeaseCleanup>>>,
     end_calls: Arc<AtomicUsize>,
-    end_ids: Arc<Mutex<Vec<LeaseId>>>,
+    pub(super) end_ids: Arc<Mutex<Vec<LeaseId>>>,
     /// Sent once it can answer an End it left unanswered; its holds say so
     /// only when it has subscribers to tell.
     accounted: Option<tokio::sync::watch::Sender<bool>>,
 }
 
 impl Host {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             opened: AtomicUsize::new(0),
             lose: tokio::sync::watch::channel(None).0,
@@ -2075,6 +2101,8 @@ impl Harness {
                 caller(execution),
                 execution.into(),
                 SubmittedMessage {
+                    expected_ask_id: None,
+                    expected_selection: None,
                     sent_from: None,
                     uploads: Vec::new(),
                     text: "hello".into(),
@@ -2278,6 +2306,8 @@ async fn revoke_drive(store: &LocalConversationStore, id: &ConversationId, recei
 
 fn drive_message() -> SubmittedMessage {
     SubmittedMessage {
+        expected_ask_id: None,
+        expected_selection: None,
         sent_from: None,
         uploads: Vec::new(),
         text: "hello".into(),
@@ -3183,6 +3213,8 @@ async fn a_follower_reads_each_setup_step_while_the_machine_is_made_and_how_long
                     caller("turn-1"),
                     "turn-1".into(),
                     SubmittedMessage {
+                        expected_ask_id: None,
+                        expected_selection: None,
                         sent_from: None,
                         uploads: Vec::new(),
                         text: "hello".into(),
@@ -3285,6 +3317,8 @@ async fn a_follower_waiting_behind_a_send_reads_the_first_setup_step_when_it_com
                     caller("turn-1"),
                     "turn-1".into(),
                     SubmittedMessage {
+                        expected_ask_id: None,
+                        expected_selection: None,
                         sent_from: None,
                         uploads: Vec::new(),
                         text: "hello".into(),

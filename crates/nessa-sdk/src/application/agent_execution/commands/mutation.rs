@@ -50,6 +50,9 @@ pub enum MutationOutcome {
     ModelChangedBeforeAttempt,
     /// Selection of another agent refused this unattempted submit.
     AgentChangedBeforeAttempt,
+    /// The addressed question no longer matched before admission. Both initial
+    /// classification and a final check during preparation can settle this.
+    AskChanged,
     /// The submit saved the turn and then refused before injection.
     ///
     /// Saved only from `Attempted`. A retry returns this receipt and does not
@@ -151,7 +154,7 @@ impl MutationReceipt {
     ///
     /// `Accepted` may become `Attempted` with no outcome, or `Settled` with
     /// [`MutationOutcome::AlreadyFinal`], [`MutationOutcome::RefusedBeforeAttempt`],
-    /// [`MutationOutcome::ModelChangedBeforeAttempt`], or
+    /// [`MutationOutcome::AskChanged`], [`MutationOutcome::ModelChangedBeforeAttempt`], or
     /// [`MutationOutcome::AgentChangedBeforeAttempt`] when classification proved
     /// nothing would be sent. `Attempted` may become
     /// `Settled` with the effect's outcome,
@@ -179,6 +182,7 @@ impl MutationReceipt {
                             | MutationOutcome::Withdrawn
                             | MutationOutcome::Cancelled
                             | MutationOutcome::AlreadyFinal
+                            | MutationOutcome::AskChanged
                             | MutationOutcome::NoEffect
                             | MutationOutcome::RefusedAfterSave
                             | MutationOutcome::UnavailableAfterSave
@@ -189,6 +193,7 @@ impl MutationReceipt {
                     MutationStage::Settled,
                     Some(
                         MutationOutcome::AlreadyFinal
+                            | MutationOutcome::AskChanged
                             | MutationOutcome::RefusedBeforeAttempt
                             | MutationOutcome::ModelChangedBeforeAttempt
                             | MutationOutcome::AgentChangedBeforeAttempt
@@ -220,6 +225,8 @@ pub enum MutationPlan {
     ModelChanged,
     /// Refuse before attempting because the agent changed.
     AgentChanged,
+    /// The submission no longer answers the addressed question.
+    AskChanged,
 }
 
 /// Failure retains uncertainty separately from the host's typed cause.
@@ -331,8 +338,10 @@ impl MutationCoordinator {
                         plan @ (MutationPlan::AlreadyFinal
                         | MutationPlan::NoEffect
                         | MutationPlan::ModelChanged
+                        | MutationPlan::AskChanged
                         | MutationPlan::AgentChanged) => {
                             let outcome = match plan {
+                                MutationPlan::AskChanged => MutationOutcome::AskChanged,
                                 MutationPlan::AlreadyFinal => MutationOutcome::AlreadyFinal,
                                 MutationPlan::NoEffect => MutationOutcome::RefusedBeforeAttempt,
                                 MutationPlan::ModelChanged => {

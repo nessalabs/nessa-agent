@@ -1,9 +1,11 @@
 //! Scheduler application and durable-adapter recovery regressions.
 
-use super::super::mutation::SubmissionPermit;
+use super::super::{mutation::SubmissionPermit, records::SelectionHeld};
 use super::fold_catalogue_page;
 use crate::application::ConversationError;
 use crate::domain::Creation;
+use nessa_conversation_core::selection::Cause;
+use nessa_protocol::agents::AgentId;
 use tokio::sync::Notify;
 
 #[test]
@@ -201,6 +203,7 @@ struct RecordingStore {
     opened: Mutex<Vec<String>>,
     /// While set, `open` fails and a delivery or model reconciliation cannot commit.
     fail_open: AtomicBool,
+    pass_open_once: AtomicBool,
     /// While set, a delivery pass finds nothing due instead of failing the read.
     idle_delivery: AtomicBool,
     /// `preference` fails this many times, then returns the stored boolean.
@@ -250,6 +253,7 @@ impl RecordingStore {
             opens: AtomicUsize::new(0),
             opened: Mutex::new(Vec::new()),
             fail_open: AtomicBool::new(true),
+            pass_open_once: AtomicBool::new(false),
             idle_delivery: AtomicBool::new(false),
             preference_failures: AtomicUsize::new(0),
             submit_attempts: AtomicBool::new(false),
@@ -308,6 +312,14 @@ impl ScheduledMessageStore for RecordingStore {
         Box::pin(async move { result })
     }
 
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {
         Box::pin(async { Ok(None) })
     }
@@ -351,7 +363,9 @@ impl ScheduledMessageStore for RecordingStore {
     fn open(&self, conversation: &str) -> ConversationFuture<'_, Option<ScheduledMessage>> {
         self.opens.fetch_add(1, Ordering::SeqCst);
         self.opened.lock().unwrap().push(conversation.to_owned());
-        if self.fail_open.load(Ordering::SeqCst) {
+        if self.fail_open.load(Ordering::SeqCst)
+            && !self.pass_open_once.swap(false, Ordering::SeqCst)
+        {
             refused()
         } else {
             Box::pin(async { Ok(None) })
@@ -856,6 +870,14 @@ impl ScheduledMessageStore for NotifyOnDue {
         refused()
     }
 
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
+    }
+
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {
         Box::pin(async { Ok(None) })
     }
@@ -1278,8 +1300,11 @@ async fn the_outcome_clock_is_read_after_submission() {
             &row,
             u64::MAX,
             Arc::new(SubmissionPermit {
-                _threads: service.inner.thread_admission.clone().lock_owned().await,
-                _admission: service.inner.admission.clone().read_owned().await,
+                profile: Default::default(),
+                _outer: Some((
+                    service.inner.thread_admission.clone().lock_owned().await,
+                    service.inner.admission.clone().read_owned().await,
+                )),
                 _selection: service
                     .inner
                     .records
@@ -1372,8 +1397,11 @@ async fn a_failed_execution_read_does_not_settle_the_submission() {
             &row,
             1_700_000_000_123 + 60_000,
             Arc::new(SubmissionPermit {
-                _threads: service.inner.thread_admission.clone().lock_owned().await,
-                _admission: service.inner.admission.clone().read_owned().await,
+                profile: Default::default(),
+                _outer: Some((
+                    service.inner.thread_admission.clone().lock_owned().await,
+                    service.inner.admission.clone().read_owned().await,
+                )),
                 _selection: service
                     .inner
                     .records
@@ -2233,7 +2261,7 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
 }
 
 #[tokio::test]
-async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() {
+async fn a_terminal_model_receipt_never_reconciles_the_current_schedule() {
     let repository = Arc::new(MemoryRepository::default());
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     let organization = OrganizationId::new("org").unwrap();
@@ -2267,6 +2295,9 @@ async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() 
     repository.model_requests.lock().unwrap().insert(
         (id.clone(), "toggle".into()),
         ConversationModelRequest {
+            recovery: None,
+            terminal_failure_code: None,
+            agent: AgentId::CLAUDE,
             conversation_id: id.clone(),
             organization_id: organization,
             request_id: "toggle".into(),
@@ -2293,13 +2324,15 @@ async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() 
     let store = Arc::new(RecordingStore::new(false));
     service.bind_scheduled_messages(store.clone());
     let caller = caller();
-    let failed = service.change_model(&id, &caller, requested.clone()).await;
-    assert!(failed.is_err());
-    assert_eq!(store.opens.load(Ordering::SeqCst), 1);
-    store.fail_open.store(false, Ordering::SeqCst);
-    let applied = service.change_model(&id, &caller, requested).await.unwrap();
-    assert_eq!(applied, selection);
-    assert_eq!(store.opens.load(Ordering::SeqCst), 2);
+    for unavailable in [true, false] {
+        store.fail_open.store(unavailable, Ordering::SeqCst);
+        let applied = service
+            .change_model(&id, &caller, requested.clone())
+            .await
+            .unwrap();
+        assert_eq!(applied, selection);
+        assert_eq!(store.opens.load(Ordering::SeqCst), 0);
+    }
 
     let applied_request = repository
         .model_requests
@@ -2313,7 +2346,7 @@ async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() 
         ConversationModelRequest {
             request_id: "refused".into(),
             state: ConversationModelRequestState::NotApplied,
-            application: Some(ConversationModelApplication::Refused),
+            application: Some(ConversationModelApplication::Refused(Cause::Audit)),
             ..applied_request
         },
     );
@@ -2336,76 +2369,63 @@ async fn an_applied_model_change_is_not_complete_until_reconciliation_commits() 
 
 #[tokio::test]
 async fn a_failed_model_reconciliation_is_retried_when_nothing_is_pending() {
-    let repository = Arc::new(MemoryRepository::default());
+    let (service, provider, _, _, _) = crate::conversation_test_support::mode_fixture();
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
-    let organization = OrganizationId::new("org").unwrap();
-    let principal = PrincipalId::new("person").unwrap();
-    let prior_model = ConversationModelId::new("opus").unwrap();
-    let requested = ConversationModelId::new("sonnet").unwrap();
-    repository.records.lock().unwrap().insert(
-        id.clone(),
-        crate::domain::Conversation::restore(
+    service
+        .create(
             id.clone(),
-            nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
-            Creation::new(
-                nessa_auth::domain::Owner::person(organization.clone(), principal.clone()),
-                principal.clone(),
-                "desktop".into(),
-                "create".into(),
-                1,
-            )
-            .unwrap(),
-            None,
-            prior_model.clone(),
-            ConversationApprovalMode::Ask,
+            caller_as("create"),
+            RequestedConversation::default(),
         )
-        .unwrap(),
-    );
-    repository.model_requests.lock().unwrap().insert(
-        (id.clone(), "toggle".into()),
-        ConversationModelRequest {
-            conversation_id: id.clone(),
-            organization_id: organization,
-            request_id: "toggle".into(),
-            initiator_principal_id: principal,
-            initiator_surface_id: "desktop".into(),
-            prior_identity: ProviderIdentity::new("fixture", "opus", "").unwrap(),
-            requested_identity: ProviderIdentity::new("fixture", "sonnet", "").unwrap(),
-            prior_model,
-            prior_approval_mode: ConversationApprovalMode::Ask,
-            requested_model: requested.clone(),
-            state: ConversationModelRequestState::Applied,
-            application: Some(ConversationModelApplication::Applied(
-                ConversationModelSelection {
-                    model: requested.clone(),
-                    approval_mode: ConversationApprovalMode::Ask,
-                    effect: ConversationModelChangeEffect::NextTurn,
-                },
-            )),
-            requested_at_ms: 1,
-        },
-    );
-    let service = service_over(
-        repository,
-        Arc::new(TwoOwners {
-            seen: Mutex::new(Vec::new()),
-            fail: false,
-        }),
-        Arc::new(TestClock),
-    );
+        .await
+        .unwrap();
+    let requested = ConversationModelId::new("second-model").unwrap();
     let store = Arc::new(RecordingStore::new(false));
+    store.pass_open_once.store(true, Ordering::SeqCst);
     service.bind_scheduled_messages(store.clone());
     let caller = caller();
-    assert!(service.change_model(&id, &caller, requested).await.is_err());
-    assert_eq!(store.opens.load(Ordering::SeqCst), 1);
-    assert!(service.recover_model_change(&id, &caller).await.is_err());
+    assert!(service
+        .change_model(&id, &caller, requested.clone())
+        .await
+        .is_err());
     assert_eq!(store.opens.load(Ordering::SeqCst), 2);
-    store.fail_open.store(false, Ordering::SeqCst);
-    service.recover_model_change(&id, &caller).await.unwrap();
+    let receipt = service
+        .change_model(&id, &caller, requested.clone())
+        .await
+        .unwrap();
+    assert_eq!(receipt.model, requested);
+    assert_eq!(store.opens.load(Ordering::SeqCst), 2);
+    assert_eq!(provider.model_updates.lock().unwrap().len(), 1);
+    assert!(service
+        .recover_model_change(
+            SelectionHeld::of_guard(&service.inner.records.mode_changes().lock(&id).await),
+            &id,
+            &caller
+        )
+        .await
+        .is_err());
     assert_eq!(store.opens.load(Ordering::SeqCst), 3);
+    store.fail_open.store(false, Ordering::SeqCst);
+    service
+        .recover_model_change(
+            SelectionHeld::of_guard(&service.inner.records.mode_changes().lock(&id).await),
+            &id,
+            &caller,
+        )
+        .await
+        .unwrap();
+    assert_eq!(store.opens.load(Ordering::SeqCst), 4);
     let opens = store.opens.load(Ordering::SeqCst);
-    service.recover_model_change(&id, &caller).await.unwrap();
+    service
+        .recover_model_change(
+            SelectionHeld::of_guard(&service.inner.records.mode_changes().lock(&id).await),
+            &id,
+            &caller,
+        )
+        .await
+        .unwrap();
     assert_eq!(store.opens.load(Ordering::SeqCst), opens);
+    service.shutdown().await.unwrap();
 }
 
 /// A catalogue page that settles the enable, then fails the walk.
@@ -2539,6 +2559,14 @@ impl ScheduledMessageStore for ScriptedSchedule {
     ) -> ConversationFuture<'_, Option<ScheduledCommandEvidence>> {
         let _ = (conversation, execution);
         Box::pin(async { Err(ConversationError::Metadata) })
+    }
+
+    fn selection_invalidation_causal(
+        &self,
+        _: SelectionRequest<'_>,
+        _: &str,
+    ) -> ConversationFuture<'_, Option<String>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn invalidated_selection(&self, _: &str) -> ConversationFuture<'_, Option<SelectionChange>> {
@@ -4225,8 +4253,11 @@ async fn a_detached_scheduled_command_keeps_its_submission_permit() {
     );
     let id = ConversationId::new("11111111-1111-4111-8111-111111111111").unwrap();
     let permit = Arc::new(SubmissionPermit {
-        _threads: service.inner.thread_admission.clone().lock_owned().await,
-        _admission: service.inner.admission.clone().read_owned().await,
+        profile: Default::default(),
+        _outer: Some((
+            service.inner.thread_admission.clone().lock_owned().await,
+            service.inner.admission.clone().read_owned().await,
+        )),
         _selection: service.inner.records.mode_changes().lock(&id).await,
     });
     let commands = Arc::new(GatedCommandAdmission {

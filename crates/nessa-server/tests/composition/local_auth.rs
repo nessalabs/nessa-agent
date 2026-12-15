@@ -1039,7 +1039,7 @@ fn spec_catalog_010_each_listed_model_says_its_own_image_input() {
                 .image_input
         };
         assert!(image_input("gpt-5.6-terra"), "{default_model}");
-        assert!(!image_input("gpt-6-astra"), "{default_model}");
+        assert!(image_input("gpt-6-astra"), "{default_model}");
     }
 }
 
@@ -1570,4 +1570,54 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
             .is_file(),
         "local-owner registry writes restore-owner marker"
     );
+}
+
+#[test]
+fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
+    use super::super::agent::{image_limits_for, model};
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::application::model_catalog::ModelChoices;
+    use serde_json::json;
+
+    let inputs = CompiledBaseline::load().unwrap();
+    let agent = AgentId::CODEX;
+    let session = json!({"configOptions":[{"id":"model","type":"select","options":[
+        {"value":"new-choice","name":"New choice"}
+    ]}]});
+    let native = json!({"data":[{"model":"new-choice","inputModalities":["text","image"]}]});
+    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+    let config: AgentsConfig = serde_json::from_value(json!({
+        "workspace":"/workspace","selected":"codex",
+        "runtimes":{"codex":{"command":"/codex","model":"gpt-6-astra","toolsEnabled":true}}
+    }))
+    .unwrap();
+    let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let choice = offered.agents[0]
+        .models
+        .iter()
+        .find(|m| m.model_id == "new-choice")
+        .unwrap();
+    assert!(choice.image_input);
+    assert_eq!(choice.approval_modes.len(), 1);
+    let runtime = super::super::agent::AgentRuntime {
+        model: choice.model_id.clone(),
+        ..config.runtime(agent).unwrap().clone()
+    };
+    let launched = model(agent, &snapshot, &runtime).unwrap();
+    let upload = image_limits_for(&snapshot, agent, &choice.model_id).unwrap();
+    assert_eq!(launched.image_input(), Some(&upload));
+    assert_eq!(upload.max_encoded_bytes(), 5_000_000);
 }

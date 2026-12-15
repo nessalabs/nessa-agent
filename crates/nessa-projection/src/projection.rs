@@ -2267,6 +2267,24 @@ impl Projection {
         })
     }
 
+    pub(crate) fn transcript_turn(
+        conversation: &str,
+        record: &InvocationRecord,
+    ) -> Option<(ConversationMessage, Vec<ConversationTool>)> {
+        let mut projection = Self::new(
+            conversation.to_owned(),
+            ConversationCapabilities::read_only(),
+            None,
+        );
+        projection.record(record, false);
+        let view = projection.read();
+        let message = view
+            .messages
+            .into_iter()
+            .find(|message| message.execution_id == record.request.execution_id.as_str())?;
+        Some((message, view.tools))
+    }
+
     fn record(&mut self, record: &InvocationRecord, restarted: bool) {
         let id = record.request.execution_id.as_str();
         if let Some((target, offset)) = steering_point(record) {
@@ -3226,7 +3244,7 @@ fn tool_status_name(status: ToolStatus) -> &'static str {
     }
 }
 
-fn hidden_input(record: &InvocationRecord) -> bool {
+pub(crate) fn hidden_input(record: &InvocationRecord) -> bool {
     matches!(
         record.request.user_message.sender(),
         MessageSender::Internal

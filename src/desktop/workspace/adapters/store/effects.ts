@@ -1,4 +1,4 @@
-import { modelConfirmed } from "../../model/model-choice"
+import { sendWaitingMessage } from "./commands"
 /**
  * What follows from a change of state, whoever caused it — a click, a
  * keystroke, an agent's dispatch: a session on screen now — in a pane, in
@@ -278,24 +278,17 @@ export function workspaceEffects(
   })
 
   listener.startListening({
-    predicate: (_action, current, previous) => current.workspace !== previous.workspace,
+    predicate: (_action, current, previous) =>
+      current.workspace.transcripts !== previous.workspace.transcripts ||
+      current.workspace.sessions !== previous.workspace.sessions ||
+      current.workspace.outbox !== previous.workspace.outbox ||
+      current.workspace.accessChoices !== previous.workspace.accessChoices ||
+      current.workspace.modelChoices !== previous.workspace.modelChoices,
     effect: (_action, api) => {
       const state = api.getState().workspace
-      for (const [sessionId, choice] of Object.entries(state.modelChoices)) {
-        if (
-          modelConfirmed(
-            choice,
-            sessionOf(state, sessionId)?.model,
-            entry(state.transcripts, sessionId)?.modelControl?.pending,
-          )
-        )
-          api.dispatch(
-            workspaceActions.modelChoiceCleared({
-              sessionId,
-              requestId: choice.requestId,
-            }),
-          )
-      }
+      for (const [sessionId, messages] of Object.entries(state.outbox))
+        if (messages.some((row) => row.delivery?.state === "waiting"))
+          api.dispatch(sendWaitingMessage(sessionId))
     },
   })
   // A pasted image's bytes are held for as long as the workspace names them.

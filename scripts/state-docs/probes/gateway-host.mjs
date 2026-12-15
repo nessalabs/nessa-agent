@@ -806,10 +806,7 @@ export const probes = [
     name: "Open an agent without settling a pending model change",
     expectedRules: ["NoWrongModelOpen"],
     mutate: (spec) =>
-      spec.replace(
-        '  /\\ LET settled == IF req = "pending" THEN sdk ELSE meta',
-        "  /\\ LET settled == meta",
-      ),
+      spec.replace("OpenAfterSettlement == TRUE", "OpenAfterSettlement == FALSE"),
   },
   {
     document: "gateway-model-change-settle",

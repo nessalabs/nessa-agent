@@ -163,6 +163,7 @@ pub(super) fn steered_log(
             stage,
             cause,
             actor,
+            steering_failure: None,
             at_ms: None,
         }
     };

@@ -75,3 +75,12 @@ it("names how an agent that stopped at start ended, as the gateway said it", () 
   ).toBe("Agent stopped at start (exit code 3)")
   expect(unsentLabel("unavailable", "agent_exited", false)).toBe("Couldn’t send")
 })
+
+it("distinguishes an applied model change whose snapshot failed from a lost receipt", () => {
+  expect(unsentLabel("unavailable", "model_refresh_failed", false)).toBe(
+    "Model changed. Couldn’t refresh the chat.",
+  )
+  expect(unsentLabel("unavailable", "model_change_uncertain", false)).toBe(
+    "Model change unconfirmed",
+  )
+})

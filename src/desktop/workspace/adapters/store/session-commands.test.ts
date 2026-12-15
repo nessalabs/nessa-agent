@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { emptyTranscript } from "../../model/transcript"
-import { makeDesktopStore } from "../../../store"
+import { makeDesktopStore, type DesktopStore } from "../../../store"
 import { createQuestionFlights } from "../../application/question-flights"
 import type { ComposerSelection } from "../../application/workspace-state"
 
@@ -42,6 +42,15 @@ import {
   setComposerText,
 } from "./commands"
 import { workspaceActions } from "./slice"
+
+function retryRefusedOpening(store: DesktopStore, sessionId: string) {
+  return retryOpening({
+    sessionId,
+    retry: async (messageId) => {
+      await store.dispatch(resendMessage({ sessionId, messageId, initiator: "person" }))
+    },
+  })
+}
 
 describe("sending", () => {
   it("starts a draft with its first message and asks the source to start it under the same id", async () => {
@@ -109,9 +118,7 @@ describe("sending", () => {
     )
     expect(outboxOf(store, draftId)[0].delivery).toMatchObject({ state: "failed" })
     source.refuse("send", undefined)
-    expect(
-      await store.dispatch(retryOpening({ sessionId: draftId, initiator: "person" })),
-    ).toBe("started")
+    expect(await store.dispatch(retryRefusedOpening(store, draftId))).toBe("started")
     const order = source.calls
       .map((call) => call[0])
       .filter((method) => method === "startFresh" || method === "send")
@@ -131,9 +138,7 @@ describe("sending", () => {
       sendMessage({ initiator: "person", sessionId: draftId, text: "Carry on." }),
     )
     source.refuse("startFresh", "not-supported")
-    expect(
-      await store.dispatch(retryOpening({ sessionId: draftId, initiator: "person" })),
-    ).toBe("refused")
+    expect(await store.dispatch(retryRefusedOpening(store, draftId))).toBe("refused")
     expect(source.calls.filter((call) => call[0] === "send")).toHaveLength(2)
     expect(outboxOf(store, draftId)[0].delivery).toMatchObject({ state: "failed" })
   })

@@ -27,6 +27,12 @@ import type {
   ConversationMessageReceipt,
   ConversationMessageStatusResult,
   ConversationDecisionsResult,
+  ConversationReadTranscriptParams,
+  ConversationSearchTranscriptParams,
+  ConversationReadAttachmentParams,
+  SessionIdentity,
+  TranscriptPage,
+  TranscriptAttachmentRange,
   DecisionSettings,
   ConversationObserveCursor,
   ConversationObserveResult,
@@ -37,6 +43,8 @@ import type {
   ConversationQuestion,
   ConversationReceipt,
   ConversationMutationResult,
+  ConversationExpectedSelection,
+  ConversationSwitchAgentResult,
   ConversationQuestionChoice,
   ConversationPermissionRulesResult,
   ConversationReorderResult,
@@ -72,12 +80,14 @@ import {
   conversationDecisions,
   decisionSettings,
   pauseAutoPickApplied,
+  validOwnerAskId,
   conversationObserve,
   conversationView,
   conversationEarlier,
   conversationReceipt,
   conversationCommandReceipt,
   conversationMutation,
+  conversationSwitch,
   conversationReorder,
   conversationApprovalMode,
   conversationUsageLimitAutoContinue,
@@ -122,6 +132,8 @@ export type ConversationActionOptions = {
 }
 /** Optional IDs and delivery mode, filled by the client preparation wrapper. */
 export type ConversationPrepareOptions = ConversationActionOptions & {
+  expectedAskId?: string
+  expectedSelection?: Readonly<ConversationExpectedSelection>
   /** Original stored inputs. Files are placed where the agent executes. */ uploads?: readonly UploadedFileAttachment[]
   /** Reuse only for the same logical message. */ executionId?: string
   /** Queued by default; steering uses the agent's supported behavior. */ mode?:
@@ -214,11 +226,10 @@ export type ConversationApi = {
     enabled: boolean,
     options?: ConversationActionOptions,
   ) => Promise<ConversationSetUsageLimitAutoContinueResult>
-  /** Change model within this provider. Acknowledgement describes the native effect boundary. */
   setModel: (
     conversationId: string,
     model: string,
-    options?: ConversationActionOptions,
+    options?: ConversationActionOptions & { agent?: string },
   ) => Promise<ConversationSetModelResult>
   /**
    * Carry the conversation on under another agent and model. The next message
@@ -233,7 +244,7 @@ export type ConversationApi = {
     agent: string,
     model: string,
     options?: ConversationActionOptions,
-  ) => Promise<ConversationMutationResult>
+  ) => Promise<ConversationSwitchAgentResult>
   startFresh: (
     conversationId: string,
     options?: ConversationActionOptions,
@@ -266,6 +277,19 @@ export type ConversationApi = {
     before: ConversationPoint | number,
     after?: ConversationPoint | number,
   ) => Promise<ConversationEarlier>
+  whoami: (conversationId: string) => Promise<SessionIdentity>
+  readTranscript: (
+    conversationId: string,
+    options?: Omit<ConversationReadTranscriptParams, "conversationId">,
+  ) => Promise<TranscriptPage>
+  searchTranscript: (
+    conversationId: string,
+    options: Omit<ConversationSearchTranscriptParams, "conversationId">,
+  ) => Promise<TranscriptPage>
+  readAttachment: (
+    conversationId: string,
+    options: Omit<ConversationReadAttachmentParams, "conversationId">,
+  ) => Promise<TranscriptAttachmentRange>
   /**
    * List the conversations the authenticated caller owns, most recently
    * updated first, at most 500: each with its title, the last thing said in
@@ -656,6 +680,8 @@ function validConversationId(value: string): string {
 
 /** Complete logical message intent before create/admission starts. */
 export type SubmissionInput = {
+  readonly expectedAskId?: string
+  readonly expectedSelection?: Readonly<ConversationExpectedSelection>
   readonly conversationId: string
   readonly executionId: string
   readonly requestId: string
@@ -756,7 +782,17 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     boundedText(text, "Message", 8192)
   else if (typeof text !== "string" || utf8.encode(text).byteLength > 8192)
     throw new TypeError("Message must contain at most 8192 UTF-8 bytes")
+  const expectedAskId = input.expectedAskId
+  if (expectedAskId !== undefined && !validOwnerAskId(expectedAskId))
+    throw new TypeError("Invalid expected ask ID")
+  const expectedSelection = input.expectedSelection
+  const expected =
+    expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
+  if (expected && !fitsProductShape(expected, "ConversationExpectedSelection"))
+    throw new TypeError("Invalid expected conversation selection")
   const prepared = Object.freeze({
+    ...(expectedAskId === undefined ? {} : { expectedAskId }),
+    ...(expected ? { expectedSelection: expected } : {}),
     conversationId,
     executionId,
     requestId,
@@ -858,6 +894,7 @@ export function createConversationApi(
       | readonly ConversationQuestionChoice[]
       | ConversationToolPolicy
       | ConversationArtifactReference
+      | Readonly<ConversationExpectedSelection>
       | number
       | boolean
       | null
@@ -884,6 +921,8 @@ export function createConversationApi(
             command.executionId,
             cause,
             permissionAnswer,
+            method === ProductMethod.ConversationSetModel ||
+              method === ProductMethod.ConversationSwitchAgent,
           )
         }
         throw new NessaConversationMutationError(
@@ -892,6 +931,7 @@ export function createConversationApi(
           command.executionId,
           cause,
           perform,
+          command.expectedAskId !== undefined,
         )
       }
     }
@@ -961,7 +1001,70 @@ export function createConversationApi(
       shape,
     )
   }
+  async function transcriptPage(
+    id: string,
+    method:
+      | typeof ProductMethod.ConversationReadTranscript
+      | typeof ProductMethod.ConversationSearchTranscript,
+    options:
+      | Omit<ConversationReadTranscriptParams, "conversationId">
+      | Omit<ConversationSearchTranscriptParams, "conversationId">,
+  ) {
+    const params = { ...options, conversationId: validConversationId(id) }
+    checkedShape(
+      method,
+      params,
+      method === ProductMethod.ConversationReadTranscript
+        ? "ConversationReadTranscriptParams"
+        : "ConversationSearchTranscriptParams",
+    )
+    const page = checkedShape(
+      method,
+      await session.request(method, params),
+      "TranscriptPage",
+    ) as TranscriptPage
+    if (
+      page.conversationId !== id ||
+      (options.before !== undefined &&
+        page.next !== undefined &&
+        page.next >= options.before)
+    )
+      throw new Error("Mismatched transcript page")
+    return page
+  }
   return {
+    whoami: async (id) => {
+      const method = ProductMethod.ConversationWhoami
+      const result = checkedShape(
+        method,
+        await session.request(method, { conversationId: validConversationId(id) }),
+        "SessionIdentity",
+      ) as SessionIdentity
+      if (result.conversationId !== id) throw new Error("Mismatched session identity")
+      return result
+    },
+    readTranscript: (id, options = {}) =>
+      transcriptPage(id, ProductMethod.ConversationReadTranscript, options),
+    searchTranscript: (id, options) =>
+      transcriptPage(id, ProductMethod.ConversationSearchTranscript, options),
+    readAttachment: async (id, options) => {
+      const method = ProductMethod.ConversationReadAttachment
+      const params = { ...options, conversationId: validConversationId(id) }
+      checkedShape(method, params, "ConversationReadAttachmentParams")
+      const range = checkedShape(
+        method,
+        await session.request(method, params),
+        "TranscriptAttachmentRange",
+      ) as TranscriptAttachmentRange
+      if (
+        range.attachmentId !== params.attachmentId ||
+        range.offset !== (params.offset ?? 0) ||
+        (range.nextOffset !== undefined &&
+          (range.nextOffset <= range.offset || range.nextOffset >= range.size))
+      )
+        throw new Error("Mismatched attachment range")
+      return range
+    },
     create: (options = {}) => {
       const id = validConversationId(options.conversationId ?? newId())
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
@@ -1008,7 +1111,14 @@ export function createConversationApi(
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       return mutate(
         ProductMethod.ConversationSetModel,
-        { conversationId: id, requestId, model },
+        {
+          conversationId: id,
+          requestId,
+          model,
+          ...(options.agent === undefined
+            ? {}
+            : { agent: boundedText(options.agent, "Agent", 32) }),
+        },
         (value) => conversationModel(value, requestId, model),
         false,
       )
@@ -1021,7 +1131,7 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationSwitchAgent,
         { conversationId: id, requestId, agent, model },
-        (value) => conversationMutation(value, requestId),
+        (value) => conversationSwitch(value, requestId),
         false,
       )
     },
@@ -1128,6 +1238,8 @@ export function createConversationApi(
         attachments,
         files,
         uploads: options.uploads,
+        expectedAskId: options.expectedAskId,
+        expectedSelection: options.expectedSelection,
         ...(options.spoken === true ? { spoken: true } : {}),
         mode: options.mode ?? "queued",
         executionId: options.executionId ?? newId(),
@@ -1145,6 +1257,8 @@ export function createConversationApi(
         uploads,
         spoken,
         artifact,
+        expectedAskId,
+        expectedSelection,
         target,
       } = preparedSubmissionFields(prepared)
       return mutate(
@@ -1161,6 +1275,8 @@ export function createConversationApi(
           ...(uploads.length ? { uploads } : {}),
           ...(spoken ? { spoken: true } : {}),
           ...(artifact ? { artifact } : {}),
+          ...(expectedAskId === undefined ? {} : { expectedAskId }),
+          ...(expectedSelection ? { expectedSelection } : {}),
         },
         (value) =>
           Object.freeze({
@@ -1380,7 +1496,7 @@ export function createConversationApi(
       )
     },
     pauseAutoPick: async (id, askId, paused) => {
-      if (!/^[0-9a-f]{32}$/.test(askId)) throw new Error("Invalid ask ID")
+      if (!validOwnerAskId(askId)) throw new Error("Invalid ask ID")
       const answer = await session.request(ProductMethod.ConversationPauseAutoPick, {
         conversationId: validConversationId(id),
         askId,

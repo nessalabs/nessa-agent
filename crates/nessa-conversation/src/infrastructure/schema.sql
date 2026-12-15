@@ -80,6 +80,7 @@ CREATE TABLE model_requests (
     request_id TEXT NOT NULL,
     initiator TEXT NOT NULL,
     surface TEXT NOT NULL,
+    agent TEXT NOT NULL,
     prior_provider TEXT NOT NULL,
     prior_context TEXT NOT NULL,
     requested_provider TEXT NOT NULL,
@@ -87,8 +88,11 @@ CREATE TABLE model_requests (
     prior_model TEXT NOT NULL,
     prior_mode TEXT NOT NULL CHECK (prior_mode IN ('ask','auto','full')),
     requested_model TEXT NOT NULL,
-    state TEXT NOT NULL CHECK (state IN ('pending','applied','not_applied')),
+    state TEXT NOT NULL CHECK (state IN ('pending','applied','not_applied','handed_off')),
     application TEXT CHECK (application IN ('applied','refused','uncertain')),
+    failure_cause TEXT CHECK (failure_cause IN ('live_change_unsupported','provider_declined','provider_answer','audit','unstarted_work','invalid_configuration','other_context','tools_unsupported','persistence','interrupted')),
+    terminal_failure_code TEXT CHECK (terminal_failure_code IS NULL OR state = 'not_applied'),
+    recovery TEXT CHECK (recovery IN ('prior_verified','requested_committed')),
     applied_mode TEXT CHECK (applied_mode IN ('ask','auto','full')),
     effect TEXT CHECK (effect IN ('subsequent_responses','next_turn')),
     requested_at_ms INTEGER NOT NULL,
@@ -96,6 +100,11 @@ CREATE TABLE model_requests (
     CHECK ((application = 'applied' AND applied_mode IS NOT NULL AND effect IS NOT NULL)
         OR (application IS NULL AND applied_mode IS NULL AND effect IS NULL)
         OR (application IN ('refused','uncertain') AND applied_mode IS NULL AND effect IS NULL)),
+    CHECK (prior_model <> requested_model),
+    CHECK ((failure_cause IS NOT NULL) = (coalesce(application, '') IN ('refused','uncertain'))),
+    CHECK (recovery IS NULL OR (recovery='prior_verified' AND application IS 'refused')
+        OR (recovery='requested_committed' AND application IS 'applied')),
+    CHECK (state <> 'handed_off' OR application IS 'refused'),
     CHECK (state <> 'applied' OR application = 'applied'),
     CHECK (state <> 'not_applied' OR application = 'refused'),
     CHECK (state = 'pending' OR application IS NOT NULL)
@@ -110,14 +119,26 @@ CREATE TABLE agent_switches (
     request_id TEXT NOT NULL,
     initiator TEXT NOT NULL,
     surface TEXT NOT NULL,
+    origin TEXT NOT NULL CHECK (origin IN ('switch_agent','set_model_direct','set_model_fallback')),
+    prior_mode TEXT NOT NULL CHECK (prior_mode IN ('ask','auto','full')),
+    target_mode TEXT NOT NULL CHECK (target_mode IN ('ask','auto','full')),
+    failure_code TEXT CHECK (state <> 'applied' OR failure_code IS NULL),
     prior_agent TEXT NOT NULL,
+    prior_provider TEXT NOT NULL,
+    prior_context TEXT NOT NULL,
+    catalog_provider TEXT NOT NULL,
+    catalog_context TEXT NOT NULL,
+    requested_provider TEXT,
+    requested_context TEXT,
     prior_model TEXT NOT NULL,
     requested_agent TEXT NOT NULL,
     requested_model TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('pending','applied','not_applied')),
     requested_at_ms INTEGER NOT NULL,
     PRIMARY KEY (conversation_id, request_id),
-    CHECK (prior_agent <> requested_agent)
+    CHECK (target_mode = prior_mode OR target_mode = 'ask'),
+    CHECK ((origin = 'switch_agent' AND prior_agent <> requested_agent)
+        OR (origin <> 'switch_agent' AND prior_agent = requested_agent AND prior_model <> requested_model))
 ) STRICT;
 CREATE UNIQUE INDEX one_pending_agent_switch ON agent_switches (conversation_id) WHERE state = 'pending';
 
@@ -190,6 +211,7 @@ CREATE TABLE owner_decisions (
     asked_at_ms INTEGER NOT NULL,
     ask TEXT NOT NULL CHECK (length(CAST(ask AS BLOB)) BETWEEN 2 AND 8192),
     outcome TEXT CHECK (outcome IS NULL OR length(CAST(outcome AS BLOB)) BETWEEN 2 AND 8192),
+    answer_attempt TEXT,
     auto_pick_paused_at_ms INTEGER CHECK (auto_pick_paused_at_ms IS NULL OR auto_pick_paused_at_ms >= 0),
     PRIMARY KEY (conversation_id, ask_id)
 ) STRICT;
@@ -227,4 +249,4 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 18;
+PRAGMA user_version = 19;

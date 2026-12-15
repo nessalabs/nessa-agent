@@ -1,6 +1,8 @@
 //! Explicit JSON mapping of scheduling evidence; no provider effects are inferred.
 use super::{permissions::Actor, tools::corrupt};
-use crate::application::agent_execution::sessions::{InvocationSchedulingEvent, StorageError};
+use crate::application::agent_execution::sessions::{
+    InvocationSchedulingEvent, SteeringFailure, StorageError,
+};
 use crate::domain::agent_execution::executions::{
     ExecutionId, InvocationKind, InvocationStage, SchedulingCause,
 };
@@ -17,6 +19,13 @@ pub(super) struct SchedulingEvent {
     actor: Option<Actor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     at_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    steering_failure: Option<Failure>,
+}
+#[derive(Serialize, Deserialize)]
+enum Failure {
+    NotDelivered,
+    Unconfirmed,
 }
 #[derive(Serialize, Deserialize)]
 pub(super) enum Kind {
@@ -134,6 +143,10 @@ impl From<InvocationSchedulingEvent> for SchedulingEvent {
             cause: value.cause.into(),
             actor: value.actor.as_ref().map(Into::into),
             at_ms: value.at_ms,
+            steering_failure: value.steering_failure.map(|failure| match failure {
+                SteeringFailure::NotDelivered => Failure::NotDelivered,
+                SteeringFailure::Unconfirmed => Failure::Unconfirmed,
+            }),
         }
     }
 }
@@ -151,6 +164,10 @@ impl SchedulingEvent {
             cause: self.cause.into(),
             actor: self.actor.map(Actor::decode).transpose()?,
             at_ms: self.at_ms,
+            steering_failure: self.steering_failure.map(|failure| match failure {
+                Failure::NotDelivered => SteeringFailure::NotDelivered,
+                Failure::Unconfirmed => SteeringFailure::Unconfirmed,
+            }),
         })
     }
 }

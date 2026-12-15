@@ -17,6 +17,7 @@ import {
 } from "../../../widgets"
 import type { DecisionSource } from "../../application/ports"
 import {
+  changeModel,
   followWorkspace,
   loadWorkspace,
   openSession,
@@ -25,6 +26,8 @@ import { selectSession } from "../../adapters/store/selectors"
 import type { Decision, DecisionOutcome } from "../../model/decisions"
 import type { OwnerAsk } from "../../model/workspace-index"
 import {
+  astra,
+  opus,
   controlledAnimationFrames,
   fakeSource,
   flushAnimationFrames,
@@ -34,6 +37,8 @@ import {
   type FakeSource,
 } from "../../testing"
 import { ThreeColumns } from "../layouts/three-columns"
+import { emptyTranscript } from "../../model/transcript"
+import { DecisionAnswersProvider } from "../decisions/decision-answers"
 import { DecisionsProvider } from "../chrome/decisions-source"
 
 const minute = 60_000
@@ -132,7 +137,9 @@ async function render(source: DecisionSource, fake: FakeSource = fakeSource()) {
         <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
           <ClockProvider now={() => now} elapsed={() => now}>
             <DecisionsProvider source={source}>
-              <ThreeColumns hostKind="browser" browserSurface />
+              <DecisionAnswersProvider>
+                <ThreeColumns hostKind="browser" browserSurface />
+              </DecisionAnswersProvider>
             </DecisionsProvider>
           </ClockProvider>
         </WidgetRegistryProvider>
@@ -301,6 +308,59 @@ describe("Decisions in the focus view", () => {
     const sent = fake.calls.filter(([method]) => method === "send")
     expect(sent).toHaveLength(1)
     expect(sent[0]?.[1]).toMatchObject({ sessionId: "a", text: "Wait. Monday is fine" })
+  })
+
+  it("[MODEL-080|test|chat-answer-flight] holds the dialog answer across a queued send and an uncertain outcome", async () => {
+    const fake = fakeSource()
+    const live = decision("live", 90, { state: "waiting" })
+    const { source } = decisionsOf(() => [live])
+    const store = await render(source, fake)
+    const summary = selectSession(store.getState(), "a")
+    if (!summary) throw new Error("no session a")
+    await act(async () => {
+      fake.emit({
+        kind: "session",
+        session: { ...summary, ask: live.ask, revision: summary.revision + 1 },
+      })
+      fake.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 2,
+          agent: "claude",
+          model: opus,
+          activity: { label: "Working", since: 1 },
+        },
+      })
+      store.dispatch(changeModel({ sessionId: "a", model: astra }))
+    })
+    await openOn("live")
+    const send = () => dialog()?.querySelector<HTMLButtonElement>("[data-decisions-send]")
+    await click(dialog()?.querySelector('[data-decisions-pick="1"]'))
+    await click(send())
+    expect(dialog()?.textContent).not.toContain("Not sent")
+    expect(dialog()?.querySelector("[data-decisions-waiting]")?.textContent).toBe(
+      "Waiting for this turn to finish",
+    )
+    expect(send()?.disabled).toBe(true)
+    await click(send())
+    expect(store.getState().workspace.outbox.a).toHaveLength(1)
+    fake.refuse("send", "unavailable")
+    await act(async () => {
+      fake.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 3,
+          agent: "claude",
+          model: opus,
+        },
+      })
+      await settle(20)
+    })
+    expect(dialog()?.textContent).toContain("Not known if it was sent")
+    expect(send()?.disabled).toBe(true)
+    expect(fake.calls.filter(([method]) => method === "send")).toHaveLength(1)
   })
 
   it("shows an access request without answering it, since its red card raises the access", async () => {
@@ -541,7 +601,9 @@ describe("Decisions in the focus view", () => {
         <Provider store={store}>
           <WidgetRegistryProvider registry={createWidgetRegistry<WidgetPlugin>([])}>
             <ClockProvider now={() => now} elapsed={() => now}>
-              <ThreeColumns hostKind="browser" browserSurface />
+              <DecisionAnswersProvider>
+                <ThreeColumns hostKind="browser" browserSurface />
+              </DecisionAnswersProvider>
             </ClockProvider>
           </WidgetRegistryProvider>
         </Provider>,

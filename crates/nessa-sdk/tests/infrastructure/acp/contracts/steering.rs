@@ -141,9 +141,15 @@ async fn stale_target_and_unsupported_steering_never_send_the_message() {
                 &|| {},
             )
             .await
-            .map_err(|failure| failure.into_error());
+            .map_err(|failure| (failure.stage(), failure.into_error()));
         if mode == "steering-unsupported" {
-            assert!(matches!(result, Err(AgentError::Unsupported(_))));
+            assert!(matches!(
+                result,
+                Err((
+                    ProviderOperationStage::BeforeEffect,
+                    AgentError::Unsupported(_)
+                ))
+            ));
         } else {
             assert_eq!(result.unwrap(), SteeringOutcome::PromptRequired);
         }
@@ -160,8 +166,11 @@ async fn stale_target_and_unsupported_steering_never_send_the_message() {
                     &|| {}
                 )
                 .await
-                .map_err(|failure| failure.into_error()),
-            Err(AgentError::InvalidInput(_))
+                .map_err(|failure| (failure.stage(), failure.into_error())),
+            Err((
+                ProviderOperationStage::BeforeEffect,
+                AgentError::InvalidInput(_)
+            ))
         ));
         assert!(!root.path().join("steering-observed").exists());
         opened
@@ -911,8 +920,11 @@ async fn oversized_steering_is_rejected_without_interrupting_the_active_prompt()
                 &|| {}
             )
             .await
-            .map_err(|failure| failure.into_error()),
-        Err(AgentError::MessageTooLarge { .. })
+            .map_err(|failure| (failure.stage(), failure.into_error())),
+        Err((
+            ProviderOperationStage::BeforeEffect,
+            AgentError::MessageTooLarge { .. }
+        ))
     ));
     assert!(!active.is_finished());
     assert!(!root.path().join("cancel-observed").exists());

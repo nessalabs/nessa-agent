@@ -29,7 +29,7 @@ use std::sync::{
 /// way for a client to take its shell away — so this is the strongest boundary
 /// the protocol offers rather than a claim that Nessa reviews everything. What
 /// Codex does inside the sandbox arrives as observations either way.
-pub(super) const MODE: &str = "read-only";
+pub(crate) const MODE: &str = "read-only";
 
 const ASK: ApprovalModeChoice = ApprovalModeChoice {
     id: ApprovalMode::Ask,
@@ -180,17 +180,8 @@ impl AcpProfile for CodexProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        let shipped = nessa_agent_launch::vendors::codex::adapter();
-        if result.pointer("/agentInfo/name").and_then(Value::as_str)
-            != Some(shipped.package.as_str())
-            || result.pointer("/agentInfo/version").and_then(Value::as_str)
-                != Some(shipped.version.as_str())
-        {
-            return Err(protocol("requires the Codex ACP adapter Nessa ships"));
-        }
-        Ok(())
+        validate_adapter(result)
     }
-
     fn new_session_params(&self, config: &AcpConfig, _: &EffectiveCapabilities) -> Value {
         // Codex takes no model, instructions, or tool policy here: its session is
         // opened from its own configuration, which this binding supplies at
@@ -389,4 +380,15 @@ impl AcpProfile for CodexProfile {
     fn deadline_deny_preference(&self) -> DeadlineDenyPreference {
         DeadlineDenyPreference::new(["decline"], ["cancel"])
     }
+}
+
+pub(crate) fn validate_adapter(result: &Value) -> Result<(), AgentError> {
+    let shipped = nessa_agent_launch::vendors::codex::adapter();
+    if result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(shipped.package.as_str())
+        || result.pointer("/agentInfo/version").and_then(Value::as_str)
+            != Some(shipped.version.as_str())
+    {
+        return Err(protocol("requires the Codex ACP adapter Nessa ships"));
+    }
+    Ok(())
 }

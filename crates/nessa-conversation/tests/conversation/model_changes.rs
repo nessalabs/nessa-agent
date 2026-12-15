@@ -1,6 +1,6 @@
 //! Live model controls preserve the native turn and commit a single selection.
 use super::*;
-use crate::application::ConversationModelRequestState;
+use crate::application::{ConversationModelRequestState, SelectionRecord};
 use crate::conversation_test_support::{access_policy, mode_fixture};
 use crate::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -57,7 +57,7 @@ async fn listed_model_review(
 }
 
 #[tokio::test]
-async fn model_choice_during_a_turn_keeps_native_session_and_exact_attributed_history() {
+async fn spec_model_030_s4_native_applied() {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
@@ -112,7 +112,7 @@ async fn model_choice_during_a_turn_keeps_native_session_and_exact_attributed_hi
     let requested = ConversationModelId::new("second-model").unwrap();
     let selected = tokio::time::timeout(
         Duration::from_secs(5),
-        service.set_model(id.clone(), actor.clone(), requested.clone()),
+        service.set_model(id.clone(), actor.clone(), None, requested.clone()),
     )
     .await
     .expect("model control cannot wait for the turn to finish")
@@ -142,7 +142,7 @@ async fn model_choice_during_a_turn_keeps_native_session_and_exact_attributed_hi
     );
     assert_eq!(
         service
-            .set_model(id.clone(), actor, requested)
+            .set_model(id.clone(), actor, None, requested)
             .await
             .unwrap(),
         selected
@@ -240,7 +240,12 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
         let actor = actor.clone();
         tokio::spawn(async move {
             service
-                .set_model(id, actor, ConversationModelId::new("second-model").unwrap())
+                .set_model(
+                    id,
+                    actor,
+                    None,
+                    ConversationModelId::new("second-model").unwrap(),
+                )
                 .await
         })
     };
@@ -282,9 +287,10 @@ async fn a_pending_model_control_keeps_the_original_review_answerable_after_call
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if metadata
-                .model_change(&id, &actor.action_id)
+                .selection(&id, &actor.action_id)
                 .await
                 .unwrap()
+                .and_then(SelectionRecord::native)
                 .is_some_and(|request| request.state == ConversationModelRequestState::Applied)
             {
                 break;
@@ -358,7 +364,7 @@ async fn a_failed_metadata_commit_recovers_from_exact_sdk_evidence_without_repla
     assert!(matches!(
         tokio::time::timeout(
             Duration::from_secs(5),
-            service.set_model(id.clone(), actor.clone(), target.clone())
+            service.set_model(id.clone(), actor.clone(), None, target.clone())
         )
         .await
         .unwrap(),
@@ -402,7 +408,7 @@ async fn a_failed_metadata_commit_recovers_from_exact_sdk_evidence_without_repla
     assert_eq!(provider.close_calls.load(Ordering::SeqCst), 0);
     assert_eq!(
         service
-            .set_model(id.clone(), actor, target)
+            .set_model(id.clone(), actor, None, target)
             .await
             .unwrap()
             .model
@@ -611,6 +617,7 @@ async fn a_model_that_reconciles_an_unsupported_old_preset_commits_the_native_ac
         .set_model(
             id.clone(),
             caller(),
+            None,
             ConversationModelId::new("second-model").unwrap(),
         )
         .await
@@ -674,7 +681,7 @@ async fn a_foreign_pending_initiator_cannot_authorize_retirement_or_publication(
     .await
     .unwrap();
     let raw = nessa_local_database::rusqlite::Connection::open(&path).unwrap();
-    raw.execute("INSERT INTO model_requests(conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES(?1,'foreign-request','other-person','other-window','test','ask','second-model','pending',1,'gateway-test','test','gateway-test','test')",[id.to_string()]).unwrap();
+    raw.execute("INSERT INTO model_requests(agent,conversation_id,request_id,initiator,surface,prior_model,prior_mode,requested_model,state,requested_at_ms,prior_provider,prior_context,requested_provider,requested_context) VALUES('claude',?1,'foreign-request','other-person','other-window','test','ask','second-model','pending',1,'gateway-test','test','gateway-test','test')",[id.to_string()]).unwrap();
     assert!(matches!(
         service.read(id.clone(), caller()).await,
         Err(ConversationError::ModelChangeUncertain)
@@ -684,6 +691,7 @@ async fn a_foreign_pending_initiator_cannot_authorize_retirement_or_publication(
             .set_model(
                 id.clone(),
                 caller(),
+                None,
                 ConversationModelId::new("second-model").unwrap()
             )
             .await,
@@ -821,6 +829,7 @@ async fn failed_model_control_during_a_turn(reopen_fails_once: bool) {
                 .set_model(
                     id,
                     caller(),
+                    None,
                     ConversationModelId::new("second-model").unwrap(),
                 )
                 .await
@@ -933,3 +942,8 @@ impl OwedTurns {
         self.0.lock().unwrap().contains_key(id)
     }
 }
+
+#[path = "model_changes/committed_history.rs"]
+mod committed_history;
+#[path = "model_changes/selection.rs"]
+mod selection;

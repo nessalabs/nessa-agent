@@ -64,6 +64,7 @@ const REPLY_CUT: &str = "\n[cut to fit]";
 
 pub struct ConversationTools {
     service: OnceLock<ConversationService>,
+    transcript_tools: Vec<Value>,
     readers: Arc<SourcePermits>,
     agents: Arc<dyn ListedAgents>,
 }
@@ -71,6 +72,7 @@ impl ConversationTools {
     pub fn new(agents: Arc<dyn ListedAgents>) -> Arc<Self> {
         Arc::new(Self {
             service: OnceLock::new(),
+            transcript_tools: super::transcript_tools::definitions(),
             readers: Arc::new(SourcePermits::new(MAX_EVENT_READERS)),
             agents,
         })
@@ -121,11 +123,12 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
 ## Keeping your plan\n\
 - Call `update_plan` with every step and its status (pending, in_progress, done, failed, skipped) when work takes more than a couple of steps, and again whenever a step starts, finishes, fails or is dropped. It shows above the chat's composer. Keep dropped steps as skipped with a note, and use it instead of your own todo tool.\n\n\
 ## Showing the person your work\n\
+- Use `whoami` to inspect your current chat, model and subagents. Read earlier messages with `read_transcript`, search words and tool activity with `search_transcript`, and fetch a referenced upload with `read_attachment`. Follow next or nextOffset until absent. Forks carry earlier text only.\n\
 - Call `publish_file` with a file's path to show the person a file you made; its description says which files. It appears in the chat as a card and in Outputs. Change a markdown or HTML document with `edit_artifact` and its artifactId, never by publishing a new file over it: that is refused unless you mean to replace all of it. Read one with `read_artifact`. When the person asks about an artifact, the message names it, its version and any passage they selected or comment they asked from: read it, change it with `edit_artifact`, and answer a comment with `reply_to_artifact_comment` (`list_artifact_comments` shows the threads).\n\n\
 ## A folder shared with you\n\
 - In a turn started by someone a computer's owner shared one folder with, only `directory_list`, `directory_read` and `directory_write` work, and only inside that folder. Each write asks the folder's owner first.\n\n\
 ## Concurrency limits\n\
-- A turn a report starts may read the report and call only `read_turn`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
+- A turn a report starts may read the report and call only `whoami`, `read_turn`, `read_transcript`, `search_transcript`, `read_attachment`, `ask_owner`, `read_changes`, `set_change_guide`, `publish_file`, `read_artifact`, `edit_artifact`, `list_artifact_comments`, `reply_to_artifact_comment` and `update_plan`; it cannot hand out work or `subscribe`. Hand out work and wait for it in a turn the person started.\n- Threads at work and threads made but not yet given work both count toward the limit. If `create_thread` returns `thread_limit_reached`, stay in this turn: close a thread, or call `subscribe` with a busy thread's threadId and executionId until its turn ends, then create the next one. A place can free a moment after the turn ends, so if it is refused again, try `create_thread` again.\n",
                     ),
                 ],
             }])
@@ -399,6 +402,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
         .chain([super::plan_tool::definition()])
         .chain(super::change_tools::definitions())
         .chain(super::artifact_tools::definitions())
+        .chain(self.transcript_tools.iter().cloned())
         .chain(super::browser_tools::definitions())
         .collect()
     }
@@ -445,6 +449,13 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 .await
                 {
                     Ok(value) => answer(value),
+                    Err(code) => failed(&code),
+                }
+            } else if super::transcript_tools::handles(&tool) {
+                match super::transcript_tools::run(service, source, call, tool, arguments, stop)
+                    .await
+                {
+                    Ok(value) => value,
                     Err(code) => failed(&code),
                 }
             } else if super::artifact_tools::is_artifact_tool(&tool) {
@@ -1062,6 +1073,7 @@ fn receipt_value(receipt: &MutationReceipt) -> Value {
         MutationOutcome::NoEffect
         | MutationOutcome::RefusedBeforeAttempt
         | MutationOutcome::ModelChangedBeforeAttempt
+        | MutationOutcome::AskChanged
         | MutationOutcome::AgentChangedBeforeAttempt => "noEffect",
         MutationOutcome::RefusedAfterSave => "refusedAfterSave",
         MutationOutcome::UnavailableAfterSave => "unavailableAfterSave",
@@ -1973,7 +1985,7 @@ fn open(drawn: bool) -> &'static str {
         "closed"
     }
 }
-fn answer(value: Value) -> Value {
+pub(super) fn answer(value: Value) -> Value {
     let text = serde_json::to_string(&value).expect("JSON serializes");
     if text.len() > MAX_ANSWER_BYTES {
         return failed("tool_result_too_large");

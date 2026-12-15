@@ -1,11 +1,14 @@
 //! Both pinned ACP profile contracts retain an already running native turn.
 use super::support::*;
-use crate::application::agent_execution::providers::{ModelChange, ModelChangeTiming};
+use crate::application::agent_execution::providers::{
+    ModelChange, ModelChangeCause, ModelChangeTiming,
+};
 use crate::application::agent_execution::sessions::SessionManager;
 use crate::application::dto::ModelMetadataDto;
 use crate::domain::model_metadata::value_objects::EffortLevel;
 use crate::infrastructure::session_storage::InMemoryStorage;
 use crate::infrastructure::session_storage::RuntimeMessageCommitClock;
+use std::ffi::OsString;
 
 async fn switching(claude: bool, adjustment: bool, hosted: bool) {
     switching_keeping(claude, adjustment, hosted, false).await
@@ -453,13 +456,10 @@ fn model_choices_require_the_same_captured_host_owner() {
             (&hosted_prior, &local_target),
         ] {
             assert_eq!(prior.model_change_context(), target.model_change_context());
-            assert!(
-                matches!(
-                    ModelChange::between(prior.as_ref(), target.as_ref()),
-                    Err(AgentError::Configuration(_))
-                ),
-                "matching configuration must not authorize another live host"
-            );
+            let refusal = ModelChange::between(prior.as_ref(), target.as_ref())
+                .expect_err("matching configuration must not authorize another live host");
+            assert_eq!(refusal.cause(), ModelChangeCause::OtherContext);
+            assert!(matches!(refusal.error(), AgentError::Configuration(_)));
         }
         assert_eq!(a.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
         assert_eq!(b.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -530,4 +530,266 @@ async fn claude_hosted_model_choice_retains_owner_through_normalization_and_rest
 #[tokio::test]
 async fn codex_hosted_model_choice_retains_owner_through_normalization_and_restore() {
     switching(false, true, true).await;
+}
+
+struct RejectFinish;
+impl ExecutionAudit for RejectFinish {
+    fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
+        Box::pin(async move {
+            match record {
+                ExecutionAuditRecord::Finished(_) => Err(AgentError::AuditFailure),
+                _ => Ok(()),
+            }
+        })
+    }
+}
+
+fn model_fixture(args: &[&str]) -> (TempDir, AcpConfig, ModelMetadata) {
+    let (root, mut config, model) = test_acp_configuration("model-switch", 64);
+    config.arguments = vec![
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/infrastructure/acp/contracts/fixtures/model_switch.py")
+            .into_os_string(),
+        "claude".into(),
+    ];
+    config
+        .arguments
+        .extend(args.iter().copied().map(OsString::from));
+    (root, config, model)
+}
+
+async fn active_model_failure(
+    scenario: &str,
+    audit: Arc<dyn ExecutionAudit>,
+) -> (ProviderOperationFailure, ExecutionReport) {
+    let _slot = process_test_slot().await;
+    let (_root, config, model) = model_fixture(&[scenario]);
+    let mut metadata = ModelMetadataDto::from(&model);
+    metadata.model_id = "selected-model".into();
+    let selected =
+        ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled()).unwrap();
+    let limits = TokenLimits::new(600, 100).unwrap();
+    let prior = AcpBinding::<Claude>::new(config.clone(), &model, limits, audit.clone()).unwrap();
+    let target = AcpBinding::<Claude>::new(config, &selected, limits, audit).unwrap();
+    let change = ModelChange::between(&prior, &target).unwrap();
+    let mut opened = prior
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let session = opened.session.clone();
+    let running =
+        tokio::spawn(async move { session.execute(prompt("held"), Arc::new(|| Ok(()))).await });
+    while !matches!(next(&mut opened).await, ExecutionUpdate::Message(text) if text.as_str() == "native turn running")
+    {
+    }
+    let failure = promptly(
+        opened
+            .session
+            .set_model(1, change, target.capabilities().clone()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(failure.stage(), ProviderOperationStage::EffectUncertain);
+    assert_eq!(
+        failure.session_state(),
+        &ProviderSessionState::CleanupRequired
+    );
+    let ProviderExecutionReply::Finished(report) = promptly(running).await.unwrap() else {
+        panic!("active prompt lost its settlement")
+    };
+    let cleanup = promptly(
+        opened
+            .session
+            .shutdown(SessionCloseRequest::Explicit(close_action())),
+    )
+    .await;
+    assert!(cleanup.is_confirmed());
+    (failure, report)
+}
+
+#[tokio::test]
+async fn a_prompt_audit_failure_is_not_a_model_answer() {
+    let (failure, report) = active_model_failure("finish-first", Arc::new(RejectFinish)).await;
+    assert_eq!(failure.error(), &AgentError::AuditFailure);
+    assert_eq!(failure.model_change_cause(), Some(ModelChangeCause::Audit));
+    assert_eq!(
+        report.provider_result(),
+        Some(&Ok(ExecutionOutcome::Completed))
+    );
+    assert_eq!(report.failure(), Some(&AgentError::AuditFailure));
+    let (_, _, _, projection) = report.finalized_parts().unwrap();
+    assert_eq!(projection.components(), &[FinalizedFailureComponent::Audit]);
+}
+
+#[tokio::test]
+async fn a_prompt_rpc_error_interrupts_the_pending_model_change() {
+    let (failure, report) =
+        active_model_failure("prompt-error", Arc::new(RecordingAudit::default())).await;
+    assert!(matches!(
+        failure.error(),
+        AgentError::Provider { code: -32099, .. }
+    ));
+    assert_eq!(
+        failure.model_change_cause(),
+        Some(ModelChangeCause::Interrupted)
+    );
+    assert_eq!(
+        report.provider_result(),
+        Some(&Err(failure.error().clone()))
+    );
+    assert_eq!(report.failure(), None);
+}
+
+#[tokio::test]
+async fn a_model_rpc_error_is_a_provider_answer() {
+    let (failure, report) =
+        active_model_failure("model-error", Arc::new(RecordingAudit::default())).await;
+    assert!(matches!(
+        failure.error(),
+        AgentError::Provider { code: -32099, .. }
+    ));
+    assert_eq!(
+        failure.model_change_cause(),
+        Some(ModelChangeCause::ProviderAnswer)
+    );
+    assert_eq!(report.provider_result(), None);
+}
+
+#[tokio::test]
+async fn only_the_current_model_reply_proves_an_idle_provider_answer() {
+    let _slot = process_test_slot().await;
+    for (scenario, expected) in [
+        ("idle-model-error", ModelChangeCause::ProviderAnswer),
+        ("stale-error", ModelChangeCause::Interrupted),
+        ("foreign-update", ModelChangeCause::Interrupted),
+    ] {
+        let (_root, config, model) = model_fixture(&[scenario]);
+        let mut metadata = ModelMetadataDto::from(&model);
+        metadata.model_id = "selected-model".into();
+        let selected =
+            ModelMetadata::from_dto(metadata, &nessa_types::agents::AgentRegistry::compiled())
+                .unwrap();
+        let limits = TokenLimits::new(600, 100).unwrap();
+        let audit = Arc::new(RecordingAudit::default());
+        let prior =
+            AcpBinding::<Claude>::new(config.clone(), &model, limits, audit.clone()).unwrap();
+        let target = AcpBinding::<Claude>::new(config, &selected, limits, audit).unwrap();
+        let change = ModelChange::between(&prior, &target).unwrap();
+        let opened = promptly(prior.open(ProviderOpenRequest::without_startup_control(None)))
+            .await
+            .unwrap();
+        let ProviderExecutionReply::Finished(report) = promptly(
+            opened
+                .session
+                .execute(prompt("finished"), Arc::new(|| Ok(()))),
+        )
+        .await
+        else {
+            panic!("prompt did not finish")
+        };
+        assert_eq!(
+            report.provider_result(),
+            Some(&Ok(ExecutionOutcome::Completed))
+        );
+        let failure = promptly(
+            opened
+                .session
+                .set_model(1, change, target.capabilities().clone()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(failure.model_change_cause(), Some(expected));
+        assert_eq!(failure.stage(), ProviderOperationStage::EffectUncertain);
+        assert!(promptly(
+            opened
+                .session
+                .shutdown(SessionCloseRequest::Explicit(close_action()))
+        )
+        .await
+        .is_confirmed());
+    }
+}
+
+#[tokio::test]
+async fn step_down_gets_a_fresh_deadline_and_keeps_prior_effort_on_timeout() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, model) = model_fixture(&["adjust", "keep", "hold-step"]);
+    let clock = manual_clock(&mut config);
+    let make = |id: &str, reasoning| {
+        let mut entry = ModelMetadataDto::from(&model);
+        entry.model_id = id.into();
+        entry.reasoning = reasoning;
+        let model = ModelMetadata::from_dto(entry, &nessa_types::agents::AgentRegistry::compiled())
+            .unwrap();
+        AcpBinding::<Claude>::new(
+            config.clone(),
+            &model,
+            TokenLimits::new(600, 100).unwrap(),
+            Arc::new(RecordingAudit::default()),
+        )
+        .unwrap()
+    };
+    let prior = make(
+        "claude-sonnet-5",
+        Some(ReasoningDto {
+            effort_levels: vec!["medium".into(), "high".into()],
+        }),
+    )
+    .with_approval_mode(ApprovalMode::Auto)
+    .unwrap()
+    .with_effort_level(EffortLevel::new("high".into()).unwrap())
+    .unwrap();
+    let target = make("claude-haiku-4-5-20251001", None);
+    let change = ModelChange::between(&prior, &target).unwrap();
+    let opened = promptly(prior.open(ProviderOpenRequest::without_startup_control(None)))
+        .await
+        .unwrap();
+    let offered = || opened.session.operation_capabilities().effort_levels();
+    let initial = offered();
+    assert!(!initial.is_empty());
+    let session = opened.session.clone();
+    let start = clock.waits().len();
+    let changing = tokio::spawn(async move {
+        session
+            .set_model(1, change, target.capabilities().clone())
+            .await
+    });
+    wait_for_file(&root, "model-reply").await;
+    let budget = Duration::from_secs(5);
+    let model_wait = clock.waits()[start..]
+        .iter()
+        .find(|wait| wait.limit() == budget)
+        .copied()
+        .unwrap();
+    clock.advance(Duration::from_secs(4));
+    std::fs::write(root.path().join("model-reply"), b"1").unwrap();
+    wait_for_file(&root, "step-down-sent").await;
+    assert_eq!(offered(), initial);
+    let step_deadline = model_wait.deadline + Duration::from_secs(4);
+    assert!(clock
+        .waits()
+        .iter()
+        .any(|wait| wait.deadline == step_deadline && wait.limit() == budget));
+    clock.advance_to(model_wait.deadline);
+    tokio::task::yield_now().await;
+    assert!(!changing.is_finished());
+    clock.advance_to(step_deadline);
+    let failure = promptly(changing).await.unwrap().unwrap_err();
+    assert_eq!(failure.error(), &AgentError::Deadline);
+    assert_eq!(
+        failure.model_change_cause(),
+        Some(ModelChangeCause::ProviderAnswer)
+    );
+    assert_eq!(failure.stage(), ProviderOperationStage::EffectUncertain);
+    assert_eq!(offered(), initial);
+    let cleanup = promptly(
+        clock.passing(
+            a_grace,
+            opened
+                .session
+                .shutdown(SessionCloseRequest::Explicit(close_action())),
+        ),
+    )
+    .await;
+    assert!(cleanup.is_confirmed());
 }

@@ -52,7 +52,10 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> =
         Arc::new(policy.with_groups(closure.clone()));
-    let stored = stored_under(ConversationLimits::default(), policy);
+    use crate::conversation_test_support::{mode_agents, AcceptingAudit};
+    let stored = stored_with_agents(ConversationLimits::default(), policy, |provider| {
+        mode_agents(provider, Arc::new(AcceptingAudit))
+    });
     stored.service.bind_group_closure(closure);
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("team");
@@ -917,4 +920,193 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
     assert!(!recorded[0].allowed);
     assert_eq!(recorded[1].method, "tools/call");
     service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_model_070_guarded_send_aligns_to_the_bound_profile_once() {
+    use crate::application::model_accounts::{ModelAccountChange, ModelAccountStore};
+    use nessa_agent_launch::spec::EgressProvider;
+    use nessa_sdk::application::agent_execution::commands::MutationFailure;
+    use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+
+    let team = team(crate::infrastructure::CedarConversationAccessPolicy::new().unwrap());
+    let first = AgentProfile {
+        model: ConversationModelId::new("test").unwrap(),
+        ..profile(1, "team")
+    };
+    let second = AgentProfile {
+        model: ConversationModelId::new("second-model").unwrap(),
+        ..profile(2, "team")
+    };
+    for item in [&first, &second] {
+        save(&team, MembershipRole::Admin, item).await.unwrap();
+    }
+    ModelAccountStore::apply(
+        &*team.store,
+        &owner().organization_id,
+        Revision::new(0),
+        "key",
+        ModelAccountChange::KeySet {
+            group: first.owner.clone(),
+            provider: EgressProvider::Anthropic,
+        },
+        &"ab".repeat(32),
+    )
+    .await
+    .unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    damage(
+        &team.stored,
+        "UPDATE conversations SET model = 'test' WHERE id = ?1",
+        &chat,
+    );
+    let service = &team.stored.service;
+    let storage = Arc::new(RecordStorage::new(team._directory.path().join("records")).unwrap());
+    let acting = |request: &str| ConversationCaller {
+        action_id: request.to_owned(),
+        ..owner()
+    };
+    let send = |request: &str, expected: &AgentProfile| {
+        service.submit_command(
+            storage.clone(),
+            chat.clone(),
+            acting(request),
+            Initiation::owner(),
+            true,
+            request.to_owned(),
+            SubmittedMessage {
+                text: request.to_owned(),
+                expected_selection: Some((expected.agent, expected.model.clone())),
+                ..Default::default()
+            },
+            SubmissionMode::Queue,
+        )
+    };
+    service
+        .set_profile(chat.clone(), acting("a"), first.id.clone(), false)
+        .await
+        .unwrap();
+    let admitted = send("on-first", &first).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !service
+            .read(chat.clone(), owner())
+            .await
+            .unwrap()
+            .messages
+            .iter()
+            .any(|row| {
+                row.execution_id == "on-first"
+                    && row.status
+                        == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+            })
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    service
+        .set_profile(chat.clone(), acting("b"), second.id.clone(), false)
+        .await
+        .unwrap();
+    assert!(matches!(
+        send("stale", &first).await,
+        Err(MutationFailure::Target(ConversationError::SelectionChanged))
+    ));
+    assert!(team
+        .stored
+        .provider
+        .model_updates
+        .lock()
+        .unwrap()
+        .is_empty());
+    let principal = owner();
+    let who = RegistryCaller {
+        caller: &principal,
+        role: MembershipRole::Admin,
+    };
+    let (revision, _) = service.list_profiles(who, None).await.unwrap();
+    let (resume, gate) = oneshot::channel();
+    *team.stored.provider.model_gate.lock().unwrap() = Some(gate);
+    let sending = send("on-second", &second);
+    tokio::pin!(sending);
+    tokio::select! {
+        _= team.stored.provider.model_started.notified() => (),
+        _= &mut sending => panic!("turn answered before alignment"),
+    }
+    let edited = AgentProfile {
+        model: first.model.clone(),
+        ..second.clone()
+    };
+    let edit = service
+        .change_profile(
+            who,
+            revision,
+            "edit-during-send",
+            ProfileChange::Save(edited),
+            false,
+            Ok(()),
+        )
+        .await
+        .unwrap();
+    assert!(edit.applied);
+    resume.send(()).unwrap();
+    let changed = sending.await.unwrap();
+    assert!(changed.delivery.is_some());
+    let replay = send("on-second", &second).await.unwrap();
+    assert_eq!(changed.progress, replay.progress);
+    assert!(replay.delivery.is_none());
+    let original = send("on-first", &first).await.unwrap();
+    assert_eq!(original.progress, admitted.progress);
+    assert!(original.delivery.is_none());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !service
+            .read(chat.clone(), owner())
+            .await
+            .unwrap()
+            .messages
+            .iter()
+            .any(|row| {
+                row.execution_id == "on-second"
+                    && row.status
+                        == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+            })
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let saved = team
+        .stored
+        .storage
+        .read_committed(crate::application::conversation_session(&chat))
+        .await
+        .unwrap()
+        .unwrap();
+    let invocation = saved
+        .snapshot()
+        .unwrap()
+        .invocations
+        .iter()
+        .find(|inv| inv.request.execution_id.as_str() == "on-second")
+        .unwrap();
+    let facts =
+        crate::application::TeamTurnFacts::decode(invocation.host_facts.as_ref().unwrap()).unwrap();
+    assert_eq!(facts.profile_revision, revision);
+    assert_eq!(facts.profile, second.id);
+    assert_eq!(facts.model, second.model);
+    assert_eq!(facts.agent, second.agent);
+    let record = ConversationRepository::load(&*team.stored.store, &chat)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(record.model(), &second.model);
+    assert_eq!(team.stored.provider.model_updates.lock().unwrap().len(), 1);
+    assert_eq!(team.stored.provider.messages.lock().unwrap().len(), 2);
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
 }

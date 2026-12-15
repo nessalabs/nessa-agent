@@ -650,7 +650,84 @@ pub enum SessionChange {
     /// held and has no outcome yet.
     TurnOutcome(super::TurnOutcomeRecord),
 }
+/// What the scheduler knows about a failed native steering attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SteeringFailure {
+    /// The operation stopped before handoff or the provider confirmed nonconsumption.
+    NotDelivered,
+    /// The provider may have consumed the input before the operation failed.
+    Unconfirmed,
+}
+
+/// Saved scheduling evidence independent of audit and storage acknowledgements.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubmissionEffect<'a> {
+    /// The scheduler proved that steering failed without consuming input.
+    NotDelivered,
+    /// Saved input alone or an ambiguous operation does not establish delivery.
+    Unconfirmed,
+    /// The input entered the queue, even if later removed.
+    QueueAdmitted {
+        /// Unix milliseconds when the input was recorded, if captured.
+        at_ms: Option<u64>,
+    },
+    /// The provider accepted input into the active execution.
+    Injected {
+        /// The execution that received this input.
+        target: &'a ExecutionId,
+        /// Unix milliseconds when the injection was recorded, if captured.
+        at_ms: Option<u64>,
+    },
+}
+
 impl SessionSnapshot {
+    /// Read the input and effect for `execution` from a validated snapshot.
+    /// Only a complete history establishes absence from a `None` result.
+    /// This grants no authority to retry the original command.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::Corrupt`] for conflicting delivery evidence.
+    pub fn submission_effect(
+        &self,
+        execution: &ExecutionId,
+    ) -> Result<Option<(&InvocationRecord, SubmissionEffect<'_>)>, StorageError> {
+        let Some(record) = self
+            .invocations
+            .iter()
+            .find(|record| &record.request.execution_id == execution)
+        else {
+            return Ok(None);
+        };
+        let queued = self.queue_history.iter().any(|entry|
+            matches!(&entry.mutation, QueueMutation::Admitted { id, .. } if id == execution)
+        );
+        let ending = record.ending();
+        let injected = ending.filter(|edge| edge.stage == InvocationStage::Injected);
+        let failure = ending.and_then(|edge| edge.steering_failure);
+        let effect = match (queued, injected, failure) {
+            (true, None, None) => SubmissionEffect::QueueAdmitted {
+                at_ms: record.scheduling.first().and_then(|edge| edge.at_ms),
+            },
+            (false, Some(edge), None) => SubmissionEffect::Injected {
+                target: edge
+                    .target
+                    .as_ref()
+                    .ok_or_else(|| StorageError::Corrupt("injection has no target".into()))?,
+                at_ms: edge.at_ms,
+            },
+            (false, None, Some(SteeringFailure::NotDelivered)) => SubmissionEffect::NotDelivered,
+            (false, None, Some(SteeringFailure::Unconfirmed) | None) => {
+                SubmissionEffect::Unconfirmed
+            }
+            _ => {
+                return Err(StorageError::Corrupt(
+                    "conflicting submission effects".into(),
+                ))
+            }
+        };
+        Ok(Some((record, effect)))
+    }
+
     pub(crate) fn retained_bytes(&self) -> usize {
         super::retained::snapshot(self)
     }
@@ -921,6 +998,8 @@ pub struct InvocationSchedulingEvent {
     pub cause: SchedulingCause,
     /// Verified initiator of an explicit action; automatic causes use `None`.
     pub actor: Option<ActionContext>,
+    /// Delivery knowledge at failed steering settlement, independent of stop cause.
+    pub steering_failure: Option<SteeringFailure>,
     /// Gateway wall-clock time, in Unix milliseconds, at which the session
     /// recorded this edge. The session manager stamps it; callers pass `None`.
     pub at_ms: Option<u64>,
@@ -936,6 +1015,7 @@ impl PartialEq for InvocationSchedulingEvent {
             && self.before == other.before
             && self.stage == other.stage
             && self.cause == other.cause
+            && self.steering_failure == other.steering_failure
             && self.actor == other.actor
     }
 }

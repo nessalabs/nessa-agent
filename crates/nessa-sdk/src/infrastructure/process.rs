@@ -7,9 +7,9 @@ use crate::application::agent_execution::providers::{
     CloseOutcome, HarnessControl, HarnessProcess,
 };
 use nessa_timer::clock::timeout;
-#[cfg(all(test, unix))]
-use std::{collections::VecDeque, sync::Mutex};
 use std::{
+    collections::BTreeMap,
+    ffi::OsString,
     fmt, io,
     path::Path,
     path::PathBuf,
@@ -19,6 +19,8 @@ use std::{
     task::{Context, Poll},
     time::Duration,
 };
+#[cfg(all(test, unix))]
+use std::{collections::VecDeque, sync::Mutex};
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -1102,4 +1104,20 @@ impl HarnessControl for NoStartedChild {
     ) -> crate::application::agent_execution::providers::HarnessCleanupFuture<'_> {
         Box::pin(async { Ok(CloseOutcome { forced: false }) })
     }
+}
+
+pub(crate) fn probe_process(
+    program: &Path,
+    args: &[String],
+    environment: &BTreeMap<OsString, OsString>,
+    directory: &Path,
+    lease: Box<dyn OpeningLease>,
+) -> Result<ProcessScope, AgentError> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .env_clear()
+        .envs(environment)
+        .current_dir(directory);
+    ProcessScope::spawn_admitted(command, lease)
 }

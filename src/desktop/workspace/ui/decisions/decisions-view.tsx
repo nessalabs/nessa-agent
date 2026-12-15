@@ -25,12 +25,12 @@ import {
   blankDraft,
   pickWords,
   whole,
-  type SendOutcomeWord,
   type ViewerAnswered,
   type ViewerDraft,
   type ViewerState,
 } from "../../model/decisions-viewer"
-import { failureWords, useDecisionAnswers } from "./decision-answers"
+import { waitingForTurn } from "../failure-copy"
+import { failureWords, useDecisionAnswers, useWaitingAnswer } from "./decision-answers"
 import {
   acceptedByDefault,
   answerText,
@@ -270,7 +270,6 @@ export default function DecisionsSurface({
                 decisions={shown.filter((each) => each.page === undefined)}
                 answerable={(each) => canSend(viewer, listed, each.sessionId, each.item)}
                 sending={viewer.flights}
-                failures={viewer.failures}
                 onSend={(chosen) => {
                   void Promise.all(
                     chosen.map((each) => {
@@ -434,7 +433,7 @@ function DecisionPage({
   const lock = entryOf(viewer.locks, askId)
   const sending = entryOf(viewer.flights, decision.sessionId) !== undefined
   const answering = entryOf(viewer.flights, decision.sessionId) === decision.item
-  const failure = entryOf(viewer.failures, decision.item)
+  const waiting = useWaitingAnswer(decision)
   const ownField = useRef<HTMLInputElement>(null)
   const choicesRef = useRef<HTMLDivElement>(null)
   const ownAllowed = page ? page.field.freeText && !page.field.required : true
@@ -599,6 +598,9 @@ function DecisionPage({
                     </QuestionnaireChoice>
                   ))}
                 </QuestionnaireChoices>
+                {draft && "choice" in draft && draft.note ? (
+                  <p className="decisions-view-then">{draft.note}</p>
+                ) : null}
                 {ownOpen ? (
                   <QuestionnaireInput
                     ref={ownField}
@@ -658,7 +660,9 @@ function DecisionPage({
                     onClick={decide}
                   >
                     {answering && !page
-                      ? "Sending"
+                      ? waiting
+                        ? "Queued"
+                        : "Sending"
                       : page && blankDraft(page, draft)
                         ? "Leave it"
                         : "Decide"}
@@ -686,15 +690,7 @@ function DecisionPage({
                 <AutoPickLine sessionId={decision.sessionId} askId={askId} />
               </div>
             )}
-            {failure && failure !== "sent" ? (
-              <p
-                role="status"
-                className="decisions-view-failure"
-                data-decisions-failure=""
-              >
-                {failureWords[failure]}
-              </p>
-            ) : null}
+            <AnswerStatus decision={decision} />
           </div>
         </article>
       </QuestionnaireItem>
@@ -816,17 +812,31 @@ function AllDone({
   )
 }
 
+function AnswerStatus({ decision }: { decision: WaitingDecision }) {
+  const { viewer } = useDecisionAnswers()
+  const failure = entryOf(viewer.failures, decision.item)
+  if (useWaitingAnswer(decision))
+    return (
+      <span role="status" className="decisions-view-waiting" data-decisions-waiting="">
+        {waitingForTurn}
+      </span>
+    )
+  return failure && failure !== "sent" ? (
+    <span role="status" className="decisions-view-failure" data-decisions-failure="">
+      {failureWords[failure]}
+    </span>
+  ) : null
+}
+
 function AcceptAll({
   decisions,
   answerable,
   sending,
-  failures,
   onSend,
 }: {
   decisions: readonly WaitingDecision[]
   answerable: (each: WaitingDecision) => boolean
   sending: Readonly<Record<string, string>>
-  failures: Readonly<Record<string, SendOutcomeWord>>
   onSend: (chosen: readonly WaitingDecision[]) => void
 }) {
   const [ticked, setTicked] = useState<readonly string[]>(() =>
@@ -834,7 +844,7 @@ function AcceptAll({
       .filter((each) => acceptedByDefault(each) && answerable(each))
       .map((each) => each.ask.askId),
   )
-  const busy = decisions.some((each) => sending[each.sessionId] !== undefined)
+  const busy = decisions.some((each) => entryOf(sending, each.sessionId) !== undefined)
   const chosen = decisions.filter(
     (each) => ticked.includes(each.ask.askId) && answerable(each),
   )
@@ -857,7 +867,6 @@ function AcceptAll({
         onValueChange={setTicked}
         options={decisions.map((each) => {
           const choice = suggested(each.ask)
-          const failed = failures[each.item]
           return {
             value: each.ask.askId,
             label: each.ask.question,
@@ -873,11 +882,7 @@ function AcceptAll({
                   </span>
                 ) : null}
                 <span>{each.title}</span>
-                {failed && failed !== "sent" ? (
-                  <span className="decisions-view-failure" data-decisions-failure="">
-                    {failureWords[failed]}
-                  </span>
-                ) : null}
+                <AnswerStatus decision={each} />
               </span>
             ),
             disabled: !choice || (!busy && !answerable(each)),

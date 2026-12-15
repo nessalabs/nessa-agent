@@ -20,6 +20,15 @@ use tokio::sync::oneshot;
 /// whole mebibyte of the frame.
 pub(in crate::infrastructure::acp) const RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Bound the native model-change RPC independently of any follow-up preset
+/// step-down so a slow model acknowledgement does not consume the step-down
+/// budget.
+pub(in crate::infrastructure::acp) const MODEL_CHANGE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Bound the follow-up `session/set_config_option` step-down to Ask when a
+/// live model change kept an unverified approval preset.
+pub(in crate::infrastructure::acp) const STEP_DOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// One sent steering request. Keeping its reply until response or teardown makes
 /// ambiguous delivery visible and prevents admission of a newer prompt meanwhile.
 pub(super) struct PendingSteering {

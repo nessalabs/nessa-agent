@@ -28,7 +28,7 @@ use crate::infrastructure::acp::binding::{AcpBinding, LaunchHooks, VendorWire};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use crate::infrastructure::acp::fields::identifier;
 use crate::infrastructure::acp::profile::AcpProfile;
-use crate::infrastructure::acp::sessions::{identity, AcpConfig};
+use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::acp::tools::wire::tool_call;
 use crate::infrastructure::acp::wire::{ErrorReading, StandardAcp};
 use crate::infrastructure::json_rpc::protocol;
@@ -146,8 +146,8 @@ impl VendorWire for Standard {
         true
     }
 
-    fn model_change_context(binding: &AcpBinding<Self>) -> Option<String> {
-        Some(identity::model_change_context(binding.config(), None))
+    fn model_change_context(_binding: &AcpBinding<Self>) -> Option<String> {
+        None
     }
 }
 

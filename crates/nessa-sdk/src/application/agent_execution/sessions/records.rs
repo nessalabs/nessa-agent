@@ -686,6 +686,11 @@ impl continuation::Continuation {
                 if event.stage == InvocationStage::Running && !queue.selected(execution_id) {
                     return Err(corrupt("queued dispatch has no prior queue selection"));
                 }
+                if (event.steering_failure.is_some() || event.stage == InvocationStage::Injected)
+                    && queue.admitted(execution_id)
+                {
+                    return Err(corrupt("native steering conflicts with queue admission"));
+                }
                 if event.stage == InvocationStage::Injected {
                     let record = positions
                         .get(execution_id)
@@ -724,6 +729,7 @@ impl continuation::Continuation {
                 {
                     return Err(corrupt("scheduling contradicts the prepared cancellation"));
                 }
+                super::validation::validate_steering_failure(record, event)?;
                 if record.scheduling.is_empty() {
                     super::validation::validate_admission_actor(record, event)?;
                 }
@@ -888,6 +894,12 @@ impl continuation::Continuation {
                 let record = invocation_at(snapshot, positions, execution_id)?;
                 if &record.acknowledgement != before || before == after {
                     return Err(corrupt("receipt revision does not match prior value"));
+                }
+                if record
+                    .ending()
+                    .is_some_and(|edge| edge.steering_failure.is_some())
+                {
+                    return Err(corrupt("failed steering has no admission to acknowledge"));
                 }
                 super::validation::validate_submission_acknowledgement(after)?;
                 undo.push(ChangeUndo::Receipt(

@@ -162,10 +162,16 @@ impl ProviderSession {
     }
     pub(crate) async fn set_model(
         &self,
+        generation: u64,
         change: super::ModelChange,
         capabilities: EffectiveCapabilities,
     ) -> Result<super::ModelChangeEffect, ProviderOperationFailure> {
-        let effect = self.backend.set_model(change, capabilities).await?;
+        let (change, control) = change.for_dispatch(generation);
+        let effect = self
+            .backend
+            .set_model(change, capabilities)
+            .await
+            .map_err(|failure| failure.for_model_control(control))?;
         *self
             .capabilities
             .write()
@@ -259,10 +265,7 @@ impl ProviderSession {
         Box::pin(async move {
             if let Err(error) = self.validate_with_capabilities(capabilities, &input) {
                 started();
-                return Err(ProviderOperationFailure::new(
-                    error,
-                    ProviderSessionState::Usable,
-                ));
+                return Err(ProviderOperationFailure::before_effect(error));
             }
             let session = self.clone();
             let binding = capabilities.clone();

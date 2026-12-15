@@ -525,6 +525,31 @@ async fn create_thread_sends_its_first_message_once_at_an_access_within_the_call
         nessa_protocol::conversation::domain::ConversationApprovalMode::Ask
     );
 
+    let identity = service
+        .whoami(&source, &caller("parent-identity"))
+        .await
+        .unwrap();
+    assert!(identity.ownership_known);
+    assert_eq!(identity.subagents[0].conversation_id, worker);
+    let child = service
+        .whoami(
+            &ConversationId::new(&worker).unwrap(),
+            &caller("child-identity"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(child.delegated_by, Some(source.to_string()));
+    assert_eq!(child.root_conversation_id, worker);
+    assert!(child.parent_conversation_id.is_none());
+    let mut shared = caller("shared-identity");
+    shared.person = Some(PrincipalId::new("guest").unwrap());
+    let parent_view = service.whoami(&source, &shared).await.unwrap();
+    assert!(parent_view.subagents.is_empty());
+    let child_view = service
+        .whoami(&ConversationId::new(&worker).unwrap(), &shared)
+        .await
+        .unwrap();
+    assert!(child_view.delegated_by.is_none());
     let retried = client
         .call(
             "create_thread",

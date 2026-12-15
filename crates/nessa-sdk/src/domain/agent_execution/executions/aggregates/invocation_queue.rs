@@ -98,12 +98,16 @@ impl InvocationQueue {
         Ok(())
     }
 
+    pub(crate) fn admitted(&self, id: &ExecutionId) -> bool {
+        self.seen.contains(id)
+    }
+
     /// Checks admission without reserving an identity or creating another queue.
     /// Returns Duplicate or Full with the same precedence as enqueue. Callers must
     /// retain exclusive queue ownership between this check and enqueue; enqueue
     /// always checks again before mutation.
     pub fn validate_enqueue(&self, id: &ExecutionId) -> Result<(), SchedulingError> {
-        if self.seen.contains(id) {
+        if self.admitted(id) {
             return Err(SchedulingError::Duplicate);
         }
         if self.len() == self.capacity {

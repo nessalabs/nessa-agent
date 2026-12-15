@@ -436,3 +436,49 @@ it("remembers the message each ask's send created, for Send again", () => {
   })
   expect(state.messages.a1).toEqual({ id: "m7", text: "Ship" })
 })
+
+it("[MODEL-080|test|answer-delivery] counts only the original late answer once and keeps a newer flight", () => {
+  const original = [waiting("c1", "a1")]
+  const sending = viewerReducer(openViewer(original, undefined), {
+    type: "send",
+    sessionId: "c1",
+    item: "a1",
+    message: sent,
+    listed: original,
+  })
+  const listed = [waiting("c1", "a2")]
+  const uncertain = viewerReducer(sending, {
+    type: "settled",
+    sessionId: "c1",
+    item: "a1",
+    outcome: "awaiting-transcript",
+    listed,
+  })
+  const newer = viewerReducer(uncertain, {
+    type: "send",
+    sessionId: "c1",
+    item: "a2",
+    message: { id: "m2", text: "Hold" },
+    listed,
+  })
+  const late = {
+    type: "retired",
+    sessionId: "c1",
+    item: "a1",
+    messageId: sent.id,
+    outcome: "sent",
+    listed,
+  } as const
+  expect(viewerReducer(newer, { ...late, sessionId: "c2" })).toBe(newer)
+  expect(viewerReducer(newer, { ...late, item: "a2" })).toBe(newer)
+  expect(viewerReducer(newer, { ...late, messageId: "m2" })).toBe(newer)
+  const confirmed = viewerReducer(newer, late)
+  expect(confirmed.answered).toMatchObject([
+    { item: "a1", rows: [{ answer: sent.text }] },
+  ])
+  expect(confirmed.flights).toEqual({ c1: "a2" })
+  expect(confirmed.front).toBe("a2")
+  expect(confirmed.failures.a1).toBeUndefined()
+  expect(confirmed.unsure).not.toContain("a1")
+  expect(viewerReducer(confirmed, late)).toBe(confirmed)
+})

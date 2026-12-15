@@ -1,7 +1,7 @@
 //! Attributed native configuration requests and their observed settlement.
 use crate::application::agent_execution::{
     permissions::ActionContext,
-    providers::{ApprovalMode, ModelConfiguration, ProviderIdentity},
+    providers::{ApprovalMode, ModelChangeCause, ModelConfiguration, ProviderIdentity},
 };
 use crate::domain::agent_execution::sessions::SessionId;
 
@@ -58,11 +58,13 @@ impl ConfigurationControl {
     pub(crate) fn record(
         &self,
         stage: ConfigurationControlStage,
+        model_change_cause: Option<ModelChangeCause>,
         acknowledged: Option<(ProviderIdentity, ModelConfiguration)>,
     ) -> ConfigurationControlRecord {
         ConfigurationControlRecord {
             control: self.clone(),
             stage,
+            model_change_cause,
             acknowledged,
         }
     }
@@ -72,6 +74,7 @@ impl ConfigurationControl {
 pub struct ConfigurationControlRecord {
     control: ConfigurationControl,
     stage: ConfigurationControlStage,
+    model_change_cause: Option<ModelChangeCause>,
     acknowledged: Option<(ProviderIdentity, ModelConfiguration)>,
 }
 impl ConfigurationControlRecord {
@@ -102,6 +105,12 @@ impl ConfigurationControlRecord {
     /// Where the request stands.
     pub fn stage(&self) -> ConfigurationControlStage {
         self.stage
+    }
+    /// Cause observed by the owner of a refused or failed model change, even
+    /// when the original caller has dropped its wait. Other stages and
+    /// approval-mode controls have no model cause.
+    pub fn model_change_cause(&self) -> Option<ModelChangeCause> {
+        self.model_change_cause
     }
     /// Complete acknowledged binding/settings; absent until native acknowledgement is verified.
     pub fn acknowledged(&self) -> Option<(&ProviderIdentity, &ModelConfiguration)> {

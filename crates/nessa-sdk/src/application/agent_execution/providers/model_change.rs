@@ -1,8 +1,10 @@
 //! Provider-issued authority and acknowledged configuration for model changes.
-use crate::application::agent_execution::{permissions::ActionContext, traces::LocalTraceStore};
-use std::sync::Arc;
+#![deny(missing_docs)]
 
-use super::{AgentProvider, ApprovalMode, ProviderIdentity};
+use crate::application::agent_execution::{permissions::ActionContext, traces::LocalTraceStore};
+use std::{fmt, sync::Arc};
+
+use super::{AgentProvider, ApprovalMode, ProviderIdentity, ProviderOperationFailure};
 use crate::{
     application::agent_execution::agents::AgentError,
     domain::{
@@ -11,11 +13,163 @@ use crate::{
     },
 };
 
+/// Typed reason a live model change did not complete or was refused.
+///
+/// Carried on [`super::ProviderOperationFailure::model_change_cause`] and
+/// [`ModelChangeRefusal::cause`] independently of diagnostic error text and
+/// [`super::ProviderOperationStage`]. Consumers combine this cause with the
+/// operation stage to decide whether to fall back to a session handoff,
+/// recover, or report a refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelChangeCause {
+    /// The provider or binding does not offer live model changes.
+    ///
+    /// Set by [`ModelChange::between`] when the prior provider exposes no model
+    /// change context, or by an adapter before sending when its profile refuses
+    /// live model changes as unsupported. Always
+    /// [`super::ProviderOperationStage::BeforeEffect`].
+    LiveChangeUnsupported,
+    /// The provider adapter refused the change locally before writing any
+    /// native control to the transport.
+    ///
+    /// Set by an adapter when local pre-send validation declines the target
+    /// model without touching the provider session. Always
+    /// [`super::ProviderOperationStage::BeforeEffect`].
+    ProviderDeclined,
+    /// The provider answered with an error, timed out, or returned an
+    /// unverified or incompatible configuration after the native control was
+    /// sent.
+    ///
+    /// Set by the provider adapter on post-send RPC error or timeout, or by
+    /// `Agent::set_model` when post-acknowledgement verification rejects the
+    /// returned identity, capabilities, effort level, or normalized provider.
+    /// Always [`super::ProviderOperationStage::EffectUncertain`].
+    ProviderAnswer,
+    /// Recording required configuration-control or interleaved turn audit evidence failed.
+    ///
+    /// Set by `Agent::set_model` either before sending (when the initial
+    /// `Requested` audit fails, [`super::ProviderOperationStage::BeforeEffect`])
+    /// or after native entry (when `Acknowledged` or final `Applied`, `Failed`,
+    /// or `Refused` audit fails,
+    /// [`super::ProviderOperationStage::EffectUncertain`]).
+    Audit,
+    /// Admitted work has not yet started executing on the native session.
+    ///
+    /// Set by `Agent::set_model` before sending when queued, selected, or
+    /// preparing work is present. Always
+    /// [`super::ProviderOperationStage::BeforeEffect`].
+    UnstartedWork,
+    /// The prior and target provider factories do not form a valid
+    /// same-provider model transition.
+    ///
+    /// Set by [`ModelChange::between`] when factories disagree on provider
+    /// name, model metadata, hook policy, target configuration normalization,
+    /// or select the same model. Always
+    /// [`super::ProviderOperationStage::BeforeEffect`].
+    InvalidConfiguration,
+    /// The prior and target factories target different execution contexts or
+    /// harness hosts.
+    ///
+    /// Set by [`ModelChange::between`] when the harness host identity or model
+    /// change context differs between prior and target. Always
+    /// [`super::ProviderOperationStage::BeforeEffect`].
+    OtherContext,
+    /// The target or acknowledged approval mode is incompatible with the
+    /// active invocation's tool requirements.
+    ///
+    /// Set by `Agent::set_model` before sending when the target mode is
+    /// incompatible ([`super::ProviderOperationStage::BeforeEffect`]), or after
+    /// acknowledgement if the provider stepped to an incompatible mode
+    /// ([`super::ProviderOperationStage::EffectUncertain`]).
+    ToolsUnsupported,
+    /// Persisting the acknowledged model change to durable session storage
+    /// failed after the provider acknowledged it.
+    ///
+    /// Set by `Agent::set_model` when durable session storage rejects the
+    /// model-change record. Always
+    /// [`super::ProviderOperationStage::EffectUncertain`].
+    Persistence,
+    /// The model-change control was interrupted by session close, channel
+    /// drop, stale evidence, an interleaved turn failure, or task panic.
+    ///
+    /// Set by `Agent::set_model` or the provider adapter when lifecycle
+    /// admission refuses an unavailable or closed session
+    /// ([`super::ProviderOperationStage::BeforeEffect`]), or when a running
+    /// control is interrupted, closed, or panics
+    /// ([`super::ProviderOperationStage::EffectUncertain`]).
+    Interrupted,
+}
+
+/// Typed pre-send refusal returned by [`ModelChange::between`].
+///
+/// Separates the machine-readable [`ModelChangeCause`] from the bounded
+/// diagnostic [`AgentError`] so callers never parse error text to distinguish
+/// an unsupported live change from a configuration or context mismatch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelChangeRefusal {
+    cause: ModelChangeCause,
+    error: AgentError,
+}
+
+impl ModelChangeRefusal {
+    /// Pair a pre-send [`ModelChangeCause`] with its bounded diagnostic `error`.
+    pub fn new(cause: ModelChangeCause, error: AgentError) -> Self {
+        Self {
+            cause,
+            error: error.bounded(),
+        }
+    }
+
+    /// Machine-readable reason the transition was refused before any provider
+    /// control ran.
+    pub fn cause(&self) -> ModelChangeCause {
+        self.cause
+    }
+
+    /// Bounded diagnostic detail describing why the transition was refused.
+    pub fn error(&self) -> &AgentError {
+        &self.error
+    }
+
+    /// Consume the refusal and return `(cause, error)`.
+    pub fn into_parts(self) -> (ModelChangeCause, AgentError) {
+        (self.cause, self.error)
+    }
+
+    /// Consume the refusal and return its diagnostic [`AgentError`].
+    pub fn into_error(self) -> AgentError {
+        self.error
+    }
+}
+
+impl fmt::Display for ModelChangeRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.error)
+    }
+}
+
+impl std::error::Error for ModelChangeRefusal {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct ModelControl(Arc<u64>);
+
+impl PartialEq for ModelControl {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for ModelControl {}
+
 /// An exact same-provider transition whose factories agree on execution context.
 /// `between` checks live host ownership separately from saved configuration facts;
 /// the host identity is borrowed for validation and is not retained in this record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelChange {
+    control: Option<ModelControl>,
     before: ProviderIdentity,
     after: ProviderIdentity,
     context: String,
@@ -25,39 +179,61 @@ pub struct ModelChange {
 impl ModelChange {
     /// Compare provider-owned context proofs without opening either provider.
     ///
+    /// Performs only pure, synchronous local checks against `prior` and
+    /// `target`; it acquires no resources and performs no I/O.
+    ///
     /// # Errors
-    /// Refuses unsupported factories, different providers/configurations or live host owners,
-    /// or an unchanged model.
+    /// Returns [`ModelChangeRefusal`] with one of three pre-send causes:
+    /// - [`ModelChangeCause::LiveChangeUnsupported`] when `prior` exposes no
+    ///   model change context.
+    /// - [`ModelChangeCause::OtherContext`] when `prior` and `target` disagree
+    ///   on harness host ownership or execution context.
+    /// - [`ModelChangeCause::InvalidConfiguration`] when the factories
+    ///   disagree on provider name, model metadata, hook policy, select the
+    ///   same model, carry an invalid context string, or fail target
+    ///   configuration normalization.
     pub fn between(
         prior: &dyn AgentProvider,
         target: &dyn AgentProvider,
-    ) -> Result<Self, AgentError> {
+    ) -> Result<Self, ModelChangeRefusal> {
         let before = prior.identity();
         let after = target.identity();
         if before.model_id() != prior.capabilities().model().model_id()
             || after.model_id() != target.capabilities().model().model_id()
             || prior.native_hooks_allowed() != target.native_hooks_allowed()
         {
-            return Err(AgentError::Configuration(
-                "model change has inconsistent model or hook configuration".into(),
+            return Err(ModelChangeRefusal::new(
+                ModelChangeCause::InvalidConfiguration,
+                AgentError::Configuration(
+                    "model change has inconsistent model or hook configuration".into(),
+                ),
             ));
         }
         if prior.harness_host_identity() != target.harness_host_identity() {
-            return Err(AgentError::Configuration(
-                "model change selects another harness host".into(),
+            return Err(ModelChangeRefusal::new(
+                ModelChangeCause::OtherContext,
+                AgentError::Configuration("model change selects another harness host".into()),
             ));
         }
-        let context = prior
-            .model_change_context()
-            .ok_or_else(|| AgentError::Unsupported("model change".into()))?;
+        let context = prior.model_change_context().ok_or_else(|| {
+            ModelChangeRefusal::new(
+                ModelChangeCause::LiveChangeUnsupported,
+                AgentError::Unsupported("model change".into()),
+            )
+        })?;
         if target.model_change_context().as_ref() != Some(&context) {
-            return Err(AgentError::Configuration(
-                "model change selects another execution context".into(),
+            return Err(ModelChangeRefusal::new(
+                ModelChangeCause::OtherContext,
+                AgentError::Configuration("model change selects another execution context".into()),
             ));
         }
         let requested_configuration =
             ModelConfiguration::new(target.approval_mode(), target.effort_level());
-        requested_configuration.configured_provider(target, target.traces())?;
+        requested_configuration
+            .configured_provider(target, target.traces())
+            .map_err(|error| {
+                ModelChangeRefusal::new(ModelChangeCause::InvalidConfiguration, error)
+            })?;
         Self::restore(
             before,
             after,
@@ -65,6 +241,7 @@ impl ModelChange {
             ModelConfiguration::new(prior.approval_mode(), prior.effort_level()),
             requested_configuration,
         )
+        .map_err(|error| ModelChangeRefusal::new(ModelChangeCause::InvalidConfiguration, error))
     }
     pub(crate) fn restore(
         before: ProviderIdentity,
@@ -84,12 +261,28 @@ impl ModelChange {
             ));
         }
         Ok(Self {
+            control: None,
             before,
             after,
             context,
             prior_configuration,
             requested_configuration,
         })
+    }
+    pub(super) fn for_dispatch(mut self, generation: u64) -> (Self, ModelControl) {
+        let control = ModelControl(Arc::new(generation));
+        self.control = Some(control.clone());
+        (self, control)
+    }
+    /// Refuse the live request received by the backend before writing to the provider.
+    ///
+    /// Pass the local diagnostic as `error`. An unsupported operation reports
+    /// [`ModelChangeCause::LiveChangeUnsupported`], other refusals report
+    /// [`ModelChangeCause::ProviderDeclined`]. The session accepts this proof
+    /// only for the dispatch that supplied this change. After attempting a
+    /// write, return [`ProviderOperationFailure::new`] instead.
+    pub fn declined_before_send(&self, error: AgentError) -> ProviderOperationFailure {
+        ProviderOperationFailure::model_declined(error, self.control.clone())
     }
     /// Exact identity whose saved selection this transition replaces.
     pub fn before(&self) -> &ProviderIdentity {

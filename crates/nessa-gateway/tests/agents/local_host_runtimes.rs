@@ -469,7 +469,7 @@ fn with_quokka() -> (Catalog, nessa_catalog::application::CatalogMembers) {
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let mut sources = CatalogSources {
         layer: Some(serde_json::to_vec(&layer).unwrap()),
-        enablements: Default::default(),
+        ..Default::default()
     };
     let offered = inputs.members_with(None, &sources).unwrap();
     let facts = offered

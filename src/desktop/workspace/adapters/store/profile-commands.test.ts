@@ -3,12 +3,14 @@ import type { ChatProfiles } from "../../model/team-chat-profile"
 import { fakeSource, ready, settle, summary, testIndex } from "../../testing"
 import {
   chooseAccess,
+  followWorkspace,
   newSession,
   openSession,
   pickProfile,
   readChatProfiles,
   resendMessage,
   sendMessage,
+  setComposerText,
 } from "./commands"
 import { workspaceActions } from "./slice"
 
@@ -61,6 +63,53 @@ const sentWith = (source: ReturnType<typeof teamSource>) =>
     .map((call) => (call[1] as { profileId?: string }).profileId)
 
 describe("team chat profiles in the store", () => {
+  it("[MODEL-080|test|retry-selection-changed-retargets] waits for a usable profile and retries the original words on the refreshed binding", async () => {
+    const profiles = [reviewer, builder]
+    const source = teamSource([
+      async () => ({ profiles, bound: reviewer.id }),
+      async () => {
+        throw new Error("profile read unavailable")
+      },
+      async () => ({ profiles }),
+      async () => ({ profiles, bound: builder.id }),
+    ])
+    const { store } = await ready(source)
+    const message = {
+      sessionId: "t",
+      messageId: "original",
+      initiator: "person" as const,
+    }
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    source.refuse("send", "not-supported", {
+      code: "selection_changed",
+      message: "changed",
+    })
+    expect(await store.dispatch(sendMessage({ ...message, text: "Review this" }))).toBe(
+      "refused",
+    )
+    const [failed] = store.getState().workspace.outbox.t
+    source.refuse("send", undefined)
+    store.dispatch(setComposerText({ sessionId: "t", text: "Another draft" }))
+    for (const outcome of ["unknown", "not-asked"]) {
+      expect(await store.dispatch(resendMessage(message))).toBe(outcome)
+      expect(store.getState().workspace.outbox.t[0]).toBe(failed)
+      expect(sentWith(source)).toHaveLength(1)
+    }
+    expect(await store.dispatch(resendMessage(message))).toBe("sent")
+    expect(store.getState().workspace.composerText.t?.text).toBe("Another draft")
+    expect(
+      source.calls.filter(([method]) => method === "send").map(([, sent]) => sent),
+    ).toMatchObject(
+      [reviewer, builder].map((profile) => ({
+        ...message,
+        text: "Review this",
+        selection: { agent: profile.agent, modelId: profile.model },
+      })),
+    )
+    expect(source.calls.some(([method]) => method === "setModel")).toBe(false)
+  })
+
   it("sends a team chat's only profile with its turn", async () => {
     const source = teamSource([async () => ({ profiles: [reviewer] })])
     const { store } = await ready(source)
@@ -108,7 +157,10 @@ describe("team chat profiles in the store", () => {
     expect(sentWith(source)).toEqual(["pf_two"])
     expect(source.calls.find((call) => call[0] === "send")?.[1]).toMatchObject({
       profileIfUnbound: false,
+      model: { provider: "openai", modelId: builder.model },
+      selection: { agent: builder.agent, modelId: builder.model },
     })
+    expect(source.calls.some(([method]) => method === "setModel")).toBe(false)
   })
 
   it("sends a chat the last read shows bound as it is, so a teammate's change stands", async () => {
@@ -213,6 +265,48 @@ describe("team chat profiles in the store", () => {
       expect(requests[2]).not.toBe(requests[0])
     },
   )
+
+  it("retries the picked profile after a lost binding reply and a changed view", async () => {
+    const source = teamSource([
+      async () => ({ profiles: [reviewer, builder], bound: reviewer.id }),
+    ])
+    const { store } = await ready(source)
+    store.dispatch(followWorkspace())
+    store.dispatch(openSession({ sessionId: "t" }))
+    await store.dispatch(readChatProfiles("t"))
+    store.dispatch(pickProfile({ sessionId: "t", profileId: builder.id }))
+    const profileRequestId = store.getState().workspace.profilePicks.t?.requestId
+    const message = { sessionId: "t", messageId: "lost", initiator: "person" as const }
+    source.refuse("send", "unavailable")
+    expect(await store.dispatch(sendMessage({ ...message, text: "Build" }))).toBe(
+      "unknown",
+    )
+    expect(store.getState().workspace.outbox.t[0].selection).toEqual({
+      agent: builder.agent,
+      modelId: builder.model,
+    })
+    source.emit({
+      kind: "session",
+      session: summary("t", "team", 501, "idle", {
+        revision: 2,
+        model: { provider: "openai", modelId: builder.model },
+      }),
+    })
+    expect(store.getState().workspace.sessions.t.model.modelId).toBe(builder.model)
+    source.refuse("send", undefined)
+    expect(await store.dispatch(resendMessage(message))).toBe("sent")
+    const sends = source.calls
+      .filter(([method]) => method === "send")
+      .map(([, sent]) => sent)
+    const expected = {
+      profileId: builder.id,
+      profileRequestId,
+      selection: { agent: builder.agent, modelId: builder.model },
+    }
+    expect(expected.profileRequestId).toEqual(expect.any(String))
+    expect(sends).toMatchObject([expected, expected])
+    expect(source.calls.some(([method]) => method === "setModel")).toBe(false)
+  })
 
   it("binds a pick again when the bind's answer was lost, and a pick of the bound profile", async () => {
     const source = teamSource([
@@ -426,9 +520,9 @@ describe("team chat profiles in the store", () => {
     ])
     const { store } = await ready(source)
     const older = store.dispatch(readChatProfiles("t"))
-    await store.dispatch(readChatProfiles("t"))
+    expect(await store.dispatch(readChatProfiles("t"))).toBe(true)
     answerOld({ profiles: [reviewer] })
-    await older
+    expect(await older).toBe(false)
     expect(store.getState().workspace.chatProfiles.t).toEqual({
       kind: "read",
       value: { profiles: [builder] },

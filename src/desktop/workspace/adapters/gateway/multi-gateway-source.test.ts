@@ -179,7 +179,9 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
     expect(guest.source.index).not.toHaveBeenCalled()
     expect(idx.sections.map((s) => s.name)).toEqual(["Nessa"])
     const read = await composite.transcript(qualifyEntityId("guest:k", "c1"))
-    expect(guest.source.transcript).toHaveBeenCalledWith("c1")
+    expect(guest.source.transcript).toHaveBeenCalledWith("c1", undefined)
+    await composite.transcript(qualifyEntityId("guest:k", "c1"), "fresh")
+    expect(guest.source.transcript).toHaveBeenLastCalledWith("c1", "fresh")
     expect(read.sessionId).toBe(qualifyEntityId("guest:k", "c1"))
   })
 
@@ -229,17 +231,48 @@ describe("multiGatewaySource (ADR 1417 G1, G2, G6, G9, G10, G11)", () => {
         sessionId: remoteSessionId,
         initiator: "person",
         messageId: "m1",
+        expectedAskId: "ask",
         text: "hi",
         model: { provider: "anthropic", modelId: "claude-sonnet-4-5" },
       }),
-    ).rejects.toMatchObject({ reason: "unavailable" })
+    ).rejects.toMatchObject({ reason: "unavailable", uncertain: false })
     expect(local.sent).toHaveLength(0)
+    expect(cloud.sent).toHaveLength(0)
 
     setEntries(makeEntry("auth-refused"))
     await expect(composite.transcript(remoteSessionId)).rejects.toMatchObject({
       reason: "signed-out",
     })
     expect(local.sent).toHaveLength(0)
+  })
+
+  it("[MODEL-080|test|answer-admission-unknown] keeps the answer unsent when the remote cannot wake", async () => {
+    const cloud = fakeWorkspaceSource("Cloud")
+    const { backing } = makeBacking([
+      {
+        gatewayId: "cloud-1",
+        label: "Cloud Box",
+        boxId: "box",
+        status: "disconnected",
+        workspace: cloud.source,
+      },
+    ])
+    const wake = vi.fn(async () => {
+      throw new Error("offline")
+    })
+    const source = multiGatewaySource({ ...backing, wake })
+    await expect(
+      source.send({
+        sessionId: qualifyEntityId("cloud-1", "sess-1"),
+        initiator: "person",
+        messageId: "m1",
+        expectedAskId: "ask",
+        text: "hi",
+        model: { provider: "anthropic", modelId: "claude-sonnet-4-5" },
+      }),
+    ).rejects.toMatchObject({ reason: "unavailable", uncertain: false })
+    expect(wake).toHaveBeenCalledExactlyOnceWith("cloud-1")
+    expect(cloud.sent).toHaveLength(0)
   })
 
   it("routes remote sends and forks to the owning gateway and emits resync on topology change (G6, G11)", async () => {

@@ -479,14 +479,19 @@ host projections.
 
 `ProviderOperationFailure::stage()` distinguishes SDK-owned `BeforeEffect`
 refusals from `EffectUncertain`; `Usable` alone does not prove no native mutation.
-After backend dispatch, failures are always uncertain: an adapter cannot reuse
-a `BeforeEffect` failure obtained from another SDK operation. Only this operation's
-local preflight branches retain that proof. `ConfigurationControlled`
+The session gives the backend a fresh model control for its admitted generation.
+Before writing, the backend can return `ModelChange::declined_before_send` on
+that control. The session consumes the matching proof. A receipt replayed from a
+different call, including a retry with the same actor and target, is uncertain
+and fences the generation. The proof stays out of saved model history. `ConfigurationControlled`
 audit keeps the original requested model/preset separately from the native
 acknowledgement and SDK persistence outcome. A verified native acknowledgement is
 recorded before saving current configuration, so a subsequent storage failure does
 not erase the already observed native settings. Before-effect refusals and uncertain
 failures retain the same actor and attachment identity as their request.
+The terminal audit record carries the model failure cause observed before that
+audit attempt, including when the caller has dropped its wait. If the audit
+itself fails, the waiting caller receives the audit failure.
 Uncertain model replies,
 contradictory acknowledgements and failed durable saves fence further work rather
 than publishing the requested configuration. The owned control task settles after
@@ -522,6 +527,16 @@ snapshot validation both ask that owner.
 | Factory panics during preflight, before native entry | Zero native dispatch and no Applied/committed model; `CleanupRequired` fences subsequent admission until explicit close and restoration | `preflight_factory_panic_fences_admission_until_cleanup` |
 | Ordinary permit drop after completed settlement | No unwind and no fence; later model/settings controls remain usable | adjusted-ACK restore test |
 | Old admitted permit unwinds after its captured generation is replaced | Existing `apply_control_state` generation check prevents fencing the replacement | `permit_unwind_fences_current_but_not_retired_attachment_or_ordinary_drop` |
+| Backend declines before writing or uses the default unsupported operation | Refused with the adapter's cause, generation usable | `a_current_decline_keeps_the_generation_usable`, `the_default_backend_declines_the_current_control_as_unsupported` |
+| Earlier refusal returned for another dispatch | Failed, fence the current generation | `model_dispatch_cannot_replay_another_operations_before_effect_proof`, `a_repeated_model_request_needs_fresh_evidence` |
+| Caller drops wait while the backend is failing | Owned control records Failed under the original request and fences further work | `a_dropped_model_waiter_does_not_cancel_failure_settlement` |
+| Close and native failure receipt both ready | Retain the receipt and its cause, drain once | `close_keeps_a_ready_model_failure` |
+| Control task or native poll panics | Interrupted and fenced | `losing_the_control_task_or_native_poll_is_an_interruption` |
+| Control future cleanup panics after reporting a failure | Fence and retain the original error and cause | `cleanup_panic_fences_but_keeps_the_primary_failure_and_cause` |
+| Active prompt receives a JSON-RPC error while the model reply is outstanding | Keep the prompt error as its result, mark model change interrupted | `a_prompt_rpc_error_interrupts_the_pending_model_change` |
+| Active prompt finishes while model reply is outstanding and finish audit fails | Keep the prompt failure and its recorded audit evidence, interrupt model settlement | `a_prompt_audit_failure_is_not_a_model_answer` |
+| Model request receives its own JSON-RPC error | ProviderAnswer with uncertain effect | `a_model_rpc_error_is_a_provider_answer` |
+| Model reply keeps an unverified mode, then the step-down expires | Each request has five seconds. Publish effort offerings only after both succeed | `step_down_gets_a_fresh_deadline_and_keeps_prior_effort_on_timeout` |
 | Caller drops wait after dispatch | Owned control continues through acknowledgement and persistence; caller loss does not interrupt settlement | `dropped_model_caller_keeps_owned_settlement_and_original_actor` |
 | Native ACK adjusts mode or effort, factory retains the adjusted settings | Save exact acknowledged settings and install that configured factory | `adjusted_acknowledgements_install_and_restore_complete_configuration` |
 | Native ACK adjusts mode or effort, factory ignores the adjustment | Refuse uncertain, fence admission, and keep prior committed model and settings | `ignored_acknowledged_settings_fence_without_committing_model` |

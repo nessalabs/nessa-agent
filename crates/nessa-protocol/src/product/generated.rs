@@ -2087,6 +2087,128 @@ pub struct ConversationCreateResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationWhoamiParams {
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionIdentity {
+    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub root_conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delegated_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    pub model: String,
+    pub approval_mode: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_execution_id: Option<String>,
+    pub subagents: Vec<SessionChild>,
+    pub truncated: bool,
+    pub ownership_known: bool,
+    pub guidance: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SessionChild {
+    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    pub model: String,
+    pub open: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationReadTranscriptParams {
+    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_tools: Option<bool>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSearchTranscriptParams {
+    pub conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+    pub query: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationReadAttachmentParams {
+    pub conversation_id: String,
+    pub attachment_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptAttachment {
+    pub attachment_id: String,
+    pub mime_type: String,
+    pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptTool {
+    pub tool_id: String,
+    pub title: String,
+    pub status: String,
+    pub input: String,
+    pub details: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptTurn {
+    pub turn: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_id: Option<String>,
+    pub said: String,
+    pub reply: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<TranscriptTool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachments: Option<Vec<TranscriptAttachment>>,
+    pub clipped: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptPage {
+    pub conversation_id: String,
+    pub root_conversation_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_conversation_id: Option<String>,
+    pub omitted_turns: u64,
+    pub turns: Vec<TranscriptTurn>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptAttachmentRange {
+    pub attachment_id: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub offset: u64,
+    pub data: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPeekResult {
     pub conversation_id: String,
     #[serde(deserialize_with = "Option::deserialize")]
@@ -2304,6 +2426,10 @@ pub struct ConversationSendParams {
     pub files: Vec<LinkedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoken: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_selection: Option<ConversationExpectedSelection>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2408,6 +2534,8 @@ pub struct ConversationReceiptParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_ask_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<ImageAttachment>>,
@@ -2437,6 +2565,23 @@ pub struct ConversationReceiptResult {
     pub stage: Option<ConversationCommandStage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationCommandOutcome>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSelectionErrorDetails {
+    pub selection_outcome: ConversationSelectionOutcome,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConversationSelectionOutcome {
+    #[serde(rename = "notApplied")]
+    NotApplied,
+}
+impl ConversationSelectionOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotApplied => "notApplied",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationPermissionSelectionState {
@@ -5797,6 +5942,8 @@ pub struct ConversationSetModelParams {
     pub conversation_id: String,
     pub request_id: String,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -9927,6 +10074,20 @@ pub struct NessaCloudDeadLettersResult {
 pub struct NessaCloudDismissDeadLetterParams {
     pub id: String,
 }
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationExpectedSelection {
+    pub agent: String,
+    pub model: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSwitchAgentResult {
+    pub request_id: String,
+    pub applied: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_mode: Option<ApprovalMode>,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -10215,6 +10376,10 @@ pub mod product_method {
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
     pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
     pub const CONVERSATION_READ_EARLIER: &str = "conversation.readEarlier";
+    pub const CONVERSATION_WHOAMI: &str = "conversation.whoami";
+    pub const CONVERSATION_READ_TRANSCRIPT: &str = "conversation.readTranscript";
+    pub const CONVERSATION_SEARCH_TRANSCRIPT: &str = "conversation.searchTranscript";
+    pub const CONVERSATION_READ_ATTACHMENT: &str = "conversation.readAttachment";
     pub const CONVERSATION_PEEK: &str = "conversation.peek";
     pub const CONVERSATION_SET_MODEL: &str = "conversation.setModel";
     pub const CONVERSATION_SWITCH_AGENT: &str = "conversation.switchAgent";
@@ -10556,7 +10721,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 314
+                items.len() <= 318
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10766,6 +10931,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "replyStyle.set",
     "conversation.subscribeEvents",
     "conversation.readEarlier",
+    "conversation.whoami",
+    "conversation.readTranscript",
+    "conversation.searchTranscript",
+    "conversation.readAttachment",
     "conversation.peek",
     "conversation.setModel",
     "conversation.switchAgent",
@@ -11148,6 +11317,10 @@ pub enum ProductMethod {
     ReplyStyleSet,
     ConversationSubscribeEvents,
     ConversationReadEarlier,
+    ConversationWhoami,
+    ConversationReadTranscript,
+    ConversationSearchTranscript,
+    ConversationReadAttachment,
     ConversationPeek,
     ConversationSetModel,
     ConversationSwitchAgent,
@@ -11468,6 +11641,10 @@ impl ProductMethod {
         ProductMethod::ReplyStyleSet,
         ProductMethod::ConversationSubscribeEvents,
         ProductMethod::ConversationReadEarlier,
+        ProductMethod::ConversationWhoami,
+        ProductMethod::ConversationReadTranscript,
+        ProductMethod::ConversationSearchTranscript,
+        ProductMethod::ConversationReadAttachment,
         ProductMethod::ConversationPeek,
         ProductMethod::ConversationSetModel,
         ProductMethod::ConversationSwitchAgent,
@@ -11795,6 +11972,10 @@ impl ProductMethod {
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
             "conversation.subscribeEvents" => Some(ProductMethod::ConversationSubscribeEvents),
             "conversation.readEarlier" => Some(ProductMethod::ConversationReadEarlier),
+            "conversation.whoami" => Some(ProductMethod::ConversationWhoami),
+            "conversation.readTranscript" => Some(ProductMethod::ConversationReadTranscript),
+            "conversation.searchTranscript" => Some(ProductMethod::ConversationSearchTranscript),
+            "conversation.readAttachment" => Some(ProductMethod::ConversationReadAttachment),
             "conversation.peek" => Some(ProductMethod::ConversationPeek),
             "conversation.setModel" => Some(ProductMethod::ConversationSetModel),
             "conversation.switchAgent" => Some(ProductMethod::ConversationSwitchAgent),
@@ -12121,6 +12302,10 @@ impl ProductMethod {
             ProductMethod::ReplyStyleSet => "replyStyle.set",
             ProductMethod::ConversationSubscribeEvents => "conversation.subscribeEvents",
             ProductMethod::ConversationReadEarlier => "conversation.readEarlier",
+            ProductMethod::ConversationWhoami => "conversation.whoami",
+            ProductMethod::ConversationReadTranscript => "conversation.readTranscript",
+            ProductMethod::ConversationSearchTranscript => "conversation.searchTranscript",
+            ProductMethod::ConversationReadAttachment => "conversation.readAttachment",
             ProductMethod::ConversationPeek => "conversation.peek",
             ProductMethod::ConversationSetModel => "conversation.setModel",
             ProductMethod::ConversationSwitchAgent => "conversation.switchAgent",
@@ -12443,6 +12628,10 @@ impl ProductMethod {
             ProductMethod::ReplyStyleSet => Some("conversation.write"),
             ProductMethod::ConversationSubscribeEvents => Some("conversation.write"),
             ProductMethod::ConversationReadEarlier => Some("conversation.write"),
+            ProductMethod::ConversationWhoami => Some("conversation.read"),
+            ProductMethod::ConversationReadTranscript => Some("conversation.read"),
+            ProductMethod::ConversationSearchTranscript => Some("conversation.read"),
+            ProductMethod::ConversationReadAttachment => Some("conversation.read"),
             ProductMethod::ConversationPeek => Some("conversation.write"),
             ProductMethod::ConversationSetModel => Some("conversation.write"),
             ProductMethod::ConversationSwitchAgent => Some("conversation.write"),
@@ -12766,6 +12955,10 @@ impl ProductMethod {
             ProductMethod::ReplyStyleSet => false,
             ProductMethod::ConversationSubscribeEvents => true,
             ProductMethod::ConversationReadEarlier => true,
+            ProductMethod::ConversationWhoami => false,
+            ProductMethod::ConversationReadTranscript => false,
+            ProductMethod::ConversationSearchTranscript => false,
+            ProductMethod::ConversationReadAttachment => false,
             ProductMethod::ConversationPeek => true,
             ProductMethod::ConversationSetModel => false,
             ProductMethod::ConversationSwitchAgent => false,
@@ -13087,6 +13280,10 @@ impl ProductMethod {
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
             ProductMethod::ConversationSubscribeEvents => ProductLane::Requests,
             ProductMethod::ConversationReadEarlier => ProductLane::Requests,
+            ProductMethod::ConversationWhoami => ProductLane::Requests,
+            ProductMethod::ConversationReadTranscript => ProductLane::Requests,
+            ProductMethod::ConversationSearchTranscript => ProductLane::Requests,
+            ProductMethod::ConversationReadAttachment => ProductLane::ArtifactReads,
             ProductMethod::ConversationPeek => ProductLane::Requests,
             ProductMethod::ConversationSetModel => ProductLane::Requests,
             ProductMethod::ConversationSwitchAgent => ProductLane::Requests,
@@ -13427,9 +13624,13 @@ impl ProductMethod {
             ProductMethod::ReplyStyleSet => Some(&["ReplyStyles"]),
             ProductMethod::ConversationSubscribeEvents => Some(&["ConversationSubscribeResult"]),
             ProductMethod::ConversationReadEarlier => Some(&["ConversationEarlier"]),
+            ProductMethod::ConversationWhoami => Some(&["SessionIdentity"]),
+            ProductMethod::ConversationReadTranscript => Some(&["TranscriptPage"]),
+            ProductMethod::ConversationSearchTranscript => Some(&["TranscriptPage"]),
+            ProductMethod::ConversationReadAttachment => Some(&["TranscriptAttachmentRange"]),
             ProductMethod::ConversationPeek => Some(&["ConversationPeekResult"]),
             ProductMethod::ConversationSetModel => Some(&["ConversationSetModelResult"]),
-            ProductMethod::ConversationSwitchAgent => Some(&["ConversationMutationResult"]),
+            ProductMethod::ConversationSwitchAgent => Some(&["ConversationSwitchAgentResult"]),
             ProductMethod::ConversationStartFresh => Some(&["ConversationMutationResult"]),
             ProductMethod::ConversationFork => Some(&["ConversationCreateResult"]),
             ProductMethod::VaultStatus => Some(&["VaultStatus"]),
@@ -14167,6 +14368,20 @@ impl ProductMethod {
             ProductMethod::ConversationReadEarlier => ProductParams::ConversationReadEarlier(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ConversationWhoami => ProductParams::ConversationWhoami(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConversationReadTranscript => ProductParams::ConversationReadTranscript(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ConversationSearchTranscript => {
+                ProductParams::ConversationSearchTranscript(
+                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                )
+            }
+            ProductMethod::ConversationReadAttachment => ProductParams::ConversationReadAttachment(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ConversationPeek => ProductParams::ConversationPeek(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -14785,6 +15000,10 @@ pub enum ProductParams {
     ReplyStyleSet(ReplyStyleSetParams),
     ConversationSubscribeEvents(ConversationSubscribeEventsParams),
     ConversationReadEarlier(ConversationReadEarlierParams),
+    ConversationWhoami(ConversationWhoamiParams),
+    ConversationReadTranscript(ConversationReadTranscriptParams),
+    ConversationSearchTranscript(ConversationSearchTranscriptParams),
+    ConversationReadAttachment(ConversationReadAttachmentParams),
     ConversationPeek(ConversationReadParams),
     ConversationSetModel(ConversationSetModelParams),
     ConversationSwitchAgent(ConversationSwitchAgentParams),
@@ -15130,6 +15349,16 @@ impl ProductParams {
                 ProductMethod::ConversationSubscribeEvents
             }
             ProductParams::ConversationReadEarlier(_) => ProductMethod::ConversationReadEarlier,
+            ProductParams::ConversationWhoami(_) => ProductMethod::ConversationWhoami,
+            ProductParams::ConversationReadTranscript(_) => {
+                ProductMethod::ConversationReadTranscript
+            }
+            ProductParams::ConversationSearchTranscript(_) => {
+                ProductMethod::ConversationSearchTranscript
+            }
+            ProductParams::ConversationReadAttachment(_) => {
+                ProductMethod::ConversationReadAttachment
+            }
             ProductParams::ConversationPeek(_) => ProductMethod::ConversationPeek,
             ProductParams::ConversationSetModel(_) => ProductMethod::ConversationSetModel,
             ProductParams::ConversationSwitchAgent(_) => ProductMethod::ConversationSwitchAgent,

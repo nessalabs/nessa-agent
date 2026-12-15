@@ -45,6 +45,7 @@ fn fork(request: &str, turns: &[(&str, &str)]) -> HandoffRecord {
     HandoffRecord {
         id: HandoffId::of_request(&actor(request)),
         kind: HandoffKind::Fork {
+            root: SessionId::new("source").unwrap(),
             source: SessionId::new("source").unwrap(),
             history: history(turns),
         },
@@ -230,6 +231,7 @@ fn a_fork_comes_first_and_never_from_itself() {
     assert_eq!(admit_saved(&empty, &fork("f", &[("a", "b")])), Ok(()));
     let mut itself = fork("f", &[]);
     itself.kind = HandoffKind::Fork {
+        root: empty.id.clone(),
         source: empty.id.clone(),
         history: CarriedHistory::default(),
     };
@@ -480,4 +482,132 @@ fn the_fold_records_a_take_and_a_failed_unit_takes_it_back() {
     let folded = continuation.snapshot.as_ref().unwrap();
     assert_eq!(folded.invocations[1].handoff, Some(auto.id.clone()));
     assert_eq!(continuation.snapshot_bytes, retained::snapshot(folded));
+}
+
+#[test]
+fn handoff_record_following_derives_id_clamps_time_and_tracks_last_turn() {
+    let request_actor = ActionContext::new("person", "desktop", "req-follow").unwrap();
+    let fork_kind = HandoffKind::Fork {
+        root: SessionId::new("source").unwrap(),
+        source: SessionId::new("source").unwrap(),
+        history: history(&[("hi", "hello")]),
+    };
+    let fresh = HandoffRecord::following(
+        None,
+        fork_kind.clone(),
+        request_actor.clone(),
+        HandoffRecord::MAX_AT_MS + 99,
+    );
+    assert_eq!(fresh.id, HandoffId::of_request(&request_actor));
+    assert_eq!(fresh.kind, fork_kind);
+    assert_eq!(fresh.actor, request_actor);
+    assert_eq!(fresh.at_ms, HandoffRecord::MAX_AT_MS);
+    assert_eq!(fresh.after_execution, None);
+
+    let empty = snapshot(Vec::new());
+    let after_empty = HandoffRecord::following(
+        Some(&empty),
+        HandoffKind::Switch {
+            before: identity("provider", "model"),
+            after: identity("other", "model-2"),
+        },
+        request_actor.clone(),
+        42,
+    );
+    assert_eq!(after_empty.at_ms, 42);
+    assert_eq!(after_empty.after_execution, None);
+
+    let with_turns = snapshot(vec![
+        answered("one", "first", &["ok"]),
+        answered("two", "second", &["done"]),
+    ]);
+    let after_turns = HandoffRecord::following(
+        Some(&with_turns),
+        HandoffKind::Restart {
+            identity: identity("provider", "model"),
+        },
+        request_actor,
+        99,
+    );
+    assert_eq!(
+        after_turns.after_execution,
+        Some(ExecutionId::new("two").unwrap())
+    );
+}
+
+#[test]
+fn correlate_handoff_returns_exact_kind_actor_triple_and_identities() {
+    let before = identity("provider", "model");
+    let after = identity("other", "model-2");
+    let mut saved = snapshot(vec![answered("one", "a", &["b"])]);
+    let fork_actor = ActionContext::new("person", "web", "req-fork").unwrap();
+    let switch_actor = ActionContext::new("person", "desktop", "req-switch").unwrap();
+    let restart_actor = ActionContext::new("person", "mobile", "req-restart").unwrap();
+
+    let fork_rec = HandoffRecord::following(
+        None,
+        HandoffKind::Fork {
+            root: SessionId::new("source").unwrap(),
+            source: SessionId::new("source").unwrap(),
+            history: history(&[("prev", "ans")]),
+        },
+        fork_actor.clone(),
+        10,
+    );
+    let switch_rec = HandoffRecord::following(
+        Some(&saved),
+        HandoffKind::Switch {
+            before: before.clone(),
+            after: after.clone(),
+        },
+        switch_actor.clone(),
+        20,
+    );
+    let restart_rec = HandoffRecord::following(
+        Some(&saved),
+        HandoffKind::Restart {
+            identity: after.clone(),
+        },
+        restart_actor.clone(),
+        30,
+    );
+    saved.handoffs = vec![fork_rec.clone(), switch_rec.clone(), restart_rec.clone()];
+
+    let correlated_switch = saved
+        .correlate_handoff("person", "desktop", "req-switch")
+        .expect("switch correlated");
+    assert_eq!(correlated_switch.id, &switch_rec.id);
+    assert_eq!(correlated_switch.kind, &switch_rec.kind);
+    assert_eq!(correlated_switch.principal_id, "person");
+    assert_eq!(correlated_switch.surface_id, "desktop");
+    assert_eq!(correlated_switch.request_id, "req-switch");
+    assert_eq!(correlated_switch.at_ms, 20);
+    assert_eq!(correlated_switch.before, Some(&before));
+    assert_eq!(correlated_switch.after, Some(&after));
+
+    assert!(saved.handoff("person", "req-switch").is_some());
+    assert_eq!(saved.correlate_handoff("person", "web", "req-switch"), None);
+
+    let correlated_restart = saved
+        .correlate_handoff("person", "mobile", "req-restart")
+        .expect("restart correlated");
+    assert_eq!(correlated_restart.kind, &restart_rec.kind);
+    assert_eq!(correlated_restart.before, Some(&after));
+    assert_eq!(correlated_restart.after, Some(&after));
+
+    let correlated_fork = saved
+        .correlate_handoff("person", "web", "req-fork")
+        .expect("fork correlated");
+    assert_eq!(correlated_fork.kind, &fork_rec.kind);
+    assert_eq!(correlated_fork.before, None);
+    assert_eq!(correlated_fork.after, None);
+
+    assert_eq!(
+        saved.correlate_handoff_by_id(&switch_rec.id),
+        Some(correlated_switch)
+    );
+    assert_eq!(
+        saved.correlate_handoff_by_id(&HandoffId::new("missing").unwrap()),
+        None
+    );
 }

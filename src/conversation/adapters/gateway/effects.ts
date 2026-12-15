@@ -187,6 +187,7 @@ const failures: Partial<Record<ConversationErrorCode, CommandFailure>> = {
   agent_unavailable: "agent-unavailable",
   context_not_restored: "context-not-restored",
   model_unavailable: "model-unavailable",
+  selection_changed: "selection-changed",
   approval_mode_unavailable: "approval-mode-unavailable",
   approval_mode_not_applied: "approval-mode-not-applied",
   approval_mode_uncertain: "approval-mode-uncertain",
@@ -380,6 +381,7 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   agent_sign_in_required: "unavailable",
   approval_request_conflict: "unavailable",
   turn_running: "unavailable",
+  selection_changed: "unavailable",
   // An MCP App's calls answer these, never a read; written out so the table
   // stays total.
   mcp_app_unknown: "unavailable",

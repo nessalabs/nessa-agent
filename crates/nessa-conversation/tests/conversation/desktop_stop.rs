@@ -205,6 +205,8 @@ impl Fixture {
                     caller(&action),
                     action.clone(),
                     SubmittedMessage {
+                        expected_ask_id: None,
+                        expected_selection: None,
                         sent_from: None,
                         uploads: Vec::new(),
                         text,
@@ -774,6 +776,8 @@ async fn desktop_stop_after_reopening(attachment_waits: bool) {
         caller("reopens"),
         "reopens".into(),
         SubmittedMessage {
+            expected_ask_id: None,
+            expected_selection: None,
             sent_from: None,
             uploads: Vec::new(),
             text: "Reopens".into(),
@@ -1113,6 +1117,7 @@ async fn a_failed_opening_holding_its_slot_is_read_by_a_follower_as_its_history(
         Arc::new(Slot {
             acquisition: Arc::new(crate::application::service::OpeningResources::default()),
             value: OnceCell::new_with(Some(Err(OpeningFailure {
+                pending_diagnostic: None,
                 cause: ConversationError::Unavailable,
                 holds: true,
             }))),

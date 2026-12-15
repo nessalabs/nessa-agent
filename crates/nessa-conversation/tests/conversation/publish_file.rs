@@ -1254,3 +1254,55 @@ async fn spec_library_002_a_deferred_restore_marks_its_chat_owed_before_it_merge
         "the mark stays until the drain lists what the merge brought"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn transcript_tools_are_bound_to_the_calling_chat() {
+    let fixture = published().await;
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let identity = tools.call("whoami", json!({})).await;
+    assert_eq!(
+        identity["structuredContent"]["conversationId"],
+        fixture.source.to_string(),
+        "{identity}"
+    );
+    assert_eq!(identity["structuredContent"]["activeExecutionId"], "turn");
+    let invalid = tools
+        .call("whoami", json!({"conversationId":id().to_string()}))
+        .await;
+    assert_eq!(invalid["isError"], true);
+    let page = tools
+        .call("read_transcript", json!({"includeTools":true}))
+        .await;
+    assert_eq!(page["isError"], false, "{page}");
+    assert_eq!(
+        page["structuredContent"]["rootConversationId"],
+        fixture.source.to_string()
+    );
+    let found = tools
+        .call("search_transcript", json!({"query":"ACTIVE"}))
+        .await;
+    assert_eq!(
+        found["structuredContent"]["turns"][0]["said"], "active",
+        "{found}"
+    );
+    let refused = tools
+        .call(
+            "read_transcript",
+            json!({"conversationId":id().to_string()}),
+        )
+        .await;
+    assert_eq!(refused["isError"], true);
+    let missing = tools
+        .call(
+            "read_attachment",
+            json!({"attachmentId":format!("sha256:{}","a".repeat(64))}),
+        )
+        .await;
+    assert_eq!(
+        missing["structuredContent"]["error"], "attachment_not_found",
+        "{missing}"
+    );
+    let _ = release.send(());
+}

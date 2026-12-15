@@ -1,16 +1,19 @@
 //! A native acknowledgement and a correlated metadata commit select one model.
-use super::team_profiles::ChangedBy;
 use super::{
     agent_question_entries, agent_review_entries, contain_mode_terminal, initiator_may_act,
     lifecycle_view, load_conversation, provider_approval_mode, supervised, ActionContext,
     AgentError, AttachmentPhase, Conversation, ConversationCaller, ConversationError,
     ConversationId, ConversationModelId, ConversationService, LiveConversation, ModelBudget,
-    OwnerAccess, SessionSnapshot,
+    OwnerAccess, Reopen, SessionSnapshot,
 };
+use super::{handoffs::switch_answer, records::SelectionHeld, team_profiles::ChangedBy};
 use crate::application::{
+    error_code, ConversationAgentSwitch, ConversationAgentSwitchState,
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
-    ConversationModelSelection, ScheduleActor, SelectionChange,
+    ConversationModelSelection, ModelRecovery, ScheduleActor, SelectionChange, SelectionRecord,
+    SwitchOrigin,
 };
+use nessa_conversation_core::selection::{next_step, Cause, Evidence, Facts, Reason, Step};
 use nessa_projection::IntoView;
 use nessa_projection::{bound_view, CommittedCursor};
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
@@ -18,27 +21,27 @@ use nessa_protocol::conversation::view::{
     ConversationModelChangeEffect, ConversationModelChangeStatus, ConversationModelChangeView,
     ConversationSelectionView, ConversationView,
 };
+use nessa_protocol::{agents::AgentId, product_contract::generated::ConversationErrorCode};
 use nessa_sdk::application::agent_execution::providers::{
-    ApprovalMode, ModelChangeTiming, ProviderOperationStage,
+    ApprovalMode, ModelChange, ModelChangeCause, ModelChangeTiming, ProviderOperationStage,
 };
 use std::sync::Arc;
 use uuid::Uuid;
 
 impl ConversationService {
-    /// Select a same-provider model on the exact existing native session.
-    /// The native harness determines when an active turn sees the choice. The
-    /// admitted task finishes after caller loss; retries read its original
-    /// request rather than sending a second native control.
     pub async fn set_model(
         &self,
         id: ConversationId,
         caller: ConversationCaller,
+        expected_agent: Option<AgentId>,
         model: ConversationModelId,
     ) -> Result<ConversationModelSelection, ConversationError> {
         let service = self.clone();
         let changed = (self.inner.live_changes.clone(), id.clone());
         supervised(async move {
-            let result = service.change_model(&id, &caller, model).await;
+            let result = service
+                .change_model_as(&id, &caller, expected_agent, model, ChangedBy::Person)
+                .await;
             changed.0.publish(&changed.1);
             result
         })
@@ -51,7 +54,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         model: ConversationModelId,
     ) -> Result<ConversationModelSelection, ConversationError> {
-        self.change_model_as(id, caller, model, ChangedBy::Person)
+        self.change_model_as(id, caller, None, model, ChangedBy::Person)
             .await
     }
 
@@ -59,75 +62,43 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         caller: &ConversationCaller,
+        expected_agent: Option<AgentId>,
         model: ConversationModelId,
         by: ChangedBy,
     ) -> Result<ConversationModelSelection, ConversationError> {
-        let _admission = match by {
-            ChangedBy::Profile { admitted: true } => None,
-            _ => Some(self.admit().await?),
-        };
-        let _selection = self.inner.records.mode_changes().lock(id).await;
+        let hold = self.hold_selection(id, by).await?;
+        self.select_model(hold.held(), id, caller, expected_agent, model, by)
+            .await
+    }
+
+    pub(super) async fn select_model(
+        &self,
+        held: SelectionHeld<'_>,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+        expected_agent: Option<AgentId>,
+        model: ConversationModelId,
+        by: ChangedBy,
+    ) -> Result<ConversationModelSelection, ConversationError> {
+        self.selection_owner(id, caller, by).await?;
         let actor = caller.actor()?;
-        let record = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
-        if by == ChangedBy::Person {
-            self.may_choose_runtime(caller, &record)?;
-        }
-        if let Some(saved) = self
-            .inner
-            .metadata
-            .model_change(id, &caller.action_id)
-            .await?
-        {
-            if saved.conversation_id != *id
-                || saved.organization_id != caller.organization_id
-                || saved.initiator_principal_id != caller.principal_id
-                || saved.initiator_surface_id != caller.surface_id
-                || saved.request_id != caller.action_id
-                || saved.requested_model != model
-            {
-                return Err(ConversationError::RequestConflict);
-            }
-            if saved.state == ConversationModelRequestState::Pending {
-                self.recover_model_change(id, caller).await?;
-                let terminal = self
-                    .inner
-                    .metadata
-                    .model_change(id, &saved.request_id)
-                    .await?
-                    .ok_or(ConversationError::ModelChangeUncertain)?;
-                if terminal.conversation_id != saved.conversation_id
-                    || terminal.organization_id != saved.organization_id
-                    || terminal.request_id != saved.request_id
-                    || terminal.initiator_principal_id != saved.initiator_principal_id
-                    || terminal.initiator_surface_id != saved.initiator_surface_id
-                    || terminal.prior_identity != saved.prior_identity
-                    || terminal.requested_identity != saved.requested_identity
-                    || terminal.prior_model != saved.prior_model
-                    || terminal.prior_approval_mode != saved.prior_approval_mode
-                    || terminal.requested_model != saved.requested_model
-                    || terminal.requested_at_ms != saved.requested_at_ms
-                {
-                    return Err(ConversationError::ModelChangeUncertain);
+        if let Some(saved) = self.inner.metadata.selection(id, &caller.action_id).await? {
+            validate_request(&saved, id, caller, expected_agent, &model)?;
+            match saved {
+                SelectionRecord::Switch(s, _) => {
+                    return handoff_selection(&self.carry_switch(held, caller, &s).await?)
                 }
-                return self
-                    .complete_applied_model(id, saved_selection(&terminal))
-                    .await;
+                SelectionRecord::Native(m) if m.state == ConversationModelRequestState::Pending => {
+                    self.recover_model_change(held, id, caller).await?;
+                    return self.replay_model(&m).await;
+                }
+                SelectionRecord::Native(m) => return saved_selection(&m),
             }
-            return self
-                .complete_applied_model(id, saved_selection(&saved))
-                .await;
         }
-        self.recover_model_change(id, caller).await?;
-        let record = load_conversation(self.inner.metadata.as_ref(), id)
-            .await?
-            .ok_or(ConversationError::NotFound)?;
-        self.access().admit(&record, caller)?;
-        self.refuse_pending_model_change(id, caller).await?;
-        if self.inner.metadata.pending_mode_change(id).await?.is_some() {
-            return Err(ConversationError::ApprovalModeUncertain);
+        let record = self.settle_before_selection(held, id, caller, by).await?;
+        let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
+        if expected_agent.is_some_and(|expected| expected != agent) {
+            return Err(ConversationError::SelectionChanged);
         }
         if record.model() == &model {
             return Err(ConversationError::ModelChangeNotApplied);
@@ -145,8 +116,55 @@ impl ConversationService {
                 &place,
             )
             .await?;
-        let live = self.resolve(id, caller).await?;
+        let prior = self
+            .inner
+            .agents
+            .resolve_for(
+                agent,
+                record.model().as_str(),
+                record.approval_mode(),
+                &place,
+            )
+            .await?;
+        if let Err(refusal) =
+            ModelChange::between(prior.provider.as_ref(), configured.provider.as_ref())
+        {
+            let cause = native_cause(refusal.cause());
+            let step = self
+                .refused_step(id, cause, Evidence::RefusedBeforeEffect)
+                .await?;
+            match step {
+                Step::Handoff => {
+                    return handoff_selection(
+                        &self
+                            .begin_choice_handoff(held, caller, &record, agent, model)
+                            .await?,
+                    );
+                }
+                Step::NotApplied(Reason::TurnRunning) => {
+                    return Err(ConversationError::TurnRunning)
+                }
+                Step::NotApplied(_) => return Err(ConversationError::ModelChangeNotApplied),
+                _ => return Err(ConversationError::ModelChangeUncertain),
+            }
+        }
+        let (slot, mut live) = self.resolve_opening(id, caller, true).await?;
         let _ = live.join_attachment_owner().await;
+        if live.agent.attachment_status().phase() == AttachmentPhase::Absent
+            && live.attachment_failure.get().is_none()
+            && !slot.stopping.load(std::sync::atomic::Ordering::SeqCst)
+            && !self.holds_work(id).await?
+        {
+            drop(live);
+            self.reopen_ended(id, slot, Reopen::Ended).await;
+            live = self.resolve(id, caller).await?;
+            let _ = live.join_attachment_owner().await;
+        } else {
+            drop(slot);
+        }
+        if let Some((error, _)) = live.attachment_failure.get() {
+            return Err(ConversationError::Agent(error.clone()));
+        }
         if live.agent.attachment_status().phase() != AttachmentPhase::Attached
             || live.agent.provider_identity().model_id() != record.model().as_str()
             || live.agent.approval_mode() != Some(provider_approval_mode(record.approval_mode()))
@@ -161,6 +179,9 @@ impl ConversationService {
             return Err(ConversationError::ModelChangeNotApplied);
         }
         let intent = ConversationModelRequest {
+            agent,
+            recovery: None,
+            terminal_failure_code: None,
             conversation_id: id.clone(),
             organization_id: caller.organization_id.clone(),
             request_id: caller.action_id.clone(),
@@ -178,12 +199,7 @@ impl ConversationService {
         let begun = match self.inner.metadata.begin_model_change(intent.clone()).await {
             Ok(request) => request,
             Err(error) => {
-                return match self
-                    .inner
-                    .metadata
-                    .model_change(id, &intent.request_id)
-                    .await
-                {
+                return match self.inner.metadata.selection(id, &intent.request_id).await {
                     Ok(None) => Err(error),
                     Ok(Some(_)) | Err(_) => Err(ConversationError::ModelChangeUncertain),
                 };
@@ -207,7 +223,7 @@ impl ConversationService {
                     || effect.capabilities() != &live.agent.capabilities()
                     || effect.identity() != &live.agent.provider_identity()
                 {
-                    ConversationModelApplication::Uncertain
+                    ConversationModelApplication::Uncertain(Cause::ProviderAnswer)
                 } else if let Some(approval_mode) = mode {
                     ConversationModelApplication::Applied(ConversationModelSelection {
                         model: intent.requested_model.clone(),
@@ -220,19 +236,33 @@ impl ConversationService {
                         },
                     })
                 } else {
-                    ConversationModelApplication::Uncertain
+                    ConversationModelApplication::Uncertain(Cause::ProviderAnswer)
                 }
             }
-            // Addressable is not a no-effect proof for a failed setting call.
-            Err(failure) => match failure.stage() {
-                ProviderOperationStage::BeforeEffect => ConversationModelApplication::Refused,
-                ProviderOperationStage::EffectUncertain => ConversationModelApplication::Uncertain,
-            },
+            Err(failure) => {
+                let cause = native_cause(
+                    failure
+                        .model_change_cause()
+                        .unwrap_or(ModelChangeCause::Interrupted),
+                );
+                let evidence = match failure.stage() {
+                    ProviderOperationStage::BeforeEffect => Evidence::RefusedBeforeEffect,
+                    ProviderOperationStage::EffectUncertain => Evidence::Unverified,
+                };
+                if next_step(Facts {
+                    cause,
+                    evidence,
+                    idle: true,
+                    history: true,
+                }) == Step::Recover
+                {
+                    ConversationModelApplication::Uncertain(cause)
+                } else {
+                    ConversationModelApplication::Refused(cause)
+                }
+            }
         };
-        let observed = ConversationModelRequest {
-            application: Some(application.clone()),
-            ..intent
-        };
+        let observed = intent.observed(application.clone())?;
         let observation = contain_mode_terminal(async {
             self.inner
                 .metadata
@@ -243,72 +273,24 @@ impl ConversationService {
         if !matches!(observation, Ok(Ok(ref request)) if request == &observed) {
             return Err(ConversationError::ModelChangeUncertain);
         }
-        let state = match &application {
-            ConversationModelApplication::Applied(_) => ConversationModelRequestState::Applied,
-            ConversationModelApplication::Refused => ConversationModelRequestState::NotApplied,
-            ConversationModelApplication::Uncertain => {
-                // Recovery retires this agent and opens the conversation
-                // again, and an agent's history stays leased while any handle
-                // to it is kept: holding this one would leave the reopening
-                // refused as busy and the change pending, with nothing left to
-                // settle it.
+        let selection = match application {
+            ConversationModelApplication::Applied(selection) => selection,
+            ConversationModelApplication::Refused(_) => {
                 drop(live);
-                if let Err(error) = self.recover_model_change(id, caller).await {
-                    // The turn the failed control ended is owed, and its
-                    // agent is gone: no settle of its will ask for a retry,
-                    // so this does. The retry settles the change first
-                    // (`resume_owed`), then resumes the turn.
-                    tracing::warn!(conversation_id = %id, %error, "a model change left uncertain could not be settled yet; the owed work's retry settles it");
+                self.settle_refusal(held, caller, &observed).await?;
+                return self.replay_model(&observed).await;
+            }
+            ConversationModelApplication::Uncertain(_) => {
+                drop(live);
+                if let Err(error) = self.recover_model_change(held, id, caller).await {
+                    tracing::warn!(conversation_id=%id,%error,"model recovery remains pending");
                     self.schedule_retry(id, true).await;
+                    return Err(ConversationError::ModelChangeUncertain);
                 }
-                return Err(ConversationError::ModelChangeUncertain);
+                return self.replay_model(&observed).await;
             }
         };
-        if state == ConversationModelRequestState::Applied {
-            self.invalidate_selection_usage_limit(
-                SelectionChange::Model,
-                id,
-                &observed.request_id,
-                ScheduleActor::model_request(&observed),
-            )
-            .await?;
-        }
-        let expected = ConversationModelRequest { state, ..observed };
-        let write = contain_mode_terminal(async {
-            self.inner
-                .metadata
-                .finish_model_change(id, &expected.request_id, state)
-                .await
-        })
-        .await;
-        let terminal = match write {
-            Ok(Ok(request)) => Some(request),
-            Ok(Err(_)) | Err(_) => contain_mode_terminal(async {
-                self.inner
-                    .metadata
-                    .model_change(id, &expected.request_id)
-                    .await
-            })
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .flatten(),
-        };
-        if terminal.as_ref() != Some(&expected) {
-            let pending = ConversationModelRequest {
-                state: ConversationModelRequestState::Pending,
-                ..expected.clone()
-            };
-            if terminal.as_ref() != Some(&pending) {
-                let _ = self.retire_uncertain_model(id).await;
-            }
-            return Err(ConversationError::ModelChangeUncertain);
-        }
-        let ConversationModelApplication::Applied(selection) = application else {
-            return Err(ConversationError::ModelChangeNotApplied);
-        };
-        // Submission holds this same selection lock. Publish the matching
-        // admission reservation before allowing the next message through.
+        self.finish_native(&observed, None).await?;
         *live.model_budget.lock().await = ModelBudget {
             identity: live.agent.provider_identity(),
             reserved_output_tokens: configured.reserved_output_tokens,
@@ -318,63 +300,250 @@ impl ConversationService {
             selection.approval_mode,
             selection.effect,
         );
-        // Metadata already holds this model. The selection is not complete
-        // until the open continuation is reconciled: changing away and back
-        // before the due time would otherwise hide the mismatch until
-        // delivery, when the model matches again.
-        self.complete_applied_model(id, Ok(selection)).await
-    }
-
-    /// An applied selection, including one read back on retry, is returned
-    /// only after schedule reconciliation commits. A refusal is not reconciled.
-    async fn complete_applied_model(
-        &self,
-        id: &ConversationId,
-        selection: Result<ConversationModelSelection, ConversationError>,
-    ) -> Result<ConversationModelSelection, ConversationError> {
-        let selection = selection?;
-        self.commit_applied_model_plan(id).await?;
+        self.commit_applied_model_plan(id, &intent.request_id)
+            .await?;
         Ok(selection)
     }
 
-    /// The continuation plan for an applied model. A failure stays owed, and
-    /// the next recovery — what an open read and a submit both call — runs it
-    /// again even when the request is no longer pending.
-    async fn commit_applied_model_plan(
+    async fn refused_step(
         &self,
         id: &ConversationId,
+        cause: Cause,
+        evidence: Evidence,
+    ) -> Result<Step, ConversationError> {
+        let mut facts = Facts {
+            cause,
+            evidence,
+            idle: true,
+            history: true,
+        };
+        if next_step(facts) == Step::Handoff {
+            facts.idle = !self.holds_work(id).await?;
+            facts.history = facts.idle
+                && self
+                    .committed_history(id)
+                    .await?
+                    .is_some_and(|history| history.snapshot().is_some());
+        }
+        Ok(next_step(facts))
+    }
+
+    async fn settle_refusal(
+        &self,
+        held: SelectionHeld<'_>,
+        caller: &ConversationCaller,
+        m: &ConversationModelRequest,
     ) -> Result<(), ConversationError> {
-        self.note_model_reconcile(id);
-        self.reconcile_usage_limit_schedule(id).await?;
-        self.clear_model_reconcile(id);
+        let Some(ConversationModelApplication::Refused(cause)) = m.application else {
+            return Err(ConversationError::Metadata);
+        };
+        let evidence = if m.recovery == Some(ModelRecovery::PriorVerified) {
+            Evidence::PriorVerified
+        } else {
+            Evidence::RefusedBeforeEffect
+        };
+        let code = match self
+            .refused_step(&m.conversation_id, cause, evidence)
+            .await?
+        {
+            Step::Handoff => match self.begin_fallback_handoff(held, caller, m).await {
+                Ok(_) => return Ok(()),
+                Err(
+                    error @ (ConversationError::ModelUnavailable
+                    | ConversationError::ApprovalModeUnavailable
+                    | ConversationError::AgentUnsupported),
+                ) => error_code(&error),
+                Err(ConversationError::TurnRunning) => ConversationErrorCode::ModelChangeNotApplied,
+                Err(error) => return Err(error),
+            },
+            Step::NotApplied(_) => ConversationErrorCode::ModelChangeNotApplied,
+            _ => return Err(ConversationError::ModelChangeUncertain),
+        };
+        self.finish_native(m, Some(code)).await
+    }
+
+    async fn begin_fallback_handoff(
+        &self,
+        held: SelectionHeld<'_>,
+        caller: &ConversationCaller,
+        m: &ConversationModelRequest,
+    ) -> Result<ConversationAgentSwitch, ConversationError> {
+        let (target_mode, requested_identity) = self
+            .switch_target(
+                &m.conversation_id,
+                m.agent,
+                &m.requested_model,
+                m.prior_approval_mode,
+            )
+            .await?;
+        let request = ConversationAgentSwitch {
+            conversation_id: m.conversation_id.clone(),
+            organization_id: m.organization_id.clone(),
+            request_id: m.request_id.clone(),
+            initiator_principal_id: m.initiator_principal_id.clone(),
+            initiator_surface_id: m.initiator_surface_id.clone(),
+            prior_agent: m.agent,
+            prior_model: m.prior_model.clone(),
+            prior_mode: m.prior_approval_mode,
+            requested_agent: m.agent,
+            requested_model: m.requested_model.clone(),
+            target_mode,
+            prior_identity: m.prior_identity.clone(),
+            catalog_identity: requested_identity,
+            requested_identity: Some(m.requested_identity.clone()),
+            origin: SwitchOrigin::SetModelFallback,
+            failure_code: None,
+            state: ConversationAgentSwitchState::Pending,
+            requested_at_ms: m.requested_at_ms,
+        };
+        self.begin_selection_handoff(held, caller, request).await
+    }
+
+    async fn finish_native(
+        &self,
+        observed: &ConversationModelRequest,
+        terminal_failure_code: Option<ConversationErrorCode>,
+    ) -> Result<(), ConversationError> {
+        let id = &observed.conversation_id;
+        let state = if terminal_failure_code.is_some() {
+            ConversationModelRequestState::NotApplied
+        } else {
+            self.invalidate_selection_usage_limit(
+                SelectionChange::Model,
+                id,
+                &observed.request_id,
+                ScheduleActor::model_request(observed),
+            )
+            .await?;
+            ConversationModelRequestState::Applied
+        };
+        let expected = ConversationModelRequest {
+            state,
+            terminal_failure_code,
+            ..observed.clone()
+        };
+        let write = contain_mode_terminal(async {
+            self.inner
+                .metadata
+                .finish_model_change(id, &observed.request_id, state, terminal_failure_code)
+                .await
+        })
+        .await;
+        let terminal = match write {
+            Ok(Ok(saved)) => Some(saved),
+            _ => contain_mode_terminal(async {
+                self.inner
+                    .metadata
+                    .selection(id, &observed.request_id)
+                    .await
+            })
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
+            .and_then(SelectionRecord::native),
+        };
+        if terminal.as_ref() != Some(&expected) {
+            if terminal.as_ref() != Some(observed) {
+                let _ = self.retire_uncertain_model(id).await;
+            }
+            return Err(ConversationError::ModelChangeUncertain);
+        }
         Ok(())
     }
 
-    /// Run a plan a previous applied transition left unfinished. Nothing is
-    /// owed on the ordinary path, and that path does not touch the schedule.
-    async fn retry_applied_model_plan(&self, id: &ConversationId) -> Result<(), ConversationError> {
-        if !self.model_reconcile_owed(id) {
-            return Ok(());
+    async fn replay_model(
+        &self,
+        original: &ConversationModelRequest,
+    ) -> Result<ConversationModelSelection, ConversationError> {
+        let saved = self
+            .inner
+            .metadata
+            .selection(&original.conversation_id, &original.request_id)
+            .await?
+            .ok_or(ConversationError::ModelChangeUncertain)?;
+        let (m, s) = match &saved {
+            SelectionRecord::Native(m) => (m, None),
+            SelectionRecord::Switch(s, Some(m)) => (m.as_ref(), Some(s)),
+            _ => return Err(ConversationError::Metadata),
+        };
+        let expected = ConversationModelRequest {
+            state: m.state,
+            application: m.application.clone(),
+            recovery: m.recovery,
+            terminal_failure_code: m.terminal_failure_code,
+            ..original.clone()
+        };
+        if &expected != m {
+            return Err(ConversationError::ModelChangeUncertain);
         }
-        self.commit_applied_model_plan(id).await
+        if let Some(s) = s {
+            handoff_selection(s)
+        } else {
+            saved_selection(m)
+        }
     }
 
-    fn note_model_reconcile(&self, id: &ConversationId) {
-        self.inner
-            .records
-            .with(id, |kept| kept.model_reconcile_owed = true);
+    async fn commit_applied_model_plan(
+        &self,
+        id: &ConversationId,
+        request_id: &str,
+    ) -> Result<(), ConversationError> {
+        self.inner.records.with(id, |kept| {
+            kept.model_reconcile_owed = Some(request_id.to_owned());
+        });
+        self.reconcile_usage_limit_schedule(id).await?;
+        self.inner.records.with(id, |kept| {
+            if kept.model_reconcile_owed.as_deref() == Some(request_id) {
+                kept.model_reconcile_owed = None;
+            }
+        });
+        Ok(())
     }
 
-    fn clear_model_reconcile(&self, id: &ConversationId) {
-        self.inner
-            .records
-            .with(id, |kept| kept.model_reconcile_owed = false);
+    async fn retry_applied_model_plan(&self, id: &ConversationId) -> Result<(), ConversationError> {
+        let owed = self.inner.records.read(id, |kept| {
+            kept.and_then(|kept| kept.model_reconcile_owed.clone())
+        });
+        if let Some(request_id) = owed {
+            self.commit_applied_model_plan(id, &request_id).await?;
+        }
+        Ok(())
     }
 
-    fn model_reconcile_owed(&self, id: &ConversationId) -> bool {
-        self.inner.records.read(id, |kept| {
-            kept.is_some_and(|kept| kept.model_reconcile_owed)
-        })
+    pub(super) async fn reserved_for_submission(
+        &self,
+        id: &ConversationId,
+        live: &LiveConversation,
+    ) -> Result<u32, ConversationError> {
+        let identity = live.agent.provider_identity();
+        let mut budget = live.model_budget.lock().await;
+        if budget.identity != identity {
+            let record = load_conversation(self.inner.metadata.as_ref(), id)
+                .await?
+                .ok_or(ConversationError::NotFound)?;
+            if record.model().as_str() != identity.model_id()
+                || live.agent.approval_mode()
+                    != Some(provider_approval_mode(record.approval_mode()))
+            {
+                return Err(ConversationError::ModelChangeUncertain);
+            }
+            let target = self
+                .inner
+                .agents
+                .resolve_for(
+                    record.agent().ok_or(ConversationError::AgentUnsupported)?,
+                    record.model().as_str(),
+                    record.approval_mode(),
+                    &self.agent_brief(id).await?,
+                )
+                .await?;
+            *budget = ModelBudget {
+                identity,
+                reserved_output_tokens: target.reserved_output_tokens,
+            };
+        }
+        Ok(budget.reserved_output_tokens)
     }
 
     async fn retire_uncertain_model(&self, id: &ConversationId) -> Result<(), ConversationError> {
@@ -394,6 +563,7 @@ impl ConversationService {
     /// and verifying the committed prior configuration on a fresh attachment.
     pub(super) async fn recover_model_change(
         &self,
+        held: SelectionHeld<'_>,
         id: &ConversationId,
         caller: &ConversationCaller,
     ) -> Result<(), ConversationError> {
@@ -405,41 +575,52 @@ impl ConversationService {
             return self.retry_applied_model_plan(id).await;
         };
         pending_model_for(self.access(), id, &record, &request)?;
+        if matches!(
+            request.application,
+            Some(ConversationModelApplication::Refused(_))
+        ) {
+            return self.settle_refusal(held, caller, &request).await;
+        }
+        let request = if request.application.is_none() {
+            let observation = ConversationModelApplication::Uncertain(Cause::Interrupted);
+            let saved = self
+                .inner
+                .metadata
+                .observe_model_application(id, &request.request_id, observation.clone())
+                .await?;
+            if saved != request.observed(observation)? {
+                return Err(ConversationError::ModelChangeUncertain);
+            }
+            saved
+        } else {
+            request
+        };
         self.finish_stopped_selection(id)
             .await
             .map_err(|_| ConversationError::ModelChangeUncertain)?;
-        let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
-        let place = self.agent_brief(id).await?;
-        let prior = self
-            .inner
-            .agents
-            .resolve_for(
-                agent,
-                record.model().as_str(),
-                record.approval_mode(),
-                &place,
-            )
-            .await?;
-        let (committed, _) = self.committed_with_order(id).await?;
+        let committed = self
+            .committed_history(id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
         let matching = committed
             .snapshot()
             .map(|snapshot| acknowledged_model_selection(&request, snapshot))
             .transpose()?
             .flatten();
-        let (application, target, identity) = if let Some(selection) = matching {
-            let target = self
-                .inner
-                .agents
-                .resolve_for(
-                    agent,
-                    request.requested_model.as_str(),
-                    selection.approval_mode,
-                    &place,
-                )
-                .await?;
+        let (application, identity) = if let Some(selection) = matching {
+            if let Some(ConversationModelApplication::Uncertain(cause)) = request.application {
+                let facts = Facts {
+                    cause,
+                    evidence: Evidence::RequestedCommitted,
+                    idle: false,
+                    history: true,
+                };
+                if next_step(facts) != Step::Applied {
+                    return Err(ConversationError::ModelChangeUncertain);
+                }
+            }
             (
                 ConversationModelApplication::Applied(selection),
-                target,
                 request.requested_identity.clone(),
             )
         } else {
@@ -449,6 +630,9 @@ impl ConversationService {
             {
                 return Err(ConversationError::ModelChangeUncertain);
             }
+            let Some(ConversationModelApplication::Uncertain(cause)) = request.application else {
+                return Err(ConversationError::ModelChangeUncertain);
+            };
             self.retire_uncertain_model(id).await?;
             let restored = self.resolve_unchecked(id, caller).await?;
             let _ = restored.join_attachment_owner().await;
@@ -459,11 +643,19 @@ impl ConversationService {
             {
                 return Err(ConversationError::ModelChangeUncertain);
             }
-            (
-                ConversationModelApplication::Refused,
-                prior,
-                request.prior_identity.clone(),
-            )
+            drop(restored);
+            let refused = ConversationModelApplication::Refused(cause);
+            let saved = self
+                .inner
+                .metadata
+                .observe_model_application(id, &request.request_id, refused.clone())
+                .await?;
+            if saved != request.observed(refused)? {
+                return Err(ConversationError::ModelChangeUncertain);
+            }
+            self.settle_refusal(held, caller, &saved).await?;
+            self.inner.live_changes.publish(id);
+            return Ok(());
         };
         if let Some(live) = self.live_now(id, caller).await? {
             if live.agent.provider_identity() != identity
@@ -472,10 +664,7 @@ impl ConversationService {
                 self.retire_uncertain_model(id).await?;
             }
         }
-        let observed = ConversationModelRequest {
-            application: Some(application.clone()),
-            ..request
-        };
+        let observed = request.observed(application.clone())?;
         let saved = self
             .inner
             .metadata
@@ -484,72 +673,17 @@ impl ConversationService {
         if saved != observed {
             return Err(ConversationError::ModelChangeUncertain);
         }
-        let state = match &application {
-            ConversationModelApplication::Applied(_) => ConversationModelRequestState::Applied,
-            ConversationModelApplication::Refused => ConversationModelRequestState::NotApplied,
-            ConversationModelApplication::Uncertain => {
-                return Err(ConversationError::ModelChangeUncertain)
-            }
-        };
-        if state == ConversationModelRequestState::Applied {
-            self.invalidate_selection_usage_limit(
-                SelectionChange::Model,
-                id,
-                &observed.request_id,
-                ScheduleActor::model_request(&observed),
-            )
-            .await?;
-        }
-        let expected = ConversationModelRequest { state, ..observed };
-        let written = contain_mode_terminal(async {
-            self.inner
-                .metadata
-                .finish_model_change(id, &expected.request_id, state)
-                .await
-        })
-        .await;
-        let terminal = match written {
-            Ok(Ok(request)) => Some(request),
-            _ => contain_mode_terminal(async {
-                self.inner
-                    .metadata
-                    .model_change(id, &expected.request_id)
-                    .await
-            })
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .flatten(),
-        };
-        if terminal.as_ref() != Some(&expected) {
-            let pending = ConversationModelRequest {
-                state: ConversationModelRequestState::Pending,
-                ..expected.clone()
-            };
-            if terminal.as_ref() != Some(&pending) {
-                let _ = self.retire_uncertain_model(id).await;
-            }
+        self.finish_native(&observed, None).await?;
+        let ConversationModelApplication::Applied(applied) = application else {
             return Err(ConversationError::ModelChangeUncertain);
-        }
-        // Metadata already holds an applied model. The recovery is not
-        // finished until the open continuation is reconciled, same as a
-        // command that returns the selection. A failed plan stays owed.
-        let applied = match &application {
-            ConversationModelApplication::Applied(selection) => Some(selection.clone()),
-            ConversationModelApplication::Refused | ConversationModelApplication::Uncertain => None,
         };
-        if applied.is_some() {
-            self.note_model_reconcile(id);
-        }
+
         if let Some(live) = self.live_now(id, caller).await? {
             if live.agent.provider_identity() != identity {
                 return Err(ConversationError::ModelChangeUncertain);
             }
-            *live.model_budget.lock().await = ModelBudget {
-                identity,
-                reserved_output_tokens: target.reserved_output_tokens,
-            };
-            if let Some(selection) = applied.clone() {
+            {
+                let selection = applied;
                 live.projection.lock().await.model_selection(
                     selection.model.as_str().into(),
                     selection.approval_mode,
@@ -557,9 +691,8 @@ impl ConversationService {
                 );
             }
         }
-        if applied.is_some() {
-            self.commit_applied_model_plan(id).await?;
-        }
+        self.commit_applied_model_plan(id, &request.request_id)
+            .await?;
         self.inner.live_changes.publish(id);
         Ok(())
     }
@@ -581,8 +714,9 @@ impl ConversationService {
         let Some(request) = self
             .inner
             .metadata
-            .model_change(record.id(), saved.actor().request_id())
+            .selection(record.id(), saved.actor().request_id())
             .await?
+            .and_then(SelectionRecord::native)
         else {
             return Ok(None);
         };
@@ -591,6 +725,7 @@ impl ConversationService {
         };
         if request.conversation_id != *record.id()
             || request.organization_id != *record.organization()
+            || Some(request.agent) != record.agent()
             || committed.model != *record.model()
         {
             return Ok(None);
@@ -790,8 +925,13 @@ fn saved_selection(
         ) => Ok(selection.clone()),
         (
             ConversationModelRequestState::NotApplied,
-            Some(ConversationModelApplication::Refused),
-        ) => Err(ConversationError::ModelChangeNotApplied),
+            Some(ConversationModelApplication::Refused(_)),
+        ) => match request.terminal_failure_code {
+            Some(code) if code != ConversationErrorCode::ModelChangeNotApplied => {
+                Err(ConversationError::SelectionNotApplied { code })
+            }
+            _ => Err(ConversationError::ModelChangeNotApplied),
+        },
         _ => Err(ConversationError::ModelChangeUncertain),
     }
 }
@@ -806,6 +946,7 @@ fn pending_model_for(
 ) -> Result<(), ConversationError> {
     if request.conversation_id != *id
         || request.organization_id != *record.organization()
+        || Some(request.agent) != record.agent()
         || request.prior_model != *record.model()
         || request.prior_approval_mode != record.approval_mode()
         || request.prior_identity.model_id() != request.prior_model.as_str()
@@ -828,4 +969,71 @@ fn pending_model_for(
         &request.initiator_principal_id,
         ConversationError::ModelChangeUncertain,
     )
+}
+
+fn native_cause(cause: ModelChangeCause) -> Cause {
+    match cause {
+        ModelChangeCause::LiveChangeUnsupported => Cause::LiveChangeUnsupported,
+        ModelChangeCause::ProviderDeclined => Cause::ProviderDeclined,
+        ModelChangeCause::ProviderAnswer => Cause::ProviderAnswer,
+        ModelChangeCause::Audit => Cause::Audit,
+        ModelChangeCause::UnstartedWork => Cause::UnstartedWork,
+        ModelChangeCause::InvalidConfiguration => Cause::InvalidConfiguration,
+        ModelChangeCause::OtherContext => Cause::OtherContext,
+        ModelChangeCause::ToolsUnsupported => Cause::ToolsUnsupported,
+        ModelChangeCause::Persistence => Cause::Persistence,
+        ModelChangeCause::Interrupted => Cause::Interrupted,
+    }
+}
+
+fn handoff_selection(
+    s: &ConversationAgentSwitch,
+) -> Result<ConversationModelSelection, ConversationError> {
+    let approval_mode = switch_answer(s)?.ok_or(ConversationError::ModelChangeNotApplied)?;
+    Ok(ConversationModelSelection {
+        model: s.requested_model.clone(),
+        approval_mode,
+        effect: ConversationModelChangeEffect::NextTurn,
+    })
+}
+
+fn validate_request(
+    saved: &SelectionRecord,
+    id: &ConversationId,
+    caller: &ConversationCaller,
+    expected_agent: Option<AgentId>,
+    model: &ConversationModelId,
+) -> Result<(), ConversationError> {
+    let (conversation, organization, principal, surface, request, agent, target) = match saved {
+        SelectionRecord::Native(m) => (
+            &m.conversation_id,
+            &m.organization_id,
+            &m.initiator_principal_id,
+            &m.initiator_surface_id,
+            &m.request_id,
+            m.agent,
+            &m.requested_model,
+        ),
+        SelectionRecord::Switch(s, _) if s.origin != SwitchOrigin::SwitchAgent => (
+            &s.conversation_id,
+            &s.organization_id,
+            &s.initiator_principal_id,
+            &s.initiator_surface_id,
+            &s.request_id,
+            s.requested_agent,
+            &s.requested_model,
+        ),
+        _ => return Err(ConversationError::RequestConflict),
+    };
+    if conversation != id
+        || organization != &caller.organization_id
+        || principal != &caller.principal_id
+        || surface != &caller.surface_id
+        || request != &caller.action_id
+        || expected_agent.is_some_and(|a| a != agent)
+        || target != model
+    {
+        return Err(ConversationError::RequestConflict);
+    }
+    Ok(())
 }

@@ -297,6 +297,7 @@ fn a_forks_copied_turns_come_with_the_page_that_reaches_the_start() {
     snapshot.handoffs.push(HandoffRecord {
         id: HandoffId::of_request(&actor),
         kind: HandoffKind::Fork {
+            root: SessionId::new("source").unwrap(),
             source: SessionId::new("source").unwrap(),
             history: CarriedHistory::new(
                 vec![

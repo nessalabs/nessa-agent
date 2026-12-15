@@ -4,14 +4,19 @@ title: One catalog snapshot for every reader
 kind: statechart
 status: proposed
 summary: "The gateway builds one snapshot from the compiled baseline and the
-  person's override.json, numbers every publish with a new SnapshotId, and swaps
+  person's override.json plus local desktop model choices, numbers every publish with a new SnapshotId, and swaps
   it whole. An override can add priced, Ask-only models and tighten version
   rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
-sourceRevision: "80ff9ec0b27b7a09aab63f76e8d433eece573f7c"
+sourceRevision: "12ef554a9a310ba59d3f8ae8e6f1bcab0d253634"
 sources:
   - crates/nessa-catalog/src/application/service.rs
+  - crates/nessa-catalog/src/application/snapshot.rs
+  - crates/nessa-server/src/composition/host_adapter/discovery.rs
+  - crates/nessa-server/src/composition/host_adapter/installed_models.rs
+  - crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs
+  - crates/nessa-sdk/src/infrastructure/acp/vendors/discovery.rs
   - crates/nessa-catalog/src/application/catalog.rs
   - crates/nessa-catalog/src/infrastructure/baseline.rs
   - crates/nessa-catalog/src/infrastructure/files.rs
@@ -74,6 +79,8 @@ stateDiagram-v2
     [*] --> Published: start [baseline + override.json if valid, else last accepted; audit write fails: last accepted reported invalid, unaudited, retried next poll]
     Published --> Published: override.json bytes unchanged, or the result equals the current snapshot / nothing
     Published --> Merging: override.json changed
+    Published --> Merging: installed choices changed or expired
+    Merging --> Published: local choices change members / audit, publish SnapshotId+1, send agents.listed
     Merging --> Published: merged snapshot valid / audit, save accepted copy, publish SnapshotId+1, send agents.listed
     Merging --> Published: merged snapshot invalid / keep accepted members, audit, publish the report under SnapshotId+1, send agents.listed
     Merging --> Published: audit write fails / publish nothing, retry next poll
@@ -85,6 +92,41 @@ stateDiagram-v2
     class Merging waiting
     class Down ended
 ```
+
+## Installed choices on a local desktop
+
+After startup, one worker per supported adapter checks the admitted CLI under
+the default account. The worker requests choices through its `ModelDiscovery`
+port. The injected desktop adapter opens a session in an empty directory
+without a prompt, conversation content or MCP servers. The SDK checks the shipped
+adapter version. The worker compares the CLI path, file identity, captured
+environment and sign-in version before and after each probe. A change discards
+the result. A missing sign-in version or a read that exceeds the resolution
+deadline leaves only configured choices. Each worker permits one sign-in
+read at a time. A timed-out read holds its permit until it returns so a
+stalled keychain cannot accumulate background requests. The catalog keeps one
+result per agent in memory.
+The worker checks the identity every 30 seconds and on runtime changes. It
+probes on a changed identity or after 15 minutes. An unavailable runtime or
+failed session removes its additions. An audit failure leaves the published
+snapshot in place and the worker retries after 30 seconds.
+
+The ACP model select owns the label and launch value, including moving aliases.
+A successful selection confirms the adapter's choice. It does not establish
+account entitlement or which upstream model served a turn. A catalog refresh
+does not rewrite committed conversation IDs. A choice missing after restart
+can be unavailable until the first successful refresh. Registered launches use
+the configured entries before default-account discovery, including their
+original image limits. Team and sandbox gateways retain the configured catalog.
+
+Configured entries win on the exact provider and model ID. Missing modality
+evidence retains their recorded image support. An explicit text-only native
+response narrows it. A new Codex choice needs both adapter image support and
+an exact native `model/list` match with image input before the existing image
+defaults apply. Claude's adapter-wide flag alone leaves new aliases without
+image limits. The binding supplies admission ceilings for new choices.
+Discovery supplies no price, training cutoff, effort levels, fast mode or
+additional approval presets. A team turn still requires a price stamp.
 
 ## Readers
 
@@ -105,8 +147,10 @@ from a snapshot enters the restoration fingerprint.
 `<namespace>/catalog/override.json` is written only by a person. What it may
 contain is owned by [contract C6](https://github.com/nessalabs/nessa-agent/issues/2109).
 The merge: an added model must carry a price row and limits, is Ask only (the
-listing and the launch both read `composition::agent::offered_modes`), and
-takes images only when it gives image limits; a minimum version is the higher
+listing and the launch both read `composition::agent::offered_modes`). An
+image-capable Codex model without explicit limits uses the [gateway image
+profile](../../../../design/codex-phone-images.md). Other models require
+explicit image limits. A minimum version is the higher
 of the two; blocked versions are the union. No field grants an approval mode,
 lowers a minimum, removes a model, names a path or maps a model id.
 
@@ -233,6 +277,12 @@ longer lists (rule `ClientFollowsRestart`).
 
 ## Where it is checked
 
+`crates/nessa-server/tests/composition/host_adapter/discovery.rs` exercises
+the worker with controlled model replies and an in-memory catalog. It checks
+that a late result for a replaced executable never publishes, a failure removes
+the extra choices and a later refresh restores them.
+`crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
+alias identities, image evidence and the unpriced turn refusal.
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
 (`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
@@ -251,6 +301,7 @@ longer lists (rule `ClientFollowsRestart`).
 | Baseline members | the program (compiled in) | — |
 | Enabled launches | catalog service (`agents/enablement.json`), changed only by `agents.setEnabled` | an entry whose digest differs is offered, not listed |
 | Agent layer | the catalog source (eval control file until P1-C2) | an invalid layer is refused; the snapshot stays |
+| Desktop choices | catalog service, in memory | replacement per adapter after checking the admitted runtime again |
 | Accepted override | catalog service (`accepted-override.json`) | byte compare with the last read acted on; a read that raced a write is skipped; invalid file ignored |
 | Current snapshot and `SnapshotId` | catalog service, write guard on publish | readers re-take on their next unit of work |
 | `gatewayEpoch` | the gateway process, chosen at random at start | a window resets what it holds on a new epoch |
@@ -258,6 +309,11 @@ longer lists (rule `ClientFollowsRestart`).
 | CLI path | `HostRuntimes` ([contract C1](https://github.com/nessalabs/nessa-agent/issues/2109)) | — |
 
 ## Rules
+
+The recorded TLC run covers the baseline and override transitions. It excludes
+the local discovery input and its unpriced choices. The review checkpoint
+covers the source and tests for snapshot publication and discovery. The
+upstream serving model and account entitlement are outside this review.
 
 | Rule | Kind | Meaning |
 |---|---|---|

@@ -381,7 +381,7 @@ their rows; the fold's are named for what they show.
 | L2 | yes | yes | yes: a profile the environment cannot hold is refused, nothing runs; a refusal that cannot be saved answers a storage failure and is asked again once storage recovers (see below); the deadline half is not reachable, as L3 |
 | L3 | yes | | not reachable: in-process leases carry no deadline |
 | L4 | yes | | not reachable in process, as L3; a peer environment that grants a lease a duration (`leaseMs`) is that lease's one authority on it: it stops everything at the deadline and says `Ending`, and the gateway records the lease's deadline as its own clock read before it asked plus that duration (its earliest-possible observation; the environment's timer is the authority), and records the lease ending as expired, by the system, then ended with the environment's cleanup or interrupted past the cleanup bound (`an_environment_expiry_is_recorded_ending_then_ended_with_its_cleanup`, `an_expiry_whose_end_goes_unanswered_is_interrupted`; row I7 in `docs/design/auth/peer-gateways.md`) |
-| L5 | yes | | yes: a person's close and a desktop stop each record their cause first; an opening whose lease cannot be saved holds nothing and opens again, and a stop whose cleanup record cannot be saved still lets the conversation open again (see below); a paired environment whose credential is revoked while it runs a lease has it recorded ending as revoked, by the system, then ended with the environment's cleanup or interrupted past the cleanup bound, and the environment records the same cause (`an_environment_revocation_is_recorded_ending_then_ended_with_its_cleanup`, `a_revocation_whose_end_goes_unanswered_is_interrupted`; row I8 in `docs/design/auth/peer-gateways.md`) |
+| L5 | yes | | yes: a person's close and a desktop stop each record their cause first; a failed opening retries its issued lease records before opening again, and a stop whose cleanup record cannot be saved still lets the conversation open again (see below); a paired environment whose credential is revoked while it runs a lease has it recorded ending as revoked, by the system, then ended with the environment's cleanup or interrupted past the cleanup bound, and the environment records the same cause (`an_environment_revocation_is_recorded_ending_then_ended_with_its_cleanup`, `a_revocation_whose_end_goes_unanswered_is_interrupted`; row I8 in `docs/design/auth/peer-gateways.md`) |
 | L6 | yes | | yes, as far as it can arise: a stop during a close waits behind it and records nothing more; the join is the aggregate's |
 | L7 | yes | yes | yes: a close whose cleanup record cannot be saved says so, and the next opening accounts for the lease (see below) |
 | L8 | yes | yes | yes: a close past its deadline, with or without a turn running, and a close that fails, interrupt; late confirmation accounts once. The running-turn regression observes the handed-off Interrupted record before releasing the provider and awaits close completion under the CI step bound. Its later shared snapshot reader retains its existing five-second read timeout (#935). |
@@ -437,10 +437,15 @@ lease an earlier run left (L11), so it ends `not_held` rather than with the
 confirmed cleanup that was never saved. A delete does not answer that
 failure, because the record belongs to the history it erases; until the
 erasure finishes, which the tombstone retries, the history shows the lease
-as the stop left it. What a failed opening still holds is the Agent's own
-fact, not whether its close succeeded: an opening whose only failure is a
-record it could not save holds nothing, so the next command opens the
-conversation again instead of being answered from the failure.
+as the stop left it. Before awaiting issuance the opening retains the prepared
+agent, its writer and the opening actor. If the writer panics after committing,
+`LiveLease` still sees the exact issuance in the writer's observed records and
+closes it as it would an issuance whose save failed. Stop or the next
+opening retries the same agent and writer. Only a confirmed release with a
+saved end or late cleanup frees that slot. An opening after a storage outage
+therefore takes the revision following the recovered issuance
+(`l5_l11_reopening_flushes_the_failed_issuance_before_the_next_lease`).
+A pending switch also needs its failed opening's diagnostic before settlement.
 
 ### Slice B: a conversation on an SSH host (#699)
 

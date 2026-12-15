@@ -176,6 +176,41 @@ describe("usage-limit preference publication", () => {
     source.dispose()
   })
 
+  it("[MODEL-080|test|selection-waiters] releases a rejected selection before the next preference refresh", async () => {
+    const { source, preferences } = await ready()
+    await expect(source.transcript("a", "fresh")).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    await source.setUsageLimitAutoContinue(true, "person")
+    expect(preferences()).toContainEqual(["a", true])
+    source.dispose()
+  })
+
+  it("[MODEL-080|test|selection-waiters] keeps a pending selection requirement when a preference refresh supersedes it", async () => {
+    const { gateway, source, preferences } = await ready()
+    const oldFrame = deferred()
+    gateway.once("subscribe", async (normal) => {
+      await oldFrame.promise
+      return normal()
+    })
+    const selection = source.transcript("a", "fresh")
+    const selectionRefused = expect(selection).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    await flush()
+    expect(gateway.count("subscribe")).toBe(3)
+    const preference = source.setUsageLimitAutoContinue(true, "person")
+    const preferenceRefused = expect(preference).rejects.toMatchObject({
+      reason: "unavailable",
+    })
+    await flush()
+    oldFrame.resolve()
+    await Promise.all([selectionRefused, preferenceRefused])
+    expect(preferences()).not.toContainEqual(["a", true])
+    expect(preferences()).toContainEqual(["b", true])
+    source.dispose()
+  })
+
   it("rejects a committed preference whose fresh subscription cannot be read", async () => {
     const { gateway, source } = await ready()
     gateway.once("subscribe", async () => {

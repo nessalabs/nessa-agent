@@ -18,10 +18,10 @@ use crate::application::agent_execution::{
     permissions::ActionContext,
     providers::{
         validate_configured_input, AgentProvider, CloseOutcome, ProviderOperationFailure,
-        ProviderSessionState, SessionCloseRequest, SteeringOutcome,
+        ProviderOperationStage, ProviderSessionState, SessionCloseRequest, SteeringOutcome,
     },
     sessions::{
-        InvocationSchedulingEvent, NoteCandidates, NoteIntake, StorageError,
+        InvocationSchedulingEvent, NoteCandidates, NoteIntake, SteeringFailure, StorageError,
         SubmissionAcknowledgement,
     },
 };
@@ -331,6 +331,7 @@ fn event(
         stage: transition.stage(),
         cause: transition.cause(),
         actor,
+        steering_failure: None,
         at_ms: None,
     }
 }
@@ -1712,6 +1713,7 @@ impl Agent {
         // WorkStatus persistence can be overtaken by close or provider settlement.
         // Revalidate the captured target before handing anything to the adapter.
         let mut activated = false;
+        let mut failure = SteeringFailure::NotDelivered;
         let outcome = if let Some(error) = refused {
             release_saved(after_save.as_ref());
             Err(error)
@@ -1728,16 +1730,18 @@ impl Agent {
                 Some(target) => {
                     if let Err(error) = work_owner.as_ref().expect("steering owner").activate() {
                         release_saved(after_save.as_ref());
-                        return Err(error);
+                        Err(error)
+                    } else {
+                        activated = true;
+                        self.deliver_native_steering(
+                            target.clone(),
+                            input.clone(),
+                            configured.as_ref(),
+                            after_save.as_ref(),
+                            &mut failure,
+                        )
+                        .await
                     }
-                    activated = true;
-                    self.deliver_native_steering(
-                        target.clone(),
-                        input.clone(),
-                        configured.as_ref(),
-                        after_save.as_ref(),
-                    )
-                    .await
                 }
                 None => {
                     release_saved(after_save.as_ref());
@@ -1933,27 +1937,22 @@ impl Agent {
                 // Capture its first cause before failure cleanup can introduce another stop.
                 let cancellation = work_owner.as_ref().expect("steering owner").cancellation();
                 let finish = self.inner.manager.finish(index, Err(error.clone())).await;
-                let saved = self
-                    .inner
-                    .manager
-                    .record_scheduling(
-                        index,
-                        event(
-                            InvocationKind::Steering,
-                            target,
-                            Some(InvocationStage::Queued),
-                            if cancellation.is_some() {
-                                InvocationStage::Cancelled
-                            } else {
-                                InvocationStage::Settled
-                            },
-                            cancellation
-                                .as_ref()
-                                .map_or(SchedulingCause::DispatchFailed, |event| event.cause),
-                            cancellation.as_ref().and_then(|event| event.actor.clone()),
-                        ),
-                    )
-                    .await;
+                let mut ending = event(
+                    InvocationKind::Steering,
+                    target,
+                    Some(InvocationStage::Queued),
+                    if cancellation.is_some() {
+                        InvocationStage::Cancelled
+                    } else {
+                        InvocationStage::Settled
+                    },
+                    cancellation
+                        .as_ref()
+                        .map_or(SchedulingCause::DispatchFailed, |event| event.cause),
+                    cancellation.as_ref().and_then(|event| event.actor.clone()),
+                );
+                ending.steering_failure = Some(failure);
+                let saved = self.inner.manager.record_scheduling(index, ending).await;
                 let storage_failure = finish.err().or_else(|| saved.err());
                 let persistence_failed = storage_failure.is_some();
                 if let Some(storage) = storage_failure {
@@ -2032,6 +2031,7 @@ impl Agent {
         input: ExecutionRequest,
         configured: &dyn AgentProvider,
         after_save: Option<&Arc<dyn AfterSaveCheck>>,
+        failure: &mut SteeringFailure,
     ) -> Result<SteeringOutcome, AgentError> {
         let started = || {
             if let Some(check) = after_save {
@@ -2060,10 +2060,10 @@ impl Agent {
             }
         };
         let mut cleanup_needed = false;
-        let handed = AtomicBool::new(false);
+        let released = AtomicBool::new(false);
         let mut answered = false;
         let provider_started = || {
-            handed.store(true, Ordering::SeqCst);
+            released.store(true, Ordering::SeqCst);
             started();
         };
         let mut delivery = Box::pin(attached.session.steer(
@@ -2072,16 +2072,13 @@ impl Agent {
             configured.capabilities(),
             &provider_started,
         ));
-        // The future exists and has not been polled. A close that lands here
-        // makes `run_control` return without polling it, so the provider never
-        // calls `started`. Release on the way out, below.
         #[cfg(test)]
         if let Some((entered, release)) = self.inner.lifecycle.take_before_native_steer_poll() {
             let _ = entered.send(());
             let _ = release.await;
         }
         let outcome = self
-            .run_control(
+            .run_control_observed(
                 admission.clone(),
                 poll_fn(|context| {
                     let polled = catch_unwind(AssertUnwindSafe(|| delivery.as_mut().poll(context)));
@@ -2095,10 +2092,6 @@ impl Agent {
                         Ok(result) => result,
                         Err(_) => {
                             cleanup_needed = true;
-                            // run_control holds the admission read fence while polling.
-                            // Raise the barrier before that fence can accept_work another control.
-                            // The save check's hold is released after this future is
-                            // dropped, before cleanup waits.
                             Poll::Ready(Err(ProviderOperationFailure::new(
                                 AgentError::Protocol("steering delivery panicked".into()),
                                 ProviderSessionState::CleanupRequired,
@@ -2110,10 +2103,22 @@ impl Agent {
             .await;
         drop(delivery);
         let outcome = match outcome {
-            Err(AgentError::Closed) if !answered && handed.load(Ordering::SeqCst) => {
-                Err(AgentError::SteeringUnconfirmed)
+            Err(refusal) if refusal.stage() == ProviderOperationStage::BeforeEffect => {
+                Err(refusal.into_error())
             }
-            outcome => outcome,
+            Err(refusal) if !answered && refusal.error() == &AgentError::Closed => {
+                if released.load(Ordering::SeqCst) {
+                    *failure = SteeringFailure::Unconfirmed;
+                    Err(AgentError::SteeringUnconfirmed)
+                } else {
+                    Err(AgentError::Closed)
+                }
+            }
+            Err(refusal) => {
+                *failure = SteeringFailure::Unconfirmed;
+                Err(refusal.into_error())
+            }
+            Ok(outcome) => Ok(outcome),
         };
         // Release before either return. A close before the first poll never
         // enters the provider future, and a panic before `started` never
