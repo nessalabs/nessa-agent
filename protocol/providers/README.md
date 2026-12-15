@@ -347,6 +347,61 @@ The existing single-read and board limits still apply. No live archives,
 GraphQL requests, automatic issue references, approvals, merge actions,
 checkout, or review writes are enabled.
 
+## Test a standalone polling fixture
+
+Use Linux, Python 3.12 with `websockets==16.0`, and a matching Nessa
+binary. From a clean checkout, build the host once with
+`cargo build --locked -p nessa-server --bin nessa` or point the command
+below at the directory containing a prebuilt host. The example requires
+`/usr/bin/python3`. Keep Python assertions enabled.
+
+```sh
+python3 scripts/provider-conformance.py target/debug \
+  --fixture crates/nessa-gateway/tests/providers/board.py \
+  --scope synthetic-team-42 --check-write-denial
+```
+
+Replace the path and scope to exercise another implementation. Only run
+trusted, self-contained **synthetic** fixtures in an isolated test account.
+The executable runs as your user, including direct protocol checks outside
+the supervisor. Never supply live credentials or production adapters.
+The runner copies the file as private executable `adapter`, starts it
+without arguments in its temporary directory and supplies `vectors.json`.
+Use an absolute interpreter path for a script. Each invocation must read
+the adjacent `scenario` file anew. This file is test input outside v1.
+
+The runner initializes a disposable gateway, authenticates its local owner
+and fills the seven `NESSA_ISSUE_PROVIDER_*` settings described above with
+that identity, a fresh instance UUID, the copied program, the supplied
+scope, provider ID `contract` and project `default`. It restarts the host,
+selects the source, syncs and reads the board over Product. No host edits
+or changes to an existing installation are required.
+
+Implement shareable v1 `open` with exactly `read` and `poll`, plus
+`changed`, `visible` and `read`. Use distinct opaque cursors and stable
+handles. [board.py](../../crates/nessa-gateway/tests/providers/board.py)
+is the reference for the following fixture sequence.
+
+| Scenario | Fixture behavior |
+| --- | --- |
+| `contract-first` | Null cursor yields Original, more pages available |
+| `contract-revoked`, `contract-limited` | Fail open with `revoked`, then `rateLimited` |
+| `contract-partial` | Interrupt the next changed reply before its final byte |
+| `contract-rollback`, `contract-resume` | Return the same next page adding Next, no more pages. The host aborts the first commit |
+| `contract-move` | Rename Original to Moved at another address and place Replacement at the old address |
+
+Omit `--check-write-denial` for polling alone. With it, immediately after
+the first read, `close-ok` must also declare `writeBack` and expose the
+same item at version `v1`. A mutation must create `dispatch` and change
+`upstream` from `v1`. The runner uses the board's close token and expects
+`forbidden`, a correlated denial audit and neither side effect. Capabilities
+do not grant Cedar access.
+
+A pass covers these scenarios only. Fixture mode skips the GitHub mock,
+permitted writes, conflicts, receipts, comment, assignment, linking, review,
+push and local-only delivery. Run the full suite below for the built-in
+conditional write and GitHub cases.
+
 ## Run the shared Product fixtures
 
 On Linux with Python 3.12, `websockets` 16, `/usr/bin/python3` for the

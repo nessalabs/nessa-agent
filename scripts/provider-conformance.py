@@ -1,9 +1,9 @@
+import argparse
 import json
 import shutil
 import socket
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -17,6 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "crates/nessa-gateway/tests/providers/board.py"
+SCOPE = "synthetic-team-42"
 PROJECT = {"projectId": "default"}
 BOARD = {**PROJECT, "providerSourceVersion": 1}
 SECRET = "synthetic-" + uuid.uuid4().hex
@@ -90,7 +92,7 @@ class Github(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def check_wire(program, scope, expected=None, *, challenge=None):
+def check_wire(program, scope, expected=None, *, challenge=None, writable=False):
     request = dict(v=1, id="test", direction="request", op="open", body=dict(scope=scope))
     frames = [request]
     if challenge:
@@ -116,7 +118,8 @@ def check_wire(program, scope, expected=None, *, challenge=None):
     else:
         assert reply["direction"] == "reply" and reply["op"] == "open"
         assert reply["classification"] == "shareable"
-        assert sorted(reply["body"]["capabilities"]) == ["poll", "read"]
+        capabilities = ["poll", "read"] + (["writeBack"] if writable else [])
+        assert sorted(reply["body"]["capabilities"]) == capabilities
     if challenge:
         assert json.loads(lines[1]) == dict(
             v=1, id="challenge", direction="failure", code="unsupported"
@@ -158,7 +161,7 @@ def gateway(binary, opts, port):
                 assert SECRET not in raw
                 return json.loads(raw)
 
-            def call(method, params, unavailable=False):
+            def call(method, params, *, error=None):
                 key = uuid.uuid4().hex
                 ws.send(json.dumps(dict(type="req", id=key, method=method, params=params)))
                 deadline = time.monotonic() + 20
@@ -168,9 +171,9 @@ def gateway(binary, opts, port):
                         break
                 else:
                     raise TimeoutError(method)
-                assert message["id"] == key and message["ok"] is (not unavailable), method
-                if unavailable:
-                    assert message["error"]["code"] == "issues_unavailable"
+                assert message["id"] == key and message["ok"] is (error is None), method
+                if error:
+                    assert message["error"]["code"] == error
                     assert "payload" not in message
                 return message.get("payload")
 
@@ -210,7 +213,7 @@ def addresses(checkpoint):
     return {item["id"]: item["active"]["item"] for item in checkpoint["descriptors"].values()}
 
 
-def prepare(root, binaries, http):
+def prepare(root, binaries, http, fixture, scope):
     program = root / "adapter"
     if http:
         http.pages = []
@@ -223,8 +226,7 @@ def prepare(root, binaries, http):
         )
         fixture.chmod(0o600)
     else:
-        scope = "synthetic-team-42"
-        shutil.copyfile(ROOT / "crates/nessa-gateway/tests/providers/board.py", program)
+        shutil.copyfile(fixture, program)
         shutil.copyfile(ROOT / "protocol/providers/vectors.json", root / "vectors.json")
         program.chmod(0o700)
 
@@ -265,8 +267,20 @@ def prepare(root, binaries, http):
     return scope, program, opts, port
 
 
-def poll(root, binaries, http):
-    scope, program, opts, port = prepare(root, binaries, http)
+def check_write_denial(root, program, scope, call, issue):
+    (root / "upstream").write_text("v1")
+    (root / "scenario").write_text("close-ok")
+    check_wire(program, scope, writable=True)
+    (card,) = call("issue.list", BOARD)["providerBoard"]["issues"]
+    assert card["issueId"] == issue and card["closeToken"]
+    params = dict(**BOARD, issueId=issue, closeToken=card["closeToken"])
+    call("providers.closeIssue", params, error="forbidden")
+    assert not (root / "dispatch").exists()
+    assert (root / "upstream").read_text() == "v1"
+
+
+def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
+    scope, program, opts, port = prepare(root, binaries, http, fixture, scope)
     binary = binaries / "nessa"
     data = opts["cwd"]
     faults = {"revoked": "revoked", "limited": "rateLimited"}
@@ -293,9 +307,9 @@ def poll(root, binaries, http):
             else:
                 assert saved(data) == (checkpoint, receipts)
             if mode in faults or mode in ("partial", "rollback"):
-                call("issue.sync", BOARD, unavailable=True)
+                call("issue.sync", BOARD, error="issues_unavailable")
                 if mode in faults:
-                    call("issue.list", BOARD, unavailable=True)
+                    call("issue.list", BOARD, error="issues_unavailable")
                 assert saved(data) == (checkpoint, receipts)
                 continue
             status = call("issue.sync", BOARD)["status"]
@@ -310,6 +324,8 @@ def poll(root, binaries, http):
             assert receipts < committed and len(committed) == len(receipts) + 1
             if mode == "first":
                 assert set(cards) == {"Original"}
+                if denial:
+                    check_write_denial(root, program, scope, call, cards["Original"])
                 if http:
                     check_github_writes_off(program, scope, current, listing["issues"][0])
             else:
@@ -344,14 +360,17 @@ def poll(root, binaries, http):
         for mode in retries:
             assert (mode, saved_since, 2) in http.pages, http.pages
         assert any(mode == "move" and since > saved_since for mode, since, _ in http.pages)
-    check_journal(data, receipts)
+    check_journal(data, receipts, denial)
+    if denial:
+        print("PASS writeBack declared, board read allowed, close forbidden before dispatch")
     print(
         "PASS", scope, "poll, restart, access, rate limit, partial page, rollback, move and reuse"
     )
 
 
-def check_journal(data, receipts):
+def check_journal(data, receipts, denial):
     audit = {}
+    closes = {}
     for file in data.rglob("*"):
         if file.is_file():
             raw = file.read_bytes()
@@ -361,6 +380,11 @@ def check_journal(data, receipts):
                 phase = entry["phase"]
                 if isinstance(phase, dict) and "Sync" in phase:
                     audit.setdefault(entry["operation"], []).append(phase["Sync"])
+                if isinstance(phase, dict) and "Close" in phase:
+                    closes.setdefault(entry["operation"], []).append(phase["Close"])
+    assert len(closes) == int(denial)
+    if denial:
+        assert sorted(next(iter(closes.values()))) == ["Denied", "Started"]
     assert len(audit) == 7
     for op, phases in audit.items():
         assert sorted(phases) == sorted(
@@ -370,13 +394,29 @@ def check_journal(data, receipts):
 
 
 def main():
-    if not __debug__ or len(sys.argv) != 2:
-        raise SystemExit(
-            "Run python3 scripts/provider-conformance.py <directory of freshly built binaries> with assertions enabled"
-        )
-    binaries = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description="Run trusted synthetic provider fixtures only")
+    parser.add_argument("binaries", type=Path, help="directory containing the built nessa binary")
+    parser.add_argument("--fixture", type=Path, help="standalone polling scenario executable")
+    parser.add_argument("--scope", help="fixture scope (default synthetic-team-42)")
+    parser.add_argument("--check-write-denial", action="store_true", help="require close-ok mode")
+    args = parser.parse_args()
+    if not __debug__:
+        parser.error("enable Python assertions")
+    if not args.fixture and (args.scope is not None or args.check_write_denial):
+        parser.error("fixture options require --fixture")
+    binaries = args.binaries.resolve()
     with tempfile.TemporaryDirectory() as tmp:
-        poll(Path(tmp), binaries, None)
+        if args.fixture:
+            poll(
+                Path(tmp),
+                binaries,
+                None,
+                fixture=args.fixture,
+                scope=SCOPE if args.scope is None else args.scope,
+                denial=args.check_write_denial,
+            )
+            return
+        poll(Path(tmp), binaries, None, denial=True)
     with (
         ThreadingHTTPServer(("127.0.0.1", 0), Github) as http,
         tempfile.TemporaryDirectory() as tmp,

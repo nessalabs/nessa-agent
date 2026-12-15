@@ -403,6 +403,8 @@ and PROVIDER-020 together. The polling fixtures share the same board assertions.
 
 | Scenario | Required observation |
 | --- | --- |
+| External polling fixture | Register the supplied executable and scope on a fresh personal project without changing host code |
+| Optional write denial | A write-capable fixture yields a real close token. The default Cedar policy denies close before dispatch and records the denial |
 | Restart after a partial scan | Resume the committed cursor, retain previous IDs and append exactly one page receipt |
 | Revoked or rate limited | Distinct provider codes, unavailable Product sync and read, unchanged checkpoint |
 | Interrupted upstream response | No committed change, then resume and project the complete page once |
