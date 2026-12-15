@@ -28,7 +28,7 @@ type Guards = (
 enum ResultView {
     Synced(IssueSyncStatus),
     Closed(ProviderCloseOutcome),
-    Read(ProviderBoard, Guards),
+    Read(ProviderBoard, Box<Guards>),
 }
 
 async fn execute(
@@ -220,7 +220,7 @@ async fn execute(
                     more: before.more,
                     issues,
                 },
-                (access, steady, turn, Some(permit)),
+                Box::new((access, steady, turn, Some(permit))),
             ))
         }
         _ => Err(UNAVAILABLE),
@@ -347,7 +347,7 @@ impl Ticket {
             };
             let mut payload = response.payload.take().ok_or(UNAVAILABLE)?;
             payload["providerBoard"] = serde_json::to_value(board).map_err(|_| UNAVAILABLE)?;
-            Ok((bounded_success(&response.id, &payload), Some(guards)))
+            Ok((bounded_success(&response.id, &payload), Some(*guards)))
         })
         .await;
         match result {
