@@ -965,6 +965,7 @@ async fn overlapping_board_reads_wait_for_the_slot_and_recheck_authority() {
         fs::write(root.path().join("scenario"), "hold-read").unwrap();
         first.send("held", "issue.list", params.clone());
         started(&root).await;
+        let previous: Vec<_> = records(&root).iter().map(operation).collect();
         second.send("next", "issue.list", params);
         assert!(second.within(QUIET).await.is_none());
         if revoked {
@@ -975,6 +976,20 @@ async fn overlapping_board_reads_wait_for_the_slot_and_recheck_authority() {
         assert_eq!(reply["ok"], !revoked);
         assert_eq!(reply.to_string().contains("synthetic card"), !revoked);
         assert_eq!(first.reply("held").await.0["ok"], !revoked);
+        let next: Vec<_> = records(&root)
+            .into_iter()
+            .filter(|row| !previous.contains(&operation(row)))
+            .collect();
+        assert_eq!(next.len(), 2);
+        assert_eq!(operation(&next[0]), operation(&next[1]));
+        assert!(next.iter().any(|row| row["phase"] == "Started"));
+        if revoked {
+            assert!(next.iter().any(|row| row["phase"] == "NotLaunched"));
+        } else {
+            assert!(next
+                .iter()
+                .any(|row| row["phase"]["Ran"]["exchange"] == "Readable"));
+        }
         first.close().await;
         second.close().await;
     }

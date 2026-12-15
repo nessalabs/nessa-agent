@@ -146,12 +146,11 @@ It does not attest executable bytes or the account behind provider-held auth.
 Pass `projectId` and `providerSourceVersion` to `issue.sync` or
 `issue.list`. The latter returns an additional `providerBoard` with
 `sourceVersion`, `more` and read-only cards. Call sync again for each
-paging outcome. After a successful page commit the project feed emits
-`issue.sourceChanged` even when the outcome repeats. Only the feed compares
-the checkpoint revision. No descriptor, cursor or revision enters the
-event. Mounted boards reload through a fresh authorized list request.
-Concurrent board reads wait at most one exchange budget for the provider
-slot and recheck admission before launch. Probes and mutations never queue.
+paging outcome. Each committed page wakes the project feed. The feed
+compares checkpoint revisions so `issue.sourceChanged` fires even when the
+outcome repeats. Several commits can produce one event for the latest
+revision. No descriptor, cursor or revision enters the event. Mounted
+boards reload through a fresh authorized list request.
 The operator needs the existing probe and selection permissions as well as
 the requested action and project access. The socket writer rechecks admission
 and the saved checkpoint and holds the registry, owner and project guards
@@ -176,7 +175,8 @@ commit and delivery even if a classification changes at the same version.
 
 | Event | Registration slot |
 | --- | --- |
-| Overlapping probe, sync or list | Refuse without launching |
+| Overlapping probe, sync or close | Refuse without launching |
+| Overlapping board or review read | Wait up to three seconds for the slot, then recheck admission before launch. On timeout refuse without launching |
 | Child failed or returned restricted content | Suppress result, retain cleanup ownership if uncertain |
 | Complete shareable page | Hold through the source transaction |
 | Complete shareable board | Transfer to the socket writer through send or abandonment |
