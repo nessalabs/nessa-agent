@@ -403,10 +403,40 @@ same unchanged card at version `v1` with a close token. A mutation must create `
 `forbidden`, a correlated denial audit and neither side effect. Capabilities
 do not grant Cedar access.
 
-A pass covers these scenarios only. Fixture mode skips the GitHub mock,
-permitted writes, conflicts, receipts, comment, assignment, linking, review,
-push and local-only delivery. Run the full suite below for the built-in
+A pass covers these scenarios only. By default fixture mode skips review
+reads. It also skips the GitHub mock, permitted writes, conflicts, receipts,
+comment submission, assignment, link creation, push and local-only delivery. Run the full suite below for the built-in
 conditional write and GitHub cases.
+
+### Add the read-only review profile
+
+With the repository Rust toolchain available, add `--check-reviews` to the
+fixture command. This runs a separate disposable registration before the
+polling scenarios.
+
+```sh
+python3 scripts/provider-conformance.py target/debug \
+  --fixture crates/nessa-gateway/tests/providers/board.py \
+  --scope synthetic-team-42 --check-reviews
+```
+
+For `links-snapshots`, declare only `read` and `poll`. Return two issues
+linked to one review in a complete first page. Follow the reference
+fixture's patch and comment text. Both revisions consist entirely of
+uploaded snapshots. The first contains two files named `one.txt` from
+different uploads. The second revises only the first upload. The open
+and resolved Markdown discussions stay on line 1 of the original change.
+
+Each authenticated `issue.list` request with `providerReviewsFor` must
+expose the same review snapshot only on the requested issue. Plain board
+reads before and after must omit reviews. The runner also invokes the
+gateway socket test `board_access_does_not_grant_provider_reviews`. This
+separate host check uses the built-in fixture and a test-only Cedar forbid.
+It requires a denied review request with no payload and unchanged issue
+reads. It does not install a policy in the supplied fixture's gateway.
+
+The profile checks projected Markdown source and existing links. Rendering,
+review writes, verdicts, checkout and push are outside its scope.
 
 ## Run the shared Product fixtures
 

@@ -403,6 +403,7 @@ and PROVIDER-020 together. The polling fixtures share the same board assertions.
 
 | Scenario | Required observation |
 | --- | --- |
+| Optional snapshot review | Two issues resolve to one shared review. Preserve revision order, distinct upload identities and the first revision’s anchored Markdown. Denying review reads must leave the issue list intact |
 | External polling fixture | Register the supplied executable and scope on a fresh personal project without changing host code |
 | Optional write denial | A write-capable fixture yields a real close token. The default Cedar policy denies close before dispatch and records the denial |
 | Restart after a partial scan | Resume the committed cursor, retain previous IDs and append exactly one page receipt |

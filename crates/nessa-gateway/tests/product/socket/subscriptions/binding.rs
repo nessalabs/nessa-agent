@@ -857,18 +857,27 @@ async fn board_access_does_not_grant_provider_reviews() {
     let (service, _) = issues_with_source(&root.path().join("private/issues.sqlite3"), policy);
     let mut client = connect(state.with_issues(service), &session);
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
-    fs::write(root.path().join("scenario"), "links-ok").unwrap();
+    fs::write(root.path().join("scenario"), "links-snapshots").unwrap();
     let params = json!({"projectId":"default","providerSourceVersion":1});
     client.send("sync", "issue.sync", params.clone());
     assert_eq!(client.reply("sync").await.0["ok"], true);
     client.send("board", "issue.list", params.clone());
     let board = client.reply("board").await.0;
+    assert_eq!(
+        board["payload"]["providerBoard"]["issues"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(!board.to_string().contains("Private canary"));
     let mut query = params.clone();
     query["providerReviewsFor"] = board["payload"]["providerBoard"]["issues"][0]["issueId"].clone();
     assert!(query["providerReviewsFor"].is_string());
     client.send("denied", "issue.list", query);
     let (denied, events) = client.reply("denied").await;
     assert_eq!(denied["error"]["code"], "forbidden");
+    assert!(denied.get("payload").is_none());
     assert!(!json!([denied, events])
         .to_string()
         .contains("Private canary"));

@@ -439,18 +439,103 @@ def check_journal(data, receipts, denial):
     assert receipts <= audit.keys()
 
 
+def check_snapshots(review):
+    assert review["snapshotId"] and review["revisionCount"] == 2
+    first, latest = review["revisions"]
+    original, other = first["files"]
+    (updated,) = latest["files"]
+    for file in (original, other, updated):
+        assert file["uploaded"] is True and file["path"] == "one.txt"
+    assert original["originNumber"] == updated["originNumber"] != other["originNumber"]
+    assert original["patch"] == "@@ -1 +1 @@\n-old\n+new\n"
+    assert other["patch"] == "@@ -1 +1 @@\n-blue\n+green\n"
+    assert updated["patch"] == "@@ -1 +1 @@\n-new\n+final\n"
+    assert other["discussions"] == updated["discussions"] == []
+    assert original["discussions"] == [
+        dict(side="after", line=1, resolved=False, comments=["Keep **new** in `one.txt`."]),
+        dict(side="after", line=1, resolved=True, comments=["See _original_ snapshot."]),
+    ]
+
+
+def review_profile(root, binaries, fixture, scope):
+    scope, program, opts, port = prepare(root, binaries, None, fixture, scope)
+    (root / "scenario").write_text("links-snapshots")
+    check_wire(program, scope)
+    with gateway(binaries / "nessa", opts, port) as (_, call):
+        source = dict(kind="provider", providerId="contract")
+        call("issue.setSource", dict(**PROJECT, source=source, sourceVersion=0))
+        status = call("issue.sync", BOARD)["status"]
+        assert status["lastOutcome"] == "complete"
+
+        def cards(**extra):
+            board = call("issue.list", dict(**BOARD, **extra))["providerBoard"]
+            assert not board["more"] and len(board["issues"]) == 2
+            result = {card["issueId"]: card for card in board["issues"]}
+            assert len(result) == 2 and all(result)
+            assert all("closeToken" not in card for card in result.values())
+            return result
+
+        plain = cards()
+        assert all("reviews" not in card for card in plain.values())
+        linked = []
+        for issue in plain:
+            opened = cards(providerReviewsFor=issue)
+            (review,) = opened[issue].pop("reviews")
+            assert opened == plain
+            check_snapshots(review)
+            linked.append(review)
+        assert linked[0] == linked[1]
+        after = cards()
+        assert after == plain
+    print("PASS two issues share one review, ordered uploads and revision-specific Markdown")
+
+
+def socket_tests(selector):
+    result = subprocess.run(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "-p",
+            "nessa-gateway",
+            "--lib",
+            "--",
+            f"subscriptions::provider_probe::binding::{selector}",
+        ],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    print(result.stdout)
+    return result.stdout
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run trusted synthetic provider fixtures only")
     parser.add_argument("binaries", type=Path, help="directory containing the built nessa binary")
     parser.add_argument("--fixture", type=Path, help="standalone polling scenario executable")
     parser.add_argument("--scope", help="fixture scope (default synthetic-team-42)")
     parser.add_argument("--check-write-denial", action="store_true", help="require close-ok mode")
+    parser.add_argument(
+        "--check-reviews", action="store_true", help="require links-snapshots and Cargo"
+    )
     args = parser.parse_args()
     if not __debug__:
         parser.error("enable Python assertions")
-    if not args.fixture and (args.scope is not None or args.check_write_denial):
+    if not args.fixture and (
+        args.scope is not None or args.check_write_denial or args.check_reviews
+    ):
         parser.error("fixture options require --fixture")
     binaries = args.binaries.resolve()
+    scope = SCOPE if args.scope is None else args.scope
+    if args.check_reviews:
+        with tempfile.TemporaryDirectory() as tmp:
+            review_profile(Path(tmp), binaries, args.fixture, scope)
+        denial = "board_access_does_not_grant_provider_reviews"
+        output = socket_tests(denial)
+        assert f"::{denial} ... ok" in output
+        print("PASS built-in Cedar denial preserves issue reads")
     with tempfile.TemporaryDirectory() as tmp:
         if args.fixture:
             poll(
@@ -458,7 +543,7 @@ def main():
                 binaries,
                 None,
                 fixture=args.fixture,
-                scope=SCOPE if args.scope is None else args.scope,
+                scope=scope,
                 denial=args.check_write_denial,
             )
             return
@@ -475,25 +560,9 @@ def main():
     print(
         "PASS GitHub read-only, unsupported mutate/receipt/append and GET-only HTTP. Checking conditional close on the write-capable fake only."
     )
-    result = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "--locked",
-            "-p",
-            "nessa-gateway",
-            "--lib",
-            "--",
-            "subscriptions::provider_probe::binding::close::",
-        ],
-        cwd=ROOT,
-        check=True,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    print(result.stdout)
+    output = socket_tests("close::")
     for name in ("close_version", "close_denied", "close_receipt"):
-        assert f"::spec_provider_018_{name} ... ok" in result.stdout
+        assert f"::spec_provider_018_{name} ... ok" in output
 
 
 if __name__ == "__main__":

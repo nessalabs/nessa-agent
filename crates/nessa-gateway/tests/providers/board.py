@@ -18,6 +18,18 @@ second = {"handle": "item-2", "version": "v2"}
 vectors = json.loads(Path("vectors.json").read_text())
 metadata = next(entry["value"] for entry in vectors["content"] if entry["name"] == "snapshot-and-checkout-review")
 metadata["title"] = "Private canary"
+if mode == "links-snapshots":
+    first, latest = metadata["revisions"]
+    left, _, right = first["files"]
+    first["files"] = [left, right]
+    right["source"]["origin"] = {"kind": "snapshot", "handle": "upload-2"}
+    right["source"]["patch"] = "@@ -1 +1 @@\n-blue\n+green\n"
+    latest["files"][0]["source"]["patch"] = "@@ -1 +1 @@\n-new\n+final\n"
+    metadata["threads"][0]["comments"][0]["body"] = "Keep **new** in `one.txt`."
+    metadata["threads"][1]["comments"][0]["body"] = "See _original_ snapshot."
+    metadata["threads"][1]["resolved"] = True
+    metadata["verdicts"] = []
+    metadata["status"] = {"lifecycle": "open", "mergeability": "unavailable", "checks": "unavailable"}
 duplicates = {
     "links-duplicate-revision": metadata["revisions"],
     "links-duplicate-file": metadata["revisions"][0]["files"],
