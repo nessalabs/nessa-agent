@@ -9,11 +9,12 @@ summary: "The gateway builds one snapshot from the compiled baseline and the
   rules, nothing else. A launch is admitted only on a runtime status evaluated
   under the current SnapshotId."
 parent: gateway
-sourceRevision: "21a382aba53e279758a090e8eb975c74d9136523"
+sourceRevision: "12ef554a9a310ba59d3f8ae8e6f1bcab0d253634"
 sources:
   - crates/nessa-catalog/src/application/service.rs
   - crates/nessa-catalog/src/application/snapshot.rs
   - crates/nessa-server/src/composition/host_adapter/discovery.rs
+  - crates/nessa-server/src/composition/host_adapter/installed_models.rs
   - crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs
   - crates/nessa-sdk/src/infrastructure/acp/vendors/discovery.rs
   - crates/nessa-catalog/src/application/catalog.rs
@@ -95,13 +96,16 @@ stateDiagram-v2
 ## Installed choices on a local desktop
 
 After startup, one worker per supported adapter checks the admitted CLI under
-the default account. It opens a session in an empty directory without a
-prompt, conversation content or MCP servers. The SDK checks the shipped
+the default account. The worker requests choices through its `ModelDiscovery`
+port. The injected desktop adapter opens a session in an empty directory
+without a prompt, conversation content or MCP servers. The SDK checks the shipped
 adapter version. The worker compares the CLI path, file identity, captured
 environment and sign-in version before and after each probe. A change discards
 the result. A missing sign-in version or a read that exceeds the resolution
-deadline leaves only configured choices. One read may run at a time per
-worker. The catalog keeps one result per agent in memory.
+deadline leaves only configured choices. Each worker permits one sign-in
+read at a time. A timed-out read holds its permit until it returns so a
+stalled keychain cannot accumulate background requests. The catalog keeps one
+result per agent in memory.
 The worker checks the identity every 30 seconds and on runtime changes. It
 probes on a changed identity or after 15 minutes. An unavailable runtime or
 failed session removes its additions. An audit failure leaves the published
@@ -113,8 +117,7 @@ account entitlement or which upstream model served a turn. A catalog refresh
 does not rewrite committed conversation IDs. A choice missing after restart
 can be unavailable until the first successful refresh. Registered launches use
 the configured entries before default-account discovery, including their
-original image limits. Team and sandbox
-gateways retain the configured catalog.
+original image limits. Team and sandbox gateways retain the configured catalog.
 
 Configured entries win on the exact provider and model ID. Missing modality
 evidence retains their recorded image support. An explicit text-only native
@@ -274,6 +277,10 @@ longer lists (rule `ClientFollowsRestart`).
 
 ## Where it is checked
 
+`crates/nessa-server/tests/composition/host_adapter/discovery.rs` exercises
+the worker with controlled model replies and an in-memory catalog. It checks
+that a late result for a replaced executable never publishes, a failure removes
+the extra choices and a later refresh restores them.
 `crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
 alias identities, image evidence and the unpriced turn refusal.
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),

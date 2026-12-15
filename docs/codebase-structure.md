@@ -2229,8 +2229,11 @@ each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
 launch from the resolved program and admits it at spawn under the catalog
 guard. Its `host_adapter/discovery.rs` follows the local desktop's admitted
-runtime. `LaunchedProvider::discover` supplies the default account's current
-credential. The SDK's `infrastructure/acp/vendors/discovery.rs` reads model
+runtime and owns refresh timing and publication. Composition injects
+`host_adapter/installed_models.rs` through the worker's `ModelDiscovery`
+port. That adapter builds the launch and asks `LaunchedProvider::discover`
+for the default account's current credential and model choices.
+The SDK's `infrastructure/acp/vendors/discovery.rs` reads model
 choices without a prompt using the adapter's profile. The catalog service
 merges those choices after validating configured models and prices, then
 publishes through the same audit and admission gate as an override.
