@@ -128,6 +128,13 @@ image limits. The binding supplies admission ceilings for new choices.
 Discovery supplies no price, training cutoff, effort levels, fast mode or
 additional approval presets. A team turn still requires a price stamp.
 
+Codex's choices are its own model IDs and the whole list its account offers.
+A compiled OpenAI model missing from a non-empty Codex list is marked
+unoffered in the snapshot (`CatalogSnapshot::offered`), and `agents.list`
+leaves it out unless it is the agent's configured default or an override
+added it. It stays in `models()`, so a conversation already on it still
+builds. Claude's aliases name no catalog IDs and mark nothing.
+
 ## Readers
 
 | Reader | Takes one `Arc<CatalogSnapshot>` | Keeps it for |
@@ -282,7 +289,8 @@ the worker with controlled model replies and an in-memory catalog. It checks
 that a late result for a replaced executable never publishes, a failure removes
 the extra choices and a later refresh restores them.
 `crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
-alias identities, image evidence and the unpriced turn refusal.
+alias identities, image evidence, the unpriced turn refusal and the models a
+Codex list leaves unoffered (`spec_catalog_018_*`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
 (`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),

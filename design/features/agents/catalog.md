@@ -77,6 +77,8 @@ A person can pick newly advertised models without waiting for a catalog release.
   Required scenarios: advertised-choices, modality-evidence
 - **CATALOG-017**: A bounded local probe replaces the previous discovery in the audited snapshot, preserves compiled and override metadata and prices, and drops stale additions on failure.
   Required scenarios: refresh-discovery, offline-fallback, discovery-worker
+- **CATALOG-018**: When an adapter's choices are catalog IDs and list every model its account offers (Codex), `agents.list` leaves out the compiled models of its provider that the account did not list, except an override's additions and the agent's configured default. An alias list (Claude) or an empty list hides nothing. Launches still take the whole catalog.
+  Required scenarios: the-picker-hides-what-codex-does-not-offer, claude-aliases-hide-nothing
 
 The worker accepts an injected source of model choices. A late answer for a replaced runtime cannot publish. A failed refresh withdraws additions and a later probe can restore them.
 

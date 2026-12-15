@@ -1605,6 +1605,12 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let ids: Vec<&str> = offered.agents[0]
+        .models
+        .iter()
+        .map(|m| m.model_id.as_str())
+        .collect();
+    assert_eq!(ids, ["gpt-6-astra", "new-choice"]);
     let choice = offered.agents[0]
         .models
         .iter()

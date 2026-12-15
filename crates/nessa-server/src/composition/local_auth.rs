@@ -2642,6 +2642,8 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
                     .filter(|model| {
                         model.provider == provider
                             && (!one_model || &model.model_id == default_model)
+                            && (&model.model_id == default_model
+                                || snapshot.offered(provider, &model.model_id))
                     })
                     .map(|model| {
                         let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);

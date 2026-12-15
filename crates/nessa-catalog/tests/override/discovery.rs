@@ -69,6 +69,85 @@ fn spec_catalog_016_modality_evidence() {
     }
 }
 
+fn codex_list(ids: &[&str]) -> ModelChoices {
+    let rows: Vec<Value> = ids.iter().map(|id| json!({"value":id,"name":id})).collect();
+    ModelChoices::read(AgentId::CODEX, &session(json!(rows)), true, None).unwrap()
+}
+
+fn compiled_openai(service: &nessa_catalog::application::CatalogService) -> Vec<String> {
+    service
+        .catalog()
+        .current()
+        .members()
+        .configured_models()
+        .models()
+        .into_iter()
+        .filter(|m| m.provider == "openai")
+        .map(|m| m.model_id)
+        .collect()
+}
+
+#[test]
+fn spec_catalog_018_the_picker_hides_what_codex_does_not_offer() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let offered = |id: &str| service.catalog().current().offered("openai", id);
+    let compiled = compiled_openai(&service);
+    assert!(compiled.iter().any(|id| id == "gpt-6-astra"));
+
+    service
+        .replace_choices(AgentId::CODEX, Some(codex_list(&["gpt-5.6-terra", "new"])))
+        .unwrap();
+    assert!(!offered("gpt-6-astra") && offered("gpt-5.6-terra") && offered("new"));
+    assert!(service
+        .catalog()
+        .current()
+        .models()
+        .select("openai", "gpt-6-astra")
+        .is_ok());
+    assert!(service
+        .catalog()
+        .current()
+        .offered("anthropic", "claude-opus-5"));
+
+    write_override(ns.path(), &adds("added"));
+    service.refresh().unwrap();
+    assert!(offered("added") && !offered("gpt-6-astra"));
+
+    service
+        .replace_choices(AgentId::CODEX, Some(codex_list(&[])))
+        .unwrap();
+    assert!(offered("gpt-6-astra"));
+
+    service
+        .replace_choices(AgentId::CODEX, Some(codex_list(&["gpt-5.6-terra"])))
+        .unwrap();
+    assert!(!offered("gpt-6-astra"));
+    service.replace_choices(AgentId::CODEX, None).unwrap();
+    assert!(compiled.iter().all(|id| offered(id)));
+}
+
+#[test]
+fn spec_catalog_018_claude_aliases_hide_nothing() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let aliases = ModelChoices::read(
+        AgentId::CLAUDE,
+        &session(json!([{"value":"fable","name":"Fable 5.2"}])),
+        true,
+        None,
+    )
+    .unwrap();
+    assert!(!aliases.is_whole_list());
+    service
+        .replace_choices(AgentId::CLAUDE, Some(aliases))
+        .unwrap();
+    assert!(service
+        .catalog()
+        .current()
+        .offered("anthropic", "claude-opus-5"));
+}
+
 #[test]
 fn spec_catalog_017_refresh_discovery() {
     let ns = private_namespace();
@@ -146,7 +225,12 @@ fn spec_catalog_017_offline_fallback() {
     let agent = AgentId::CODEX;
     let baseline = service.catalog().current();
     let update = |id| service.replace_choices(agent, Some(codex(id, true, None)));
-    assert_eq!(update("gpt-6-astra"), Ok(None));
+    let compiled = compiled_openai(&service);
+    let every: Vec<&str> = compiled.iter().map(String::as_str).collect();
+    assert_eq!(
+        service.replace_choices(agent, Some(codex_list(&every))),
+        Ok(None)
+    );
     assert!(baseline
         .members()
         .same_as(service.catalog().current().members()));

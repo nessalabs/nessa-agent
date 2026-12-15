@@ -36,6 +36,7 @@ pub(super) struct Profile {
     pub forwarded: fn(&AcpConfig) -> BTreeMap<OsString, OsString>,
     pub environment: &'static [(&'static str, &'static str)],
     pub selectable: fn(&str) -> bool,
+    pub whole_list: bool,
     pub native: Option<NativeList>,
 }
 
@@ -126,6 +127,7 @@ impl ModelChoices {
             agent,
             models,
             text_only,
+            whole_list: profile.whole_list,
         })
     }
 }

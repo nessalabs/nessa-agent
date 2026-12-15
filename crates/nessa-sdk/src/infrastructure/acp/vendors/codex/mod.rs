@@ -66,6 +66,7 @@ pub(super) const DISCOVERY: Profile = Profile {
         ("INITIAL_AGENT_MODE", sessions::profile::MODE),
     ],
     selectable: |_| true,
+    whole_list: true,
     native: Some(super::discovery::NativeList {
         args: &["app-server"],
         method: "model/list",

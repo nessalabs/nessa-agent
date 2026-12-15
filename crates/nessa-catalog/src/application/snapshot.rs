@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub struct CatalogMembers {
     models: Arc<ModelCatalog>,
     added: Arc<BTreeSet<(String, String)>>,
+    unoffered: Arc<BTreeSet<(String, String)>>,
     configured: Arc<ModelCatalog>,
     prices: PriceBook,
     runtimes: Arc<RuntimeRules>,
@@ -25,6 +26,7 @@ impl CatalogMembers {
         Self {
             configured: models.clone(),
             added: Arc::new(added),
+            unoffered: Arc::default(),
             models,
             prices,
             runtimes: Arc::new(runtimes),
@@ -39,11 +41,24 @@ impl CatalogMembers {
             return Ok(self);
         }
         let mut models = self.models.models();
+        let mut unoffered = BTreeSet::new();
         for group in choices.values() {
             let Some(entry) = self.agents().get(group.agent()) else {
                 continue;
             };
             let provider = entry.descriptor().catalog_provider;
+            if group.is_whole_list() {
+                unoffered.extend(
+                    models
+                        .iter()
+                        .filter(|m| {
+                            m.provider == provider
+                                && !self.added_by_override(&m.provider, &m.model_id)
+                                && !group.models().iter().any(|row| row.model_id == m.model_id)
+                        })
+                        .map(|m| (m.provider.clone(), m.model_id.clone())),
+                );
+            }
             let mut remaining =
                 256usize.saturating_sub(models.iter().filter(|m| m.provider == provider).count());
             for row in group.models() {
@@ -75,6 +90,7 @@ impl CatalogMembers {
         .map_err(|e| e.to_string())?;
         Ok(Self {
             models: Arc::new(models),
+            unoffered: Arc::new(unoffered),
             ..self
         })
     }
@@ -99,6 +115,12 @@ impl CatalogMembers {
             .contains(&(provider.to_owned(), model_id.to_owned()))
     }
 
+    pub fn offered(&self, provider: &str, model_id: &str) -> bool {
+        !self
+            .unoffered
+            .contains(&(provider.to_owned(), model_id.to_owned()))
+    }
+
     pub fn models(&self) -> &ModelCatalog {
         &self.models
     }
@@ -114,6 +136,7 @@ impl CatalogMembers {
     pub fn same_as(&self, other: &Self) -> bool {
         self.configured.models() == other.configured.models()
             && self.added == other.added
+            && self.unoffered == other.unoffered
             && self.prices.digest() == other.prices.digest()
             && self.models.models() == other.models.models()
             && self.runtimes.as_ref() == other.runtimes.as_ref()
@@ -169,6 +192,10 @@ impl CatalogSnapshot {
 
     pub fn added_by_override(&self, provider: &str, model_id: &str) -> bool {
         self.members.added_by_override(provider, model_id)
+    }
+
+    pub fn offered(&self, provider: &str, model_id: &str) -> bool {
+        self.members.offered(provider, model_id)
     }
 
     pub fn prices(&self) -> &PriceBook {

@@ -71,5 +71,6 @@ pub(super) const DISCOVERY: Profile = Profile {
         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
     ],
     selectable: |value| value != "default",
+    whole_list: false,
     native: None,
 };
