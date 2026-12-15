@@ -2726,6 +2726,9 @@ mod tests {
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
+                "whoami" | "read_transcript" | "search_transcript" | "read_attachment" => {
+                    super::super::transcript_tools::checked(tool, arguments)
+                }
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }
@@ -3069,6 +3072,10 @@ mod tests {
                 "edit_artifact",
                 "list_artifact_comments",
                 "reply_to_artifact_comment",
+                "whoami",
+                "read_transcript",
+                "search_transcript",
+                "read_attachment",
                 "browser_navigate",
                 "browser_act",
                 "browser_tabs",

@@ -45,6 +45,31 @@ pub(super) fn definitions() -> Vec<Value> {
         .collect()
 }
 
+#[cfg(test)]
+pub(super) fn checked(tool: &str, mut arguments: Value) -> Result<(), String> {
+    let args = arguments.as_object_mut().ok_or("invalid_request")?;
+    if args.contains_key("conversationId") || args.values().any(Value::is_null) {
+        return Err("invalid_request".into());
+    }
+    if tool == WHOAMI {
+        return if args.is_empty() {
+            Ok(())
+        } else {
+            Err("invalid_request".into())
+        };
+    }
+    args.insert(
+        "conversationId".into(),
+        json!("00000000-0000-4000-8000-000000000001"),
+    );
+    match tool {
+        READ => parse::<ConversationReadTranscriptParams>(arguments).map(|_| ()),
+        SEARCH => parse::<ConversationSearchTranscriptParams>(arguments).map(|_| ()),
+        ATTACHMENT => parse::<ConversationReadAttachmentParams>(arguments).map(|_| ()),
+        _ => Err("invalid_request".into()),
+    }
+}
+
 pub(super) async fn run(
     service: ConversationService,
     source: ConversationId,

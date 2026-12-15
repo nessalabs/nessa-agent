@@ -1821,9 +1821,9 @@ mod artifact_records {
         LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile,
     };
     use crate::domain::common::value_objects::{MediaType, Sha256Digest};
-    use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-    static FRESH: AtomicU8 = AtomicU8::new(1);
+    static FRESH: AtomicU64 = AtomicU64::new(1);
 
     fn actor() -> ActionContext {
         ActionContext::new("person", "desktop", "send").unwrap()
@@ -1843,6 +1843,8 @@ mod artifact_records {
         }
     }
     fn artifact(lease: &str, turn: Option<&str>) -> NewArtifact {
+        let mut fresh = [0u8; 16];
+        fresh[..8].copy_from_slice(&FRESH.fetch_add(1, Ordering::SeqCst).to_le_bytes());
         NewArtifact {
             source: ArtifactSource::Lease {
                 lease: LeaseId::new(lease).unwrap(),
@@ -1857,7 +1859,7 @@ mod artifact_records {
             .unwrap(),
             actor: actor(),
             recorded_at_ms: 1_700_000_000_000,
-            fresh: ArtifactId::from_bytes([FRESH.fetch_add(1, Ordering::SeqCst); 16]),
+            fresh: ArtifactId::from_bytes(fresh),
             write: crate::application::agent_execution::sessions::ArtifactWrite::Publish,
             request: None,
         }
