@@ -11,6 +11,7 @@
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
+pub mod discovery;
 pub mod kiro;
 pub mod opencode;
 pub mod standard;
@@ -32,6 +33,16 @@ use crate::infrastructure::acp::sessions::AcpConfig;
 use crate::infrastructure::acp::wire::ErrorReading;
 use nessa_types::agents::{AgentDescriptor, AgentId, StandardAcpFacts};
 use std::{path::PathBuf, sync::Arc};
+
+/// Maximum context configured by the bundled desktop profiles.
+pub const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
+/// Maximum output configured by the bundled desktop profiles.
+pub const BUNDLED_OUTPUT_TOKENS: u32 = 64_000;
+
+fn binding_limits() -> TokenLimits {
+    TokenLimits::new(BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS)
+        .expect("valid native profile ceilings")
+}
 
 /// Everything a binding is built from. A request can be kept and bound again,
 /// so a wrapper that adds a credential to each launch builds a fresh binding
@@ -146,6 +157,7 @@ pub(crate) struct Vendor {
     approval_modes: fn(&str) -> &'static [ApprovalModeChoice],
     /// The policy check of an agent that signs in with a kept API key.
     validate_policy: Option<PolicyCheck>,
+    discovery: Option<discovery::Profile>,
     image_defaults: Option<fn() -> Result<ImageInputLimits, MetadataError>>,
 }
 
@@ -157,6 +169,7 @@ type PolicyCheck = fn(&ModelMetadata, TokenLimits, bool) -> Result<(), AgentErro
 pub(crate) const VENDORS: &[Vendor] = &[
     Vendor {
         descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
+        discovery: Some(claude::DISCOVERY),
         errors: &claude::Claude,
         bind: bind_with::<claude::Claude>,
         approval_modes: claude::Claude::approval_modes,
@@ -165,6 +178,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
+        discovery: Some(codex::DISCOVERY),
         errors: &codex::Codex,
         bind: bind_with::<codex::Codex>,
         approval_modes: codex::Codex::approval_modes,
@@ -173,6 +187,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
+        discovery: None,
         errors: &opencode::Opencode,
         bind: bind_with::<opencode::Opencode>,
         approval_modes: opencode::Opencode::approval_modes,
@@ -181,6 +196,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
+        discovery: None,
         errors: &kiro::Kiro,
         bind: bind_with::<kiro::Kiro>,
         approval_modes: kiro::Kiro::approval_modes,
@@ -189,6 +205,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::antigravity::DESCRIPTOR,
+        discovery: None,
         errors: &antigravity::Antigravity,
         bind: bind_with::<antigravity::Antigravity>,
         approval_modes: antigravity::Antigravity::approval_modes,

@@ -24,6 +24,7 @@ mod errors;
 pub mod sessions;
 pub(crate) mod tools;
 
+use super::discovery::Profile;
 use crate::application::agent_execution::agents::UsageLimit;
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use crate::infrastructure::acp::wire::ErrorReading;
@@ -49,4 +50,41 @@ impl ErrorReading for Codex {
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
         crate::infrastructure::acp::wire::StandardAcp.declared_tool_name(params)
     }
+}
+
+pub(super) const DISCOVERY: Profile = Profile {
+    validate: sessions::profile::validate_adapter,
+    documentation: "https://developers.openai.com/codex/models/",
+    forwarded: |_| Default::default(),
+    options: |_| serde_json::json!({}),
+    environment: &[
+        (
+            "CODEX_CONFIG",
+            r#"{"features":{"hooks":false},"notify":[]}"#,
+        ),
+        ("NO_BROWSER", "1"),
+        ("INITIAL_AGENT_MODE", sessions::profile::MODE),
+    ],
+    selectable: |_| true,
+    native: Some(super::discovery::NativeList {
+        args: &["app-server"],
+        method: "model/list",
+        modalities: input_modalities,
+    }),
+};
+
+fn input_modalities(reply: &Value, id: &str) -> Option<bool> {
+    let mut rows = reply["data"]
+        .as_array()?
+        .iter()
+        .filter(|row| row["model"] == id);
+    let row = rows.next()?;
+    if rows.next().is_some() {
+        return None;
+    }
+    let modalities = row["inputModalities"].as_array()?;
+    if !modalities.iter().all(Value::is_string) {
+        return None;
+    }
+    Some(modalities.iter().any(|v| v == "image"))
 }

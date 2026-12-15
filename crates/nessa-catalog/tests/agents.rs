@@ -98,7 +98,11 @@ fn sources(layer: Option<Vec<u8>>, enabled: bool) -> CatalogSources {
             },
         );
     }
-    CatalogSources { layer, enablements }
+    CatalogSources {
+        layer,
+        enablements,
+        ..Default::default()
+    }
 }
 
 fn digest_in(layer: Vec<u8>) -> String {

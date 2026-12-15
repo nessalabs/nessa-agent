@@ -396,6 +396,17 @@ impl CatalogInputs for CompiledBaseline {
         sources: &CatalogSources,
     ) -> Result<CatalogMembers, String> {
         let listing = self.standard(sources)?;
+        let base = self.configured(listing, override_bytes)?;
+        base.with_discovery(&sources.discovery)
+    }
+}
+
+impl CompiledBaseline {
+    fn configured(
+        &self,
+        listing: Listing,
+        override_bytes: Option<&[u8]>,
+    ) -> Result<CatalogMembers, String> {
         let Some(bytes) = override_bytes else {
             return self.build(
                 listing,

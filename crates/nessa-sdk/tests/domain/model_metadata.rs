@@ -383,7 +383,10 @@ fn model_description_preserves_human_and_provider_metadata() {
         true,
     );
     assert_eq!(model.description().display_name(), "Test model");
-    assert_eq!(model.description().knowledge_cutoff().as_str(), "2026-01");
+    assert_eq!(
+        model.description().knowledge_cutoff().unwrap().as_str(),
+        "2026-01"
+    );
     assert_eq!(
         model.description().documentation_url().as_str(),
         "https://example.com/model"

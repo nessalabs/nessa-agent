@@ -1061,3 +1061,40 @@ fn spec_hostrt_013_the_selected_codex_providers_key_reaches_the_default_account_
     assert!(!on_work.credentials.contains_key(OsStr::new("CORP_KEY")));
     assert!(!on_work.process.contains_key(OsStr::new("CORP_KEY")));
 }
+
+#[cfg(unix)]
+#[test]
+fn spec_catalog_010_registered_launch_uses_only_configured_metadata() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_sdk::application::model_catalog::ModelChoices;
+    use serde_json::json;
+
+    let agent = AgentId::CODEX;
+    let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
+    let known = "gpt-6-astra";
+    let session = json!({"configOptions":[{"id":"model","type":"select","options":[
+        {"value":known,"name":"Known"}, {"value":"local","name":"Local"}
+    ]}]});
+    let native = json!({"data":[{"model":known,"inputModalities":["text"]}]});
+    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+
+    assert!(image_limits_for(&snapshot, agent, known).is_none());
+    assert!(model_by_id(agent, &snapshot, known, true)
+        .unwrap()
+        .image_input()
+        .is_some());
+    assert!(model_by_id(agent, &snapshot, "local", true).is_err());
+    assert!(model_by_id(agent, &snapshot, "local", false).is_ok());
+}

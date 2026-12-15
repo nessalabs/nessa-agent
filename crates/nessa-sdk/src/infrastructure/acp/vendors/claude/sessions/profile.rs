@@ -137,7 +137,9 @@ impl ClaudeProfile {
         self
     }
 }
-fn forwarded_session_settings(config: &AcpConfig) -> impl Iterator<Item = (&String, &Value)> {
+pub(crate) fn forwarded_session_settings(
+    config: &AcpConfig,
+) -> impl Iterator<Item = (&String, &Value)> {
     config.provider_settings.session.iter().filter(|(key, _)| {
         crate::infrastructure::acp::sessions::PROVIDER_SESSION_KEYS.contains(&key.as_str())
     })
@@ -212,13 +214,7 @@ impl AcpProfile for ClaudeProfile {
     }
 
     fn validate_initialize(&self, result: &Value) -> Result<(), AgentError> {
-        let shipped = nessa_agent_launch::vendors::claude::adapter();
-        if result.pointer("/agentInfo/version").and_then(Value::as_str)
-            != Some(shipped.version.as_str())
-        {
-            return Err(protocol("requires the Claude ACP adapter Nessa ships"));
-        }
-        Ok(())
+        validate_adapter(result)
     }
     fn new_session_params(
         &self,
@@ -465,4 +461,14 @@ impl AcpProfile for ClaudeProfile {
             &self.mcp_prefixes,
         );
     }
+}
+
+pub(crate) fn validate_adapter(result: &Value) -> Result<(), AgentError> {
+    let shipped = nessa_agent_launch::vendors::claude::adapter();
+    if result.pointer("/agentInfo/version").and_then(Value::as_str)
+        != Some(shipped.version.as_str())
+    {
+        return Err(protocol("requires the Claude ACP adapter Nessa ships"));
+    }
+    Ok(())
 }

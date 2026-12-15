@@ -46,7 +46,7 @@ use crate::{
 };
 use nessa_protocol::{agents::AgentId, conversation::domain::ConversationApprovalMode};
 
-const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
+pub(super) const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub(super) struct CurrentAgentResolver {

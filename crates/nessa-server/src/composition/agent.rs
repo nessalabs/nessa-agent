@@ -36,6 +36,8 @@
 //! up here, which is a fact about this installation and not about the machine —
 //! rather than substituted for at startup.
 #[cfg(unix)]
+use super::host_adapter::HostAdapter;
+#[cfg(unix)]
 use crate::agents::application::AgentCredentialSource;
 #[cfg(unix)]
 use crate::agents::application::Capture;
@@ -57,6 +59,8 @@ use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
 use nessa_sdk::domain::agent_execution::permissions::{
     PermissionDeadlinePolicy, MAX_PERMISSION_DEADLINE,
 };
+#[cfg(unix)]
+use nessa_sdk::infrastructure::acp::sessions::AcpConfig;
 #[cfg(unix)]
 use nessa_sdk::{
     application::agent_execution::providers::{ApprovalMode, UserImageSource},
@@ -409,9 +413,6 @@ pub(super) fn agent_search_path(
     std::env::join_paths(entries).ok().or(inherited)
 }
 
-pub(super) const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
-pub(super) const BUNDLED_OUTPUT_TOKENS: u32 = 64_000;
-
 fn context_tokens() -> u32 {
     100_000
 }
@@ -514,6 +515,29 @@ fn credential_environment(agent: AgentId) -> BTreeMap<OsString, OsString> {
     environment
 }
 
+#[cfg(unix)]
+pub(super) fn discovery_config(
+    agent: AgentId,
+    capture: &Capture,
+    config: &AgentsConfig,
+    adapter: HostAdapter,
+) -> AcpConfig {
+    let mut environment = build::environment(agent, capture, credential_environment(agent));
+    environment.process.extend(adapter.environment);
+    let (environment, settings) =
+        build::on_account(agent, None, environment, |name| std::env::var_os(name));
+    let mut acp = build::launch_configuration(
+        config,
+        &adapter.runtime,
+        config.workspace.clone(),
+        environment.process,
+        environment.credentials,
+        None,
+    );
+    acp.provider_settings = settings;
+    acp
+}
+
 /// Exactly what a launched agent's environment is, for anything that has to
 /// ask about the agent rather than start it.
 ///
@@ -590,7 +614,7 @@ pub(super) fn model(
     catalog: &CatalogSnapshot,
     runtime: &AgentRuntime,
 ) -> Result<ModelMetadata, RunError> {
-    model_by_id(agent, catalog, &runtime.model)
+    model_by_id(agent, catalog, &runtime.model, false)
 }
 
 #[cfg(unix)]
@@ -598,10 +622,15 @@ fn model_by_id(
     agent: AgentId,
     catalog: &CatalogSnapshot,
     model_id: &str,
+    registered: bool,
 ) -> Result<ModelMetadata, RunError> {
+    let models = if registered {
+        catalog.members().configured_models()
+    } else {
+        catalog.models()
+    };
     let model = ModelMetadata::from_dto(
-        catalog
-            .models()
+        models
             .select(catalog_provider(agent, catalog), model_id)
             .map_err(|e| RunError::Agent(e.to_string()))?,
         catalog.agents(),
@@ -648,7 +677,7 @@ pub(super) fn image_limits_for(
     agent: AgentId,
     model_id: &str,
 ) -> Option<ImageInputLimits> {
-    let limits = model_by_id(agent, catalog, model_id)
+    let limits = model_by_id(agent, catalog, model_id, false)
         .ok()?
         .image_input()
         .cloned()?;
@@ -1803,7 +1832,10 @@ pub(super) mod build {
                     "a keyed agent's policy was supplied to another agent".into(),
                 ));
             }
-            None => super::model(agent, &dependencies.catalog.current(), runtime)?,
+            None => {
+                let snapshot = dependencies.catalog.current();
+                super::model_by_id(agent, &snapshot, &runtime.model, config.account.is_some())?
+            }
         };
         let workspace = config
             .workspace

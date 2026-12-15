@@ -10,7 +10,11 @@ use nessa_types::agents::runtimes::{AgentRuntimeStatus, CatalogRevision, Snapsho
 use std::sync::Mutex;
 use tokio::sync::watch;
 
+#[path = "host_adapter/discovery.rs"]
+mod discovery_tests;
+
 struct FakeRuntimes {
+    follows_catalog: bool,
     program: Mutex<PathBuf>,
     inode: Mutex<u64>,
     status: Mutex<AgentRuntimeStatus>,
@@ -20,7 +24,12 @@ struct FakeRuntimes {
 
 impl FakeRuntimes {
     fn ready(agent: AgentId, program: &str) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new(Self::installed(agent, program))
+    }
+
+    fn installed(agent: AgentId, program: &str) -> Self {
+        Self {
+            follows_catalog: false,
             program: Mutex::new(PathBuf::from(program)),
             inode: Mutex::new(1),
             status: Mutex::new(AgentRuntimeStatus {
@@ -30,7 +39,7 @@ impl FakeRuntimes {
             }),
             changes: watch::channel(()).0,
             pin_changes: Mutex::new(Vec::new()),
-        })
+        }
     }
 }
 
@@ -65,7 +74,7 @@ impl HostRuntimes for FakeRuntimes {
         _: AgentId,
         admission: &CatalogAdmission,
     ) -> Result<AdmittedRuntime, RuntimeRefusal> {
-        if admission.snapshot().id() > SnapshotId::FIRST {
+        if !self.follows_catalog && admission.snapshot().id() > SnapshotId::FIRST {
             return Err(RuntimeRefusal::Blocked);
         }
         let program = self.program.lock().unwrap().clone();
@@ -914,6 +923,7 @@ fn quokka_members(
         &CatalogSources {
             layer: Some(serde_json::to_vec(&layer).unwrap()),
             enablements,
+            ..Default::default()
         },
     )
     .unwrap()

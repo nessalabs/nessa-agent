@@ -163,6 +163,7 @@ impl CatalogAudit for DurableCatalogAudit {
             CatalogChangeCause::GatewayStart | CatalogChangeCause::OverrideFileChanged => {
                 ("override.json", "operator_file")
             }
+            CatalogChangeCause::ModelDiscovery(_) => ("model choices", "local_adapter"),
             CatalogChangeCause::AgentLayerChanged => ("agent layer", "catalog_source"),
             CatalogChangeCause::AgentEnablement => ("agent enablement", "enablement_command"),
         };

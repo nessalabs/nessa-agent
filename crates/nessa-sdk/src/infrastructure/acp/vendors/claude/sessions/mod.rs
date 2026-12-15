@@ -22,6 +22,7 @@
 mod configuration;
 mod deletion;
 mod launch;
+pub(crate) use launch::forwarded_environment;
 #[cfg(test)]
-pub(crate) use launch::{forwarded_environment, output_budget};
+pub(crate) use launch::output_budget;
 pub(crate) mod profile;

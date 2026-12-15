@@ -17,4 +17,4 @@
 //! `deletion` says what a successful `session/delete` means for Codex: the
 //! adapter archives the thread, which is not erasing it.
 mod launch;
-mod profile;
+pub(crate) mod profile;
