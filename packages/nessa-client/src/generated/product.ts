@@ -4806,42 +4806,76 @@ export interface GithubFeedCheckRun {
 }
 /** A GitHub issue shown in the unified Issues & Pull requests view. */
 export interface GithubFeedIssue {
+  /** Repository issue number. */
   number: number
+  /** Repository full name in `owner/name` form. */
   repository: string
+  /** Issue title. */
   title: string
+  /** Issue body text, truncated to fit the feed payload. */
   body: string
+  /** Current issue state. */
   state: "open" | "closed"
+  /** Label names attached to the issue. */
   labels: string[]
+  /** Primary assignee GitHub login, when assigned. */
   assignee?: string
+  /** GitHub login of the issue author. */
   author: string
+  /** Number of comments on the issue. */
   comments: number
+  /** Reference to a linked pull request, when present. */
   linkedPr?: string
+  /** Creation time in Unix epoch milliseconds. */
   createdAtMs: number
+  /** Last update time in Unix epoch milliseconds. */
   updatedAtMs: number
+  /** GitHub web URL for the issue. */
   url: string
 }
 /** A GitHub pull request shown in the unified Issues & Pull requests view. */
 export interface GithubFeedPull {
+  /** Repository pull request number. */
   number: number
+  /** Repository full name in `owner/name` form. */
   repository: string
+  /** Pull request title. */
   title: string
+  /** Pull request description, truncated to fit the feed payload. */
   body: string
+  /** Current pull request state. */
   state: "open" | "draft" | "merged" | "closed"
+  /** Summary review status for the pull request. */
   review: "required" | "changes" | "approved"
+  /** GitHub logins of requested or active reviewers. */
   reviewers: string[]
+  /** Rollup status of CI checks on the head commit. */
   checks: "pass" | "fail" | "pending"
+  /** Individual CI check runs on the pull request head commit. */
   checkRuns: GithubFeedCheckRun[]
+  /** GitHub login of the pull request author. */
   author: string
+  /** Head branch name. */
   branch: string
+  /** Base target branch name. */
   base: string
+  /** Total lines added in the pull request. */
   additions: number
+  /** Total lines deleted in the pull request. */
   deletions: number
+  /** Linked issue number, when present. */
   linkedIssue?: number
+  /** True when the pull request has merge conflicts with its base branch. */
   hasConflicts: boolean
+  /** Number of comments on the pull request. */
   comments: number
+  /** Label names attached to the pull request. */
   labels: string[]
+  /** Creation time in Unix epoch milliseconds. */
   createdAtMs: number
+  /** Last update time in Unix epoch milliseconds. */
   updatedAtMs: number
+  /** GitHub web URL for the pull request. */
   url: string
 }
 /** Issues and pull requests read from the signed-in GitHub account (github.feed). */
@@ -4850,63 +4884,92 @@ export interface GithubFeedResult {
   viewerLogin: string
   /** Repositories included in this feed. */
   repositories: string[]
+  /** Issues returned for the feed. */
   issues: GithubFeedIssue[]
+  /** Pull requests returned for the feed. */
   pullRequests: GithubFeedPull[]
   /** True when the feed was trimmed to fit the frame or repository cap. */
   truncated: boolean
+  /** Time the feed was fetched in Unix epoch milliseconds. */
   fetchedAtMs: number
 }
 /** Parameters for github.comments. */
 export interface GithubCommentsParams {
+  /** Repository full name in `owner/name` form. */
   repository: string
+  /** Issue or pull request number. */
   number: number
 }
 /** A comment on a GitHub issue or pull request. */
 export interface GithubFeedComment {
+  /** Numeric GitHub comment identifier. */
   id: number
+  /** GitHub login of the comment author. */
   author: string
+  /** Avatar image URL for the comment author, when available. */
   authorAvatarUrl?: string
+  /** Markdown comment body. */
   body: string
+  /** Creation time in Unix epoch milliseconds. */
   createdAtMs: number
+  /** Last update time in Unix epoch milliseconds. */
   updatedAtMs: number
+  /** GitHub web URL for the comment. */
   url: string
+  /** Number of thumbs-up reactions on the comment, when reported. */
   likesCount?: number
 }
 /** Comments for a GitHub issue or pull request (github.comments). */
 export interface GithubCommentsResult {
+  /** Comments on the issue or pull request. */
   comments: GithubFeedComment[]
+  /** True when more comments exist beyond the returned cap. */
   truncated: boolean
 }
 /** Parameters for github.addComment. */
 export interface GithubAddCommentParams {
+  /** Repository full name in `owner/name` form. */
   repository: string
+  /** Issue or pull request number. */
   number: number
+  /** Markdown body of the new comment. */
   body: string
 }
 /** Created comment returned by github.addComment. */
 export interface GithubAddCommentResult {
+  /** The newly created GitHub comment. */
   comment: GithubFeedComment
 }
 /** Parameters for github.reactComment. */
 export interface GithubReactCommentParams {
+  /** Repository full name in `owner/name` form. */
   repository: string
+  /** Numeric identifier of the comment to react to. */
   commentId: number
+  /** GitHub reaction content identifier. */
   content: "+1" | "-1" | "laugh" | "confused" | "heart" | "hooray" | "rocket" | "eyes"
 }
 /** Created reaction returned by github.reactComment. */
 export interface GithubReactCommentResult {
+  /** Numeric GitHub reaction identifier. */
   id: number
+  /** GitHub reaction content identifier. */
   content: string
+  /** True when a new reaction was created rather than already existing. */
   created: boolean
 }
 /** Parameters for github.unreactComment. */
 export interface GithubUnreactCommentParams {
+  /** Repository full name in `owner/name` form. */
   repository: string
+  /** Numeric identifier of the comment. */
   commentId: number
+  /** Numeric identifier of the reaction to remove. */
   reactionId: number
 }
 /** Result returned by github.unreactComment. */
 export interface GithubUnreactCommentResult {
+  /** True when the reaction was removed. */
   removed: boolean
 }
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */

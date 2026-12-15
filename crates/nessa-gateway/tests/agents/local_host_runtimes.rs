@@ -283,7 +283,10 @@ async fn the_login_path_copy_wins_and_is_admitted_with_the_captured_environment(
     world.runtimes.recheck(None).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
-    assert_eq!(status.path.as_deref(), Some("/login/opencode"));
+    assert_eq!(
+        status.path.as_deref().map(Path::new),
+        Some(Path::new("/login/opencode"))
+    );
     let admitted = world
         .runtimes
         .admit(opencode(), &world.catalog.admission())
@@ -307,7 +310,10 @@ async fn a_failed_capture_falls_back_to_the_process_path_and_says_unresolved_whe
     world.runtimes.recheck(Some(opencode())).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
-    assert_eq!(status.path.as_deref(), Some("/process/opencode"));
+    assert_eq!(
+        status.path.as_deref().map(Path::new),
+        Some(Path::new("/process/opencode"))
+    );
     assert!(world
         .runtimes
         .admit(opencode(), &world.catalog.admission())
@@ -554,7 +560,10 @@ async fn spec_hostrt_003_pin_changed_before_spawn() {
         RuntimeRefusal::Changed
     );
     let status = settle(&world).await;
-    assert_eq!(status.path.as_deref(), Some("/pinned/opencode"));
+    assert_eq!(
+        status.path.as_deref().map(Path::new),
+        Some(Path::new("/pinned/opencode"))
+    );
     assert_eq!(
         world
             .runtimes
@@ -572,7 +581,10 @@ async fn an_older_copy_first_on_the_path_is_shadowed_by_a_newer_one_and_never_ad
     world.probe.install("/process/opencode", 2, IN_BAND);
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Shadowed);
-    assert_eq!(status.newer_path.as_deref(), Some("/process/opencode"));
+    assert_eq!(
+        status.newer_path.as_deref().map(Path::new),
+        Some(Path::new("/process/opencode"))
+    );
     assert_eq!(
         world
             .runtimes
@@ -656,16 +668,21 @@ async fn spec_hostrt_005_unanswered_version_asked_again() {
 
 #[tokio::test]
 async fn the_version_question_searches_the_folder_the_program_was_found_in_first() {
-    let world = world(login(&[Path::new("/login")]), &["/process"]);
-    world.probe.install("/process/opencode", 1, IN_BAND);
+    #[cfg(windows)]
+    let (login_dir, process_dir, installed) = (r"C:\login", r"C:\process", r"C:\process\opencode");
+    #[cfg(not(windows))]
+    let (login_dir, process_dir, installed) = ("/login", "/process", "/process/opencode");
+
+    let world = world(login(&[Path::new(login_dir)]), &[process_dir]);
+    world.probe.install(installed, 1, IN_BAND);
     settle(&world).await;
     let asked = world.probe.search_paths.lock().unwrap().clone();
     assert_eq!(
         asked.last().unwrap(),
         &[
-            PathBuf::from("/process"),
-            PathBuf::from("/login"),
-            PathBuf::from("/process")
+            PathBuf::from(process_dir),
+            PathBuf::from(login_dir),
+            PathBuf::from(process_dir)
         ]
     );
 }
@@ -829,7 +846,10 @@ async fn spec_hostrt_042_multiplexer_answers_by_name() {
     world.runtimes.recheck(None).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
-    assert_eq!(status.path.as_deref(), Some("/login/opencode"));
+    assert_eq!(
+        status.path.as_deref().map(Path::new),
+        Some(Path::new("/login/opencode"))
+    );
     assert!(world
         .probe
         .asked
@@ -906,8 +926,8 @@ async fn spec_hostrt_041_fallback_past_long_path() {
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
     assert_eq!(
-        status.path.as_deref(),
-        Some("/home/person/.opencode/bin/opencode")
+        status.path.as_deref().map(Path::new),
+        Some(Path::new("/home/person/.opencode/bin/opencode"))
     );
     let asked = world.probe.asked.lock().unwrap().clone();
     assert!(!asked.is_empty());
