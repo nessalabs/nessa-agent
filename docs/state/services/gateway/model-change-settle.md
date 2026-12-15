@@ -4,7 +4,7 @@ title: Settle a model change before an agent opens
 kind: statechart
 status: implemented
 parent: gateway
-sourceRevision: "626ab8f52b56beefe726e277a961f6a549d70206"
+sourceRevision: "ff67259dfc53ee4b15046090402991cf7f310ab7"
 summary: The gateway settles each selection against SDK history before admitting
   a turn. An idle conversation can carry its history to a new session when a
   live change is unavailable or safely declined. Retries keep the original mode
@@ -193,7 +193,8 @@ The source review covered issued lease cleanup and bounded history recovery
 for issue #2268. The focused tests cover replay on cold history and a panic
 after an issuance write commits. The uncommitted follow-up also covers
 live-only submissions, guarded answer recovery from SDK evidence, bound switch identities, invalidation
-replay and usage-limit settlement against cold history. Its source checkpoint awaits the implementation commit.
+replay and usage-limit settlement against cold history. The source checkpoint
+covers the reviewed gateway settlement and recovery paths.
 
 The seven negative controls are registered in
 [gateway-host.mjs](../../../../scripts/state-docs/probes/gateway-host.mjs) and
