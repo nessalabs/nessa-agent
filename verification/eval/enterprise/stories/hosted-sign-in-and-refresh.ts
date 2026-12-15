@@ -224,16 +224,20 @@ export default story(
             async () => {
               const at = new URL(webPage.url())
               if (at.origin !== origin || at.searchParams.has("code")) return false
-              const status = await webPage.evaluate(
-                async () =>
-                  (
-                    await fetch("/browser/check", {
-                      method: "POST",
-                      headers: { "x-nessa-browser": "1" },
-                    })
-                  ).status,
-              )
-              return status === 204
+              try {
+                const status = await webPage.evaluate(
+                  async () =>
+                    (
+                      await fetch("/browser/check", {
+                        method: "POST",
+                        headers: { "x-nessa-browser": "1" },
+                      })
+                    ).status,
+                )
+                return status === 204
+              } catch {
+                return false
+              }
             },
             (signedIn) => signedIn,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),

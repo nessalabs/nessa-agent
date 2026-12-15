@@ -117,6 +117,7 @@ impl<B: NativeBrowser> Children<B> {
         &mut self.backend
     }
 
+    #[cfg(unix)]
     pub(super) fn load_key(&self, key: &str, url: &str) -> Result<(), String> {
         let child = self
             .live
@@ -137,6 +138,7 @@ impl<B: NativeBrowser> Children<B> {
         self.live.keys().cloned().collect()
     }
 
+    #[cfg(unix)]
     pub(super) fn contains(&self, key: &str) -> bool {
         self.live.contains_key(key)
     }

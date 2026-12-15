@@ -49,6 +49,7 @@ export type RunOptions = {
   readonly seed: number
   readonly shard: { readonly index: number; readonly count: number }
   readonly retries: number
+  readonly concurrency?: number
   readonly profile: ProfileName | undefined
   readonly engine: Engine | undefined
   readonly changedFrom: string | undefined
@@ -85,6 +86,7 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
       seed: { type: "string" },
       shard: { type: "string" },
       retries: { type: "string" },
+      concurrency: { type: "string" },
       profile: { type: "string" },
       engine: { type: "string" },
       "changed-from": { type: "string" },
@@ -110,12 +112,18 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
   const retries = Number(values.retries ?? "0")
   if (!Number.isInteger(retries) || retries < 0)
     throw new Error(`--retries takes a count, not ${values.retries}`)
+  const concurrency = Number(values.concurrency ?? "1")
+  if (!Number.isInteger(concurrency) || concurrency < 1)
+    throw new Error(
+      `--concurrency takes a whole number above 0, not ${values.concurrency}`,
+    )
   return {
     only: values.only ?? [],
     tier: tier as Tier | undefined,
     seed,
     shard: values.shard === undefined ? { index: 1, count: 1 } : parseShard(values.shard),
     retries,
+    concurrency,
     profile: profile as ProfileName | undefined,
     engine,
     changedFrom,
@@ -481,13 +489,33 @@ export async function runChecks(
   options: RunOptions,
   dependencies: RunDependencies,
 ): Promise<readonly TaggedCase[]> {
-  const cases: TaggedCase[] = []
   const areaStarted = new Map<string, number>()
-  for (const entry of planned) {
-    cases.push(...(await runOne(entry, options, dependencies, areaStarted)))
-    dependencies.record?.(cases)
+  const concurrency = Math.max(
+    1,
+    Math.min(options.concurrency ?? 1, Math.max(1, planned.length)),
+  )
+  if (concurrency <= 1) {
+    const cases: TaggedCase[] = []
+    for (const entry of planned) {
+      cases.push(...(await runOne(entry, options, dependencies, areaStarted)))
+      dependencies.record?.(cases)
+    }
+    return cases
   }
-  return cases
+  const slots: (readonly TaggedCase[] | undefined)[] = new Array(planned.length)
+  let cursor = 0
+  const snapshot = () => slots.flatMap((slot) => (slot === undefined ? [] : slot))
+  const worker = async () => {
+    while (cursor < planned.length) {
+      const index = cursor++
+      const entry = planned[index]
+      if (entry === undefined) break
+      slots[index] = await runOne(entry, options, dependencies, areaStarted)
+      dependencies.record?.(snapshot())
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, () => worker()))
+  return snapshot()
 }
 
 export type TierFloor = {

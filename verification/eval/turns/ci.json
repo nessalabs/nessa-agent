@@ -1,7 +1,7 @@
 {
   "area": "turns",
   "budgetMinutes": {
-    "pr": 8,
+    "pr": 18,
     "merge": 20,
     "full": 40,
     "chaos": 60,

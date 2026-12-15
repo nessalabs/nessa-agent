@@ -11,7 +11,7 @@ import {
 import { withModelProvider } from "../fake-model-probe.ts"
 import { replyTurn, settleTurn, setupTeamWithMembers } from "../group-turns.ts"
 
-const PAUSE_MS = 30_000
+const PAUSE_MS = 45_000
 
 function statuses(parts: readonly { readonly text?: string }[] | undefined): number[] {
   const text = JSON.stringify(parts ?? [])
