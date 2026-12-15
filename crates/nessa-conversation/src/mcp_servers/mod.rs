@@ -48,6 +48,7 @@ pub mod infrastructure;
 pub mod owner_ask;
 #[cfg(unix)]
 mod plan_tool;
+#[cfg(unix)]
 mod transcript_tools;
 
 #[cfg(all(test, unix))]
