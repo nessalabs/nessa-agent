@@ -14,9 +14,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parents[1]
+PRODUCT = json.loads((ROOT / "protocol/product/v1.json").read_text())
+WIRE = Draft202012Validator(
+    json.loads((ROOT / "protocol/providers/v1.json").read_text()),
+    registry=Registry().with_resource(PRODUCT["$id"], Resource.from_contents(PRODUCT)),
+)
 FIXTURE = ROOT / "crates/nessa-gateway/tests/providers/board.py"
 SCOPE = "synthetic-team-42"
 PROJECT = {"projectId": "default"}
@@ -92,6 +99,12 @@ class Github(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+def distinct_members(pairs):
+    value = dict(pairs)
+    assert len(value) == len(pairs)
+    return value
+
+
 def check_wire(program, scope, expected=None, *, challenge=None, writable=False, partial=False):
     request = dict(v=1, id="test", direction="request", op="open", body=dict(scope=scope))
     frames = [request]
@@ -104,7 +117,7 @@ def check_wire(program, scope, expected=None, *, challenge=None, writable=False,
         env={},
         capture_output=True,
         input="".join(json.dumps(frame) + "\n" for frame in frames),
-        text=True,
+        encoding="utf-8",
         check=True,
         timeout=10,
     )
@@ -116,30 +129,22 @@ def check_wire(program, scope, expected=None, *, challenge=None, writable=False,
     else:
         assert lines.pop() == ""
     assert len(lines) == len(frames)
-    reply = json.loads(lines[0])
-    assert reply["v"] == 1 and reply["id"] == request["id"]
-    if expected:
-        assert reply["direction"] == "failure" and reply["code"] == expected
-    else:
-        assert reply["direction"] == "reply" and reply["op"] == "open"
-        assert reply["classification"] == "shareable"
-        capabilities = ["poll", "read"] + (["writeBack"] if writable else [])
-        assert sorted(reply["body"]["capabilities"]) == capabilities
-    if challenge and op == "changed":
-        page = json.loads(lines[1])
-        assert page == dict(
-            v=1,
-            id="challenge",
-            direction="reply",
-            op=op,
-            classification="shareable",
-            body=page["body"],
-        )
-        return page["body"]
-    if challenge:
-        assert json.loads(lines[1]) == dict(
-            v=1, id="challenge", direction="failure", code="unsupported"
-        )
+    for line, frame in zip(lines, frames, strict=True):
+        assert len(line.encode()) < 1024 * 1024
+        reply = json.loads(line, object_pairs_hook=distinct_members)
+        assert WIRE.is_valid(reply) and type(reply["v"]) is int
+        assert reply["id"] == frame["id"]
+        if expected:
+            assert reply["direction"] == "failure" and reply["code"] == expected
+        elif frame["op"] in ("open", "changed"):
+            assert reply["direction"] == "reply" and reply["op"] == frame["op"]
+            assert reply["classification"] == "shareable"
+            if frame["op"] == "changed":
+                return reply["body"]
+            capabilities = ["poll", "read"] + (["writeBack"] if writable else [])
+            assert sorted(reply["body"]["capabilities"]) == capabilities
+        else:
+            assert reply["direction"] == "failure" and reply["code"] == "unsupported"
 
 
 def check_github_writes_off(program, scope, checkpoint, card):

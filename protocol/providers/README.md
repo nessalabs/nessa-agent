@@ -349,7 +349,7 @@ checkout, or review writes are enabled.
 
 ## Test a standalone polling fixture
 
-Use Linux, Python 3.12 with `websockets==16.0`, and a matching Nessa
+Use Linux, Python 3.12 with `websockets==16.0` and `jsonschema==4.26.0`, and a matching Nessa
 binary. From a clean checkout, build the host once with
 `cargo build --locked -p nessa-server --bin nessa` or point the command
 below at the directory containing a prebuilt host. The example requires
@@ -390,7 +390,8 @@ is the reference for the following fixture sequence.
 | `contract-rollback`, `contract-resume` | Replay that complete page with one put adding Next, no more pages. The host injects a commit abort on the first retry |
 | `contract-move` | Rename Original to Moved at another address and place Replacement at the old address |
 
-The runner also sends `open` and `changed` directly with the saved cursor
+Direct response checks reject duplicate keys and validate each frame against
+the v1 schema before testing its meaning. The runner also sends `open` and `changed` directly with the saved cursor
 for these three scenarios. Restoring the final brace must produce the same
 JSON reply as both retries. Silence fails. The resumed board must commit
 the same cursor, handle, address and version.
@@ -409,7 +410,7 @@ conditional write and GitHub cases.
 
 ## Run the shared Product fixtures
 
-On Linux with Python 3.12, `websockets` 16, `/usr/bin/python3` for the
+On Linux with the same Python dependencies as above, `/usr/bin/python3` for the
 fake, and the repository Rust toolchain, run from the checkout root.
 Point the runner at the fresh build directory if your target path differs.
 
