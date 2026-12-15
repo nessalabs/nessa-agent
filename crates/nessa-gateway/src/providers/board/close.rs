@@ -13,7 +13,7 @@ pub(crate) struct Intent {
 
 pub(super) fn token(probe: &Probe, handle: &str, version: &str) -> Result<String, Unavailable> {
     let registration = probe.binding.as_ref().ok_or(Unavailable)?.registration;
-    let key = json!(["close-v1", registration, handle, version]);
+    let key = json!(["close-v1", registration.to_string(), handle, version]);
     Ok(hex::encode(Sha256::digest(key.to_string())))
 }
 
