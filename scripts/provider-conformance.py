@@ -92,7 +92,7 @@ class Github(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def check_wire(program, scope, expected=None, *, challenge=None, writable=False):
+def check_wire(program, scope, expected=None, *, challenge=None, writable=False, partial=False):
     request = dict(v=1, id="test", direction="request", op="open", body=dict(scope=scope))
     frames = [request]
     if challenge:
@@ -109,8 +109,13 @@ def check_wire(program, scope, expected=None, *, challenge=None, writable=False)
         timeout=10,
     )
     assert not result.stderr and SECRET not in result.stdout
-    lines = result.stdout.splitlines()
-    assert result.stdout.endswith("\n") and len(lines) == len(frames)
+    lines = result.stdout.split("\n")
+    if partial:
+        assert lines[-1] and not result.stdout.endswith("\n")
+        lines[-1] += "}"
+    else:
+        assert lines.pop() == ""
+    assert len(lines) == len(frames)
     reply = json.loads(lines[0])
     assert reply["v"] == 1 and reply["id"] == request["id"]
     if expected:
@@ -120,6 +125,17 @@ def check_wire(program, scope, expected=None, *, challenge=None, writable=False)
         assert reply["classification"] == "shareable"
         capabilities = ["poll", "read"] + (["writeBack"] if writable else [])
         assert sorted(reply["body"]["capabilities"]) == capabilities
+    if challenge and op == "changed":
+        page = json.loads(lines[1])
+        assert page == dict(
+            v=1,
+            id="challenge",
+            direction="reply",
+            op=op,
+            classification="shareable",
+            body=page["body"],
+        )
+        return page["body"]
     if challenge:
         assert json.loads(lines[1]) == dict(
             v=1, id="challenge", direction="failure", code="unsupported"
@@ -272,8 +288,9 @@ def check_write_denial(root, program, scope, call, issue):
     (root / "scenario").write_text("close-ok")
     check_wire(program, scope, writable=True)
     (card,) = call("issue.list", BOARD)["providerBoard"]["issues"]
-    assert card["issueId"] == issue and card["closeToken"]
-    params = dict(**BOARD, issueId=issue, closeToken=card["closeToken"])
+    token = card.pop("closeToken")
+    assert token and card == issue
+    params = dict(**BOARD, issueId=issue["issueId"], closeToken=token)
     call("providers.closeIssue", params, error="forbidden")
     assert not (root / "dispatch").exists()
     assert (root / "upstream").read_text() == "v1"
@@ -299,7 +316,19 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
                     )
                 else:
                     db.execute("DROP TRIGGER interrupt")
-        check_wire(program, scope, faults.get(mode))
+        if not http and mode in ("partial", "rollback", "resume"):
+            page = check_wire(
+                program,
+                scope,
+                challenge=("changed", {"cursor": checkpoint["cursor"]}),
+                partial=mode == "partial",
+            )
+            if mode == "partial":
+                replay = page
+            else:
+                assert page == replay
+        else:
+            check_wire(program, scope, faults.get(mode))
         with gateway(binary, opts, port) as (_, call):
             if mode == "first":
                 source = dict(kind="provider", providerId="contract")
@@ -325,7 +354,7 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
             if mode == "first":
                 assert set(cards) == {"Original"}
                 if denial:
-                    check_write_denial(root, program, scope, call, cards["Original"])
+                    check_write_denial(root, program, scope, call, listing["issues"][0])
                 if http:
                     check_github_writes_off(program, scope, current, listing["issues"][0])
             else:
@@ -335,6 +364,18 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
                     expected = {"Original", "Next"}
                     if http:
                         expected.update(f"Card {i}" for i in range(2, 7))
+                    else:
+                        assert current["cursor"] == replay["cursor"] and replay["more"] is False
+                        (change,) = replay["changes"]
+                        target = current["descriptors"][change["handle"]]
+                        assert target["id"] == cards["Next"]
+                        assert change == dict(
+                            kind="put",
+                            contentKind="issue",
+                            handle=change["handle"],
+                            version=target["active"]["version"],
+                            address=dict(scope=scope, item=target["active"]["item"]),
+                        )
                     assert set(cards) == expected
                 else:
                     assert cards["Replacement"] not in previous.values()

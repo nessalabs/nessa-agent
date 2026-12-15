@@ -42,6 +42,8 @@ if mode == "links-bad-file":
     metadata["threads"][0]["anchor"]["file"] = "missing"
 if mode == "links-bad-verdict":
     metadata["verdicts"][0]["revision"] = "missing"
+if mode.startswith("close-"):
+    card["title"] = "Original"
 if linked:
     card["reviewHandles"] = [] if mode == "links-empty" else [review["handle"]]
 contract = mode.startswith("contract-")

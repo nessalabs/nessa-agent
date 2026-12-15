@@ -407,7 +407,7 @@ and PROVIDER-020 together. The polling fixtures share the same board assertions.
 | Optional write denial | A write-capable fixture yields a real close token. The default Cedar policy denies close before dispatch and records the denial |
 | Restart after a partial scan | Resume the committed cursor, retain previous IDs and append exactly one page receipt |
 | Revoked or rate limited | Distinct provider codes, unavailable Product sync and read, unchanged checkpoint |
-| Interrupted upstream response | No committed change, then resume and project the complete page once |
+| Interrupted upstream response | Verify the interrupted fixture frame against both complete retries. Silence fails. Commit the resumed page once |
 | Move and reuse | The moved item keeps its ID and the new occupant gets another ID |
 | Conditional close on the write fixture | Reject conflicting edits, reconcile ambiguous dispatch using receipts and never repeat a pending write |
 

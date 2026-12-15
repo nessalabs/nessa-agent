@@ -386,13 +386,18 @@ is the reference for the following fixture sequence.
 | --- | --- |
 | `contract-first` | Null cursor yields Original, more pages available |
 | `contract-revoked`, `contract-limited` | Fail open with `revoked`, then `rateLimited` |
-| `contract-partial` | Interrupt the next changed reply before its final byte |
-| `contract-rollback`, `contract-resume` | Return the same next page adding Next, no more pages. The host aborts the first commit |
+| `contract-partial` | Emit the next changed reply without the final `}` or newline, then exit |
+| `contract-rollback`, `contract-resume` | Replay that complete page with one put adding Next, no more pages. The host injects a commit abort on the first retry |
 | `contract-move` | Rename Original to Moved at another address and place Replacement at the old address |
+
+The runner also sends `open` and `changed` directly with the saved cursor
+for these three scenarios. Restoring the final brace must produce the same
+JSON reply as both retries. Silence fails. The resumed board must commit
+the same cursor, handle, address and version.
 
 Omit `--check-write-denial` for polling alone. With it, immediately after
 the first read, `close-ok` must also declare `writeBack` and expose the
-same item at version `v1`. A mutation must create `dispatch` and change
+same unchanged card at version `v1` with a close token. A mutation must create `dispatch` and change
 `upstream` from `v1`. The runner uses the board's close token and expects
 `forbidden`, a correlated denial audit and neither side effect. Capabilities
 do not grant Cedar access.
