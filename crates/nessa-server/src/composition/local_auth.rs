@@ -2634,9 +2634,12 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
             .cloned()
             .chain(standard)
-            .map(|(agent, default_model, one_model)| {
-                let default_model = &default_model;
+            .map(|(agent, configured_model, one_model)| {
                 let provider = super::agent::catalog_provider(agent, snapshot);
+                let default_model = &match snapshot.account_default(agent) {
+                    Some(own) if !snapshot.offered(provider, &configured_model) => own.to_owned(),
+                    _ => configured_model,
+                };
                 let options = models
                     .iter()
                     .filter(|model| {

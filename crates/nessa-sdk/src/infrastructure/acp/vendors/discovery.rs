@@ -82,7 +82,7 @@ impl ModelChoices {
             audio: false,
         };
         let mut text_only = BTreeSet::new();
-        let models = rows
+        let models: Vec<_> = rows
             .iter()
             .filter_map(|row| {
                 let id = row["value"].as_str()?;
@@ -123,11 +123,17 @@ impl ModelChoices {
                 })
             })
             .collect();
+        let whole_list = profile.whole_list && models.len() == rows.len();
+        let current = group["currentValue"]
+            .as_str()
+            .filter(|value| models.iter().any(|m| m.model_id.as_str() == *value))
+            .map(str::to_owned);
         Some(Self {
             agent,
             models,
             text_only,
-            whole_list: profile.whole_list,
+            whole_list,
+            current,
         })
     }
 }

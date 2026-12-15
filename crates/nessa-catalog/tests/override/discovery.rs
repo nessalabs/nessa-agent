@@ -128,6 +128,69 @@ fn spec_catalog_018_the_picker_hides_what_codex_does_not_offer() {
 }
 
 #[test]
+fn spec_catalog_018_a_dropped_row_hides_nothing() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    for rows in [
+        json!([{"value":"gpt-5.6-terra","name":"Terra"},{"value":"gpt-6-astra","name":" "}]),
+        json!([
+            {"value":"gpt-5.6-terra","name":"Terra"},
+            {"value":"gpt-6-astra","name":"Astra"},
+            {"value":"gpt-6-astra","name":"Astra"}
+        ]),
+    ] {
+        let choices = ModelChoices::read(AgentId::CODEX, &session(rows), true, None).unwrap();
+        assert!(!choices.is_whole_list());
+        service
+            .replace_choices(AgentId::CODEX, Some(choices))
+            .unwrap();
+        assert!(service.catalog().current().offered("openai", "gpt-6-astra"));
+    }
+}
+
+#[test]
+fn spec_catalog_034_a_custom_provider_offers_only_its_own_ids() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let compiled = compiled_openai(&service);
+    let bedrock = json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select",
+        "currentValue":"global.openai.gpt-6.2-astra","options":[
+        {"value":"global.openai.gpt-6.2-astra","name":"global.openai.gpt-6.2-astra"},
+        {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"},
+        {"value":"us.openai.gpt-6-astra","name":"GPT-6-Astra"}
+    ]}]});
+    let choices = ModelChoices::read(AgentId::CODEX, &bedrock, true, None).unwrap();
+    assert_eq!(choices.current(), Some("global.openai.gpt-6.2-astra"));
+    service
+        .replace_choices(AgentId::CODEX, Some(choices))
+        .unwrap();
+    let current = service.catalog().current();
+    assert!(compiled.iter().all(|id| !current.offered("openai", id)));
+    assert!(current.offered("openai", "global.openai.gpt-6.2-astra"));
+    assert!(current
+        .models()
+        .select("openai", "us.openai.gpt-6-astra")
+        .is_ok());
+    assert_eq!(
+        current.account_default(AgentId::CODEX),
+        Some("global.openai.gpt-6.2-astra")
+    );
+    assert_eq!(current.account_default(AgentId::CLAUDE), None);
+
+    let unlisted = json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select",
+        "currentValue":"elsewhere","options":[{"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}]}]});
+    let choices = ModelChoices::read(AgentId::CODEX, &unlisted, true, None).unwrap();
+    assert_eq!(choices.current(), None);
+    service
+        .replace_choices(AgentId::CODEX, Some(choices))
+        .unwrap();
+    assert_eq!(
+        service.catalog().current().account_default(AgentId::CODEX),
+        None
+    );
+}
+
+#[test]
 fn spec_catalog_018_claude_aliases_hide_nothing() {
     let ns = private_namespace();
     let service = service(ns.path(), recorded());

@@ -163,7 +163,7 @@ pub(crate) fn sign_ins() -> HashMap<AgentId, SignIn> {
             SignIn {
                 credentials: CredentialsFile::found(codex::credentials_path()),
                 vendor_store: Some(codex::sign_in),
-                vendor_version: None,
+                vendor_version: Some(codex::provider::sign_in_version),
             },
         ),
         (

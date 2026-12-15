@@ -131,6 +131,7 @@ pub struct ModelChoices {
     pub(crate) models: Vec<ModelMetadataDto>,
     pub(crate) text_only: BTreeSet<String>,
     pub(crate) whole_list: bool,
+    pub(crate) current: Option<String>,
 }
 
 impl ModelChoices {
@@ -154,5 +155,11 @@ impl ModelChoices {
     /// does not offer. A list of aliases is not one.
     pub fn is_whole_list(&self) -> bool {
         self.whole_list && !self.models.is_empty()
+    }
+
+    /// The model the account's own configuration opens a session on, when it
+    /// is among these choices.
+    pub fn current(&self) -> Option<&str> {
+        self.current.as_deref()
     }
 }

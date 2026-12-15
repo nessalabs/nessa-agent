@@ -213,3 +213,27 @@ fn spec_hostrt_010_a_selected_custom_provider_signs_in_with_its_provider() {
         "an unreadable choice is not taken for the agent's own login"
     );
 }
+
+#[test]
+fn spec_catalog_034_a_custom_provider_account_has_a_sign_in_version() {
+    let home = tempfile::tempdir().unwrap();
+    let variable = nessa_types::agents::vendors::codex::DESCRIPTOR
+        .launch
+        .account_home
+        .unwrap();
+    let process = environment(&[(variable, home.path().to_str().unwrap())]);
+    assert_eq!(version_in(&process), None);
+    let config = home.path().join("config.toml");
+    std::fs::write(
+        &config,
+        "model_provider = \"corp\"\n[model_providers.corp]\nenv_key = \"CORP_KEY\"\n",
+    )
+    .unwrap();
+    assert_eq!(version_in(&process), None);
+    let mut keyed = process.clone();
+    keyed.insert("CORP_KEY".into(), "secret".into());
+    let first = version_in(&keyed).unwrap();
+    assert!(first.starts_with("corp:"));
+    std::fs::write(&config, "model_provider = \"openai\"\n").unwrap();
+    assert_eq!(version_in(&keyed), None);
+}

@@ -133,7 +133,18 @@ A compiled OpenAI model missing from a non-empty Codex list is marked
 unoffered in the snapshot (`CatalogSnapshot::offered`), and `agents.list`
 leaves it out unless it is the agent's configured default or an override
 added it. It stays in `models()`, so a conversation already on it still
-builds. Claude's aliases name no catalog IDs and mark nothing.
+builds. Claude's aliases name no catalog IDs and mark nothing. A list with
+a row discovery rejected marks nothing either.
+
+On a custom model provider (a non-OpenAI `model_provider` in Codex's
+`config.toml`, such as Amazon Bedrock), Codex lists the provider's own IDs,
+for example `global.openai.gpt-6-astra`, and no compiled ID. The account's
+sign-in version is then a mark of that `config.toml`, so discovery runs on it.
+Every compiled OpenAI model is unoffered and the provider's IDs are added. The
+model option's current value is the model the account's own configuration
+opens on; `CatalogSnapshot::account_default` keeps it, and `agents.list` uses
+it as Codex's default when the configured default is unoffered. A conversation
+already on a compiled ID still builds and the provider refuses its turn.
 
 ## Readers
 
@@ -290,7 +301,8 @@ that a late result for a replaced executable never publishes, a failure removes
 the extra choices and a later refresh restores them.
 `crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
 alias identities, image evidence, the unpriced turn refusal and the models a
-Codex list leaves unoffered (`spec_catalog_018_*`).
+Codex list leaves unoffered (`spec_catalog_018_*`) and a custom provider's
+own IDs and default (`spec_catalog_034_*`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
 (`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),
