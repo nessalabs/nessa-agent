@@ -86,6 +86,7 @@ fn a_github_source_paging_its_first_read_names_its_repo_id_and_how_far_it_read()
 fn a_wire_source_names_nessa_alone_or_github_with_its_repository() {
     let source = |kind: &str, repository: Option<&str>| wire::IssueSource {
         kind: kind.to_owned(),
+        provider_id: None,
         repository: repository.map(str::to_owned),
     };
     assert_eq!(repository(&source("nessa", None)), Ok(None));

@@ -1,0 +1,414 @@
+import json
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from contextlib import closing, contextmanager
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from websockets.sync.client import connect
+
+ROOT = Path(__file__).resolve().parents[1]
+PROJECT = {"projectId": "default"}
+BOARD = {**PROJECT, "providerSourceVersion": 1}
+SECRET = "synthetic-" + uuid.uuid4().hex
+
+
+class Github(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        self.server.methods.add(self.command)
+        return True
+
+    def do_GET(self):
+        offset = 0
+        assert self.headers["Authorization"] == "Bearer " + SECRET
+        mode = self.server.mode
+        url = urlsplit(self.path)
+        status = {"revoked": 401, "limited": 429}.get(mode, 200)
+        if status != 200:
+            body = {"message": SECRET}
+        elif url.path == "/repositories/42":
+            body = dict(id=42, full_name="demo/project", visibility="public", private=False)
+        else:
+            assert url.path == "/repositories/42/issues"
+            query = parse_qs(url.query)
+            rows = [
+                dict(
+                    number=i,
+                    node_id=f"id-{i}",
+                    title=f"Card {i}",
+                    state="open",
+                    body=None,
+                    labels=[],
+                    state_reason=None,
+                    updated_at="2026-11-29T22:10:00Z" if i == 1 else "2026-11-29T22:17:00Z",
+                )
+                for i in range(1, 8)
+            ]
+            rows[0]["title"] = "Original"
+            rows[-1]["title"] = "Next"
+            if mode == "first":
+                rows = rows[:1]
+            if mode == "move":
+                rows[0].update(number=9, title="Moved", updated_at="2026-11-29T22:18:00Z")
+                rows.append(dict(rows[0], node_id="new", number=1, title="Replacement"))
+            if "since" in query:
+                since = datetime.fromisoformat(query["since"][0])
+                rows = [row for row in rows if datetime.fromisoformat(row["updated_at"]) > since]
+                self.server.pages.append((mode, since, int(query["page"][0])))
+            size = int(query["per_page"][0])
+            offset = (int(query["page"][0]) - 1) * size
+            body = rows[offset : offset + size]
+        payload = json.dumps(body).encode()
+        if mode == "partial" and url.path.endswith("/issues") and offset > 0:
+            payload = b'[{"number":6},'
+        self.send_response_only(status)
+        self.send_header(
+            "Date",
+            "Sun, 29 Nov 2026 22:18:29 GMT"
+            if mode == "move"
+            else "Sun, 29 Nov 2026 22:16:29 GMT"
+            if mode == "first"
+            else "Sun, 29 Nov 2026 22:17:29 GMT",
+        )
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def check_wire(program, scope, expected=None, *, challenge=None):
+    request = dict(v=1, id="test", direction="request", op="open", body=dict(scope=scope))
+    frames = [request]
+    if challenge:
+        op, body = challenge
+        frames.append(dict(v=1, id="challenge", direction="request", op=op, body=body))
+    result = subprocess.run(
+        [program],
+        cwd=program.parent,
+        env={},
+        capture_output=True,
+        input="".join(json.dumps(frame) + "\n" for frame in frames),
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    assert not result.stderr and SECRET not in result.stdout
+    lines = result.stdout.splitlines()
+    assert result.stdout.endswith("\n") and len(lines) == len(frames)
+    reply = json.loads(lines[0])
+    assert reply["v"] == 1 and reply["id"] == request["id"]
+    if expected:
+        assert reply["direction"] == "failure" and reply["code"] == expected
+    else:
+        assert reply["direction"] == "reply" and reply["op"] == "open"
+        assert reply["classification"] == "shareable"
+        assert sorted(reply["body"]["capabilities"]) == ["poll", "read"]
+    if challenge:
+        assert json.loads(lines[1]) == dict(
+            v=1, id="challenge", direction="failure", code="unsupported"
+        )
+
+
+def check_github_writes_off(program, scope, checkpoint, card):
+    ((handle, descriptor),) = checkpoint["descriptors"].items()
+    assert descriptor["id"] == card["issueId"]
+    workflow = dict(state="done", native=card["native"], labels=card["labels"])
+    close = dict(
+        operation="close",
+        handle=handle,
+        expectedVersion=descriptor["active"]["version"],
+        edit=dict(kind="workflow", workflow=workflow),
+    )
+    comment = dict(operation="comment", handle=handle, edit=dict(kind="comment", body="Synthetic"))
+    for op, body in (("mutate", close), ("receipt", {"operation": "close"}), ("append", comment)):
+        check_wire(program, scope, challenge=(op, body))
+
+
+@contextmanager
+def gateway(binary, opts, port):
+    process = subprocess.Popen([binary, "server"], **opts)
+    try:
+        for _ in range(150):
+            assert process.poll() is None
+            try:
+                ws = connect(f"ws://127.0.0.1:{port}/session", proxy=None, open_timeout=5)
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.1)
+        else:
+            raise TimeoutError
+        with ws:
+
+            def receive():
+                raw = ws.recv(timeout=15)
+                assert SECRET not in raw
+                return json.loads(raw)
+
+            def call(method, params, unavailable=False):
+                key = uuid.uuid4().hex
+                ws.send(json.dumps(dict(type="req", id=key, method=method, params=params)))
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline:
+                    message = receive()
+                    if message["type"] == "res":
+                        break
+                else:
+                    raise TimeoutError(method)
+                assert message["id"] == key and message["ok"] is (not unavailable), method
+                if unavailable:
+                    assert message["error"]["code"] == "issues_unavailable"
+                    assert "payload" not in message
+                return message.get("payload")
+
+            nonce = receive()["payload"]["nonce"]
+            who = call(
+                "session.authenticate",
+                dict(
+                    minVersion=1,
+                    maxVersion=1,
+                    nonce=nonce,
+                    credential=(opts["cwd"] / "owner.token").read_text().strip(),
+                    client=dict(id="probe"),
+                    surface=dict(kind="desktop", instance="probe"),
+                ),
+            )
+            yield who, call
+    finally:
+        process.terminate()
+        process.wait(timeout=20)
+
+
+def store(data):
+    path = next(data.glob("**/conversations/issues.sqlite3"))
+    return closing(sqlite3.connect(path))
+
+
+def saved(data):
+    with store(data) as db:
+        (checkpoint,) = db.execute(
+            "SELECT provider_checkpoint FROM project_sources WHERE project='default'"
+        ).fetchone()
+        receipts = {op for (op,) in db.execute("SELECT operation FROM provider_receipts")}
+    return json.loads(checkpoint), receipts
+
+
+def addresses(checkpoint):
+    return {item["id"]: item["active"]["item"] for item in checkpoint["descriptors"].values()}
+
+
+def prepare(root, binaries, http):
+    program = root / "adapter"
+    if http:
+        http.pages = []
+        http.methods = set()
+        scope = "repository-42"
+        program.symlink_to(binaries / "nessa-github-issue-provider")
+        fixture = root / "github-fixture.json"
+        fixture.write_text(
+            json.dumps(dict(repository=42, credential=SECRET, port=http.server_port))
+        )
+        fixture.chmod(0o600)
+    else:
+        scope = "synthetic-team-42"
+        shutil.copyfile(ROOT / "crates/nessa-gateway/tests/providers/board.py", program)
+        shutil.copyfile(ROOT / "protocol/providers/vectors.json", root / "vectors.json")
+        program.chmod(0o700)
+
+    data = root / "data"
+    (data / "home").mkdir(parents=True)
+    (data / "workspace").mkdir()
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = dict(
+        HOME=str(data / "home"),
+        PATH="/usr/bin:/bin",
+        NESSA_STAGE="ci",
+        NESSA_PORT=str(port),
+        NESSA_DATA_DIR=str(data),
+        NESSA_INSTANCE="eval",
+    )
+    env.update({k + "_API_KEY": "signed-out" for k in ["ANTHROPIC", "OPENCODE", "KIRO"]})
+    opts = dict(cwd=data, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    binary = binaries / "nessa"
+    subprocess.run(
+        [binary, "auth", "init", "--local", "--owner-token-file", data / "owner.token"],
+        check=True,
+        timeout=30,
+        **opts,
+    )
+    with gateway(binary, opts, port) as (who, _):
+        env.update(
+            NESSA_ISSUE_PROVIDER_INSTANCE=str(uuid.uuid4()),
+            NESSA_ISSUE_PROVIDER_ID="contract",
+            NESSA_ISSUE_PROVIDER_PROJECT="default",
+            NESSA_ISSUE_PROVIDER_PROGRAM=str(program),
+            NESSA_ISSUE_PROVIDER_SCOPE=scope,
+            NESSA_ISSUE_PROVIDER_PRINCIPAL=who["principalId"],
+            NESSA_ISSUE_PROVIDER_ORGANIZATION=who["organizationId"],
+        )
+
+    return scope, program, opts, port
+
+
+def poll(root, binaries, http):
+    scope, program, opts, port = prepare(root, binaries, http)
+    binary = binaries / "nessa"
+    data = opts["cwd"]
+    faults = {"revoked": "revoked", "limited": "rateLimited"}
+    checkpoint, previous, receipts = None, {}, set()
+    for mode in ["first", *faults, "partial", "rollback", "resume", "move"]:
+        print(scope, mode, flush=True)
+        if http:
+            http.mode = mode
+        else:
+            (root / "scenario").write_text("contract-" + mode)
+        if mode in ("rollback", "resume"):
+            with store(data) as db:
+                if mode == "rollback":
+                    db.execute(
+                        "CREATE TRIGGER interrupt AFTER INSERT ON provider_receipts BEGIN SELECT RAISE(ABORT,'injected'); END"
+                    )
+                else:
+                    db.execute("DROP TRIGGER interrupt")
+        check_wire(program, scope, faults.get(mode))
+        with gateway(binary, opts, port) as (_, call):
+            if mode == "first":
+                source = dict(kind="provider", providerId="contract")
+                call("issue.setSource", dict(**PROJECT, source=source, sourceVersion=0))
+            else:
+                assert saved(data) == (checkpoint, receipts)
+            if mode in faults or mode in ("partial", "rollback"):
+                call("issue.sync", BOARD, unavailable=True)
+                if mode in faults:
+                    call("issue.list", BOARD, unavailable=True)
+                assert saved(data) == (checkpoint, receipts)
+                continue
+            status = call("issue.sync", BOARD)["status"]
+            paging = mode == "first" and not http
+            assert status["lastOutcome"] == ("paging" if paging else "complete")
+            listing = call("issue.list", BOARD)["providerBoard"]
+            assert listing["more"] == paging
+            assert all("closeToken" not in item for item in listing["issues"])
+            cards = {item["title"]: item["issueId"] for item in listing["issues"]}
+            assert len(cards) == len(set(cards.values())) == len(listing["issues"])
+            current, committed = saved(data)
+            assert receipts < committed and len(committed) == len(receipts) + 1
+            if mode == "first":
+                assert set(cards) == {"Original"}
+                if http:
+                    check_github_writes_off(program, scope, current, listing["issues"][0])
+            else:
+                assert current["cursor"] != checkpoint["cursor"]
+                if mode == "resume":
+                    assert cards["Original"] == previous["Original"] and "Next" in cards
+                    expected = {"Original", "Next"}
+                    if http:
+                        expected.update(f"Card {i}" for i in range(2, 7))
+                    assert set(cards) == expected
+                else:
+                    assert cards["Replacement"] not in previous.values()
+                    original = previous.pop("Original")
+                    assert cards == {
+                        **previous,
+                        "Moved": original,
+                        "Replacement": cards["Replacement"],
+                    }
+                    before = addresses(checkpoint)
+                    after = addresses(current)
+                    assert after[original] != before[original]
+                    assert after[cards["Replacement"]] == before[original]
+            checkpoint, receipts = current, committed
+            previous = cards
+    if http:
+        assert http.methods == {"GET"}, http.methods
+        retries = ("partial", "rollback", "resume")
+        watermarks = {since for mode, since, _ in http.pages if mode in retries}
+        assert len(watermarks) == 1, http.pages
+        saved_since = watermarks.pop()
+        assert datetime.fromisoformat("2026-11-29T22:10:00Z") <= saved_since
+        for mode in retries:
+            assert (mode, saved_since, 2) in http.pages, http.pages
+        assert any(mode == "move" and since > saved_since for mode, since, _ in http.pages)
+    check_journal(data, receipts)
+    print(
+        "PASS", scope, "poll, restart, access, rate limit, partial page, rollback, move and reuse"
+    )
+
+
+def check_journal(data, receipts):
+    audit = {}
+    for file in data.rglob("*"):
+        if file.is_file():
+            raw = file.read_bytes()
+            assert SECRET.encode() not in raw and SECRET.encode().hex().encode() not in raw
+            if file.parent.name == "provider-probe-audit" and file.suffix == ".json":
+                entry = json.loads(raw)
+                phase = entry["phase"]
+                if isinstance(phase, dict) and "Sync" in phase:
+                    audit.setdefault(entry["operation"], []).append(phase["Sync"])
+    assert len(audit) == 7
+    for op, phases in audit.items():
+        assert sorted(phases) == sorted(
+            ["Started", "Committed" if op in receipts else "Unconfirmed"]
+        )
+    assert receipts <= audit.keys()
+
+
+def main():
+    if not __debug__ or len(sys.argv) != 2:
+        raise SystemExit(
+            "Run python3 scripts/provider-conformance.py <directory of freshly built binaries> with assertions enabled"
+        )
+    binaries = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        poll(Path(tmp), binaries, None)
+    with (
+        ThreadingHTTPServer(("127.0.0.1", 0), Github) as http,
+        tempfile.TemporaryDirectory() as tmp,
+    ):
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        try:
+            poll(Path(tmp), binaries, http)
+        finally:
+            http.shutdown()
+    print(
+        "PASS GitHub read-only, unsupported mutate/receipt/append and GET-only HTTP. Checking conditional close on the write-capable fake only."
+    )
+    result = subprocess.run(
+        [
+            "cargo",
+            "test",
+            "--locked",
+            "-p",
+            "nessa-gateway",
+            "--lib",
+            "--",
+            "subscriptions::provider_probe::binding::close::",
+        ],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    print(result.stdout)
+    for name in ("close_version", "close_denied", "close_receipt"):
+        assert f"::spec_provider_018_{name} ... ok" in result.stdout
+
+
+if __name__ == "__main__":
+    main()

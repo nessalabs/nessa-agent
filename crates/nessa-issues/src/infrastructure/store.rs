@@ -12,7 +12,7 @@ use crate::domain::{
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Row, Transaction, TransactionBehavior},
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use serde_json::{json, Value};
 use std::{
@@ -20,7 +20,21 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-const DEFINITION: &str = include_str!("issues.sql");
+const DEFINITION: &str = concat!(
+    include_str!("issues.sql"),
+    include_str!("issues_from_4.sql"),
+    include_str!("issues_from_5.sql")
+);
+const UPGRADES: [Upgrade; 2] = [
+    Upgrade::new(
+        4,
+        concat!(
+            include_str!("issues_from_4.sql"),
+            "PRAGMA user_version = 5;"
+        ),
+    ),
+    Upgrade::new(5, include_str!("issues_from_5.sql")),
+];
 const COLUMNS: [&str; 19] = [
     "id",
     "number",
@@ -64,7 +78,8 @@ pub struct LocalIssueStore {
 
 impl LocalIssueStore {
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let connection = nessa_local_database::open(path, &Schema::new(DEFINITION)?)?;
+        let connection =
+            nessa_local_database::open(path, &Schema::new(DEFINITION)?.with_upgrades(&UPGRADES)?)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -594,7 +609,7 @@ fn sourced(
         .query_row(
             "SELECT EXISTS (SELECT 1 FROM project_sources \
              WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-             AND kind = 'github')",
+             AND (kind = 'github' OR provider_registration IS NOT NULL))",
             params![
                 owner.organization().as_str(),
                 owner.subject().kind(),

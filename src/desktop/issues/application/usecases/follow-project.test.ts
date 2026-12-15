@@ -327,6 +327,37 @@ describe("following a project's issues", () => {
     })
   })
 
+  it("spec_provider_014_source_order refreshes options after the feed and ignores an earlier reply", async () => {
+    const base = seeded(0)
+    const gateway = Object.create(base) as InMemoryIssues
+    let send: Parameters<InMemoryIssues["follow"]>[1]["sourceChanged"]
+    gateway.follow = (project, events, options) => {
+      send = events.sourceChanged
+      return base.follow(project, events, options)
+    }
+    let finish: (() => void) | undefined
+    let reads = 0
+    gateway.readSource = async (project) => {
+      const first = ++reads === 1
+      const answer = await base.readSource(project)
+      if (first)
+        await new Promise<void>((resolve) => {
+          finish = resolve
+        })
+      return { ...answer, availableProvider: first ? "old" : "configured" }
+    }
+    const { store } = harness(gateway)
+    await settle()
+    send?.(await base.readSource("default"))
+    await settle()
+    expect(reads).toBe(2)
+    finish?.()
+    await settle()
+    expect(selectProjectSource(store.getState(), "default")).toMatchObject({
+      availableProvider: "configured",
+    })
+  })
+
   it("follows a source change from the feed, and drops a read answered before it", async () => {
     const gateway = seeded(1)
     let release: (() => void) | undefined

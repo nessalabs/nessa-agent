@@ -61,6 +61,60 @@ impl GithubHttps {
             .map(|client| Self { app, client })
     }
 
+    pub async fn read_unique_repository(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+    ) -> GithubResponse {
+        self.repository_get(token, repository, kind, None, true)
+            .await
+    }
+
+    async fn repository_get(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+        etag: Option<&str>,
+        unique: bool,
+    ) -> GithubResponse {
+        let Ok(path) = repository.path(kind) else {
+            return GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(GithubReadFailure::InvalidAnswer),
+            };
+        };
+        let url = self.app.at(&self.app.api_url, &path);
+        let mut request = self
+            .client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose());
+        if let Some(etag) = etag {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        let sent = self.send_within(request, kind.answer_limit()).await;
+        if let Ok(answer) = &sent {
+            if unique && answer.status == 200 {
+                let value = std::str::from_utf8(&answer.body)
+                    .ok()
+                    .and_then(|text| nessa_protocol::protocol::unique_value(text).ok());
+                return GithubResponse {
+                    meta: answer.meta.clone(),
+                    body: value
+                        .map(|value| GithubBody::Fresh {
+                            value,
+                            bytes: answer.body.len(),
+                        })
+                        .ok_or(GithubReadFailure::InvalidAnswer),
+                };
+            }
+        }
+        read_response(sent, etag.is_some())
+    }
+
     async fn post_form(&self, url: String, fields: &[(&str, &str)]) -> Result<Answer, ApiFailure> {
         let body = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(fields)
@@ -217,26 +271,8 @@ impl GithubApi for GithubHttps {
         kind: GithubReadKind,
         etag: Option<&str>,
     ) -> GithubResponse {
-        let Ok(path) = repository.path(kind) else {
-            return GithubResponse {
-                meta: GithubAnswerMeta::default(),
-                body: Err(GithubReadFailure::InvalidAnswer),
-            };
-        };
-        let url = self.app.at(&self.app.api_url, &path);
-        let mut request = self
-            .client
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .bearer_auth(token.expose());
-        if let Some(etag) = etag {
-            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
-        }
-        read_response(
-            self.send_within(request, kind.answer_limit()).await,
-            etag.is_some(),
-        )
+        self.repository_get(token, repository, kind, etag, false)
+            .await
     }
 
     async fn read_user(&self, token: &AccessToken, read: GithubUserRead) -> GithubResponse {

@@ -389,7 +389,7 @@ impl HarnessHost for LocalTeamHost {
             TOKEN_SOCKET_VARIABLE.to_owned(),
             self.socket.to_string_lossy().into_owned(),
         );
-        let process = super::process::start(
+        let process = crate::core::infrastructure::process::start(
             here.executable.executable(),
             &here.arguments,
             &here.workspace,

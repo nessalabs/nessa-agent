@@ -1,0 +1,51 @@
+import type { ReactNode } from "react"
+import { ChangesView, type ChangesViewProps } from "@nessa-ui/react/change-review"
+import { FocusView, type FocusViewSideChat } from "@nessa-ui/react/focus-view"
+
+type Frame = {
+  onClose: () => void
+  sidebarHidden: boolean
+  onSidebarHiddenChange: (hidden: boolean) => void
+  hideEmptyControls?: boolean
+  sideChat?: FocusViewSideChat
+  container?: HTMLElement | null
+}
+
+export function ChangeReview({
+  frame,
+  children,
+  ...changes
+}: Omit<ChangesViewProps, "children"> & {
+  frame: Frame
+  children?: (main: ReactNode) => ReactNode
+}) {
+  const controls = changes.files.length > 0 || !frame.hideEmptyControls
+  return (
+    <ChangesView {...changes}>
+      {({ toolbar, sidebar, main }) => (
+        <FocusView
+          container={frame.container}
+          open
+          onOpenChange={(open) => {
+            if (!open) frame.onClose()
+          }}
+          title="Changes"
+          data-changes-view=""
+          data-changes-mode={changes.mode}
+          sidebar={{
+            content: controls ? sidebar : null,
+            label: "Changed files",
+            width: "21rem",
+            available: controls && sidebar !== null,
+            hidden: frame.sidebarHidden,
+            onHiddenChange: frame.onSidebarHiddenChange,
+          }}
+          sideChat={frame.sideChat}
+          toolbar={controls ? toolbar : undefined}
+        >
+          {children ? children(main) : main}
+        </FocusView>
+      )}
+    </ChangesView>
+  )
+}

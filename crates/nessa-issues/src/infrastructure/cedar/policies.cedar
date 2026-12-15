@@ -99,3 +99,16 @@ when {
 // Threads never read GitHub through the issue: they use their own tools.
 @id("issue.thread.readGithub")
 forbid(principal is NessaIssues::Thread, action == NessaIssues::Action::"readGithub", resource);
+
+@id("issue.person.readProviderReviews")
+permit(
+    principal is NessaIssues::Person,
+    action == NessaIssues::Action::"readProviderReviews",
+    resource is NessaIssues::Issue
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    context.registration != "00000000-0000-0000-0000-000000000000" &&
+    context.sourceVersion > 0
+};

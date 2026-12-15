@@ -49,6 +49,12 @@ enum Request {
         owner_org: &'static str,
         holds_sign_in: bool,
     },
+    ProviderReview {
+        organization: &'static str,
+        owner: Who,
+        version: u64,
+        registration: uuid::Uuid,
+    },
     Use {
         principal: &'static str,
         org: &'static str,
@@ -236,6 +242,32 @@ fn rows() -> Vec<Row<Request>> {
     thread_rows(&mut table);
     github_rows(&mut table);
     use_rows(&mut table);
+    let id = uuid::Uuid::from_u128(1);
+    for (name, organization, owner, version, registration, allowed) in [
+        ("current owner", ORG, Who::Me, 1, id, true),
+        ("different owner", ORG, Who::Someone, 1, id, false),
+        ("different organization", OTHER_ORG, Who::Me, 1, id, false),
+        ("unselected", ORG, Who::Me, 0, id, false),
+        (
+            "missing registration",
+            ORG,
+            Who::Me,
+            1,
+            uuid::Uuid::nil(),
+            false,
+        ),
+    ] {
+        table.push(Row::new(
+            format!("readProviderReviews: {name}"),
+            Request::ProviderReview {
+                organization,
+                owner,
+                version,
+                registration,
+            },
+            decision(allowed),
+        ));
+    }
     table
 }
 
@@ -294,6 +326,27 @@ fn decide(policy: &CedarIssuePolicyEvaluator, row: &Row<Request>) -> Decision {
             owner: owner(owner_org, *who),
             holds_sign_in: *holds_sign_in,
         }),
+        Request::ProviderReview {
+            organization,
+            owner: who,
+            version,
+            registration,
+        } => {
+            let binding = nessa_issues::application::provider::Binding {
+                owner: owner(ORG, *who),
+                project: nessa_issues::domain::ProjectId::new("default").unwrap(),
+                registration: *registration,
+                version: *version,
+            };
+            policy.read_provider_reviews(
+                BoardFacts {
+                    organization: org(organization),
+                    principal: principal("p"),
+                    owner: binding.owner.clone(),
+                },
+                &binding,
+            )
+        }
         Request::Use {
             principal: id,
             org: organization,
@@ -334,7 +387,7 @@ fn spec_issue_007_every_issue_policy_mutant_is_caught() {
         report.original_failures
     );
     assert!(report.invalid().is_empty(), "{:?}", report.invalid());
-    assert_eq!(report.outcomes.len(), 51);
+    assert_eq!(report.outcomes.len(), 58);
     let survivors: Vec<String> = report
         .survivors()
         .into_iter()
@@ -367,6 +420,6 @@ fn the_splitter_finds_the_policies_cedar_parses() {
         .collect();
     from_cedar.sort();
     from_splitter.sort();
-    assert_eq!(from_splitter.len(), 10);
+    assert_eq!(from_splitter.len(), 11);
     assert_eq!(from_splitter, from_cedar);
 }

@@ -46,7 +46,7 @@ export interface IssuesNotice {
   readonly text?: string
 }
 
-export type IssueSourceKind = "nessa" | "github"
+export type IssueSourceKind = "nessa" | "github" | "provider"
 
 export type KnownSource = SourceSeen | "unreadable"
 

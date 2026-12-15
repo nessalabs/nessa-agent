@@ -1,5 +1,6 @@
 export interface SourceSeen {
-  readonly kind: "nessa" | "github"
+  readonly kind: "nessa" | "github" | "provider"
+  readonly availableProvider?: string
   readonly repository?: string
   readonly version: number
   readonly sync: SourceSync
@@ -28,7 +29,8 @@ export const nessaSource: SourceSeen = {
 }
 
 export function sourceSeen(answer: {
-  source: { kind: "nessa" | "github"; repository?: string }
+  availableProvider?: string
+  source: { kind: "nessa" | "github" | "provider"; repository?: string }
   sync: {
     state: SourceSync["state"]
     sourceVersion: number
@@ -40,6 +42,7 @@ export function sourceSeen(answer: {
   const { state, lastOutcome, lastSyncedAt, readSoFar } = answer.sync
   return {
     kind: answer.source.kind,
+    ...(answer.availableProvider ? { availableProvider: answer.availableProvider } : {}),
     ...(answer.source.kind === "github" && answer.source.repository
       ? { repository: answer.source.repository }
       : {}),

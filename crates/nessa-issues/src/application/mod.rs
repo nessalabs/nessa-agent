@@ -2,6 +2,7 @@ mod briefs;
 mod linked_work;
 mod outbox;
 mod ports;
+pub mod provider;
 mod service;
 mod source_ports;
 mod sync;

@@ -11,6 +11,15 @@ import {
   teamsPreview,
 } from "./selectors.mjs"
 
+async function openProviderReview(page) {
+  const dark = await page.evaluate(() =>
+    document.documentElement.classList.contains("dark"),
+  )
+  await page.emulateMedia({ colorScheme: dark ? "dark" : "light" })
+  await page.locator(".issue-provider-row").first().click()
+  await page.getByText("View reviews", { exact: true }).click()
+}
+
 const longChatSpec = {
   seed: 1795,
   now: 1_700_000_000_000,
@@ -1122,6 +1131,226 @@ export const screens = [
     ready: sharesPreview.ready,
     size: { width: 1200, height: 800 },
     sources: sharedProjectSources,
+  },
+  {
+    name: "issue-provider-picker",
+    page: "/issue-provider-preview.html?view=picker",
+    ready: '[data-issue-source="nessa"]',
+    size: { width: 760, height: 580 },
+    open: async (page) => {
+      await page.locator("[data-channel-issues] button").first().click()
+      await page.locator('[data-value="provider"]').waitFor()
+    },
+    sources: [
+      "issue-provider-preview.html",
+      "src/desktop/issues/fixture/preview.tsx",
+      "src/desktop/issues/ui/issue-source.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-structured",
+    page: "/issue-provider-preview.html?view=structured",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      const row = page.locator(".issue-provider-row")
+      const search = page.getByLabel("Search tasks")
+      await search.fill("projectStatus")
+      await row.waitFor({ state: "detached" })
+      await search.fill("Review Documentation")
+      await row.waitFor()
+      if ((await row.count()) !== 1 || (await row.innerText()).includes("projectStatus"))
+        throw new Error("Expected one provider task without serialized metadata")
+      await row.click()
+      const info = page.locator(".issue-provider-info")
+      await info.waitFor()
+      if ((await info.locator("div").first().innerText()) !== "Review · Documentation")
+        throw new Error("Expected status and label in the task dialog")
+    },
+    sources: [
+      "src/desktop/issues/model/issue-list.ts",
+      "src/desktop/issues/ui/provider-cards.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-detail",
+    page: "/issue-provider-preview.html?view=detail",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.locator(".issue-provider-row").first().click()
+      await page
+        .getByRole("dialog", { name: "Verify the publishing checklist" })
+        .waitFor()
+    },
+    sources: ["src/desktop/issues/ui/provider-cards.tsx"],
+  },
+  {
+    name: "issue-provider-wrapped",
+    page: "/issue-provider-preview.html?view=wrapped",
+    ready: ".issue-provider-row",
+    size: { width: 390, height: 720 },
+    open: async (page) => {
+      await openProviderReview(page)
+      await page.getByRole("button", { name: "Revision: Revision 2" }).click()
+      await page.getByRole("menuitemradio", { name: "Revision 1" }).click()
+      await page.locator('[data-slot="change-diff-view"]').waitFor()
+      await page.getByText("Ready for publication", { exact: false }).first().waitFor()
+      for (const slot of ["focus-view-close", "focus-view-body", "changes-view-main"]) {
+        const box = await page.locator('[data-slot="' + slot + '"]').boundingBox()
+        if (!box || box.x < 0 || box.x + box.width > 390)
+          throw new Error(slot + " outside the viewport")
+      }
+    },
+    sources: ["src/desktop/issues/ui/provider-cards.tsx"],
+  },
+  {
+    name: "issue-provider-reviews-unavailable",
+    page: "/issue-provider-preview.html?view=unavailable",
+    ready: ".issue-provider-row",
+    size: { width: 1440, height: 840 },
+    open: async (page) => {
+      for (const mode of ["list", "board"]) {
+        if (mode === "board")
+          await page.getByText("Board", { exact: true }).first().click()
+        const card = page
+          .locator(
+            `[data-showing=${mode}] ${mode === "board" ? ".issue-card" : ".issue-provider-row"}`,
+          )
+          .first()
+        await card.click()
+        await page.getByText("View reviews", { exact: true }).click()
+        await page.getByText("No review details available.", { exact: true }).waitFor()
+        await page.getByText("Reload to see your tasks", { exact: true }).waitFor()
+        await page.getByText("Reload tasks", { exact: true }).click()
+        await card.waitFor()
+      }
+      await page.locator(".issue-card").first().click()
+      await page.getByText("View reviews", { exact: true }).click()
+      await page.getByText("No review details available.", { exact: true }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-view.tsx"],
+  },
+  {
+    name: "issue-provider-reviews",
+    page: "/issue-provider-preview.html?view=detail",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await openProviderReview(page)
+      await page.getByText("Publish the release notes", { exact: true }).waitFor()
+      await page.keyboard.press("Escape")
+      await page.locator(".issue-provider-row").first().click()
+      await page.getByText("View reviews", { exact: true }).waitFor()
+      if (await page.getByText("Publish the release notes", { exact: true }).count())
+        throw new Error("Review data survived dismissal")
+      await page.getByText("View reviews", { exact: true }).click()
+      await page.getByText("Publish the release notes", { exact: true }).waitFor()
+      const revision = page.getByRole("button", { name: /^Revision:/ })
+      await page.getByText("Checkout required for diff").waitFor()
+      await page
+        .getByText("Repository 3/docs/release/publishing-checklist.md", { exact: true })
+        .waitFor()
+      if (
+        await page
+          .locator(
+            '[data-slot="focus-view-sidebar-toggle"],[data-slot="changes-view-toolbar"]',
+          )
+          .count()
+      )
+        throw new Error("Unavailable diffs reported empty review progress")
+      await revision.click()
+      await page.getByRole("menuitemradio", { name: "Revision 1" }).click()
+      await page
+        .locator(
+          '[data-changes-view][data-changes-mode="diff"] [data-slot="changes-view-toolbar"]',
+        )
+        .waitFor()
+      await page.locator('[data-slot="focus-view-sidebar-toggle"]').waitFor()
+      await page
+        .locator(".issue-provider-thread pre code")
+        .getByText("echo sample")
+        .waitFor()
+      if (await page.locator(".issue-provider-thread :is(a,img,button)").count())
+        throw new Error("Provider Markdown created an active element")
+      const patch = page.locator('[data-slot="diff-file"]')
+      await patch.getByText("Final release", { exact: false }).first().waitFor()
+      if ((await patch.count()) !== 3) throw new Error("Expected three patches")
+      const tree = await page
+        .locator('[data-sidebar="shown"] [data-slot="focus-view-sidebar"]')
+        .boundingBox()
+      const diff = await patch.first().boundingBox()
+      if (!tree || !tree.width || !diff || tree.x + tree.width > diff.x)
+        throw new Error("Expected changed files to the left of the diff")
+      for (const prefix of [
+        "File 1/Snapshot 1/",
+        "File 2/Repository 2/",
+        "File 3/Repository 2/",
+      ]) {
+        await page
+          .locator('[data-slot="diff-file"][data-path^="' + prefix + '"]')
+          .waitFor()
+      }
+      await page.getByText("Split", { exact: true }).click()
+      await patch.locator('[data-diff-type="split"]').first().waitFor()
+      await page.getByText("Unified", { exact: true }).click()
+      await page
+        .locator(".issue-provider-thread strong")
+        .getByText("release date")
+        .waitFor()
+      await page
+        .locator(".issue-provider-thread code")
+        .getByText("CHANGELOG.md")
+        .waitFor()
+      await patch.getByText("Ready for publication", { exact: false }).first().waitFor()
+      await page.locator('[data-slot="diff-file-reviewed"]').first().click()
+      await page
+        .locator('[data-slot="changes-view-progress"]')
+        .filter({ hasText: "1/3" })
+        .waitFor()
+      await revision.click()
+      await page.getByRole("menuitemradio", { name: "Revision 2" }).click()
+      await page.getByText("Checkout required for diff").waitFor()
+      if ((await patch.count()) || (await page.locator(".issue-provider-thread").count()))
+        throw new Error("Previous revision survived")
+      await revision.click()
+      await page.getByRole("menuitemradio", { name: "Revision 1" }).click()
+      await page
+        .locator('[data-slot="changes-view-progress"]')
+        .filter({ hasText: "0/3" })
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/ui/change-review.tsx",
+      "src/desktop/issues/ui/provider-cards.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-search",
+    page: "/issue-provider-preview.html?view=search",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.getByLabel("Search tasks").fill("publishing")
+      await page.getByText("No matches in loaded tasks", { exact: true }).waitFor()
+      await page.getByText("Load next page", { exact: true }).click()
+      await page.getByText("Verify the publishing checklist", { exact: true }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/issues-view.tsx"],
+  },
+  {
+    name: "issue-provider-empty-page",
+    page: "/issue-provider-preview.html?view=empty",
+    ready: ".issues-view[data-phase=live]",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.getByText("Load next page", { exact: true }).waitFor()
+      if (await page.locator(".issues-tab .issues-count").count())
+        throw new Error("A partial page cannot give totals")
+      if (await page.getByText("No tasks yet", { exact: true }).count())
+        throw new Error("A partial page cannot establish an empty project")
+    },
+    sources: ["src/desktop/issues/ui/issues-view.tsx"],
   },
   {
     name: "shared-project-tasks",

@@ -26,7 +26,13 @@ path = "src/backup_plan_main.rs"
 name = "nessa-backup-restore"
 path = "src/backup_restore_main.rs"
 
+[[bin]]
+name = "nessa-github-issue-provider"
+path = "src/github_issue_provider_main.rs"
+required-features = ["github-issue-provider"]
+
 [features]
+github-issue-provider = ["dep:jsonschema"]
 # Terminals in the gateway (docs/design/terminals.md). The helper that links
 # the pinned Ghostty library is a separate cargo invocation
 # (scripts/terminal/ghostty.sh).
@@ -34,6 +40,7 @@ terminals = ["nessa-gateway/terminals"]
 eval = ["nessa-eval-control/active"]
 
 [dependencies]
+jsonschema = { version = "0.60.2", default-features = false, optional = true }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }
@@ -118,6 +125,7 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+jsonschema = { version = "0.60.2", default-features = false }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

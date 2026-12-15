@@ -38,6 +38,7 @@ import {
   selectCreating,
   selectIssuesShown,
   selectProjectCopy,
+  selectProjectSource,
   selectProjectNotice,
   selectSourceSync,
   selectSourceKind,
@@ -47,6 +48,7 @@ import {
 import { useWaiting } from "./issue-card"
 import { IssueDetail, useOpenThread } from "./issue-detail"
 import { IssuePage } from "./issue-page"
+import { ProviderDetail, useProviderCards } from "./provider-cards"
 import { IssuesBoard } from "./issues-board"
 import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
@@ -178,6 +180,25 @@ export function IssuesView({
   const dispatch = useDispatch()
   const copy = useCopy(project)
   const source = useIssuesSelector((state) => selectSourceKind(state, project))
+  const seen = useIssuesSelector((state) => selectProjectSource(state, project))
+  const live =
+    own &&
+    !away &&
+    !page &&
+    copy.phase === "live" &&
+    seen &&
+    seen !== "unreadable" &&
+    seen.kind === "provider" &&
+    seen.availableProvider
+      ? seen
+      : undefined
+  const provider = useProviderCards(project, copy.feed, live)
+  const external = provider.board?.issues
+  const partial = source === "provider" && (!provider.board || provider.board.more)
+  const open: OpenIssue = (id, tab) => {
+    if (external?.some((card) => card.issueId === id)) provider.inspect(id)
+    else onOpenPage(id, tab)
+  }
   const tracked = source === "github"
   const known = source === "nessa" || source === "github"
   const [mode, setMode] = useState<"list" | "board">("list")
@@ -200,14 +221,31 @@ export function IssuesView({
     [copy],
   )
   const rows = useMemo(
-    () => listRows(boardCards(copy), { tab, query, status, waiting }),
-    [copy, tab, query, status, waiting],
+    () =>
+      listRows([...boardCards(copy), ...(external ?? [])], {
+        tab,
+        query,
+        status: (card) => ("native" in card ? card.status : status(card)),
+        waiting: (card) => !("native" in card) && waiting(card),
+      }),
+    [copy, tab, query, status, waiting, external],
   )
   const counts = useMemo(
-    () => tabCounts(boardCards(copy).map((card) => shownStatus(copy, card))),
-    [copy],
+    () =>
+      tabCounts([
+        ...boardCards(copy).map((card) => shownStatus(copy, card)),
+        ...(external ?? []).map((card) => card.status),
+      ]),
+    [copy, external],
   )
-  const order = useMemo(() => listOrder(rows), [rows])
+  const order = useMemo(
+    () =>
+      listOrder(rows.filter((row) => row.kind === "group" || !("native" in row.card))),
+    [rows],
+  )
+  const noLocalCards = boardCards(copy).length === 0
+  const empty = noLocalCards && !external?.length
+  const noRows = showing === "list" && rows.length === 0
   const unavailable = copy.phase === "down" && copy.downBecause === "issues_unavailable"
   const waitingWords = unavailable
     ? "Tasks are unavailable on this gateway. Trying again…"
@@ -331,7 +369,9 @@ export function IssuesView({
               {issueTabs.map((each) => (
                 <TabsTrigger key={each.id} value={each.id} className="issues-tab">
                   {each.label}
-                  <span className="issues-count nessa-count">{counts[each.id]}</span>
+                  {!partial ? (
+                    <span className="issues-count nessa-count">{counts[each.id]}</span>
+                  ) : null}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -364,6 +404,22 @@ export function IssuesView({
             }
           }}
         />
+        {live ? (
+          <Button
+            size="30"
+            variant="plain"
+            disabled={!!provider.pending}
+            onClick={provider.failed === "reviews" ? provider.reload : provider.sync}
+          >
+            {provider.pending
+              ? "Reading…"
+              : provider.failed === "reviews"
+                ? "Reload tasks"
+                : provider.board?.more
+                  ? "Load next page"
+                  : "Sync tasks"}
+          </Button>
+        ) : null}
         {canCreate ? (
           <Button
             variant="inverse"
@@ -378,6 +434,19 @@ export function IssuesView({
         ) : null}
       </div>
       <div className="issues-status" aria-live="polite">
+        {source === "provider" && copy.phase === "live" ? (
+          <span>
+            {provider.failed === "reviews"
+              ? "No review details available."
+              : provider.failed
+                ? "Provider unavailable. Try syncing again."
+                : live
+                  ? provider.board?.more
+                    ? "Read-only · Partial results"
+                    : "Read-only"
+                  : "Provider unavailable."}
+          </span>
+        ) : null}
         {waitingWords ? <span className="issues-phase">{waitingWords}</span> : null}
         {!fits && mode === "board" ? (
           <span>The board needs a wider window. Showing the list.</span>
@@ -394,14 +463,30 @@ export function IssuesView({
         ) : null}
       </div>
       <div className="issues-body">
-        {boardCards(copy).length === 0 && unavailable ? (
+        {noLocalCards && unavailable ? (
           <EmptyState
             title="Tasks are unavailable"
             description="This gateway could not open its task store. Nessa keeps trying."
           />
-        ) : boardCards(copy).length === 0 && copy.phase !== "live" ? null : boardCards(
-            copy,
-          ).length === 0 ? (
+        ) : noLocalCards && copy.phase !== "live" ? null : partial &&
+          (empty || noRows) ? (
+          <EmptyState
+            title={
+              provider.board?.more
+                ? "No matches in loaded tasks"
+                : provider.failed === "reviews"
+                  ? "Reload to see your tasks"
+                  : !live || provider.failed
+                    ? "Tasks unavailable"
+                    : provider.pending
+                      ? "Reading tasks…"
+                      : "Sync to see provider tasks"
+            }
+            description={
+              provider.board?.more ? "Load the next page to see more tasks." : undefined
+            }
+          />
+        ) : empty ? (
           <EmptyState
             title="No tasks yet"
             description={tracked ? "Open issues on GitHub show up here." : undefined}
@@ -409,25 +494,37 @@ export function IssuesView({
         ) : showing === "board" ? (
           <IssuesBoard
             project={project}
+            partial={partial}
             copy={boardCopy}
+            providerCards={(external ?? []).filter((card) => matches(card, query))}
             tracked={tracked}
             known={known && own}
             onMove={move}
-            onOpen={onOpenPage}
+            onOpen={open}
           />
-        ) : rows.length === 0 ? (
+        ) : noRows ? (
           <NoRows query={query} />
         ) : (
           <IssuesList
+            partial={partial}
             projectOf={() => project}
             rows={rows}
             pending={(issueId) => Object.hasOwn(copy.pending, issueId)}
-            onOpen={onOpenPage}
-            onPeek={setPeek}
+            onOpen={open}
+            onPeek={(id) =>
+              external?.some((card) => card.issueId === id) ? open(id) : setPeek(id)
+            }
             startAt={lastPage.current}
           />
         )}
       </div>
+      {provider.detail ? (
+        <ProviderDetail
+          reviews={provider.reviews}
+          card={provider.detail}
+          close={() => provider.inspect("")}
+        />
+      ) : null}
       {peek ? (
         <IssuePeek
           project={project}

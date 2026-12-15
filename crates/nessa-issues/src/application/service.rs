@@ -229,6 +229,44 @@ impl IssuesService {
         ))
     }
 
+    pub fn admits_provider_close(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        binding: &super::provider::Binding,
+    ) -> Result<bool, PolicyUnavailable> {
+        Ok(matches!(
+            self.policy.close_provider_issue(
+                BoardFacts {
+                    organization: organization.clone(),
+                    principal: principal.clone(),
+                    owner: binding.owner.clone(),
+                },
+                binding
+            )?,
+            PolicyAnswer::Permit { .. }
+        ))
+    }
+
+    pub fn admits_provider_reviews(
+        &self,
+        organization: &OrganizationId,
+        principal: &PrincipalId,
+        binding: &super::provider::Binding,
+    ) -> Result<bool, PolicyUnavailable> {
+        Ok(matches!(
+            self.policy.read_provider_reviews(
+                BoardFacts {
+                    organization: organization.clone(),
+                    principal: principal.clone(),
+                    owner: binding.owner.clone(),
+                },
+                binding
+            )?,
+            PolicyAnswer::Permit { .. }
+        ))
+    }
+
     pub fn admits_shared(&self, facts: SharedFacts) -> Result<bool, PolicyUnavailable> {
         Ok(matches!(
             self.policy.use_shared(facts)?,

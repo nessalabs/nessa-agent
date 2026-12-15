@@ -1,6 +1,14 @@
 {
   "excluded": [
     {
+      "method": "providers.closeIssue",
+      "reason": "A conditional provider write requires a freshly authorized board card and an explicit policy grant."
+    },
+    {
+      "method": "providers.probe",
+      "reason": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog."
+    },
+    {
       "method": "session.authenticate",
       "reason": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated."
     },

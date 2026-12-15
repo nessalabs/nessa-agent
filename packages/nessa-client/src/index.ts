@@ -84,6 +84,8 @@ export {
   type IssueReadResult,
   type IssueSource,
   type IssueSourceResult,
+  type ProviderBoard,
+  type ProviderBoardCard,
 } from "./generated/product.js"
 export type {
   NessaClientConnectOptions,

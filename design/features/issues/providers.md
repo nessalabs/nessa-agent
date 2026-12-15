@@ -1,0 +1,415 @@
+# Issue and review providers
+
+## User intent
+
+A team can configure its own tracker and review service and use the same board,
+review, permission and audit surfaces as GitHub. Its provider authenticates on
+the machine where it runs. Material classified local-only stays on that machine.
+
+## Requirements
+
+- **PROVIDER-001**: A supervised adapter opens without handing credentials to the gateway. Its declared operations limit what people and agents can request. Cedar authorizes the principal, action and resource at execution and at delivery.
+  Required scenarios: read-only, policy-denial, provider-restart
+- **PROVIDER-002**: A host identity survives explicit moves across scopes. Address reuse creates a distinct object. A changed-since page and checkpoint commit together. Concurrent writers use expected versions and durable mutation receipts.
+  Required scenarios: opaque-page, moved-and-reused, crash-mid-page, duplicate-delivery, concurrent-edits, throttled
+- **PROVIDER-003**: Local-only inputs and derivatives reach only authenticated same-machine consumers. Loss of authority hides projections and invalidates queued deliveries, searches, aliases, links and receipts. Audit captures outcomes without provider text.
+  Required scenarios: export, remote-device, derived-link, revoke-during-sync, revoked-restart
+- **PROVIDER-004**: Issues preserve provider workflow fields and link to reviews, conversations and local changes. Reviewers can inspect ordered revisions across repos or uploaded snapshots, discuss anchored lines and submit verdicts.
+  Required scenarios: custom-state-round-trip, multi-issue-review, outdated-thread, snapshot-diff
+- **PROVIDER-005**: Existing GitHub connections, board items and links survive a retryable migration. An adapter qualifies by passing the shared suite.
+  Required scenarios: github-migration-restart, github-board, fake-provider
+
+- **PROVIDER-006**: A status-only change creates a fresh review version while retaining revisions and verdicts. Unknown lifecycle, checks and mergeability stay unavailable.
+  Required scenarios: same-revision-status, unavailable-status
+
+- **PROVIDER-007**: Only the configured administrator can probe the fixed local provider. A read-capable shareable handshake permits a positive answer. Missing or malformed capabilities, unclassified or local-only data, failure and revocation yield no provider details.
+  Required scenarios: admin-probe, denied-before-launch, restricted-reply, revoked-before-delivery
+
+## Plan
+
+1. Propose the process contract and check synthetic wire fixtures.
+2. Integrate host confinement, durable sync, policy and GitHub migration.
+3. Extend review and run conformance and user-facing regression checks.
+
+## Adversarial review
+
+A fresh reviewer traced the board source store and the separate desktop feed.
+The proposed protocol now revalidates individual versions before delivery,
+fences interrupted scans and treats an unconfirmed write as uncertain.
+Regression scenarios must include a queued delivery during reclassification,
+a lost acknowledgement followed by another edit, and an expired cursor during
+a full reconciliation. The review identified these as host integration tests.
+
+## Probe ordering
+
+| Observation | Registration and audit | Product |
+| --- | --- | --- |
+| Busy or wrong identity | Leave ownership unchanged | Unavailable |
+| Start record fails | Block new launches. A retained control still gets an authorized cleanup attempt | Audit error |
+| Admission lost before launch | Record no launch | Deny |
+| Start fails | Record start failure | Unavailable |
+| Child starts | Registration holds its control before any wait. The attempt continues if the waiter disconnects. | Wait |
+| Exchange finishes or times out | Record the exchange and cleanup separately. Only confirmed release clears the control. | Require shareable read and confirmed cleanup |
+| Release remains uncertain | Keep control. The next admitted probe retries cleanup only and journals the original operation ID. | Unavailable even if retry confirms release |
+| Outcome record fails | Keep any unresolved control | Audit error |
+| Delivery | Recheck registration and Cedar | Return only the host projection |
+
+## Restricted probe delivery
+
+- **PROVIDER-010**: Only a shareable handshake can produce a positive Product reply. Restricted capability metadata never enters a subscription or the audit phase.
+  Required scenarios: process-only, board-isolation
+
+| Receiver | Valid local-only open with read | Missing classification or revoked grant |
+| --- | --- | --- |
+| Direct, forwarded, paired or relayed Product connection | Unavailable | No success |
+| Board subscription and issue page | No change | No change |
+| Same-process test consumer after current probe admission | Consume one synthetic readiness bit | Deny |
+
+The consumer is a test control with no socket, event queue or disk cache. Its
+permission covers only the configured administrator's probe. It grants no item
+access. Product has no verified local display endpoint. Reject restricted
+metadata before constructing audit evidence or queuing a reply, even for a
+desktop session on loopback. A future renderer needs its own non-forwardable
+destination and fresh item authorization. [ADR 2269](../../../docs/adr/todo/2269-issue-and-review-providers.md#local-only-display-stays-disabled) defines the prerequisite native experiment and its positive and negative controls.
+
+## Project binding preflight
+
+- **PROVIDER-011**: A configured project binding selects exactly one registration and provider scope for the named personal board. The caller can name the binding but cannot set it, change scope or replace a stored source.
+  Required scenarios: binding-owner, binding-denied, binding-recheck
+
+| Input or transition | Launch and delivery |
+| --- | --- |
+| No binding configuration and empty request | Existing discovery only |
+| Incomplete or invalid binding configuration | Registration unavailable |
+| Missing or different selectors on a bound registration | Deny without launch |
+| Matching project and provider, current probe and source grants, permitted board and project, no stored source | Open the configured scope after the durable intent. Repeat admission before returning readiness |
+| Grant lost, project no longer reachable or stored source appears after intent | Skip launch if detected before starting, suppress positive result if detected after launch |
+| Authority revision changes across either grant or the project checks | Discard the decision |
+| Unconfirmed cleanup and a source is selected | A current registered administrator may retry cleanup only. Do not start or deliver a positive result |
+| Local-only or unclassified response | No positive Product result even for the same owner |
+
+The binding lives only for the registration lifetime. It does not write a
+source row, reserve a project, authorize a sync or import any item. The source
+store remains authoritative. A later sync must recheck admission and fence
+the source version in its own transaction. The same-device display control
+is the test-only in-process consumer in PROVIDER-010. A reject-all implementation
+would fail that positive control. No Product socket proves a local display.
+
+## Select a provider source
+
+- **PROVIDER-012**: An owner can select the configured registration on a personal project after a shareable read handshake. The selection is visible with sync off. It grants no item access.
+  Required scenarios: source-selection, restricted-selection, stale-selection
+
+Use `issue.setSource` with `projectId`, the current `sourceVersion` and
+`source: {kind: "provider", providerId}`. The project and public identifier
+must match the registration. Its opaque scope stays in the gateway. Ordinary
+`providers.probe` still checks an empty project. Selection also accepts a
+versioned Nessa or provider source. Switch an existing GitHub source back to
+Nessa explicitly first. Leaving a provider requires a versioned release to
+Nessa under registry and owner guards before choosing GitHub. Channel creation accepts no provider selection.
+
+| Event | Result |
+| --- | --- |
+| Wrong project, provider, owner or supplied scope | Refuse before launch |
+| Project pending, version stale or either Cedar action unavailable | No selection |
+| Missing classification, local-only response, child failure or lost authority during open | No selection |
+| Readable shareable result and confirmed cleanup | Recheck both actions and project, compare source version at commit |
+| Same registration selected again | Keep version |
+| Restart without a stable instance | Keep the choice with sync off. Reselection checks a fresh registration and increments the version |
+| Change away from a provider | Require the current version |
+
+After a readable handshake, the gateway holds registry admission before
+taking the owner movement guard. The launch snapshot, held snapshot and
+final Cedar check must agree, even across a revoke followed by a regrant.
+The commit task owns both guards through the source write if the socket
+stops waiting. No registry hold spans the child process.
+
+The v4 to v5 step appends a nullable registration UUID to project_sources.
+A non-null registration distinguishes a provider on the existing non-GitHub
+row. It is valid only when armed and without repository fields. Older rows
+retain their source, scan and links. The UUID identifies one lifetime of
+the configured binding. Backup can copy the host UUID. No provider scope,
+program, reply or credential belongs in this field. A restored UUID cannot
+authorize a read.
+
+## Read a small provider board
+
+- **PROVIDER-013**: The configured personal owner can explicitly poll one shareable page and list provider cards while the pinned registration, project authority and upstream visibility still hold.
+  Required scenarios: atomic-resume, board-delivery
+
+An operator opts in with a non-nil UUID in `NESSA_ISSUE_PROVIDER_INSTANCE`.
+Keep it stable across restarts of one trusted installation. Rotate it before
+replacing an adapter or switching its account. The registration incorporates
+the UUID, executable path, organization, principal, project, provider and scope.
+It does not attest executable bytes or the account behind provider-held auth.
+
+Pass `projectId` and `providerSourceVersion` to `issue.sync` or
+`issue.list`. The latter returns an additional `providerBoard` with
+`sourceVersion`, `more` and read-only cards. Call sync again for each
+paging outcome. Ordinary list, subscriptions and desktop feeds stay separate.
+The operator needs the existing probe and selection permissions as well as
+the requested action and project access. The socket writer rechecks admission
+and the saved checkpoint and holds the registry, owner and project guards
+through send. A child has three seconds to complete its exchange.
+
+Version 6 stores the shareable cursor, descriptors, host IDs and revision
+together. The issue backup includes those fields and operation receipts.
+The host journal records sync intent and committed or unconfirmed outcome
+under the same operation as the child phases. Only a receipt
+for the matching operation proves commit. No issue text is cached.
+The first implementation handles one scope, at most 32 distinct handles
+including tombstones, a 1 MiB checkpoint and single-chunk issues and reviews up to
+1 MiB combined decoded content. Every active issue must pass visibility
+before read and again before returning cards. Each frame also requires
+current project admission, the original registry epoch and checkpoint. Restricted, failed or partial
+exchanges produce no cards or page write. There is no automatic retry,
+cursor-expiry reconciliation, cross-scope move, push or write-back here.
+
+The provider slot belongs to the operation. A child finishing does not
+release a pending board's slot. This orders provider observations with
+commit and delivery even if a classification changes at the same version.
+
+| Event | Registration slot |
+| --- | --- |
+| Overlapping probe, sync or list | Refuse without launching |
+| Child failed or returned restricted content | Suppress result, retain cleanup ownership if uncertain |
+| Complete shareable page | Hold through the source transaction |
+| Complete shareable board | Transfer to the socket writer through send or abandonment |
+| Source released or Cedar access lost | Keep rechecking independently of slot ownership |
+
+## Select and read from desktop
+
+- **PROVIDER-014**: A personal project offers a configured durable provider through the existing Tasks picker. The owner can sync one page and see read-only cards in the existing task list and board.
+  Required scenarios: picker-admission, source-order, provider-board
+
+Only a direct, authorized `issue.readSource` can offer the public provider
+identifier. This is a configuration hint. It launches no child, contains
+no provider credential or scope and grants nothing. The gateway still
+checks the current binding and Cedar at selection, polling and delivery.
+The picker only offers Nessa as the transition out of a provider. Select
+Nessa before switching between GitHub and a provider. The runner remains
+off. The owner requests each page explicitly.
+
+| Event | Desktop result |
+| --- | --- |
+| Initial source frame or later provider change | Re-read the option for this feed and discard earlier replies |
+| First selection | Offer Sync tasks in the personal Tasks view |
+| Page committed | Display verified titles, normalized status, native state and labels. Offer the next page when available |
+| Refresh with a saved outcome | Read the checkpoint again through the authorized list request |
+| Another sync, different source or lost feed | Drop the displayed provider snapshot and close its detail |
+| Restricted or unavailable reply | No provider cards. A new attempt requires another authorized request |
+
+The cards live in the mounted view. Only the public option enters the
+project source model. Opening a card shows a read-only detail. Desktop
+offers no provider mutations. Existing local tasks keep their
+own detail and the shared-project view never requests provider content.
+
+Durable selection requires both read and poll from the live handshake.
+A read-only probe alone can still succeed on a push-only adapter.
+A mounted provider view checks the latest source version and sync outcome
+before reading a saved page, including after switching back from Chats
+while another component kept the project feed alive. Empty and partial
+pages with more results suppress totals and offer Load next page.
+
+## Inspect linked review metadata
+
+- **PROVIDER-015**: An owner can check linked reviews from a read-only provider task. Two issues may resolve to one review.
+  Required scenarios: linked-reviews
+
+Use Check linked reviews on any such task. The action itself reveals
+nothing about links. Desktop requests `issue.list` with `providerReviewsFor`
+set to the host issue ID on the configured project and source version.
+Only the selected card can include summaries. The existing pull request
+row shows title, lifecycle and revision count. The row makes no readiness inference and supplies no provider navigation target. Dismissal drops summaries.
+Refreshing always requests new authorization. An open review follows the checks below.
+
+| Input | Outcome |
+| --- | --- |
+| Earlier issue-only checkpoint | Treat its descriptors as issues |
+| Review put | Bind its handle and version within this same scope and registration |
+| Kind change on an existing handle | Refuse the whole page even after removal |
+| Current owner requests links | Require board admission, list and changes read grants, and a separate readProviderReviews Cedar decision on this owner, project, registration and version |
+| No links, unknown target, revoked access, restricted frame or stale version | Return no projection and clear the displayed snapshot |
+| Valid issue and reviews | Verify visibility of each at read and again at delivery under the board guards |
+
+Absent and inaccessible links give the same message. Reload tasks reads the current board again without polling.
+
+Reviews share the board limits. Resolve only from the current checkpoint.
+Never consult GitHub or change native manual references for this operation.
+
+## Read a provider revision
+
+- **PROVIDER-016**: A reader can inspect an ordered revision, supplied patch and its existing anchored comments while authority remains current.
+  Required scenarios: revision-order, anchored-discussions, visible-revocation
+
+The gateway validates the complete review as one classified value before
+delivery. A snapshot ID identifies the host review at the current board
+checkpoint within this issue and binding. The desktop never requests a
+path, command, remote URL or revision from a displayed string. It offers
+a review selector when several reviews exist. The repository Changes viewer
+opens at the latest revision and lists its files and discussions together.
+The task title heads the dialog. Metadata shares a row with the read-only
+indicator and review action. The desktop coherence screen
+`issue-provider-reviews` checks both same-path files and a revision change.
+An anchor must name an existing revision and a file within it. A path
+or a file handle reused by a later revision carries no discussion across.
+The viewer qualifies paths when origins differ or names repeat or collide with a directory. It numbers origins in first-seen order across a review. Snapshot, repository and checkout identities have distinct namespaces. It omits the original handles. Discussions use Nessa Markdown with inert link labels, image descriptions and code fences. The repository DiffFile renders a single unified hunk starting at line one.
+The adapter admits the display path and patch together because the viewer
+embeds the name in a patch header. A missing basename, control character or
+line separator keeps the path out of the parser. In that case, show the
+original patch in Nessa CodeBlock, just as for gaps,
+unsupported headers, invalid counts or changed lines repeated on the opposite
+side. Limit synchronous diff computation to 500 patch rows. Larger inputs use
+the same literal fallback. No omitted context is synthesized.
+Review marks are transient per snapshot, revision and file, never posted.
+The provider-patch tests check both paths. A checkout reference has no patch here.
+Line numbers identify the original side and position, without inferring
+whether the provider included the line in its patch.
+
+The small board supports up to 32 revisions and 128 files per review,
+with 128 KiB of serialized review projections combined for a task.
+The existing exchange and frame limits still apply. Reject the request
+as a unit on overflow. Do not truncate a hunk or detach a comment.
+
+| Event while a review is visible | Result |
+| --- | --- |
+| Feed ends, project changes or the source is replaced | The current feed and source no longer qualify the review for display |
+| Document becomes hidden | Withdraw the review and stop checking |
+| Five seconds since display or the last successful check | Ask for the same guarded issue list including this review set, without syncing |
+| Same board and snapshot IDs | Keep the selected revision and file visible |
+| Failure, changed projection, or no answer by ten seconds from the last successful check | Withdraw the snapshot and offer a fresh board read |
+| Dismissal or another request | Ignore any prior pending answer |
+
+These are foreground timer targets. A suspended event loop may run callbacks
+late. The provider does not hold an open push session. There is no new
+background sync, local checkout, write action or restricted delivery.
+
+## GitHub adapter parity fixture
+
+- **PROVIDER-009**: With synthetic GitHub input, v1 changed and read replies keep issue lineage across a renamed address, preserve the native state and labels, and resume a scan after adapter restart without exposing a numeric offset to the host.
+  Required scenarios: github-address, github-state, github-resume, github-shift
+
+| Input | V1 fixture expectation |
+| --- | --- |
+| Repository renamed after the issue aged out of the overlap | Expire the old cursor after restart and return the new address on full scan |
+| Full scan after repository rename or renumber with the same issue node ID | Stable handle and scope, fresh address and version |
+| Different node at a reused address | Different handle |
+| Open, completed or not planned | Todo, done or canceled. Keep the original state, reason, project status and label names. |
+| Pull request at the page boundary | Count it for pagination and skip it in issue output |
+| Lost reply and fresh adapter | Same input cursor and unchanged fixture produce the same descriptors |
+| Previous page boundary moved | Rescan from the original lower bound |
+| Completed scan | Resume with GitHub server time minus the existing overlap |
+| Cursor for another repository, invalid input or stale read | Reject without issuing a new checkpoint or returning stale content |
+
+This is a read-only synthetic contract exercise. It does not project items into
+the board, reconcile removals, authorize real reads or persist provider data.
+The existing mirror still skips first-seen closed issues and keeps local edits.
+The fixture's native project status is supplemental test input. A real adapter
+must obtain it separately if available. No connection or credentials enter
+the fixture.
+
+## Disposable GitHub handoff
+
+- **PROVIDER-017**: A synthetic, explicitly paired GitHub mirror can retain its ID at a provider checkpoint. Manual references have no ownership.
+  Required scenarios: github-handoff, github-transfer
+
+| Input | Expected result |
+| --- | --- |
+| Opt in at a known complete legacy checkpoint with an explicit node binding | Switch source and save the first descriptor together, or keep the original source on failure |
+| Reopen and replay the same page | The store rejects the repeated nonempty cursor. Both issues, checkpoint and receipt count stay unchanged |
+| Closed upstream at a new version | Only the paired mirror closes. The manually linked native task stays intact |
+| Repository name change with same identity | Reconcile from a fresh scan in the same scope |
+| Different repository ID | Refuse the old binding even for the same number and node |
+
+This storage witness uses a disposable database and synthetic shareable pages.
+It makes no change to the live source picker, credential handling, comments,
+reactions, or multi-repository feed.
+
+## Conditional provider close
+
+- **PROVIDER-018**: Only an explicit Cedar permit and current writeBack capability can close a shareable provider issue. The default policy grants no closes.
+  Required scenarios: close-version, close-denied, close-receipt
+
+| Input | Expected result |
+| --- | --- |
+| Current card token and matching upstream version | Preserve labels and native workflow name. Apply done once and audit the outcome |
+| Concurrent provider edit | Report conflict without overwriting upstream |
+| Missing grant, stale registration, restricted content or missing capability | Send no mutation |
+| Lost reply or repeated close | Consult the receipt for the durable operation. Report unknown if uncertain. Never redispatch |
+
+A close token identifies one intent per registered handle and item version.
+The private audit directory retains the intent for the registration lifetime.
+An operator must reconcile unknown outcomes upstream and sync the board.
+
+## GitHub HTTP provider
+
+- **PROVIDER-019**: The opt-in GitHub executable imports public synthetic issues over the supervised v1 pipe. Only the adapter authenticates HTTP requests.
+  Required scenarios: github-http-board, github-http-denied
+
+| Input | Expected result |
+| --- | --- |
+| Authenticated owner selects the provider and syncs a page ending with a pull request | Only issues reach the board. Preserve native labels and state. |
+| Fresh processes resume from the opaque cursor | Restart at the committed watermark. Reuse the original card identity. |
+| Upstream rejects credentials, changes repository identity or withdraws public visibility | No further page committed or card delivered |
+| Synthetic credential reflected in a response | No credential in provider frames, Product responses or host audit |
+| GitHub issue with a current version | Advertise only read and poll. Omit the Product close token. A direct workflow edit, comment append or receipt request returns unsupported without an HTTP write. |
+
+This slice uses a disposable HTTP service. Existing GitHub sign-in, refresh,
+mirrors, manual links, comments, reactions and multi-repository feeds stay on
+their existing paths. Native restricted display remains unverified and denied.
+
+- **PROVIDER-020**: Reconcile synthetic GitHub issue moves by node ID and withdraw a mirror only on explicit, repository-bound deletion evidence.
+  Required scenarios: github-lineage, github-withdrawal
+
+| Input | Expected result |
+| --- | --- |
+| New address with the same node ID, old address reused by a different node | Keep the moved card ID and mint a separate ID at the old address |
+| Missing listing row, partial HTTP reply or lost visibility | Never infer removal. Reject failed pages without advancing the checkpoint. |
+| Move, replacement or swap spans HTTP pages in either order | Commit one validated change set. No intermediate address collision or partial receipt. |
+| The preceding HTTP page shifts while fetching the next page | Discard the entire batch. Retry from the last committed watermark. |
+| Another node takes the previous page’s final number during restart | Replay pending scans from the prior watermark. Import the issue that shifted onto the previous page. |
+| Explicit deleted issue event in the fixture, retry and restart | Commit withdrawal with the cursor. Keep unrelated cards and reject event history rollback. |
+
+- **PROVIDER-021**: An explicitly linked GitHub fixture pull request opens through the existing read-only review surface.
+  Required scenarios: github-review, github-review-denied
+
+| Input | Expected result |
+| --- | --- |
+| Configured same-repository PR and issue, ordered captures and anchored Markdown | Display the current lifecycle and the captured files and threads under their own revisions. Keep PRs off the issue board. |
+| Same head with changed lifecycle, patch or discussion | Reject reads of the old version. Refresh review metadata on the next successful sync even if the issue is unchanged. |
+| Wrong repository, wrong node, missing patch, unknown anchor path, incomplete connection or latest capture mismatching the pull | No page or review released |
+| Structured native workflow value | Keep it for round-trip. Show and search human-readable state and labels without serialized objects. |
+| No review fixture configured | Preserve the existing issues-only path |
+
+The [issue-provider-structured browser check](../../../verification/eval/desktop/coherence-helpers/coherence-screens.mjs)
+requires zero matching rows for a serialized field name, one for the
+displayed status and label, and just the status and label in the dialog.
+Run it with `pnpm eval:coherence --screens issue-provider-structured --engine chromium,webkit --shots <dir>`.
+
+- **PROVIDER-022**: Opening a linked review uses the desktop repository Changes viewer. The task dialog yields to one focus surface.
+  Required scenarios: shared-changes
+
+| Input | Expected |
+| --- | --- |
+| A linked review | Show the latest revision in Diff mode. Use the repository viewer's toolbar, file tree, folds, review marks and layout control. Keep the file tree open on the left at desktop width, including for one file. |
+| Change review or revision | Replace the file set, origin context and Markdown discussions together. Marks are local to the selected snapshot. |
+| Multiple origins, unsupported or missing patches | Disambiguate filenames before constructing the tree. Preserve literal patches and checkout-only notices outside the parser. |
+| Close, revoke or switch source | Drop review contents and marks. No stale overlay. |
+
+## Shared Product conformance
+
+These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019
+and PROVIDER-020 together. The polling fixtures share the same board assertions.
+
+| Scenario | Required observation |
+| --- | --- |
+| Restart after a partial scan | Resume the committed cursor, retain previous IDs and append exactly one page receipt |
+| Revoked or rate limited | Distinct provider codes, unavailable Product sync and read, unchanged checkpoint |
+| Interrupted upstream response | No committed change, then resume and project the complete page once |
+| Move and reuse | The moved item keeps its ID and the new occupant gets another ID |
+| Conditional close on the write fixture | Reject conflicting edits, reconcile ambiguous dispatch using receipts and never repeat a pending write |
+
+The [fixture runner](../../../scripts/provider-conformance.py) exercises both
+polling sources through the authenticated Product socket. The existing close
+socket tests own the fake-only write cases. See the
+[provider protocol](../../../protocol/providers/README.md) for scope and prerequisites.

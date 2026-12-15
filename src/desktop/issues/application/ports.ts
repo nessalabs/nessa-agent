@@ -15,6 +15,7 @@ import type {
   IssueSourceFrame,
   IssueCountsFrame,
   IssueSourceResult,
+  ProviderBoard,
   GithubRepositoriesResult,
   SubscriptionEnd,
 } from "@nessa/client"
@@ -91,10 +92,20 @@ export interface IssuesGateway {
   readSource(project: string): Promise<IssueSourceResult>
   setSource(params: {
     project: string
-    source: { kind: "nessa" | "github"; repository?: string }
+    source: {
+      kind: "nessa" | "github" | "provider"
+      repository?: string
+      providerId?: string
+    }
     sourceVersion?: number
   }): Promise<IssueSourceResult>
   sync(project: string): Promise<unknown>
+  providerBoard?(
+    project: string,
+    version: number,
+    poll: boolean,
+    reviewsFor?: string,
+  ): Promise<ProviderBoard | undefined>
   repositories(): Promise<GithubRepositoriesResult>
   readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
 }

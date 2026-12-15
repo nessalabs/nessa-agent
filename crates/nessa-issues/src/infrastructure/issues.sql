@@ -230,6 +230,3 @@ CREATE TABLE issue_lead_briefs (
     updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX briefs_due ON issue_lead_briefs (next_attempt_at) WHERE state = 'owed';
--- An older store is recreated, not upgraded (alpha): 4 keys every owner by
--- its kind.
-PRAGMA user_version = 4;

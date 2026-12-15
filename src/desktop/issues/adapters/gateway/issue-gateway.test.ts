@@ -41,4 +41,49 @@ describe("the issue port on a gateway client", () => {
     })
     expect(issues.sync).toHaveBeenCalledWith("default")
   })
+  it("spec_provider_014_provider_board pins personal sync and read to one source version", async () => {
+    const project = qualifyEntityId("box", gatewayChannel.id)
+    const board = {
+      sourceVersion: 2,
+      more: false,
+      issues: [
+        {
+          issueId: "opaque",
+          title: "Task",
+          status: "review",
+          native: "Reviewed",
+          labels: ["urgent"],
+        },
+      ],
+    }
+    const issues = {
+      readSource: vi.fn(async () => ({
+        projectId: "default",
+        availableProvider: "configured",
+        source: { kind: "provider" },
+        sync: { sourceVersion: 2, lastOutcome: "complete" },
+      })),
+      sync: vi.fn(async () => ({ status: { sourceVersion: 2 } })),
+      list: vi.fn(async () => ({ providerBoard: board })),
+    }
+    const connect = async () => ({ issues }) as unknown as IssueClient
+    const port = issueGateway(connect, "box")
+    expect(await port.providerBoard!(project, 2, true)).toEqual(board)
+    expect(issues.sync).toHaveBeenCalledWith("default", 2)
+    expect(issues.list).toHaveBeenCalledWith({
+      projectId: "default",
+      providerSourceVersion: 2,
+    })
+    await expect(port.providerBoard!(project, 1, true)).rejects.toThrow()
+    expect(issues.list).toHaveBeenCalledTimes(1)
+    await expect(port.providerBoard!(project, 1, false)).rejects.toThrow()
+    expect(await port.providerBoard!(project, 2, false)).toEqual(board)
+    expect(issues.sync).toHaveBeenCalledTimes(2)
+    expect(
+      issueGateway(connect, "box", { kind: "group", id: "other" }).providerBoard,
+    ).toBeUndefined()
+    expect(
+      issueGateway(connect, "box", { kind: "person", id: "else" }).providerBoard,
+    ).toBeUndefined()
+  })
 })

@@ -4939,6 +4939,57 @@ pub struct DevicesListResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderProjectBinding {
+    pub project_id: String,
+    pub provider_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderCloseParams {
+    pub project_id: String,
+    pub provider_source_version: u64,
+    pub issue_id: String,
+    pub close_token: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProviderCloseOutcome {
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "conflict")]
+    Conflict,
+    #[serde(rename = "unknown")]
+    Unknown,
+    #[serde(rename = "unapplied")]
+    Unapplied,
+}
+impl ProviderCloseOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Applied => "applied",
+            Self::Conflict => "conflict",
+            Self::Unknown => "unknown",
+            Self::Unapplied => "unapplied",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderCloseResult {
+    pub outcome: ProviderCloseOutcome,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderProbeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binding: Option<ProviderProjectBinding>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderProbeResult {
+    pub readable: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ServerActivityResult {
     pub busy: bool,
     pub running_conversations: u64,
@@ -8110,6 +8161,10 @@ pub struct IssueCreateResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_reviews_for: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_source_version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<String>,
@@ -8120,9 +8175,105 @@ pub struct IssueListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<IssueCursor>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProviderReviewLifecycle {
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "closed")]
+    Closed,
+    #[serde(rename = "merged")]
+    Merged,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+impl ProviderReviewLifecycle {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Open => "open",
+            Self::Closed => "closed",
+            Self::Merged => "merged",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ProviderReviewSide {
+    #[serde(rename = "before")]
+    Before,
+    #[serde(rename = "after")]
+    After,
+}
+impl ProviderReviewSide {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Before => "before",
+            Self::After => "after",
+        }
+    }
+}
+pub type ProviderReviewLine = u64;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderReviewDiscussion {
+    pub side: ProviderReviewSide,
+    pub line: ProviderReviewLine,
+    pub resolved: bool,
+    pub comments: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderReviewFile {
+    pub origin_number: u64,
+    pub uploaded: bool,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
+    pub discussions: Vec<ProviderReviewDiscussion>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderReviewRevision {
+    pub files: Vec<ProviderReviewFile>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderReviewSummary {
+    pub title: String,
+    pub lifecycle: ProviderReviewLifecycle,
+    pub revision_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revisions: Option<Vec<ProviderReviewRevision>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderBoardCard {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<Vec<ProviderReviewSummary>>,
+    pub issue_id: String,
+    pub title: String,
+    pub status: IssueStatus,
+    pub native: String,
+    pub labels: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderBoard {
+    pub source_version: u64,
+    pub more: bool,
+    pub issues: Vec<ProviderBoardCard>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueListResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_board: Option<ProviderBoard>,
     pub issues: Vec<IssueCard>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<IssueCursor>,
@@ -8253,6 +8404,8 @@ pub struct IssueLinkExternalResult {
 pub struct IssueSource {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
@@ -8299,6 +8452,8 @@ pub struct IssueSetSourceParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSourceResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_provider: Option<String>,
     pub project_id: String,
     pub source: IssueSourceView,
     pub sync: IssueSyncStatus,
@@ -8306,6 +8461,8 @@ pub struct IssueSourceResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct IssueSyncParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_source_version: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
     pub project_id: String,
@@ -10196,6 +10353,8 @@ pub mod product_method {
     pub const SESSION_REFRESH: &str = "session.refresh";
     pub const SERVER_HEALTH: &str = "server.health";
     pub const SERVER_REACH: &str = "server.reach";
+    pub const PROVIDERS_CLOSE_ISSUE: &str = "providers.closeIssue";
+    pub const PROVIDERS_PROBE: &str = "providers.probe";
     pub const SERVER_ACTIVITY: &str = "server.activity";
     pub const SERVER_DRAIN: &str = "server.drain";
     pub const SERVER_REOPEN: &str = "server.reopen";
@@ -10721,7 +10880,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 318
+                items.len() <= 320
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -10752,6 +10911,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "session.refresh",
     "server.health",
     "server.reach",
+    "providers.closeIssue",
+    "providers.probe",
     "server.activity",
     "server.drain",
     "server.reopen",
@@ -11138,6 +11299,8 @@ pub enum ProductMethod {
     SessionRefresh,
     ServerHealth,
     ServerReach,
+    ProvidersCloseIssue,
+    ProvidersProbe,
     ServerActivity,
     ServerDrain,
     ServerReopen,
@@ -11462,6 +11625,8 @@ impl ProductMethod {
         ProductMethod::SessionRefresh,
         ProductMethod::ServerHealth,
         ProductMethod::ServerReach,
+        ProductMethod::ProvidersCloseIssue,
+        ProductMethod::ProvidersProbe,
         ProductMethod::ServerActivity,
         ProductMethod::ServerDrain,
         ProductMethod::ServerReopen,
@@ -11787,6 +11952,8 @@ impl ProductMethod {
             "session.refresh" => Some(ProductMethod::SessionRefresh),
             "server.health" => Some(ProductMethod::ServerHealth),
             "server.reach" => Some(ProductMethod::ServerReach),
+            "providers.closeIssue" => Some(ProductMethod::ProvidersCloseIssue),
+            "providers.probe" => Some(ProductMethod::ProvidersProbe),
             "server.activity" => Some(ProductMethod::ServerActivity),
             "server.drain" => Some(ProductMethod::ServerDrain),
             "server.reopen" => Some(ProductMethod::ServerReopen),
@@ -12121,6 +12288,8 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => "session.refresh",
             ProductMethod::ServerHealth => "server.health",
             ProductMethod::ServerReach => "server.reach",
+            ProductMethod::ProvidersCloseIssue => "providers.closeIssue",
+            ProductMethod::ProvidersProbe => "providers.probe",
             ProductMethod::ServerActivity => "server.activity",
             ProductMethod::ServerDrain => "server.drain",
             ProductMethod::ServerReopen => "server.reopen",
@@ -12449,6 +12618,8 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => None,
             ProductMethod::ServerHealth => Some("server.read"),
             ProductMethod::ServerReach => Some("server.read"),
+            ProductMethod::ProvidersCloseIssue => Some("conversation.write"),
+            ProductMethod::ProvidersProbe => Some("credential.manage"),
             ProductMethod::ServerActivity => Some("credential.manage"),
             ProductMethod::ServerDrain => Some("credential.manage"),
             ProductMethod::ServerReopen => Some("credential.manage"),
@@ -12776,6 +12947,8 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => false,
             ProductMethod::ServerHealth => false,
             ProductMethod::ServerReach => false,
+            ProductMethod::ProvidersCloseIssue => false,
+            ProductMethod::ProvidersProbe => false,
             ProductMethod::ServerActivity => false,
             ProductMethod::ServerDrain => false,
             ProductMethod::ServerReopen => false,
@@ -13101,6 +13274,8 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => ProductLane::Requests,
             ProductMethod::ServerHealth => ProductLane::Requests,
             ProductMethod::ServerReach => ProductLane::Requests,
+            ProductMethod::ProvidersCloseIssue => ProductLane::Requests,
+            ProductMethod::ProvidersProbe => ProductLane::Requests,
             ProductMethod::ServerActivity => ProductLane::Requests,
             ProductMethod::ServerDrain => ProductLane::Requests,
             ProductMethod::ServerReopen => ProductLane::Requests,
@@ -13427,6 +13602,8 @@ impl ProductMethod {
             ProductMethod::SessionRefresh => Some(&["ProductSessionReady"]),
             ProductMethod::ServerHealth => None,
             ProductMethod::ServerReach => Some(&["ServerReachResult"]),
+            ProductMethod::ProvidersCloseIssue => Some(&["ProviderCloseResult"]),
+            ProductMethod::ProvidersProbe => Some(&["ProviderProbeResult"]),
             ProductMethod::ServerActivity => Some(&["ServerActivityResult"]),
             ProductMethod::ServerDrain => Some(&["ServerDrainResult"]),
             ProductMethod::ServerReopen => Some(&["EmptyResult"]),
@@ -13786,6 +13963,12 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerReach,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::ProvidersCloseIssue => ProductParams::ProvidersCloseIssue(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::ProvidersProbe => ProductParams::ProvidersProbe(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ServerActivity => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::ServerActivity,
                 _ => return Err(ParamsRefused),
@@ -14821,6 +15004,8 @@ pub enum ProductParams {
     SessionRefresh(SessionRefreshParams),
     ServerHealth,
     ServerReach,
+    ProvidersCloseIssue(ProviderCloseParams),
+    ProvidersProbe(ProviderProbeParams),
     ServerActivity,
     ServerDrain,
     ServerReopen,
@@ -15146,6 +15331,8 @@ impl ProductParams {
             ProductParams::SessionRefresh(_) => ProductMethod::SessionRefresh,
             ProductParams::ServerHealth => ProductMethod::ServerHealth,
             ProductParams::ServerReach => ProductMethod::ServerReach,
+            ProductParams::ProvidersCloseIssue(_) => ProductMethod::ProvidersCloseIssue,
+            ProductParams::ProvidersProbe(_) => ProductMethod::ProvidersProbe,
             ProductParams::ServerActivity => ProductMethod::ServerActivity,
             ProductParams::ServerDrain => ProductMethod::ServerDrain,
             ProductParams::ServerReopen => ProductMethod::ServerReopen,

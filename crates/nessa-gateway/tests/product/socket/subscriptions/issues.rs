@@ -497,7 +497,7 @@ impl nessa_issues::application::LinkedWorkNotifier for Unheard {
     fn changed(&self, _: &Owner, _: &ProjectId) {}
 }
 
-fn issues_with_source(
+pub(super) fn issues_with_source(
     path: &std::path::Path,
     policy: CedarIssuePolicyEvaluator,
 ) -> (
@@ -905,3 +905,7 @@ async fn a_feed_of_a_project_shared_by_someone_else_tells_its_tasks_but_not_its_
     client.quiet(&id).await;
     client.close().await;
 }
+
+#[cfg(unix)]
+#[path = "restricted.rs"]
+mod restricted;

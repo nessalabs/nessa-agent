@@ -244,6 +244,94 @@ describe("issue feed", () => {
 })
 
 describe("issue API", () => {
+  it("opts into a versioned provider page and preserves native workflow", async () => {
+    const params = { projectId: "default", providerSourceVersion: 1 }
+    const issue = {
+      issueId: "iss_a",
+      title: "Example",
+      status: "review",
+      native: "Second reader",
+      labels: ["sev-2"],
+    }
+    const providerBoard = { sourceVersion: 1, more: true, issues: [issue] }
+    const wire = port((method) =>
+      method === ProductMethod.IssueSync
+        ? { status: { state: "off", sourceVersion: 1 } }
+        : { head, more: false, issues: [], providerBoard },
+    )
+    const api = createIssueApi(wire.session)
+    await api.sync("default", 1)
+    expect(wire.request).toHaveBeenCalledWith(ProductMethod.IssueSync, params)
+    expect((await api.list(params)).providerBoard).toEqual(providerBoard)
+    issue.status = "unsupported"
+    await expect(api.list(params)).rejects.toThrow(TypeError)
+  })
+
+  it("returns only requested summaries for the pinned provider issue", async () => {
+    const params = {
+      projectId: "default",
+      providerSourceVersion: 1,
+      providerReviewsFor: "iss_a",
+    }
+    const review = {
+      title: "Release",
+      lifecycle: "open",
+      revisionCount: 2,
+      snapshotId: "opaque-1",
+      revisions: [
+        {
+          files: [
+            {
+              path: "notes",
+              originNumber: 1,
+              uploaded: true,
+              patch: "-a\n+b",
+              discussions: [
+                { side: "after", line: 1, resolved: false, comments: ["Read this"] },
+              ],
+            },
+          ],
+        },
+        { files: [] },
+      ],
+    }
+    const issue = {
+      issueId: "iss_a",
+      title: "Example",
+      status: "review",
+      native: "Reading",
+      labels: [],
+      reviews: [review] as unknown[],
+    }
+    const providerBoard = { sourceVersion: 1, more: false, issues: [issue] }
+    const wire = port(() => ({ head, more: false, issues: [], providerBoard }))
+    const api = createIssueApi(wire.session)
+    expect((await api.list(params)).providerBoard).toEqual(providerBoard)
+    expect(wire.request).toHaveBeenCalledWith(ProductMethod.IssueList, params)
+    await expect(api.list({ ...params, providerReviewsFor: "iss_b" })).rejects.toThrow(
+      TypeError,
+    )
+    await expect(api.list({ ...params, providerSourceVersion: 2 })).rejects.toThrow(
+      TypeError,
+    )
+    await expect(
+      api.list({ projectId: "default", providerSourceVersion: 1 }),
+    ).rejects.toThrow(TypeError)
+    const { snapshotId: _snapshotId, revisions, ...summary } = review
+    issue.reviews = [summary]
+    expect((await api.list(params)).providerBoard).toEqual(providerBoard)
+    issue.reviews = [{ ...summary, revisions }]
+    await expect(api.list(params)).rejects.toThrow(TypeError)
+    issue.reviews = [review]
+    review.revisionCount = 1
+    await expect(api.list(params)).rejects.toThrow(TypeError)
+    review.revisionCount = 2
+    review.lifecycle = "invalid"
+    await expect(api.list(params)).rejects.toThrow(TypeError)
+    issue.reviews = []
+    await expect(api.list(params)).rejects.toThrow(TypeError)
+  })
+
   it("pages on the subscription and never retries a write", async () => {
     const calls: string[] = []
     const wire = port((method) => {
@@ -276,6 +364,30 @@ describe("issue API", () => {
   it("refuses a page that is not complete and has no cursor", async () => {
     const wire = port(() => ({ issues: [], complete: false }))
     await expect(createIssueApi(wire.session).page("7")).rejects.toThrow(TypeError)
+  })
+
+  it("reports the selected provider with sync off and no provider metadata", async () => {
+    const answer = {
+      projectId: "default",
+      source: { kind: "provider", state: "armed" },
+      sync: { state: "off", sourceVersion: 1 },
+    }
+    const api = createIssueApi(port(() => answer).session)
+    await expect(
+      api.setSource({
+        projectId: "default",
+        source: { kind: "provider", providerId: "qa-1" },
+        sourceVersion: 0,
+      }),
+    ).resolves.toEqual(answer)
+    for (const bad of [
+      { ...answer, source: { ...answer.source, scope: "other" } },
+      { ...answer, sync: { ...answer.sync, state: "syncing" } },
+    ]) {
+      await expect(
+        createIssueApi(port(() => bad).session).readSource("default"),
+      ).rejects.toThrow(TypeError)
+    }
   })
 
   it("refuses a source answer whose sync has no source version", async () => {

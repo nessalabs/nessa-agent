@@ -878,6 +878,7 @@ struct QueuedResponse {
 /// and its place among the person's terminals, and the client it says it is.
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
+    close: Option<(&'a std::sync::Weak<()>, u64)>,
     window: Option<&'a WindowSlot>,
     terminals: Option<&'a crate::terminal::TerminalLink>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
@@ -888,6 +889,7 @@ struct Places<'a> {
 }
 
 enum WireResponse {
+    Board(Box<super::provider_board::Ticket>),
     Ordinary(Box<OutgoingMessage>),
     Record {
         text: String,
@@ -1265,6 +1267,7 @@ async fn serve_authenticated<S>(
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
+    let connected = Arc::new(());
     // Why this owner ended the session, if it chose to. Sent once, after the
     // loop, on its own slot (#979).
     let mut close: Option<SessionCloseReason> = None;
@@ -1752,6 +1755,7 @@ async fn serve_authenticated<S>(
         };
         let request_state = state.clone();
         let request_session = session.clone();
+        let request_connected = Arc::downgrade(&connected);
         let request_window = std::sync::Arc::downgrade(&window);
         let request_terminals = std::sync::Arc::downgrade(&terminals);
         let request_client = client.clone();
@@ -1778,12 +1782,37 @@ async fn serve_authenticated<S>(
                 // keep its window published.
                 let window = request_window.upgrade();
                 let terminals = request_terminals.upgrade();
+                let frame = admitted.request().frame();
+                let close = if frame.method
+                    == nessa_protocol::product::generated::product_method::PROVIDERS_CLOSE_ISSUE
+                {
+                    let Ok((_, Standing::Registry(snapshot))) =
+                        current_identity(&request_state, &request_session).await
+                    else {
+                        return Ok((
+                            WireResponse::ordinary(failure(&frame.id, "forbidden")),
+                            class,
+                            slot,
+                            None,
+                            mount_guard,
+                        ));
+                    };
+                    Some(snapshot)
+                } else {
+                    None
+                };
+                let board = (close.is_some()
+                    || frame.method == "issue.list"
+                        && (frame.params.get("providerSourceVersion").is_some()
+                            || frame.params.get("providerReviewsFor").is_some()))
+                .then(|| frame.params.clone());
                 let refreshing = admitted.request().frame().method == "session.refresh";
                 let message = dispatch_on(
                     &request_state,
                     &request_session,
                     admitted,
                     Places {
+                        close: close.as_ref().map(|s| (&request_connected, s.revision)),
                         window: window.as_deref().and_then(Option::as_ref),
                         terminals: terminals.as_deref().and_then(Option::as_ref),
                         client: Some(&request_client),
@@ -1794,13 +1823,19 @@ async fn serve_authenticated<S>(
                 if refreshing && refused_with(&message, super::session_refresh::UNCONFIRMED) {
                     return Err(SessionCloseReason::TemporaryUnavailable);
                 }
-                Ok((
-                    WireResponse::ordinary(message),
-                    class,
-                    slot,
-                    None,
-                    mount_guard,
-                ))
+                let response = match (board, message) {
+                    (Some(params), OutgoingMessage::Response(response)) if response.ok => {
+                        WireResponse::Board(Box::new(super::provider_board::Ticket {
+                            state: request_state.clone(),
+                            session: request_session.clone(),
+                            params,
+                            close,
+                            response,
+                        }))
+                    }
+                    (_, message) => WireResponse::ordinary(message),
+                };
+                Ok((response, class, slot, None, mount_guard))
             }
         });
         if app {
@@ -1809,6 +1844,7 @@ async fn serve_authenticated<S>(
         }
         requests.push(task);
     }
+    drop(connected);
     if let Some(owner) = vault_session.as_mut() {
         owner.close();
     }
@@ -3429,6 +3465,15 @@ async fn dispatch_authorized(
             }
             browser_login_code(state, session, &frame.id)
         }
+        ProductMethod::ProvidersCloseIssue => {
+            let Some((connected, revision)) = places.close else {
+                return failure(&frame.id, "forbidden");
+            };
+            super::provider_board::close(state, session, frame, connected.clone(), revision).await
+        }
+        ProductMethod::ProvidersProbe => {
+            super::provider_probe::dispatch(state, session, frame).await
+        }
         ProductMethod::ServerActivity => {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
@@ -4027,6 +4072,10 @@ async fn send_queued<S: Sink<Message> + Unpin>(
     message: WireResponse,
 ) -> Result<(), ()> {
     match message {
+        WireResponse::Board(ticket) => {
+            let (message, _guards) = ticket.deliver().await;
+            send(write_timeout, socket, message).await
+        }
         WireResponse::Ordinary(message) => send(write_timeout, socket, *message).await,
         WireResponse::Record { text } => {
             if text.len() > MAX_RECORD_RESPONSE_BYTES {
@@ -4084,7 +4133,8 @@ async fn send_record_queued<S: Sink<Message> + Unpin>(
         // review snapshots go on the ordinary lane, so this arm is never
         // reached. It is still delivered as `send_queued` would, under this
         // response's deadline, rather than dropped.
-        message @ (WireResponse::ReviewWaiting { .. }
+        message @ (WireResponse::Board(_)
+        | WireResponse::ReviewWaiting { .. }
         | WireResponse::PairingWaiting { .. }
         | WireResponse::WindowCommand { .. }
         | WireResponse::Terminal { .. }) => {

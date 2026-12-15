@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { boardGateway } from "../model/board-key"
 import { inNewTab, type OpenIssue } from "./open-issue"
 import { VirtualList } from "@nessa-ui/react/virtual-list"
-import type { IssueCard } from "@nessa/client"
+import { ProviderMeta } from "./provider-cards"
+import type { IssueCard, ProviderBoardCard } from "@nessa/client"
 import { groupLabels, type ListRow } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { selectGateway } from "../../workspace/adapters/store/selectors"
@@ -17,6 +18,7 @@ export const listRowHeight = 40
 const overscan = 8
 
 export function IssuesList({
+  partial = false,
   projectOf,
   computerOf,
   rows,
@@ -25,9 +27,10 @@ export function IssuesList({
   onPeek,
   startAt,
 }: {
+  partial?: boolean
   projectOf: (card: IssueCard) => string
   computerOf?: (card: IssueCard) => string | undefined
-  rows: readonly ListRow<IssueCard>[]
+  rows: readonly ListRow<IssueCard | ProviderBoardCard>[]
   pending: (issueId: string) => boolean
   onOpen: OpenIssue
   onPeek: (issueId: string) => void
@@ -114,23 +117,47 @@ export function IssuesList({
                 <StatusRing status={row.group} />
               )}
               <span>{groupLabels[row.group]}</span>
-              <span className="issues-count nessa-count">{row.count}</span>
+              {!partial ? (
+                <span className="issues-count nessa-count">{row.count}</span>
+              ) : null}
             </div>
           ) : (
-            <ListRowView
-              project={projectOf(row.card)}
-              computer={computerOf?.(row.card)}
-              card={row.card}
-              status={row.status}
-              first={row.first}
-              last={row.last}
-              active={row.card.issueId === active}
-              pending={pending(row.card.issueId)}
-              onClick={(event) => {
-                setActive(row.card.issueId)
-                onOpen(row.card.issueId, inNewTab(event))
-              }}
-            />
+            <div
+              className="issues-list-cell"
+              data-first={row.first || undefined}
+              data-last={row.last || undefined}
+            >
+              <div
+                id={`issue-row-${row.card.issueId}`}
+                role="option"
+                aria-selected={row.card.issueId === active}
+                className={
+                  "native" in row.card
+                    ? "issues-list-row issue-provider-row"
+                    : "issues-list-row"
+                }
+                data-active={row.card.issueId === active || undefined}
+                data-pending={pending(row.card.issueId) || undefined}
+                onClick={(event) => {
+                  setActive(row.card.issueId)
+                  onOpen(row.card.issueId, inNewTab(event))
+                }}
+              >
+                <StatusRing status={row.status} />
+                {"native" in row.card ? (
+                  <>
+                    <span className="issue-title">{row.card.title}</span>
+                    <ProviderMeta card={row.card} />
+                  </>
+                ) : (
+                  <ListRowView
+                    project={projectOf(row.card)}
+                    computer={computerOf?.(row.card)}
+                    card={row.card}
+                  />
+                )}
+              </div>
+            </div>
           )
         }
       </VirtualList>
@@ -142,64 +169,33 @@ function ListRowView({
   project,
   computer,
   card,
-  status,
-  first,
-  last,
-  active,
-  pending,
-  onClick,
 }: {
   project: string
   computer: string | undefined
   card: IssueCard
-  status: string
-  first: boolean
-  last: boolean
-  active: boolean
-  pending: boolean
-  onClick: (event: MouseEvent<HTMLElement>) => void
 }) {
   const lead = useLead(project, card)
   const age = useAge(card.updatedAt)
   return (
-    <div
-      className="issues-list-cell"
-      data-first={first || undefined}
-      data-last={last || undefined}
-    >
-      <div
-        id={`issue-row-${card.issueId}`}
-        role="option"
-        aria-selected={active}
-        className="issues-list-row"
-        data-active={active || undefined}
-        data-pending={pending || undefined}
-        onClick={onClick}
-      >
-        <StatusRing status={status} />
-        <span className="issue-number">{card.number}</span>
-        <span className="issue-title">{card.title}</span>
-        <span className="issues-list-labels">
-          {computer ? <ComputerTag gatewayId={computer} /> : null}
-          {card.childCount > 0 ? (
-            <span
-              className="issues-list-subs"
-              aria-label={`${card.doneChildren} of ${card.childCount} sub-tasks done`}
-            >
-              {card.doneChildren}/{card.childCount}
-            </span>
-          ) : null}
-        </span>
-        <span className="issue-decide">{lead.state === "waiting" ? "Decide" : ""}</span>
-        <LeadName project={project} card={card} />
-        {card.lead ? (
-          <RunsOn project={project} />
-        ) : (
-          <span className="issues-list-place" />
-        )}
-        <span className="issue-age">{age}</span>
-      </div>
-    </div>
+    <>
+      <span className="issue-number">{card.number}</span>
+      <span className="issue-title">{card.title}</span>
+      <span className="issues-list-labels">
+        {computer ? <ComputerTag gatewayId={computer} /> : null}
+        {card.childCount > 0 ? (
+          <span
+            className="issues-list-subs"
+            aria-label={`${card.doneChildren} of ${card.childCount} sub-tasks done`}
+          >
+            {card.doneChildren}/{card.childCount}
+          </span>
+        ) : null}
+      </span>
+      <span className="issue-decide">{lead.state === "waiting" ? "Decide" : ""}</span>
+      <LeadName project={project} card={card} />
+      {card.lead ? <RunsOn project={project} /> : <span className="issues-list-place" />}
+      <span className="issue-age">{age}</span>
+    </>
   )
 }
 

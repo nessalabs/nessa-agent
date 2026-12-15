@@ -1,5 +1,7 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
+use nessa_auth::application::owner_moves::OwnersSteady;
+use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
 use nessa_issues::application::{
@@ -7,6 +9,7 @@ use nessa_issues::application::{
 };
 use nessa_issues::domain::{GithubRepo, ProjectId};
 use nessa_protocol::product::generated as wire;
+use nessa_protocol::product::generated::IssueErrorCode as Code;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::sync::Arc;
 
@@ -50,7 +53,7 @@ pub(super) async fn dispatch(
 struct Call<'a> {
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
-    sources: &'a IssueSources,
+    sources: &'a Arc<IssueSources>,
     owner: &'a Owner,
     frame: &'a RequestFrame,
 }
@@ -107,14 +110,130 @@ impl Call<'_> {
             .view(self.owner.clone(), project.clone())
             .await
             .map_err(refused)?;
+        let mut result = source_result(&project, &view);
+        if params.owner.is_none()
+            && super::issues::requested_owner(self.session, None).as_ref() == Some(self.owner)
+        {
+            result.available_provider = super::provider_probe::available(
+                self.state,
+                self.session,
+                &self.frame.id,
+                &project,
+                &view,
+            )
+            .await;
+        }
+        json(&result)
+    }
+
+    async fn provider_change(
+        &self,
+        project: ProjectId,
+        registration: Option<uuid::Uuid>,
+        version: u64,
+        guards: (AccessHold, OwnersSteady),
+    ) -> Answer {
+        let sources = Arc::clone(self.sources);
+        let owner = self.owner.clone();
+        let target = project.clone();
+        let view = tokio::spawn(async move {
+            let (_held, steady) = guards;
+            let _turn = sources.making(owner.clone(), target.clone()).await;
+            match registration {
+                Some(id) => {
+                    sources
+                        .select_provider(owner, target, id, version, &steady)
+                        .await
+                }
+                None => {
+                    sources
+                        .set(owner, target, None, Some(version), &steady)
+                        .await
+                }
+            }
+        })
+        .await
+        .map_err(|_| Code::IssuesUnavailable)?
+        .map_err(refused)?;
         json(&source_result(&project, &view))
     }
 
     async fn set(&self) -> Answer {
         let params: wire::IssueSetSourceParams = self.params()?;
+        if params.source.kind == "provider" {
+            if params.source.repository.is_some()
+                || serde_json::to_value(&params).ok().as_ref() != Some(&self.frame.params)
+            {
+                return Err(Code::InvalidRequest);
+            }
+            let version = params.source_version.ok_or(Code::InvalidRequest)?;
+            let provider = params.source.provider_id.ok_or(Code::InvalidRequest)?;
+            let probe = self
+                .state
+                .provider_probe
+                .as_ref()
+                .filter(|probe| probe.matches(self.session))
+                .ok_or(Code::IssueNotPermitted)?;
+            let binding = probe
+                .binding
+                .as_ref()
+                .filter(|b| b.provider_id == provider && b.project.as_str() == params.project_id)
+                .ok_or(Code::IssueNotPermitted)?;
+            if super::issues::requested_owner(self.session, None).as_ref() != Some(self.owner) {
+                return Err(Code::IssueNotPermitted);
+            }
+            let guards = super::provider_probe::check(
+                self.state,
+                self.session,
+                &self.frame.id,
+                probe.clone(),
+                Some(version),
+            )
+            .await
+            .map_err(provider_error)?
+            .ok_or(Code::IssuesUnavailable)?;
+            return self
+                .provider_change(
+                    binding.project.clone(),
+                    Some(binding.registration),
+                    version,
+                    guards,
+                )
+                .await;
+        }
         let repository = repository(&params.source)?;
         let steady = self.state.owner_moves().steady().await;
         let project = self.project(&params.project_id).await?;
+        let current = self
+            .sources
+            .view(self.owner.clone(), project.clone())
+            .await
+            .map_err(refused)?;
+        if params
+            .source_version
+            .is_some_and(|v| v != current.row.as_ref().map_or(0, |r| r.version))
+        {
+            return Err(Code::IssueSourceStale);
+        }
+        if matches!(current.kind, SourceKind::Provider(_)) {
+            if repository.is_some()
+                || super::issues::requested_owner(self.session, None).as_ref() != Some(self.owner)
+            {
+                return Err(Code::IssueNotPermitted);
+            }
+            let version = params.source_version.ok_or(Code::IssueSourceStale)?;
+            drop(steady);
+            let guards = super::provider_probe::release(
+                self.state,
+                self.session,
+                &self.frame.id,
+                &project,
+                version,
+            )
+            .await
+            .map_err(provider_error)?;
+            return self.provider_change(project, None, version, guards).await;
+        }
         let view = self
             .sources
             .set(
@@ -131,6 +250,12 @@ impl Call<'_> {
 
     async fn sync(&self) -> Answer {
         let params: wire::IssueSyncParams = self.params()?;
+        if self.frame.params.get("providerSourceVersion").is_some() {
+            let status = super::provider_board::sync(self.state, self.session, self.frame)
+                .await
+                .map_err(provider_error)?;
+            return json(&wire::IssueSyncResult { status });
+        }
         let _steady = self.state.owner_moves().steady().await;
         let project = self.project(&params.project_id).await?;
         let view = self
@@ -144,9 +269,20 @@ impl Call<'_> {
     }
 }
 
+fn provider_error(code: &str) -> Code {
+    match code {
+        "issue_source_stale" => Code::IssueSourceStale,
+        "forbidden" | "unauthorized" => Code::IssueNotPermitted,
+        _ => Code::IssuesUnavailable,
+    }
+}
+
 pub(super) fn repository(
     source: &wire::IssueSource,
 ) -> Result<Option<GithubRepo>, wire::IssueErrorCode> {
+    if source.provider_id.is_some() {
+        return Err(wire::IssueErrorCode::InvalidRequest);
+    }
     match (source.kind.as_str(), source.repository.as_deref()) {
         ("nessa", None) => Ok(None),
         ("github", Some(repository)) => GithubRepo::parse(repository)
@@ -157,7 +293,6 @@ pub(super) fn repository(
 }
 
 pub(super) fn refused(refusal: SourceRefused) -> wire::IssueErrorCode {
-    use wire::IssueErrorCode as Code;
     match refusal {
         SourceRefused::NotExternal => Code::IssueProjectNotExternal,
         SourceRefused::Pending => Code::IssueSourcePending,
@@ -179,6 +314,7 @@ fn millis(value: i64) -> u64 {
 pub(super) fn source_view(view: &SourceView) -> wire::IssueSourceView {
     let (kind, repository, repository_id) = match &view.kind {
         SourceKind::Nessa => ("nessa", None, None),
+        SourceKind::Provider(_) => ("provider", None, None),
         SourceKind::Github(github) => (
             "github",
             Some(github.name.to_string()),
@@ -218,6 +354,7 @@ pub(super) fn sync_status(view: &SourceView) -> wire::IssueSyncStatus {
 
 pub(super) fn source_result(project: &ProjectId, view: &SourceView) -> wire::IssueSourceResult {
     wire::IssueSourceResult {
+        available_provider: None,
         project_id: project.as_str().to_owned(),
         source: source_view(view),
         sync: sync_status(view),

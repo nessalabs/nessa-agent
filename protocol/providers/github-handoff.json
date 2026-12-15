@@ -1,0 +1,72 @@
+[
+  {
+    "classification": "shareable",
+    "page": {
+      "cursor": "eyJyZXBvc2l0b3J5Ijo0MiwibmFtZSI6ImJlZm9yZS9kZW1vIiwic2luY2UiOjE3OTU5OTAyODksInBlbmRpbmciOm51bGx9",
+      "more": false,
+      "changes": [
+        {
+          "kind": "put",
+          "handle": "I_synthetic-7",
+          "version": "795cda4d5ead33ece93b21bf03e14c392010dc7da7fc8a975f383c9e12f982f0",
+          "contentKind": "issue",
+          "address": {
+            "scope": "repository-42",
+            "item": "before/demo#7"
+          }
+        }
+      ]
+    },
+    "issue": {
+      "kind": "issue",
+      "title": "Synthetic",
+      "body": "",
+      "workflow": {
+        "state": "todo",
+        "native": "{\"projectStatus\":\"Ready for QA\",\"reason\":null,\"state\":\"open\"}",
+        "labels": [
+          "Needs review",
+          "feature-α"
+        ]
+      },
+      "assignees": [],
+      "comments": [],
+      "reviewHandles": []
+    }
+  },
+  {
+    "classification": "shareable",
+    "page": {
+      "cursor": "eyJyZXBvc2l0b3J5Ijo0MiwibmFtZSI6ImJlZm9yZS9kZW1vIiwic2luY2UiOjE3OTU5OTAzNDksInBlbmRpbmciOm51bGx9",
+      "more": false,
+      "changes": [
+        {
+          "kind": "put",
+          "handle": "I_synthetic-7",
+          "version": "f45f925cbb46232c42ee8a6db6ade7aac32766be2d7e6935b01270780e50bcbf",
+          "contentKind": "issue",
+          "address": {
+            "scope": "repository-42",
+            "item": "before/demo#7"
+          }
+        }
+      ]
+    },
+    "issue": {
+      "kind": "issue",
+      "title": "Synthetic",
+      "body": "",
+      "workflow": {
+        "state": "done",
+        "native": "{\"projectStatus\":\"Ready for QA\",\"reason\":\"completed\",\"state\":\"closed\"}",
+        "labels": [
+          "Needs review",
+          "feature-α"
+        ]
+      },
+      "assignees": [],
+      "comments": [],
+      "reviewHandles": []
+    }
+  }
+]
