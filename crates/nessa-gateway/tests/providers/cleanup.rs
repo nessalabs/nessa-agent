@@ -24,6 +24,10 @@ impl HarnessControl for Retry {
 }
 
 impl Host for FirstUncertain {
+    fn executable(&self) -> &std::path::Path {
+        self.0.executable()
+    }
+
     fn start(&self) -> Result<HarnessProcess, Unavailable> {
         let mut process = self.0.start()?;
         process.control = Box::new(Retry(process.control, self.1, self.2.clone()));
@@ -51,6 +55,10 @@ struct Observed {
 }
 
 impl Host for Observed {
+    fn executable(&self) -> &std::path::Path {
+        self.host.executable()
+    }
+
     fn start(&self) -> Result<HarnessProcess, Unavailable> {
         self.launches.fetch_add(1, Ordering::SeqCst);
         self.host.start()

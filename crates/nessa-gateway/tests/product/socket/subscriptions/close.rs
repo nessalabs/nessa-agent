@@ -19,7 +19,7 @@ async fn reopen(root: &TempDir, regrant: bool) -> Client {
     let program = root.path().join("provider");
     let instance = fs::read_to_string(root.path().join("instance")).unwrap();
     let probe = Probe::local(
-        program.clone(),
+        program,
         "synthetic-team-42".into(),
         "organization".into(),
         "principal".into(),
@@ -28,7 +28,7 @@ async fn reopen(root: &TempDir, regrant: bool) -> Client {
     .unwrap()
     .for_project("qa-tracker".into(), "default")
     .unwrap()
-    .persistent(&instance, &program)
+    .persistent(&instance)
     .unwrap();
     let (state, authority) = fixture(MembershipRole::Admin);
     grants(&authority, FULL);

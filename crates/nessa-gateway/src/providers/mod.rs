@@ -39,6 +39,7 @@ pub struct Probe {
 pub(crate) struct Unavailable;
 
 trait Host: Send + Sync {
+    fn executable(&self) -> &std::path::Path;
     fn start(&self) -> Result<HarnessProcess, Unavailable>;
     fn record(&self, evidence: Evidence) -> Result<(), Unavailable>;
     fn pending(&self, _token: &str) -> Result<bool, Unavailable> {
@@ -190,7 +191,7 @@ impl Probe {
         Some(self)
     }
 
-    pub fn persistent(mut self, instance: &str, program: &std::path::Path) -> Option<Self> {
+    pub fn persistent(mut self, instance: &str) -> Option<Self> {
         use sha2::{Digest, Sha256};
         let binding = self.binding.as_mut()?;
         let generation = Uuid::parse_str(instance).ok()?;
@@ -199,7 +200,7 @@ impl Probe {
         }
         let tuple = json!([
             generation.to_string(),
-            program.to_str()?,
+            self.host.executable().to_str()?,
             self.organization,
             self.principal,
             binding.provider_id,
@@ -437,16 +438,38 @@ fn readable(
     poll: bool,
 ) -> Result<Readable, Unavailable> {
     let reply = unique_value(text).map_err(|_| Unavailable)?;
-    if !replies.is_valid(&reply)
-        || reply["op"] != "open"
-        || reply["id"] != id
-        || !reply["body"]["capabilities"]
-            .as_array()
-            .is_some_and(|caps| {
-                caps.iter().any(|cap| cap == "read")
-                    && (!poll || caps.iter().any(|cap| cap == "poll"))
-            })
-    {
+    let classification = classify_reply(&reply, id, "open", replies)?;
+    let caps = capabilities(&reply["body"])?;
+    if poll && !caps.poll {
+        return Err(Unavailable);
+    }
+    Ok(classification)
+}
+
+struct Capabilities {
+    poll: bool,
+    write_back: bool,
+}
+
+fn capabilities(body: &Value) -> Result<Capabilities, Unavailable> {
+    let caps = body["capabilities"].as_array().ok_or(Unavailable)?;
+    let has = |name: &str| caps.iter().any(|value| value == name);
+    if !has("read") {
+        return Err(Unavailable);
+    }
+    Ok(Capabilities {
+        poll: has("poll"),
+        write_back: has("writeBack"),
+    })
+}
+
+fn classify_reply(
+    reply: &Value,
+    id: &str,
+    op: &str,
+    replies: &Validator,
+) -> Result<Readable, Unavailable> {
+    if reply["id"] != id || reply["op"] != op || !replies.is_valid(reply) {
         return Err(Unavailable);
     }
     match reply["classification"].as_str() {

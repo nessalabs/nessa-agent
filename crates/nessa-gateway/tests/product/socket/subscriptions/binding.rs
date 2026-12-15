@@ -39,7 +39,7 @@ async fn setup(
         fs::write(&program, include_str!("../../../providers/board.py")).unwrap();
         let instance = Uuid::new_v4().to_string();
         fs::write(root.path().join("instance"), &instance).unwrap();
-        probe = probe.persistent(&instance, &program).unwrap();
+        probe = probe.persistent(&instance).unwrap();
     }
     let mut state = state.with_issues(service).with_provider_probe(probe);
     state.accounts.group_admission = Some(Arc::new(SelectionAdmission {

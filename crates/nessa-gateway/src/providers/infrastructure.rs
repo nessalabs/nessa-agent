@@ -10,6 +10,10 @@ pub(super) struct Local {
 }
 
 impl Host for Local {
+    fn executable(&self) -> &std::path::Path {
+        &self.executable
+    }
+
     fn start(&self) -> Result<HarnessProcess, Unavailable> {
         let directory = self.executable.parent().ok_or(Unavailable)?;
         crate::core::infrastructure::process::start(&self.executable, &[], directory, Vec::new())

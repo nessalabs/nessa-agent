@@ -1257,7 +1257,7 @@ pub(super) async fn product_state(
 fn issue_provider(namespace: &Path) -> Option<Probe> {
     let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
     let probe = Probe::local(
-        program.clone(),
+        program,
         std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?,
         std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
         std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
@@ -1272,7 +1272,7 @@ fn issue_provider(namespace: &Path) -> Option<Probe> {
             let bound = probe.for_project(id.into_string().ok()?, project.to_str()?)?;
             match std::env::var_os("NESSA_ISSUE_PROVIDER_INSTANCE") {
                 None => Some(bound),
-                Some(value) => bound.persistent(value.to_str()?, &program),
+                Some(value) => bound.persistent(value.to_str()?),
             }
         }
         _ => None,

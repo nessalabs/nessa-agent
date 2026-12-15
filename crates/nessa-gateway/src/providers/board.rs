@@ -1,5 +1,7 @@
 mod close;
-use super::{exchange, validator, Probe, Unavailable, FRAME_LIMIT};
+use super::{
+    capabilities, classify_reply, exchange, validator, Probe, Readable, Unavailable, FRAME_LIMIT,
+};
 use nessa_issues::application::provider::{Address, Checkpoint, ContentKind, ShareablePage};
 use nessa_protocol::{
     product::generated::{
@@ -110,11 +112,10 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
         {
             return Err(CallError::Conflict);
         }
-        if reply["id"] != id
-            || reply["op"] != op
-            || reply["classification"] != "shareable"
-            || !self.probe.replies.is_valid(&reply)
-        {
+        if !matches!(
+            classify_reply(&reply, &id, op, &self.probe.replies)?,
+            Readable::Shareable
+        ) {
             return Err(CallError::Unavailable);
         }
         Ok(reply["body"].take())
@@ -380,13 +381,10 @@ impl Job {
             probe,
         };
         let open = session.call("open", json!({"scope":probe.scope})).await?;
-        let caps = open["capabilities"].as_array().ok_or(Unavailable)?;
-        if !caps.iter().any(|cap| cap == "read") {
-            return Err(Unavailable);
-        }
-        let writable = caps.iter().any(|cap| cap == "writeBack");
+        let caps = capabilities(&open)?;
+        let writable = caps.write_back;
         let result = match self {
-            Self::Poll { cursor, credential } if caps.iter().any(|cap| cap == "poll") => {
+            Self::Poll { cursor, credential } if caps.poll => {
                 let body = session.call("changed", json!({"cursor":cursor})).await?;
                 page(body, &probe.scope, scope.operation, credential.clone())?
             }

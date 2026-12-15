@@ -2291,7 +2291,7 @@ button.issue-git-chip:focus-visible {
 
 .issue-provider-info > span {
   background: var(--issues-select);
-  padding: 0.18em 0.55em;
+  padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1.5);
   border-radius: var(--desktop-radius-sm);
   white-space: nowrap;
   font-size: var(--desktop-text-footnote);
@@ -2319,8 +2319,8 @@ button.issue-git-chip:focus-visible {
 .issue-provider-context {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0 1.25rem 0.75rem;
+  gap: calc(var(--spacing) * 3);
+  padding: 0 calc(var(--spacing) * 5) calc(var(--spacing) * 3);
 }
 .issue-provider-context > :first-child {
   min-width: 0;
@@ -2348,26 +2348,26 @@ button.issue-git-chip:focus-visible {
 }
 .issue-provider-content aside {
   overflow: auto;
-  padding: 0 1.25rem;
+  padding: 0 calc(var(--spacing) * 5);
   overflow-wrap: anywhere;
 }
 .issue-provider-content > * + aside {
   max-height: 32%;
   flex: 0 1 auto;
   border-top: 1px solid var(--border);
-  padding-top: 0.75rem;
+  padding-top: calc(var(--spacing) * 3);
 }
 .issue-provider-content section + section {
-  margin-top: 1.25rem;
+  margin-top: calc(var(--spacing) * 5);
 }
 .issue-provider-thread {
-  margin-top: 0.5rem;
+  margin-top: calc(var(--spacing) * 2);
 }
 .issue-provider-thread > span {
   display: block;
   font-size: var(--desktop-text-footnote);
   color: var(--desktop-ink-2);
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--spacing);
 }
 .issue-provider-thread pre {
   white-space: pre-wrap;
@@ -2375,7 +2375,7 @@ button.issue-git-chip:focus-visible {
 [data-slot="focus-view-main"]:has(.issue-provider-review)
   [data-slot="changes-view-toolbar"] {
   flex-wrap: wrap;
-  row-gap: 0.25rem;
+  row-gap: var(--spacing);
   white-space: nowrap;
   overflow-x: auto;
 }
@@ -2383,7 +2383,7 @@ button.issue-git-chip:focus-visible {
 @media (width < 40rem) {
   [data-slot="focus-view-main"]:has(.issue-provider-review)
     [data-slot="changes-view-toolbar"] {
-    column-gap: 0.375rem;
+    column-gap: calc(var(--spacing) * 1.5);
   }
   .issue-provider-context {
     padding-inline: 0;
