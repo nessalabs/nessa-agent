@@ -5226,7 +5226,11 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "title": { "type": "string", "maxLength": 2048 },
+        "title": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Display title of the conversation, if one has been set."
+        },
         "rootConversationId": {
           "type": "string",
           "minLength": 36,
@@ -5248,18 +5252,45 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "agent": { "type": "string", "maxLength": 256 },
-        "model": { "type": "string", "maxLength": 1024 },
-        "approvalMode": { "type": "string", "maxLength": 64 },
-        "activeExecutionId": { "type": "string", "maxLength": 1024 },
+        "agent": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Committed agent harness name assigned to the conversation, if selected."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Committed model identifier selected for the conversation."
+        },
+        "approvalMode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Committed tool approval mode configured for the conversation."
+        },
+        "activeExecutionId": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Identifier of the currently active turn execution, if one is running."
+        },
         "subagents": {
           "type": "array",
           "items": { "$ref": "#/$defs/SessionChild" },
-          "maxItems": 50
+          "maxItems": 50,
+          "description": "Direct child subagent conversations visible to the caller."
         },
-        "truncated": { "type": "boolean" },
-        "ownershipKnown": { "type": "boolean" },
-        "guidance": { "type": "string", "maxLength": 2048 }
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether additional child subagent records exist beyond this page."
+        },
+        "ownershipKnown": {
+          "type": "boolean",
+          "description": "Whether delegation ownership and child lifetime records were available."
+        },
+        "guidance": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Short guidance naming the transcript and delegation tools available for this session."
+        }
       },
       "required": [
         "conversationId",
@@ -5284,10 +5315,25 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "title": { "type": "string", "maxLength": 2048 },
-        "agent": { "type": "string", "maxLength": 256 },
-        "model": { "type": "string", "maxLength": 1024 },
-        "open": { "type": "boolean" }
+        "title": {
+          "type": "string",
+          "maxLength": 2048,
+          "description": "Display title of the child conversation, if one has been set."
+        },
+        "agent": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Committed agent harness name assigned to the child conversation, if selected."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Committed model identifier selected for the child conversation."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Whether the child conversation lifetime is currently open."
+        }
       },
       "required": ["conversationId", "model", "open"]
     },
@@ -5309,8 +5355,16 @@
           "maximum": 9007199254740991,
           "description": "Exclusive turn index returned as next."
         },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "includeTools": { "type": "boolean" }
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum number of turns to return in this page."
+        },
+        "includeTools": {
+          "type": "boolean",
+          "description": "Whether to include reported tool inputs and results on each returned turn."
+        }
       },
       "required": ["conversationId"]
     },
@@ -5332,8 +5386,18 @@
           "maximum": 9007199254740991,
           "description": "Exclusive turn index returned as next."
         },
-        "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
-        "query": { "type": "string", "maxLength": 512, "minLength": 1 }
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "Maximum number of matching turns to return in this page."
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 512,
+          "minLength": 1,
+          "description": "Non-empty literal search query matched case-insensitively against messages and tool activity."
+        }
       },
       "required": ["conversationId", "query"]
     },
@@ -5353,9 +5417,15 @@
           "type": "string",
           "maxLength": 71,
           "minLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest identifier of the upload returned by read_transcript."
         },
-        "offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Zero-based byte offset within the stored upload from which to read."
+        }
       },
       "required": ["conversationId", "attachmentId"]
     },
@@ -5368,11 +5438,25 @@
           "type": "string",
           "maxLength": 71,
           "minLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest identifier of the stored upload."
         },
-        "mimeType": { "type": "string", "maxLength": 256 },
-        "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "name": { "type": "string", "maxLength": 1024 }
+        "mimeType": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "MIME media type of the stored upload."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total size of the stored upload in bytes."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Original filename of the upload, if supplied."
+        }
       },
       "required": ["attachmentId", "mimeType", "size"]
     },
@@ -5381,11 +5465,31 @@
       "additionalProperties": false,
       "description": "Public tool activity as reported by the agent.",
       "properties": {
-        "toolId": { "type": "string", "maxLength": 32768 },
-        "title": { "type": "string", "maxLength": 32768 },
-        "status": { "type": "string", "maxLength": 32768 },
-        "input": { "type": "string", "maxLength": 32768 },
-        "details": { "type": "string", "maxLength": 32768 }
+        "toolId": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Identifier of the reported tool call within the turn."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Human-readable title describing the tool invocation."
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Reported execution status of the tool call."
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Formatted input summary reported for the tool call."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Formatted output or detail text reported for the tool call."
+        }
       },
       "required": ["toolId", "title", "status", "input", "details"]
     },
@@ -5394,21 +5498,43 @@
       "additionalProperties": false,
       "description": "A saved turn or copied fork text. Clipped indicates that details were shortened for this page.",
       "properties": {
-        "turn": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "executionId": { "type": "string", "maxLength": 32768 },
-        "said": { "type": "string", "maxLength": 32768 },
-        "reply": { "type": "string", "maxLength": 32768 },
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Zero-based ordinal index of this turn in the conversation transcript."
+        },
+        "executionId": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Execution identifier of the saved turn, omitted for copied fork text."
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "User prompt text recorded for this turn."
+        },
+        "reply": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Assistant text reply recorded for this turn."
+        },
         "tools": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptTool" },
-          "maxItems": 100
+          "maxItems": 100,
+          "description": "Reported tool activity for this saved turn when includeTools was requested or during transcript search."
         },
         "attachments": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptAttachment" },
-          "maxItems": 100
+          "maxItems": 100,
+          "description": "Uploads referenced by the user message in this turn, if any."
         },
-        "clipped": { "type": "boolean" }
+        "clipped": {
+          "type": "boolean",
+          "description": "Whether message text, attachments, or tool activity were shortened to fit the page budget."
+        }
       },
       "required": ["turn", "said", "reply", "clipped"]
     },
@@ -5438,13 +5564,24 @@
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
         },
-        "omittedTurns": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "omittedTurns": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of older turns excluded when this conversation copied a fork history."
+        },
         "turns": {
           "type": "array",
           "items": { "$ref": "#/$defs/TranscriptTurn" },
-          "maxItems": 50
+          "maxItems": 50,
+          "description": "Transcript turns returned in newest-first order."
         },
-        "next": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "next": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Exclusive turn index to pass as before to fetch older turns, omitted when no older turns remain."
+        }
       },
       "required": ["conversationId", "rootConversationId", "omittedTurns", "turns"]
     },
@@ -5457,13 +5594,37 @@
           "type": "string",
           "maxLength": 71,
           "minLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "SHA-256 digest identifier of the stored upload."
         },
-        "mimeType": { "type": "string", "maxLength": 256 },
-        "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "data": { "type": "string", "maxLength": 32768 },
-        "nextOffset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "mimeType": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "MIME media type of the stored upload."
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total size of the stored upload in bytes."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Byte offset at which this chunk starts."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Base64-encoded bytes read from the stored upload starting at offset."
+        },
+        "nextOffset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Next byte offset to request if unread bytes remain, omitted at end of upload."
+        }
       },
       "required": ["attachmentId", "mimeType", "size", "offset", "data"]
     },
@@ -12620,23 +12781,82 @@
         "url"
       ],
       "properties": {
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "repository": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "body": { "type": "string", "maxLength": 4096 },
-        "state": { "type": "string", "enum": ["open", "closed"] },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue number within its repository."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Repository full name in owner/repo form."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Issue title."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Issue body text, trimmed to the feed payload limit."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "closed"],
+          "description": "Current GitHub issue state."
+        },
         "labels": {
           "type": "array",
           "maxItems": 32,
-          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": "Label names attached to the issue."
         },
-        "assignee": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "author": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "comments": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "linkedPr": { "type": "string", "minLength": 5, "maxLength": 160 },
-        "createdAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "updatedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        "assignee": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Primary assignee login when assigned."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the issue author."
+        },
+        "comments": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of comments on the issue."
+        },
+        "linkedPr": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Linked pull request reference when known."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Issue creation timestamp in Unix milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Last issue update timestamp in Unix milliseconds."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Web URL of the issue on GitHub."
+        }
       },
       "description": "A GitHub issue shown in the unified Issues & Pull requests view."
     },
@@ -12666,39 +12886,126 @@
         "url"
       ],
       "properties": {
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "repository": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
-        "body": { "type": "string", "maxLength": 4096 },
-        "state": { "type": "string", "enum": ["open", "draft", "merged", "closed"] },
-        "review": { "type": "string", "enum": ["required", "changes", "approved"] },
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Pull request number within its repository."
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Repository full name in owner/repo form."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Pull request title."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "Pull request description text, trimmed to the feed payload limit."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["open", "draft", "merged", "closed"],
+          "description": "Current pull request lifecycle state."
+        },
+        "review": {
+          "type": "string",
+          "enum": ["required", "changes", "approved"],
+          "description": "Aggregated review decision state."
+        },
         "reviewers": {
           "type": "array",
           "maxItems": 32,
-          "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "description": "Requested or participating reviewer logins."
         },
-        "checks": { "type": "string", "enum": ["pass", "fail", "pending"] },
+        "checks": {
+          "type": "string",
+          "enum": ["pass", "fail", "pending"],
+          "description": "Rollup CI check status on the head commit."
+        },
         "checkRuns": {
           "type": "array",
           "maxItems": 64,
-          "items": { "$ref": "#/$defs/GithubFeedCheckRun" }
+          "items": { "$ref": "#/$defs/GithubFeedCheckRun" },
+          "description": "Individual CI check runs on the head commit."
         },
-        "author": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "branch": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "base": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "additions": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "deletions": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "linkedIssue": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "hasConflicts": { "type": "boolean" },
-        "comments": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the pull request author."
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Head branch name of the pull request."
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Base target branch name of the pull request."
+        },
+        "additions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total added lines across the pull request diff."
+        },
+        "deletions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Total deleted lines across the pull request diff."
+        },
+        "linkedIssue": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Linked issue number when referenced."
+        },
+        "hasConflicts": {
+          "type": "boolean",
+          "description": "True when GitHub reports merge conflicts against the base branch."
+        },
+        "comments": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of comments on the pull request."
+        },
         "labels": {
           "type": "array",
           "maxItems": 32,
-          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          "items": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "description": "Label names attached to the pull request."
         },
-        "createdAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "updatedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048 }
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Pull request creation timestamp in Unix milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Last pull request update timestamp in Unix milliseconds."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Web URL of the pull request on GitHub."
+        }
       },
       "description": "A GitHub pull request shown in the unified Issues & Pull requests view."
     },
@@ -12729,19 +13036,26 @@
         "issues": {
           "type": "array",
           "maxItems": 300,
-          "items": { "$ref": "#/$defs/GithubFeedIssue" }
+          "items": { "$ref": "#/$defs/GithubFeedIssue" },
+          "description": "Issues returned in this feed snapshot."
         },
         "pullRequests": {
           "type": "array",
           "maxItems": 300,
-          "items": { "$ref": "#/$defs/GithubFeedPull" }
+          "items": { "$ref": "#/$defs/GithubFeedPull" },
+          "description": "Pull requests returned in this feed snapshot."
         },
         "truncated": {
           "type": "boolean",
           "x-continues": "repositories issues pullRequests",
           "description": "True when the feed was trimmed to fit the frame or repository cap."
         },
-        "fetchedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "fetchedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Timestamp in Unix milliseconds when the feed was fetched."
+        }
       },
       "description": "Issues and pull requests read from the signed-in GitHub account (github.feed)."
     },
@@ -12754,9 +13068,15 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue or pull request number to read comments for."
+        }
       },
       "description": "Parameters for github.comments."
     },
@@ -12765,14 +13085,53 @@
       "additionalProperties": false,
       "required": ["id", "author", "body", "createdAtMs", "updatedAtMs", "url"],
       "properties": {
-        "id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "author": { "type": "string", "minLength": 1, "maxLength": 256 },
-        "authorAvatarUrl": { "type": "string", "minLength": 1, "maxLength": 2048 },
-        "body": { "type": "string", "maxLength": 8192 },
-        "createdAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "updatedAtMs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048 },
-        "likesCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the comment."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "GitHub login of the comment author."
+        },
+        "authorAvatarUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Avatar image URL for the comment author when available."
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 8192,
+          "description": "Markdown body text of the comment."
+        },
+        "createdAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Comment creation timestamp in Unix milliseconds."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Last comment update timestamp in Unix milliseconds."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Web URL of the comment on GitHub."
+        },
+        "likesCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Number of +1 reactions on the comment when reported."
+        }
       },
       "description": "A comment on a GitHub issue or pull request."
     },
@@ -12784,9 +13143,13 @@
         "comments": {
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/GithubFeedComment" }
+          "items": { "$ref": "#/$defs/GithubFeedComment" },
+          "description": "Comments on the requested issue or pull request."
         },
-        "truncated": { "type": "boolean" }
+        "truncated": {
+          "type": "boolean",
+          "description": "True when additional comments were omitted to fit the cap."
+        }
       },
       "description": "Comments for a GitHub issue or pull request (github.comments)."
     },
@@ -12799,10 +13162,21 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "number": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "body": { "type": "string", "minLength": 1, "maxLength": 8192 }
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Issue or pull request number to comment on."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "description": "Markdown body text of the new comment."
+        }
       },
       "description": "Parameters for github.addComment."
     },
@@ -12810,7 +13184,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["comment"],
-      "properties": { "comment": { "$ref": "#/$defs/GithubFeedComment" } },
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/GithubFeedComment",
+          "description": "The newly created GitHub comment."
+        }
+      },
       "description": "Created comment returned by github.addComment."
     },
     "GithubReactCommentParams": {
@@ -12822,12 +13201,19 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "commentId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "commentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the comment to react to."
+        },
         "content": {
           "type": "string",
-          "enum": ["+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes"]
+          "enum": ["+1", "-1", "laugh", "confused", "heart", "hooray", "rocket", "eyes"],
+          "description": "GitHub reaction content token to add."
         }
       },
       "description": "Parameters for github.reactComment."
@@ -12837,9 +13223,22 @@
       "additionalProperties": false,
       "required": ["id", "content", "created"],
       "properties": {
-        "id": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "content": { "type": "string", "minLength": 1, "maxLength": 32 },
-        "created": { "type": "boolean" }
+        "id": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the reaction."
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Reaction content token recorded by GitHub."
+        },
+        "created": {
+          "type": "boolean",
+          "description": "True when a new reaction was created rather than already present."
+        }
       },
       "description": "Created reaction returned by github.reactComment."
     },
@@ -12852,10 +13251,21 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 140,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$"
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$",
+          "description": "Repository full name in owner/repo form."
         },
-        "commentId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
-        "reactionId": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        "commentId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the comment holding the reaction."
+        },
+        "reactionId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "GitHub numeric identifier of the reaction to remove."
+        }
       },
       "description": "Parameters for github.unreactComment."
     },
@@ -12863,7 +13273,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["removed"],
-      "properties": { "removed": { "type": "boolean" } },
+      "properties": {
+        "removed": {
+          "type": "boolean",
+          "description": "True when the reaction was removed."
+        }
+      },
       "description": "Result returned by github.unreactComment."
     },
     "PeerEnrollParams": {

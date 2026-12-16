@@ -164,7 +164,10 @@ function Preview() {
   })
   if (!tree) return null
   return (
-    <div style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}>
+    <div
+      data-surface="window"
+      style={{ height: "100%", overflowY: "auto", background: "var(--background)" }}
+    >
       <div style={{ maxWidth: 640, margin: "0 auto", padding: "56px 28px 40px" }}>
         {view === "list" ? (
           <TeamsList

@@ -59,7 +59,12 @@ pub struct FileHostDisk {
     paths: HostPaths,
 }
 
-struct HeldFile(#[allow(dead_code)] File);
+struct HeldFile(File);
+impl Drop for HeldFile {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 impl Held for HeldFile {}
 struct HeldNamespace(#[allow(dead_code)] NamespaceLock);
 impl Held for HeldNamespace {}
@@ -597,7 +602,10 @@ fn held_in_proc_locks(locks: &str, device: u64, inode: u64) -> bool {
 
 #[cfg(test)]
 mod proc_locks_tests {
-    use super::held_in_proc_locks;
+    use super::{held_in_proc_locks, FileHostDisk, HeldFile, HostDisk, HostPaths};
+    use fs2::FileExt;
+    use std::fs::{self, File, OpenOptions};
+    use std::os::unix::fs::MetadataExt;
 
     #[test]
     fn a_flock_on_the_file_is_held_and_others_are_not() {
@@ -613,17 +621,37 @@ mod proc_locks_tests {
 
     #[test]
     fn a_lock_this_process_takes_shows_in_proc_locks() {
-        use fs2::FileExt;
-        use std::os::unix::fs::MetadataExt;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("host.lock");
-        let file = std::fs::File::create(&path).unwrap();
-        let metadata = std::fs::metadata(&path).unwrap();
-        let read = || std::fs::read_to_string("/proc/locks").unwrap();
+        let file = File::create(&path).unwrap();
+        let metadata = fs::metadata(&path).unwrap();
+        let read = || fs::read_to_string("/proc/locks").unwrap();
         assert!(!held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
         file.lock_exclusive().unwrap();
         assert!(held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
         file.unlock().unwrap();
         assert!(!held_in_proc_locks(&read(), metadata.dev(), metadata.ino()));
+    }
+
+    #[test]
+    fn held_file_unlocks_on_drop_even_with_a_cloned_descriptor() {
+        let dir = tempfile::tempdir().unwrap();
+        let disk = FileHostDisk::new(HostPaths::for_home(dir.path()));
+        let path = disk.paths.root.join("host.lock");
+        fs::create_dir_all(&disk.paths.root).unwrap();
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .unwrap();
+        file.try_lock_exclusive().unwrap();
+        let inherited = file.try_clone().unwrap();
+        let held = HeldFile(file);
+        assert!(disk.lock_host().is_err());
+        drop(held);
+        assert!(disk.lock_host().is_ok());
+        drop(inherited);
     }
 }

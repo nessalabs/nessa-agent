@@ -17,7 +17,7 @@ use crate::{desktop_window, panel};
 const RETURN_JSON: &str = include_str!("../../protocol/defaults/hosted-sign-in-return.json");
 const WAIT: Duration = Duration::from_secs(10 * 60);
 const POLL: Duration = Duration::from_millis(20);
-const REBIND_WAIT: Duration = Duration::from_millis(500);
+const REBIND_WAIT: Duration = Duration::from_secs(2);
 const ANSWER_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const ANSWER_READ_SLICE: Duration = Duration::from_millis(50);
 const ANSWER_DRAIN_TIMEOUT: Duration = Duration::from_millis(100);

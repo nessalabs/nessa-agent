@@ -7,7 +7,13 @@ use std::path::Path;
 
 #[derive(Debug)]
 pub struct HostRunLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for HostRunLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 impl HostRunLock {
@@ -30,7 +36,7 @@ impl HostRunLock {
             .open(&path)
             .map_err(|error| format!("{} could not be opened: {error}", path.display()))?;
         match file.try_lock_exclusive() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
                 Err(contended.to_owned())
             }
@@ -85,5 +91,16 @@ mod tests {
         assert!(HostRunLock::acquire(dir.path(), "g1").is_ok());
         drop(first);
         assert!(claims.hold(&gateway).is_ok());
+    }
+
+    #[test]
+    fn dropping_the_lock_releases_it_even_with_a_cloned_descriptor() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = HostRunLock::acquire(dir.path(), "box").unwrap();
+        let inherited = first.file.try_clone().unwrap();
+        assert!(HostRunLock::acquire(dir.path(), "box").is_err());
+        drop(first);
+        assert!(HostRunLock::acquire(dir.path(), "box").is_ok());
+        drop(inherited);
     }
 }

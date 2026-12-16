@@ -52,7 +52,7 @@ test("defaultConcurrency caps parallelism at 4 and floors at 1", () => {
   assert.equal(defaultConcurrency(0), 1)
 })
 
-test("isTransientTlcFailure matches only failed runs with TLC exit code 150 or abort messages", () => {
+test("isTransientTlcFailure matches failed runs with TLC exit code 150, abort messages, or NamedInputStream errors", () => {
   assert.equal(
     isTransientTlcFailure({
       state: "failed",
@@ -64,6 +64,13 @@ test("isTransientTlcFailure matches only failed runs with TLC exit code 150 or a
     isTransientTlcFailure({
       state: "failed",
       message: "*** Abort messages: 1",
+    }),
+    true,
+  )
+  assert.equal(
+    isTransientTlcFailure({
+      state: "failed",
+      message: "***Internal error: Unable to create NamedInputStream in toIStream method",
     }),
     true,
   )

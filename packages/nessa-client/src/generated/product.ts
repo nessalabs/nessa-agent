@@ -1990,6 +1990,7 @@ export interface ConversationWhoamiParams {
 export interface SessionIdentity {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Display title of the conversation, if one has been set. */
   title?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   rootConversationId: string
@@ -1997,22 +1998,34 @@ export interface SessionIdentity {
   parentConversationId?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   delegatedBy?: string
+  /** Committed agent harness name assigned to the conversation, if selected. */
   agent?: string
+  /** Committed model identifier selected for the conversation. */
   model: string
+  /** Committed tool approval mode configured for the conversation. */
   approvalMode: string
+  /** Identifier of the currently active turn execution, if one is running. */
   activeExecutionId?: string
+  /** Direct child subagent conversations visible to the caller. */
   subagents: SessionChild[]
+  /** Whether additional child subagent records exist beyond this page. */
   truncated: boolean
+  /** Whether delegation ownership and child lifetime records were available. */
   ownershipKnown: boolean
+  /** Short guidance naming the transcript and delegation tools available for this session. */
   guidance: string
 }
 /** A direct child visible to this reader. */
 export interface SessionChild {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Display title of the child conversation, if one has been set. */
   title?: string
+  /** Committed agent harness name assigned to the child conversation, if selected. */
   agent?: string
+  /** Committed model identifier selected for the child conversation. */
   model: string
+  /** Whether the child conversation lifetime is currently open. */
   open: boolean
 }
 /** Page earlier conversation turns without opening an agent. */
@@ -2021,7 +2034,9 @@ export interface ConversationReadTranscriptParams {
   conversationId: string
   /** Exclusive turn index returned as next. */
   before?: number
+  /** Maximum number of turns to return in this page. */
   limit?: number
+  /** Whether to include reported tool inputs and results on each returned turn. */
   includeTools?: boolean
 }
 /** Literal case-insensitive search in messages and reported tool activity. */
@@ -2030,39 +2045,59 @@ export interface ConversationSearchTranscriptParams {
   conversationId: string
   /** Exclusive turn index returned as next. */
   before?: number
+  /** Maximum number of matching turns to return in this page. */
   limit?: number
+  /** Non-empty literal search query matched case-insensitively against messages and tool activity. */
   query: string
 }
 /** Read a range of an upload referenced by this conversation. */
 export interface ConversationReadAttachmentParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** SHA-256 digest identifier of the upload returned by read_transcript. */
   attachmentId: string
+  /** Zero-based byte offset within the stored upload from which to read. */
   offset?: number
 }
 /** A stored upload referenced by a message. */
 export interface TranscriptAttachment {
+  /** SHA-256 digest identifier of the stored upload. */
   attachmentId: string
+  /** MIME media type of the stored upload. */
   mimeType: string
+  /** Total size of the stored upload in bytes. */
   size: number
+  /** Original filename of the upload, if supplied. */
   name?: string
 }
 /** Public tool activity as reported by the agent. */
 export interface TranscriptTool {
+  /** Identifier of the reported tool call within the turn. */
   toolId: string
+  /** Human-readable title describing the tool invocation. */
   title: string
+  /** Reported execution status of the tool call. */
   status: string
+  /** Formatted input summary reported for the tool call. */
   input: string
+  /** Formatted output or detail text reported for the tool call. */
   details: string
 }
 /** A saved turn or copied fork text. Clipped indicates that details were shortened for this page. */
 export interface TranscriptTurn {
+  /** Zero-based ordinal index of this turn in the conversation transcript. */
   turn: number
+  /** Execution identifier of the saved turn, omitted for copied fork text. */
   executionId?: string
+  /** User prompt text recorded for this turn. */
   said: string
+  /** Assistant text reply recorded for this turn. */
   reply: string
+  /** Reported tool activity for this saved turn when includeTools was requested or during transcript search. */
   tools?: TranscriptTool[]
+  /** Uploads referenced by the user message in this turn, if any. */
   attachments?: TranscriptAttachment[]
+  /** Whether message text, attachments, or tool activity were shortened to fit the page budget. */
   clipped: boolean
 }
 /** Newest first. Parent names the immediate fork source. Omitted turns count older turns excluded when copying a fork. */
@@ -2073,17 +2108,26 @@ export interface TranscriptPage {
   rootConversationId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   parentConversationId?: string
+  /** Number of older turns excluded when this conversation copied a fork history. */
   omittedTurns: number
+  /** Transcript turns returned in newest-first order. */
   turns: TranscriptTurn[]
+  /** Exclusive turn index to pass as before to fetch older turns, omitted when no older turns remain. */
   next?: number
 }
 /** Base64 bytes at offset. Continue at nextOffset until absent. */
 export interface TranscriptAttachmentRange {
+  /** SHA-256 digest identifier of the stored upload. */
   attachmentId: string
+  /** MIME media type of the stored upload. */
   mimeType: string
+  /** Total size of the stored upload in bytes. */
   size: number
+  /** Byte offset at which this chunk starts. */
   offset: number
+  /** Base64-encoded bytes read from the stored upload starting at offset. */
   data: string
+  /** Next byte offset to request if unread bytes remain, omitted at end of upload. */
   nextOffset?: number
 }
 /** Capture the locally active execution without opening a provider. Null means no active execution; bounded transcript views are not used to select it. */
@@ -4927,42 +4971,76 @@ export interface GithubFeedCheckRun {
 }
 /** A GitHub issue shown in the unified Issues & Pull requests view. */
 export interface GithubFeedIssue {
+  /** Issue number within its repository. */
   number: number
+  /** Repository full name in owner/repo form. */
   repository: string
+  /** Issue title. */
   title: string
+  /** Issue body text, trimmed to the feed payload limit. */
   body: string
+  /** Current GitHub issue state. */
   state: "open" | "closed"
+  /** Label names attached to the issue. */
   labels: string[]
+  /** Primary assignee login when assigned. */
   assignee?: string
+  /** GitHub login of the issue author. */
   author: string
+  /** Number of comments on the issue. */
   comments: number
+  /** Linked pull request reference when known. */
   linkedPr?: string
+  /** Issue creation timestamp in Unix milliseconds. */
   createdAtMs: number
+  /** Last issue update timestamp in Unix milliseconds. */
   updatedAtMs: number
+  /** Web URL of the issue on GitHub. */
   url: string
 }
 /** A GitHub pull request shown in the unified Issues & Pull requests view. */
 export interface GithubFeedPull {
+  /** Pull request number within its repository. */
   number: number
+  /** Repository full name in owner/repo form. */
   repository: string
+  /** Pull request title. */
   title: string
+  /** Pull request description text, trimmed to the feed payload limit. */
   body: string
+  /** Current pull request lifecycle state. */
   state: "open" | "draft" | "merged" | "closed"
+  /** Aggregated review decision state. */
   review: "required" | "changes" | "approved"
+  /** Requested or participating reviewer logins. */
   reviewers: string[]
+  /** Rollup CI check status on the head commit. */
   checks: "pass" | "fail" | "pending"
+  /** Individual CI check runs on the head commit. */
   checkRuns: GithubFeedCheckRun[]
+  /** GitHub login of the pull request author. */
   author: string
+  /** Head branch name of the pull request. */
   branch: string
+  /** Base target branch name of the pull request. */
   base: string
+  /** Total added lines across the pull request diff. */
   additions: number
+  /** Total deleted lines across the pull request diff. */
   deletions: number
+  /** Linked issue number when referenced. */
   linkedIssue?: number
+  /** True when GitHub reports merge conflicts against the base branch. */
   hasConflicts: boolean
+  /** Number of comments on the pull request. */
   comments: number
+  /** Label names attached to the pull request. */
   labels: string[]
+  /** Pull request creation timestamp in Unix milliseconds. */
   createdAtMs: number
+  /** Last pull request update timestamp in Unix milliseconds. */
   updatedAtMs: number
+  /** Web URL of the pull request on GitHub. */
   url: string
 }
 /** Issues and pull requests read from the signed-in GitHub account (github.feed). */
@@ -4971,63 +5049,92 @@ export interface GithubFeedResult {
   viewerLogin: string
   /** Repositories included in this feed. */
   repositories: string[]
+  /** Issues returned in this feed snapshot. */
   issues: GithubFeedIssue[]
+  /** Pull requests returned in this feed snapshot. */
   pullRequests: GithubFeedPull[]
   /** True when the feed was trimmed to fit the frame or repository cap. */
   truncated: boolean
+  /** Timestamp in Unix milliseconds when the feed was fetched. */
   fetchedAtMs: number
 }
 /** Parameters for github.comments. */
 export interface GithubCommentsParams {
+  /** Repository full name in owner/repo form. */
   repository: string
+  /** Issue or pull request number to read comments for. */
   number: number
 }
 /** A comment on a GitHub issue or pull request. */
 export interface GithubFeedComment {
+  /** GitHub numeric identifier of the comment. */
   id: number
+  /** GitHub login of the comment author. */
   author: string
+  /** Avatar image URL for the comment author when available. */
   authorAvatarUrl?: string
+  /** Markdown body text of the comment. */
   body: string
+  /** Comment creation timestamp in Unix milliseconds. */
   createdAtMs: number
+  /** Last comment update timestamp in Unix milliseconds. */
   updatedAtMs: number
+  /** Web URL of the comment on GitHub. */
   url: string
+  /** Number of +1 reactions on the comment when reported. */
   likesCount?: number
 }
 /** Comments for a GitHub issue or pull request (github.comments). */
 export interface GithubCommentsResult {
+  /** Comments on the requested issue or pull request. */
   comments: GithubFeedComment[]
+  /** True when additional comments were omitted to fit the cap. */
   truncated: boolean
 }
 /** Parameters for github.addComment. */
 export interface GithubAddCommentParams {
+  /** Repository full name in owner/repo form. */
   repository: string
+  /** Issue or pull request number to comment on. */
   number: number
+  /** Markdown body text of the new comment. */
   body: string
 }
 /** Created comment returned by github.addComment. */
 export interface GithubAddCommentResult {
+  /** The newly created GitHub comment. */
   comment: GithubFeedComment
 }
 /** Parameters for github.reactComment. */
 export interface GithubReactCommentParams {
+  /** Repository full name in owner/repo form. */
   repository: string
+  /** GitHub numeric identifier of the comment to react to. */
   commentId: number
+  /** GitHub reaction content token to add. */
   content: "+1" | "-1" | "laugh" | "confused" | "heart" | "hooray" | "rocket" | "eyes"
 }
 /** Created reaction returned by github.reactComment. */
 export interface GithubReactCommentResult {
+  /** GitHub numeric identifier of the reaction. */
   id: number
+  /** Reaction content token recorded by GitHub. */
   content: string
+  /** True when a new reaction was created rather than already present. */
   created: boolean
 }
 /** Parameters for github.unreactComment. */
 export interface GithubUnreactCommentParams {
+  /** Repository full name in owner/repo form. */
   repository: string
+  /** GitHub numeric identifier of the comment holding the reaction. */
   commentId: number
+  /** GitHub numeric identifier of the reaction to remove. */
   reactionId: number
 }
 /** Result returned by github.unreactComment. */
 export interface GithubUnreactCommentResult {
+  /** True when the reaction was removed. */
   removed: boolean
 }
 /** Wire input for peer.enroll. This gateway enrolls with its own native key, so the peer knows it as one principal however often it is enrolled. */

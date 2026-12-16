@@ -9,6 +9,7 @@ use std::{
     thread,
     time::Duration,
 };
+use tracing::{subscriber::NoSubscriber, Dispatch};
 
 const PATIENT: Duration = Duration::from_millis(5_000);
 const BRIEF: Duration = Duration::from_millis(1_000);
@@ -347,7 +348,9 @@ fn spec_hostrt_025_capture_values_not_logged() {
         .with_max_level(tracing::Level::TRACE)
         .with_writer(move || writer.clone())
         .finish();
+    let _multi = Dispatch::new(NoSubscriber::new());
     tracing::subscriber::with_default(subscriber, || {
+        tracing::callsite::rebuild_interest_cache();
         capture(BEDROCK_PROFILE, "logged-answer").expect("the shell answers");
         let failing = format!("{BEDROCK_PROFILE}\nexit 7");
         assert_eq!(capture(&failing, "logged-failure"), Err(ShellError::Failed));

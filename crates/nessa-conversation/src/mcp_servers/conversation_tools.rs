@@ -2707,6 +2707,10 @@ mod tests {
                 "reply_to_artifact_comment" => {
                     parse::<super::super::artifact_tools::ReplyToComment>(arguments).map(|_| ())
                 }
+                "whoami" | "read_transcript" | "search_transcript" | "read_attachment" => {
+                    let source = thread("00000000-0000-4000-8000-000000000001")?;
+                    super::super::transcript_tools::parse_args(tool, &source, arguments).map(|_| ())
+                }
                 "browser_navigate" => {
                     parse::<super::super::browser_tools::NavigateArgs>(arguments).map(|_| ())
                 }
@@ -3069,6 +3073,10 @@ mod tests {
                 "edit_artifact",
                 "list_artifact_comments",
                 "reply_to_artifact_comment",
+                "whoami",
+                "read_transcript",
+                "search_transcript",
+                "read_attachment",
                 "browser_navigate",
                 "browser_act",
                 "browser_tabs",

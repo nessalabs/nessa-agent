@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
 mod agent;
+#[cfg(unix)]
 mod bridge;
 mod content_process;
 mod cookie_helper;
@@ -66,6 +67,7 @@ enum Request {
         url: String,
         title: String,
     },
+    #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
         reply: std::sync::mpsc::Sender<String>,
@@ -79,6 +81,7 @@ enum Request {
         ticket: u64,
         url: Option<String>,
     },
+    #[cfg_attr(not(unix), allow(dead_code))]
     AgentAck {
         line: String,
     },
@@ -86,6 +89,7 @@ enum Request {
         run: nessa_browser_policy::RunId,
         output: Result<zeroize::Zeroizing<Vec<u8>>, nessa_browser_policy::RunFault>,
     },
+    #[cfg_attr(not(unix), allow(dead_code))]
     AgentCancel {
         line: String,
     },
@@ -148,6 +152,7 @@ impl BrowserCommands {
         let _ = self.0.send(request);
     }
 
+    #[cfg(unix)]
     fn ask(&self, line: &str, app: tauri::AppHandle) -> Option<String> {
         let (reply, received) = std::sync::mpsc::channel();
         self.0
@@ -166,12 +171,14 @@ impl BrowserCommands {
         }
     }
 
+    #[cfg(unix)]
     fn ack(&self, line: &str) {
         let _ = self.0.send(Request::AgentAck {
             line: line.to_owned(),
         });
     }
 
+    #[cfg(unix)]
     fn cancel(&self, line: &str) {
         let _ = self.0.send(Request::AgentCancel {
             line: line.to_owned(),
@@ -1391,7 +1398,7 @@ impl NativeBrowser for WryBrowser {
                 .build_as_child(window)
                 .map_err(|err| err.to_string())?
             } else {
-                use wry::WebViewBuilderExtWindows;
+                use wry::{WebViewBuilderExtWindows, WebViewExtWindows};
                 if let Some(environment) = profile.environment.clone() {
                     with_rules(
                         WebViewBuilder::new()
