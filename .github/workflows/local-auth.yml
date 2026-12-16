@@ -427,8 +427,8 @@ jobs:
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
     # combined job, plus a cold gateway build, and the eval pr tier is
-    # bounded at 69. 45 + 16 + 69 is 130, so 132.
-    timeout-minutes: 132
+    # bounded at 81. 45 + 16 + 81 is 142, so 144.
+    timeout-minutes: 144
     services:
       postgres:
         image: postgres:16
@@ -490,11 +490,11 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed=(--changed-from "origin/${GITHUB_BASE_REF:-main}")
           fi
-          node verification/eval/src/run.ts --tier pr --concurrency 4 "${changed[@]}" --out "$STRESS_EVIDENCE/eval-pr"
+          node verification/eval/src/run.ts --tier pr --concurrency 2 "${changed[@]}" --out "$STRESS_EVIDENCE/eval-pr"
         env:
           EVENT: ${{ github.event_name }}
           NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
-        timeout-minutes: 69
+        timeout-minutes: 81
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
@@ -689,6 +689,8 @@ jobs:
           echo "PTY_RUNTIME_GHOSTTY_SOURCE=$PTY_RUNTIME_GHOSTTY_SOURCE" >> "$GITHUB_ENV"
       - name: Assemble the Linux desktop runtime
         run: node scripts/desktop/prepare.mjs
+        env:
+          CARGO_BUILD_JOBS: "2"
       # This is the one platform where Tauri has a native WebDriver for the
       # WebKit host. It drives the real embedded executable through a message
       # and attachment, then proves the app, provider, gateway, and drivers are

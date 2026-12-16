@@ -159,7 +159,6 @@ impl BrowserCommands {
         let _ = self.0.send(Request::Note { key, url, title });
     }
 
-    #[cfg(unix)]
     fn enqueue(&self, request: Request) {
         let _ = self.0.send(request);
     }
@@ -803,9 +802,7 @@ impl Page {
     }
 }
 
-#[cfg(unix)]
 const PICTURE_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
-#[cfg(unix)]
 const PICTURE_LIMIT: usize = 8 << 20;
 
 #[cfg(unix)]
@@ -1098,7 +1095,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         },
     )
     .with_initialization_script(script)
-    .with_initialization_script_in_world("void 0", agent::read_world())
+    .with_initialization_script_in_world("void 0", nessa_browser_contracts::READ_WORLD)
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;

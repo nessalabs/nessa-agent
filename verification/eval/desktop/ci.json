@@ -1,7 +1,7 @@
 {
   "area": "desktop",
   "budgetMinutes": {
-    "pr": 22,
+    "pr": 30,
     "merge": 25,
     "full": 40,
     "chaos": 60,

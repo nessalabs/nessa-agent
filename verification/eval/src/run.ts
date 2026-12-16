@@ -504,17 +504,28 @@ export async function runChecks(
   }
   const slots: (readonly TaggedCase[] | undefined)[] = new Array(planned.length)
   let cursor = 0
+  let failed = false
+  let firstError: unknown
   const snapshot = () => slots.flatMap((slot) => (slot === undefined ? [] : slot))
   const worker = async () => {
-    while (cursor < planned.length) {
+    while (!failed && cursor < planned.length) {
       const index = cursor++
       const entry = planned[index]
       if (entry === undefined) break
-      slots[index] = await runOne(entry, options, dependencies, areaStarted)
-      dependencies.record?.(snapshot())
+      try {
+        slots[index] = await runOne(entry, options, dependencies, areaStarted)
+        dependencies.record?.(snapshot())
+      } catch (error) {
+        if (!failed) {
+          failed = true
+          firstError = error
+        }
+        break
+      }
     }
   }
   await Promise.all(Array.from({ length: concurrency }, () => worker()))
+  if (failed) throw firstError
   return snapshot()
 }
 

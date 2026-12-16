@@ -223,7 +223,9 @@ export default story(
           await waitFor(
             async () => {
               const at = new URL(webPage.url())
-              if (at.origin !== origin || at.searchParams.has("code")) return false
+              if (at.origin !== origin || at.searchParams.has("code")) {
+                return { ok: false, url: at.href }
+              }
               try {
                 const status = await webPage.evaluate(
                   async () =>
@@ -234,12 +236,15 @@ export default story(
                       })
                     ).status,
                 )
-                return status === 204
-              } catch {
-                return false
+                return { ok: status === 204, status }
+              } catch (error) {
+                return {
+                  ok: false,
+                  error: error instanceof Error ? error.message : String(error),
+                }
               }
             },
-            (signedIn) => signedIn,
+            (read) => read.ok,
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             "hosted web window to sign in through OIDC",
           )
