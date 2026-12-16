@@ -32,7 +32,7 @@ pub struct Probe {
     principal: String,
     scope: String,
     slot: Arc<Mutex<Slot>>,
-    replies: Validator,
+    replies: &'static Validator,
     host: Arc<dyn Host>,
 }
 
@@ -65,6 +65,11 @@ pub(crate) enum ClosePhase {
     Receipt(String),
     Finished(nessa_protocol::product::generated::ProviderCloseOutcome),
     Denied,
+}
+
+pub(crate) enum Note {
+    Sync(SyncPhase),
+    Close(ClosePhase),
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -285,36 +290,19 @@ impl Probe {
         Ok(phase.readable().then_some(Permit { _slot: slot }))
     }
 
-    pub(crate) async fn close_record(
+    pub(crate) async fn note(
         &self,
         operation: Uuid,
         session: &AuthenticatedSession,
-        phase: ClosePhase,
+        note: Note,
         clock: &dyn Clock,
     ) -> Result<(), Unavailable> {
-        self.record(
-            operation,
-            session,
-            Phase::Close(phase),
-            clock.unix_milliseconds(),
-        )
-        .await
-    }
-
-    pub(crate) async fn journal(
-        &self,
-        operation: Uuid,
-        session: &AuthenticatedSession,
-        phase: SyncPhase,
-        clock: &dyn Clock,
-    ) -> Result<(), Unavailable> {
-        self.record(
-            operation,
-            session,
-            Phase::Sync(phase),
-            clock.unix_milliseconds(),
-        )
-        .await
+        let phase = match note {
+            Note::Sync(phase) => Phase::Sync(phase),
+            Note::Close(phase) => Phase::Close(phase),
+        };
+        self.record(operation, session, phase, clock.unix_milliseconds())
+            .await
     }
 
     async fn record(
@@ -378,23 +366,50 @@ impl Probe {
     }
 }
 
-fn validator(reference: &str) -> Option<Validator> {
-    let schema: Value =
-        serde_json::from_str(include_str!("../../../../protocol/providers/v1.json")).ok()?;
-    let selected = json!({"$defs":schema["$defs"], "$ref":reference});
-    let product: Value =
-        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
-    let id = product["$id"].as_str()?.to_owned();
-    let registry = Registry::new()
-        .add(&id, Resource::from_contents(product))
-        .ok()?
-        .prepare()
-        .ok()?;
-    jsonschema::options()
-        .offline()
-        .with_registry(&registry)
-        .build(&selected)
-        .ok()
+fn validator(reference: &str) -> Option<&'static Validator> {
+    static VALIDATORS: std::sync::LazyLock<Option<Vec<(&str, Validator)>>> =
+        std::sync::LazyLock::new(|| {
+            let schema: Value =
+                serde_json::from_str(include_str!("../../../../protocol/providers/v1.json"))
+                    .ok()?;
+            let product: Value =
+                serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
+            let id = product["$id"].as_str()?.to_owned();
+            let registry = Registry::new()
+                .add(&id, Resource::from_contents(product))
+                .ok()?
+                .prepare()
+                .ok()?;
+            ["key", "reply", "issue", "review", "failure"]
+                .into_iter()
+                .map(|name| {
+                    let selected =
+                        json!({"$defs":schema["$defs"], "$ref":format!("#/$defs/{name}")});
+                    let built = jsonschema::options()
+                        .offline()
+                        .with_registry(&registry)
+                        .build(&selected)
+                        .ok()?;
+                    Some((name, built))
+                })
+                .collect()
+        });
+    let name = reference.strip_prefix("#/$defs/")?;
+    VALIDATORS
+        .as_ref()?
+        .iter()
+        .find_map(|(key, built)| (*key == name).then_some(built))
+}
+
+fn request_line(op: &str, id: &str, body: Value) -> Result<Vec<u8>, Unavailable> {
+    let mut line = json!({"v":1,"direction":"request","op":op,"id":id,"body":body})
+        .to_string()
+        .into_bytes();
+    line.push(b'\n');
+    if line.len() as u64 > FRAME_LIMIT {
+        return Err(Unavailable);
+    }
+    Ok(line)
 }
 
 async fn exchange(
@@ -405,11 +420,7 @@ async fn exchange(
     poll: bool,
 ) -> Result<(), Unavailable> {
     let id = Uuid::new_v4().to_string();
-    let request = serde_json::json!({
-        "v": 1, "direction": "request", "op": "open", "id": id, "body": { "scope": scope }
-    });
-    let mut line = request.to_string().into_bytes();
-    line.push(b'\n');
+    let line = request_line("open", &id, json!({ "scope": scope }))?;
     input.write_all(&line).await.map_err(|_| Unavailable)?;
     drop(input);
     let mut bytes = Vec::new();

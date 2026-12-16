@@ -68,6 +68,8 @@ These checks establish adapter inputs for the host tests. The host must separate
 | Release remains uncertain | Keep control. The next admitted probe retries cleanup only and journals the original operation ID. | Unavailable even if retry confirms release |
 | Outcome record fails | Keep any unresolved control | Audit error |
 | Delivery | Recheck registration and Cedar | Return only the host projection |
+| Started record without an outcome | An interrupted or uncertain attempt | Unavailable |
+| Restart of the gateway | Proves no earlier cleanup. The protection lasts for the registration's lifetime | Unavailable until a confirmed release |
 
 ## Restricted probe delivery
 
@@ -418,6 +420,25 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | Change review or revision | Replace the file set, origin context and Markdown discussions together. Marks are local to the selected snapshot. |
 | Multiple origins, unsupported or missing patches | Disambiguate filenames before constructing the tree. Preserve literal patches and checkout-only notices outside the parser. |
 | Close, revoke or switch source | Drop review contents and marks. No stale overlay. |
+
+- **PROVIDER-023**: Opening a provider task shows its description and every current comment from one guarded read of that issue's committed version, or says why not. Loading, no comments, unavailable and lost access read differently. Only the latest read for the open task paints. Closing the task, a source change and hiding the window clear it. A changed discussion on the five-second recheck clears and reads again.
+  Required scenarios: gateway-discussion, desktop-states, window-discussion
+
+| Input | Expected |
+| --- | --- |
+| Open a task whose provider issue has comments | Description, then comments oldest first, rendered as inert Markdown |
+| Issue with no comments | The description and a "Comments 0" heading with nothing under it, as on the issue page |
+| Provider answers revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
+| Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
+| An earlier read answers after a newer one started | Dropped |
+| Comment added upstream while open | The recheck sees a changed snapshot, clears the list, syncs the checkpoint and reads again. Try again also syncs first |
+| Source switch, close or hidden window | No discussion is kept. A hidden window reads again when shown |
+| Sync moves the checkpoint at the same source version | The open task and its discussion stay |
+| Both `providerDiscussionFor` and `providerReviewsFor` | Invalid request |
+
+Board admission is the grant for the discussion: the description and comments are part of the issue the board already shows. Linked reviews keep their own Cedar action.
+
+The [discussion model](../../../docs/state/services/desktop/workspace/provider-discussion.md) checks these transitions.
 
 ## Shared Product conformance
 

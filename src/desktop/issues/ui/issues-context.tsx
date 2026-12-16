@@ -18,6 +18,7 @@ import type {
   IssuesSource,
   IssuesTimers,
   LeadPick,
+  ProviderOpen,
 } from "../application/ports"
 import {
   followProject,
@@ -39,7 +40,7 @@ export interface IssuesController {
   watchReview(
     project: string,
     board: ProviderBoard,
-    issueId: string,
+    open: ProviderOpen,
     withdraw: () => void,
   ): () => void
   gateway(project: string): IssuesGateway | undefined
@@ -107,15 +108,8 @@ export function createIssuesController(
   }
   return {
     available: true,
-    watchReview: (project, board, issue, withdraw) =>
-      watchProviderReview(
-        timers,
-        () => gateway(project),
-        project,
-        board,
-        issue,
-        withdraw,
-      ),
+    watchReview: (project, board, open, withdraw) =>
+      watchProviderReview(timers, () => gateway(project), project, board, open, withdraw),
     github,
     gateway,
     gatewayById: (gatewayId) => source.gateway(gatewayId),

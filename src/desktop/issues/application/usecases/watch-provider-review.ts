@@ -1,12 +1,12 @@
 import type { ProviderBoard } from "@nessa/client"
-import type { IssuesGateway, IssuesTimers } from "../ports"
+import type { IssuesGateway, IssuesTimers, ProviderOpen } from "../ports"
 
 export function watchProviderReview(
   timers: IssuesTimers,
   gateway: () => IssuesGateway | undefined,
   project: string,
   board: ProviderBoard,
-  issueId: string,
+  open: ProviderOpen,
   withdraw: () => void,
 ): () => void {
   const snapshot = JSON.stringify(board)
@@ -41,7 +41,7 @@ export function watchProviderReview(
         project,
         board.sourceVersion,
         false,
-        issueId,
+        open,
       )
       if (stopped) return
       if (timers.now() >= deadline || JSON.stringify(current) !== snapshot)

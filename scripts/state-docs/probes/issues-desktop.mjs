@@ -1,3 +1,4 @@
+const discussion = "desktop-provider-discussion"
 const feed = "desktop-workspace-issues-view"
 const moves = "desktop-workspace-issues-board-moves"
 const history = "desktop-workspace-issues-store-history"
@@ -474,6 +475,65 @@ export const probes = [
       spec.replace(
         "/\\ Shown /\\ flight = 0 /\\ listed \\notin unsure /\\ Whole(listed)",
         "/\\ Shown /\\ flight = 0 /\\ Whole(listed)",
+      ),
+  },
+
+  {
+    document: discussion,
+    name: "Paint any reply for the open issue, not only the latest request's",
+    expectedRules: ["AnswerMatchesRequest"],
+    mutate: (spec) =>
+      spec.replace(
+        'Current(m) == m.req = view.req /\\ m.src = source /\\ view.state = "Loading"',
+        'Current(m) == m.src = source /\\ view.state = "Loading"',
+      ),
+  },
+  {
+    document: discussion,
+    name: "Keep the discussion when the project switches source",
+    expectedRules: ["ShownIsCurrentSource"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ source' = source + 1\n  /\\ view' = Closed",
+        "  /\\ source' = source + 1\n  /\\ view' = view",
+      ),
+  },
+  {
+    document: discussion,
+    name: "Answer a discussion after access was withdrawn",
+    expectedRules: ["ShownWasAuthorized"],
+    mutate: (spec) => spec.replace('       /\\ kind = "ok" => access\n', ""),
+  },
+  {
+    document: discussion,
+    name: "Keep the old comments while the refreshed read loads",
+    expectedRules: ["ContentOnlyWhenShown"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ view' = [state |-> "Loading", req |-> seq + 1, from |-> 0, src |-> source,
+              count |-> 0, auth |-> TRUE]`,
+        `  /\\ view' = [state |-> "Loading", req |-> seq + 1, from |-> 0, src |-> source,
+              count |-> v.count, auth |-> TRUE]`,
+      ),
+  },
+  {
+    document: discussion,
+    name: "Show an issue with no comments as a discussion",
+    expectedRules: ["ShownHasComments"],
+    mutate: (spec) =>
+      spec.replace(
+        'CASE m.kind = "ok" /\\ m.count = 0 -> "Empty"',
+        'CASE m.kind = "none" -> "Empty"',
+      ),
+  },
+  {
+    document: discussion,
+    name: "Keep the discussion painted while the window is hidden",
+    expectedRules: ["HiddenHoldsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ IF view.state \\in {"Loading", "Shown", "Empty"} THEN Ask(view) ELSE UNCHANGED <<seq, view>>\n',
+        "  /\\ UNCHANGED <<seq, view>>\n",
       ),
   },
 ]

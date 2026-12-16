@@ -18515,6 +18515,11 @@
           "minLength": 1,
           "description": "With providerSourceVersion only, request a fresh projection of linked review metadata for one board issue ID. Absent and inaccessible links are indistinguishable."
         },
+        "providerDiscussionFor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "With providerSourceVersion only and never with providerReviewsFor, request the description and comments of one board issue ID at its committed version."
+        },
         "providerSourceVersion": {
           "type": "integer",
           "minimum": 1,
@@ -18556,6 +18561,32 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 9007199254740991
+    },
+    "ProviderIssueDiscussion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body", "comments"],
+      "properties": {
+        "body": { "type": "string", "description": "Issue description as Markdown." },
+        "comments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProviderIssueComment" },
+          "description": "Every current comment in provider order, oldest first."
+        }
+      },
+      "description": "The complete discussion of one issue version. Never partial."
+    },
+    "ProviderIssueComment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["author", "body"],
+      "properties": {
+        "author": {
+          "type": "string",
+          "description": "Provider display key of the author."
+        },
+        "body": { "type": "string", "description": "Comment as Markdown." }
+      }
     },
     "ProviderReviewDiscussion": {
       "type": "object",
@@ -18634,6 +18665,10 @@
           "type": "array",
           "items": { "$ref": "#/$defs/ProviderReviewSummary" },
           "description": "Linked reviews returned only when providerReviewsFor selects this issue and access is current."
+        },
+        "discussion": {
+          "$ref": "#/$defs/ProviderIssueDiscussion",
+          "description": "Returned only when providerDiscussionFor selects this issue and access is current."
         },
         "issueId": {
           "type": "string",

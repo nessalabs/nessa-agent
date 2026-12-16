@@ -170,9 +170,7 @@ impl Call<'_> {
             let provider = params.source.provider_id.ok_or(Code::InvalidRequest)?;
             let probe = self
                 .state
-                .provider_probe
-                .as_ref()
-                .filter(|probe| probe.matches(self.session))
+                .probe_for(self.session)
                 .ok_or(Code::IssueNotPermitted)?;
             let binding = probe
                 .binding
@@ -223,12 +221,13 @@ impl Call<'_> {
             }
             let version = params.source_version.ok_or(Code::IssueSourceStale)?;
             drop(steady);
-            let guards = super::provider_probe::release(
+            let guards = super::provider_probe::guarded(
                 self.state,
                 self.session,
                 &self.frame.id,
                 &project,
-                version,
+                super::provider_probe::Purpose::Release(version),
+                None,
             )
             .await
             .map_err(provider_error)?;

@@ -265,6 +265,21 @@ impl Batch {
     }
 }
 
+pub(super) fn deliver(
+    body: &Value,
+    read: bool,
+    descriptor: Value,
+    content: Value,
+) -> Result<Value, &'static str> {
+    if descriptor["version"] != body["version"] {
+        return Err("conflict");
+    }
+    if !read {
+        return Ok(json!({}));
+    }
+    Ok(json!({"data":hex::encode(content.to_string()),"next":null}))
+}
+
 pub(super) fn schemas() -> Option<(Validator, ContentSchema)> {
     let product: Value =
         serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).ok()?;

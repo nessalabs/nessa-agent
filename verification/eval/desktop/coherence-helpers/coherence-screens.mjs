@@ -1182,6 +1182,38 @@ export const screens = [
       await page
         .getByRole("dialog", { name: "Verify the publishing checklist" })
         .waitFor()
+      await page
+        .locator(".issue-provider-discussion .issue-comment-text code")
+        .first()
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/provider-cards.tsx",
+      "src/desktop/issues/ui/issue-texts.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-discussion-empty",
+    page: "/issue-provider-preview.html?view=quiet",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.locator(".issue-provider-row").first().click()
+      await page
+        .locator(".issue-provider-discussion > .issue-comment-text strong")
+        .first()
+        .waitFor()
+    },
+    sources: ["src/desktop/issues/ui/provider-cards.tsx"],
+  },
+  {
+    name: "issue-provider-discussion-unavailable",
+    page: "/issue-provider-preview.html?view=unavailable",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.locator(".issue-provider-row").first().click()
+      await page.locator(".issue-provider-discussion button").first().waitFor()
     },
     sources: ["src/desktop/issues/ui/provider-cards.tsx"],
   },
@@ -1636,6 +1668,7 @@ export const screens = [
       await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
     },
     sources: [
+      "src/desktop/issues/ui/issue-texts.tsx",
       "src/desktop/issues/ui/issue-page.tsx",
       "src/desktop/issues/ui/issues-view.tsx",
       "src/desktop/issues/ui/issue-detail.tsx",
