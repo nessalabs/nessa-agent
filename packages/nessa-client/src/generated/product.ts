@@ -1990,6 +1990,7 @@ export interface ConversationWhoamiParams {
 export interface SessionIdentity {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Display title of the conversation, if one has been set. */
   title?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   rootConversationId: string
@@ -1997,22 +1998,34 @@ export interface SessionIdentity {
   parentConversationId?: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   delegatedBy?: string
+  /** Committed agent harness name assigned to the conversation, if selected. */
   agent?: string
+  /** Committed model identifier selected for the conversation. */
   model: string
+  /** Committed tool approval mode configured for the conversation. */
   approvalMode: string
+  /** Identifier of the currently active turn execution, if one is running. */
   activeExecutionId?: string
+  /** Direct child subagent conversations visible to the caller. */
   subagents: SessionChild[]
+  /** Whether additional child subagent records exist beyond this page. */
   truncated: boolean
+  /** Whether delegation ownership and child lifetime records were available. */
   ownershipKnown: boolean
+  /** Short guidance naming the transcript and delegation tools available for this session. */
   guidance: string
 }
 /** A direct child visible to this reader. */
 export interface SessionChild {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** Display title of the child conversation, if one has been set. */
   title?: string
+  /** Committed agent harness name assigned to the child conversation, if selected. */
   agent?: string
+  /** Committed model identifier selected for the child conversation. */
   model: string
+  /** Whether the child conversation lifetime is currently open. */
   open: boolean
 }
 /** Page earlier conversation turns without opening an agent. */
@@ -2021,7 +2034,9 @@ export interface ConversationReadTranscriptParams {
   conversationId: string
   /** Exclusive turn index returned as next. */
   before?: number
+  /** Maximum number of turns to return in this page. */
   limit?: number
+  /** Whether to include reported tool inputs and results on each returned turn. */
   includeTools?: boolean
 }
 /** Literal case-insensitive search in messages and reported tool activity. */
@@ -2030,39 +2045,59 @@ export interface ConversationSearchTranscriptParams {
   conversationId: string
   /** Exclusive turn index returned as next. */
   before?: number
+  /** Maximum number of matching turns to return in this page. */
   limit?: number
+  /** Non-empty literal search query matched case-insensitively against messages and tool activity. */
   query: string
 }
 /** Read a range of an upload referenced by this conversation. */
 export interface ConversationReadAttachmentParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
+  /** SHA-256 digest identifier of the upload returned by read_transcript. */
   attachmentId: string
+  /** Zero-based byte offset within the stored upload from which to read. */
   offset?: number
 }
 /** A stored upload referenced by a message. */
 export interface TranscriptAttachment {
+  /** SHA-256 digest identifier of the stored upload. */
   attachmentId: string
+  /** MIME media type of the stored upload. */
   mimeType: string
+  /** Total size of the stored upload in bytes. */
   size: number
+  /** Original filename of the upload, if supplied. */
   name?: string
 }
 /** Public tool activity as reported by the agent. */
 export interface TranscriptTool {
+  /** Identifier of the reported tool call within the turn. */
   toolId: string
+  /** Human-readable title describing the tool invocation. */
   title: string
+  /** Reported execution status of the tool call. */
   status: string
+  /** Formatted input summary reported for the tool call. */
   input: string
+  /** Formatted output or detail text reported for the tool call. */
   details: string
 }
 /** A saved turn or copied fork text. Clipped indicates that details were shortened for this page. */
 export interface TranscriptTurn {
+  /** Zero-based ordinal index of this turn in the conversation transcript. */
   turn: number
+  /** Execution identifier of the saved turn, omitted for copied fork text. */
   executionId?: string
+  /** User prompt text recorded for this turn. */
   said: string
+  /** Assistant text reply recorded for this turn. */
   reply: string
+  /** Reported tool activity for this saved turn when includeTools was requested or during transcript search. */
   tools?: TranscriptTool[]
+  /** Uploads referenced by the user message in this turn, if any. */
   attachments?: TranscriptAttachment[]
+  /** Whether message text, attachments, or tool activity were shortened to fit the page budget. */
   clipped: boolean
 }
 /** Newest first. Parent names the immediate fork source. Omitted turns count older turns excluded when copying a fork. */
@@ -2073,17 +2108,26 @@ export interface TranscriptPage {
   rootConversationId: string
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   parentConversationId?: string
+  /** Number of older turns excluded when this conversation copied a fork history. */
   omittedTurns: number
+  /** Transcript turns returned in newest-first order. */
   turns: TranscriptTurn[]
+  /** Exclusive turn index to pass as before to fetch older turns, omitted when no older turns remain. */
   next?: number
 }
 /** Base64 bytes at offset. Continue at nextOffset until absent. */
 export interface TranscriptAttachmentRange {
+  /** SHA-256 digest identifier of the stored upload. */
   attachmentId: string
+  /** MIME media type of the stored upload. */
   mimeType: string
+  /** Total size of the stored upload in bytes. */
   size: number
+  /** Byte offset at which this chunk starts. */
   offset: number
+  /** Base64-encoded bytes read from the stored upload starting at offset. */
   data: string
+  /** Next byte offset to request if unread bytes remain, omitted at end of upload. */
   nextOffset?: number
 }
 /** Capture the locally active execution without opening a provider. Null means no active execution; bounded transcript views are not used to select it. */
