@@ -5,6 +5,7 @@ import {
 } from "@nessa-ui/react/segmented-control"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Switch } from "@nessa-ui/react/switch"
+import { useVisibilityPoll } from "../../../clock"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import { RowAction, SettingsGroupSurface } from "./settings-controls"
 import {
@@ -48,12 +49,12 @@ function useRequests(
 
 /** A tunnel that is on is read again while nothing is in flight: `canPoll`. */
 function usePoll(gateway: LinkedDevicesGateway, state: TunnelState, dispatch: Dispatch) {
-  const quiet = gateway.pollMs > 0 && canPoll(state)
-  useEffect(() => {
-    if (!quiet) return
-    const timer = window.setTimeout(() => dispatch({ type: "poll" }), gateway.pollMs)
-    return () => window.clearTimeout(timer)
-  }, [quiet, gateway, dispatch])
+  useVisibilityPoll({
+    enabled: gateway.pollMs > 0 && canPoll(state),
+    intervalMs: gateway.pollMs,
+    onPoll: () => dispatch({ type: "poll" }),
+    mode: "after-settle",
+  })
 }
 
 /** A restart not seen through within `switchWaitMs` stops holding the switch. */

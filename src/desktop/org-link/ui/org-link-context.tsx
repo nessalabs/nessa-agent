@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react"
+import { useVisibilityPoll } from "../../../clock"
 import { useFeature } from "../../app-mode"
 import type { OrgLinkPorts } from "../application/link-mac"
 import type { OfferKeeper } from "../application/offer-keeper"
@@ -32,15 +33,15 @@ export function OrgLinkProvider({
     if (!orgLink) return
     const ask = () => orgLink.keeper.ask()
     ask()
-    const timer = window.setInterval(ask, KEEP_EVERY_MS)
-    window.addEventListener("focus", ask)
-    const stopHearing = orgLink.ports.onOrganizations(ask)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener("focus", ask)
-      stopHearing()
-    }
+    return orgLink.ports.onOrganizations(ask)
   }, [orgLink])
+  useVisibilityPoll({
+    enabled: Boolean(orgLink),
+    intervalMs: KEEP_EVERY_MS,
+    onPoll: () => orgLink?.keeper.ask(),
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
   return <OrgLinkContext.Provider value={orgLink}>{children}</OrgLinkContext.Provider>
 }
 

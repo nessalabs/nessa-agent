@@ -22,10 +22,25 @@ type ClockStore = {
 
 const ClockContext = createContext<Clock | null>(null)
 
-function createClockStore(interval: number): ClockStore {
+const MINUTE_ALIGNMENT_THRESHOLD_MS = 30_000
+
+function isHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden"
+}
+
+function nextDelay(interval: number, now: () => number): number {
+  if (interval < MINUTE_ALIGNMENT_THRESHOLD_MS) return interval
+  const current = now()
+  if (!Number.isFinite(current) || current <= 0) return interval
+  const aligned = interval - (current % interval)
+  return aligned > 0 && aligned <= interval ? aligned : interval
+}
+
+function createClockStore(interval: number, now: () => number): ClockStore {
   let revision = 0
   let activeListeners: Set<Listener> | undefined
   let timer: number | undefined
+  let onVisibilityChange: (() => void) | undefined
 
   return {
     getSnapshot: () => revision,
@@ -33,14 +48,50 @@ function createClockStore(interval: number): ClockStore {
       if (!activeListeners) {
         const listeners = new Set<Listener>()
         activeListeners = listeners
-        timer = window.setInterval(() => {
-          // The "keeps a retired timer from changing the remounted snapshot"
-          // test in provider.test.tsx checks that React commits a new reader
-          // without retrying its snapshot consistency check.
-          if (activeListeners !== listeners) return
+
+        const clearTimer = () => {
+          if (timer !== undefined) {
+            window.clearTimeout(timer)
+            timer = undefined
+          }
+        }
+
+        const emit = () => {
           revision += 1
           listeners.forEach((each) => each())
-        }, interval)
+        }
+
+        const schedule = () => {
+          clearTimer()
+          if (activeListeners !== listeners || isHidden()) return
+          timer = window.setTimeout(
+            () => {
+              timer = undefined
+              if (activeListeners !== listeners) return
+              if (isHidden()) return
+              emit()
+              schedule()
+            },
+            nextDelay(interval, now),
+          )
+        }
+
+        onVisibilityChange = () => {
+          if (activeListeners !== listeners) return
+          if (isHidden()) {
+            clearTimer()
+            return
+          }
+          if (timer === undefined) {
+            emit()
+            schedule()
+          }
+        }
+
+        if (typeof document !== "undefined") {
+          document.addEventListener("visibilitychange", onVisibilityChange)
+        }
+        schedule()
       }
 
       const listeners = activeListeners
@@ -49,8 +100,14 @@ function createClockStore(interval: number): ClockStore {
         listeners.delete(listener)
         if (listeners.size > 0 || activeListeners !== listeners) return
         activeListeners = undefined
-        if (timer !== undefined) window.clearInterval(timer)
-        timer = undefined
+        if (timer !== undefined) {
+          window.clearTimeout(timer)
+          timer = undefined
+        }
+        if (onVisibilityChange && typeof document !== "undefined") {
+          document.removeEventListener("visibilitychange", onVisibilityChange)
+          onVisibilityChange = undefined
+        }
       }
     },
   }
@@ -64,7 +121,7 @@ function createClock(now: () => number, elapsed: () => number): Clock {
     storeFor(interval) {
       let store = stores.get(interval)
       if (!store) {
-        store = createClockStore(interval)
+        store = createClockStore(interval, now)
         stores.set(interval, store)
       }
       return store
