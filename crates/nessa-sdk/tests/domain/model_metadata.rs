@@ -693,3 +693,87 @@ fn every_one_of_sixteen_levels_can_be_offered() {
     assert!(levels.contains(&level("level-15")));
     assert!(!levels.contains(&level("level-16")));
 }
+
+fn openai_model(id: &str) -> ModelMetadata {
+    let template = model(
+        ModelProvider::listed(&nessa_types::agents::AgentRegistry::compiled(), "openai").unwrap(),
+        false,
+    );
+    ModelMetadata::new(
+        ModelKey::new(template.key().provider(), id.into()).unwrap(),
+        template.description().clone(),
+        template.features(),
+        template.limits(),
+    )
+}
+
+#[test]
+fn provider_ids_are_kept_in_order_and_refused_when_they_break_a_rule() {
+    let ids = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect::<Vec<_>>();
+    let kept = openai_model("gpt-x")
+        .with_provider_ids(ids(&["global.openai.gpt-x", "us.openai.gpt-x"]))
+        .unwrap();
+    assert_eq!(
+        kept.provider_ids(),
+        ids(&["global.openai.gpt-x", "us.openai.gpt-x"])
+    );
+    assert!(openai_model("gpt-x").provider_ids().is_empty());
+    let too_many: Vec<String> = (0..17).map(|n| format!("alias-{n}")).collect();
+    for (ids, reason) in [
+        (too_many, "at most 16"),
+        (ids(&[""]), "each must be 1 to 128 visible ASCII characters"),
+        (
+            vec!["a".repeat(129)],
+            "each must be 1 to 128 visible ASCII characters",
+        ),
+        (
+            ids(&["has space"]),
+            "each must be 1 to 128 visible ASCII characters",
+        ),
+        (
+            ids(&["gpt-x"]),
+            "each must be unique and differ from the model ID",
+        ),
+        (
+            ids(&["alias", "alias"]),
+            "each must be unique and differ from the model ID",
+        ),
+    ] {
+        assert_eq!(
+            openai_model("gpt-x").with_provider_ids(ids).err(),
+            Some(MetadataError::Invalid {
+                field: "provider ids",
+                reason,
+            })
+        );
+    }
+}
+
+#[test]
+fn a_catalog_refuses_a_provider_id_that_names_two_models_or_another_models_own_id() {
+    let with = |id: &str, aliases: &[&str]| {
+        openai_model(id)
+            .with_provider_ids(aliases.iter().map(|alias| (*alias).to_owned()).collect())
+            .unwrap()
+    };
+    assert!(Catalog::new(
+        verified_on(),
+        vec![
+            with("gpt-x", &["global.gpt-x"]),
+            with("gpt-y", &["global.gpt-y"])
+        ]
+    )
+    .is_ok());
+    for models in [
+        vec![with("gpt-x", &["gpt-y"]), openai_model("gpt-y")],
+        vec![with("gpt-x", &["shared"]), with("gpt-y", &["shared"])],
+    ] {
+        assert!(matches!(
+            Catalog::new(verified_on(), models),
+            Err(MetadataError::Invalid {
+                field: "provider ids",
+                ..
+            })
+        ));
+    }
+}
