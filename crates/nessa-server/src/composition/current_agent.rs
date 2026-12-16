@@ -860,6 +860,11 @@ impl CurrentAgentResolver {
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
+        if self.config.account.is_none() {
+            if let Some(refused) = self.offer_refusal(agent, &model) {
+                return refused.await;
+            }
+        }
         if hosted {
             return self.resolve_host(agent, model, selected).await;
         }
@@ -884,6 +889,43 @@ impl CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
+    fn offer_refusal(
+        &self,
+        agent: AgentId,
+        model: &str,
+    ) -> Option<ConversationAgentFuture<'static>> {
+        let snapshot = self.provider.catalog.current();
+        if !super::model_offer_audit::not_offered(&snapshot, agent, model) {
+            return None;
+        }
+        let directory = self
+            .provider
+            .directory
+            .join("audit")
+            .join(super::model_offer_audit::DIRECTORY);
+        let observed_at_ms = self.provider.clock.unix_milliseconds();
+        let model = model.to_owned();
+        Some(Box::pin(async move {
+            let recorded = tokio::task::spawn_blocking(move || {
+                super::model_offer_audit::record_refusal(
+                    &directory,
+                    &snapshot,
+                    agent,
+                    &model,
+                    observed_at_ms,
+                )
+            })
+            .await;
+            if !matches!(recorded, Ok(Ok(()))) {
+                tracing::warn!(
+                    agent = agent.name(),
+                    "a refused model could not be recorded"
+                );
+            }
+            Err(ConversationError::ModelNotOfferedByProvider)
+        }))
+    }
+
     fn standard(&self, agent: AgentId) -> Option<Arc<nessa_types::agents::StandardAcpFacts>> {
         self.provider
             .catalog
@@ -1085,34 +1127,8 @@ impl ConversationAgentSource for CurrentAgentResolver {
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
-        let snapshot = self.provider.catalog.current();
-        if super::model_offer_audit::not_offered(&snapshot, agent, model) {
-            let directory = self
-                .provider
-                .directory
-                .join("audit")
-                .join(super::model_offer_audit::DIRECTORY);
-            let observed_at_ms = self.provider.clock.unix_milliseconds();
-            let model = model.to_owned();
-            return Box::pin(async move {
-                let recorded = tokio::task::spawn_blocking(move || {
-                    super::model_offer_audit::record_refusal(
-                        &directory,
-                        &snapshot,
-                        agent,
-                        &model,
-                        observed_at_ms,
-                    )
-                })
-                .await;
-                if !matches!(recorded, Ok(Ok(()))) {
-                    tracing::warn!(
-                        agent = agent.name(),
-                        "a refused model could not be recorded"
-                    );
-                }
-                Err(ConversationError::ModelNotOfferedByProvider)
-            });
+        if let Some(refused) = self.offer_refusal(agent, model) {
+            return refused;
         }
         if hosted {
             return Box::pin(self.resolve_host(agent, model.to_owned(), selected));

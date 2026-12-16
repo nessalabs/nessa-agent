@@ -1958,6 +1958,56 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         .unwrap()
         .is_some());
     assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 1);
+
+    let place = crate::conversation::application::AgentPlace {
+        folder: root.path().join("channel"),
+        instructions: "Channel instructions.".into(),
+    };
+    std::fs::create_dir_all(&place.folder).unwrap();
+    let briefs = [
+        crate::conversation::application::AgentBrief {
+            place: Some(place.clone()),
+            ..Default::default()
+        },
+        crate::conversation::application::AgentBrief {
+            job: Some("Coordinate the channel.".into()),
+            ..Default::default()
+        },
+        crate::conversation::application::AgentBrief {
+            place: Some(place),
+            style: Some("Short replies.".into()),
+            ..Default::default()
+        },
+    ];
+    for (index, brief) in briefs.iter().enumerate() {
+        assert!(matches!(
+            source
+                .resolve_briefed(agent, "gpt-5.6-sol", ConversationApprovalMode::Ask, brief)
+                .await,
+            Err(ConversationError::ModelNotOfferedByProvider)
+        ));
+        assert_eq!(std::fs::read_dir(&audit).unwrap().count(), index + 2);
+    }
+
+    source.launches = Arc::new(OneFolderAccount(root.path().join("accounts/work")));
+    let on_account = crate::conversation::application::AgentBrief {
+        account: Some(
+            nessa_types::agents::accounts::AgentAccountId::parse("acct_abcdefghij").unwrap(),
+        ),
+        ..Default::default()
+    };
+    assert!(!matches!(
+        source
+            .resolve_briefed(
+                agent,
+                "gpt-5.6-sol",
+                ConversationApprovalMode::Ask,
+                &on_account
+            )
+            .await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 4);
 }
 
 #[test]
