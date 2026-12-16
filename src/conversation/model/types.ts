@@ -146,7 +146,6 @@ export type CommandFailure =
   | "agent-unavailable"
   | "context-not-restored"
   | "model-unavailable"
-  /** The agent's account does not offer the conversation's model. */
   | "model-not-offered"
   | "selection-changed"
   | "approval-mode-unavailable"
