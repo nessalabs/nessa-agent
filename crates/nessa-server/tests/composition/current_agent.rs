@@ -1905,7 +1905,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(executable(root.path()))));
     let mut source = resolver(
         root.path(),
-        runtimes,
+        runtimes.clone(),
         Arc::new(ClaudeCredentials),
         HashMap::new(),
     );
@@ -1941,6 +1941,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
             .await,
         Err(ConversationError::Audit)
     ));
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
     std::fs::remove_file(&audit).unwrap();
 
     assert!(matches!(
@@ -1961,12 +1962,14 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     assert_eq!(record["target"]["provider"], "openai");
     assert_eq!(record["target"]["model"], "gpt-5.6-sol");
     assert_eq!(record["outcome"], "refused");
+    assert_eq!(runtimes.reads.load(Ordering::SeqCst), 0);
 
     assert!(source
         .resolve_for(agent, "gpt-6-astra", ConversationApprovalMode::Ask)
         .await
         .unwrap()
         .is_some());
+    assert!(runtimes.reads.load(Ordering::SeqCst) > 0);
     assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 1);
 
     let place = crate::conversation::application::AgentPlace {
