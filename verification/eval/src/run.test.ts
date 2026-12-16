@@ -1110,3 +1110,211 @@ describe("what a tier requires, what an area replaced, and worlds that started l
     assert.deepEqual(lateCases([{ verdict: "pass", problems: [] }]), [])
   })
 })
+
+describe("parallel runner (--concurrency)", () => {
+  const makeWorld =
+    (onStop: () => void): StartWorld =>
+    async () =>
+      ({
+        stop: async () => {
+          onStop()
+          return { verdict: "pass", problems: [] }
+        },
+        person: () => {
+          throw new Error("no people")
+        },
+      }) as unknown as OwnedWorld
+
+  const plannedStory = (scenario: string, body: () => Promise<void>): Planned => ({
+    area: "turns",
+    path: join(root, `turns/stories/${scenario}.ts`),
+    check: story({ rule: "EVAL-011", scenario, needs: [] }, body),
+    profile: "quiet",
+  })
+
+  test("--concurrency defaults to 1, accepts positive integers, and rejects invalid values", () => {
+    assert.equal(parseRunArgs(["--seed", "1"]).concurrency, 1)
+    assert.equal(parseRunArgs(["--seed", "1", "--concurrency", "2"]).concurrency, 2)
+    assert.throws(() => parseRunArgs(["--concurrency", "0"]), /--concurrency/)
+    assert.throws(() => parseRunArgs(["--concurrency", "-1"]), /--concurrency/)
+    assert.throws(() => parseRunArgs(["--concurrency", "1.5"]), /--concurrency/)
+  })
+
+  test("--concurrency 2 runs checks concurrently and returns cases in planned order", async () => {
+    let markSecondStarted = () => {}
+    const secondStarted = new Promise<void>((resolve) => {
+      markSecondStarted = resolve
+    })
+    const completed: string[] = []
+    const planned: Planned[] = [
+      plannedStory("first", async () => {
+        await secondStarted
+        completed.push("first")
+      }),
+      plannedStory("second", async () => {
+        markSecondStarted()
+        completed.push("second")
+      }),
+      plannedStory("third", async () => {
+        completed.push("third")
+      }),
+    ]
+    const cases = await runChecks(
+      planned,
+      parseRunArgs(["--seed", "1", "--concurrency", "2"]),
+      {
+        late: lateStops(),
+        absence: absentFrom([]),
+        start: makeWorld(() => {}),
+        seconds: () => 0,
+        sleep,
+      },
+    )
+    assert.equal(completed[0], "second")
+    assert.deepEqual(
+      cases.map((entry) => [entry.scenario, entry.result.status]),
+      [
+        ["first", "passed"],
+        ["second", "passed"],
+        ["third", "passed"],
+      ],
+    )
+  })
+
+  test("when a parallel worker rejects, queued checks do not start, in-flight cleanup is awaited, completed receipts are retained, and the original error is propagated", async () => {
+    let markSecondStarted = () => {}
+    const secondStarted = new Promise<void>((resolve) => {
+      markSecondStarted = resolve
+    })
+    let releaseSecond = () => {}
+    const secondCanFinish = new Promise<void>((resolve) => {
+      releaseSecond = resolve
+    })
+    let markFirstRejected = () => {}
+    const firstRejected = new Promise<void>((resolve) => {
+      markFirstRejected = resolve
+    })
+
+    const started: string[] = []
+    let stoppedCount = 0
+    const recorded: (readonly string[])[] = []
+    const boom = new Error("receipt write failed")
+    let recordCalls = 0
+
+    const planned: Planned[] = [
+      plannedStory("first", async () => {
+        started.push("first")
+        await secondStarted
+      }),
+      plannedStory("second", async () => {
+        started.push("second")
+        markSecondStarted()
+        await secondCanFinish
+      }),
+      plannedStory("third", async () => {
+        started.push("third")
+      }),
+    ]
+
+    let settled = false
+    let caughtError: unknown
+    const done = runChecks(planned, parseRunArgs(["--seed", "1", "--concurrency", "2"]), {
+      late: lateStops(),
+      absence: absentFrom([]),
+      start: makeWorld(() => {
+        stoppedCount += 1
+      }),
+      seconds: () => 0,
+      sleep,
+      record: (sofar) => {
+        recordCalls += 1
+        if (recordCalls === 1) {
+          markFirstRejected()
+          throw boom
+        }
+        recorded.push(sofar.map((entry) => entry.scenario))
+      },
+    }).then(
+      () => {
+        settled = true
+      },
+      (error: unknown) => {
+        settled = true
+        caughtError = error
+      },
+    )
+
+    await firstRejected
+    for (let turn = 0; turn < 5; turn += 1) await Promise.resolve()
+
+    assert.equal(settled, false)
+    assert.deepEqual(started, ["first", "second"])
+    assert.equal(stoppedCount, 1)
+
+    releaseSecond()
+    await done
+
+    assert.equal(settled, true)
+    assert.equal(caughtError, boom)
+    assert.deepEqual(started, ["first", "second"])
+    assert.equal(stoppedCount, 2)
+    assert.deepEqual(recorded, [["first", "second"]])
+  })
+
+  test("when a second parallel worker also rejects while draining, the first error is preserved", async () => {
+    let markSecondStarted = () => {}
+    const secondStarted = new Promise<void>((resolve) => {
+      markSecondStarted = resolve
+    })
+    let releaseSecond = () => {}
+    const secondCanFinish = new Promise<void>((resolve) => {
+      releaseSecond = resolve
+    })
+    let markFirstRejected = () => {}
+    const firstRejected = new Promise<void>((resolve) => {
+      markFirstRejected = resolve
+    })
+
+    const started: string[] = []
+    const firstBoom = new Error("first worker error")
+    const secondBoom = new Error("second worker error")
+    let recordCalls = 0
+
+    const planned: Planned[] = [
+      plannedStory("first", async () => {
+        started.push("first")
+        await secondStarted
+      }),
+      plannedStory("second", async () => {
+        started.push("second")
+        markSecondStarted()
+        await secondCanFinish
+      }),
+      plannedStory("third", async () => {
+        started.push("third")
+      }),
+    ]
+
+    const run = runChecks(planned, parseRunArgs(["--seed", "1", "--concurrency", "2"]), {
+      late: lateStops(),
+      absence: absentFrom([]),
+      start: makeWorld(() => {}),
+      seconds: () => 0,
+      sleep,
+      record: () => {
+        recordCalls += 1
+        if (recordCalls === 1) {
+          markFirstRejected()
+          throw firstBoom
+        }
+        throw secondBoom
+      },
+    })
+
+    await firstRejected
+    releaseSecond()
+
+    await assert.rejects(run, (error: unknown) => error === firstBoom)
+    assert.deepEqual(started, ["first", "second"])
+  })
+})
