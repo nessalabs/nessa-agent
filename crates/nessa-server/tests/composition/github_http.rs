@@ -10,6 +10,17 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+fn decoded_content(frame: &Value) -> Value {
+    let data = frame["data"].as_str().unwrap().as_bytes();
+    let (pairs, remainder) = data.as_chunks::<2>();
+    assert!(remainder.is_empty());
+    let bytes = pairs
+        .iter()
+        .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
+        .collect::<Vec<_>>();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
 #[derive(Clone, Copy)]
 enum Mode {
     Public,
@@ -88,7 +99,7 @@ async fn http(
         "/repositories/42/issues" => {
             let mut entries:Vec<_>=(1..=6).map(|number|json!({
                 "number":number,"node_id":format!("opaque-{number}"),"title":format!("Issue {number}"),
-                "state":"open","body":null,"labels":[{"name":"hold"}],"updated_at":"2026-11-29T22:11:29Z"
+                "state":"open","body":null,"comments":0,"labels":[{"name":"hold"}],"updated_at":"2026-11-29T22:11:29Z"
             })).collect();
             entries[4]["pull_request"] = json!({});
             if matches!(mode, Mode::Reflected) {
@@ -194,7 +205,7 @@ impl Mock {
         Self { root, mode, task }
     }
 
-    async fn open(&self) -> (Github, Option<RepoIdentity>, Validator) {
+    async fn open(&self) -> (Github, Option<RepoIdentity>, ContentSchema) {
         let github = Github::fixture(&self.root.path().join("github-fixture.json")).unwrap();
         let (_, schema) = schemas().unwrap();
         let mut opened = None;
@@ -228,14 +239,7 @@ async fn spec_provider_019_github_http_board() {
         github.answer(&mut opened, &request, &schema).await.unwrap(),
         read
     );
-    let bytes = read["data"]
-        .as_str()
-        .unwrap()
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
-        .collect::<Vec<_>>();
-    let content: Value = serde_json::from_slice(&bytes).unwrap();
+    let content = decoded_content(&read);
     assert_eq!(content["workflow"]["state"], "todo");
     assert_eq!(content["workflow"]["labels"], json!(["hold"]));
 }
@@ -449,14 +453,7 @@ async fn spec_provider_021_github_review() {
     for descriptor in [&changes[0], &changes[1], review] {
         let request = json!({"op":"read","body":{"handle":descriptor["handle"],"version":descriptor["version"],"continuation":null}});
         let value = github.answer(&mut opened, &request, &schema).await.unwrap();
-        let bytes = value["data"]
-            .as_str()
-            .unwrap()
-            .as_bytes()
-            .chunks_exact(2)
-            .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
-            .collect::<Vec<_>>();
-        let content: Value = serde_json::from_slice(&bytes).unwrap();
+        let content = decoded_content(&value);
         match descriptor["handle"].as_str().unwrap() {
             "opaque-1" => assert_eq!(content["reviewHandles"], json!(["pr-8"])),
             "opaque-2" => assert_eq!(content["reviewHandles"], json!([])),
@@ -507,7 +504,7 @@ async fn spec_provider_021_github_review_denied() {
     let link = github.review.as_ref().unwrap();
     let repo = opened.unwrap();
     let pull: Value = serde_json::from_str(include_str!("github-review.json")).unwrap();
-    let original = link.project(&repo, &pull, &schema).unwrap().0;
+    let original = link.project(&repo, &pull, &schema.validator).unwrap().0;
     for (pointer, replacement) in [
         ("/node_id", json!("pr-9")),
         ("/head/repo/private", json!(true)),
@@ -540,7 +537,10 @@ async fn spec_provider_021_github_review_denied() {
     ] {
         let mut changed = pull.clone();
         *changed.pointer_mut(pointer).unwrap() = replacement;
-        assert!(link.project(&repo, &changed, &schema).is_err(), "{pointer}");
+        assert!(
+            link.project(&repo, &changed, &schema.validator).is_err(),
+            "{pointer}"
+        );
     }
     for pointer in [
         "/fixtureRevisions/0/files/0/patch",
@@ -549,7 +549,7 @@ async fn spec_provider_021_github_review_denied() {
         let mut changed = pull.clone();
         *changed.pointer_mut(pointer).unwrap() = json!("updated");
         assert_ne!(
-            link.project(&repo, &changed, &schema).unwrap().0["version"],
+            link.project(&repo, &changed, &schema.validator).unwrap().0["version"],
             original["version"]
         );
     }
