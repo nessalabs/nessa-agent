@@ -45,27 +45,31 @@ pub(super) fn definitions() -> Vec<Value> {
         .collect()
 }
 
-#[cfg(test)]
-pub(super) fn checked(tool: &str, mut arguments: Value) -> Result<(), String> {
+pub(super) enum TranscriptArgs {
+    Whoami,
+    Read(ConversationReadTranscriptParams),
+    Search(ConversationSearchTranscriptParams),
+    Attachment(ConversationReadAttachmentParams),
+}
+
+pub(super) fn parse_args(
+    tool: &str,
+    source: &ConversationId,
+    mut arguments: Value,
+) -> Result<TranscriptArgs, String> {
     let args = arguments.as_object_mut().ok_or("invalid_request")?;
     if args.contains_key("conversationId") || args.values().any(Value::is_null) {
         return Err("invalid_request".into());
     }
-    if tool == WHOAMI {
-        return if args.is_empty() {
-            Ok(())
-        } else {
-            Err("invalid_request".into())
-        };
+    if tool == WHOAMI && !args.is_empty() {
+        return Err("invalid_request".into());
     }
-    args.insert(
-        "conversationId".into(),
-        json!("00000000-0000-4000-8000-000000000001"),
-    );
+    args.insert("conversationId".into(), json!(source.to_string()));
     match tool {
-        READ => parse::<ConversationReadTranscriptParams>(arguments).map(|_| ()),
-        SEARCH => parse::<ConversationSearchTranscriptParams>(arguments).map(|_| ()),
-        ATTACHMENT => parse::<ConversationReadAttachmentParams>(arguments).map(|_| ()),
+        WHOAMI => Ok(TranscriptArgs::Whoami),
+        READ => Ok(TranscriptArgs::Read(parse(arguments)?)),
+        SEARCH => Ok(TranscriptArgs::Search(parse(arguments)?)),
+        ATTACHMENT => Ok(TranscriptArgs::Attachment(parse(arguments)?)),
         _ => Err("invalid_request".into()),
     }
 }
@@ -75,23 +79,16 @@ pub(super) async fn run(
     source: ConversationId,
     call: String,
     tool: String,
-    mut arguments: Value,
+    arguments: Value,
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
-    let args = arguments.as_object_mut().ok_or("invalid_request")?;
-    if args.contains_key("conversationId") || args.values().any(Value::is_null) {
-        return Err("invalid_request".into());
-    }
-    if tool == WHOAMI && !args.is_empty() {
-        return Err("invalid_request".into());
-    }
-    args.insert("conversationId".into(), json!(source.to_string()));
+    let parsed = parse_args(&tool, &source, arguments)?;
     let command = identity(&source, &call, &tool);
     let admitted = service
         .admit_agent_tool(
             source,
             call.clone(),
-            tool.clone(),
+            tool,
             None,
             AgentToolRequest {
                 logical: call,
@@ -103,41 +100,34 @@ pub(super) async fn run(
         .map_err(code)?;
     let id = admitted.conversation();
     let caller = admitted.caller();
-    let result = match tool.as_str() {
-        WHOAMI => {
+    let result = match parsed {
+        TranscriptArgs::Whoami => {
             let identity = service.whoami(id, &caller).await.map_err(code)?;
             if identity.active_execution_id.as_deref() != Some(admitted.execution()) {
                 return Err("temporarily_unavailable".into());
             }
             serde_json::to_value(identity)
         }
-        READ => {
-            let p: ConversationReadTranscriptParams = parse(arguments)?;
-            serde_json::to_value(
-                service
-                    .read_transcript(
-                        id,
-                        &caller,
-                        p.before,
-                        p.limit,
-                        p.include_tools.unwrap_or(false),
-                        None,
-                    )
-                    .await
-                    .map_err(code)?,
-            )
-        }
-        SEARCH => {
-            let p: ConversationSearchTranscriptParams = parse(arguments)?;
-            serde_json::to_value(
-                service
-                    .read_transcript(id, &caller, p.before, p.limit, true, Some(&p.query))
-                    .await
-                    .map_err(code)?,
-            )
-        }
-        ATTACHMENT => {
-            let p: ConversationReadAttachmentParams = parse(arguments)?;
+        TranscriptArgs::Read(p) => serde_json::to_value(
+            service
+                .read_transcript(
+                    id,
+                    &caller,
+                    p.before,
+                    p.limit,
+                    p.include_tools.unwrap_or(false),
+                    None,
+                )
+                .await
+                .map_err(code)?,
+        ),
+        TranscriptArgs::Search(p) => serde_json::to_value(
+            service
+                .read_transcript(id, &caller, p.before, p.limit, true, Some(&p.query))
+                .await
+                .map_err(code)?,
+        ),
+        TranscriptArgs::Attachment(p) => {
             let image_budget = if p.offset.is_none() {
                 (super::infrastructure::MAX_BUILT_IN_LINE_BYTES - 4096) / 4 * 3
             } else {
@@ -164,7 +154,6 @@ pub(super) async fn run(
             }
             serde_json::to_value(range)
         }
-        _ => return Err("invalid_request".into()),
     };
     result
         .map(super::conversation_tools::answer)

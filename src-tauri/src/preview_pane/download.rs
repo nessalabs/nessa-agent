@@ -130,12 +130,19 @@ mod tests {
             decide_download(url, Some(PathBuf::from("quarter.pdf"))),
             DownloadDecision::Cancel
         ));
+        let root = if cfg!(windows) {
+            PathBuf::from(r"C:\tmp")
+        } else {
+            PathBuf::from("/tmp")
+        };
+        let disallowed = root.join("x");
+        let allowed = root.join("quarter.pdf");
         assert!(matches!(
-            decide_download("javascript:alert(1)", Some(PathBuf::from("/tmp/x"))),
+            decide_download("javascript:alert(1)", Some(disallowed)),
             DownloadDecision::Cancel
         ));
-        match decide_download(url, Some(PathBuf::from("/tmp/quarter.pdf"))) {
-            DownloadDecision::Save(path) => assert_eq!(path, PathBuf::from("/tmp/quarter.pdf")),
+        match decide_download(url, Some(allowed.clone())) {
+            DownloadDecision::Save(path) => assert_eq!(path, allowed),
             DownloadDecision::Cancel => panic!("an absolute save was cancelled"),
         }
         assert_eq!(suggested_download_name(url), "quarter.pdf");

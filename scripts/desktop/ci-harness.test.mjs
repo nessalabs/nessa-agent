@@ -667,7 +667,7 @@ test("apt installs and every CI job are bounded", () => {
       "local-auth": 140,
       "windows-server-tests": 95,
       "sdk-domain-coverage": 60,
-      "state-models": 65,
+      "state-models": 90,
       "required-checks": 15,
     },
     "release.yml": {

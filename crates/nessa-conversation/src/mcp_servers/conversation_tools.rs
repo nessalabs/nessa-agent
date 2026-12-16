@@ -2707,6 +2707,10 @@ mod tests {
                 "reply_to_artifact_comment" => {
                     parse::<super::super::artifact_tools::ReplyToComment>(arguments).map(|_| ())
                 }
+                "whoami" | "read_transcript" | "search_transcript" | "read_attachment" => {
+                    let source = thread("00000000-0000-4000-8000-000000000001")?;
+                    super::super::transcript_tools::parse_args(tool, &source, arguments).map(|_| ())
+                }
                 "browser_navigate" => {
                     parse::<super::super::browser_tools::NavigateArgs>(arguments).map(|_| ())
                 }
@@ -2726,9 +2730,6 @@ mod tests {
                 "directory_read" => parse::<DirectoryFile>(arguments).map(|_| ()),
                 "directory_write" => parse::<DirectoryWrite>(arguments).map(|_| ()),
                 "update_plan" => super::super::plan_tool::checked(arguments).map(|_| ()),
-                "whoami" | "read_transcript" | "search_transcript" | "read_attachment" => {
-                    super::super::transcript_tools::checked(tool, arguments)
-                }
                 _ => panic!("uncovered published tool: {tool}"),
             }
         }

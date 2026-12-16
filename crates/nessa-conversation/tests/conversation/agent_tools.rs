@@ -2570,6 +2570,20 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         .find(|waiting| waiting.ask.ask_id == later.ask_id)
         .expect("the later ask is due");
     settled_send(&service, &source, "owner-answer", "Keep").await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let preview = ConversationSummaries::load(metadata.as_ref(), &source)
+                .await
+                .unwrap()
+                .and_then(|summary| summary.preview().map(|value| value.as_str().to_owned()));
+            if preview.as_deref() == Some("Response: Keep") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("settled turn summary preview lands before next ask");
     let sent = provider.executions.lock().unwrap().len();
     service.auto_pick(&stale).await.unwrap();
     assert_eq!(provider.executions.lock().unwrap().len(), sent);

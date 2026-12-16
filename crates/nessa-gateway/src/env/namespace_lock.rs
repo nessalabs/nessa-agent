@@ -33,8 +33,14 @@ pub enum MissingNamespace {
 
 #[derive(Debug)]
 pub struct NamespaceLock {
-    _file: File,
+    file: File,
     path: PathBuf,
+}
+
+impl Drop for NamespaceLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 impl NamespaceLock {
@@ -54,7 +60,7 @@ impl NamespaceLock {
         let path = super::paths::gateway_lock(namespace);
         let file = open_lock(&path).map_err(|error| NamespaceLockError::Io(path.clone(), error))?;
         match file.try_lock_exclusive() {
-            Ok(()) => Ok(Self { _file: file, path }),
+            Ok(()) => Ok(Self { file, path }),
             Err(error) if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() => {
                 Err(NamespaceLockError::InUse(path))
             }
@@ -418,6 +424,22 @@ mod tests {
             Err(NamespaceLockError::Missing(_))
         ));
         drop(held);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropping_the_lock_releases_it_even_with_a_cloned_descriptor() {
+        let root = tempfile::tempdir().unwrap();
+        let namespace = root.path().join("ns");
+        let held = NamespaceLock::acquire(&namespace, MissingNamespace::Create).unwrap();
+        let inherited = held.file.try_clone().unwrap();
+        assert!(matches!(
+            NamespaceLock::acquire(&namespace, MissingNamespace::Refuse),
+            Err(NamespaceLockError::InUse(_))
+        ));
+        drop(held);
+        assert!(NamespaceLock::acquire(&namespace, MissingNamespace::Refuse).is_ok());
+        drop(inherited);
     }
 
     #[cfg(windows)]

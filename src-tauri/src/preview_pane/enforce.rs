@@ -58,7 +58,6 @@ pub(super) fn reload(gate: &RefCell<EnforcementGate>, root: &std::path::Path) {
     }
 }
 
-#[cfg(any(unix, test))]
 pub(super) fn agent_policy(root: &std::path::Path) -> Option<nessa_browser_policy::BrowserPolicy> {
     let text = std::fs::read_to_string(root.join("browser-policy.json")).ok()?;
     nessa_browser_policy::decode_policy(&text)

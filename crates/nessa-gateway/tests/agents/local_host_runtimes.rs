@@ -58,9 +58,25 @@ impl HostEnvironment for FakeEnvironment {
     }
 }
 
+fn abs(path: &str) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(rest) = path.strip_prefix('/') {
+        return PathBuf::from(format!("C:\\{}", rest.replace('/', "\\")));
+    }
+    PathBuf::from(path)
+}
+
+fn abs_path(path: &Path) -> PathBuf {
+    abs(&path.to_string_lossy())
+}
+
+fn abs_str(path: &str) -> String {
+    abs(path).to_string_lossy().into_owned()
+}
+
 fn login(folders: &[&Path]) -> CaptureState {
     CaptureState::Ready(Arc::new(CapturedEnvironment::new(
-        folders.iter().map(|folder| folder.to_path_buf()).collect(),
+        folders.iter().map(|folder| abs_path(folder)).collect(),
         BTreeMap::new(),
         BTreeMap::new(),
         Vec::new(),
@@ -82,7 +98,7 @@ struct FakeProbe {
 impl FakeProbe {
     fn install(&self, path: &str, inode: u64, version: &str) {
         self.files.lock().unwrap().insert(
-            PathBuf::from(path),
+            abs(path),
             (
                 FileIdentity {
                     device: 1,
@@ -96,10 +112,7 @@ impl FakeProbe {
     }
 
     fn link(&self, path: &str, target: &str) {
-        self.links
-            .lock()
-            .unwrap()
-            .insert(PathBuf::from(path), PathBuf::from(target));
+        self.links.lock().unwrap().insert(abs(path), abs(target));
     }
 
     fn file_of(&self, path: &Path) -> PathBuf {
@@ -112,12 +125,12 @@ impl FakeProbe {
     }
 
     fn remove(&self, path: &str) {
-        self.files.lock().unwrap().remove(Path::new(path));
+        self.files.lock().unwrap().remove(&abs(path));
     }
 
     fn hold(&self, path: &str) -> oneshot::Sender<()> {
         let (release, held) = oneshot::channel();
-        self.held.lock().unwrap().insert(PathBuf::from(path), held);
+        self.held.lock().unwrap().insert(abs(path), held);
         release
     }
 }
@@ -228,8 +241,8 @@ fn world_capped(
         notes: notes.clone(),
         settings: HostRuntimeSettings {
             platform: Platform::Linux,
-            home: Some(PathBuf::from("/home/person")),
-            process_path: process_path.iter().map(PathBuf::from).collect(),
+            home: Some(abs("/home/person")),
+            process_path: process_path.iter().map(|path| abs(path)).collect(),
             adapters: BTreeMap::new(),
             probe_permits: 2,
             max_candidates,
@@ -284,18 +297,15 @@ async fn the_login_path_copy_wins_and_is_admitted_with_the_captured_environment(
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
     assert_eq!(
-        status.path.as_deref().map(Path::new),
-        Some(Path::new("/login/opencode"))
+        status.path.as_deref(),
+        Some(abs_str("/login/opencode").as_str())
     );
     let admitted = world
         .runtimes
         .admit(opencode(), &world.catalog.admission())
         .unwrap();
-    assert_eq!(admitted.executable, PathBuf::from("/login/opencode"));
-    assert_eq!(
-        admitted.environment.search_path(),
-        [PathBuf::from("/login")]
-    );
+    assert_eq!(admitted.executable, abs("/login/opencode"));
+    assert_eq!(admitted.environment.search_path(), [abs("/login")]);
 }
 
 #[tokio::test]
@@ -311,8 +321,8 @@ async fn a_failed_capture_falls_back_to_the_process_path_and_says_unresolved_whe
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
     assert_eq!(
-        status.path.as_deref().map(Path::new),
-        Some(Path::new("/process/opencode"))
+        status.path.as_deref(),
+        Some(abs_str("/process/opencode").as_str())
     );
     assert!(world
         .runtimes
@@ -425,7 +435,7 @@ async fn spec_hostrt_021_blocked_never_runs() {
 async fn spec_hostrt_012_pinned_missing() {
     let world = world(login(&[Path::new("/login")]), &[]);
     world.probe.install("/login/opencode", 1, IN_BAND);
-    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/opencode"));
+    *world.pins.0.lock().unwrap() = Some(abs("/pinned/opencode"));
     world.runtimes.after_pin_change(opencode());
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Invalid);
@@ -526,13 +536,13 @@ async fn spec_agent_037_a_hot_enabled_catalog_agent_is_found_and_never_runs_a_pi
         .await
         .unwrap()
     };
-    let login = PathBuf::from("/login").join("quokka");
+    let login = abs("/login/quokka");
     assert_eq!(settled().await.path.as_deref(), login.to_str());
     assert!(world
         .runtimes
         .admit(quokka, &world.catalog.admission())
         .is_ok());
-    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/quokka"));
+    *world.pins.0.lock().unwrap() = Some(abs("/pinned/quokka"));
     world.runtimes.after_pin_change(quokka);
     let status = settled().await;
     assert!(status.pinned);
@@ -551,7 +561,7 @@ async fn spec_hostrt_003_pin_changed_before_spawn() {
     world.probe.install("/login/opencode", 1, IN_BAND);
     world.probe.install("/pinned/opencode", 2, IN_BAND);
     settle(&world).await;
-    *world.pins.0.lock().unwrap() = Some(PathBuf::from("/pinned/opencode"));
+    *world.pins.0.lock().unwrap() = Some(abs("/pinned/opencode"));
     assert_eq!(
         world
             .runtimes
@@ -561,8 +571,8 @@ async fn spec_hostrt_003_pin_changed_before_spawn() {
     );
     let status = settle(&world).await;
     assert_eq!(
-        status.path.as_deref().map(Path::new),
-        Some(Path::new("/pinned/opencode"))
+        status.path.as_deref(),
+        Some(abs_str("/pinned/opencode").as_str())
     );
     assert_eq!(
         world
@@ -570,7 +580,7 @@ async fn spec_hostrt_003_pin_changed_before_spawn() {
             .admit(opencode(), &world.catalog.admission())
             .unwrap()
             .executable,
-        PathBuf::from("/pinned/opencode")
+        abs("/pinned/opencode")
     );
 }
 
@@ -582,8 +592,8 @@ async fn an_older_copy_first_on_the_path_is_shadowed_by_a_newer_one_and_never_ad
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Shadowed);
     assert_eq!(
-        status.newer_path.as_deref().map(Path::new),
-        Some(Path::new("/process/opencode"))
+        status.newer_path.as_deref(),
+        Some(abs_str("/process/opencode").as_str())
     );
     assert_eq!(
         world
@@ -653,7 +663,7 @@ async fn spec_hostrt_005_unanswered_version_asked_again() {
         .silent
         .lock()
         .unwrap()
-        .insert(PathBuf::from("/login/opencode"));
+        .insert(abs("/login/opencode"));
     assert_eq!(settle(&world).await.state, RuntimeState::Invalid);
     world.probe.silent.lock().unwrap().clear();
     world.environment.land(login(&[Path::new("/login")]));
@@ -668,22 +678,13 @@ async fn spec_hostrt_005_unanswered_version_asked_again() {
 
 #[tokio::test]
 async fn the_version_question_searches_the_folder_the_program_was_found_in_first() {
-    #[cfg(windows)]
-    let (login_dir, process_dir, installed) = (r"C:\login", r"C:\process", r"C:\process\opencode");
-    #[cfg(not(windows))]
-    let (login_dir, process_dir, installed) = ("/login", "/process", "/process/opencode");
-
-    let world = world(login(&[Path::new(login_dir)]), &[process_dir]);
-    world.probe.install(installed, 1, IN_BAND);
+    let world = world(login(&[Path::new("/login")]), &["/process"]);
+    world.probe.install("/process/opencode", 1, IN_BAND);
     settle(&world).await;
     let asked = world.probe.search_paths.lock().unwrap().clone();
     assert_eq!(
         asked.last().unwrap(),
-        &[
-            PathBuf::from(process_dir),
-            PathBuf::from(login_dir),
-            PathBuf::from(process_dir)
-        ]
+        &[abs("/process"), abs("/login"), abs("/process")]
     );
 }
 
@@ -771,7 +772,7 @@ async fn spec_hostrt_020_admission_verifies_the_probed_version() {
 
 fn login_with_credentials(folder: &Path, credentials: &[&str]) -> CaptureState {
     CaptureState::Ready(Arc::new(CapturedEnvironment::new(
-        vec![folder.to_path_buf()],
+        vec![abs_path(folder)],
         BTreeMap::new(),
         BTreeMap::new(),
         credentials.iter().map(|name| (*name).to_owned()).collect(),
@@ -841,28 +842,29 @@ async fn spec_hostrt_042_multiplexer_answers_by_name() {
         .by_name_only
         .lock()
         .unwrap()
-        .insert(PathBuf::from("/tools/launcher"));
+        .insert(abs("/tools/launcher"));
     world.probe.link("/login/opencode", "/tools/launcher");
     world.runtimes.recheck(None).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
     assert_eq!(
-        status.path.as_deref().map(Path::new),
-        Some(Path::new("/login/opencode"))
+        status.path.as_deref(),
+        Some(abs_str("/login/opencode").as_str())
     );
+    let launcher = abs("/tools/launcher");
     assert!(world
         .probe
         .asked
         .lock()
         .unwrap()
         .iter()
-        .all(|asked| asked != Path::new("/tools/launcher")));
+        .all(|asked| asked != launcher.as_path()));
     let admitted = world
         .runtimes
         .admit(opencode(), &world.catalog.admission())
         .unwrap();
-    assert_eq!(admitted.program, PathBuf::from("/login/opencode"));
-    assert_eq!(admitted.executable, PathBuf::from("/tools/launcher"));
+    assert_eq!(admitted.program, abs("/login/opencode"));
+    assert_eq!(admitted.executable, launcher);
 }
 
 #[tokio::test]
@@ -899,8 +901,7 @@ async fn spec_hostrt_042_link_moved_while_its_version_is_asked() {
     world.probe.install("/tools/a", 4, IN_BAND);
     world.probe.install("/tools/b", 5, "0.1.0");
     world.probe.link("/login/opencode", "/tools/a");
-    *world.probe.move_on_ask.lock().unwrap() =
-        Some((PathBuf::from("/login/opencode"), PathBuf::from("/tools/b")));
+    *world.probe.move_on_ask.lock().unwrap() = Some((abs("/login/opencode"), abs("/tools/b")));
     world.runtimes.recheck(None).unwrap();
     let status = settle(&world).await;
     assert_ne!(status.state, RuntimeState::Ready);
@@ -925,13 +926,9 @@ async fn spec_hostrt_041_fallback_past_long_path() {
     world.runtimes.recheck(None).unwrap();
     let status = settle(&world).await;
     assert_eq!(status.state, RuntimeState::Ready);
-    assert_eq!(
-        status.path.as_deref().map(Path::new),
-        Some(Path::new("/home/person/.opencode/bin/opencode"))
-    );
+    let expected = abs("/home/person/.opencode/bin/opencode");
+    assert_eq!(status.path.as_deref(), expected.to_str());
     let asked = world.probe.asked.lock().unwrap().clone();
     assert!(!asked.is_empty());
-    assert!(asked
-        .iter()
-        .all(|path| path == Path::new("/home/person/.opencode/bin/opencode")));
+    assert!(asked.iter().all(|path| path == expected.as_path()));
 }

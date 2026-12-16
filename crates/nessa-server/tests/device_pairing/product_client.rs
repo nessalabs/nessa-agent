@@ -1,7 +1,12 @@
 //! A minimal authenticated `/session` client for the owner pairing methods:
 //! the real WebSocket handshake, one request at a time.
 use serde_json::{json, Value};
+#[cfg(unix)]
+use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+#[cfg(unix)]
+use tungstenite::Error as WsError;
 use tungstenite::{stream::MaybeTlsStream, Message, WebSocket};
 
 pub struct ProductClient {
@@ -102,7 +107,74 @@ impl ProductClient {
             }
         }
     }
-    pub fn events_within(&mut self, name: &str, wait: std::time::Duration) -> Vec<Value> {
+    #[cfg(unix)]
+    pub fn event_within(&mut self, name: &str, wait: Duration) -> Value {
+        if let Some(index) = self.events.iter().position(|event| event["event"] == name) {
+            return self.events.remove(index)["payload"].clone();
+        }
+        let deadline = nessa_timer::clock::os::now() + wait;
+        let result = loop {
+            let Some(remaining) = deadline
+                .checked_duration_since(nessa_timer::clock::os::now())
+                .filter(|duration| !duration.is_zero())
+            else {
+                break Err(format!("timed out waiting for event {name}"));
+            };
+            if let MaybeTlsStream::Plain(stream) = self.socket.get_mut() {
+                if let Err(error) = stream.set_read_timeout(Some(remaining)) {
+                    break Err(format!(
+                        "failed to set read timeout while waiting for event {name}: {error}"
+                    ));
+                }
+            }
+            match self.socket.read() {
+                Ok(Message::Text(text)) => {
+                    let frame: Value = match serde_json::from_str(&text) {
+                        Ok(frame) => frame,
+                        Err(error) => {
+                            break Err(format!(
+                                "invalid json frame while waiting for event {name}: {error} ({text})"
+                            ));
+                        }
+                    };
+                    if frame["type"] == "event" {
+                        if frame["event"] == name {
+                            break Ok(frame["payload"].clone());
+                        }
+                        self.events.push(frame);
+                    }
+                }
+                Ok(Message::Ping(_) | Message::Pong(_)) => {}
+                Ok(other) => {
+                    break Err(format!(
+                        "unexpected frame while waiting for event {name}: {other:?}"
+                    ));
+                }
+                Err(WsError::Io(error))
+                    if matches!(
+                        error.kind(),
+                        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                    ) => {}
+                Err(error) => {
+                    break Err(format!(
+                        "socket error while waiting for event {name}: {error}"
+                    ));
+                }
+            }
+        };
+        let restore = match self.socket.get_mut() {
+            MaybeTlsStream::Plain(stream) => stream.set_read_timeout(None),
+            _ => Ok(()),
+        };
+        match result {
+            Ok(payload) => {
+                restore.unwrap();
+                payload
+            }
+            Err(message) => panic!("{message}"),
+        }
+    }
+    pub fn events_within(&mut self, name: &str, wait: Duration) -> Vec<Value> {
         if let MaybeTlsStream::Plain(stream) = self.socket.get_mut() {
             stream.set_read_timeout(Some(wait)).unwrap();
         }

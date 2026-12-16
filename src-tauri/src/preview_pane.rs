@@ -1,6 +1,5 @@
 use crate::composition::HostDependencies;
 use crate::platform::Host;
-#[cfg(unix)]
 use base64::Engine;
 use lifecycle::{Children, NativeBrowser};
 use profile::{refusal_code, refusal_message, ProfileRefusal};
@@ -8,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc;
-#[cfg(unix)]
 mod agent;
 #[cfg(unix)]
 mod bridge;
@@ -69,23 +67,21 @@ enum Request {
         url: String,
         title: String,
     },
-    #[cfg(unix)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     Agent {
         line: String,
         reply: std::sync::mpsc::Sender<String>,
         app: tauri::AppHandle,
     },
-    #[cfg(unix)]
     AgentScript {
         ticket: u64,
         raw: String,
     },
-    #[cfg(unix)]
     AgentPicture {
         ticket: u64,
         url: Option<String>,
     },
-    #[cfg(unix)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     AgentAck {
         line: String,
     },
@@ -93,11 +89,10 @@ enum Request {
         run: nessa_browser_policy::RunId,
         output: Result<zeroize::Zeroizing<Vec<u8>>, nessa_browser_policy::RunFault>,
     },
-    #[cfg(unix)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     AgentCancel {
         line: String,
     },
-    #[cfg(unix)]
     AgentEffect {
         ticket: u64,
         raw: String,
@@ -112,11 +107,8 @@ pub struct BrowserCommands(mpsc::Sender<Request>);
 pub struct BrowserLoop {
     requests: mpsc::Receiver<Request>,
     children: Children<WryBrowser>,
-    #[cfg(unix)]
     agent: agent::AgentDesk,
-    #[cfg(unix)]
     commands: BrowserCommands,
-    #[cfg(unix)]
     pending: std::collections::HashMap<u64, std::sync::mpsc::Sender<String>>,
 }
 
@@ -128,11 +120,8 @@ pub fn compose(host: &'static dyn Host) -> (BrowserCommands, BrowserLoop) {
         BrowserLoop {
             requests,
             children: Children::new(WryBrowser::new(host, commands.clone())),
-            #[cfg(unix)]
             agent: agent::AgentDesk::new(),
-            #[cfg(unix)]
             commands,
-            #[cfg(unix)]
             pending: std::collections::HashMap::new(),
         },
     )
@@ -211,41 +200,25 @@ impl BrowserLoop {
             match request {
                 Request::Apply(window, key, action, reply) => {
                     if let Action::Publish { scope, tabs } = &action {
-                        #[cfg(unix)]
-                        {
-                            let values = tabs
-                                .iter()
-                                .map(|tab| {
-                                    serde_json::json!({
-                                        "id": tab.id,
-                                        "title": tab.title,
-                                        "url": tab.url,
-                                        "front": tab.front,
-                                        "private": tab.private,
-                                    })
+                        let values = tabs
+                            .iter()
+                            .map(|tab| {
+                                serde_json::json!({
+                                    "id": tab.id,
+                                    "title": tab.title,
+                                    "url": tab.url,
+                                    "front": tab.front,
+                                    "private": tab.private,
                                 })
-                                .collect();
-                            self.agent.publish(scope, values);
-                        }
-                        #[cfg(not(unix))]
-                        {
-                            let _ = scope;
-                            for tab in tabs {
-                                let _ = (&tab.id, &tab.title, &tab.url, tab.front, tab.private);
-                            }
-                        }
+                            })
+                            .collect();
+                        self.agent.publish(scope, values);
                         let _ = reply.send(Ok((None, None)));
                         continue;
                     }
-                    #[cfg(unix)]
                     if let Action::Show { tab: Some(tab), .. } = &action {
                         self.agent.note_show(&key, tab);
                     }
-                    #[cfg(not(unix))]
-                    if let Action::Show { tab, .. } = &action {
-                        let _ = tab;
-                    }
-                    #[cfg(unix)]
                     if matches!(action, Action::Close) {
                         self.agent.note_close(&key);
                     }
@@ -268,15 +241,12 @@ impl BrowserLoop {
                 }
                 Request::Clear => self.clear(),
                 Request::UseProfile(root) => {
-                    #[cfg(unix)]
                     self.agent.set_policy(enforce::agent_policy(&root));
                     self.children.backend_mut().use_root(root);
                 }
                 Request::Profile(query, reply) => {
-                    #[cfg(unix)]
                     let wiped = matches!(query, ProfileQuery::SignOut);
                     let answer = self.answer(query);
-                    #[cfg(unix)]
                     if wiped && matches!(answer, ProfileAnswer::Wiped) {
                         match self.children.backend().profile_root() {
                             Some(root) => self.agent.set_policy(enforce::agent_policy(&root)),
@@ -291,9 +261,7 @@ impl BrowserLoop {
                 Request::Page { key, page, body } => self.page(&key, &page, &body),
                 Request::Menu(id) => self.menu(&id),
                 Request::Note { key, url, title } => self.note(&key, &url, &title),
-                #[cfg(unix)]
                 Request::Agent { line, reply, app } => self.agent_request(line, reply, app),
-                #[cfg(unix)]
                 Request::AgentScript { ticket, raw } => {
                     let current = self
                         .agent
@@ -302,7 +270,6 @@ impl BrowserLoop {
                     let line = self.agent.complete_read(ticket, &raw, current.as_ref());
                     self.deliver(ticket, line);
                 }
-                #[cfg(unix)]
                 Request::AgentPicture { ticket, url } => {
                     let current = self
                         .agent
@@ -312,12 +279,9 @@ impl BrowserLoop {
                     let line = self.agent.complete_shot(ticket, &bytes, current.as_ref());
                     self.deliver(ticket, line);
                 }
-                #[cfg(unix)]
                 Request::AgentAck { line } => self.agent.ack(&line),
                 Request::HelperDone { run, output } => self.helper_done(run, output),
-                #[cfg(unix)]
                 Request::AgentCancel { line } => self.agent.abandon(&line),
-                #[cfg(unix)]
                 Request::AgentEffect {
                     ticket,
                     raw,
@@ -338,7 +302,6 @@ impl BrowserLoop {
         }
     }
 
-    #[cfg(unix)]
     fn agent_request(
         &mut self,
         line: String,
@@ -384,7 +347,6 @@ impl BrowserLoop {
         }
     }
 
-    #[cfg(unix)]
     fn start_navigate(&mut self, app: &tauri::AppHandle, key: &str, url: &str, ticket: u64) {
         let private = self
             .children
@@ -408,7 +370,6 @@ impl BrowserLoop {
         self.start_effect(app, key, &script, ticket, true);
     }
 
-    #[cfg(unix)]
     fn start_act(&mut self, app: &tauri::AppHandle, key: &str, script: &str, ticket: u64) {
         let private = self
             .children
@@ -423,7 +384,6 @@ impl BrowserLoop {
         self.start_effect(app, key, script, ticket, false);
     }
 
-    #[cfg(unix)]
     fn start_effect(
         &mut self,
         app: &tauri::AppHandle,
@@ -463,7 +423,6 @@ impl BrowserLoop {
         }
     }
 
-    #[cfg(unix)]
     fn tab_facts(
         &self,
     ) -> std::collections::HashMap<nessa_browser_contracts::TabId, agent::TabFacts> {
@@ -491,7 +450,6 @@ impl BrowserLoop {
         facts
     }
 
-    #[cfg(unix)]
     fn start_read(&mut self, app: &tauri::AppHandle, key: &str, script: &str, ticket: u64) {
         let commands = self.commands.clone();
         let app = app.clone();
@@ -516,7 +474,6 @@ impl BrowserLoop {
         }
     }
 
-    #[cfg(unix)]
     fn published_now(
         &self,
         tab: nessa_browser_contracts::TabId,
@@ -532,7 +489,6 @@ impl BrowserLoop {
             .flatten()
     }
 
-    #[cfg(unix)]
     fn start_shot(&mut self, app: &tauri::AppHandle, key: &str, ticket: u64) {
         let receiver = self
             .children
@@ -603,7 +559,6 @@ impl BrowserLoop {
         );
     }
 
-    #[cfg(unix)]
     fn deliver(&mut self, ticket: u64, line: String) {
         if let Some(reply) = self.pending.remove(&ticket) {
             let _ = reply.send(line);
@@ -805,7 +760,6 @@ impl Page {
 const PICTURE_PREFIXES: [&str; 2] = ["data:image/png;base64,", "data:image/jpeg;base64,"];
 const PICTURE_LIMIT: usize = 8 << 20;
 
-#[cfg(unix)]
 fn decode_picture(url: &str) -> Option<Vec<u8>> {
     let prefix = PICTURE_PREFIXES
         .iter()
@@ -1095,7 +1049,7 @@ fn with_rules<'a>(builder: WebViewBuilder<'a>, rules: &PageRules<'_>) -> WebView
         },
     )
     .with_initialization_script(script)
-    .with_initialization_script_in_world("void 0", nessa_browser_contracts::READ_WORLD)
+    .with_initialization_script_in_world("void 0", agent::read_world())
     .with_download_started_handler(move |url, destination| {
         if !enforce::download_allowed(&gate, &url, &download_notice) {
             return false;
@@ -1292,12 +1246,10 @@ impl WryBrowser {
         answer
     }
 
-    #[cfg(unix)]
     fn profile_root(&self) -> Option<PathBuf> {
         self.profile.borrow().root.clone()
     }
 
-    #[cfg(unix)]
     fn navigation_allowed(&self, url: &str) -> bool {
         self.gate
             .borrow_mut()
@@ -1305,7 +1257,6 @@ impl WryBrowser {
             .allowed()
     }
 
-    #[cfg(unix)]
     fn load_child(&self, child: &BrowserChild, url: &str) -> Result<(), String> {
         if child.private {
             return Err("incognito".to_owned());
@@ -1447,7 +1398,7 @@ impl NativeBrowser for WryBrowser {
                 .build_as_child(window)
                 .map_err(|err| err.to_string())?
             } else {
-                use wry::WebViewBuilderExtWindows;
+                use wry::{WebViewBuilderExtWindows, WebViewExtWindows};
                 if let Some(environment) = profile.environment.clone() {
                     with_rules(
                         WebViewBuilder::new()
@@ -1476,7 +1427,6 @@ impl NativeBrowser for WryBrowser {
                         .build_as_child(window)
                         .map_err(|err| err.to_string())?
                     };
-                    use wry::WebViewExtWindows;
                     profile.environment = Some(view.environment());
                     view
                 }
@@ -1573,7 +1523,6 @@ impl NativeBrowser for WryBrowser {
         Ok(())
     }
 
-    #[cfg(unix)]
     fn load_direct(&self, view: &BrowserChild, url: &str) -> Result<(), String> {
         self.load_child(view, url)
     }

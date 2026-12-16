@@ -23,7 +23,6 @@ pub(super) trait NativeBrowser {
     fn refusal(&self, view: &Self::View) -> Option<&'static str>;
     fn perform(&self, view: &Self::View, action: Action) -> Result<Reply, String>;
     fn close(&self, view: Self::View) -> Result<(), (Self::View, String)>;
-    #[cfg(unix)]
     fn load_direct(&self, view: &Self::View, url: &str) -> Result<(), String> {
         let _ = (view, url);
         Err("The native browser operation failed".to_owned())
@@ -118,7 +117,6 @@ impl<B: NativeBrowser> Children<B> {
         &mut self.backend
     }
 
-    #[cfg(unix)]
     pub(super) fn load_key(&self, key: &str, url: &str) -> Result<(), String> {
         let child = self
             .live
@@ -139,7 +137,6 @@ impl<B: NativeBrowser> Children<B> {
         self.live.keys().cloned().collect()
     }
 
-    #[cfg(unix)]
     pub(super) fn contains(&self, key: &str) -> bool {
         self.live.contains_key(key)
     }
