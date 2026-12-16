@@ -165,8 +165,9 @@ impl ProviderSession {
         generation: u64,
         change: super::ModelChange,
         capabilities: EffectiveCapabilities,
+        served_model_id: Option<String>,
     ) -> Result<super::ModelChangeEffect, ProviderOperationFailure> {
-        let (change, control) = change.for_dispatch(generation);
+        let (change, control) = change.for_dispatch(generation, served_model_id);
         let effect = self
             .backend
             .set_model(change, capabilities)

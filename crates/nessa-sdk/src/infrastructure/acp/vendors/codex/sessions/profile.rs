@@ -121,6 +121,18 @@ impl CodexProfile {
             .to_owned()
     }
 
+    fn select_model(&mut self, catalog_id: &str, served_model_id: Option<&str>) {
+        match served_model_id {
+            Some(served) => {
+                self.served.insert(catalog_id.to_owned(), served.to_owned());
+            }
+            None => {
+                self.served.remove(catalog_id);
+            }
+        }
+        self.model = self.sent(catalog_id);
+    }
+
     pub(super) fn following(mut self, switch: NativeHooksSwitch, launch: Arc<AtomicBool>) -> Self {
         self.native_hooks = Some(switch);
         self.launch_hooks = Some(launch);
@@ -226,8 +238,9 @@ impl AcpProfile for CodexProfile {
         &mut self,
         session_id: &str,
         capabilities: &EffectiveCapabilities,
+        served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
-        self.model = self.sent(capabilities.model().model_id());
+        self.select_model(capabilities.model().model_id(), served_model_id);
         Ok(json!({"sessionId": session_id, "configId": "model", "value": self.model}))
     }
     fn verified_approval_mode(
@@ -242,10 +255,11 @@ impl AcpProfile for CodexProfile {
     fn retain_model_configuration(
         &mut self,
         capabilities: &EffectiveCapabilities,
+        served_model_id: Option<&str>,
         mode: ApprovalMode,
         effort: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
-        self.model = self.sent(capabilities.model().model_id());
+        self.select_model(capabilities.model().model_id(), served_model_id);
         self.approval_mode = mode;
         self.effort_level = effort;
         Ok(())
@@ -262,7 +276,8 @@ impl AcpProfile for CodexProfile {
             _ => return Err(protocol("unknown mode after model change")),
         };
         let effort = thought_level::selected(result, EFFORT)?;
-        self.retain_model_configuration(capabilities, mode, effort.clone())?;
+        let served = self.served.get(capabilities.model().model_id()).cloned();
+        self.retain_model_configuration(capabilities, served.as_deref(), mode, effort.clone())?;
         self.verify_session(result, capabilities, true)?;
         Ok((mode, effort, ModelChangeTiming::NextTurn))
     }

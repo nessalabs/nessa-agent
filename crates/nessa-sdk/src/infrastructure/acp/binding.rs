@@ -565,6 +565,11 @@ impl<V: VendorWire> AgentProvider for AcpBinding<V> {
     fn model_change_context(&self) -> Option<String> {
         V::model_change_context(self)
     }
+    fn served_model_id(&self) -> Option<&str> {
+        let model_id = self.capabilities.model().model_id();
+        let served = self.config.provider_settings.model_id(model_id);
+        (served != model_id).then_some(served)
+    }
     fn with_model_configuration(
         &self,
         mode: Option<ApprovalMode>,

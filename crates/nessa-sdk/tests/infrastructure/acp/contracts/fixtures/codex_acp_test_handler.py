@@ -186,7 +186,11 @@ for line in sys.stdin:
             result(msg["id"], configs())
             continue
         if params["configId"] == "model":
-            assert params["value"] == model
+            if mode == "live-model-provider-id" and selected == model:
+                assert params["value"] == "global.openai.second-fixture-model", params["value"]
+                model = params["value"]
+            else:
+                assert params["value"] == model
             # Codex reporting its own configuration while this binding is still
             # applying it: the model it names is the one it had, because the
             # selection being answered here has not been made yet.

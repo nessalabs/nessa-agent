@@ -136,7 +136,7 @@ fn a_configured_session_moving_to_another_agent_fails() {
 fn changing_the_model_moves_the_session_to_that_agent() {
     let mut profile = KiroProfile::new("kiro_default");
     let selection = profile
-        .change_model("kiro-session", &capabilities("kiro_guide"))
+        .change_model("kiro-session", &capabilities("kiro_guide"), None)
         .unwrap();
     assert_eq!(
         selection,
@@ -167,7 +167,7 @@ fn only_ask_is_ever_retained() {
     for mode in [ApprovalMode::Auto, ApprovalMode::Full] {
         assert!(!profile.verified_approval_mode(&capabilities, mode));
         assert!(profile
-            .retain_model_configuration(&capabilities, mode, None)
+            .retain_model_configuration(&capabilities, None, mode, None)
             .is_err());
     }
 }
@@ -230,7 +230,7 @@ fn a_mid_chat_change_kiro_reported_elsewhere_is_not_confirmed() {
     let planner = capabilities("kiro_planner");
     let guide = capabilities("kiro_guide");
     let mut profile = KiroProfile::new("kiro_planner");
-    profile.change_model("kiro-session", &guide).unwrap();
+    profile.change_model("kiro-session", &guide, None).unwrap();
     profile
         .observe_update(
             "current_mode_update",
@@ -249,6 +249,6 @@ fn a_mid_chat_change_kiro_reported_elsewhere_is_not_confirmed() {
             true,
         )
         .unwrap();
-    profile.change_model("kiro-session", &guide).unwrap();
+    profile.change_model("kiro-session", &guide, None).unwrap();
     assert!(profile.confirm_model(&json!({}), &guide).is_ok());
 }

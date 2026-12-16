@@ -891,12 +891,21 @@ impl CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
-    fn offer_refusal(
+    fn admits_offer_check(&self, agent: AgentId, default_account: bool) -> bool {
+        default_account
+            && self.listed(agent)
+            && self.standard(agent).is_none()
+            && !is_keyed(agent)
+            && (self.host_adapters.contains(&agent) || self.fixed.contains_key(&agent))
+    }
+
+    fn offer_refusal_error(
         &self,
         agent: AgentId,
         model: &str,
         requester: Requester,
-    ) -> Option<ConversationAgentFuture<'static>> {
+    ) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ConversationError> + Send>>>
+    {
         let snapshot = self.provider.catalog.current();
         if !super::model_offer_audit::not_offered(&snapshot, agent, model) {
             return None;
@@ -925,10 +934,20 @@ impl CurrentAgentResolver {
                     agent = agent.name(),
                     "a refused model could not be recorded"
                 );
-                return Err(ConversationError::Audit);
+                return ConversationError::Audit;
             }
-            Err(ConversationError::ModelNotOfferedByProvider)
+            ConversationError::ModelNotOfferedByProvider
         }))
+    }
+
+    fn offer_refusal(
+        &self,
+        agent: AgentId,
+        model: &str,
+        requester: Requester,
+    ) -> Option<ConversationAgentFuture<'static>> {
+        let error = self.offer_refusal_error(agent, model, requester)?;
+        Some(Box::pin(async move { Err(error.await) }))
     }
 
     fn standard(&self, agent: AgentId) -> Option<Arc<nessa_types::agents::StandardAcpFacts>> {
@@ -1116,6 +1135,25 @@ impl ConversationAgentSource for CurrentAgentResolver {
     fn offers(&self, agent: AgentId) -> bool {
         self.standard(agent)
             .is_some_and(|facts| facts.enabled().is_some())
+    }
+
+    fn admit_model<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        brief: &'a AgentBrief,
+    ) -> ConversationFuture<'a, ()> {
+        let default_account = brief
+            .account
+            .as_ref()
+            .is_none_or(nessa_types::agents::accounts::AgentAccountId::is_default);
+        if !self.admits_offer_check(agent, default_account) {
+            return Box::pin(async { Ok(()) });
+        }
+        match self.offer_refusal_error(agent, model, Requester::of(brief)) {
+            Some(error) => Box::pin(async move { Err(error.await) }),
+            None => Box::pin(async { Ok(()) }),
+        }
     }
 
     fn unresolved(&self, agent: AgentId) -> ConversationError {

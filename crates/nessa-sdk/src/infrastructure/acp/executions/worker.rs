@@ -2134,10 +2134,11 @@ impl<P: AcpProfile> Worker<P> {
         reply: tokio::sync::oneshot::Sender<ProviderOperationResult<ModelChangeEffect>>,
     ) -> Result<(), WorkerFailure> {
         let (change, capabilities) = target;
-        let params = match self
-            .profile
-            .change_model(execution.id().as_str(), &capabilities)
-        {
+        let params = match self.profile.change_model(
+            execution.id().as_str(),
+            &capabilities,
+            change.served_model_id(),
+        ) {
             Ok(params) => params,
             Err(error) => {
                 let _ = reply.send(Err(change.declined_before_send(error)));

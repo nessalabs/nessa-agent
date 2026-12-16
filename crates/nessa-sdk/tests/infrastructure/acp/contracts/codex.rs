@@ -252,6 +252,61 @@ async fn spec_catalog_035_an_existing_chat_is_sent_the_provider_id() {
 }
 
 #[tokio::test]
+async fn spec_catalog_035_live_model_change_sends_newly_discovered_provider_id() {
+    let _process_slot = process_test_slot().await;
+    let (root, prior_config, prior_model) = codex_configuration("live-model-provider-id", 16);
+    let limits = TokenLimits::new(900, 100).unwrap();
+    let audit = Arc::new(RecordingAudit::default());
+    let prior = AcpBinding::<Codex>::new(prior_config.clone(), &prior_model, limits, audit.clone())
+        .unwrap();
+
+    let mut target_config = prior_config;
+    target_config.provider_settings.model_ids.insert(
+        "second-fixture-model".into(),
+        "global.openai.second-fixture-model".into(),
+    );
+    let mut target_dto = ModelMetadataDto::from(&prior_model);
+    target_dto.model_id = "second-fixture-model".into();
+    let target_model =
+        ModelMetadata::from_dto(target_dto, &nessa_types::agents::AgentRegistry::compiled())
+            .unwrap();
+    let target = AcpBinding::<Codex>::new(target_config, &target_model, limits, audit).unwrap();
+
+    let change = ModelChange::between(&prior, &target).unwrap();
+    let opened = prior
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let effect = opened
+        .session
+        .set_model(
+            1,
+            change,
+            target.capabilities().clone(),
+            target.served_model_id().map(str::to_owned),
+        )
+        .await
+        .unwrap();
+    assert_eq!(effect.identity().model_id(), "second-fixture-model");
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("hello"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn a_shell_command_arrives_with_its_output_and_without_its_terminal_pointer() {
     let _process_slot = process_test_slot().await;
     let (_root, binding) = test_codex_binding("terminal-command", 16);

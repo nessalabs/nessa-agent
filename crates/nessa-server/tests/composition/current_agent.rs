@@ -2062,6 +2062,43 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         Err(ConversationError::ModelNotOfferedByProvider)
     ));
     assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 5);
+
+    let live_brief = crate::conversation::application::AgentBrief {
+        initiator: Some(ActionContext::new("principal-2", "desktop", "action-2").unwrap()),
+        conversation: Some(asked_in.clone()),
+        ..Default::default()
+    };
+    assert!(source
+        .admit_model(agent, "gpt-6-astra", &live_brief)
+        .await
+        .is_ok());
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 5);
+    assert!(matches!(
+        source.admit_model(agent, "gpt-5.6-sol", &live_brief).await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 6);
+    let live_refusals: Vec<serde_json::Value> = std::fs::read_dir(&audit)
+        .unwrap()
+        .map(|entry| {
+            serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap()
+        })
+        .collect();
+    assert!(live_refusals.iter().any(|record| {
+        record["target"]["model"] == "gpt-5.6-sol"
+            && record["target"]["conversationId"] == asked_in.to_string()
+            && record["initiator"]
+                == serde_json::json!({
+                    "principalId": "principal-2",
+                    "surfaceId": "desktop",
+                    "requestId": "action-2",
+                })
+    }));
+    assert!(source
+        .admit_model(agent, "gpt-5.6-sol", &on_account)
+        .await
+        .is_ok());
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 6);
 }
 
 #[test]

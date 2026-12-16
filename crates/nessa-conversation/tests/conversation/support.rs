@@ -2254,6 +2254,25 @@ impl ConversationAgentSource for ModeAgentSource {
             Some(place) => self.resolve_in(agent, model, mode, place),
         }
     }
+    fn admit_model<'a>(
+        &'a self,
+        _agent: AgentId,
+        model: &'a str,
+        brief: &'a crate::application::AgentBrief,
+    ) -> crate::application::ConversationFuture<'a, ()> {
+        self.provider.initiators.lock().unwrap().push((
+            model.to_owned(),
+            brief
+                .initiator
+                .as_ref()
+                .map(|actor| actor.principal_id().to_owned()),
+            brief.conversation.as_ref().map(ToString::to_string),
+        ));
+        if model == "test" && self.provider.prior_unoffered.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::ModelNotOfferedByProvider) });
+        }
+        Box::pin(async { Ok(()) })
+    }
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
         let found = (agent == AgentId::CLAUDE).then(|| self.for_mode(ApprovalMode::Ask));
         Box::pin(async move { Ok(found) })

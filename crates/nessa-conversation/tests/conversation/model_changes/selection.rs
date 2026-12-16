@@ -238,6 +238,74 @@ async fn spec_catalog_036_a_chat_on_a_model_no_longer_offered_hands_off_to_an_of
 }
 
 #[tokio::test]
+async fn spec_catalog_036_live_chat_refuses_fresh_turn_when_model_is_withdrawn_but_allows_retry() {
+    let c = Case::ready().await;
+    let first_caller = caller();
+    let admitted = c
+        .service
+        .submit(
+            c.id.clone(),
+            first_caller.clone(),
+            "turn-before-withdrawal".into(),
+            SubmittedMessage {
+                text: "before withdrawal".into(),
+                ..Default::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    assert_eq!(admitted.execution_id, "turn-before-withdrawal");
+    c.provider.prior_unoffered.store(true, Ordering::SeqCst);
+    c.provider.initiators.lock().unwrap().clear();
+
+    let refused = c
+        .service
+        .submit(
+            c.id.clone(),
+            caller(),
+            "turn-after-withdrawal".into(),
+            SubmittedMessage {
+                text: "after withdrawal".into(),
+                ..Default::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        refused,
+        ConversationError::ModelNotOfferedByProvider
+    ));
+    let asked_by = c.provider.initiators.lock().unwrap().clone();
+    assert_eq!(
+        asked_by,
+        vec![(
+            "test".to_owned(),
+            Some("person".to_owned()),
+            Some(c.id.to_string()),
+        )]
+    );
+
+    let retried = c
+        .service
+        .submit(
+            c.id.clone(),
+            first_caller,
+            "turn-before-withdrawal".into(),
+            SubmittedMessage {
+                text: "before withdrawal".into(),
+                ..Default::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    assert_eq!(retried.execution_id, "turn-before-withdrawal");
+    c.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_model_050_full_to_ask_only_step_down() {
     let c = Case::ready().await;
     c.service
