@@ -153,9 +153,9 @@ it("spec_provider_023_desktop_states shows only the latest discussion read, refr
     expect(cards.discussion).toEqual({ state: "loading" })
     expect(read).toHaveBeenLastCalledWith("desktop", 4, false, { discussion: "first" })
     await act(async () => cards.discuss())
-    await act(async () => pending[0]!(talk([{ author: "old", body: "stale" }])))
+    await act(async () => pending[0]?.(talk([{ author: "old", body: "stale" }])))
     expect(cards.discussion).toEqual({ state: "loading" })
-    await act(async () => pending[1]!(talk([])))
+    await act(async () => pending[1]?.(talk([])))
     expect(cards.discussion).toMatchObject({
       state: "shown",
       discussion: { comments: [] },
