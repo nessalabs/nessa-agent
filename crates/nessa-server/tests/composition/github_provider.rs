@@ -1,5 +1,5 @@
 use super::github_source::{changed_page, identity};
-use super::provider::{project, scope, Batch};
+use super::provider::{project, scope, Batch, ContentSchema};
 use crate::github::domain::{parse_rfc3339, GithubReadKind};
 use jsonschema::Validator;
 use nessa_issues::application::RepoIdentity;
@@ -16,7 +16,7 @@ struct Github {
 struct Wire {
     classification: &'static str,
     frame: Validator,
-    content: Validator,
+    content: ContentSchema,
 }
 
 impl Wire {
@@ -93,6 +93,7 @@ impl Github {
                     &self.repo,
                     raw,
                     page.issues.first().ok_or("revoked")?,
+                    &[],
                     &wire.content,
                     None,
                 )?;
@@ -134,7 +135,14 @@ impl Github {
         loop {
             let rows = &filtered[batch.scan.offset as usize..];
             let rows = &rows[..rows.len().min(size as usize)];
-            if let Some(page) = batch.push(&self.repo, rows, size, &wire.content, None)? {
+            if let Some(page) = batch.push(
+                &self.repo,
+                rows,
+                &Default::default(),
+                size,
+                &wire.content,
+                None,
+            )? {
                 return Ok(page);
             }
         }

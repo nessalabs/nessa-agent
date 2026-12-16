@@ -296,7 +296,8 @@ background sync, local checkout, write action or restricted delivery.
 
 | Input | V1 fixture expectation |
 | --- | --- |
-| Repository renamed after the issue aged out of the overlap | Expire the old cursor after restart and return the new address on full scan |
+| Same repository ID and owner, new repository name | Restart the bounded scan without a watermark. Keep node identities and refresh addresses even outside the overlap. |
+| Owner or repository ID changes | Refuse the old cursor. Never infer transfer from a matching name or issue number. |
 | Full scan after repository rename or renumber with the same issue node ID | Stable handle and scope, fresh address and version |
 | Different node at a reused address | Different handle |
 | Open, completed or not planned | Todo, done or canceled. Keep the original state, reason, project status and label names. |
@@ -355,8 +356,10 @@ An operator must reconcile unknown outcomes upstream and sync the board.
 | --- | --- |
 | Authenticated owner selects the provider and syncs a page ending with a pull request | Only issues reach the board. Preserve native labels and state. |
 | Fresh processes resume from the opaque cursor | Restart at the committed watermark. Reuse the original card identity. |
+| Same-owner rename during a restart | The GitHub profile in `scripts/provider-conformance.py` rejects a truncated second page, then commits the returned addresses together with unchanged card IDs. |
 | Upstream rejects credentials, changes repository identity or withdraws public visibility | No further page committed or card delivered |
 | Synthetic credential reflected in a response | No credential in provider frames, Product responses or host audit |
+| Markdown body and discussion counts | Read the versioned body on the provider wire. Return only board fields to Product. Reject stale reads after a body-only edit and resume when the original version returns. Return current ordered comments on the wire. A comment-only edit invalidates the old version. A partial or rate-limited discussion fails the whole read. |
 | GitHub issue with a current version | Advertise only read and poll. Omit the Product close token. A direct workflow edit, comment append or receipt request returns unsupported without an HTTP write. |
 
 This slice uses a disposable HTTP service. Existing GitHub sign-in, refresh,

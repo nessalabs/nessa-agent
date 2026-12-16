@@ -88,7 +88,7 @@ async fn http(
         "/repositories/42/issues" => {
             let mut entries:Vec<_>=(1..=6).map(|number|json!({
                 "number":number,"node_id":format!("opaque-{number}"),"title":format!("Issue {number}"),
-                "state":"open","body":null,"labels":[{"name":"hold"}],"updated_at":"2026-11-29T22:11:29Z"
+                "state":"open","body":null,"comments":0,"labels":[{"name":"hold"}],"updated_at":"2026-11-29T22:11:29Z"
             })).collect();
             entries[4]["pull_request"] = json!({});
             if matches!(mode, Mode::Reflected) {
@@ -194,7 +194,7 @@ impl Mock {
         Self { root, mode, task }
     }
 
-    async fn open(&self) -> (Github, Option<RepoIdentity>, Validator) {
+    async fn open(&self) -> (Github, Option<RepoIdentity>, ContentSchema) {
         let github = Github::fixture(&self.root.path().join("github-fixture.json")).unwrap();
         let (_, schema) = schemas().unwrap();
         let mut opened = None;
@@ -507,7 +507,7 @@ async fn spec_provider_021_github_review_denied() {
     let link = github.review.as_ref().unwrap();
     let repo = opened.unwrap();
     let pull: Value = serde_json::from_str(include_str!("github-review.json")).unwrap();
-    let original = link.project(&repo, &pull, &schema).unwrap().0;
+    let original = link.project(&repo, &pull, &schema.validator).unwrap().0;
     for (pointer, replacement) in [
         ("/node_id", json!("pr-9")),
         ("/head/repo/private", json!(true)),
@@ -540,7 +540,10 @@ async fn spec_provider_021_github_review_denied() {
     ] {
         let mut changed = pull.clone();
         *changed.pointer_mut(pointer).unwrap() = replacement;
-        assert!(link.project(&repo, &changed, &schema).is_err(), "{pointer}");
+        assert!(
+            link.project(&repo, &changed, &schema.validator).is_err(),
+            "{pointer}"
+        );
     }
     for pointer in [
         "/fixtureRevisions/0/files/0/patch",
@@ -549,7 +552,7 @@ async fn spec_provider_021_github_review_denied() {
         let mut changed = pull.clone();
         *changed.pointer_mut(pointer).unwrap() = json!("updated");
         assert_ne!(
-            link.project(&repo, &changed, &schema).unwrap().0["version"],
+            link.project(&repo, &changed, &schema.validator).unwrap().0["version"],
             original["version"]
         );
     }

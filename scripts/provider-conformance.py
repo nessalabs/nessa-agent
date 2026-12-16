@@ -28,7 +28,18 @@ FIXTURE = ROOT / "crates/nessa-gateway/tests/providers/board.py"
 SCOPE = "synthetic-team-42"
 PROJECT = {"projectId": "default"}
 BOARD = {**PROJECT, "providerSourceVersion": 1}
+MARKDOWN = "Retry **uploads** with `backoff`."
 SECRET = "synthetic-" + uuid.uuid4().hex
+
+
+def github_comments(count, parent):
+    return [
+        dict(
+            id=i, node_id=f"IC-{i}", user={"login": f"reader-{i}"},
+            body=f"**Note {i}**", issue_url=parent,
+        )
+        for i in range(1, count + 1)
+    ]
 
 
 class Github(BaseHTTPRequestHandler):
@@ -47,10 +58,47 @@ class Github(BaseHTTPRequestHandler):
         mode = self.server.mode
         url = urlsplit(self.path)
         status = {"revoked": 401, "limited": 429}.get(mode, 200)
+        multiple = mode in ("comments-many", "comments-short", "comments-limited")
+        count = 1000 if mode == "comments-bound" else 101 if multiple else 2
         if status != 200:
             body = {"message": SECRET}
         elif url.path == "/repositories/42":
-            body = dict(id=42, full_name="demo/project", visibility="public", private=False)
+            renamed = mode in ("rename-partial", "rename", "move")
+            name = "demo/renamed" if renamed else "demo/project"
+            body = dict(
+                id=43 if mode == "replaced" else 42,
+                full_name="other/project" if mode == "transfer" else name,
+                visibility="private" if mode == "private" else "public",
+                private=mode == "private",
+            )
+        elif url.path in ("/repositories/42/issues/1/comments", "/repositories/42/issues/9/comments"):
+            query = parse_qs(url.query)
+            page = int(query["page"][0])
+            size = int(query["per_page"][0])
+            self.server.comment_pages.append((mode, page))
+            base = f"http://127.0.0.1:{self.server.server_port}"
+            parent = base + url.path.removesuffix("/comments")
+            body = github_comments(count, parent)[(page - 1) * size : page * size]
+            if mode == "comments-parent":
+                body[1]["issue_url"] = base + "/repositories/42/issues/9"
+            if mode == "comments-reorder":
+                body.reverse()
+            if mode == "comments-shift":
+                self.server.mode = "shifted"
+            if mode == "comments-escaped":
+                body[1]["body"] = "\n" * 32768
+            if mode == "comments-withdraw":
+                self.server.mode = "private"
+            if mode == "comments-large":
+                body[1]["body"] = "α" * 32768
+            if mode == "comments-duplicate":
+                body[1]["node_id"] = body[0]["node_id"]
+            if mode == "comment-edit":
+                body[1]["body"] = "Edited"
+            if page == 2 and mode == "comments-short":
+                body = []
+            if page == 2 and mode == "comments-limited":
+                status, body = 429, {"message": SECRET}
         else:
             assert url.path == "/repositories/42/issues"
             query = parse_qs(url.query)
@@ -61,28 +109,40 @@ class Github(BaseHTTPRequestHandler):
                     title=f"Card {i}",
                     state="open",
                     body=None,
+                    comments=0,
                     labels=[],
                     state_reason=None,
                     updated_at="2026-11-29T22:10:00Z" if i == 1 else "2026-11-29T22:17:00Z",
                 )
                 for i in range(1, 8)
             ]
-            rows[0]["title"] = "Original"
+            rows[0].update(
+                title="Original",
+                body="Edited" if mode == "body-edit" else MARKDOWN,
+                labels=[{"name": "reliability"}],
+                comments=count,
+                reactions={"+1": 3},
+            )
+            if mode in ("comments-short", "comments-limited"):
+                rows[0]["updated_at"] = "2026-11-29T22:17:00Z"
+            if mode == "shifted":
+                rows[0]["node_id"] = "different-issue"
             rows[-1]["title"] = "Next"
-            if mode == "first":
+            if mode in ("first", "body-edit"):
                 rows = rows[:1]
             if mode == "move":
                 rows[0].update(number=9, title="Moved", updated_at="2026-11-29T22:18:00Z")
-                rows.append(dict(rows[0], node_id="new", number=1, title="Replacement"))
+                rows.append(dict(rows[0], node_id="new", number=1, title="Replacement", comments=0))
+            since = None
             if "since" in query:
                 since = datetime.fromisoformat(query["since"][0])
                 rows = [row for row in rows if datetime.fromisoformat(row["updated_at"]) > since]
-                self.server.pages.append((mode, since, int(query["page"][0])))
+            self.server.pages.append((mode, since, int(query["page"][0])))
             size = int(query["per_page"][0])
             offset = (int(query["page"][0]) - 1) * size
             body = rows[offset : offset + size]
         payload = json.dumps(body).encode()
-        if mode == "partial" and url.path.endswith("/issues") and offset > 0:
+        if mode in ("partial", "rename-partial") and offset > 0:
             payload = b'[{"number":6},'
         self.send_response_only(status)
         self.send_header(
@@ -90,7 +150,7 @@ class Github(BaseHTTPRequestHandler):
             "Sun, 29 Nov 2026 22:18:29 GMT"
             if mode == "move"
             else "Sun, 29 Nov 2026 22:16:29 GMT"
-            if mode == "first"
+            if mode in ("first", "body-edit")
             else "Sun, 29 Nov 2026 22:17:29 GMT",
         )
         self.send_header("Content-Length", str(len(payload)))
@@ -105,7 +165,9 @@ def distinct_members(pairs):
     return value
 
 
-def check_wire(program, scope, expected=None, *, challenge=None, writable=False, partial=False):
+def check_wire(
+    program, scope, expected=None, *, challenge=None, writable=False, partial=False, failure=None
+):
     request = dict(v=1, id="test", direction="request", op="open", body=dict(scope=scope))
     frames = [request]
     if challenge:
@@ -134,17 +196,68 @@ def check_wire(program, scope, expected=None, *, challenge=None, writable=False,
         reply = json.loads(line, object_pairs_hook=distinct_members)
         assert WIRE.is_valid(reply) and type(reply["v"]) is int
         assert reply["id"] == frame["id"]
-        if expected:
-            assert reply["direction"] == "failure" and reply["code"] == expected
-        elif frame["op"] in ("open", "changed"):
+        error = expected if frame["op"] == "open" else failure
+        if error:
+            assert reply["direction"] == "failure" and reply["code"] == error
+        elif frame["op"] in ("open", "changed", "read"):
             assert reply["direction"] == "reply" and reply["op"] == frame["op"]
             assert reply["classification"] == "shareable"
-            if frame["op"] == "changed":
+            if frame["op"] != "open":
                 return reply["body"]
             capabilities = ["poll", "read"] + (["writeBack"] if writable else [])
             assert sorted(reply["body"]["capabilities"]) == capabilities
         else:
             assert reply["direction"] == "failure" and reply["code"] == "unsupported"
+
+
+def check_github_read(http, program, scope, checkpoint, card, call):
+    ((handle, descriptor),) = checkpoint["descriptors"].items()
+    key = dict(handle=handle, version=descriptor["active"]["version"], continuation=None)
+    frame = check_wire(program, scope, challenge=("read", key))
+    assert frame["next"] is None
+    issue = json.loads(bytes.fromhex(frame["data"]), object_pairs_hook=distinct_members)
+    WIRE.evolve(schema={"$ref": "#/$defs/issue"}).validate(issue)
+    assert issue["body"] == MARKDOWN
+    assert issue["comments"] == [
+        dict(comment="IC-1", author="reader-1", body="**Note 1**"),
+        dict(comment="IC-2", author="reader-2", body="**Note 2**"),
+    ]
+    assert card["title"] == issue["title"] and card["labels"] == ["reliability"]
+    assert not {"comments", "reactions", "body"}.intersection(card)
+    assert json.loads(card["native"]) == dict(state="open", reason=None, projectStatus=None)
+    for mode, error in [
+        ("body-edit", "conflict"),
+        ("comment-edit", "conflict"),
+        ("comments-bound", "unavailable"),
+        ("comments-large", "unavailable"),
+        ("comments-duplicate", "unavailable"),
+        ("comments-parent", "unavailable"),
+        ("comments-reorder", "unavailable"),
+        ("comments-escaped", "unavailable"),
+        ("comments-shift", "unavailable"),
+        ("comments-withdraw", "revoked"),
+        ("comments-short", "unavailable"),
+        ("comments-limited", "rateLimited"),
+    ]:
+        http.mode = mode
+        check_wire(program, scope, challenge=("read", key), failure=error)
+        http.mode = mode
+        call("issue.list", BOARD, error="issues_unavailable")
+        if mode.startswith("comments-"):
+            http.mode = mode
+            check_wire(program, scope, challenge=("changed", {"cursor": None}), failure=error)
+        if mode in ("comments-short", "comments-limited"):
+            assert (mode, 2) in http.comment_pages
+    assert ("comments-bound", 1) not in http.comment_pages
+    http.mode = "comments-many"
+    page = check_wire(program, scope, challenge=("changed", {"cursor": None}))
+    first = next(change for change in page["changes"] if change["handle"] == handle)
+    many = check_wire(program, scope, challenge=("read", dict(key, version=first["version"])))
+    comments = json.loads(bytes.fromhex(many["data"]))["comments"]
+    assert [item["comment"] for item in comments] == [f"IC-{i}" for i in range(1, 102)]
+    http.mode = "first"
+    assert call("issue.list", BOARD)["providerBoard"]["issues"] == [card]
+    print("PASS GitHub versioned issue comments, ordered paging and failed reads")
 
 
 def check_github_writes_off(program, scope, checkpoint, card):
@@ -238,6 +351,7 @@ def prepare(root, binaries, http, fixture, scope):
     program = root / "adapter"
     if http:
         http.pages = []
+        http.comment_pages = []
         http.methods = set()
         scope = "repository-42"
         program.symlink_to(binaries / "nessa-github-issue-provider")
@@ -307,7 +421,15 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
     data = opts["cwd"]
     faults = {"revoked": "revoked", "limited": "rateLimited"}
     checkpoint, previous, receipts = None, {}, set()
-    for mode in ["first", *faults, "partial", "rollback", "resume", "move"]:
+    if http:
+        faults.update(replaced="revoked", private="revoked")
+    comment_faults = ["comments-short", "comments-limited"] if http else []
+    sync_failures = {*faults, *comment_faults, "partial", "transfer", "rename-partial", "rollback"}
+    modes = ["first", *faults, *comment_faults, "partial", "rollback", "resume"]
+    if http:
+        modes.extend(["transfer", "rename-partial", "rename"])
+    modes.append("move")
+    for mode in modes:
         print(scope, mode, flush=True)
         if http:
             http.mode = mode
@@ -340,9 +462,9 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
                 call("issue.setSource", dict(**PROJECT, source=source, sourceVersion=0))
             else:
                 assert saved(data) == (checkpoint, receipts)
-            if mode in faults or mode in ("partial", "rollback"):
+            if mode in sync_failures:
                 call("issue.sync", BOARD, error="issues_unavailable")
-                if mode in faults:
+                if mode in faults or mode in ("transfer", "rename-partial"):
                     call("issue.list", BOARD, error="issues_unavailable")
                 assert saved(data) == (checkpoint, receipts)
                 continue
@@ -358,10 +480,18 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
             assert receipts < committed and len(committed) == len(receipts) + 1
             if mode == "first":
                 assert set(cards) == {"Original"}
+                if not http and fixture.resolve() == FIXTURE:
+                    (root / "scenario").write_text("restricted-read")
+                    call("issue.list", BOARD, error="issues_unavailable")
+                    assert (root / "read-restricted-read").exists()
+                    (root / "scenario").write_text("contract-first")
+                    assert call("issue.list", BOARD)["providerBoard"] == listing
                 if denial:
                     check_write_denial(root, program, scope, call, listing["issues"][0])
                 if http:
-                    check_github_writes_off(program, scope, current, listing["issues"][0])
+                    card = listing["issues"][0]
+                    check_github_read(http, program, scope, current, card, call)
+                    check_github_writes_off(program, scope, current, card)
             else:
                 assert current["cursor"] != checkpoint["cursor"]
                 if mode == "resume":
@@ -382,6 +512,15 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
                             address=dict(scope=scope, item=target["active"]["item"]),
                         )
                     assert set(cards) == expected
+                elif mode == "rename":
+                    assert cards == previous
+                    for handle, old in checkpoint["descriptors"].items():
+                        new = current["descriptors"][handle]
+                        assert new["id"] == old["id"]
+                        assert new["active"]["version"] != old["active"]["version"]
+                        name, number = old["active"]["item"].split("#")
+                        assert name == "demo/project"
+                        assert new["active"]["item"] == f"demo/renamed#{number}"
                 else:
                     assert cards["Replacement"] not in previous.values()
                     original = previous.pop("Original")
@@ -399,14 +538,21 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
     if http:
         assert http.methods == {"GET"}, http.methods
         retries = ("partial", "rollback", "resume")
-        watermarks = {since for mode, since, _ in http.pages if mode in retries}
+        watermarks = {
+            since for mode, since, _ in http.pages if mode in retries and since is not None
+        }
         assert len(watermarks) == 1, http.pages
         saved_since = watermarks.pop()
         assert datetime.fromisoformat("2026-11-29T22:10:00Z") <= saved_since
         for mode in retries:
             assert (mode, saved_since, 2) in http.pages, http.pages
-        assert any(mode == "move" and since > saved_since for mode, since, _ in http.pages)
-    check_journal(data, receipts, denial)
+        for mode in ("rename-partial", "rename"):
+            assert (mode, None, 2) in http.pages, http.pages
+        assert any(
+            mode == "move" and since is not None and since > saved_since
+            for mode, since, _ in http.pages
+        )
+    check_journal(data, receipts, denial, len(modes))
     if denial:
         print("PASS writeBack declared, board read allowed, close forbidden before dispatch")
     print(
@@ -414,7 +560,7 @@ def poll(root, binaries, http, *, fixture=FIXTURE, scope=SCOPE, denial=False):
     )
 
 
-def check_journal(data, receipts, denial):
+def check_journal(data, receipts, denial, attempts):
     audit = {}
     closes = {}
     for file in data.rglob("*"):
@@ -431,7 +577,7 @@ def check_journal(data, receipts, denial):
     assert len(closes) == int(denial)
     if denial:
         assert sorted(next(iter(closes.values()))) == ["Denied", "Started"]
-    assert len(audit) == 7
+    assert len(audit) == attempts
     for op, phases in audit.items():
         assert sorted(phases) == sorted(
             ["Started", "Committed" if op in receipts else "Unconfirmed"]
