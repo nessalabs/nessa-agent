@@ -7392,18 +7392,26 @@ export interface ProviderReviewSummary {
 export interface ProviderBoardCard {
   /** Opaque version precondition. Grants no permission. */
   closeToken?: string
+  /** Linked reviews returned only when providerReviewsFor selects this issue and access is current. */
   reviews?: ProviderReviewSummary[]
+  /** Host-assigned issue ID that follows the same provider item across address changes. */
   issueId: string
+  /** Current title supplied by the provider. */
   title: string
+  /** Board state mapped from the provider workflow. */
   status: IssueStatus
+  /** Provider-specific workflow state preserved alongside the board state. */
   native: string
+  /** Labels on this issue in the provider workflow. */
   labels: string[]
 }
 /** All currently staged issue descriptors, hydrated and checked at delivery. Independent of the local issue feed. */
 export interface ProviderBoard {
+  /** Project source version used for this read. Discard the board when the source changes. */
   sourceVersion: number
   /** The last sync reported another page. Request another sync. */
   more: boolean
+  /** Issues from the committed pages that the gateway verified for this read. */
   issues: ProviderBoardCard[]
 }
 /** A page of the caller's issues. */

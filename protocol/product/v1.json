@@ -18631,13 +18631,31 @@
         },
         "reviews": {
           "type": "array",
-          "items": { "$ref": "#/$defs/ProviderReviewSummary" }
+          "items": { "$ref": "#/$defs/ProviderReviewSummary" },
+          "description": "Linked reviews returned only when providerReviewsFor selects this issue and access is current."
         },
-        "issueId": { "type": "string", "minLength": 1 },
-        "title": { "type": "string" },
-        "status": { "$ref": "#/$defs/IssueStatus" },
-        "native": { "type": "string" },
-        "labels": { "type": "array", "items": { "type": "string" } }
+        "issueId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Host-assigned issue ID that follows the same provider item across address changes."
+        },
+        "title": {
+          "type": "string",
+          "description": "Current title supplied by the provider."
+        },
+        "status": {
+          "$ref": "#/$defs/IssueStatus",
+          "description": "Board state mapped from the provider workflow."
+        },
+        "native": {
+          "type": "string",
+          "description": "Provider-specific workflow state preserved alongside the board state."
+        },
+        "labels": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Labels on this issue in the provider workflow."
+        }
       },
       "description": "Read-only provider projection with a host identity. No local issue mutation or issue.read is defined for this identity."
     },
@@ -18646,12 +18664,20 @@
       "additionalProperties": false,
       "required": ["sourceVersion", "more", "issues"],
       "properties": {
-        "sourceVersion": { "type": "integer", "minimum": 1 },
+        "sourceVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Project source version used for this read. Discard the board when the source changes."
+        },
         "more": {
           "type": "boolean",
           "description": "The last sync reported another page. Request another sync."
         },
-        "issues": { "type": "array", "items": { "$ref": "#/$defs/ProviderBoardCard" } }
+        "issues": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProviderBoardCard" },
+          "description": "Issues from the committed pages that the gateway verified for this read."
+        }
       },
       "description": "All currently staged issue descriptors, hydrated and checked at delivery. Independent of the local issue feed."
     },
