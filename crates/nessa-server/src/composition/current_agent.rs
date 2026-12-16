@@ -12,6 +12,7 @@ use std::{
 
 use nessa_auth::application::ports::Clock;
 use nessa_gateway::agents::domain::SignInVersion;
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
@@ -807,6 +808,7 @@ impl CurrentAgentResolver {
         agent: AgentId,
         model: String,
         mode: ConversationApprovalMode,
+        initiator: Option<ActionContext>,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
         let selected = match mode {
             ConversationApprovalMode::Ask => ApprovalMode::Ask,
@@ -861,7 +863,7 @@ impl CurrentAgentResolver {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
         if self.config.account.is_none() {
-            if let Some(refused) = self.offer_refusal(agent, &model) {
+            if let Some(refused) = self.offer_refusal(agent, &model, initiator) {
                 return refused.await;
             }
         }
@@ -893,6 +895,7 @@ impl CurrentAgentResolver {
         &self,
         agent: AgentId,
         model: &str,
+        initiator: Option<ActionContext>,
     ) -> Option<ConversationAgentFuture<'static>> {
         let snapshot = self.provider.catalog.current();
         if !super::model_offer_audit::not_offered(&snapshot, agent, model) {
@@ -912,6 +915,7 @@ impl CurrentAgentResolver {
                     &snapshot,
                     agent,
                     &model,
+                    initiator.as_ref(),
                     observed_at_ms,
                 )
             })
@@ -921,6 +925,7 @@ impl CurrentAgentResolver {
                     agent = agent.name(),
                     "a refused model could not be recorded"
                 );
+                return Err(ConversationError::Audit);
             }
             Err(ConversationError::ModelNotOfferedByProvider)
         }))
@@ -1082,6 +1087,85 @@ impl ConversationAgentSource for CurrentAgentResolver {
         model: &'a str,
         mode: ConversationApprovalMode,
     ) -> ConversationAgentFuture<'a> {
+        self.resolve_for_by(agent, model, mode, None)
+    }
+
+    fn resolve_in<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        place: &'a AgentPlace,
+    ) -> ConversationAgentFuture<'a> {
+        Box::pin(
+            self.placed(place)
+                .resolve_placed(agent, model.to_owned(), mode, None),
+        )
+    }
+    /// With a job or a style, the agent is built for this conversation
+    /// alone, as a placed one is: nothing composed without them is reused.
+    fn resolve_briefed<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        brief: &'a AgentBrief,
+    ) -> ConversationAgentFuture<'a> {
+        if let Some(id) = brief.account.as_ref().filter(|id| !id.is_default()) {
+            let launch = match self.launches.launch(agent, id) {
+                Ok(launch) => launch,
+                Err(error) => {
+                    tracing::warn!(
+                        agent = agent.name(),
+                        ?error,
+                        "an account could not be launched on"
+                    );
+                    return Box::pin(async { Err(ConversationError::Unavailable) });
+                }
+            };
+            let mut accounted = match &brief.place {
+                None => self.clone(),
+                Some(place) => self.placed(place),
+            };
+            accounted.config.role_job.clone_from(&brief.job);
+            accounted.config.reply_style.clone_from(&brief.style);
+            accounted.config.account = Some(launch);
+            return Box::pin(accounted.resolve_placed(
+                agent,
+                model.to_owned(),
+                mode,
+                brief.initiator.clone(),
+            ));
+        }
+        if brief.style.is_none() && brief.job.is_none() {
+            return match &brief.place {
+                None => self.resolve_for_by(agent, model, mode, brief.initiator.clone()),
+                Some(place) => Box::pin(self.placed(place).resolve_placed(
+                    agent,
+                    model.to_owned(),
+                    mode,
+                    brief.initiator.clone(),
+                )),
+            };
+        }
+        let mut briefed = match &brief.place {
+            None => self.clone(),
+            Some(place) => self.placed(place),
+        };
+        briefed.config.role_job.clone_from(&brief.job);
+        briefed.config.reply_style.clone_from(&brief.style);
+        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode, brief.initiator.clone()))
+    }
+}
+
+impl CurrentAgentResolver {
+    fn resolve_for_by<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        initiator: Option<ActionContext>,
+    ) -> ConversationAgentFuture<'a> {
         let selected = match mode {
             ConversationApprovalMode::Ask => ApprovalMode::Ask,
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
@@ -1127,7 +1211,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
-        if let Some(refused) = self.offer_refusal(agent, model) {
+        if let Some(refused) = self.offer_refusal(agent, model, initiator) {
             return refused;
         }
         if hosted {
@@ -1155,64 +1239,6 @@ impl ConversationAgentSource for CurrentAgentResolver {
             configured.readiness = readiness;
             Ok(Some(configured))
         })
-    }
-
-    fn resolve_in<'a>(
-        &'a self,
-        agent: AgentId,
-        model: &'a str,
-        mode: ConversationApprovalMode,
-        place: &'a AgentPlace,
-    ) -> ConversationAgentFuture<'a> {
-        Box::pin(
-            self.placed(place)
-                .resolve_placed(agent, model.to_owned(), mode),
-        )
-    }
-
-    /// With a job or a style, the agent is built for this conversation
-    /// alone, as a placed one is: nothing composed without them is reused.
-    fn resolve_briefed<'a>(
-        &'a self,
-        agent: AgentId,
-        model: &'a str,
-        mode: ConversationApprovalMode,
-        brief: &'a AgentBrief,
-    ) -> ConversationAgentFuture<'a> {
-        if let Some(id) = brief.account.as_ref().filter(|id| !id.is_default()) {
-            let launch = match self.launches.launch(agent, id) {
-                Ok(launch) => launch,
-                Err(error) => {
-                    tracing::warn!(
-                        agent = agent.name(),
-                        ?error,
-                        "an account could not be launched on"
-                    );
-                    return Box::pin(async { Err(ConversationError::Unavailable) });
-                }
-            };
-            let mut accounted = match &brief.place {
-                None => self.clone(),
-                Some(place) => self.placed(place),
-            };
-            accounted.config.role_job.clone_from(&brief.job);
-            accounted.config.reply_style.clone_from(&brief.style);
-            accounted.config.account = Some(launch);
-            return Box::pin(accounted.resolve_placed(agent, model.to_owned(), mode));
-        }
-        if brief.style.is_none() && brief.job.is_none() {
-            return match &brief.place {
-                None => self.resolve_for(agent, model, mode),
-                Some(place) => self.resolve_in(agent, model, mode, place),
-            };
-        }
-        let mut briefed = match &brief.place {
-            None => self.clone(),
-            Some(place) => self.placed(place),
-        };
-        briefed.config.role_job.clone_from(&brief.job);
-        briefed.config.reply_style.clone_from(&brief.style);
-        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode))
     }
 }
 

@@ -2214,6 +2214,7 @@ impl ConversationService {
             job: None,
             style: None,
             account: None,
+            initiator: caller.actor().ok(),
         };
         let configured = match model.as_deref() {
             Some(model) => {
@@ -2710,13 +2711,14 @@ impl ConversationService {
                             let agent = plan.agent;
                             let opened_agent = agent;
                             *carried.lock().expect("carried switch") = plan.switch.clone();
-                            let place = service.agent_brief(&id).await.map_err(|cause| {
+                            let mut place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
                                     pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 }
                             })?;
+                            place.initiator = Some(actor.clone());
                             let mut stops = service.inner.stops.subscribe();
                             let configured = tokio::select! {
                                 resolved = service.inner.agents.resolve_for(
@@ -3579,7 +3581,7 @@ impl ConversationService {
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
-            let place = service.agent_brief(&id).await?;
+            let place = service.agent_brief(&id).await?.by(&caller);
             service
                 .inner
                 .agents

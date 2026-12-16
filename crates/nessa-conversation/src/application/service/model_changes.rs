@@ -106,7 +106,7 @@ impl ConversationService {
         if by != ChangedBy::Person && self.holds_work(id).await? {
             return Err(ConversationError::TurnRunning);
         }
-        let place = self.agent_brief(id).await?;
+        let place = self.agent_brief(id).await?.by(caller);
         let configured = self
             .inner
             .agents
@@ -116,7 +116,7 @@ impl ConversationService {
                 &place,
             )
             .await?;
-        let prior = self
+        let prior = match self
             .inner
             .agents
             .resolve_for(
@@ -125,11 +125,21 @@ impl ConversationService {
                 record.approval_mode(),
                 &place,
             )
-            .await?;
-        if let Err(refusal) =
-            ModelChange::between(prior.provider.as_ref(), configured.provider.as_ref())
+            .await
         {
-            let cause = native_cause(refusal.cause());
+            Ok(prior) => Ok(prior),
+            Err(ConversationError::ModelNotOfferedByProvider) => Err(Cause::LiveChangeUnsupported),
+            Err(error) => return Err(error),
+        };
+        let refused = match &prior {
+            Ok(prior) => {
+                ModelChange::between(prior.provider.as_ref(), configured.provider.as_ref())
+                    .err()
+                    .map(|refusal| native_cause(refusal.cause()))
+            }
+            Err(cause) => Some(*cause),
+        };
+        if let Some(cause) = refused {
             let step = self
                 .refused_step(id, cause, Evidence::RefusedBeforeEffect)
                 .await?;
@@ -371,6 +381,7 @@ impl ConversationService {
     ) -> Result<ConversationAgentSwitch, ConversationError> {
         let (target_mode, requested_identity) = self
             .switch_target(
+                caller,
                 &m.conversation_id,
                 m.agent,
                 &m.requested_model,

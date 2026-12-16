@@ -970,6 +970,12 @@ async fn spec_turn_015_a_codex_failure_is_a_failed_turn_not_a_reply() {
             panic!("{mode}: the prompt was dispatched")
         };
         assert_eq!(settlement.provider_result(), Some(&Err(expected)), "{mode}");
+        let usage = settlement.usage().expect(mode);
+        assert_eq!(
+            (usage.input(), usage.output()),
+            (Some(120), Some(7)),
+            "{mode}"
+        );
         assert_no_reply(&mut opened, mode).await;
         let _ = opened
             .session
@@ -1029,7 +1035,6 @@ async fn spec_turn_015_a_codex_failure_is_a_failed_turn_not_a_reply() {
     wait_until_gone(&root, "pid").await;
 }
 
-/// Nothing the failed turn sent reads as the agent's answer.
 async fn assert_no_reply(opened: &mut OpenedProviderSession, mode: &str) {
     while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(500), opened.events.next()).await
     {

@@ -528,6 +528,7 @@ alone leaves them absent.
 | `fault.slowStore` | E3 | seeded delay at store statements |
 | `fault.flags` | E3 | runtime guard mutations |
 | `fault.loginShell` | E3 | a stand-in login shell the gateway captures from |
+| `catalog.modelChoices` | E3 | model choices for agents that report none (`NESSA_EVAL_MODEL_CHOICES`) |
 | `fault.partition` | E4 | cut a replica off Postgres |
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
@@ -657,7 +658,7 @@ what changed, and then writes what it applied to `seen/<process>.json`
 renaming it:
 
 ```json
-{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell"],"clock":3,"faults":2,"refused":[]}
+{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices"],"clock":3,"faults":2,"refused":[]}
 ```
 
 The world counts a process as up only once the file names the pid it started
@@ -681,7 +682,7 @@ world writes. The world is the only writer of both files.
 for them. Under `eval`, `NESSA_EVAL_MODEL_CHOICES` stands in for it: a JSON object from
 agent name to the session's `configOptions`, which the gateway reads once at start
 and records as that agent's model choices, as discovery would. A world sets it
-through `gateway.local({ environment })`; CATALOG-036's story uses it.
+through `gateway.local({ environment })`, and a story that sets it needs `catalog.modelChoices`, which selects the eval build; CATALOG-036's story uses it.
 
 **`clock.jsonl`** lines have the shape given under [Clock seam](#clock-seam),
 running totals included. A reader applies the totals of the newest complete line; a last line without a newline

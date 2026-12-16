@@ -216,6 +216,22 @@ async fn spec_model_031_s2_direct_handoff() {
 }
 
 #[tokio::test]
+async fn spec_catalog_036_a_chat_on_a_model_no_longer_offered_hands_off_to_an_offered_one() {
+    let c = Case::ready().await;
+    c.provider.prior_unoffered.store(true, Ordering::SeqCst);
+    let selected = c.change().await.unwrap();
+    assert_eq!(selected.model.as_str(), "second-model");
+    let s = c.saved().await.unwrap().switch().unwrap();
+    assert_eq!(s.origin, SwitchOrigin::SetModelDirect);
+    assert_eq!(s.state, ConversationAgentSwitchState::Applied);
+    assert!(c.provider.model_updates.lock().unwrap().is_empty());
+    let asked_by = c.provider.initiators.lock().unwrap().clone();
+    assert!(asked_by.contains(&("second-model".to_owned(), Some("person".to_owned()))));
+    assert!(asked_by.contains(&("test".to_owned(), Some("person".to_owned()))));
+    c.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_model_050_full_to_ask_only_step_down() {
     let c = Case::ready().await;
     c.service

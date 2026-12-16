@@ -1,5 +1,6 @@
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::{io::Write, path::Path};
@@ -16,6 +17,7 @@ pub(super) fn record_refusal(
     snapshot: &CatalogSnapshot,
     agent: AgentId,
     model: &str,
+    initiator: Option<&ActionContext>,
     observed_at_ms: u64,
 ) -> std::io::Result<()> {
     let id = uuid::Uuid::new_v4().to_string();
@@ -31,6 +33,11 @@ pub(super) fn record_refusal(
             "snapshotId": snapshot.id().get(),
             "revision": snapshot.revision().get(),
         },
+        "initiator": initiator.map(|actor| json!({
+            "principalId": actor.principal_id(),
+            "surfaceId": actor.surface_id(),
+            "requestId": actor.request_id(),
+        })),
         "outcome": "refused",
         "observedAtMs": observed_at_ms,
     });

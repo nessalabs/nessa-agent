@@ -23,7 +23,7 @@
 pub mod sessions;
 pub(crate) mod tools;
 
-use crate::application::agent_execution::agents::UsageLimit;
+use crate::application::agent_execution::agents::{AgentError, UsageLimit};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use crate::infrastructure::acp::wire::{ErrorReading, StandardAcp};
 use serde_json::Value;
@@ -51,10 +51,7 @@ impl ErrorReading for Kiro {
     fn failure_capability(&self) -> Option<Value> {
         None
     }
-    fn turn_failure(
-        &self,
-        _result: &Value,
-    ) -> Option<crate::application::agent_execution::agents::AgentError> {
+    fn turn_failure(&self, _result: &Value) -> Option<AgentError> {
         None
     }
 }

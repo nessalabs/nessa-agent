@@ -115,7 +115,10 @@ impl CatalogMembers {
                         .map(|m| m.model_id.clone()),
                 };
                 if let Some(known) = known {
-                    if group.refuses_images(&row.model_id) {
+                    let launched = served
+                        .get(&(provider.to_owned(), known.clone()))
+                        .map_or(known.as_str(), String::as_str);
+                    if launched == row.model_id && group.refuses_images(&row.model_id) {
                         let model = models
                             .iter_mut()
                             .find(|m| m.provider == provider && m.model_id == known)

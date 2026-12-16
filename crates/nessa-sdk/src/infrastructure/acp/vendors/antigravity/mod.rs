@@ -92,10 +92,7 @@ impl ErrorReading for Antigravity {
     fn failure_capability(&self) -> Option<Value> {
         None
     }
-    fn turn_failure(
-        &self,
-        _result: &Value,
-    ) -> Option<crate::application::agent_execution::agents::AgentError> {
+    fn turn_failure(&self, _result: &Value) -> Option<AgentError> {
         None
     }
 }

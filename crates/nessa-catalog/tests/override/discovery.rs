@@ -1,14 +1,16 @@
 use super::{adds, listed, private_namespace, recorded, service, write_override};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_catalog::application::{CatalogChangeCause, CatalogReader};
+use nessa_catalog::application::{CatalogChangeCause, CatalogReader, CatalogService};
 use nessa_catalog::infrastructure::{PriceFiles, StampRefused, TurnPriceStamps};
 use nessa_sdk::application::agent_execution::providers::ApprovalMode;
 use nessa_sdk::application::model_catalog::ModelChoices;
 use nessa_sdk::domain::common::value_objects::ImageMediaType;
 use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
 use nessa_sdk::infrastructure::acp::vendors::{approval_modes, with_image_defaults};
-use nessa_types::agents::AgentId;
+use nessa_sdk::infrastructure::model_metadata_json::CatalogDocument;
+use nessa_types::agents::{AgentId, AgentRegistry};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 fn session(rows: Value) -> Value {
@@ -74,7 +76,7 @@ fn codex_list(ids: &[&str]) -> ModelChoices {
     ModelChoices::read(AgentId::CODEX, &session(json!(rows)), true, None).unwrap()
 }
 
-fn compiled_openai(service: &nessa_catalog::application::CatalogService) -> Vec<String> {
+fn compiled_openai(service: &CatalogService) -> Vec<String> {
     service
         .catalog()
         .current()
@@ -213,7 +215,7 @@ fn spec_catalog_035_a_provider_id_offers_its_catalog_model() {
     assert!(!current.offered("openai", "gpt-5.6-sol"));
     assert_eq!(
         current.served_ids("openai"),
-        std::collections::BTreeMap::from([
+        BTreeMap::from([
             (
                 "gpt-5.6-luna".to_owned(),
                 "us.openai.gpt-5.6-luna".to_owned()
@@ -301,17 +303,40 @@ fn spec_catalog_035_a_partial_list_still_sends_the_provider_id() {
 }
 
 #[test]
+fn spec_catalog_016_text_only_evidence_narrows_only_the_served_alias() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let rows = json!([
+        {"value":"us.openai.gpt-6-astra","name":"GPT-6-Astra (US)"},
+        {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra (Global)"}
+    ]);
+    for (text_only, image) in [
+        ("us.openai.gpt-6-astra", true),
+        ("global.openai.gpt-6-astra", false),
+    ] {
+        let native = json!({"data":[{"model":text_only,"inputModalities":["text"]}]});
+        let choices =
+            ModelChoices::read(AgentId::CODEX, &session(rows.clone()), true, Some(&native))
+                .unwrap();
+        service
+            .replace_choices(AgentId::CODEX, Some(choices))
+            .unwrap();
+        let current = service.catalog().current();
+        let model = current.models().select("openai", "gpt-6-astra").unwrap();
+        assert_eq!(model.input.image, image, "{text_only}");
+    }
+}
+
+#[test]
 fn spec_catalog_035_provider_ids_are_unique() {
-    let catalog = |models: serde_json::Value| {
-        nessa_sdk::infrastructure::model_metadata_json::CatalogDocument::parse(
+    let catalog = |models: Value| {
+        CatalogDocument::parse(
             json!({"verifiedOn":"2026-09-29","models":models})
                 .to_string()
                 .as_bytes(),
         )
         .unwrap()
-        .catalog(std::sync::Arc::new(
-            nessa_types::agents::AgentRegistry::compiled(),
-        ))
+        .catalog(Arc::new(AgentRegistry::compiled()))
     };
     let model = |id: &str, aliases: &[&str]| {
         json!({"provider":"openai","modelId":id,"displayName":id,

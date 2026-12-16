@@ -1758,6 +1758,8 @@ impl nessa_auth::application::ports::Clock for TestClock {
 #[derive(Default)]
 pub struct ProviderFactory {
     pub no_live_model: AtomicBool,
+    pub prior_unoffered: AtomicBool,
+    pub initiators: Mutex<Vec<(String, Option<String>)>>,
     pub target_error: Mutex<Option<ConversationError>>,
     pub target_offers_full: AtomicBool,
     pub target_model_override: Mutex<Option<String>>,
@@ -2230,6 +2232,25 @@ struct ModeAgentSource {
     audit: Arc<dyn ExecutionAudit>,
 }
 impl ConversationAgentSource for ModeAgentSource {
+    fn resolve_briefed<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        brief: &'a crate::application::AgentBrief,
+    ) -> ConversationAgentFuture<'a> {
+        self.provider.initiators.lock().unwrap().push((
+            model.to_owned(),
+            brief
+                .initiator
+                .as_ref()
+                .map(|actor| actor.principal_id().to_owned()),
+        ));
+        match &brief.place {
+            None => self.resolve_for(agent, model, mode),
+            Some(place) => self.resolve_in(agent, model, mode, place),
+        }
+    }
     fn resolve(&self, agent: AgentId) -> ConversationAgentFuture<'_> {
         let found = (agent == AgentId::CLAUDE).then(|| self.for_mode(ApprovalMode::Ask));
         Box::pin(async move { Ok(found) })
@@ -2245,6 +2266,9 @@ impl ConversationAgentSource for ModeAgentSource {
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
+        if model == "test" && self.provider.prior_unoffered.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(ConversationError::ModelNotOfferedByProvider) });
+        }
         if model == "second-model" {
             if let Some(error) = self.provider.target_error.lock().unwrap().take() {
                 return Box::pin(async move { Err(error) });

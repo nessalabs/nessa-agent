@@ -1933,6 +1933,16 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     ));
     let audit = root.path().join("providers/audit/model-offer");
 
+    std::fs::create_dir_all(audit.parent().unwrap()).unwrap();
+    std::fs::write(&audit, b"not a directory").unwrap();
+    assert!(matches!(
+        source
+            .resolve_for(agent, "gpt-5.6-sol", ConversationApprovalMode::Ask)
+            .await,
+        Err(ConversationError::Audit)
+    ));
+    std::fs::remove_file(&audit).unwrap();
+
     assert!(matches!(
         source
             .resolve_for(agent, "gpt-5.6-sol", ConversationApprovalMode::Ask)
@@ -1978,6 +1988,10 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
             style: Some("Short replies.".into()),
             ..Default::default()
         },
+        crate::conversation::application::AgentBrief {
+            initiator: Some(ActionContext::new("principal-1", "app", "action-1").unwrap()),
+            ..Default::default()
+        },
     ];
     for (index, brief) in briefs.iter().enumerate() {
         assert!(matches!(
@@ -1988,6 +2002,26 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         ));
         assert_eq!(std::fs::read_dir(&audit).unwrap().count(), index + 2);
     }
+    let initiators: Vec<serde_json::Value> = std::fs::read_dir(&audit)
+        .unwrap()
+        .map(|entry| {
+            let record: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
+            record["initiator"].clone()
+        })
+        .collect();
+    assert_eq!(
+        initiators
+            .iter()
+            .filter(|initiator| initiator.is_null())
+            .count(),
+        4
+    );
+    assert!(initiators.contains(&serde_json::json!({
+        "principalId": "principal-1",
+        "surfaceId": "app",
+        "requestId": "action-1",
+    })));
 
     source.launches = Arc::new(OneFolderAccount(root.path().join("accounts/work")));
     let on_account = crate::conversation::application::AgentBrief {
@@ -2007,7 +2041,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
             .await,
         Err(ConversationError::ModelNotOfferedByProvider)
     ));
-    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 4);
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 5);
 }
 
 #[test]

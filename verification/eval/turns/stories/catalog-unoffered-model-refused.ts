@@ -29,7 +29,7 @@ export default story(
   {
     rule: "CATALOG-036",
     scenario: "a-model-the-account-does-not-offer-is-refused-before-the-turn",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "agent.mock", "catalog.modelChoices"],
     world: {
       gateway: gateway.local({ environment: { NESSA_EVAL_MODEL_CHOICES: CHOICES } }),
       agents: { codex: mock.codex() },
