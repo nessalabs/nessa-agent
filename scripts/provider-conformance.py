@@ -123,6 +123,8 @@ class Github(BaseHTTPRequestHandler):
                 comments=count,
                 reactions={"+1": 3},
             )
+            if mode == "comments-missing":
+                del rows[0]["comments"]
             if mode in ("comments-short", "comments-limited"):
                 rows[0]["updated_at"] = "2026-11-29T22:17:00Z"
             if mode == "shifted":
@@ -228,6 +230,7 @@ def check_github_read(http, program, scope, checkpoint, card, call):
     for mode, error in [
         ("body-edit", "conflict"),
         ("comment-edit", "conflict"),
+        ("comments-missing", "unavailable"),
         ("comments-bound", "unavailable"),
         ("comments-large", "unavailable"),
         ("comments-duplicate", "unavailable"),
