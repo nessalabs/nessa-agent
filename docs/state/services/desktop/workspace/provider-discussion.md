@@ -4,7 +4,7 @@ title: Read a provider task's discussion
 kind: statechart
 status: implemented
 parent: desktop-workspace
-sourceRevision: 432bb8a1910764c72c013dc22bbbd2d05dd7a882
+sourceRevision: 511795aa8b6d9e710967e38c9a27fece9f0d3d0f
 summary: Opening a provider task reads its description and comments once, at the
   committed version, through the guarded board read. Only the latest read for
   the open task paints, a recheck that sees a change reads again, and a source
@@ -21,9 +21,9 @@ model:
   spec: tla/services/desktop/workspace/ProviderDiscussion.tla
   config: tla/services/desktop/workspace/ProviderDiscussion.cfg
 modelCheck:
-  sourceRevision: "432bb8a1910764c72c013dc22bbbd2d05dd7a882"
+  sourceRevision: "511795aa8b6d9e710967e38c9a27fece9f0d3d0f"
   checker: tlc-1.7.4
-  date: 2026-12-16T19:02:25.823Z
+  date: 2026-12-16T19:41:45.688Z
   config: tla/services/desktop/workspace/ProviderDiscussion.cfg
   modelDigest: 76c22d02bb760127e46a66bcd896781bfe5f05b5a2185aae44ec60fa5b79007c
   states: 1048
