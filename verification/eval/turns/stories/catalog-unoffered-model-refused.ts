@@ -21,7 +21,10 @@ const CHOICES = JSON.stringify({
 
 function records(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true, recursive: true })
-    .filter((entry) => entry.isFile() && entry.parentPath.endsWith(join("audit", "model-offer")))
+    .filter(
+      (entry) =>
+        entry.isFile() && entry.parentPath.endsWith(join("audit", "model-offer")),
+    )
     .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"))
 }
 
@@ -38,10 +41,18 @@ export default story(
   async ({ world, people }) => {
     assert.ok(world.gateway)
     const client = await people.owner.app()
-    const codex = (await client.agents.list()).agents.find((agent) => agent.agent === "codex")
+    const codex = (await client.agents.list()).agents.find(
+      (agent) => agent.agent === "codex",
+    )
     const ids = codex?.models.map((model) => model.modelId) ?? []
-    assert.ok(ids.includes("gpt-6-astra"), "GPT-6 Astra stays offered under its catalog ID")
-    assert.ok(!ids.includes(ALIAS), "the provider's own ID is not listed as a model of its own")
+    assert.ok(
+      ids.includes("gpt-6-astra"),
+      "GPT-6 Astra stays offered under its catalog ID",
+    )
+    assert.ok(
+      !ids.includes(ALIAS),
+      "the provider's own ID is not listed as a model of its own",
+    )
     assert.ok(!ids.includes(UNOFFERED), "a model the account does not list is left out")
     assert.deepEqual(records(world.gateway.directory), [])
 

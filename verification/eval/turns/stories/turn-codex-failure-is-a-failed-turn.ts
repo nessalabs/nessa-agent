@@ -47,7 +47,12 @@ export default story(
         ],
       })
       const limitPrompt = "a codex turn past the usage limit"
-      const seenBeforeLimit = await sendFromDock(client, conversationId, dock, limitPrompt)
+      const seenBeforeLimit = await sendFromDock(
+        client,
+        conversationId,
+        dock,
+        limitPrompt,
+      )
       const limited = await waitForTurn(
         client,
         conversationId,
@@ -62,19 +67,27 @@ export default story(
 
       const failTurn = {
         steps: [
-          { do: "session-failure", category: "request", title: PROVIDER_ERROR, actions: [] },
+          {
+            do: "session-failure",
+            category: "request",
+            title: PROVIDER_ERROR,
+            actions: [],
+          },
         ],
       }
-      for (let queued = 0; queued < QUEUED_FAILURES; queued += 1) await codex.queueTurn(failTurn)
+      for (let queued = 0; queued < QUEUED_FAILURES; queued += 1)
+        await codex.queueTurn(failTurn)
       const failPrompt = "a codex turn the provider refuses"
       const seenBeforeFail = await sendFromDock(client, conversationId, dock, failPrompt)
       const tries = await waitFor(
         async () =>
           (await client.conversation.read(conversationId)).messages.filter(
-            (each) => !seenBeforeFail.has(each.executionId) && each.userText === failPrompt,
+            (each) =>
+              !seenBeforeFail.has(each.executionId) && each.userText === failPrompt,
           ),
         (tries) =>
-          tries.length > 0 && tries.every((each) => each.status === "failed" && !each.retryOwed),
+          tries.length > 0 &&
+          tries.every((each) => each.status === "failed" && !each.retryOwed),
         abort,
         "every try of the refused turn to fail with no retry owed",
       )

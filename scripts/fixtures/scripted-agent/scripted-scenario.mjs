@@ -1008,7 +1008,8 @@ async function runStep(step, ctx) {
     case "sign-in-expired":
       throw new ScriptedSignInExpired(ctx.agent)
     case "session-failure":
-      if (ctx.agent !== "codex") return { fail: "only Codex reports a typed session failure" }
+      if (ctx.agent !== "codex")
+        return { fail: "only Codex reports a typed session failure" }
       return {
         stopReason: "end_turn",
         meta: {
