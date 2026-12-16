@@ -3,7 +3,7 @@ id: "desktop-workspace-load-browse-and-resynchronize-the-workspace"
 title: "load, browse, and resynchronize the workspace"
 kind: "statechart"
 status: "mixed"
-sourceRevision: "513263d813299bb1a6bd12fc4485647b31e86899"
+sourceRevision: "648b18e0bb85fdefa228d6a4bc56f05cb2f1a13c"
 summary: "The desktop loads a workspace source and uses it to show sessions and
   summaries."
 parent: "desktop-workspace"
