@@ -27,7 +27,11 @@ type Step =
   | { readonly kind: "waiting"; readonly provider: string; readonly url?: string }
   | { readonly kind: "adding" }
 
-/** `team.example.com` or `https://…` as the gateway's https origin, or `undefined`. */
+/**
+ * Plain address (`team.example.com`), URL (`https://team.example.com`), or
+ * invite link (`https://team.example.com/invite/…`, `…/join?token=…`) as the
+ * gateway's https (or loopback http) origin, or `undefined`.
+ */
 export function organizationOrigin(typed: string): string | undefined {
   const text = typed.trim()
   if (text === "") return undefined
@@ -37,9 +41,15 @@ export function organizationOrigin(typed: string): string | undefined {
   } catch {
     return undefined
   }
-  if (url.protocol === "https:") url.protocol = "wss:"
-  if (url.protocol === "http:") url.protocol = "ws:"
-  const kept = normalizeGatewayUrl(url.href)
+  if (url.username !== "" || url.password !== "") return undefined
+  const wsProtocol =
+    url.protocol === "https:" || url.protocol === "wss:"
+      ? "wss:"
+      : url.protocol === "http:" || url.protocol === "ws:"
+        ? "ws:"
+        : undefined
+  if (wsProtocol === undefined) return undefined
+  const kept = normalizeGatewayUrl(`${wsProtocol}//${url.host}/`)
   if (kept === null) return undefined
   const origin = new URL(kept)
   origin.protocol = origin.protocol === "wss:" ? "https:" : "http:"
@@ -51,6 +61,19 @@ export function socketUrl(origin: string): string {
   return origin.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/"
 }
 
+export interface AddOrganizationProps {
+  registry: GatewayRegistryPort | undefined
+  hostedReturn: HostedReturnPort
+  openInBrowser: (url: string) => void
+  /** The address to start from, when the page that opens this one knows it. */
+  address?: string
+  /** Optional back action; omitted when hosted inside a dialog with its own close button. */
+  onBack?: () => void
+  onDone: (gatewayId?: string) => void
+  /** Compact embedded mode (e.g. inside a dialog or first-launch cover) without full-page padding. */
+  embedded?: boolean
+}
+
 export function AddOrganization({
   registry,
   hostedReturn,
@@ -58,15 +81,8 @@ export function AddOrganization({
   address: given = "",
   onBack,
   onDone,
-}: {
-  registry: GatewayRegistryPort | undefined
-  hostedReturn: HostedReturnPort
-  openInBrowser: (url: string) => void
-  /** The address to start from, when the page that opens this one knows it. */
-  address?: string
-  onBack: () => void
-  onDone: () => void
-}) {
+  embedded = false,
+}: AddOrganizationProps) {
   const now = useClock()
   const [address, setAddress] = useState(given)
   const [step, setStep] = useState<Step>({ kind: "address" })
@@ -84,7 +100,9 @@ export function AddOrganization({
   async function check() {
     const origin = organizationOrigin(address)
     if (!origin) {
-      setMessage("Enter the gateway's address, such as team.example.com.")
+      setMessage(
+        "Enter the organization's address or invite link, such as team.example.com.",
+      )
       return
     }
     const attempt = tracker.begin()
@@ -127,7 +145,7 @@ export function AddOrganization({
       pending.current = undefined
       const tokens = await attempt.step(signIn.complete(request, answered))
       setStep({ kind: "adding" })
-      await attempt.step(
+      const added = await attempt.step(
         registry.add({
           label: new URL(signIn.origin).hostname,
           url: socketUrl(signIn.origin),
@@ -135,7 +153,7 @@ export function AddOrganization({
           wanted: attempt.live,
         }),
       )
-      onDone()
+      onDone(added?.gatewayId)
     } catch (error) {
       if (!attempt.live()) return
       pending.current?.cancel()
@@ -158,31 +176,33 @@ export function AddOrganization({
 
   return (
     <div
-      className="devices-page devices-add-page"
+      className={embedded ? "devices-add-embedded" : "devices-page devices-add-page"}
       data-devices-page="add-organization"
       data-organization-step={step.kind}
     >
-      <BackButton onBack={onBack} />
-      <div className="devices-heading">
-        <PageHeader title="Join an organization" />
-        <p className="devices-muted">
-          Your organization decides who can use its gateway and who is an admin.
-        </p>
-      </div>
+      {onBack ? <BackButton onBack={onBack} /> : null}
+      {!embedded ? (
+        <div className="devices-heading">
+          <PageHeader title="Join an organization" />
+          <p className="devices-muted">
+            Your organization decides who can use its gateway and who is an admin.
+          </p>
+        </div>
+      ) : null}
       {(step.kind === "address" || step.kind === "checking") && (
         <form
-          className="devices-card"
+          className={embedded ? "devices-card devices-card-embedded" : "devices-card"}
           onSubmit={(event) => {
             event.preventDefault()
             void check()
           }}
         >
           <label className="devices-gateway-field">
-            Gateway address
+            Organization address or invite link
             <input
               className="devices-gateway-input"
               value={address}
-              placeholder="team.example.com"
+              placeholder="team.example.com or invite link"
               autoComplete="off"
               spellCheck={false}
               autoFocus

@@ -163,6 +163,21 @@ const workspaceSlice = createSlice({
         payload.gateways.map((gateway) => [gateway.gatewayId, gateway]),
       ),
     }),
+    activeWorkspaceChanged: (
+      state,
+      {
+        payload,
+      }: Payload<{
+        gatewayId: string
+        organizationGatewayIds?: readonly string[]
+      }>,
+    ) => ({
+      ...state,
+      activeGatewayId: payload.gatewayId,
+      ...(payload.organizationGatewayIds !== undefined
+        ? { organizationGatewayIds: payload.organizationGatewayIds }
+        : {}),
+    }),
     openedBeside: (
       state,
       {
@@ -717,10 +732,18 @@ export function initialWorkspaceFrom({
   sharing,
   channels,
   paths,
+  activeWorkspace,
 }: Pick<
   WorkspaceDependencies,
-  "overviewFilter" | "outputPins" | "outputs" | "sharing" | "channels" | "paths"
+  | "overviewFilter"
+  | "outputPins"
+  | "outputs"
+  | "sharing"
+  | "channels"
+  | "paths"
+  | "activeWorkspace"
 >): WorkspaceState {
+  const active = activeWorkspace?.snapshot()
   return {
     ...initialWorkspace,
     outputPins: outputPins?.read() ?? [],
@@ -733,6 +756,14 @@ export function initialWorkspaceFrom({
       sources: channels?.issueSources === true,
       home: null,
     },
+    ...(active
+      ? {
+          activeGatewayId: active.activeWorkspaceId,
+          organizationGatewayIds: active.workspaces
+            .filter((gateway) => !gateway.isLocal)
+            .map((gateway) => gateway.gatewayId),
+        }
+      : {}),
   }
 }
 

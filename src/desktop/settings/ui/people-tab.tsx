@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo } from "react"
+import { Button } from "@nessa-ui/react/button"
 import {
   PeoplePage,
   ReadFailure,
@@ -8,14 +9,44 @@ import {
   useTeamRead,
   type InviteSent,
 } from "../../teams"
+import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import { LimitsContext, TeamsContext } from "./teams-context"
 
+function dispatchJoinOrganization() {
+  window.dispatchEvent(new CustomEvent("nessa:join-organization"))
+}
+
+function LocalWorkspacePeople({ label }: { label: string }) {
+  return (
+    <div className="settings-local-workspace" data-local-workspace-people="">
+      <p>
+        {label} is a local workspace with no one else to add. Join an organization to work
+        with teammates and invite people.
+      </p>
+      <Button
+        variant="inverse"
+        size="30"
+        data-join-organization=""
+        onClick={dispatchJoinOrganization}
+      >
+        Join an organization
+      </Button>
+    </div>
+  )
+}
+
 export function PeopleTab() {
   const gateway = useContext(TeamsContext)
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
+  if (activeWorkspace?.isLocal) {
+    return <LocalWorkspacePeople label={activeLabel} />
+  }
   if (!gateway)
     return (
       <div className="settings-empty">
@@ -23,10 +54,16 @@ export function PeopleTab() {
         <p>Connect a gateway to view people.</p>
       </div>
     )
-  return <People gateway={gateway} />
+  return <People key={activeWorkspaceId} gateway={gateway} activeLabel={activeLabel} />
 }
 
-function People({ gateway }: { gateway: TeamsGateway }) {
+function People({
+  gateway,
+  activeLabel,
+}: {
+  gateway: TeamsGateway
+  activeLabel: string
+}) {
   const [list] = useTeamRead(
     useCallback(() => gateway.list(), [gateway]),
     "teams",
@@ -64,6 +101,10 @@ function People({ gateway }: { gateway: TeamsGateway }) {
     nameOf: limitNameOf,
     onChange: limits.change,
   })
+
+  if (invites.status === "unmanaged" && invites.reason === "local") {
+    return <LocalWorkspacePeople label={activeLabel} />
+  }
 
   if (list.kind === "failed")
     return <ReadFailure text={listRefusalText(list.error)} retry={list.retry} />

@@ -14,6 +14,7 @@ import { waitingDecisions } from "../../model/waiting-decisions"
 import type { DraftImage } from "../../model/draft-images"
 import { canChange, formHeld, waitingOn } from "../../application/usecases/sharing"
 import { createSelector } from "@reduxjs/toolkit"
+import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { LOCAL_GATEWAY_ID, readsFrom } from "../../model/gateway-id"
 import {
   type Channel,
@@ -104,6 +105,11 @@ export const selectGateway = (state: Root, gatewayId: string) =>
   entry(state.workspace.gateways, gatewayId)
 export const selectHasMultipleGateways = (state: Root) =>
   Object.keys(state.workspace.gateways).length > 1
+export const selectActiveGatewayId = (state: Root) => state.workspace.activeGatewayId
+export const selectOrganizationGatewayIds = createSelector(
+  [(state: Root) => state.workspace.organizationGatewayIds],
+  (ids): ReadonlySet<string> => new Set(ids),
+)
 export const selectChrome = (state: Root): Chrome => state.workspace.chrome
 /** Whether the sidebar is drawn: the person's choice, unless the window folded it for room. */
 export const selectSidebarOpen = (state: Root) =>
@@ -171,8 +177,28 @@ export const selectShareCanChange = (state: Root) => {
 /** The change the share dialog waits on, this session's or another's (`waitingOn`, D6). */
 export const selectShareWaitingOn = (state: Root) => waitingOn(state.workspace)
 export const selectPanes = (state: Root) => state.workspace.panes
-export const selectSections = (state: Root) => state.workspace.sections
-export const selectChannels = (state: Root) => state.workspace.channels
+export const selectSections = createSelector(
+  [
+    (state: Root) => state.workspace.sections,
+    selectActiveGatewayId,
+    selectOrganizationGatewayIds,
+  ],
+  (sections, activeGatewayId, orgIds) =>
+    sections.filter((section) =>
+      belongsToActiveWorkspace(section.gatewayId, activeGatewayId, orgIds),
+    ),
+)
+export const selectChannels = createSelector(
+  [
+    (state: Root) => state.workspace.channels,
+    selectActiveGatewayId,
+    selectOrganizationGatewayIds,
+  ],
+  (channels, activeGatewayId, orgIds) =>
+    channels.filter((channel) =>
+      belongsToActiveWorkspace(channel.gatewayId, activeGatewayId, orgIds),
+    ),
+)
 const selectSessions = (state: Root) => state.workspace.sessions
 
 export const selectSession = (
@@ -282,7 +308,13 @@ export const selectTranscriptFailure = (
 export const selectChannel = (state: Root, channelId: string): Channel | undefined =>
   channelOf(state.workspace, channelId)
 
-const listed = createSelector([selectSessions], (sessions) => Object.values(sessions))
+const listed = createSelector(
+  [selectSessions, selectActiveGatewayId, selectOrganizationGatewayIds],
+  (sessions, activeGatewayId, orgIds) =>
+    Object.values(sessions).filter((session) =>
+      belongsToActiveWorkspace(session.gatewayId, activeGatewayId, orgIds),
+    ),
+)
 
 /** Every decision waiting on the person, across chats: the Decisions view's queue. */
 export const selectWaitingDecisions = createSelector([listed], waitingDecisions)

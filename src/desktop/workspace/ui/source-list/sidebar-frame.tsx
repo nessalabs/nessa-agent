@@ -8,6 +8,7 @@ import {
 import { IdentityFooter } from "../chrome/identity-footer"
 import { PlacesList, useSidebarView } from "../chrome/sidebar-view"
 import { useSidebarPeek } from "../workspace-frame"
+import { WorkspaceSwitcher } from "../workspace-switcher"
 import "./source-list.css"
 
 function departures(peek: EdgePeekControls | null) {
@@ -51,6 +52,7 @@ export function SidebarFrame({
           ? {}
           : peek?.holders)}
     >
+      <WorkspaceSwitcher />
       <div className="workspace-sidebar-tasks" hidden={places || undefined}>
         {children}
       </div>

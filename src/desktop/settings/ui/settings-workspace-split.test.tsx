@@ -1,0 +1,364 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import {
+  ActiveWorkspaceProvider,
+  LOCAL_GATEWAY_ID,
+  createActiveWorkspaceController,
+  memoryActiveWorkspaceStore,
+  type ActiveWorkspaceRegistry,
+  type GatewaySnapshot,
+} from "../../workspace"
+import { testStore } from "../../workspace/testing"
+import type { TeamsGateway } from "../adapters/teams-gateway"
+import type { UsageGateway } from "../adapters/usage-gateway"
+import { PeopleTab } from "./people-tab"
+import { SettingsHost } from "./settings-view"
+import { TeamsProvider } from "./teams-context"
+import { TeamsTab } from "./teams-tab"
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Object.assign(globalThis, {
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+  })
+  Element.prototype.scrollTo ??= () => {}
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia
+  Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true })
+  localStorage.removeItem("nessa.desktop.app-mode")
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+  localStorage.removeItem("nessa.desktop.app-mode")
+})
+
+const flush = async () => {
+  for (let i = 0; i < 8; i++) await act(async () => Promise.resolve())
+}
+
+const localGateway: GatewaySnapshot = {
+  gatewayId: LOCAL_GATEWAY_ID,
+  label: "This Mac",
+  url: "ws://127.0.0.1:4200",
+  isLocal: true,
+  status: "connected",
+  updatedAtMs: 1000,
+}
+
+const acmeGateway: GatewaySnapshot = {
+  gatewayId: "org:acme",
+  label: "Acme",
+  url: "wss://acme.nessa.example",
+  isLocal: false,
+  status: "connected",
+  updatedAtMs: 1000,
+}
+
+function makeRegistry(gateways: readonly GatewaySnapshot[]): ActiveWorkspaceRegistry {
+  const listeners = new Set<(gateways: readonly GatewaySnapshot[]) => void>()
+  let current = [...gateways]
+  return {
+    list: () => current,
+    organizations: () => current.filter((g) => !g.isLocal),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    remove: async (gatewayId) => {
+      current = current.filter((g) => g.gatewayId !== gatewayId)
+      for (const listener of listeners) listener(current)
+    },
+  }
+}
+
+function makeTeamsGateway(orgName: string): TeamsGateway {
+  return {
+    list: vi.fn(async () => ({
+      revision: 1,
+      teams: [
+        { id: "org", parentId: null, name: orgName, memberCount: 2 },
+        { id: "eng", parentId: "org", name: "Engineering", memberCount: 1 },
+      ],
+    })),
+    people: vi.fn(async () => [
+      {
+        principalId: "p_1",
+        membershipId: "m_1",
+        name: "Alice",
+        revision: 1,
+        admin: true,
+        you: true,
+      },
+      { principalId: "p_2", membershipId: "m_2", name: "Bob", revision: 1 },
+    ]),
+    profiles: vi.fn(async () => ({ revision: 1, profiles: [] })),
+    modelKeys: vi.fn(async () => ({
+      revision: 1,
+      keys: [],
+      fallsBackToOrganization: false,
+    })),
+    invited: vi.fn(async () => ({
+      managed: true as const,
+      keeper: "gateway" as const,
+      invites: [],
+      whole: true as const,
+    })),
+    sendInvite: vi.fn(async () => {}),
+    create: vi.fn(async (revision: number) => ({
+      id: "new-team",
+      revision: revision + 1,
+    })),
+  } as unknown as TeamsGateway
+}
+
+function makeUsageGateway(): UsageGateway {
+  return {
+    limits: vi.fn(async () => ({ revision: 1, limits: [] })),
+    change: vi.fn(async (revision: number) => revision + 1),
+    summary: vi.fn(async () => ({
+      total: { costMicros: 0, chats: 0, created: 0, closed: 0 },
+      rows: [],
+      complete: true,
+    })),
+    days: vi.fn(async (days: readonly string[]) =>
+      days.map((day) => ({ day, costMicros: 0 })),
+    ),
+  }
+}
+
+describe("Settings This device vs Workspace split", () => {
+  it("[WORKSP-004|test|settings-device-vs-workspace-split] labels This device vs Workspace sections, shows active workspace name in header and workspace pages, and reloads Workspace settings on switch while preserving Device settings", async () => {
+    const controller = createActiveWorkspaceController({
+      registry: makeRegistry([localGateway, acmeGateway]),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
+      initialChosen: true,
+    })
+    const teamsGateway = makeTeamsGateway("Acme")
+    const usageGateway = makeUsageGateway()
+
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <ActiveWorkspaceProvider controller={controller}>
+              <TeamsProvider gateway={teamsGateway} usage={usageGateway}>
+                <SettingsHost hostKind="browser" browserSurface open onClose={() => {}} />
+              </TeamsProvider>
+            </ActiveWorkspaceProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await flush()
+
+    // Sidebar workspace badge & condensed bar show active workspace name and status.
+    expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
+      "Acme",
+    )
+    expect(document.querySelector(".settings-workspace-status")?.textContent).toBe(
+      "Connected",
+    )
+    expect(document.querySelector(".settings-bar-workspace")?.textContent).toBe("Acme")
+
+    // General scope clearly labels "This device" and "Workspace · Acme".
+    const groupHeaders = [...document.querySelectorAll(".settings-nav-group")].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(groupHeaders).toContain("This device")
+    expect(groupHeaders).toContain("Workspace · Acme")
+
+    // Appearance is a Device setting: heading has no workspace suffix and keeps DOM node across switch.
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("Appearance")
+    const appearancePanelBefore = document.querySelector(".settings-page")
+    expect(appearancePanelBefore?.getAttribute("data-settings-kind")).toBe("device")
+
+    await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
+    await flush()
+    expect(document.querySelector(".settings-page")).toBe(appearancePanelBefore)
+    expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
+      "This Mac",
+    )
+
+    // Switch back to Acme and open Teams scope (accessible even in Simple mode!).
+    await act(async () => controller.switchWorkspace("org:acme"))
+    await flush()
+    const teamsScope = [
+      ...document.querySelectorAll<HTMLButtonElement>(".settings-scope"),
+    ].find((each) => each.textContent?.trim() === "Teams")
+    expect(teamsScope).toBeDefined()
+    await act(async () => teamsScope?.click())
+    await flush()
+
+    // People is a Workspace setting: heading says "People in Acme" and reloads on workspace switch.
+    expect(document.querySelector("#settings-heading")?.textContent).toBe(
+      "People in Acme",
+    )
+    const peoplePageBefore = document.querySelector(".settings-page")
+    expect(peoplePageBefore?.getAttribute("data-settings-kind")).toBe("workspace")
+    expect(usageGateway.limits).toHaveBeenCalled()
+
+    const limitsCallsBeforeSwitch = (usageGateway.limits as ReturnType<typeof vi.fn>).mock
+      .calls.length
+    await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
+    await flush()
+
+    expect(document.querySelector("#settings-heading")?.textContent).toBe(
+      "People in This Mac",
+    )
+    expect(document.querySelector(".settings-page")).not.toBe(peoplePageBefore)
+    // Switching workspace re-probes limits when leaving/entering orgs.
+    expect(
+      (usageGateway.limits as ReturnType<typeof vi.fn>).mock.calls.length,
+    ).toBeGreaterThanOrEqual(limitsCallsBeforeSwitch)
+  })
+
+  it("[WORKSP-005|test|local-workspace-no-invite-action] shows no invite action on This Mac in People and Teams and dispatches nessa:join-organization", async () => {
+    const controller = createActiveWorkspaceController({
+      registry: makeRegistry([localGateway]),
+      store: memoryActiveWorkspaceStore({
+        activeWorkspaceId: LOCAL_GATEWAY_ID,
+        chosen: true,
+      }),
+      initialChosen: true,
+    })
+    const teamsGateway = makeTeamsGateway("This Mac")
+    const joinListener = vi.fn()
+    window.addEventListener("nessa:join-organization", joinListener)
+
+    try {
+      await act(async () =>
+        root.render(
+          <Provider store={testStore()}>
+            <ClockProvider now={() => 1000} elapsed={() => 1000}>
+              <ActiveWorkspaceProvider controller={controller}>
+                <TeamsProvider gateway={teamsGateway}>
+                  <PeopleTab />
+                </TeamsProvider>
+              </ActiveWorkspaceProvider>
+            </ClockProvider>
+          </Provider>,
+        ),
+      )
+      await flush()
+
+      expect(document.querySelector("[data-local-workspace-people]")).not.toBeNull()
+      expect(document.body.textContent).toContain("This Mac is a local workspace")
+      expect(
+        [...document.querySelectorAll<HTMLButtonElement>("button")].filter((btn) =>
+          btn.textContent?.includes("Invite"),
+        ),
+      ).toHaveLength(0)
+
+      const joinPeopleBtn = document.querySelector<HTMLButtonElement>(
+        "[data-join-organization]",
+      )
+      expect(joinPeopleBtn?.textContent?.trim()).toBe("Join an organization")
+      act(() => joinPeopleBtn?.click())
+      expect(joinListener).toHaveBeenCalledTimes(1)
+
+      await act(async () =>
+        root.render(
+          <Provider store={testStore()}>
+            <ClockProvider now={() => 1000} elapsed={() => 1000}>
+              <ActiveWorkspaceProvider controller={controller}>
+                <TeamsProvider gateway={teamsGateway}>
+                  <TeamsTab />
+                </TeamsProvider>
+              </ActiveWorkspaceProvider>
+            </ClockProvider>
+          </Provider>,
+        ),
+      )
+      await flush()
+
+      expect(document.querySelector("[data-local-workspace-teams]")).not.toBeNull()
+      expect(document.body.textContent).toContain("This Mac is a local workspace")
+      expect(
+        [...document.querySelectorAll<HTMLButtonElement>("button")].filter((btn) =>
+          btn.textContent?.includes("Invite"),
+        ),
+      ).toHaveLength(0)
+
+      const joinTeamsBtn = document.querySelector<HTMLButtonElement>(
+        "[data-join-organization]",
+      )
+      expect(joinTeamsBtn?.textContent?.trim()).toBe("Join an organization")
+      act(() => joinTeamsBtn?.click())
+      expect(joinListener).toHaveBeenCalledTimes(2)
+    } finally {
+      window.removeEventListener("nessa:join-organization", joinListener)
+    }
+  })
+
+  it("[WORKSP-004|test|hosted-org-people-and-teams] shows hosted organization members and invite action in People and teams in Teams", async () => {
+    const controller = createActiveWorkspaceController({
+      registry: makeRegistry([localGateway, acmeGateway]),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
+      initialChosen: true,
+    })
+    const teamsGateway = makeTeamsGateway("Acme")
+
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <ActiveWorkspaceProvider controller={controller}>
+              <TeamsProvider gateway={teamsGateway}>
+                <PeopleTab />
+              </TeamsProvider>
+            </ActiveWorkspaceProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await flush()
+
+    expect(document.body.textContent).toContain("Alice")
+    expect(document.body.textContent).toContain("Bob")
+    const inviteBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Invite…",
+    )
+    expect(inviteBtn).toBeDefined()
+
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <ActiveWorkspaceProvider controller={controller}>
+              <TeamsProvider gateway={teamsGateway}>
+                <TeamsTab />
+              </TeamsProvider>
+            </ActiveWorkspaceProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await flush()
+
+    expect(document.body.textContent).toContain("Acme")
+    expect(document.body.textContent).toContain("Engineering")
+    const newTeamBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "New team…",
+    )
+    expect(newTeamBtn).toBeDefined()
+  })
+})

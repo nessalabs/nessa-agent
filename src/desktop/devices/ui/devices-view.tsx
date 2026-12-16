@@ -35,7 +35,7 @@ import { AddOrganization } from "./add-organization"
 import type { AwsSetupView } from "@nessa/client"
 import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
-import { MacOrganization } from "../../org-link"
+import { MacOrganization, useOrgLink, type OrgLink } from "../../org-link"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { hasNativeHost } from "../../../host"
@@ -50,7 +50,11 @@ import "./devices.css"
 import { BackButton } from "./back-button"
 import { DevicesGatewayContext as Gateway } from "./devices-context"
 import { AddSshHost, SshHostPage, sshHostStatus, useSshHosts } from "./ssh-hosts"
-import type { SshHostRow } from "../../workspace"
+import {
+  useActiveWorkspace,
+  useActiveWorkspaceController,
+  type SshHostRow,
+} from "../../workspace"
 
 /** What the page last read. `undefined`: not answered yet. */
 interface Read {
@@ -124,6 +128,7 @@ export default function DevicesView() {
   const devices = useDevices(gateway)
   const [page, setPage] = useState<Page>({ kind: "list" })
   const registry = useGatewayRegistry()
+  const activeWorkspaceController = useActiveWorkspaceController()
   const addsSshHosts = useFeature("ssh-hosts")
   const ssh = useSshHosts(true, addsSshHosts)
   if (!gateway)
@@ -143,7 +148,10 @@ export default function DevicesView() {
         openInBrowser={openOrganizationSignIn}
         address={page.address}
         onBack={() => setPage({ kind: "add" })}
-        onDone={list}
+        onDone={(gatewayId) => {
+          if (gatewayId) activeWorkspaceController?.joinSucceeded(gatewayId)
+          list()
+        }}
       />
     )
   if (page.kind === "add-aws" && gateway.awsSetup)
@@ -257,6 +265,33 @@ const plus = (
   </svg>
 )
 
+/** Reads the linked organization name from the local Mac's org-link status, if linked. */
+function useLinkedOrganizationName(orgLink: OrgLink | undefined): string | undefined {
+  const [name, setName] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (!orgLink) {
+      setName(undefined)
+      return
+    }
+    let live = true
+    const read = async () => {
+      try {
+        const { link } = await (await orgLink.ports.mac()).org.linkStatus()
+        if (live) setName(link?.organizationName)
+      } catch {
+        if (live) setName(undefined)
+      }
+    }
+    void read()
+    const stop = orgLink.ports.onOrganizations(() => void read())
+    return () => {
+      live = false
+      stop()
+    }
+  }, [orgLink])
+  return name
+}
+
 function DevicesList({
   read,
   aws,
@@ -279,6 +314,11 @@ function DevicesList({
   onAdd: () => void
 }) {
   const [asked, setAsked] = useState<IntroducedPhone | null>(null)
+  const orgLink = useOrgLink()
+  const activeWorkspace = useActiveWorkspace()
+  const linkedOrgName = useLinkedOrganizationName(orgLink)
+  const hubWorkspace =
+    linkedOrgName ?? (activeWorkspace?.isLocal ? activeWorkspace.activeLabel : "This Mac")
   const loaded = read.hub !== undefined
   return (
     <div className="devices-page" data-devices-page="list">
@@ -307,7 +347,7 @@ function DevicesList({
         <DelayedLoading />
       ) : (
         <>
-          <HubSection hub={read.hub ?? null} />
+          <HubSection hub={read.hub ?? null} workspace={hubWorkspace} />
           <MacOrganization />
           <section className="devices-section" aria-label="Your devices">
             <div className="devices-grid" data-devices-list>
@@ -318,7 +358,7 @@ function DevicesList({
                   onOpen={setAsked}
                 />
               ))}
-              <SshHostTiles rows={sshHosts} onOpen={onSshHost} />
+              <SshHostTiles rows={sshHosts} workspace={hubWorkspace} onOpen={onSshHost} />
               <CloudTiles boat={read.cloud} seen={read} onOpen={onCloud} />
               {aws && <AwsTile open={aws} onOpen={onAws} />}
               <LinkedTiles linked={read.linked} />
@@ -348,7 +388,7 @@ function DelayedLoading() {
   ) : null
 }
 
-function HubSection({ hub }: { hub: HubCard | null }) {
+function HubSection({ hub, workspace }: { hub: HubCard | null; workspace: string }) {
   return (
     <section className="devices-hub" aria-labelledby="devices-hub-name" data-devices-hub>
       <DeviceFigure kind="desktop" className="devices-hub-figure" />
@@ -358,6 +398,9 @@ function HubSection({ hub }: { hub: HubCard | null }) {
           <Dot status="online" />
         </h2>
         <p className="devices-muted">{hub ? `${hub.system} · your hub` : "Your hub"}</p>
+        <p className="devices-muted" data-devices-workspace={workspace}>
+          Workspace: {workspace}
+        </p>
       </div>
       {hub ? (
         <div className="devices-stats">
@@ -469,9 +512,11 @@ function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | unde
 
 function SshHostTiles({
   rows,
+  workspace,
   onOpen,
 }: {
   rows: readonly SshHostRow[]
+  workspace: string
   onOpen: (alias: string) => void
 }) {
   return rows.map((row) => (
@@ -482,6 +527,7 @@ function SshHostTiles({
       kind={row.version ? `SSH host · Nessa ${row.version}` : "SSH host"}
       status={sshHostStatus(row)}
       said={row.said}
+      footer={<span data-devices-workspace={workspace}>Workspace: {workspace}</span>}
       onClick={() => onOpen(row.alias)}
       data-devices-ssh-host={row.alias}
       data-ssh-host-state={row.state}

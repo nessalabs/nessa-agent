@@ -13,7 +13,11 @@ import "./teams.css"
 
 export type AddPeopleInvite =
   | { readonly status: "managed"; readonly onInvite: (email?: string) => void }
-  | { readonly status: "unmanaged"; readonly reason: UnmanagedReason }
+  | {
+      readonly status: "unmanaged"
+      readonly reason: UnmanagedReason
+      readonly onJoinOrganization?: () => void
+    }
 
 function unmanagedInviteText(reason: UnmanagedReason): string {
   switch (reason) {
@@ -165,6 +169,18 @@ export function AddPeopleDialog({
                   }
                 >
                   {trimmed.includes("@") ? `Invite ${trimmed}…` : "Invite someone…"}
+                </Button>
+              ) : invite?.status === "unmanaged" &&
+                invite.reason === "local" &&
+                invite.onJoinOrganization ? (
+                <Button
+                  variant="tinted"
+                  size="30"
+                  disabled={sending}
+                  data-join-organization=""
+                  onClick={invite.onJoinOrganization}
+                >
+                  Join an organization
                 </Button>
               ) : null}
             </div>

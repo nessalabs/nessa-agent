@@ -19,11 +19,14 @@ import { EdgePeekStrip } from "../../ui/edge-peek-strip"
 import { settingsSidebar } from "../model/settings-sidebar"
 import {
   categoryGroup,
-  settingsCategory,
+  settingsCategoryKind,
+  settingsKindLabel,
+  settingsPageTitle,
   settingsResultKey,
   settingsScope,
   settingsScopes,
   type SettingsCategoryId,
+  type SettingsCategoryKind,
   type SettingsMatch,
   type SettingsScopeId,
   type SettingsTab,
@@ -65,6 +68,10 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     browserSurface,
     theme,
     onClose,
+    activeWorkspaceId,
+    workspaceName,
+    isLocalWorkspace,
+    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -99,6 +106,10 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     moveInResults,
   } = model
   const Page = settingsCategoryPages[category]
+  const kind = settingsCategoryKind(category)
+  const pageTitle = settingsPageTitle(category, workspaceName)
+  const pageEyebrow = settingsKindLabel(kind, workspaceName)
+  const pageKey = kind === "workspace" ? `${category}:${activeWorkspaceId}` : category
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
   const scopeListRef = useRef<HTMLDivElement>(null)
   // Where the UI kit's layers opened from a page land — a modal, a menu, a
@@ -196,6 +207,26 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
         >
           <nav className="settings-glass" aria-label="Settings categories">
             <div className="settings-sidebar-top">
+              <div
+                className="settings-workspace-badge"
+                data-settings-workspace={activeWorkspaceId}
+                data-local={isLocalWorkspace || undefined}
+              >
+                <DesktopIcon
+                  name={isLocalWorkspace ? "workspace" : "cloudDevice"}
+                  className="settings-workspace-icon"
+                />
+                <span className="settings-workspace-name">{workspaceName}</span>
+                {workspaceStatus ? (
+                  <span
+                    className="settings-workspace-status"
+                    data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
+                  >
+                    {workspaceStatus}
+                  </span>
+                ) : null}
+              </div>
+
               <div
                 ref={scopeListRef}
                 className="settings-scopes"
@@ -301,21 +332,36 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             ) : (
               <ul className="settings-nav">
                 {categories.map((item, index) => {
+                  const itemKind = settingsCategoryKind(item.id)
                   const group = categoryGroup(item.id)
-                  const previous =
-                    index > 0 ? categoryGroup(categories[index - 1].id) : undefined
-                  const showGroup = group !== undefined && group !== previous
+                  const sectionLabel =
+                    group === "App" ? "App" : settingsKindLabel(itemKind, workspaceName)
+                  const prevItem = index > 0 ? categories[index - 1] : undefined
+                  const prevSectionLabel = prevItem
+                    ? categoryGroup(prevItem.id) === "App"
+                      ? "App"
+                      : settingsKindLabel(
+                          settingsCategoryKind(prevItem.id),
+                          workspaceName,
+                        )
+                    : undefined
+                  const showSection = sectionLabel !== prevSectionLabel
                   return (
                     <Fragment key={item.id}>
-                      {showGroup ? (
-                        <li className="settings-nav-group" role="presentation">
-                          {group}
+                      {showSection ? (
+                        <li
+                          className="settings-nav-group"
+                          data-settings-kind={itemKind}
+                          role="presentation"
+                        >
+                          {sectionLabel}
                         </li>
                       ) : null}
                       <li>
                         <button
                           type="button"
                           className="settings-nav-item"
+                          data-settings-kind={itemKind}
                           aria-current={item.id === category ? "page" : undefined}
                           onClick={() => chooseCategory(item.id)}
                         >
@@ -352,14 +398,22 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
           {/* The page's drag strip; its title shows once the masthead's has scrolled away. */}
           <div className="settings-bar" data-tauri-drag-region>
             <span className="settings-bar-title" aria-hidden="true">
-              {settingsCategory(category).label}
+              {pageTitle}
+            </span>
+            <span
+              className="settings-bar-workspace"
+              data-settings-bar-workspace={activeWorkspaceId}
+            >
+              {workspaceName}
             </span>
           </div>
           <div ref={scrollRef} className="settings-scroll">
             <SettingsGroupSurface.Provider value="card">
               <SettingsPage
-                key={category}
-                category={category}
+                key={pageKey}
+                title={pageTitle}
+                eyebrow={pageEyebrow}
+                kind={kind}
                 tab={tab}
                 tabs={tabsShown ? tabs : undefined}
                 onTab={showTab}
@@ -382,24 +436,25 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
 const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
 
 function SettingsPage({
-  category,
+  title,
+  eyebrow,
+  kind,
   tab,
   tabs,
   onTab,
   children,
 }: {
-  category: SettingsCategoryId
+  title: string
+  eyebrow: string
+  kind: SettingsCategoryKind
   tab: SettingsTabId
   tabs: readonly SettingsTab[] | undefined
   onTab: (tab: SettingsTab) => void
   children: ReactNode
 }) {
   return (
-    <div className="settings-column settings-page">
-      <SettingsMasthead
-        title={settingsCategory(category).label}
-        headingId="settings-heading"
-      >
+    <div className="settings-column settings-page" data-settings-kind={kind}>
+      <SettingsMasthead title={title} eyebrow={eyebrow} headingId="settings-heading">
         {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
       </SettingsMasthead>
       <div

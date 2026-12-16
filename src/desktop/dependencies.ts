@@ -216,6 +216,9 @@ import {
   terminalGateway,
   type TerminalClient,
   createGatewayRegistry,
+  createActiveWorkspaceController,
+  localStorageActiveWorkspaceStore,
+  type ActiveWorkspaceStore,
   type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
   parseQualifiedId,
@@ -387,6 +390,10 @@ export function createDesktopDependencies(
     channels?: WorkspaceDependencies["channels"]
     /** Injectable storage for persisted remote gateways (tests). */
     gatewayStore?: RemoteGatewayStore
+    /** Injectable storage for persisted active workspace choice (tests). */
+    activeWorkspaceStore?: ActiveWorkspaceStore
+    /** Override initial first-launch workspace chosen state (tests/fixtures). */
+    initialWorkspaceChosen?: boolean
     /** Injectable connector for remote gateways (tests). */
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
@@ -504,6 +511,24 @@ export function createDesktopDependencies(
           },
         })
       : undefined
+  const activeWorkspace = gatewayRegistry
+    ? createActiveWorkspaceController({
+        registry: gatewayRegistry,
+        store: options.activeWorkspaceStore ?? localStorageActiveWorkspaceStore(),
+        initialChosen: options.initialWorkspaceChosen,
+      })
+    : undefined
+  /**
+   * Single workspace-scoped gateway seam (#2242): routes Workspace Settings
+   * adapters to the active workspace's gateway (local `source.connected()` on
+   * This Mac, or `gatewayRegistry.remoteClient(id)` on a joined organization).
+   */
+  const activeWorkspaceClient = async (): Promise<WindowGatewayClient> => {
+    if (!source) throw new Error("No gateway connected.")
+    const id = activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID
+    if (id === LOCAL_GATEWAY_ID || !gatewayRegistry) return source.connected()
+    return (await gatewayRegistry.remoteClient(id)) as WindowGatewayClient
+  }
   const toasts = createToasts({ now, after })
   const sshHosts =
     source && gatewayRegistry && options.sshHostOps
@@ -655,11 +680,12 @@ export function createDesktopDependencies(
     ...(artifactDrafts ? { artifactDrafts } : {}),
     ...(apps?.sandbox ? { pageSandbox: apps.sandbox } : {}),
     gatewayRegistry,
+    activeWorkspace,
     readinessClient: () => readinessClient,
     signInToProvider: terminalSignIn?.signIn,
     providerLoginAvailable: terminalSignIn?.available,
     mcpServers: source
-      ? mcpServersGateway({ connected: () => source.connected(), after })
+      ? mcpServersGateway({ connected: activeWorkspaceClient, after })
       : undefined,
     linkedDevices,
     devices,
@@ -671,10 +697,10 @@ export function createDesktopDependencies(
         ? launchSourcesGateway({ connected: () => source.connected() })
         : undefined,
     agentRuntimes: source
-      ? agentRuntimesGateway({ connected: () => source.connected() })
+      ? agentRuntimesGateway({ connected: activeWorkspaceClient })
       : undefined,
     decisionSettings: source
-      ? decisionSettingsGateway({ connected: () => source.connected() })
+      ? decisionSettingsGateway({ connected: activeWorkspaceClient })
       : undefined,
     terminalResume: source
       ? terminalResumeGateway({ connected: () => source.connected() })
@@ -684,21 +710,18 @@ export function createDesktopDependencies(
       : undefined,
     vault: options.vault ?? (source ? gatewayVault(() => source.connected()) : undefined),
     boat: source
-      ? boatGateway(
-          () => source.connected(),
-          options.openInBrowser ?? openInBrowser(false),
-        )
+      ? boatGateway(activeWorkspaceClient, options.openInBrowser ?? openInBrowser(false))
       : undefined,
     nessaCloud: source
       ? nessaCloudGateway(
-          () => source.connected(),
+          activeWorkspaceClient,
           options.openInBrowser ?? openInBrowser(false),
         )
       : undefined,
     nessaCloudWebhooks: source
-      ? nessaCloudWebhooksGateway(() => source.connected())
+      ? nessaCloudWebhooksGateway(activeWorkspaceClient)
       : undefined,
-    replyStyle: source ? replyStyleGateway(() => source.connected()) : undefined,
+    replyStyle: source ? replyStyleGateway(activeWorkspaceClient) : undefined,
     cloudPlaces:
       source && gatewayRegistry
         ? cloudPlaces({
@@ -710,12 +733,8 @@ export function createDesktopDependencies(
           })
         : undefined,
     installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
-    teams: source
-      ? teamsGateway({ connected: () => source.connected(), newId })
-      : undefined,
-    usage: source
-      ? usageGateway({ connected: () => source.connected(), newId })
-      : undefined,
+    teams: source ? teamsGateway({ connected: activeWorkspaceClient, newId }) : undefined,
+    usage: source ? usageGateway({ connected: activeWorkspaceClient, newId }) : undefined,
     shares: source
       ? sharesGateway({
           connected: () => source.connected(),
@@ -727,14 +746,14 @@ export function createDesktopDependencies(
     orgLink,
     reached,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
-    agent37: source ? agent37Gateway(() => source.connected()) : undefined,
-    github: source ? githubGateway({ connected: () => source.connected() }) : undefined,
+    agent37: source ? agent37Gateway(activeWorkspaceClient) : undefined,
+    github: source ? githubGateway({ connected: activeWorkspaceClient }) : undefined,
     githubFeed: source
       ? githubFeedGateway({ connected: () => source.connected() })
       : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     voiceKey: source
-      ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
+      ? watchedVoiceKey(voiceKeyGateway(activeWorkspaceClient))
       : undefined,
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.

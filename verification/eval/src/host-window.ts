@@ -7,7 +7,12 @@ export const HOST_PAGE = "/desktop.html"
 
 export async function openHostPage(
   page: Page,
-  options: { readonly url: string; readonly credential: string },
+  options: {
+    readonly url: string
+    readonly credential: string
+    readonly firstLaunch?: boolean
+    readonly engine?: "chromium" | "webkit"
+  },
 ): Promise<void> {
   await page.addInitScript(gatewayHost, {
     endpoint: options.url.replace(/^http/, "ws"),
@@ -15,6 +20,34 @@ export async function openHostPage(
     notices: true,
     zoomSteps: zoom.steps,
   })
+  if (options.firstLaunch !== true) {
+    await page.addInitScript(() => {
+      try {
+        if (window.localStorage.getItem("nessa.desktop.activeWorkspace.v1") === null) {
+          window.localStorage.setItem(
+            "nessa.desktop.activeWorkspace.v1",
+            JSON.stringify({ activeWorkspaceId: "local", chosen: true }),
+          )
+        }
+      } catch (error) {
+        void error
+      }
+    })
+  }
+  if (options.engine === "webkit") {
+    await page.route(`${options.url}${HOST_PAGE}`, async (route) => {
+      const response = await route.fetch()
+      const headers = { ...response.headers() }
+      const csp = headers["content-security-policy"]
+      if (csp) {
+        headers["content-security-policy"] = csp.replace(
+          "connect-src ",
+          "connect-src http://127.0.0.1:* ws://127.0.0.1:* ",
+        )
+      }
+      await route.fulfill({ response, headers })
+    })
+  }
   await page.goto(`${options.url}${HOST_PAGE}`, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,

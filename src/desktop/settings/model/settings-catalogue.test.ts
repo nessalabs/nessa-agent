@@ -8,7 +8,10 @@ import {
   setting,
   settingsCategories,
   settingsCategory,
+  settingsCategoryKind,
   settingsEntries,
+  settingsKindLabel,
+  settingsPageTitle,
   settingsScopes,
   settingsTab,
   showsTabs,
@@ -185,6 +188,46 @@ describe("the settings catalogue", () => {
 
   it("names every category by its label", () => {
     expect(settingsCategory("privacy").label).toBe("Privacy & Permissions")
+  })
+
+  it("[WORKSP-004|test|settings-device-vs-workspace-split] classifies every category as device or workspace and formats kind and page titles", () => {
+    const deviceIds = settingsCategories
+      .filter((category) => settingsCategoryKind(category.id) === "device")
+      .map((category) => category.id)
+    const workspaceIds = settingsCategories
+      .filter((category) => settingsCategoryKind(category.id) === "workspace")
+      .map((category) => category.id)
+
+    expect(deviceIds).toEqual([
+      "appearance",
+      "workspace",
+      "terminal",
+      "browser",
+      "security",
+      "devices",
+      "privacy",
+      "advanced",
+      "about",
+    ])
+    expect(workspaceIds).toEqual([
+      "chat",
+      "accounts",
+      "agents",
+      "integrations",
+      "gateways",
+      "webhooks",
+      "people",
+      "teams",
+      "usage",
+    ])
+    expect(settingsKindLabel("device", "Acme")).toBe("This device")
+    expect(settingsKindLabel("workspace", "Acme")).toBe("Workspace · Acme")
+    expect(settingsKindLabel("workspace", "")).toBe("Workspace")
+    expect(settingsPageTitle("appearance", "Acme")).toBe("Appearance")
+    expect(settingsPageTitle("people", "Acme")).toBe("People in Acme")
+    expect(settingsPageTitle("teams", "Acme")).toBe("Teams in Acme")
+    expect(settingsPageTitle("usage", "Acme")).toBe("Usage & limits in Acme")
+    expect(settingsPageTitle("people", "This Mac")).toBe("People in This Mac")
   })
 })
 

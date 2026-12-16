@@ -6,6 +6,7 @@
  * index's, as the gateway listed them; moving one is `owner.transfer`.
  */
 import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
 import {
   ModelKeysSection,
   MoveOwnerDialog,
@@ -29,12 +30,13 @@ import {
   type TeamPerson,
 } from "../../teams"
 import {
+  LOCAL_GATEWAY_ID,
   readOwnerChoices,
   transferChannelOwner,
+  useActiveWorkspace,
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace"
-import { LOCAL_GATEWAY_ID } from "../../workspace/model/gateway-id"
 import { gatewayModels } from "../../workspace/application/workspace-state"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
 import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client"
@@ -51,8 +53,33 @@ const keyRefusalCode = (error: unknown): string | undefined =>
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"
 
+function dispatchJoinOrganization() {
+  window.dispatchEvent(new CustomEvent("nessa:join-organization"))
+}
+
 export function TeamsTab() {
   const gateway = useContext(TeamsContext)
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
+  if (activeWorkspace?.isLocal) {
+    return (
+      <div className="settings-local-workspace" data-local-workspace-teams="">
+        <p>
+          {activeLabel} is a local workspace with no one else to add. Join an organization
+          to create shared teams and invite teammates.
+        </p>
+        <Button
+          variant="inverse"
+          size="30"
+          data-join-organization=""
+          onClick={dispatchJoinOrganization}
+        >
+          Join an organization
+        </Button>
+      </div>
+    )
+  }
   if (!gateway)
     return (
       <div className="settings-empty">
@@ -60,7 +87,13 @@ export function TeamsTab() {
         <p>Connect a gateway to view teams.</p>
       </div>
     )
-  return <Teams gateway={gateway} />
+  return (
+    <Teams
+      key={activeWorkspaceId}
+      gateway={gateway}
+      activeWorkspaceId={activeWorkspaceId}
+    />
+  )
 }
 
 type Invites = ReturnType<typeof useInvites>
@@ -80,10 +113,16 @@ function WithInvites({
   return children(useInvites({ read, send, now, enabled }))
 }
 
-function Teams({ gateway }: { gateway: TeamsGateway }) {
+function Teams({
+  gateway,
+  activeWorkspaceId,
+}: {
+  gateway: TeamsGateway
+  activeWorkspaceId: string
+}) {
   const [list, reread] = useTeamRead(
     useCallback(() => gateway.list(), [gateway]),
-    "teams",
+    `teams:${activeWorkspaceId}`,
   )
   const [open, setOpen] = useState<{ id: string; made?: boolean } | undefined>()
   const [subTeamInvites, setSubTeamInvites] = useState(false)
@@ -95,12 +134,12 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
   const channels = useWorkspaceSelector((state) => state.workspace.channels)
   const sessions = useWorkspaceSelector((state) => state.workspace.sessions)
   const models = useWorkspaceSelector((state) =>
-    gatewayModels(state.workspace, LOCAL_GATEWAY_ID),
+    gatewayModels(state.workspace, activeWorkspaceId),
   )
   const owned = useMemo(() => {
     const byTeam = new Map<string, OwnedWork[]>()
     for (const channel of channels) {
-      if ((channel.gatewayId ?? LOCAL_GATEWAY_ID) !== LOCAL_GATEWAY_ID) continue
+      if ((channel.gatewayId ?? LOCAL_GATEWAY_ID) !== activeWorkspaceId) continue
       if (channel.owner?.kind !== "group") continue
       const chats = Object.values(sessions).filter(
         (session) => session.channelId === channel.id,
@@ -109,7 +148,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
       byTeam.set(channel.owner.id, [...(byTeam.get(channel.owner.id) ?? []), work])
     }
     return byTeam
-  }, [channels, sessions])
+  }, [channels, sessions, activeWorkspaceId])
   const [people, rereadPeople] = useTeamRead(
     useCallback(
       () => (open ? gateway.people(open.id) : Promise.resolve([])),
@@ -250,6 +289,9 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
                 addPeopleInvite: {
                   status: "unmanaged" as const,
                   reason: invites.reason,
+                  ...(invites.reason === "local"
+                    ? { onJoinOrganization: dispatchJoinOrganization }
+                    : {}),
                 },
               }
             : {})}
@@ -334,6 +376,7 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
         <MoveWork
           channelId={movingWork.id}
           name={movingWork.name}
+          gatewayId={activeWorkspaceId}
           onDone={() => {
             setMoving(undefined)
             changed()
@@ -348,10 +391,12 @@ function Teams({ gateway }: { gateway: TeamsGateway }) {
 function MoveWork({
   channelId,
   name,
+  gatewayId,
   onDone,
 }: {
   channelId: string
   name: string
+  gatewayId: string
   onDone: () => void
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -360,11 +405,8 @@ function MoveWork({
       state.workspace.channels.find((channel) => channel.id === channelId)?.owner,
   )
   const [choices] = useTeamRead(
-    useCallback(
-      () => dispatch(readOwnerChoices({ gatewayId: LOCAL_GATEWAY_ID })),
-      [dispatch],
-    ),
-    channelId,
+    useCallback(() => dispatch(readOwnerChoices({ gatewayId })), [dispatch, gatewayId]),
+    `${gatewayId}:${channelId}`,
   )
   if (!owner) return null
   const shown: Shown<readonly OwnerChoice[]> =

@@ -19,7 +19,11 @@ import {
 import { waitHealthy } from "../src/gateway-health.ts"
 import { loadClient } from "../src/person.ts"
 import { systemProcesses } from "../src/process.ts"
-import { startHostedOidc, type HostedIdentityProvider } from "../src/hosted-oidc.ts"
+import {
+  startHostedOidc,
+  type HostedIdentityProvider,
+  type HostedOidcOptions,
+} from "../src/hosted-oidc.ts"
 import { waitFor } from "../src/wait.ts"
 
 const STOP_KILL_MS = 5_000
@@ -339,6 +343,7 @@ export async function startHostedOrgGateway(
     readonly executable: string
     readonly instance: string
     readonly environment?: Readonly<Record<string, string>>
+    readonly oidc?: HostedOidcOptions
   },
   abort: AbortSignal,
 ): Promise<HostedOrgGateway> {
@@ -351,7 +356,7 @@ export async function startHostedOrgGateway(
   let child: ChildProcessHandle | undefined
 
   try {
-    idp = await startHostedOidc()
+    idp = await startHostedOidc(options.oidc)
     const port = await freePort()
     const listenPort = await freePort()
     const env = gatewayEnvironment(

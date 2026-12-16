@@ -16,6 +16,7 @@ import {
 import {
   LOCAL_GATEWAY_ID,
   selectGatewayRuntimes,
+  useActiveWorkspace,
   useWorkspaceSelector,
 } from "../../workspace"
 import type {
@@ -56,8 +57,20 @@ export function useAgentRuntimesSource(options: {
   readonly newId: () => string
 }): AgentRuntimesSource | undefined {
   const { gateway, host, pickFile, newId } = options
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const effectiveHost: AgentRuntimesHost = useMemo(
+    () =>
+      activeWorkspace
+        ? {
+            kind: activeWorkspace.isLocal ? "local" : "remote",
+            name: activeWorkspace.activeLabel,
+          }
+        : host,
+    [activeWorkspace, host],
+  )
   const held = useWorkspaceSelector((state) =>
-    selectGatewayRuntimes(state, LOCAL_GATEWAY_ID),
+    selectGatewayRuntimes(state, activeWorkspaceId),
   )
   const [checks, setShownChecks] = useState<RuntimeChecks>(noChecks)
   const current = useRef<RuntimeChecks>(noChecks)
@@ -66,6 +79,10 @@ export function useAgentRuntimesSource(options: {
     current.current = step(current.current)
     setShownChecks(current.current)
   }, [])
+  useEffect(() => {
+    current.current = noChecks
+    setShownChecks(noChecks)
+  }, [activeWorkspaceId])
   useEffect(() => {
     latest.current = held
     if (held) update((now) => settled(now, held))
@@ -127,7 +144,7 @@ export function useAgentRuntimesSource(options: {
       return undefined
     }
     return {
-      host,
+      host: effectiveHost,
       names,
       listed: held !== undefined,
       agents: held?.statuses ?? [],
@@ -182,7 +199,7 @@ export function useAgentRuntimesSource(options: {
     gateway,
     held,
     checks,
-    host,
+    effectiveHost,
     pickFile,
     newId,
     update,

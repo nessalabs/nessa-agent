@@ -5,6 +5,7 @@ import { agentForProvider, type ComposerModel } from "../../model/composer-optio
 import { catalogModels, type ModelCatalog } from "../../model/model-catalog"
 import {
   DEFAULT_CHANNEL_ID,
+  LOCAL_GATEWAY_ID,
   parseQualifiedId,
   qualifyEntityId,
 } from "../model/gateway-id"
@@ -373,6 +374,10 @@ export interface WorkspaceState {
   readonly gateways: Readonly<
     Record<string, import("../model/gateway-id").GatewaySnapshot>
   >
+  /** Active workspace gateway ID, mirrored from `ActiveWorkspacePort` (#2242). */
+  readonly activeGatewayId: string
+  /** Joined organization gateway IDs (separate workspaces), mirrored from `ActiveWorkspacePort`. */
+  readonly organizationGatewayIds: readonly string[]
 }
 
 /**
@@ -593,6 +598,8 @@ export const initialWorkspace: WorkspaceState = {
   deleteAsked: null,
   shareChange: null,
   gateways: {},
+  activeGatewayId: LOCAL_GATEWAY_ID,
+  organizationGatewayIds: [],
 }
 
 /**
