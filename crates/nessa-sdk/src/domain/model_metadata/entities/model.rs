@@ -14,6 +14,7 @@ pub struct ModelMetadata {
     limits: TokenLimits,
     image_input: Option<ImageInputLimits>,
     effort_levels: Option<EffortLevels>,
+    provider_ids: Vec<String>,
 }
 impl ModelMetadata {
     pub fn new(
@@ -29,6 +30,7 @@ impl ModelMetadata {
             limits,
             image_input: None,
             effort_levels: None,
+            provider_ids: Vec::new(),
         }
     }
     /// The same model with its published image input limits. A model whose
@@ -64,6 +66,40 @@ impl ModelMetadata {
             ..self
         })
     }
+    /// The same model with the IDs other providers serve it under, most
+    /// preferred first. Each is 1 to 128 visible ASCII characters, appears
+    /// once, and differs from the model's own ID.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError::Invalid`] naming `provider ids` for an ID that breaks
+    /// one of those rules, or for more than 16 of them.
+    pub fn with_provider_ids(self, ids: Vec<String>) -> Result<Self, MetadataError> {
+        if ids.len() > 16 {
+            return Err(MetadataError::Invalid {
+                field: "provider ids",
+                reason: "at most 16",
+            });
+        }
+        for (index, id) in ids.iter().enumerate() {
+            if id.is_empty() || id.len() > 128 || !id.bytes().all(|b| b.is_ascii_graphic()) {
+                return Err(MetadataError::Invalid {
+                    field: "provider ids",
+                    reason: "each must be 1 to 128 visible ASCII characters",
+                });
+            }
+            if id == self.key.model_id() || ids[..index].contains(id) {
+                return Err(MetadataError::Invalid {
+                    field: "provider ids",
+                    reason: "each must be unique and differ from the model ID",
+                });
+            }
+        }
+        Ok(Self {
+            provider_ids: ids,
+            ..self
+        })
+    }
     pub fn key(&self) -> &ModelKey {
         &self.key
     }
@@ -88,5 +124,10 @@ impl ModelMetadata {
     /// choose, and none is invented.
     pub fn effort_levels(&self) -> Option<&EffortLevels> {
         self.effort_levels.as_ref()
+    }
+    /// The IDs other providers serve this model under, most preferred first.
+    /// Empty when none is recorded.
+    pub fn provider_ids(&self) -> &[String] {
+        &self.provider_ids
     }
 }

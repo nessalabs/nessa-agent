@@ -3294,6 +3294,7 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
             max_output_tokens: 4096,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_protocol::agents::AgentRegistry::compiled(),
     )

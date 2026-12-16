@@ -215,6 +215,43 @@ async fn instructions_reach_codex_through_its_own_configuration() {
 }
 
 #[tokio::test]
+async fn spec_catalog_035_an_existing_chat_is_sent_the_provider_id() {
+    let _process_slot = process_test_slot().await;
+    let (root, mut config, model) = codex_configuration("provider-model-id", 16);
+    config.provider_settings.model_ids.insert(
+        "exact-fixture-model".into(),
+        "global.openai.exact-fixture-model".into(),
+    );
+    let binding = AcpBinding::<Codex>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("hello"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn a_shell_command_arrives_with_its_output_and_without_its_terminal_pointer() {
     let _process_slot = process_test_slot().await;
     let (_root, binding) = test_codex_binding("terminal-command", 16);
@@ -428,6 +465,7 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
             image_input: None,
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )

@@ -25,6 +25,20 @@ impl Catalog {
                 return Err(MetadataError::Duplicate(model.key().clone()));
             }
         }
+        let mut served = HashSet::new();
+        for model in &models {
+            for id in model.provider_ids() {
+                let taken = models.iter().any(|other| {
+                    other.key().provider() == model.key().provider() && other.key().model_id() == id
+                });
+                if taken || !served.insert((model.key().provider(), id)) {
+                    return Err(invalid(
+                        "provider ids",
+                        "each names one model and no model's own ID",
+                    ));
+                }
+            }
+        }
         Ok(Self {
             verified_on,
             models,

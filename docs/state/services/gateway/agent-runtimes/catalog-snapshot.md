@@ -140,11 +140,17 @@ On a custom model provider (a non-OpenAI `model_provider` in Codex's
 `config.toml`, such as Amazon Bedrock), Codex lists the provider's own IDs,
 for example `global.openai.gpt-6-astra`, and no compiled ID. The account's
 sign-in version is then a mark of that `config.toml`, so discovery runs on it.
-Every compiled OpenAI model is unoffered and the provider's IDs are added. The
-model option's current value is the model the account's own configuration
-opens on; `CatalogSnapshot::account_default` keeps it, and `agents.list` uses
-it as Codex's default when the configured default is unoffered. A conversation
-already on a compiled ID still builds and the provider refuses its turn.
+A compiled model whose `providerIds` (in `models.json`) name a listed ID stays
+offered under its catalog ID and name, and that alias is not added as a model
+of its own; `CatalogSnapshot::served_ids` maps the catalog ID to the first
+listed alias. The default account's launch copies that map into
+`ProviderSettings::model_ids`, so Codex is configured with the alias, for new
+and existing conversations alike, while records, prices and approval modes keep
+the catalog ID. Every other compiled OpenAI model is unoffered and the
+provider's other IDs are added. The model option's current value is the model
+the account's own configuration opens on; `CatalogSnapshot::account_default`
+keeps it (as the catalog ID when it is an alias), and `agents.list` uses it as
+Codex's default when the configured default is unoffered.
 
 ## Readers
 

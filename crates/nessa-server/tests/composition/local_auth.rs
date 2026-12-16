@@ -1664,10 +1664,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     let codex = &offered.agents[0];
     assert_eq!(codex.default_model, "global.openai.gpt-6.2-astra");
     let ids: Vec<&str> = codex.models.iter().map(|m| m.model_id.as_str()).collect();
-    assert_eq!(
-        ids,
-        ["global.openai.gpt-6.2-astra", "global.openai.gpt-6-astra"]
-    );
+    assert_eq!(ids, ["gpt-6-astra", "global.openai.gpt-6.2-astra"]);
     let runtime = super::super::agent::AgentRuntime {
         model: codex.default_model.clone(),
         ..config.runtime(agent).unwrap().clone()

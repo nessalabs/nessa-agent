@@ -128,6 +128,7 @@ impl ModelMetadata {
             Some(limits) => model.with_image_input(limits)?,
             None => model,
         };
+        let model = model.with_provider_ids(dto.provider_ids)?;
         match effort_levels {
             Some(levels) => model.with_effort_levels(levels),
             None => Ok(model),
@@ -163,6 +164,7 @@ impl From<&ModelMetadata> for ModelMetadataDto {
             fast_mode: model.features().fast_mode(),
             max_context_window_tokens: model.limits().max_context_window(),
             max_output_tokens: model.limits().max_output(),
+            provider_ids: model.provider_ids().to_vec(),
         }
     }
 }

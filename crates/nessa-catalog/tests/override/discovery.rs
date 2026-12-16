@@ -165,11 +165,14 @@ fn spec_catalog_034_a_custom_provider_offers_only_its_own_ids() {
         .replace_choices(AgentId::CODEX, Some(choices))
         .unwrap();
     let current = service.catalog().current();
-    assert!(compiled.iter().all(|id| !current.offered("openai", id)));
+    assert!(compiled
+        .iter()
+        .filter(|id| *id != "gpt-6-astra")
+        .all(|id| !current.offered("openai", id)));
     assert!(current.offered("openai", "global.openai.gpt-6.2-astra"));
     assert!(current
         .models()
-        .select("openai", "us.openai.gpt-6-astra")
+        .select("openai", "global.openai.gpt-6.2-astra")
         .is_ok());
     assert_eq!(
         current.account_default(AgentId::CODEX),
@@ -188,6 +191,87 @@ fn spec_catalog_034_a_custom_provider_offers_only_its_own_ids() {
         service.catalog().current().account_default(AgentId::CODEX),
         None
     );
+}
+
+#[test]
+fn spec_catalog_035_a_provider_id_offers_its_catalog_model() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let bedrock = json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select",
+        "currentValue":"us.openai.gpt-6-astra","options":[
+        {"value":"us.openai.gpt-6-astra","name":"GPT-6-Astra (US)"},
+        {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra (Global)"},
+        {"value":"us.openai.gpt-5.6-luna","name":"GPT-5.6 Luna (US)"}
+    ]}]});
+    let choices = ModelChoices::read(AgentId::CODEX, &bedrock, true, None).unwrap();
+    service
+        .replace_choices(AgentId::CODEX, Some(choices))
+        .unwrap();
+    let current = service.catalog().current();
+    assert!(current.offered("openai", "gpt-6-astra"));
+    assert!(current.offered("openai", "gpt-5.6-luna"));
+    assert!(!current.offered("openai", "gpt-5.6-sol"));
+    assert_eq!(
+        current.served_ids("openai"),
+        std::collections::BTreeMap::from([
+            (
+                "gpt-5.6-luna".to_owned(),
+                "us.openai.gpt-5.6-luna".to_owned()
+            ),
+            (
+                "gpt-6-astra".to_owned(),
+                "global.openai.gpt-6-astra".to_owned()
+            ),
+        ])
+    );
+    assert!(current.served_ids("anthropic").is_empty());
+    let ids: Vec<_> = current
+        .models()
+        .models()
+        .into_iter()
+        .filter(|m| m.provider == "openai")
+        .map(|m| m.model_id)
+        .collect();
+    assert!(!ids.iter().any(|id| id.contains(".openai.")), "{ids:?}");
+    assert_eq!(current.account_default(AgentId::CODEX), Some("gpt-6-astra"));
+    assert_eq!(
+        current
+            .models()
+            .select("openai", "gpt-6-astra")
+            .unwrap()
+            .display_name,
+        "GPT-6 Astra"
+    );
+}
+
+#[test]
+fn spec_catalog_035_provider_ids_are_unique() {
+    let catalog = |models: serde_json::Value| {
+        nessa_sdk::infrastructure::model_metadata_json::CatalogDocument::parse(
+            json!({"verifiedOn":"2026-09-29","models":models})
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap()
+        .catalog(std::sync::Arc::new(
+            nessa_types::agents::AgentRegistry::compiled(),
+        ))
+    };
+    let model = |id: &str, aliases: &[&str]| {
+        json!({"provider":"openai","modelId":id,"displayName":id,
+            "input":{"text":true,"image":false,"audio":false},
+            "output":{"text":true,"image":false,"audio":false},
+            "toolUse":true,"reasoning":null,"fastMode":false,
+            "maxContextWindowTokens":1000,"maxOutputTokens":100,
+            "knowledgeCutoff":"2026-01","documentationUrl":"https://example.com",
+            "providerIds":aliases})
+    };
+    assert!(catalog(json!([model("a", &["x.a"]), model("b", &["x.b"])])).is_ok());
+    assert!(catalog(json!([model("a", &["x"]), model("b", &["x"])])).is_err());
+    assert!(catalog(json!([model("a", &["b"]), model("b", &[])])).is_err());
+    assert!(catalog(json!([model("a", &["a"])])).is_err());
+    assert!(catalog(json!([model("a", &["x", "x"])])).is_err());
+    assert!(catalog(json!([model("a", &["has space"])])).is_err());
 }
 
 #[test]

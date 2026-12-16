@@ -39,6 +39,7 @@ fn projection_describes_the_validating_snapshot_and_cannot_change_it() {
             max_output_tokens: 200,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )
@@ -92,6 +93,7 @@ fn projection_carries_the_offered_levels_and_fast_mode() {
                 max_output_tokens: 200,
                 knowledge_cutoff: "2026-01".into(),
                 documentation_url: "https://example.com".into(),
+                provider_ids: Vec::new(),
             },
             &nessa_types::agents::AgentRegistry::compiled(),
         )

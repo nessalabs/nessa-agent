@@ -120,6 +120,7 @@ impl ModelChoices {
                     max_output_tokens: limits.max_output(),
                     documentation_url: profile.documentation.into(),
                     knowledge_cutoff: KnowledgeCutoffDto::Unreported,
+                    provider_ids: Vec::new(),
                 })
             })
             .collect();

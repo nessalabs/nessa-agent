@@ -11,6 +11,7 @@ pub struct CatalogMembers {
     added: Arc<BTreeSet<(String, String)>>,
     unoffered: Arc<BTreeSet<(String, String)>>,
     account_defaults: Arc<BTreeMap<AgentId, String>>,
+    served: Arc<BTreeMap<(String, String), String>>,
     configured: Arc<ModelCatalog>,
     prices: PriceBook,
     runtimes: Arc<RuntimeRules>,
@@ -29,6 +30,7 @@ impl CatalogMembers {
             added: Arc::new(added),
             unoffered: Arc::default(),
             account_defaults: Arc::default(),
+            served: Arc::default(),
             models,
             prices,
             runtimes: Arc::new(runtimes),
@@ -45,24 +47,44 @@ impl CatalogMembers {
         let mut models = self.models.models();
         let mut unoffered = BTreeSet::new();
         let mut account_defaults = BTreeMap::new();
+        let mut served = BTreeMap::new();
         for group in choices.values() {
             let Some(entry) = self.agents().get(group.agent()) else {
                 continue;
             };
             let provider = entry.descriptor().catalog_provider;
-            if group.is_whole_list() {
-                unoffered.extend(
-                    models
+            let listed = |id: &str| group.models().iter().any(|row| row.model_id == id);
+            let serving: BTreeMap<String, String> = models
+                .iter()
+                .filter(|m| m.provider == provider)
+                .flat_map(|m| {
+                    m.provider_ids
                         .iter()
-                        .filter(|m| {
-                            m.provider == provider
-                                && !self.added_by_override(&m.provider, &m.model_id)
-                                && !group.models().iter().any(|row| row.model_id == m.model_id)
-                        })
-                        .map(|m| (m.provider.clone(), m.model_id.clone())),
-                );
+                        .map(|alias| (alias.clone(), m.model_id.clone()))
+                })
+                .collect();
+            if group.is_whole_list() {
+                for model in models.iter().filter(|m| m.provider == provider) {
+                    if listed(&model.model_id)
+                        || self.added_by_override(&model.provider, &model.model_id)
+                    {
+                        continue;
+                    }
+                    match model.provider_ids.iter().find(|alias| listed(alias)) {
+                        Some(alias) => {
+                            served.insert(
+                                (model.provider.clone(), model.model_id.clone()),
+                                alias.clone(),
+                            );
+                        }
+                        None => {
+                            unoffered.insert((model.provider.clone(), model.model_id.clone()));
+                        }
+                    }
+                }
                 if let Some(current) = group.current() {
-                    account_defaults.insert(group.agent(), current.to_owned());
+                    let own = serving.get(current).map_or(current, String::as_str);
+                    account_defaults.insert(group.agent(), own.to_owned());
                 }
             }
             let mut remaining =
@@ -71,13 +93,21 @@ impl CatalogMembers {
                 if row.provider != provider {
                     continue;
                 }
-                if let Some(known) = models
-                    .iter_mut()
-                    .find(|m| m.provider == provider && m.model_id == row.model_id)
-                {
+                let known = match serving.get(&row.model_id) {
+                    Some(model) => Some(model.clone()),
+                    None => models
+                        .iter()
+                        .find(|m| m.provider == provider && m.model_id == row.model_id)
+                        .map(|m| m.model_id.clone()),
+                };
+                if let Some(known) = known {
                     if group.refuses_images(&row.model_id) {
-                        known.input.image = false;
-                        known.image_input = None;
+                        let model = models
+                            .iter_mut()
+                            .find(|m| m.provider == provider && m.model_id == known)
+                            .expect("found above");
+                        model.input.image = false;
+                        model.image_input = None;
                     }
                     continue;
                 }
@@ -98,6 +128,7 @@ impl CatalogMembers {
             models: Arc::new(models),
             unoffered: Arc::new(unoffered),
             account_defaults: Arc::new(account_defaults),
+            served: Arc::new(served),
             ..self
         })
     }
@@ -132,6 +163,14 @@ impl CatalogMembers {
         self.account_defaults.get(&agent).map(String::as_str)
     }
 
+    pub fn served_ids(&self, provider: &str) -> BTreeMap<String, String> {
+        self.served
+            .iter()
+            .filter(|((owner, _), _)| owner == provider)
+            .map(|((_, model), alias)| (model.clone(), alias.clone()))
+            .collect()
+    }
+
     pub fn models(&self) -> &ModelCatalog {
         &self.models
     }
@@ -149,6 +188,7 @@ impl CatalogMembers {
             && self.added == other.added
             && self.unoffered == other.unoffered
             && self.account_defaults == other.account_defaults
+            && self.served == other.served
             && self.prices.digest() == other.prices.digest()
             && self.models.models() == other.models.models()
             && self.runtimes.as_ref() == other.runtimes.as_ref()
@@ -212,6 +252,10 @@ impl CatalogSnapshot {
 
     pub fn account_default(&self, agent: AgentId) -> Option<&str> {
         self.members.account_default(agent)
+    }
+
+    pub fn served_ids(&self, provider: &str) -> BTreeMap<String, String> {
+        self.members.served_ids(provider)
     }
 
     pub fn prices(&self) -> &PriceBook {

@@ -21,7 +21,8 @@
       "maxContextWindowTokens": 1050000,
       "maxOutputTokens": 128000,
       "knowledgeCutoff": "2026-04-30",
-      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6-astra"
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+      "providerIds": ["global.openai.gpt-6-astra", "us.openai.gpt-6-astra"]
     },
     {
       "provider": "openai",
@@ -43,7 +44,8 @@
       "maxContextWindowTokens": 1050000,
       "maxOutputTokens": 128000,
       "knowledgeCutoff": "2026-02-16",
-      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-sol"
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+      "providerIds": ["global.openai.gpt-5.6-sol", "us.openai.gpt-5.6-sol"]
     },
     {
       "provider": "openai",
@@ -72,7 +74,8 @@
       "maxContextWindowTokens": 1050000,
       "maxOutputTokens": 128000,
       "knowledgeCutoff": "2026-02-16",
-      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-terra"
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+      "providerIds": ["global.openai.gpt-5.6-terra", "us.openai.gpt-5.6-terra"]
     },
     {
       "provider": "openai",
@@ -94,7 +97,8 @@
       "maxContextWindowTokens": 1050000,
       "maxOutputTokens": 128000,
       "knowledgeCutoff": "2026-02-16",
-      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-luna"
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+      "providerIds": ["global.openai.gpt-5.6-luna", "us.openai.gpt-5.6-luna"]
     },
     {
       "provider": "anthropic",

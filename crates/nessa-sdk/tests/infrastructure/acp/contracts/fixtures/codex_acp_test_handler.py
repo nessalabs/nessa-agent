@@ -15,6 +15,8 @@ session = "codex-thread-" + str(os.getpid())
 # binding gets to say before the protocol starts, so it is checked here.
 config = json.loads(os.environ["CODEX_CONFIG"])
 model = config["model"]
+if mode == "provider-model-id":
+    assert model == "global.openai.exact-fixture-model", model
 assert os.environ["INITIAL_AGENT_MODE"] == approval_mode
 assert os.environ["NO_BROWSER"] == "1"
 if mode == "instructions":

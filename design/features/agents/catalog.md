@@ -80,8 +80,11 @@ A person can pick newly advertised models without waiting for a catalog release.
 - **CATALOG-018**: When an adapter's choices are catalog IDs and list every model its account offers (Codex), `agents.list` leaves out the compiled models of its provider that the account did not list, except an override's additions and the agent's configured default. An alias list (Claude), an empty list, or a list with a row discovery rejected hides nothing. Launches still take the whole catalog.
   Required scenarios: the-picker-hides-what-codex-does-not-offer, claude-aliases-hide-nothing, a-dropped-row-hides-nothing
 
-- **CATALOG-034**: When Codex runs on a custom model provider (a non-OpenAI `model_provider` in its `config.toml`), discovery runs on that account and the picker offers exactly the IDs Codex lists, under the provider's own names. When the configured default is not among them, `agents.list` opens on the model the account's own configuration selects, if Codex lists it.
+- **CATALOG-034**: When Codex runs on a custom model provider (a non-OpenAI `model_provider` in its `config.toml`), discovery runs on that account and the picker offers exactly the IDs Codex lists, under the provider's own names, except where CATALOG-035 offers a listed alias under its catalog model. When the configured default is not among them, `agents.list` opens on the model the account's own configuration selects, if Codex lists it.
   Required scenarios: a-custom-provider-account-has-a-sign-in-version, a-custom-provider-offers-only-its-own-ids, a-custom-provider-opens-on-its-own-model
+
+- **CATALOG-035**: A compiled model may name the IDs other providers serve it under (`providerIds` in `models.json`, most preferred first). When an account's whole list names one of them and not the catalog ID, the model stays offered under its catalog ID and name, the listed alias is not added as a model of its own, and a chat on that model, new or existing, is launched on the first listed alias. A provider ID names one model of its provider and is never another model's own ID.
+  Required scenarios: a-provider-id-offers-its-catalog-model, an-existing-chat-is-sent-the-provider-id, provider-ids-are-unique
 
 The worker accepts an injected source of model choices. A late answer for a replaced runtime cannot publish. A failed refresh withdraws additions and a later probe can restore them.
 

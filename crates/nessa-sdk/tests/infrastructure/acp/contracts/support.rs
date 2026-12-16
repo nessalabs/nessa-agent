@@ -242,6 +242,7 @@ pub(super) fn test_acp_configuration(
             max_output_tokens: 200,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )
@@ -339,6 +340,7 @@ pub(super) fn codex_configuration(
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
             image_input: None,
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )
@@ -450,6 +452,7 @@ pub(super) fn opencode_configuration(
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
             image_input: None,
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )
@@ -542,6 +545,7 @@ pub(super) fn test_opencode_binding_on_a_model_that_takes_images_from(
             max_output_tokens: 200,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )
