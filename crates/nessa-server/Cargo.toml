@@ -32,7 +32,7 @@ path = "src/github_issue_provider_main.rs"
 required-features = ["github-issue-provider"]
 
 [features]
-github-issue-provider = ["dep:jsonschema"]
+github-issue-provider = ["dep:jsonschema", "dep:hex"]
 # Terminals in the gateway (docs/design/terminals.md). The helper that links
 # the pinned Ghostty library is a separate cargo invocation
 # (scripts/terminal/ghostty.sh).
@@ -42,7 +42,7 @@ eval = ["nessa-eval-control/active"]
 [dependencies]
 jsonschema = { version = "0.60.2", default-features = false, optional = true }
 url = "2"
-hex = "0.4"
+hex = { version = "0.4", optional = true }
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-eval-control = { path = "../nessa-eval-control" }
@@ -126,6 +126,7 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+hex = "0.4"
 jsonschema = { version = "0.60.2", default-features = false }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.

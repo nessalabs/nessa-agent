@@ -526,4 +526,14 @@ export const probes = [
         'CASE m.kind = "none" -> "Empty"',
       ),
   },
+  {
+    document: discussion,
+    name: "Keep the discussion painted while the window is hidden",
+    expectedRules: ["HiddenHoldsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ IF view.state = "Closed" THEN UNCHANGED <<seq, view>> ELSE Ask(view)\n',
+        "  /\\ UNCHANGED <<seq, view>>\n",
+      ),
+  },
 ]

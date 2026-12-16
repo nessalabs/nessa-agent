@@ -23,10 +23,10 @@ model:
 modelCheck:
   sourceRevision: "432bb8a1910764c72c013dc22bbbd2d05dd7a882"
   checker: tlc-1.7.4
-  date: 2026-12-16T18:02:37.749Z
+  date: 2026-12-16T18:19:38.145Z
   config: tla/services/desktop/workspace/ProviderDiscussion.cfg
-  modelDigest: 1e7c4e37be265b72de882ef2b94bab2d29776bdf8163b8648d8d65cce91374d9
-  states: 956
+  modelDigest: cd79b01f0bd657ad9b4f58aaeb99b613ebdef1ccbfe2afa58f9e08f72bd4de33
+  states: 1000
   held:
     - TypeOK
     - ContentOnlyWhenShown
@@ -37,6 +37,7 @@ modelCheck:
     - ShownHasComments
     - AnswerMatchesRequest
     - ClosedHoldsNothing
+    - HiddenHoldsNothing
   broke: []
   unchecked: []
 ---
@@ -59,7 +60,11 @@ The rule is
 | When to read again | The shared five-second recheck in `watch-provider-review.ts`, with the same ten-second deadline as linked reviews |
 
 Nothing is saved. The gateway never sends a partial discussion: a frame,
-schema, duplicate comment id or 256 KiB bound failure answers unavailable.
+schema or duplicate comment id failure answers unavailable, and an answer
+over the Product payload limit (`MAX_PAYLOAD_BYTES`) answers
+`response_too_large`. Board admission is the grant: the description and
+comments are part of the issue the board already shows, so no separate
+Cedar action applies, unlike linked reviews.
 
 ## States
 
@@ -75,7 +80,6 @@ stateDiagram-v2
     Shown --> Loading: recheck changed or failed, window hidden
     Empty --> Loading: recheck changed or failed, window hidden
     Unavailable --> Loading: Try again
-    Revoked --> Loading: Try again
     Shown --> Closed: close or source switch
     Empty --> Closed: close or source switch
     Loading --> Closed: close or source switch
@@ -83,19 +87,21 @@ stateDiagram-v2
     Revoked --> Closed: close or source switch
 ```
 
-A hidden window holds Loading without asking and reads when it is shown
-again.
+A hidden window drops what was shown, holds Loading without asking and
+reads again when it is shown. Revoked offers no retry; closing and
+reopening the task reads again.
 
 ## Bounded rule model
 
 The model follows one open task through up to three reads, two sources and
-one added comment, with access revoked and regranted at any time and one
-answer in flight. The gateway answers with what it holds when it answers;
+one added comment, with access revoked and regranted and the window hidden
+and shown at any time, and one answer in flight. The gateway answers with what it holds when it answers;
 the window paints only the answer to its latest request for the current
 source. It checks that content shows only as Shown, that a shown or empty
 discussion belongs to the current source and was answered with access, that
 the painted answer is the latest request's, that Empty and Shown differ by
-whether there are comments, and that Closed holds nothing. It checks a
+whether there are comments, that Closed holds nothing and that a hidden
+window shows nothing. It checks a
 finite state space only, not the TypeScript or Rust code. The negative
 controls are in
 [issues-desktop.mjs](../../../../../scripts/state-docs/probes/issues-desktop.mjs).

@@ -4,7 +4,7 @@ use super::socket::{admit_now, bounded_success, failure};
 use super::state::ProductRouteState;
 use crate::providers::{
     board::{Job, Open, Scope},
-    ClosePhase, Phase, SyncPhase,
+    ClosePhase, Note, SyncPhase,
 };
 use nessa_auth::application::{
     owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
@@ -153,7 +153,7 @@ async fn execute(
                 .note(
                     operation,
                     session,
-                    Phase::Close(if mutate {
+                    Note::Close(if mutate {
                         ClosePhase::Pending(request.close_token.clone())
                     } else {
                         ClosePhase::Receipt(request.close_token.clone())
@@ -247,14 +247,8 @@ pub(super) async fn sync(
     tokio::spawn(async move {
         let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
         let operation = Uuid::new_v4();
-        let journal = |phase| {
-            probe.note(
-                operation,
-                &session,
-                Phase::Sync(phase),
-                state.clock.as_ref(),
-            )
-        };
+        let journal =
+            |phase| probe.note(operation, &session, Note::Sync(phase), state.clock.as_ref());
         journal(SyncPhase::Started).await.map_err(|_| UNAVAILABLE)?;
         let result = execute(
             &state,
@@ -382,7 +376,7 @@ pub(super) async fn close(
             probe.note(
                 operation,
                 &session,
-                Phase::Close(phase),
+                Note::Close(phase),
                 state.clock.as_ref(),
             )
         };

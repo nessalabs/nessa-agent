@@ -104,21 +104,25 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             return Err(CallError::Unavailable);
         }
         let mut reply = parse(&bytes)?;
-        if matches!(op, "visible" | "read" | "mutate")
-            && reply["classification"] == "shareable"
-            && reply["id"] == id
-            && validator("#/$defs/failure")
+        let typed = match reply["code"].as_str() {
+            Some("conflict") => Some(CallError::Conflict),
+            Some("revoked") => Some(CallError::Revoked),
+            _ => None,
+        };
+        if let Some(typed) = typed.filter(|_| {
+            matches!(op, "visible" | "read" | "mutate")
+                && reply["classification"] == "shareable"
+                && reply["id"] == id
+        }) {
+            if validator("#/$defs/failure")
                 .ok_or(Unavailable)?
                 .is_valid(&reply)
-        {
-            match reply["code"].as_str() {
-                Some("conflict") => return Err(CallError::Conflict),
-                Some("revoked") => return Err(CallError::Revoked),
-                _ => {}
+            {
+                return Err(typed);
             }
         }
         if !matches!(
-            classify_reply(&reply, &id, op, &self.probe.replies)?,
+            classify_reply(&reply, &id, op, self.probe.replies)?,
             Readable::Shareable
         ) {
             return Err(CallError::Unavailable);
@@ -157,6 +161,8 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
         let requested = open.map(|open| match open {
             Open::Reviews(issue) | Open::Discussion(issue) => issue.as_str(),
         });
+        let discussing = matches!(open, Some(Open::Discussion(_)));
+        let mut opened = None;
         let schema = validator("#/$defs/issue").ok_or(Unavailable)?;
         let mut result = Vec::new();
         let mut visible = Vec::new();
@@ -171,8 +177,11 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             }
             let key = json!({"handle":handle,"version":active.version});
             let selected = requested == Some(&descriptor.id);
+            if selected {
+                opened = Some(key.clone());
+            }
             let issue = match self.content(key, &mut size, &mut visible).await {
-                Err(CallError::Revoked) if selected => return Ok(Job::Revoked),
+                Err(CallError::Revoked) if selected && discussing => return Ok(Job::Revoked),
                 Err(CallError::Revoked) => return Err(CallError::Unavailable),
                 read => read?,
             };
@@ -181,7 +190,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             }
             let mut reviews = None;
             let mut discussion = None;
-            if selected && matches!(open, Some(Open::Discussion(_))) {
+            if selected && discussing {
                 discussion = Some(thread(&issue)?);
                 resolved = true;
             } else if selected {
@@ -238,7 +247,12 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             return Err(CallError::Unavailable);
         }
         for key in visible {
-            self.call("visible", key).await?;
+            let last = discussing && opened.as_ref() == Some(&key);
+            match self.call("visible", key).await {
+                Err(CallError::Revoked) if last => return Ok(Job::Revoked),
+                Err(CallError::Revoked) => return Err(CallError::Unavailable),
+                checked => checked?,
+            };
         }
         Ok(Job::Cards(result))
     }
@@ -256,18 +270,10 @@ fn thread(issue: &Value) -> Result<ProviderIssueDiscussion, Unavailable> {
             body: string(&comment["body"])?,
         });
     }
-    let discussion = ProviderIssueDiscussion {
+    Ok(ProviderIssueDiscussion {
         body: string(&issue["body"])?,
         comments,
-    };
-    if serde_json::to_vec(&discussion)
-        .map_err(|_| Unavailable)?
-        .len()
-        > 256 * 1024
-    {
-        return Err(Unavailable);
-    }
-    Ok(discussion)
+    })
 }
 
 fn members<'a>(value: &'a Value, name: &str) -> Result<&'a [Value], Unavailable> {
@@ -415,7 +421,7 @@ impl Job {
         scope: Option<Scope<'_>>,
     ) -> Result<(), Unavailable> {
         if let Self::Probe { poll } = self {
-            return exchange(input, output, &probe.scope, &probe.replies, *poll).await;
+            return exchange(input, output, &probe.scope, probe.replies, *poll).await;
         }
         let scope = scope.ok_or(Unavailable)?;
         let mut session = Session {

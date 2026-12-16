@@ -148,9 +148,10 @@ export function useProviderCards(
   const discuss = useCallback(
     (issue: string) => {
       const request = ++asked.current
+      if (!source) return setTalking(undefined)
       const load = issues.gateway(project)?.providerBoard
-      if (!source || !load) return setTalking(undefined)
       const key = { source, project, feed, issue, request }
+      if (!load) return setTalking({ ...key, talk: { state: "unavailable" } })
       if (document.hidden)
         return setTalking({ ...key, talk: { state: "loading", hidden: true } })
       setTalking({ ...key, talk: { state: "loading" } })
@@ -228,7 +229,11 @@ export function useProviderCards(
   return {
     board: active?.board,
     detail,
-    reviews: (issue: string) => read(false, issue),
+    reviews: (issue: string) => {
+      asked.current++
+      setTalking(undefined)
+      read(false, issue)
+    },
     discussion: talk?.talk,
     discuss: () => {
       if (active?.selected) discuss(active.selected)
@@ -332,7 +337,7 @@ function IssueDiscussion({ talk, retry }: { talk?: Talk; retry: () => void }) {
   if (talk.state === "revoked")
     return (
       <section className="issue-provider-discussion">
-        <p>You no longer have access to this discussion.</p>
+        <p>This discussion is no longer available to you.</p>
       </section>
     )
   if (talk.state === "unavailable")

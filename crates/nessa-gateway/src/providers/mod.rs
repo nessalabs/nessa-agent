@@ -67,8 +67,13 @@ pub(crate) enum ClosePhase {
     Denied,
 }
 
+pub(crate) enum Note {
+    Sync(SyncPhase),
+    Close(ClosePhase),
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
-pub(crate) enum Phase {
+enum Phase {
     Sync(SyncPhase),
     Close(ClosePhase),
     Started,
@@ -85,14 +90,14 @@ pub(crate) enum Phase {
 }
 
 #[derive(Serialize, Copy, Clone, Debug, PartialEq)]
-pub(crate) enum Exchange {
+enum Exchange {
     Readable,
     Unavailable,
     TimedOut,
 }
 
 #[derive(Serialize, Copy, Clone, Debug, PartialEq)]
-pub(crate) enum Cleanup {
+enum Cleanup {
     Confirmed { forced: bool },
     Uncertain,
 }
@@ -289,9 +294,13 @@ impl Probe {
         &self,
         operation: Uuid,
         session: &AuthenticatedSession,
-        phase: Phase,
+        note: Note,
         clock: &dyn Clock,
     ) -> Result<(), Unavailable> {
+        let phase = match note {
+            Note::Sync(phase) => Phase::Sync(phase),
+            Note::Close(phase) => Phase::Close(phase),
+        };
         self.record(operation, session, phase, clock.unix_milliseconds())
             .await
     }

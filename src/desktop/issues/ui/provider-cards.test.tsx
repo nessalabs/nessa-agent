@@ -177,3 +177,57 @@ it("spec_provider_023_desktop_states shows only the latest discussion read, refr
     vi.unstubAllGlobals()
   }
 })
+
+it("spec_provider_023_window_discussion drops the discussion when hidden or the source changes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  let hidden = false
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden)
+  const root = createRoot(document.createElement("div"))
+  try {
+    const store = testStore(fakeSource(testIndex()))
+    const talk = {
+      ...board,
+      issues: [{ ...card, discussion: { body: "Steps", comments: [] } }],
+    }
+    const read = vi
+      .fn<NonNullable<IssuesGateway["providerBoard"]>>()
+      .mockResolvedValueOnce(board)
+      .mockResolvedValue(talk)
+    const gateway = { ...inMemoryIssues(), providerBoard: read }
+    const timers = { now: () => 0, after: () => () => undefined }
+    let cards!: ReturnType<typeof useProviderCards>
+    function Probe({ seen }: { seen: SourceSeen }) {
+      cards = useProviderCards("desktop", 1, seen)
+      return null
+    }
+    const render = (seen: SourceSeen) =>
+      root.render(
+        <Provider store={store}>
+          <IssuesProvider
+            source={{ gateway: () => gateway }}
+            timers={timers}
+            newId={() => "id"}
+          >
+            <Probe seen={seen} />
+          </IssuesProvider>
+        </Provider>,
+      )
+    await act(async () => render(source))
+    await act(async () => cards.inspect("first"))
+    expect(cards.discussion?.state).toBe("shown")
+    hidden = true
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(cards.discussion).toEqual({ state: "loading", hidden: true })
+    const calls = read.mock.calls.length
+    hidden = false
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(read.mock.calls.length).toBe(calls + 1)
+    expect(cards.discussion?.state).toBe("shown")
+    await act(async () => render({ ...source, version: 5 }))
+    expect(cards.discussion).toBeUndefined()
+  } finally {
+    act(() => root.unmount())
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

@@ -6,8 +6,8 @@ CONSTANTS MaxSeq, MaxComments, MaxSources
 States == {"Closed", "Loading", "Shown", "Empty", "Unavailable", "Revoked"}
 Kinds == {"ok", "revoked", "unavailable"}
 
-VARIABLES source, access, comments, seq, sent, view
-vars == <<source, access, comments, seq, sent, view>>
+VARIABLES source, access, comments, seq, sent, view, hidden
+vars == <<source, access, comments, seq, sent, view, hidden>>
 
 Closed == [state |-> "Closed", req |-> 0, from |-> 0, src |-> 0, count |-> 0, auth |-> TRUE]
 
@@ -15,6 +15,7 @@ Init ==
   /\ source = 1 /\ access = TRUE /\ comments = 0 /\ seq = 0
   /\ sent = {}
   /\ view = Closed
+  /\ hidden = FALSE
 
 Ask(v) ==
   /\ seq < MaxSeq
@@ -23,24 +24,27 @@ Ask(v) ==
               count |-> 0, auth |-> TRUE]
 
 Open ==
+  /\ ~hidden
   /\ view.state = "Closed"
   /\ Ask(view)
-  /\ UNCHANGED <<source, access, comments, sent>>
+  /\ UNCHANGED <<source, access, comments, sent, hidden>>
 
 Close ==
   /\ view.state # "Closed"
   /\ view' = Closed
-  /\ UNCHANGED <<source, access, comments, seq, sent>>
+  /\ UNCHANGED <<source, access, comments, seq, sent, hidden>>
 
 Answer ==
+  /\ ~hidden
   /\ view.state = "Loading"
   /\ sent = {}
   /\ \E kind \in Kinds:
        /\ kind = "ok" => access
        /\ kind = "revoked" => ~access
        /\ sent' = sent \cup {[req |-> view.req, src |-> source, kind |-> kind,
-                              count |-> comments, auth |-> access]}
-  /\ UNCHANGED <<source, access, comments, seq, view>>
+                              count |-> IF kind = "ok" THEN comments ELSE 0,
+                              auth |-> kind # "ok" \/ access]}
+  /\ UNCHANGED <<source, access, comments, seq, view, hidden>>
 
 Current(m) == m.req = view.req /\ m.src = source /\ view.state = "Loading"
 
@@ -57,41 +61,53 @@ Deliver ==
                          !.from = m.req,
                          !.auth = m.auth]
                  ELSE view
-    /\ UNCHANGED <<source, access, comments, seq>>
+    /\ UNCHANGED <<source, access, comments, seq, hidden>>
 
 Withdraw ==
+  /\ ~hidden
   /\ view.state \in {"Shown", "Empty"}
   /\ (~access \/ comments # view.count)
   /\ Ask(view)
-  /\ UNCHANGED <<source, access, comments, sent>>
+  /\ UNCHANGED <<source, access, comments, sent, hidden>>
 
 Retry ==
-  /\ view.state \in {"Unavailable", "Revoked"}
+  /\ ~hidden
+  /\ view.state = "Unavailable"
   /\ Ask(view)
+  /\ UNCHANGED <<source, access, comments, sent, hidden>>
+
+Hide ==
+  /\ ~hidden /\ hidden' = TRUE
+  /\ IF view.state = "Closed" THEN UNCHANGED <<seq, view>> ELSE Ask(view)
+  /\ UNCHANGED <<source, access, comments, sent>>
+
+Show ==
+  /\ hidden /\ hidden' = FALSE
+  /\ IF view.state = "Loading" THEN Ask(view) ELSE UNCHANGED <<seq, view>>
   /\ UNCHANGED <<source, access, comments, sent>>
 
 SwitchSource ==
   /\ source < MaxSources
   /\ source' = source + 1
   /\ view' = Closed
-  /\ UNCHANGED <<access, comments, seq, sent>>
+  /\ UNCHANGED <<access, comments, seq, sent, hidden>>
 
 Revoke ==
   /\ access /\ access' = FALSE
-  /\ UNCHANGED <<source, comments, seq, sent, view>>
+  /\ UNCHANGED <<source, comments, seq, sent, view, hidden>>
 
 Regrant ==
   /\ ~access /\ access' = TRUE
-  /\ UNCHANGED <<source, comments, seq, sent, view>>
+  /\ UNCHANGED <<source, comments, seq, sent, view, hidden>>
 
 Comment ==
   /\ comments < MaxComments
   /\ comments' = comments + 1
-  /\ UNCHANGED <<source, access, seq, sent, view>>
+  /\ UNCHANGED <<source, access, seq, sent, view, hidden>>
 
 Next ==
   \/ Open \/ Close \/ Answer \/ Deliver \/ Withdraw \/ Retry
-  \/ SwitchSource \/ Revoke \/ Regrant \/ Comment
+  \/ Hide \/ Show \/ SwitchSource \/ Revoke \/ Regrant \/ Comment
 
 Spec == Init /\ [][Next]_vars
 
@@ -116,4 +132,6 @@ AnswerMatchesRequest ==
   view.state \in {"Shown", "Empty", "Unavailable", "Revoked"} => view.from = view.req
 
 ClosedHoldsNothing == view.state = "Closed" => view.count = 0
+
+HiddenHoldsNothing == hidden => view.state \in {"Closed", "Loading"}
 ====
