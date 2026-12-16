@@ -226,8 +226,13 @@ async fn spec_catalog_036_a_chat_on_a_model_no_longer_offered_hands_off_to_an_of
     assert_eq!(s.state, ConversationAgentSwitchState::Applied);
     assert!(c.provider.model_updates.lock().unwrap().is_empty());
     let asked_by = c.provider.initiators.lock().unwrap().clone();
-    assert!(asked_by.contains(&("second-model".to_owned(), Some("person".to_owned()))));
-    assert!(asked_by.contains(&("test".to_owned(), Some("person".to_owned()))));
+    let asked_in = Some(c.id.to_string());
+    assert!(asked_by.contains(&(
+        "second-model".to_owned(),
+        Some("person".to_owned()),
+        asked_in.clone()
+    )));
+    assert!(asked_by.contains(&("test".to_owned(), Some("person".to_owned()), asked_in)));
     c.service.shutdown().await.unwrap();
 }
 

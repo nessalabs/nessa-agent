@@ -10,9 +10,9 @@ use std::{
     time::Duration,
 };
 
+use super::model_offer_audit::Requester;
 use nessa_auth::application::ports::Clock;
 use nessa_gateway::agents::domain::SignInVersion;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
@@ -808,7 +808,7 @@ impl CurrentAgentResolver {
         agent: AgentId,
         model: String,
         mode: ConversationApprovalMode,
-        initiator: Option<ActionContext>,
+        requester: Requester,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
         let selected = match mode {
             ConversationApprovalMode::Ask => ApprovalMode::Ask,
@@ -863,7 +863,7 @@ impl CurrentAgentResolver {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
         if self.config.account.is_none() {
-            if let Some(refused) = self.offer_refusal(agent, &model, initiator) {
+            if let Some(refused) = self.offer_refusal(agent, &model, requester) {
                 return refused.await;
             }
         }
@@ -895,7 +895,7 @@ impl CurrentAgentResolver {
         &self,
         agent: AgentId,
         model: &str,
-        initiator: Option<ActionContext>,
+        requester: Requester,
     ) -> Option<ConversationAgentFuture<'static>> {
         let snapshot = self.provider.catalog.current();
         if !super::model_offer_audit::not_offered(&snapshot, agent, model) {
@@ -915,7 +915,7 @@ impl CurrentAgentResolver {
                     &snapshot,
                     agent,
                     &model,
-                    initiator.as_ref(),
+                    &requester,
                     observed_at_ms,
                 )
             })
@@ -1034,7 +1034,7 @@ impl CurrentAgentResolver {
         agent: AgentId,
         model: &'a str,
         mode: ConversationApprovalMode,
-        initiator: Option<ActionContext>,
+        requester: Requester,
     ) -> ConversationAgentFuture<'a> {
         let selected = match mode {
             ConversationApprovalMode::Ask => ApprovalMode::Ask,
@@ -1081,7 +1081,7 @@ impl CurrentAgentResolver {
         if !offered.iter().any(|choice| choice.id == selected) {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
-        if let Some(refused) = self.offer_refusal(agent, model, initiator) {
+        if let Some(refused) = self.offer_refusal(agent, model, requester) {
             return refused;
         }
         if hosted {
@@ -1169,7 +1169,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         model: &'a str,
         mode: ConversationApprovalMode,
     ) -> ConversationAgentFuture<'a> {
-        self.resolve_for_by(agent, model, mode, None)
+        self.resolve_for_by(agent, model, mode, Requester::default())
     }
 
     fn resolve_in<'a>(
@@ -1179,10 +1179,12 @@ impl ConversationAgentSource for CurrentAgentResolver {
         mode: ConversationApprovalMode,
         place: &'a AgentPlace,
     ) -> ConversationAgentFuture<'a> {
-        Box::pin(
-            self.placed(place)
-                .resolve_placed(agent, model.to_owned(), mode, None),
-        )
+        Box::pin(self.placed(place).resolve_placed(
+            agent,
+            model.to_owned(),
+            mode,
+            Requester::default(),
+        ))
     }
 
     /// With a job or a style, the agent is built for this conversation
@@ -1217,17 +1219,17 @@ impl ConversationAgentSource for CurrentAgentResolver {
                 agent,
                 model.to_owned(),
                 mode,
-                brief.initiator.clone(),
+                Requester::of(brief),
             ));
         }
         if brief.style.is_none() && brief.job.is_none() {
             return match &brief.place {
-                None => self.resolve_for_by(agent, model, mode, brief.initiator.clone()),
+                None => self.resolve_for_by(agent, model, mode, Requester::of(brief)),
                 Some(place) => Box::pin(self.placed(place).resolve_placed(
                     agent,
                     model.to_owned(),
                     mode,
-                    brief.initiator.clone(),
+                    Requester::of(brief),
                 )),
             };
         }
@@ -1237,7 +1239,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         };
         briefed.config.role_job.clone_from(&brief.job);
         briefed.config.reply_style.clone_from(&brief.style);
-        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode, brief.initiator.clone()))
+        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode, Requester::of(brief)))
     }
 }
 

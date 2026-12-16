@@ -1755,11 +1755,13 @@ impl nessa_auth::application::ports::Clock for TestClock {
         1_700_000_000_123
     }
 }
+pub type AskedFor = (String, Option<String>, Option<String>);
+
 #[derive(Default)]
 pub struct ProviderFactory {
     pub no_live_model: AtomicBool,
     pub prior_unoffered: AtomicBool,
-    pub initiators: Mutex<Vec<(String, Option<String>)>>,
+    pub initiators: Mutex<Vec<AskedFor>>,
     pub target_error: Mutex<Option<ConversationError>>,
     pub target_offers_full: AtomicBool,
     pub target_model_override: Mutex<Option<String>>,
@@ -2245,6 +2247,7 @@ impl ConversationAgentSource for ModeAgentSource {
                 .initiator
                 .as_ref()
                 .map(|actor| actor.principal_id().to_owned()),
+            brief.conversation.as_ref().map(ToString::to_string),
         ));
         match &brief.place {
             None => self.resolve_for(agent, model, mode),

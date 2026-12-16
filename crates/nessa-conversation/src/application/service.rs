@@ -2215,6 +2215,7 @@ impl ConversationService {
             style: None,
             account: None,
             initiator: caller.actor().ok(),
+            conversation: Some(id.clone()),
         };
         let configured = match model.as_deref() {
             Some(model) => {

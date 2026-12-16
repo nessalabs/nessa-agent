@@ -1,11 +1,27 @@
 use nessa_catalog::application::CatalogSnapshot;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::{io::Write, path::Path};
 
 pub(super) const DIRECTORY: &str = "model-offer";
+
+#[derive(Clone, Default)]
+pub(super) struct Requester {
+    pub(super) initiator: Option<ActionContext>,
+    pub(super) conversation: Option<ConversationId>,
+}
+
+impl Requester {
+    pub(super) fn of(brief: &crate::conversation::application::AgentBrief) -> Self {
+        Self {
+            initiator: brief.initiator.clone(),
+            conversation: brief.conversation.clone(),
+        }
+    }
+}
 
 pub(super) fn not_offered(snapshot: &CatalogSnapshot, agent: AgentId, model: &str) -> bool {
     let provider = super::agent::catalog_provider(agent, snapshot);
@@ -17,7 +33,7 @@ pub(super) fn record_refusal(
     snapshot: &CatalogSnapshot,
     agent: AgentId,
     model: &str,
-    initiator: Option<&ActionContext>,
+    requester: &Requester,
     observed_at_ms: u64,
 ) -> std::io::Result<()> {
     let id = uuid::Uuid::new_v4().to_string();
@@ -28,12 +44,13 @@ pub(super) fn record_refusal(
             "agent": agent.name(),
             "provider": super::agent::catalog_provider(agent, snapshot),
             "model": model,
+            "conversationId": requester.conversation.as_ref().map(ToString::to_string),
         },
         "catalog": {
             "snapshotId": snapshot.id().get(),
             "revision": snapshot.revision().get(),
         },
-        "initiator": initiator.map(|actor| json!({
+        "initiator": requester.initiator.as_ref().map(|actor| json!({
             "principalId": actor.principal_id(),
             "surfaceId": actor.surface_id(),
             "requestId": actor.request_id(),

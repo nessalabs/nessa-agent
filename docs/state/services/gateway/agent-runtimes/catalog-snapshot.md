@@ -164,7 +164,8 @@ snapshot marks unoffered, is refused before the agent is asked with
 `model_not_offered_by_provider` (`model_offer_audit.rs` in the server's
 composition), and a record naming the agent, provider, model and snapshot is
 written under `audit/model-offer`, with the principal, surface and request of
-the command that opened the agent when one did (`AgentBrief::initiator`). A
+the command that opened the agent when one did (`AgentBrief::initiator`) and the
+chat it was opened for (`AgentBrief::conversation`). A
 record that cannot be written fails the turn as `audit_unavailable`. A model served under a provider ID is not
 unoffered and launches on that ID.
 

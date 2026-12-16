@@ -1898,6 +1898,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::application::agent_execution::permissions::ActionContext;
     use nessa_sdk::application::model_catalog::ModelChoices;
 
     let agent = AgentId::CODEX;
@@ -1977,6 +1978,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         instructions: "Channel instructions.".into(),
     };
     std::fs::create_dir_all(&place.folder).unwrap();
+    let asked_in = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
     let briefs = [
         crate::conversation::application::AgentBrief {
             place: Some(place.clone()),
@@ -1993,6 +1995,7 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         },
         crate::conversation::application::AgentBrief {
             initiator: Some(ActionContext::new("principal-1", "app", "action-1").unwrap()),
+            conversation: Some(asked_in.clone()),
             ..Default::default()
         },
     ];
@@ -2005,14 +2008,28 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
         ));
         assert_eq!(std::fs::read_dir(&audit).unwrap().count(), index + 2);
     }
-    let initiators: Vec<serde_json::Value> = std::fs::read_dir(&audit)
+    let refusals: Vec<serde_json::Value> = std::fs::read_dir(&audit)
         .unwrap()
         .map(|entry| {
-            let record: serde_json::Value =
-                serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap();
-            record["initiator"].clone()
+            serde_json::from_slice(&std::fs::read(entry.unwrap().path()).unwrap()).unwrap()
         })
         .collect();
+    let initiators: Vec<serde_json::Value> = refusals
+        .iter()
+        .map(|record| record["initiator"].clone())
+        .collect();
+    let asked = refusals
+        .iter()
+        .find(|record| !record["initiator"].is_null())
+        .unwrap();
+    assert_eq!(asked["target"]["conversationId"], asked_in.to_string());
+    assert_eq!(
+        refusals
+            .iter()
+            .filter(|record| record["target"]["conversationId"].is_null())
+            .count(),
+        4
+    );
     assert_eq!(
         initiators
             .iter()

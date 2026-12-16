@@ -279,6 +279,7 @@ pub struct AgentBrief {
     /// conversation may run on it is decided before the brief is made.
     pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
     pub initiator: Option<ActionContext>,
+    pub conversation: Option<ConversationId>,
 }
 
 impl AgentBrief {
@@ -1204,6 +1205,7 @@ impl ConversationService {
             style,
             account: None,
             initiator: None,
+            conversation: Some(id.clone()),
         })
     }
 
