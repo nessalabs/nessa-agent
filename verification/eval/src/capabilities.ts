@@ -56,11 +56,7 @@ export type CapabilityEnv = {
 }
 
 export type EvalFeature =
-  | "sim-clock"
-  | "slow-store"
-  | "flags"
-  | "login-shell"
-  | "model-choices"
+  "sim-clock" | "slow-store" | "flags" | "login-shell" | "model-choices"
 
 export type CapabilityEntry = {
   readonly phase: Phase

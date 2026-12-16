@@ -3,6 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
 import {
   STEP_MS,
+  exhaustFailedTurnRetries,
   replyText,
   seedConversation,
   sendFromDock,
@@ -11,8 +12,6 @@ import {
 
 const PROVIDER_ERROR =
   '{"type":"error","error":{"type":"invalid_request_error","message":"The provided model identifier is invalid."}}'
-
-const QUEUED_FAILURES = 4
 
 export default story(
   {
@@ -75,21 +74,17 @@ export default story(
           },
         ],
       }
-      for (let queued = 0; queued < QUEUED_FAILURES; queued += 1)
-        await codex.queueTurn(failTurn)
+      await codex.queueTurn(failTurn)
       const failPrompt = "a codex turn the provider refuses"
       const seenBeforeFail = await sendFromDock(client, conversationId, dock, failPrompt)
-      const tries = await waitFor(
-        async () =>
-          (await client.conversation.read(conversationId)).messages.filter(
-            (each) =>
-              !seenBeforeFail.has(each.executionId) && each.userText === failPrompt,
-          ),
-        (tries) =>
-          tries.length > 0 &&
-          tries.every((each) => each.status === "failed" && !each.retryOwed),
+      const tries = await exhaustFailedTurnRetries(
+        client,
+        (turn) => codex.queueTurn(turn),
+        conversationId,
+        seenBeforeFail,
+        failPrompt,
+        failTurn,
         abort,
-        "every try of the refused turn to fail with no retry owed",
       )
       for (const each of tries) assert.equal(replyText(each), "")
 

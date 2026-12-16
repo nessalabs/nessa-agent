@@ -219,6 +219,7 @@ async fn spec_model_031_s2_direct_handoff() {
 async fn spec_catalog_036_a_chat_on_a_model_no_longer_offered_hands_off_to_an_offered_one() {
     let c = Case::ready().await;
     c.provider.prior_unoffered.store(true, Ordering::SeqCst);
+    c.provider.initiators.lock().unwrap().clear();
     let selected = c.change().await.unwrap();
     assert_eq!(selected.model.as_str(), "second-model");
     let s = c.saved().await.unwrap().switch().unwrap();
