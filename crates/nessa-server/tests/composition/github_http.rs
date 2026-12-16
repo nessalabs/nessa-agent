@@ -11,14 +11,7 @@ use std::{
 };
 
 fn decoded_content(frame: &Value) -> Value {
-    let data = frame["data"].as_str().unwrap().as_bytes();
-    let (pairs, remainder) = data.as_chunks::<2>();
-    assert!(remainder.is_empty());
-    let bytes = pairs
-        .iter()
-        .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
-        .collect::<Vec<_>>();
-    serde_json::from_slice(&bytes).unwrap()
+    serde_json::from_slice(&hex::decode(frame["data"].as_str().unwrap()).unwrap()).unwrap()
 }
 
 #[derive(Clone, Copy)]

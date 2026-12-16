@@ -4,7 +4,7 @@ use super::socket::{admit_now, bounded_success, failure};
 use super::state::ProductRouteState;
 use crate::providers::{
     board::{Job, Scope},
-    ClosePhase, SyncPhase,
+    ClosePhase, Phase, SyncPhase,
 };
 use nessa_auth::application::{
     owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
@@ -40,11 +40,7 @@ async fn execute(
     operation: Uuid,
     socket: Option<(&std::sync::Weak<()>, u64)>,
 ) -> Result<ResultView, &'static str> {
-    let probe = state
-        .provider_probe
-        .as_ref()
-        .filter(|p| p.matches(session))
-        .ok_or(UNAVAILABLE)?;
+    let probe = state.probe_for(session).ok_or(UNAVAILABLE)?;
     let bound = probe
         .binding
         .as_ref()
@@ -145,14 +141,14 @@ async fn execute(
                 return None;
             }
             probe
-                .close_record(
+                .note(
                     operation,
                     session,
-                    if mutate {
+                    Phase::Close(if mutate {
                         ClosePhase::Pending(request.close_token.clone())
                     } else {
                         ClosePhase::Receipt(request.close_token.clone())
-                    },
+                    }),
                     state.clock.as_ref(),
                 )
                 .await
@@ -237,13 +233,16 @@ pub(super) async fn sync(
     let id = frame.id.clone();
     let params = frame.params.clone();
     tokio::spawn(async move {
-        let probe = state
-            .provider_probe
-            .as_ref()
-            .filter(|p| p.matches(&session))
-            .ok_or(UNAVAILABLE)?;
+        let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
         let operation = Uuid::new_v4();
-        let journal = |phase| probe.journal(operation, &session, phase, state.clock.as_ref());
+        let journal = |phase| {
+            probe.note(
+                operation,
+                &session,
+                Phase::Sync(phase),
+                state.clock.as_ref(),
+            )
+        };
         journal(SyncPhase::Started).await.map_err(|_| UNAVAILABLE)?;
         let result = execute(
             &state,
@@ -290,11 +289,7 @@ impl Ticket {
         let id = response.id.clone();
         let result = tokio::spawn(async move {
             if let Some(snapshot) = close {
-                let probe = state
-                    .provider_probe
-                    .as_ref()
-                    .filter(|p| p.matches(&session))
-                    .ok_or(UNAVAILABLE)?;
+                let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
                 let bound = probe.binding.as_ref().ok_or(UNAVAILABLE)?;
                 let binding = Binding {
                     owner: requested_owner(&session, None).ok_or("forbidden")?,
@@ -369,13 +364,16 @@ pub(super) async fn close(
     let session = session.clone();
     let id = frame.id.clone();
     let task = tokio::spawn(async move {
-        let probe = state
-            .provider_probe
-            .as_ref()
-            .filter(|p| p.matches(&session))
-            .ok_or(UNAVAILABLE)?;
+        let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
         let operation = Uuid::new_v4();
-        let record = |phase| probe.close_record(operation, &session, phase, state.clock.as_ref());
+        let record = |phase| {
+            probe.note(
+                operation,
+                &session,
+                Phase::Close(phase),
+                state.clock.as_ref(),
+            )
+        };
         record(ClosePhase::Started).await.map_err(|_| UNAVAILABLE)?;
         let result = execute(
             &state,

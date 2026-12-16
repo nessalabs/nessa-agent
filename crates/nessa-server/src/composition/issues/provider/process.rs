@@ -1,6 +1,6 @@
 use super::super::github_source::{identity, outside};
 use super::review::Link;
-use super::{project, schemas, scope, Batch, ContentSchema, Identities};
+use super::{deliver, project, schemas, scope, Batch, ContentSchema, Identities};
 use crate::github::{
     application::{GithubBody, GithubReadFailure},
     domain::{AccessToken, GithubReadKind as ReadKind, GithubRepository},
@@ -14,7 +14,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
-    fmt::Write as _,
     io::{self, BufRead, Read, Write},
     path::Path,
 };
@@ -353,20 +352,6 @@ impl Github {
         }
         Ok(answer)
     }
-}
-
-fn deliver(body: &Value, read: bool, descriptor: Value, content: Value) -> Reply<Value> {
-    if descriptor["version"] != body["version"] {
-        return Err("conflict");
-    }
-    if !read {
-        return Ok(json!({}));
-    }
-    let mut data = String::new();
-    for byte in content.to_string().bytes() {
-        write!(data, "{byte:02x}").map_err(|_| "unavailable")?;
-    }
-    Ok(json!({"data":data,"next":null}))
 }
 
 fn bounded(reply: Value, frame: &Validator) -> Value {

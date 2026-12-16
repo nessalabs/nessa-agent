@@ -5,6 +5,7 @@ use crate::providers::{Probe, ProbeError};
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::application::ports::{AccessHold, AccessSnapshot};
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_issues::application::provider::ProviderAction;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::ProjectId;
 use nessa_protocol::product::generated::{
@@ -96,20 +97,20 @@ pub(super) async fn project_admission(
             registration,
             version,
         };
-        let decision = if method == product_method::PROVIDERS_CLOSE_ISSUE {
-            service.admits_provider_close(
-                context.organization_id(),
-                context.principal_id(),
-                &binding,
-            )
+        let action = if method == product_method::PROVIDERS_CLOSE_ISSUE {
+            ProviderAction::Close
         } else {
-            service.admits_provider_reviews(
+            ProviderAction::Reviews
+        };
+        if !service
+            .admits_provider(
                 context.organization_id(),
                 context.principal_id(),
                 &binding,
+                action,
             )
-        };
-        if !decision.map_err(|_| "temporarily_unavailable")? {
+            .map_err(|_| "temporarily_unavailable")?
+        {
             return Err("forbidden");
         }
     }
@@ -161,10 +162,7 @@ pub(super) async fn available(
     project: &ProjectId,
     view: &nessa_issues::application::SourceView,
 ) -> Option<String> {
-    let probe = state
-        .provider_probe
-        .as_ref()
-        .filter(|probe| probe.matches(session))?;
+    let probe = state.probe_for(session)?;
     let bound = probe
         .binding
         .as_ref()
@@ -198,12 +196,7 @@ pub(super) async fn dispatch(
     if serde_json::to_value(&params).ok().as_ref() != Some(&frame.params) {
         return failure(&frame.id, "invalid_request");
     }
-    let Some(probe) = state
-        .provider_probe
-        .as_ref()
-        .filter(|p| p.matches(session))
-        .cloned()
-    else {
+    let Some(probe) = state.probe_for(session).cloned() else {
         return unavailable();
     };
     match (&probe.binding, params.binding) {
@@ -283,24 +276,6 @@ pub(super) async fn check(
     }
 }
 
-pub(super) async fn release(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    request: &str,
-    project: &ProjectId,
-    version: u64,
-) -> Result<(AccessHold, OwnersSteady), &'static str> {
-    guarded(
-        state,
-        session,
-        request,
-        project,
-        Purpose::Release(version),
-        None,
-    )
-    .await
-}
-
 pub(super) async fn guarded(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -328,11 +303,5 @@ pub(super) async fn guarded(
 }
 
 fn unchanged(snapshot: Option<&AccessSnapshot>, held: &AccessSnapshot) -> bool {
-    snapshot.is_some_and(|snapshot| {
-        snapshot.revision == held.revision
-            && snapshot.credential == held.credential
-            && snapshot.membership == held.membership
-            && snapshot.origin == held.origin
-            && snapshot.revocation == held.revocation
-    })
+    snapshot == Some(held)
 }

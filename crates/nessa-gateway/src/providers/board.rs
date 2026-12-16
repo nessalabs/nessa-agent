@@ -1,6 +1,7 @@
 mod close;
 use super::{
-    capabilities, classify_reply, exchange, validator, Probe, Readable, Unavailable, FRAME_LIMIT,
+    capabilities, classify_reply, exchange, request_line, validator, Probe, Readable, Unavailable,
+    FRAME_LIMIT,
 };
 use nessa_issues::application::provider::{Address, Checkpoint, ContentKind, ShareablePage};
 use nessa_protocol::{
@@ -80,13 +81,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             _ => None,
         };
         let id = Uuid::new_v4().to_string();
-        let mut bytes = json!({"v":1,"direction":"request","op":op,"id":id,"body":body})
-            .to_string()
-            .into_bytes();
-        bytes.push(b'\n');
-        if bytes.len() as u64 > FRAME_LIMIT {
-            return Err(CallError::Unavailable);
-        }
+        let mut bytes = request_line(op, &id, body)?;
         tokio::select! {
             biased;
             _ = self.output.fill_buf()=>return Err(CallError::Unavailable),
