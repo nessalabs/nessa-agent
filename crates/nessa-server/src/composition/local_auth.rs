@@ -2080,6 +2080,8 @@ async fn conversations(
             }
         }
     }
+    #[cfg(feature = "eval")]
+    super::eval_control::model_choices(&catalog_service);
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
         host_adapters,

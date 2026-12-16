@@ -677,6 +677,12 @@ folder, to each agent's runtime environment (`AcpConfig::runtime_environment`),
 so every agent it launches gets them, so mock-agents read the same `clock.jsonl` and `faults.json` the
 world writes. The world is the only writer of both files.
 
+**Model choices.** Mock agents report no model list, so model discovery does not run
+for them. Under `eval`, `NESSA_EVAL_MODEL_CHOICES` stands in for it: a JSON object from
+agent name to the session's `configOptions`, which the gateway reads once at start
+and records as that agent's model choices, as discovery would. A world sets it
+through `gateway.local({ environment })`; CATALOG-036's story uses it.
+
 **`clock.jsonl`** lines have the shape given under [Clock seam](#clock-seam),
 running totals included. A reader applies the totals of the newest complete line; a last line without a newline
 is still being written and is read on the next poll.
