@@ -233,7 +233,7 @@ async fn exchange<P: AcpProfile>(
         .request(
             "initialize",
             // Deleting a session asks nothing of anybody.
-            initialize_params(false),
+            initialize_params(false, None),
             config.clock.now() + config.launch_timeout,
         )
         .await?;

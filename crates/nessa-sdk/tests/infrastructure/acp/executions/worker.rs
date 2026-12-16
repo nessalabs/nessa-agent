@@ -527,13 +527,22 @@ mod usage_read;
 fn questions_are_advertised_in_the_shape_acp_reads_and_only_where_answerable() {
     // ACP's schema reads `elicitation.form` as an object and discards anything
     // else as absent, so `true` told the agent nothing and it never asked.
-    let advertised = initialize_params(true);
+    let advertised = initialize_params(true, None);
     assert_eq!(
         advertised["clientCapabilities"]["elicitation"],
         json!({"form":{}})
     );
-    let silent = initialize_params(false);
+    let silent = initialize_params(false, None);
     assert!(silent["clientCapabilities"].get("elicitation").is_none());
+    assert!(silent["clientCapabilities"].get("_meta").is_none());
+}
+
+#[test]
+fn a_wire_that_asks_for_typed_failures_says_so_under_the_capabilities_meta() {
+    let failures = json!({"jetbrains":{"air":{"version":1,"capabilities":["sessionFailure"]}}});
+    let asked = initialize_params(false, Some(failures.clone()));
+    assert_eq!(asked["clientCapabilities"]["_meta"], failures);
+    assert_eq!(asked["clientCapabilities"]["terminal"], json!(false));
 }
 
 #[test]

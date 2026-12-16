@@ -25,12 +25,12 @@ pub mod sessions;
 pub(crate) mod tools;
 
 use super::discovery::Profile;
-use crate::application::agent_execution::agents::UsageLimit;
+use crate::application::agent_execution::agents::{AgentError, UsageLimit};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use crate::infrastructure::acp::wire::ErrorReading;
 use serde_json::Value;
 
-/// Codex's wire: its own sign-in and usage-limit reports.
+/// Codex's wire: its own sign-in, usage-limit and failed-turn reports.
 #[derive(Clone, Copy, Debug)]
 pub struct Codex;
 
@@ -49,6 +49,12 @@ impl ErrorReading for Codex {
     }
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
         crate::infrastructure::acp::wire::StandardAcp.declared_tool_name(params)
+    }
+    fn failure_capability(&self) -> Option<Value> {
+        Some(errors::failure_capability())
+    }
+    fn turn_failure(&self, result: &Value) -> Option<AgentError> {
+        errors::turn_failure(result)
     }
 }
 

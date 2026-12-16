@@ -89,6 +89,15 @@ impl ErrorReading for Antigravity {
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
         StandardAcp.declared_tool_name(params)
     }
+    fn failure_capability(&self) -> Option<Value> {
+        None
+    }
+    fn turn_failure(
+        &self,
+        _result: &Value,
+    ) -> Option<crate::application::agent_execution::agents::AgentError> {
+        None
+    }
 }
 
 /// The session mode for a preset.

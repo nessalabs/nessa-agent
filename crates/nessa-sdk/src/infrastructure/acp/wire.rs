@@ -1,7 +1,7 @@
 //! How each agent reports a sign-in failure and a usage limit on the wire.
 //!
 //! ```text
-//! vendors/<agent> ──impl ErrorReading──▶ profile.errors() ──▶ worker: sign-in, usage limits
+//! vendors/<agent> ──impl ErrorReading──▶ profile.errors() ──▶ worker: sign-in, usage limits, turn failures
 //! ```
 //!
 //! Every method is required, so a new agent states each answer. An agent
@@ -9,7 +9,7 @@
 //! of an agent's [`VendorWire`](super::binding::VendorWire) the worker reads
 //! through `dyn`.
 
-use crate::application::agent_execution::agents::UsageLimit;
+use crate::application::agent_execution::agents::{AgentError, UsageLimit};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use serde_json::Value;
 
@@ -33,6 +33,15 @@ pub(crate) trait ErrorReading: Send + Sync + 'static {
     /// The agent's own name for the tool a permission request or tool-call
     /// update is about, from wherever its frames put it.
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str>;
+    /// What this client adds to its `initialize` capabilities, under `_meta`,
+    /// so the agent ends a failed turn with a typed failure that
+    /// [`Self::turn_failure`] reads instead of writing the error into the
+    /// transcript. `None` asks for nothing.
+    fn failure_capability(&self) -> Option<Value>;
+    /// The failure a prompt result reports though it ends the turn with an
+    /// ordinary stop reason, read from structured fields only. `None` is no
+    /// failure.
+    fn turn_failure(&self, result: &Value) -> Option<AgentError>;
 }
 
 /// The error reading of an agent that speaks plain ACP: only `-32000` asks for
@@ -54,5 +63,11 @@ impl ErrorReading for StandardAcp {
     }
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
         params.pointer("/toolCall/name").and_then(Value::as_str)
+    }
+    fn failure_capability(&self) -> Option<Value> {
+        None
+    }
+    fn turn_failure(&self, _result: &Value) -> Option<AgentError> {
+        None
     }
 }

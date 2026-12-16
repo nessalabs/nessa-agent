@@ -99,11 +99,21 @@ use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 /// every use this binding would have to refuse. The form capability is an
 /// object, as ACP's schema reads it: a boolean `true` fails that schema and is
 /// read as absent, so an agent told `true` never asks at all.
-pub(in crate::infrastructure::acp) fn initialize_params(questions: bool) -> Value {
+///
+/// `failures` is what the agent's wire asks for so that a failed turn comes
+/// back as a typed failure rather than as text in the transcript
+/// ([`ErrorReading::failure_capability`](crate::infrastructure::acp::wire::ErrorReading::failure_capability)).
+pub(in crate::infrastructure::acp) fn initialize_params(
+    questions: bool,
+    failures: Option<Value>,
+) -> Value {
     let mut capabilities =
         json!({"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false});
     if questions {
         capabilities["elicitation"] = json!({"form":{}});
+    }
+    if let Some(failures) = failures {
+        capabilities["_meta"] = failures;
     }
     json!({"protocolVersion":1,"clientInfo":{"name":"nessa-sdk","version":env!("CARGO_PKG_VERSION")},
         "clientCapabilities":capabilities})
@@ -457,6 +467,16 @@ fn prompt_reply(
         .result
         .as_ref()
         .ok_or_else(|| json_rpc::protocol("missing prompt result"))?;
+    // A typed failure ends the turn with an ordinary stop reason, so it is
+    // read before the stop reason is.
+    if let Some(error) = wire.turn_failure(result) {
+        tracing::warn!(
+            phase = "prompt",
+            error = ?error,
+            "provider reported a failed turn"
+        );
+        return Ok(PromptReply::Failed(error));
+    }
     Ok(PromptReply::Outcome(wire::outcome(result)?))
 }
 fn combine_decline_result(
@@ -1401,7 +1421,10 @@ impl<P: AcpProfile> Worker<P> {
         let init = match self
             .rpc(
                 "initialize",
-                initialize_params(questions_enabled),
+                initialize_params(
+                    questions_enabled,
+                    self.profile.errors().failure_capability(),
+                ),
                 spawn_deadline,
                 None,
             )

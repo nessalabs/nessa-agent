@@ -119,6 +119,10 @@ for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
     if method == "initialize":
+        if mode.startswith("failure-"):
+            # Codex ACP 1.12.0 types its failures only for a client that asks.
+            air = msg["params"]["clientCapabilities"]["_meta"]["jetbrains"]["air"]
+            assert air["version"] == 1 and "sessionFailure" in air["capabilities"], air
         name = "@example/codex-acp" if mode == "wrong-harness" else "@agentclientprotocol/codex-acp"
         version = "9.9.9" if mode == "wrong-version" else "1.12.0"
         result(msg["id"], {
@@ -296,6 +300,33 @@ for line in sys.stdin:
                     {"optionId": "reject_once", "kind": "reject_once", "name": "Reject"},
                 ], "_meta": meta,
             }})
+            continue
+        elif mode.startswith("failure-"):
+            # Codex ACP 1.12.0 with typed failures: the error is not written
+            # as text, and the turn ends as end_turn with the failure on the
+            # result. A warning arrives as an update and does not end the turn.
+            update({"sessionUpdate": "session_info_update", "_meta": {"jetbrains": {"air": {
+                "version": 1, "sessionFailure": {"id": "turn-1:notice", "revision": 1, "category": "unknown",
+                                                 "severity": "warning", "title": "Reconnecting...", "actions": []}}}}})
+            if mode == "failure-warning":
+                text("answered")
+                result(pending, {"stopReason": "end_turn", "_meta": {"jetbrains": {"air": {
+                    "version": 1, "sessionFailure": {"id": "turn-1:notice", "revision": 1, "category": "unknown",
+                                                     "severity": "warning", "title": "Reconnecting...", "actions": []}}}}})
+                pending = None
+                continue
+            category, actions, title = {
+                "failure-bad-request": ("request", [], '{"type":"error","error":{"type":"invalid_request_error","message":"The provided model identifier is invalid."}}'),
+                "failure-usage-limit": ("limit", [], "You've hit your usage limit."),
+                "failure-rate-limit": ("limit", ["retry"], "Rate limit reached."),
+                "failure-sign-in": ("access", ["login"], "Unauthorized"),
+            }[mode]
+            result(pending, {"stopReason": "end_turn", "usage": {"totalTokens": 0}, "_meta": {
+                "quota": {"token_count": None, "model_usage": []},
+                "jetbrains": {"air": {"version": 1, "sessionFailure": {
+                    "id": "turn-1:error", "revision": 1, "category": category, "severity": "error",
+                    "title": title, "actions": actions}}}}})
+            pending = None
             continue
         elif mode in ("image-input", "image-plain"):
             (root / "prompt-observed").write_text(json.dumps(msg["params"]["prompt"]))

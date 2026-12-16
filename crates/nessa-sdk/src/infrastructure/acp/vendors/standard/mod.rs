@@ -57,6 +57,15 @@ impl ErrorReading for Standard {
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
         StandardAcp.declared_tool_name(params)
     }
+    fn failure_capability(&self) -> Option<Value> {
+        None
+    }
+    fn turn_failure(
+        &self,
+        _result: &Value,
+    ) -> Option<crate::application::agent_execution::agents::AgentError> {
+        None
+    }
 }
 
 /// Ask alone, with the agent's own instructions and no live settings.

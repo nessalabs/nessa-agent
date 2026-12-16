@@ -47,6 +47,15 @@ impl ErrorReading for Claude {
                     .and_then(Value::as_str)
             })
     }
+    fn failure_capability(&self) -> Option<Value> {
+        None
+    }
+    fn turn_failure(
+        &self,
+        _result: &Value,
+    ) -> Option<crate::application::agent_execution::agents::AgentError> {
+        None
+    }
 }
 
 pub(super) const DISCOVERY: Profile = Profile {

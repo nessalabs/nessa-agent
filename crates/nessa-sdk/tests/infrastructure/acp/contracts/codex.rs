@@ -930,3 +930,118 @@ async fn spec_hostrt_021_wrapped_cli_above_tested_audited() {
         .into_result()
         .unwrap();
 }
+
+#[tokio::test]
+async fn spec_turn_015_a_codex_failure_is_a_failed_turn_not_a_reply() {
+    let _process_slot = process_test_slot().await;
+    // Codex ACP 1.12.0, asked for typed failures, ends a failed turn as
+    // `end_turn` with the failure on the result and writes no text. Without
+    // that request it wrote the provider's error into the transcript as the
+    // agent's answer and the turn read as completed.
+    let raw = r#"{"type":"error","error":{"type":"invalid_request_error","message":"The provided model identifier is invalid."}}"#;
+    for (mode, expected) in [
+        (
+            "failure-bad-request",
+            AgentError::Provider {
+                code: -32603,
+                diagnostic: Some(ProviderDiagnostic::new(raw)),
+            },
+        ),
+        (
+            "failure-rate-limit",
+            AgentError::Provider {
+                code: -32603,
+                diagnostic: Some(ProviderDiagnostic::new("Rate limit reached.")),
+            },
+        ),
+        (
+            "failure-sign-in",
+            AgentError::AuthenticationRequired {
+                diagnostic: Some(ProviderDiagnostic::new("Unauthorized")),
+            },
+        ),
+    ] {
+        let (root, binding) = test_codex_binding(mode, 16);
+        let mut opened = binding
+            .open(ProviderOpenRequest::without_startup_control(None))
+            .await
+            .unwrap();
+        let ProviderExecutionReply::Finished(settlement) = opened
+            .session
+            .execute(prompt("first"), Arc::new(|| Ok(())))
+            .await
+        else {
+            panic!("{mode}: the prompt was dispatched")
+        };
+        assert_eq!(settlement.provider_result(), Some(&Err(expected)), "{mode}");
+        assert_no_reply(&mut opened, mode).await;
+        let _ = opened
+            .session
+            .shutdown(SessionCloseRequest::Explicit(close_action()))
+            .await;
+        wait_until_gone(&root, "pid").await;
+    }
+    let (root, binding) = test_codex_binding("failure-usage-limit", 16);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let ProviderExecutionReply::Finished(settlement) = opened
+        .session
+        .execute(prompt("first"), Arc::new(|| Ok(())))
+        .await
+    else {
+        panic!("the prompt was dispatched")
+    };
+    assert!(
+        matches!(
+            settlement.provider_result(),
+            Some(Err(AgentError::UsageLimitReached(_)))
+        ),
+        "{:?}",
+        settlement.provider_result()
+    );
+    assert_no_reply(&mut opened, "failure-usage-limit").await;
+    let _ = opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await;
+    wait_until_gone(&root, "pid").await;
+
+    // A warning on a turn that answered is not a failure.
+    let (root, binding) = test_codex_binding("failure-warning", 16);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("first"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    assert_eq!(
+        next(&mut opened).await,
+        ExecutionUpdate::Message(MessageChunk::text("answered"))
+    );
+    let _ = opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await;
+    wait_until_gone(&root, "pid").await;
+}
+
+/// Nothing the failed turn sent reads as the agent's answer.
+async fn assert_no_reply(opened: &mut OpenedProviderSession, mode: &str) {
+    while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(500), opened.events.next()).await
+    {
+        assert!(
+            !matches!(event.update(), ExecutionUpdate::Message(_)),
+            "{mode}: {:?}",
+            event.update()
+        );
+    }
+}
