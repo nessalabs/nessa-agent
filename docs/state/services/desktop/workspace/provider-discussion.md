@@ -23,10 +23,10 @@ model:
 modelCheck:
   sourceRevision: "432bb8a1910764c72c013dc22bbbd2d05dd7a882"
   checker: tlc-1.7.4
-  date: 2026-12-16T18:19:38.145Z
+  date: 2026-12-16T19:02:25.823Z
   config: tla/services/desktop/workspace/ProviderDiscussion.cfg
-  modelDigest: cd79b01f0bd657ad9b4f58aaeb99b613ebdef1ccbfe2afa58f9e08f72bd4de33
-  states: 1000
+  modelDigest: 76c22d02bb760127e46a66bcd896781bfe5f05b5a2185aae44ec60fa5b79007c
+  states: 1048
   held:
     - TypeOK
     - ContentOnlyWhenShown
@@ -79,6 +79,7 @@ stateDiagram-v2
     Loading --> Loading: earlier read answers (dropped)
     Shown --> Loading: recheck changed or failed, window hidden
     Empty --> Loading: recheck changed or failed, window hidden
+    Loading --> Loading: window hidden or shown again
     Unavailable --> Loading: Try again
     Shown --> Closed: close or source switch
     Empty --> Closed: close or source switch
@@ -87,8 +88,10 @@ stateDiagram-v2
     Revoked --> Closed: close or source switch
 ```
 
-A hidden window drops what was shown, holds Loading without asking and
-reads again when it is shown. Revoked offers no retry; closing and
+Hiding the window while a discussion is shown, empty or loading drops it and
+any read in flight, holds Loading without asking and reads again when the
+window is shown. Unavailable and Revoked stay as they are while hidden.
+Revoked offers no retry; closing and
 reopening the task reads again.
 
 ## Bounded rule model
@@ -101,7 +104,7 @@ source. It checks that content shows only as Shown, that a shown or empty
 discussion belongs to the current source and was answered with access, that
 the painted answer is the latest request's, that Empty and Shown differ by
 whether there are comments, that Closed holds nothing and that a hidden
-window shows nothing. It checks a
+window shows no discussion. It checks a
 finite state space only, not the TypeScript or Rust code. The negative
 controls are in
 [issues-desktop.mjs](../../../../../scripts/state-docs/probes/issues-desktop.mjs).

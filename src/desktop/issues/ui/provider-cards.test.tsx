@@ -223,6 +223,17 @@ it("spec_provider_023_window_discussion drops the discussion when hidden or the 
     await act(async () => document.dispatchEvent(new Event("visibilitychange")))
     expect(read.mock.calls.length).toBe(calls + 1)
     expect(cards.discussion?.state).toBe("shown")
+    let answer!: (board: ProviderBoard) => void
+    read.mockReturnValueOnce(new Promise((yes) => (answer = yes)))
+    await act(async () => cards.discuss())
+    expect(cards.discussion).toEqual({ state: "loading" })
+    hidden = true
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    await act(async () => answer(talk))
+    expect(cards.discussion).toEqual({ state: "loading", hidden: true })
+    hidden = false
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(cards.discussion?.state).toBe("shown")
     await act(async () => render({ ...source, version: 5 }))
     expect(cards.discussion).toBeUndefined()
   } finally {

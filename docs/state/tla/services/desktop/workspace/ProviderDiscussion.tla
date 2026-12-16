@@ -78,7 +78,7 @@ Retry ==
 
 Hide ==
   /\ ~hidden /\ hidden' = TRUE
-  /\ IF view.state = "Closed" THEN UNCHANGED <<seq, view>> ELSE Ask(view)
+  /\ IF view.state \in {"Loading", "Shown", "Empty"} THEN Ask(view) ELSE UNCHANGED <<seq, view>>
   /\ UNCHANGED <<source, access, comments, sent>>
 
 Show ==
@@ -133,5 +133,5 @@ AnswerMatchesRequest ==
 
 ClosedHoldsNothing == view.state = "Closed" => view.count = 0
 
-HiddenHoldsNothing == hidden => view.state \in {"Closed", "Loading"}
+HiddenHoldsNothing == hidden => view.state \notin {"Shown", "Empty"}
 ====

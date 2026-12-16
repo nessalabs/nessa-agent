@@ -427,8 +427,8 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | Input | Expected |
 | --- | --- |
 | Open a task whose provider issue has comments | Description, then comments oldest first, rendered as inert Markdown |
-| Issue with no comments | The description and "No comments" |
-| Provider answers revoked for that issue, or Cedar refuses | "You no longer have access to this discussion." with nothing else |
+| Issue with no comments | The description and a "Comments 0" heading with nothing under it, as on the issue page |
+| Provider answers revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
 | Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
 | An earlier read answers after a newer one started | Dropped |
 | Comment added upstream while open | The recheck sees a changed snapshot, clears the list and reads again |

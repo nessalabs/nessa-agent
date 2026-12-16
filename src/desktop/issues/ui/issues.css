@@ -2309,10 +2309,6 @@ button.issue-git-chip:focus-visible {
   font-size: var(--desktop-text-body);
 }
 
-.issue-provider-discussion > p {
-  color: var(--desktop-ink-2);
-}
-
 @container (width < 36rem) {
   .issue-provider-info {
     flex-wrap: wrap;

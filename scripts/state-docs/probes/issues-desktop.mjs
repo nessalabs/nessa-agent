@@ -532,7 +532,7 @@ export const probes = [
     expectedRules: ["HiddenHoldsNothing"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ IF view.state = "Closed" THEN UNCHANGED <<seq, view>> ELSE Ask(view)\n',
+        '  /\\ IF view.state \\in {"Loading", "Shown", "Empty"} THEN Ask(view) ELSE UNCHANGED <<seq, view>>\n',
         "  /\\ UNCHANGED <<seq, view>>\n",
       ),
   },

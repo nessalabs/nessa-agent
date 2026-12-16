@@ -196,34 +196,25 @@ export function useProviderCards(
   useEffect(() => {
     if (!talk) return
     const { issue, request } = talk
-    if (talk.talk.state === "loading") {
-      if (!talk.talk.hidden) return
-      const shown = () => {
-        if (!document.hidden && asked.current === request) discuss(issue)
-      }
-      document.addEventListener("visibilitychange", shown)
-      return () => document.removeEventListener("visibilitychange", shown)
+    const { state } = talk.talk
+    if (state !== "loading" && state !== "shown") return
+    const waiting = state === "loading" && talk.talk.hidden === true
+    const stop =
+      state === "shown"
+        ? issues.watchReview(project, talk.talk.board, { discussion: issue }, () => {
+            if (asked.current === request) discuss(issue)
+          })
+        : () => undefined
+    function visibility() {
+      if (asked.current !== request || document.hidden === waiting) return
+      stop()
+      discuss(issue)
     }
-    if (talk.talk.state !== "shown") return
-    const stop = issues.watchReview(
-      project,
-      talk.talk.board,
-      { discussion: issue },
-      () => {
-        if (asked.current === request) discuss(issue)
-      },
-    )
-    function hidden() {
-      if (document.hidden && asked.current === request) {
-        stop()
-        discuss(issue)
-      }
-    }
-    document.addEventListener("visibilitychange", hidden)
-    hidden()
+    document.addEventListener("visibilitychange", visibility)
+    visibility()
     return () => {
       stop()
-      document.removeEventListener("visibilitychange", hidden)
+      document.removeEventListener("visibilitychange", visibility)
     }
   }, [talk, project, issues, discuss])
   return {
@@ -331,19 +322,21 @@ function IssueDiscussion({ talk, retry }: { talk?: Talk; retry: () => void }) {
   if (!talk || talk.state === "loading")
     return (
       <section className="issue-provider-discussion" aria-busy="true">
-        <p>Loading discussion</p>
+        <p className="issue-detail-quiet">Reading…</p>
       </section>
     )
   if (talk.state === "revoked")
     return (
       <section className="issue-provider-discussion">
-        <p>This discussion is no longer available to you.</p>
+        <p className="issue-detail-quiet">
+          This discussion is no longer available to you.
+        </p>
       </section>
     )
   if (talk.state === "unavailable")
     return (
       <section className="issue-provider-discussion">
-        <p>Discussion unavailable.</p>
+        <p className="issue-detail-quiet">Discussion unavailable.</p>
         <div>
           <Button variant="secondary" size="28" onClick={retry}>
             Try again
@@ -359,29 +352,35 @@ function IssueDiscussion({ talk, retry }: { talk?: Talk; retry: () => void }) {
           <Prose>{body}</Prose>
         </div>
       ) : null}
-      {comments.length ? (
-        comments.map((comment, i) => (
-          <div className="issue-comment" key={i}>
-            <RandomAvatar
-              className="issue-comment-avatar"
-              seed={comment.author}
-              name={comment.author}
-            />
-            <div className="issue-comment-box-body">
-              <header className="issue-comment-head">
-                <bdi>
-                  <strong>{comment.author}</strong>
-                </bdi>
-              </header>
-              <div className="issue-comment-text">
-                <Prose>{comment.body}</Prose>
+      <section className="issue-activity" aria-label="Comments">
+        <header className="issue-activity-head">
+          <h3>
+            Comments
+            <span className="issues-count nessa-count">{comments.length}</span>
+          </h3>
+        </header>
+        <div className="issue-timeline">
+          {comments.map((comment, i) => (
+            <div className="issue-comment" key={i}>
+              <RandomAvatar
+                className="issue-comment-avatar"
+                seed={comment.author}
+                name={comment.author}
+              />
+              <div className="issue-comment-box-body">
+                <header className="issue-comment-head">
+                  <bdi>
+                    <strong>{comment.author}</strong>
+                  </bdi>
+                </header>
+                <div className="issue-comment-text">
+                  <Prose>{comment.body}</Prose>
+                </div>
               </div>
             </div>
-          </div>
-        ))
-      ) : (
-        <p>No comments</p>
-      )}
+          ))}
+        </div>
+      </section>
     </section>
   )
 }
