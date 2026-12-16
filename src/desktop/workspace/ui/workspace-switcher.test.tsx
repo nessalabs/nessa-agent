@@ -22,7 +22,6 @@ let root: Root
 let container: HTMLDivElement
 
 beforeEach(() => {
-  // Radix DropdownMenu / Dialog read ResizeObserver and PointerEvent in jsdom.
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -158,12 +157,10 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
   expect(acmeItem?.textContent).toContain("Connected")
   expect(betaItem?.textContent).toContain("Beta Labs")
   expect(betaItem?.textContent).toContain("Signed out")
-  // Sign out is not shown while This Mac is active.
   expect(
     document.body.querySelector('[data-workspace-action="sign-out-organization"]'),
   ).toBeNull()
 
-  // Switch to Acme Corp.
   await act(async () => acmeItem?.click())
   expect(controller.snapshot().activeWorkspaceId).toBe("org-acme")
   expect(
@@ -172,7 +169,6 @@ it("lists workspaces with connection labels, switches workspace, and signs out o
       ?.getAttribute("aria-label"),
   ).toBe("Workspace: Acme Corp")
 
-  // Reopen menu and sign out of Acme Corp.
   await openSwitcherMenu()
   const signOutItem = document.body.querySelector<HTMLElement>(
     '[data-workspace-action="sign-out-organization"]',

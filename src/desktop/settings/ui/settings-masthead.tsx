@@ -17,7 +17,6 @@ export function SettingsMasthead({
 }: {
   title: string
   headingId: string
-  /** Scope label above the page title (e.g. "This device" or "Workspace · Acme"). */
   eyebrow?: string
   /** The page's tabs, under the title. */
   children?: ReactNode

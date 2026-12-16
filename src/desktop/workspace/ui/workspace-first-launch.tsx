@@ -1,11 +1,3 @@
-/**
- * First-launch workspace picker (issue #2242, WORKSP-002).
- *
- * Mounted as an opaque full-window cover (`data-cover="workspace-first-launch"`)
- * while `activeWorkspace.chosen === false`. Asks one question with two clear
- * paths — Join my organization or Work on this Mac — and hands the choice to
- * `ActiveWorkspaceController`.
- */
 import { Button } from "@nessa-ui/react/button"
 import { lazy, Suspense, useState } from "react"
 import { hasNativeHost } from "../../../host"
@@ -36,7 +28,6 @@ const defaultHostedReturn: HostedReturnPort = async () => {
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
 export interface WorkspaceFirstLaunchProps {
-  /** Overrides for tests; defaults to the window's gateway registry and host return seam. */
   readonly registry?: GatewayRegistryPort
   readonly hostedReturn?: HostedReturnPort
   readonly openInBrowser?: (url: string) => void

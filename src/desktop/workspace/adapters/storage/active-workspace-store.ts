@@ -1,7 +1,3 @@
-/**
- * Browser storage and in-memory persistence adapters for the active workspace
- * selection (`ActiveWorkspaceStore`, Gate 9).
- */
 import type { ActiveWorkspaceStore } from "../../application/active-workspace"
 import {
   initialActiveWorkspaceState,
@@ -69,7 +65,7 @@ export function localStorageActiveWorkspaceStore(
           }),
         )
       } catch {
-        // Storage refusal (e.g. private mode / quota) is survivable.
+        return
       }
     },
   }

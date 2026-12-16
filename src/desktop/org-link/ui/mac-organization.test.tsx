@@ -207,12 +207,10 @@ it("ignores stale org.linkStatus responses when a newer reread resolves first", 
   await flush()
   expect(resolvers).toHaveLength(2)
 
-  // Newer response resolves first as unlinked.
   resolvers[1]?.({ gatewayKey: "a".repeat(64) })
   await flush()
   expect(latest.link).toBeUndefined()
 
-  // Older response resolves later with stale Acme link and must be ignored.
   resolvers[0]?.({
     gatewayKey: "a".repeat(64),
     link: {

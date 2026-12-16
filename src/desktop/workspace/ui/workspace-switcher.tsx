@@ -1,11 +1,3 @@
-/**
- * Sidebar workspace switcher and Join Organization dialog host (issue #2242, WORKSP-003).
- *
- * Mounted at the top of `SidebarFrame` so the active workspace stays visible
- * across `ThreeColumns`, `SessionsInSidebar`, and `IssuesSidebar`. Also listens
- * for `nessa:join-organization` window events dispatched by Settings › People/Teams
- * so there is a single Join Organization dialog in the window.
- */
 import { Dialog } from "@nessa-ui/react/dialog"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { hasNativeHost } from "../../../host"
@@ -44,11 +36,9 @@ const defaultHostedReturn: HostedReturnPort = async () => {
 }
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
-/** Window event dispatched by Settings › People/Teams to open the Join Organization dialog. */
 export const JOIN_ORGANIZATION_EVENT = "nessa:join-organization"
 
 export interface WorkspaceSwitcherProps {
-  /** Overrides for tests; defaults to the window's gateway registry and host return seam. */
   readonly registry?: GatewayRegistryPort
   readonly hostedReturn?: HostedReturnPort
   readonly openInBrowser?: (url: string) => void

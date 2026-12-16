@@ -1,11 +1,3 @@
-/**
- * Application-layer port and controller for active workspace selection (issue #2242).
- *
- * Single owner of which workspace is active (`LOCAL_GATEWAY_ID` or a joined
- * organization) and whether the user has completed the first-launch workspace
- * choice. Subscribes to `GatewayRegistryPort` so additions, updates, and
- * removals keep the snapshot reconciled without opening a second gateway stream.
- */
 import {
   resolveInitialActiveWorkspace,
   stepActiveWorkspace,
@@ -15,13 +7,11 @@ import {
 } from "../model/active-workspace"
 import { LOCAL_GATEWAY_ID, type GatewaySnapshot } from "../model/gateway-id"
 
-/** Persistence seam for active-workspace choice between launches (Gate 9). */
 export interface ActiveWorkspaceStore {
   read(): ActiveWorkspaceState
   write(state: ActiveWorkspaceState): void
 }
 
-/** Narrow registry surface consumed by `createActiveWorkspaceController`. */
 export interface ActiveWorkspaceRegistry {
   list(): readonly GatewaySnapshot[]
   organizations(): readonly GatewaySnapshot[]
@@ -51,7 +41,6 @@ export interface ActiveWorkspacePort {
 export interface ActiveWorkspaceControllerOptions {
   readonly registry: ActiveWorkspaceRegistry
   readonly store: ActiveWorkspaceStore
-  /** Override `chosen` on init (e.g. `true` for sample/seeded fixtures). */
   readonly initialChosen?: boolean
 }
 
@@ -132,7 +121,6 @@ export function createActiveWorkspaceController({
     apply({ type: "gateways-updated" }, gateways)
   })
   initializing = false
-  // Ensure initial snapshot reflects any synchronous snapshot delivered by subscribe.
   current = buildSnapshot(state, latestGateways, readOrgIds())
 
   return {

@@ -374,9 +374,7 @@ export interface WorkspaceState {
   readonly gateways: Readonly<
     Record<string, import("../model/gateway-id").GatewaySnapshot>
   >
-  /** Active workspace gateway ID, mirrored from `ActiveWorkspacePort` (#2242). */
   readonly activeGatewayId: string
-  /** Joined organization gateway IDs (separate workspaces), mirrored from `ActiveWorkspacePort`. */
   readonly organizationGatewayIds: readonly string[]
 }
 

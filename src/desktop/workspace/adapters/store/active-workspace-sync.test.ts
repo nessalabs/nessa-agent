@@ -137,7 +137,6 @@ describe("active workspace Redux sync and selector scoping", () => {
     await store.dispatch(loadWorkspace())
     source.emit({ kind: "catalog", gatewayId: "org-acme", catalog: fixtureCatalog })
 
-    // On This Mac: local + SSH host visible; joined org Acme hidden
     expect(selectActiveGatewayId(store.getState())).toBe(LOCAL_GATEWAY_ID)
     expect(selectSections(store.getState()).map((s) => s.gatewayId)).toEqual([
       LOCAL_GATEWAY_ID,
@@ -152,7 +151,6 @@ describe("active workspace Redux sync and selector scoping", () => {
       "ssh-box",
     ])
 
-    // Switch to Acme: only Acme sections, channels, and sessions visible
     activeWorkspace.switchWorkspace("org-acme")
     expect(selectActiveGatewayId(store.getState())).toBe("org-acme")
     expect(selectSections(store.getState()).map((s) => s.gatewayId)).toEqual(["org-acme"])
@@ -161,18 +159,15 @@ describe("active workspace Redux sync and selector scoping", () => {
       "org-acme",
     ])
 
-    // New chat defaults to a channel in the active workspace (Acme)
     const draftId = store.dispatch(newSession({ fresh: true }))
     expect(draftId).toBeDefined()
     expect(store.getState().workspace.drafts[draftId!]?.channelId).toBe(
       qualifyEntityId("org-acme", "proj-acme"),
     )
 
-    // Channel creation defaults to the active workspace gateway
     store.dispatch(openChannelCreation())
     expect(store.getState().workspace.channelCreation?.draft.gatewayId).toBe("org-acme")
 
-    // Switch back to This Mac
     activeWorkspace.switchWorkspace(LOCAL_GATEWAY_ID)
     expect(selectActiveGatewayId(store.getState())).toBe(LOCAL_GATEWAY_ID)
     expect(selectSections(store.getState()).map((s) => s.gatewayId)).toEqual([

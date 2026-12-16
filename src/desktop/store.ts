@@ -49,7 +49,6 @@ export function makeDesktopStore(dependencies: WorkspaceDependencies) {
   dependencies.gatewayRegistry?.subscribe((gateways) =>
     store.dispatch(workspaceActions.gatewaysUpdated({ gateways })),
   )
-  // Active workspace selection, for scoping sidebar, chats, and workspace-aware commands.
   dependencies.activeWorkspace?.subscribe((snapshot) =>
     store.dispatch(
       workspaceActions.activeWorkspaceChanged({

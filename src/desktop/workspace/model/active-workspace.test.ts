@@ -112,15 +112,12 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
     )
     expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
 
-    // Switch to unknown ID is ignored
     state = stepActiveWorkspace(state, { type: "switch", gatewayId: "unknown" }, orgs)
     expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
 
-    // Switch to joined org succeeds
     state = stepActiveWorkspace(state, { type: "switch", gatewayId: "org-1" }, orgs)
     expect(state).toEqual({ activeWorkspaceId: "org-1", chosen: true })
 
-    // Sign out of non-active org leaves active untouched
     state = stepActiveWorkspace(
       state,
       { type: "sign-out", gatewayId: "org-2" },
@@ -128,7 +125,6 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
     )
     expect(state).toEqual({ activeWorkspaceId: "org-1", chosen: true })
 
-    // Sign out of active org returns to local
     state = stepActiveWorkspace(
       state,
       { type: "sign-out", gatewayId: "org-1" },
@@ -136,7 +132,6 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
     )
     expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
 
-    // Join succeeded switches directly to new org
     state = stepActiveWorkspace(
       initialActiveWorkspaceState,
       { type: "join-succeeded", gatewayId: "org-3" },
@@ -144,20 +139,17 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
     )
     expect(state).toEqual({ activeWorkspaceId: "org-3", chosen: true })
 
-    // External removal reconciles back to local
     state = stepActiveWorkspace(state, { type: "gateways-updated" }, new Set())
     expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
   })
 
   it("scopes entities via belongsToActiveWorkspace", () => {
     const orgs = new Set(["org-1", "org-2"])
-    // On This Mac: local and non-org remotes are visible; orgs are hidden
     expect(belongsToActiveWorkspace(undefined, LOCAL_GATEWAY_ID, orgs)).toBe(true)
     expect(belongsToActiveWorkspace(LOCAL_GATEWAY_ID, LOCAL_GATEWAY_ID, orgs)).toBe(true)
     expect(belongsToActiveWorkspace("ssh-host", LOCAL_GATEWAY_ID, orgs)).toBe(true)
     expect(belongsToActiveWorkspace("org-1", LOCAL_GATEWAY_ID, orgs)).toBe(false)
 
-    // On org-1: only org-1 is visible
     expect(belongsToActiveWorkspace("org-1", "org-1", orgs)).toBe(true)
     expect(belongsToActiveWorkspace("org-2", "org-1", orgs)).toBe(false)
     expect(belongsToActiveWorkspace(LOCAL_GATEWAY_ID, "org-1", orgs)).toBe(false)
@@ -224,7 +216,6 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
           for (const { event, nextOrgs } of events) {
             const next = stepActiveWorkspace(initial, event, nextOrgs)
             assertInvariant(next, nextOrgs)
-            // Reconciling an already-valid state is idempotent.
             expect(reconcileActiveWorkspace(next, nextOrgs)).toEqual(next)
           }
         }

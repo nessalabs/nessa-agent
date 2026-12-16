@@ -157,7 +157,6 @@ describe("createActiveWorkspaceController", () => {
     expect(controller.snapshot().activeWorkspaceId).toBe(LOCAL_GATEWAY_ID)
     expect(controller.snapshot().workspaces).toEqual([local])
 
-    // Re-join and remove externally
     const org2 = gateway("org-globex", { label: "Globex" })
     registry.setGateways([local, org2], ["org-globex"])
     controller.joinSucceeded("org-globex")

@@ -54,7 +54,6 @@ export type CloudKind = "boat" | "agent37"
 export interface GatewayRegistryPort {
   /** Current snapshots of all registered gateways (local first, then remotes). */
   list(): readonly GatewaySnapshot[]
-  /** Joined organization gateways, where supported by the registry. */
   organizations?(): readonly GatewaySnapshot[]
   /** Subscribe to status, addition, rename, or removal changes. */
   subscribe(listener: (gateways: readonly GatewaySnapshot[]) => void): () => void

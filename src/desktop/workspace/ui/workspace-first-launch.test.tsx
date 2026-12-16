@@ -166,7 +166,6 @@ it("transitions to AddOrganization, supports Back, and switches to the joined or
       ?.getAttribute("data-workspace-first-launch"),
   ).toBe("join")
 
-  // Back returns to the choice screen.
   const backButton = container.querySelector<HTMLButtonElement>(
     '[data-first-launch-action="back"]',
   )
@@ -178,7 +177,6 @@ it("transitions to AddOrganization, supports Back, and switches to the joined or
       ?.getAttribute("data-workspace-first-launch"),
   ).toBe("choose")
 
-  // Proceed through join with an invite link.
   await act(async () =>
     container
       .querySelector<HTMLButtonElement>('[data-first-launch-choice="organization"]')

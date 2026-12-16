@@ -37,13 +37,6 @@ const MacLinkStatusContext = createContext<MacLinkStatusState>(emptyMacLinkStatu
 /** How often the window keeps its Mac's offers when nothing asked sooner. */
 const KEEP_EVERY_MS = 30_000
 
-/**
- * The window's one offer keeper and Mac link-status reader (made with the
- * window's dependencies, so a share change anywhere asks it too), run while
- * teams are on: when the window opens, when it is focused, when the
- * organizations it is signed in to change, after the person links or unlinks,
- * and every half minute (shares change from other windows and clients too).
- */
 export function OrgLinkProvider({
   orgLink: given,
   children,
@@ -80,9 +73,7 @@ export function OrgLinkProvider({
             setStatus(next)
           }
         },
-        () => {
-          // Leave prior status unchanged on transient read failure.
-        },
+        () => {},
       )
   }, [orgLink])
 

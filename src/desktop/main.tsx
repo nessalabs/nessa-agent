@@ -733,11 +733,6 @@ function startWindow(
   )
 }
 
-/**
- * In-memory active workspace fixture for `?workspace-preview=switcher|first-launch`
- * in sample mode, so visual coherence can mount and measure `WorkspaceSwitcher`
- * and `WorkspaceFirstLaunch` without a live gateway.
- */
 function previewActiveWorkspace(search: string): ActiveWorkspacePort | undefined {
   const mode = new URLSearchParams(search).get("workspace-preview")
   if (mode !== "switcher" && mode !== "first-launch") return undefined

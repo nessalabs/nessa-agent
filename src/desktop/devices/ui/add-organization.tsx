@@ -27,11 +27,6 @@ type Step =
   | { readonly kind: "waiting"; readonly provider: string; readonly url?: string }
   | { readonly kind: "adding" }
 
-/**
- * Plain address (`team.example.com`), URL (`https://team.example.com`), or
- * invite link (`https://team.example.com/invite/…`, `…/join?token=…`) as the
- * gateway's https (or loopback http) origin, or `undefined`.
- */
 export function organizationOrigin(typed: string): string | undefined {
   const text = typed.trim()
   if (text === "") return undefined
@@ -65,12 +60,9 @@ export interface AddOrganizationProps {
   registry: GatewayRegistryPort | undefined
   hostedReturn: HostedReturnPort
   openInBrowser: (url: string) => void
-  /** The address to start from, when the page that opens this one knows it. */
   address?: string
-  /** Optional back action; omitted when hosted inside a dialog with its own close button. */
   onBack?: () => void
   onDone: (gatewayId?: string) => void
-  /** Compact embedded mode (e.g. inside a dialog or first-launch cover) without full-page padding. */
   embedded?: boolean
 }
 

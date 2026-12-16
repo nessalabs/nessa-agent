@@ -1,12 +1,3 @@
-/**
- * Pure active-workspace selection model (issue #2242).
- *
- * Each gateway a person works in — This Mac (`LOCAL_GATEWAY_ID`) or a joined
- * organization — is a workspace. The model enforces the invariant that
- * `activeWorkspaceId` is either `LOCAL_GATEWAY_ID` or an existing organization
- * gateway in `validIds` (`active-workspace.test.ts`, WORKSP-001), and maps
- * `GatewayConnectionState` exhaustively to user-facing connection labels.
- */
 import {
   LOCAL_GATEWAY_ID,
   type GatewayConnectionState,
@@ -36,17 +27,12 @@ const WORKSPACE_CONNECTION_LABELS = {
   refused: "Unreachable",
 } as const satisfies Record<GatewayConnectionState, WorkspaceConnectionLabel>
 
-/**
- * Exhaustive mapping from `GatewayConnectionState` to the workspace switcher's
- * plain-language status label (enforced at compile time by `satisfies Record`).
- */
 export function workspaceConnectionLabel(
   status: GatewayConnectionState,
 ): WorkspaceConnectionLabel {
   return WORKSPACE_CONNECTION_LABELS[status]
 }
 
-/** Whether `gateway` is a selectable workspace (This Mac or a joined organization). */
 export function isWorkspaceGateway(
   gateway: GatewaySnapshot,
   orgIds: ReadonlySet<string>,
@@ -54,11 +40,6 @@ export function isWorkspaceGateway(
   return gateway.isLocal || orgIds.has(gateway.gatewayId)
 }
 
-/**
- * Workspace gateways in display order: local ("This Mac") first, then joined
- * organizations in registry order. Non-organization remote gateways (e.g.
- * Cloud Boxes, SSH hosts, paired devices) are excluded.
- */
 export function workspaceGateways(
   gateways: readonly GatewaySnapshot[],
   orgIds: ReadonlySet<string>,
@@ -75,12 +56,6 @@ export function workspaceGateways(
   return [...local, ...orgs]
 }
 
-/**
- * Resolve persisted startup state against the currently joined organization
- * IDs. Existing joined users (`validOrgIds.size > 0`) or explicit
- * `initialChosen` bypass the first-launch picker; an unknown persisted
- * workspace ID falls back to `LOCAL_GATEWAY_ID`.
- */
 export function resolveInitialActiveWorkspace(
   stored: ActiveWorkspaceState,
   validOrgIds: ReadonlySet<string>,
@@ -93,10 +68,6 @@ export function resolveInitialActiveWorkspace(
   )
 }
 
-/**
- * Reconcile `state` against `validIds`, falling back to `LOCAL_GATEWAY_ID`
- * when `activeWorkspaceId` is neither `LOCAL_GATEWAY_ID` nor in `validIds`.
- */
 export function reconcileActiveWorkspace(
   state: ActiveWorkspaceState,
   validIds: ReadonlySet<string>,
@@ -117,9 +88,6 @@ export type ActiveWorkspaceEvent =
   | { readonly type: "gateways-updated" }
   | { readonly type: "sign-out"; readonly gatewayId: string }
 
-/**
- * Pure transition for active-workspace selection (design/features/desktop/workspaces.md).
- */
 export function stepActiveWorkspace(
   state: ActiveWorkspaceState,
   event: ActiveWorkspaceEvent,
@@ -145,12 +113,6 @@ export function stepActiveWorkspace(
   }
 }
 
-/**
- * Whether an entity owned by `entityGatewayId` belongs to the active workspace.
- * On `LOCAL_GATEWAY_ID`, local entities and non-organization remote gateways
- * remain visible while joined organization workspaces are hidden. On an
- * organization workspace, only that organization's entities are visible.
- */
 export function belongsToActiveWorkspace(
   entityGatewayId: string | undefined,
   activeGatewayId: string,

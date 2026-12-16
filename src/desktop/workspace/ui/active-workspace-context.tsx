@@ -28,16 +28,10 @@ export function ActiveWorkspaceProvider({
   )
 }
 
-/** The active workspace controller, for triggering workspace actions (switch, join, sign out). */
 export function useActiveWorkspaceController(): ActiveWorkspacePort | undefined {
   return useContext(ActiveWorkspaceContext)
 }
 
-/**
- * Live snapshot of the active workspace (active ID, label, workspaces list,
- * and first-launch `chosen` flag). `undefined` when running without a gateway
- * registry (e.g. sample or unit-test fixtures).
- */
 export function useActiveWorkspace(): ActiveWorkspaceSnapshot | undefined {
   const controller = useContext(ActiveWorkspaceContext)
   const subscribe = useCallback(

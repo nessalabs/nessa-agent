@@ -738,10 +738,6 @@ export interface WorkspaceDependencies {
    * single-source test fixtures.
    */
   readonly gatewayRegistry?: import("./gateway-registry").GatewayRegistryPort
-  /**
-   * Active workspace selection controller (#2242). Absent in sample /
-   * single-source test fixtures.
-   */
   readonly activeWorkspace?: import("./active-workspace").ActiveWorkspacePort
 }
 

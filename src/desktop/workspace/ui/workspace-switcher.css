@@ -1,8 +1,3 @@
-/*
- * Sidebar workspace switcher (issue #2242, WORKSP-003).
- * Sits at the top of SidebarFrame above tasks and places so the active
- * workspace stays visible across every sidebar layout.
- */
 .workspace-switcher {
   flex: none;
   padding: 2px var(--desktop-list-pad, 8px) 6px;

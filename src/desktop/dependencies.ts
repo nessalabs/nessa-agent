@@ -390,9 +390,7 @@ export function createDesktopDependencies(
     channels?: WorkspaceDependencies["channels"]
     /** Injectable storage for persisted remote gateways (tests). */
     gatewayStore?: RemoteGatewayStore
-    /** Injectable storage for persisted active workspace choice (tests). */
     activeWorkspaceStore?: ActiveWorkspaceStore
-    /** Override initial first-launch workspace chosen state (tests/fixtures). */
     initialWorkspaceChosen?: boolean
     /** Injectable connector for remote gateways (tests). */
     connectRemote?: RemoteClientConnector
@@ -518,11 +516,6 @@ export function createDesktopDependencies(
         initialChosen: options.initialWorkspaceChosen,
       })
     : undefined
-  /**
-   * Single workspace-scoped gateway seam (#2242): routes Workspace Settings
-   * adapters to the active workspace's gateway (local `source.connected()` on
-   * This Mac, or `gatewayRegistry.remoteClient(id)` on a joined organization).
-   */
   const activeWorkspaceClient = async (): Promise<WindowGatewayClient> => {
     if (!source) throw new Error("No gateway connected.")
     const id = activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID

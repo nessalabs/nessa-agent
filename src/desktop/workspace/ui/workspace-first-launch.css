@@ -1,8 +1,3 @@
-/*
- * Full-window opaque cover for the first-launch workspace picker (#2242).
- * Opaque from frame 1 (CODING_STANDARDS.md "Covers"): never fades or slides
- * itself in; sits below ConnectingSplash (1090) and StartupFallback (1100).
- */
 .workspace-first-launch {
   position: fixed;
   z-index: 1085;

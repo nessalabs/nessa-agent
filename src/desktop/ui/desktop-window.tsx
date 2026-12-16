@@ -138,9 +138,6 @@ export function DesktopWindow({
   const issues = layout === "issues"
   return (
     <WindowProviders>
-      {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
-          A startup screen, first-launch workspace picker, or the splash while the gateway connects, covers
-          both and takes the pointer itself. */}
       <div
         className="desktop-window-under"
         inert={

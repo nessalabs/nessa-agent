@@ -393,7 +393,6 @@ export function createDraft(
   return placed === drafted ? state : placed
 }
 
-/** The channel a new session starts in: the one being looked at, else the focused session's, within the active workspace. */
 function draftChannel(state: WorkspaceState): string | undefined {
   const orgIds = new Set(state.organizationGatewayIds)
   const inActive = (id: string) => {

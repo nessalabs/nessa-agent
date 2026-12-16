@@ -174,7 +174,6 @@ describe("Settings This device vs Workspace split", () => {
     )
     await flush()
 
-    // Sidebar workspace badge & condensed bar show active workspace name and status.
     expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
       "Acme",
     )
@@ -183,14 +182,12 @@ describe("Settings This device vs Workspace split", () => {
     )
     expect(document.querySelector(".settings-bar-workspace")?.textContent).toBe("Acme")
 
-    // General scope clearly labels "This device" and "Workspace · Acme".
     const groupHeaders = [...document.querySelectorAll(".settings-nav-group")].map((el) =>
       el.textContent?.trim(),
     )
     expect(groupHeaders).toContain("This device")
     expect(groupHeaders).toContain("Workspace · Acme")
 
-    // Appearance is a Device setting: heading has no workspace suffix and keeps DOM node across switch.
     expect(document.querySelector("#settings-heading")?.textContent).toBe("Appearance")
     const appearancePanelBefore = document.querySelector(".settings-page")
     expect(appearancePanelBefore?.getAttribute("data-settings-kind")).toBe("device")
@@ -202,7 +199,6 @@ describe("Settings This device vs Workspace split", () => {
       "This Mac",
     )
 
-    // Switch back to Acme and open Teams scope (accessible even in Simple mode!).
     await act(async () => controller.switchWorkspace("org:acme"))
     await flush()
     const teamsScope = [
@@ -212,7 +208,6 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => teamsScope?.click())
     await flush()
 
-    // People is a Workspace setting: heading says "People in Acme" and reloads on workspace switch.
     expect(document.querySelector("#settings-heading")?.textContent).toBe(
       "People in Acme",
     )
@@ -229,7 +224,6 @@ describe("Settings This device vs Workspace split", () => {
       "People in This Mac",
     )
     expect(document.querySelector(".settings-page")).not.toBe(peoplePageBefore)
-    // Switching workspace re-probes limits when leaving/entering orgs.
     expect(
       (usageGateway.limits as ReturnType<typeof vi.fn>).mock.calls.length,
     ).toBeGreaterThanOrEqual(limitsCallsBeforeSwitch)
@@ -404,7 +398,6 @@ describe("Settings This device vs Workspace split", () => {
       period: "month",
     })
 
-    // Switch workspace before gateway.change resolves.
     await act(async () => root.render(<Probe workspaceId={LOCAL_GATEWAY_ID} />))
     await flush()
     const limitsCallsAfterSwitch = (usageGateway.limits as ReturnType<typeof vi.fn>).mock
@@ -416,7 +409,6 @@ describe("Settings This device vs Workspace split", () => {
     })
     await flush()
 
-    // Stale completion must not trigger a reread on the new workspace.
     expect(usageGateway.limits).toHaveBeenCalledTimes(limitsCallsAfterSwitch)
   })
 
@@ -487,12 +479,10 @@ describe("Settings This device vs Workspace split", () => {
     await flush()
     expect(source?.isEnabling?.("claude")).toBe(true)
 
-    // Switch workspace while setEnabled is still in flight.
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
     expect(source?.isEnabling?.("claude")).toBe(false)
 
-    // Resolving the stale setEnabled must not mark the new workspace as enabling.
     await act(async () => {
       resolveSetEnabled({
         ok: true,
