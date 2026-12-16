@@ -40,6 +40,21 @@ Regression scenarios must include a queued delivery during reclassification,
 a lost acknowledgement followed by another edit, and an expired cursor during
 a full reconciliation. The review identified these as host integration tests.
 
+## Sync fixture
+
+- **PROVIDER-008**: A synthetic polling source replays a fixed history over the v1 pipe. A new process can resume the same scope with the opaque cursor from a complete page. A truncated reply provides no checkpoint. The history changes one address and then reuses the old address for a new lineage.
+  Required scenarios: restart-replay, interrupted-replay, poll-failures
+
+| Input after open | Fixture response |
+| --- | --- |
+| Null cursor | First page with an opaque continuation |
+| Continuation in a new process | Rename and reuse, then a terminal cursor |
+| Terminal cursor | Empty completed poll |
+| Unknown cursor | Expired cursor |
+| Interrupted, throttled or revoked continuation | Partial line or typed failure. Normal replay accepts the previous cursor. |
+
+These checks establish adapter inputs for the host tests. The host must separately prove atomic publication, authority fencing, and residency.
+
 ## Probe ordering
 
 | Observation | Registration and audit | Product |
