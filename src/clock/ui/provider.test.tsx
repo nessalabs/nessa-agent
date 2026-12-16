@@ -5,6 +5,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
 import { ClockProvider, useClock, useElapsed, useNow } from "../index"
+import { createClockStore } from "./provider"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -364,4 +365,27 @@ it("removes the visibilitychange listener when the last subscriber unsubscribes"
   const removed = removeSpy.mock.calls.filter(([event]) => event === "visibilitychange")
   expect(removed).toHaveLength(1)
   expect(removed[0]?.[1]).toBe(added[0]?.[1])
+})
+
+it("does not let a retired generation cancel a newer generation's timer during emit", () => {
+  vi.useFakeTimers()
+  let current = 1000
+  const store = createClockStore(1000, () => current)
+  let secondTicks = 0
+  let unsubSecond: (() => void) | undefined
+
+  const unsubFirst = store.subscribe(() => {
+    unsubFirst()
+    unsubSecond = store.subscribe(() => {
+      secondTicks += 1
+    })
+  })
+
+  current = 2000
+  vi.advanceTimersByTime(1000)
+  current = 3000
+  vi.advanceTimersByTime(1000)
+
+  expect(secondTicks).toBe(1)
+  unsubSecond?.()
 })

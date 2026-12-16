@@ -237,3 +237,37 @@ it("stops polling and cleans up listeners when disabled or unmounted", () => {
   })
   expect(onPoll).not.toHaveBeenCalled()
 })
+
+it("keeps interval polling alive if onPoll throws on visibility resume or rejects", async () => {
+  vi.useFakeTimers()
+  let calls = 0
+  const onPoll = vi.fn(() => {
+    calls += 1
+    if (calls === 1) throw new Error("transient sync error")
+    if (calls === 2) return Promise.reject(new Error("transient async error"))
+    return undefined
+  })
+
+  mount(<Harness enabled intervalMs={1000} onPoll={onPoll} refreshOnVisible />)
+
+  setVisibilityState("hidden")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  setVisibilityState("visible")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(onPoll).toHaveBeenCalledTimes(1)
+
+  await act(async () => {
+    vi.advanceTimersByTime(1000)
+    await Promise.resolve()
+  })
+  expect(onPoll).toHaveBeenCalledTimes(2)
+
+  act(() => {
+    vi.advanceTimersByTime(1000)
+  })
+  expect(onPoll).toHaveBeenCalledTimes(3)
+})

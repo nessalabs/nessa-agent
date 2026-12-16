@@ -36,7 +36,7 @@ function nextDelay(interval: number, now: () => number): number {
   return aligned > 0 && aligned <= interval ? aligned : interval
 }
 
-function createClockStore(interval: number, now: () => number): ClockStore {
+export function createClockStore(interval: number, now: () => number): ClockStore {
   let revision = 0
   let activeListeners: Set<Listener> | undefined
   let timer: number | undefined
@@ -62,8 +62,9 @@ function createClockStore(interval: number, now: () => number): ClockStore {
         }
 
         const schedule = () => {
+          if (activeListeners !== listeners) return
           clearTimer()
-          if (activeListeners !== listeners || isHidden()) return
+          if (isHidden()) return
           timer = window.setTimeout(
             () => {
               timer = undefined

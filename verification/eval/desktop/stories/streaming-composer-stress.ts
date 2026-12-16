@@ -173,30 +173,34 @@ export default story(
       }
     })
 
-    const frameStats = await measureFrames(page, async () => {
-      await page.keyboard.type(TYPED_FOLLOW_UP, { delay: 10 })
-      await waitFor(
-        async () => ((await field.count()) > 0 ? field.inputValue() : ""),
-        (val) => val === TYPED_FOLLOW_UP,
-        abort,
-        "all typed characters to reach composer without drops",
-      )
-    })
-
-    const inputPerf = await page.evaluate(() => {
-      const w = window as unknown as {
-        __streamInputPerf?: {
-          inputDelays: number[]
-          longTasks: number[]
-          disconnect: () => void
+    let frameStats: Awaited<ReturnType<typeof measureFrames>>
+    let inputPerf: { readonly inputDelays: number[]; readonly longTasks: number[] }
+    try {
+      frameStats = await measureFrames(page, async () => {
+        await page.keyboard.type(TYPED_FOLLOW_UP, { delay: 10 })
+        await waitFor(
+          async () => ((await field.count()) > 0 ? field.inputValue() : ""),
+          (val) => val === TYPED_FOLLOW_UP,
+          abort,
+          "all typed characters to reach composer without drops",
+        )
+      })
+    } finally {
+      inputPerf = await page.evaluate(() => {
+        const w = window as unknown as {
+          __streamInputPerf?: {
+            inputDelays: number[]
+            longTasks: number[]
+            disconnect: () => void
+          }
         }
-      }
-      w.__streamInputPerf?.disconnect()
-      return {
-        inputDelays: w.__streamInputPerf?.inputDelays ?? [],
-        longTasks: w.__streamInputPerf?.longTasks ?? [],
-      }
-    })
+        w.__streamInputPerf?.disconnect()
+        return {
+          inputDelays: w.__streamInputPerf?.inputDelays ?? [],
+          longTasks: w.__streamInputPerf?.longTasks ?? [],
+        }
+      })
+    }
 
     await waitFor(
       () => streamingPane.locator(TRANSCRIPT).getByText(finalMarker).count(),

@@ -84,12 +84,23 @@ export function useVisibilityPoll({
         })
     }
 
+    const invokePoll = () => {
+      try {
+        const result = onPollRef.current()
+        if (isPromiseLike(result)) {
+          Promise.resolve(result).catch(() => undefined)
+        }
+      } catch {
+        void 0
+      }
+    }
+
     const startInterval = () => {
       clearTimer()
       if (!active || isHidden() || intervalMs <= 0) return
       timer = window.setInterval(() => {
         if (!active || isHidden()) return
-        void onPollRef.current()
+        invokePoll()
       }, intervalMs)
     }
 
@@ -108,7 +119,7 @@ export function useVisibilityPoll({
         runAfterSettle()
         return
       }
-      void onPollRef.current()
+      invokePoll()
     }
 
     const onVisibilityChange = () => {
@@ -123,7 +134,7 @@ export function useVisibilityPoll({
           runAfterSettle()
         } else {
           clearTimer()
-          void onPollRef.current()
+          invokePoll()
           startInterval()
         }
         return
