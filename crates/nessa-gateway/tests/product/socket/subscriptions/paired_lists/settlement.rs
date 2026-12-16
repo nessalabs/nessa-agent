@@ -1,6 +1,6 @@
 //! L13a: transcript settlement precedes the final list summary.
 use super::*;
-use crate::conversation::application::ConversationSummaries;
+use crate::conversation::application::{AnswerAttempt, ConversationSummaries};
 
 struct HeldReplySummary {
     store: Arc<LocalConversationStore>,
@@ -9,6 +9,23 @@ struct HeldReplySummary {
 }
 
 impl ConversationSummaries for HeldReplySummary {
+    fn bind_answer(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        attempt: AnswerAttempt,
+    ) -> ConversationFuture<'_, ()> {
+        self.store.bind_answer(id, ask_id, attempt)
+    }
+
+    fn answer_attempt(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, Option<AnswerAttempt>> {
+        self.store.answer_attempt(id, ask_id)
+    }
+
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<ConversationSummary>> {
         ConversationSummaries::load(self.store.as_ref(), id)
     }
@@ -84,7 +101,8 @@ impl ConversationSummaries for HeldReplySummary {
         owner: &nessa_auth::domain::PrincipalId,
         settings: nessa_protocol::conversation::view::DecisionSettings,
     ) -> ConversationFuture<'_, ()> {
-        self.store.save_decision_settings(organization, owner, settings)
+        self.store
+            .save_decision_settings(organization, owner, settings)
     }
 
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
@@ -177,10 +195,7 @@ async fn an_idle_list_before_the_reply_summary_does_not_finish_the_stress_turn()
         expected.frame(frame, &subscription);
     }
     let idle = idle.last().unwrap();
-    assert_ne!(
-        idle["payload"]["conversations"][0]["preview"],
-        reply
-    );
+    assert_ne!(idle["payload"]["conversations"][0]["preview"], reply);
     assert!(
         !reply_settled(idle, &expected.main, &reply),
         "idle before final summary is premature"

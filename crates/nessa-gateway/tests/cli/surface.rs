@@ -323,3 +323,41 @@ fn nessa_mcp_answers_every_pinned_agent_with_a_revision_it_accepts() {
         assert!(accepted, "{agent} asks {asks} and is answered {answered}");
     }
 }
+
+#[test]
+fn transcript_reads_use_the_same_cli_and_mcp_contract() {
+    let id = "00000000-0000-4000-8000-000000000001";
+    for (method, params) in [
+        ("conversation.whoami", json!({"conversationId":id})),
+        (
+            "conversation.readTranscript",
+            json!({"conversationId":id, "limit":1,"includeTools":true}),
+        ),
+        (
+            "conversation.searchTranscript",
+            json!({"conversationId":id,"query":"word"}),
+        ),
+        (
+            "conversation.readAttachment",
+            json!({"conversationId":id,"attachmentId":format!("sha256:{}","a".repeat(64)),"offset":2}),
+        ),
+    ] {
+        let mut cli = recording(Ok(json!({})));
+        invoke(&mut cli, method, params.clone()).unwrap();
+        let mut mcp = recording(Ok(json!({})));
+        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}});
+        let call = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":method,"arguments":params}});
+        let mut output = Vec::new();
+        serve_mcp(
+            &mut mcp,
+            Cursor::new(format!("{init}\n{call}\n")),
+            &mut output,
+        )
+        .unwrap();
+        assert_eq!(mcp.calls, cli.calls);
+        assert_eq!(cli.calls, vec![(method.to_owned(), params)]);
+        assert!(tools()
+            .iter()
+            .any(|t| t["name"] == method && t["annotations"]["readOnlyHint"] == true));
+    }
+}

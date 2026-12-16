@@ -934,6 +934,7 @@ mod tests {
                 stage: InvocationStage::Queued,
                 cause: SchedulingCause::Submitted,
                 actor: Some(actor),
+                steering_failure: None,
                 at_ms: None,
             }],
         );
@@ -1907,6 +1908,7 @@ mod tests {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            steering_failure: None,
             at_ms: None,
         };
         let input = accepted_input(execution_id.clone(), SubmissionMode::Queued, vec![admitted]);
@@ -1935,6 +1937,7 @@ mod tests {
                 stage: InvocationStage::Running,
                 cause: SchedulingCause::Dispatched,
                 actor: None,
+                steering_failure: None,
                 at_ms: None,
             },
         };
@@ -1966,6 +1969,7 @@ mod tests {
                 stage: InvocationStage::Settled,
                 cause: SchedulingCause::DispatchFailed,
                 actor: None,
+                steering_failure: None,
                 at_ms: None,
             },
         };
@@ -2114,6 +2118,7 @@ mod tests {
                 stage: InvocationStage::Settled,
                 cause: SchedulingCause::ExecutionSettled,
                 actor: None,
+                steering_failure: None,
                 at_ms: None,
             },
         };
@@ -2248,6 +2253,7 @@ mod tests {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor.clone()),
+            steering_failure: None,
             at_ms: None,
         };
         let input = accepted_input(execution_id.clone(), SubmissionMode::Queued, vec![admitted]);
@@ -2284,6 +2290,7 @@ mod tests {
                     stage: InvocationStage::Settled,
                     cause: SchedulingCause::DispatchFailed,
                     actor: None,
+                    steering_failure: None,
                     at_ms: None,
                 },
             },
@@ -2350,6 +2357,7 @@ mod tests {
                     stage: InvocationStage::Queued,
                     cause: SchedulingCause::Submitted,
                     actor: Some(actor.clone()),
+                    steering_failure: None,
                     at_ms: None,
                 }],
             );
@@ -2375,6 +2383,7 @@ mod tests {
                     stage: InvocationStage::Running,
                     cause: SchedulingCause::Dispatched,
                     actor: None,
+                    steering_failure: None,
                     at_ms: None,
                 },
             };
@@ -2392,6 +2401,7 @@ mod tests {
                     stage: InvocationStage::Injected,
                     cause: SchedulingCause::SteeringInjected,
                     actor: None,
+                    steering_failure: None,
                     at_ms: None,
                 },
             };

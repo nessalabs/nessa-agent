@@ -2,8 +2,6 @@ import type { AgentRuntimeStatus } from "@nessa/client"
 import type { HeldRuntimes } from "../../model/agent-runtimes"
 import type { PlaceSwitch } from "../../model/project-place"
 import type { TerminalEntry } from "../../model/terminal"
-import type { ModelChoice } from "../../model/model-choice"
-import type { FailureDiagnostic } from "../../model/failure"
 import {
   readByChannel,
   pickAfterRead,
@@ -381,45 +379,57 @@ const workspaceSlice = createSlice({
     ) => sessions.messageDelivered(state, payload),
     sendFailed: (
       state,
+      { payload }: Payload<Parameters<typeof sessions.sendFailed>[1]>,
+    ) => sessions.sendFailed(state, payload),
+    messageWaiting: (
+      state,
+      { payload }: Payload<Parameters<typeof sessions.messageWaiting>[1]>,
+    ) => sessions.messageWaiting(state, payload),
+    modelChoiceAsked: (
+      state,
       {
         payload,
       }: Payload<{
         sessionId: string
-        messageId: string
-        reason: WorkspaceFailureReason
-        diagnostic?: FailureDiagnostic
-        model?: ModelRef
+        choice: Parameters<typeof sessions.modelChoiceAsked>[2]
       }>,
-    ) => sessions.sendFailed(state, payload),
-    modelChoiceAsked: (
-      state,
-      { payload }: PayloadAction<{ sessionId: string; choice: ModelChoice }>,
-    ) => {
-      if (!Object.hasOwn(state.sessions, payload.sessionId)) return
-      state.modelChoices[payload.sessionId] = payload.choice
-      delete state.steppedAccess[payload.sessionId]
-    },
+    ) => sessions.modelChoiceAsked(state, payload.sessionId, payload.choice),
     modelChoiceSettled: (
       state,
-      { payload }: PayloadAction<{ sessionId: string; choice: ModelChoice }>,
+      {
+        payload,
+      }: Payload<{
+        sessionId: string
+        choice: Parameters<typeof sessions.modelChoiceSettled>[2]
+      }>,
+    ) => sessions.modelChoiceSettled(state, payload.sessionId, payload.choice),
+    modelRefreshChanged: (
+      state,
+      {
+        payload,
+      }: Payload<{ sessionId: string; state: "refreshing" | "refresh-required" }>,
     ) => {
-      const { sessionId, choice } = payload
-      if (
-        !Object.hasOwn(state.modelChoices, sessionId) ||
-        state.modelChoices[sessionId].requestId !== choice.requestId
-      )
-        return
-      state.modelChoices[sessionId] = choice
+      const choice = entry(state.modelChoices, payload.sessionId)
+      if (choice?.state === "refresh-required" || choice?.state === "refreshing")
+        state.modelChoices[payload.sessionId] = { ...choice, state: payload.state }
     },
     modelChoiceCleared: (
       state,
-      { payload }: PayloadAction<{ sessionId: string; requestId: string }>,
+      {
+        payload,
+      }: PayloadAction<{ sessionId: string; requestId: string; messageId: string }>,
     ) => {
+      const { sessionId, requestId, messageId } = payload
+      const choice = Object.hasOwn(state.modelChoices, sessionId)
+        ? state.modelChoices[sessionId]
+        : undefined
       if (
-        Object.hasOwn(state.modelChoices, payload.sessionId) &&
-        state.modelChoices[payload.sessionId].requestId === payload.requestId
+        choice &&
+        choice.state !== "superseded" &&
+        choice.messageId === messageId &&
+        choice.attempt.requestId === requestId
       )
-        delete state.modelChoices[payload.sessionId]
+        delete state.modelChoices[sessionId]
     },
     chatProfilesAsked: (
       state,
@@ -481,13 +491,9 @@ const workspaceSlice = createSlice({
       state,
       { payload }: Payload<{ sessionId: string; model: ModelRef }>,
     ) => sessions.stagedModelSettled(state, payload),
-    /** A model change stepped the session's access down to Ask from `from`. */
-    accessStepped: (
-      state,
-      { payload }: Payload<{ sessionId: string; from: AccessMode }>,
-    ) => {
+    askConfirmed: (state, { payload }: Payload<{ sessionId: string }>) => {
       if (Object.hasOwn(state.sessions, payload.sessionId))
-        state.steppedAccess[payload.sessionId] = payload.from
+        state.confirmedAsk[payload.sessionId] = true
     },
     accessChosen: (
       state,

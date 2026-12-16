@@ -92,6 +92,9 @@ async fn startup_model_evidence(reconcile_before_start: bool) {
     let target = live.lease.model_provider(configured.provider).unwrap();
     let actor = caller("retained-model-intent");
     let intent = ConversationModelRequest {
+        recovery: None,
+        terminal_failure_code: None,
+        agent: record.agent().unwrap(),
         conversation_id: id.clone(),
         organization_id: actor.organization_id.clone(),
         request_id: actor.action_id.clone(),

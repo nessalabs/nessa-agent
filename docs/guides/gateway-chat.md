@@ -646,7 +646,7 @@ path, so the 64 KiB product socket never carries them.
    and the like, and anything declared `image/*` is normalized.
    `unsupported_image` (415) means the bytes are not a readable image;
    `image_input_unsupported` (415) means nothing is wrong with the image, but the
-   selected model records no image limits and so is offered no images, which is
+   selected model has no usable image profile, which is
    the same code `conversation.send` gives for the same fact. An image is fitted
    to the model its conversation had when the ticket was issued; `image_too_large`
    (413) means no legible version fits. What the normalizer answers is kept only
@@ -679,9 +679,11 @@ deleted), `image_input_unsupported`,
 `attachment_capacity`, `attachment_storage_unavailable`, `audit_unavailable`,
 `temporarily_unavailable`, or `agent_not_configured`.
 `image_input_unsupported` answers a `mimeType` of `image/*` for a conversation whose
-own model records no image limits and so is offered no images: no ticket is
-issued, because no message could ever name what was uploaded. It is the same
-code `conversation.send` and the upload route give for the same fact. The upload
+model has no usable image profile. The gateway issues no ticket. For Codex
+models that accept images but lack recorded limits, the gateway fits each
+image to PNG or JPEG, at most 2,048 pixels on the long edge and 5,000,000
+base64 bytes. Both `conversation.send` and upload report `image_input_unsupported`
+when a model cannot take images. The upload
 fails with `{"code": …}`:
 
 | Status | `code` | Meaning |

@@ -795,6 +795,7 @@ async fn a_no_effect_classification_fences_a_delayed_submit_and_survives_reopen(
             MutationPlan::ModelChanged,
             MutationOutcome::ModelChangedBeforeAttempt,
         ),
+        (MutationPlan::AskChanged, MutationOutcome::AskChanged),
         (
             MutationPlan::AgentChanged,
             MutationOutcome::AgentChangedBeforeAttempt,
@@ -869,6 +870,7 @@ async fn a_no_effect_classification_preserves_an_attempted_submit_as_interrupted
     drop(lease);
     for plan in [
         MutationPlan::NoEffect,
+        MutationPlan::AskChanged,
         MutationPlan::ModelChanged,
         MutationPlan::AgentChanged,
     ] {

@@ -70,15 +70,16 @@ pub trait ProviderSessionBackend: Send + Sync {
     }
     /// Apply a same-provider model selection on the live native session.
     /// A successful reply includes every native adjustment to mode and effort.
+    /// The default refuses with [`super::ModelChangeCause::LiveChangeUnsupported`].
+    /// Return [`ModelChange::declined_before_send`] on this call's `change` only
+    /// when no native write was attempted. A lost or failed write is uncertain.
     fn set_model(
         &self,
-        _change: ModelChange,
+        change: ModelChange,
         _capabilities: EffectiveCapabilities,
     ) -> ProviderOperationFuture<'_, ModelChangeEffect> {
-        Box::pin(async {
-            Err(ProviderOperationFailure::before_effect(
-                AgentError::Unsupported("live model change".into()),
-            ))
+        Box::pin(async move {
+            Err(change.declined_before_send(AgentError::Unsupported("live model change".into())))
         })
     }
     /// Apply and verify one native approval preset on the current provider
@@ -169,9 +170,8 @@ pub trait ProviderSessionBackend: Send + Sync {
     ) -> ProviderOperationFuture<'a, SteeringOutcome> {
         Box::pin(async move {
             started();
-            Err(ProviderOperationFailure::new(
+            Err(ProviderOperationFailure::before_effect(
                 AgentError::Unsupported("provider does not support steering".into()),
-                ProviderSessionState::Usable,
             ))
         })
     }

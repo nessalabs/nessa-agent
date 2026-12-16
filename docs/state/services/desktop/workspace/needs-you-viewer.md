@@ -4,6 +4,7 @@ title: Step through what needs you and answer it
 kind: statechart
 status: implemented
 parent: desktop-workspace
+sourceRevision: "ccc31bdad17d461c19ea38dd2daca458f8ceda80"
 summary: The Needs you viewer steps through the decisions waiting on the person,
   one in front at a time; an answer is the person's own message in the asking
   chat, at most one goes to a chat at once, an answered ask is never offered
@@ -13,7 +14,19 @@ sources:
   - docs/state/tla/services/desktop/workspace/NeedsYouViewer.tla
   - src/desktop/workspace/model/decisions-viewer.ts
   - src/desktop/workspace/model/waiting-decisions.ts
+  - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
+  - src/desktop/workspace/ui/decisions/decisions-view.test.tsx
+  - src/desktop/workspace/ui/chat-views/chat-decisions.tsx
+  - src/desktop/workspace/ui/chat-views/chat-decisions.test.tsx
+  - src/desktop/workspace/ui/transcript/unsent-row.tsx
+  - src/desktop/workspace/adapters/store/session-commands.ts
+  - src/desktop/workspace/application/workspace-state.ts
+  - src/desktop/workspace/ui/chrome/decisions-source.tsx
+  - src/desktop/workspace/adapters/gateway/decisions-gateway.ts
+  - src/desktop/dependencies.ts
+  - src/desktop/dependencies.test.ts
+  - verification/eval/desktop/stories/model-selection-rows.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/NeedsYouViewer.tla
@@ -61,8 +74,10 @@ and opens that issue's page.
   in one reducer (`decisions-viewer.ts`). Picks are kept by ask, so a chat
   that asks something new starts with nothing picked. The chat in front is
   kept by chat, so a replaced question stays in front.
-- **The answer** is the person's own message in the asking chat, sent the
-  way typing it would be. The gateway reads it as that choice.
+- **The answer** is the person's own message in the asking chat. The
+  per-chat Decisions dialog, the viewer and the issue entry share the same
+  pick, note, pending answer and outcome through `DecisionAnswersProvider`.
+  The asking conversation's decisions record confirms what was decided.
 
 ```mermaid
 stateDiagram-v2
@@ -71,14 +86,62 @@ stateDiagram-v2
     Picked --> Picked: pick another
     Picked --> Sending: Send, the list still shows this ask and nothing goes to the chat
     Picked --> Refused: Send, the list no longer shows this ask
-    Sending --> Decided: sent
-    Sending --> Failed: refused
-    Sending --> Unsure: unknown
-    Failed --> Sending: Send again
-    Unsure --> [*]: never sent again
+    Sending --> Queued: outbox waits for the current turn
+    Queued --> Sending: the same message resumes
+    Queued --> Failed: message removed or selection failed before submission
+    Queued --> Refused: original ask gone or replaced
+    Sending --> Refused: gateway refuses the stale ask
+    Sending --> Checking: receipt or accepted transcript confirms this chat and message
+    Checking --> Decided: original ask records the person's answer
+    Checking --> Unsure: no matching decision confirmed
+    Sending --> Failed: source confirms refusal before admission
+    Sending --> Unsure: acknowledgement lost without transcript evidence
+    Unsure --> Checking: accepted transcript retires the unconfirmed message
+    Failed --> Sending: Retry in transcript or Decisions / reserve chat and reuse message
+    Failed --> Refused: Retry after original ask disappears
+    Unsure --> Unsure: list drops the ask / no evidence of delivery
+    class Unsure uncertain
     Refused --> [*]
     Decided --> [*]: never offered again
 ```
+
+The [workspace outbox](start-a-workspace-session-send-and-retry.md) owns
+delivery. While an answer waits for a model change, the viewer keeps the
+answer in flight and shows “Waiting for this turn to finish” beside a disabled
+**Queued** button. The per-chat dialog, Accept all and the transcript show
+the same status. Removing the queued message lets the person answer again.
+
+For a direct answer, a queued answer or Retry, the outbox watches the same
+chat and message from the start of dispatch. A receipt or an accepted
+transcript that retires that row starts one fresh decision read. This works
+even when the workspace immediately evicts an offscreen transcript. A late
+reply cannot start a second read. Closing the chat or removing the row alone
+provides no evidence that the answer arrived.
+
+If the acknowledgement fails first, the chat is free to answer a new ask.
+The window watches for the unconfirmed outbox row to leave. A matching
+transcript starts the same check for the original ask and words, even if
+another answer is in flight. Dismissal ends that opportunity. The window
+uses its shared gateway lookup to read decisions with the chat's raw ID
+on the gateway that owns it. A failed remote read leaves the answer unconfirmed.
+
+Retry in the transcript uses the selected row's words and message ID even if
+another draft has since failed. The viewer holds the chat through the same
+queue and confirmation read as a new answer. A failure while selecting a
+model can be retried because the answer has yet to go to the source.
+A startup deadline that the client identifies as a refusal before admission
+also allows Retry. When submission is uncertain, the transcript says “Answer unconfirmed” and offers
+Dismiss. Losing the ask from the list cannot tell whether this message arrived.
+
+The desktop tests for #2268 cover delivery order, Retry and
+replacements in `decisions-view.test.tsx` and `chat-decisions.test.tsx`,
+and gateway routing in `dependencies.test.ts`.
+The browser story `model-selection-rows.ts` covers queueing and replacement.
+The answer holder receives the result of its own confirmation request even
+when the dialog refreshes the same chat. Only the newest request updates
+the displayed list. A failed refresh cannot erase a matching confirmation,
+and an older confirmation cannot replace a newer display result. The existing bounded check treats
+waiting and confirmation as part of the flight. It does not check the wire guard.
 
 ## The rules the viewer keeps
 
@@ -88,9 +151,11 @@ stateDiagram-v2
    the same place takes its place. When nothing waits, the viewer says so.
 2. **One answer at a time to a chat.** Send is disabled while an answer to the
    same chat is going, whatever ask it was for.
-3. **An answered ask is never offered again.** A sent answer marks its ask
-   decided at once, so it leaves the viewer before the list catches up and
-   cannot be sent twice.
+3. **An answered ask is never offered again.** After delivery, the holder
+   reads `conversation.decisions`. It counts the answer only if that ask
+   records a manual decision matching the submitted words. A missing read,
+   a different or shortened answer, auto-pick or any other state leaves the
+   answer unconfirmed. The person can check the chat.
 4. **A late outcome never moves the person.** When an answer lands, the
    viewer moves on only if the ask in front is still the one answered. If
    the person stepped elsewhere, or the chat asked something new meanwhile,
@@ -98,7 +163,7 @@ stateDiagram-v2
 5. **An answer that may have arrived is never sent again.** When the viewer
    cannot tell whether an answer reached the chat, it says "Not known if it
    was sent. Check the chat before answering again." and offers no Send for
-   that ask. A refused answer never left, so it can be sent again.
+   that ask. A retryable refusal lets the person try again.
 6. **The send names the ask it answers.** Right before sending, the viewer
    reads the window's list again. If the chat no longer asks that ask, nothing
    is sent and the viewer says "Not sent: this chat no longer asks it."
@@ -109,11 +174,12 @@ is going and what is unsure, so opening it again only chooses what is in
 front. Whether a send may go is decided in one place, the reducer. The view asks it
 to start the send and sends the message only when the reducer took it.
 
-The gateway does not take an ask id with the message, by the decision to keep
-this to views (the Issues plan, 2026-11-30). If the chat's agent replaces its
-question in the moment between the window's check and the message arriving,
-the gateway reads the message against the new question. Rule 6 narrows that
-moment to the window's lag; closing it needs the gateway to take the ask id.
+The outbox keeps the original `expectedAskId` through
+[model selection and Retry](../../../../design/conversation-handoffs.md).
+The window checks the listed ask before selection and dispatch. The
+[gateway checks the exact ask](../../../../design/agent-thread-tools.md)
+on send or steer even if the list lags. A stale answer leaves a dismissible
+row without Retry. A replacement starts with its own empty draft.
 
 ```mermaid
 sequenceDiagram
@@ -124,9 +190,11 @@ sequenceDiagram
     P->>V: pick Hold, Send
     V->>L: does chat c1 still ask a1
     L-->>V: yes
-    V->>G: message in c1 Hold
+    V->>G: message in c1 Hold for a1
     P->>V: J to chat c2
-    G-->>V: sent
+    G-->>V: message accepted
+    V->>G: read decisions for c1
+    G-->>V: a1 decided manually with Hold
     V-->>V: a1 decided, front stays on c2
     G-)L: c1 asks nothing
 ```
@@ -150,8 +218,8 @@ It checks that something is in front exactly when something is shown
 an unknown outcome (`AnsweredOnce`), and that an outcome never moves the person off a decision
 they moved to (`NoStaleMove`).
 
-It leaves out how the gateway reads an answer against a replaced question
-(stated above), the keys, how the viewer draws, and Accept all, which sends
+It leaves out the gateway's exact ask check, the keys, how the viewer
+draws, and Accept all, which sends
 each ticked suggestion through the same send. The model checks design safety
 on a finite state space, not the TypeScript; the reducer's property test
 replays the same rules against `decisions-viewer.ts`. The negative controls
@@ -168,6 +236,7 @@ owner slice and finite abstraction.
 Excluded: All exclusions stated in the owning Bounded rule model section
 remain outside verification.
 
-Source review scope: the viewer reducer and its use in the Decisions view.
+Source review scope: the viewer reducer, the shared answers provider, the
+outbox and both Decisions views.
 A model result establishes bounded design safety only. Browser appearance and
 interaction are checked by the desktop browser check and the stress suite.

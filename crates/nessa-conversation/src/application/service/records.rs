@@ -15,14 +15,17 @@
 //! behind any work on another conversation
 //! (`summary_writes_of_one_conversation_do_not_wait_for_another`).
 
-use super::{handoffs::ForkSeed, resumption::Retry, AppReviews};
+use super::{
+    handoffs::ForkSeed, mutation::SubmissionPermit, resumption::Retry, team_profiles::ChangedBy,
+    AppReviews, ConversationError, ConversationService,
+};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::HandoffIntent;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak},
 };
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedMutexGuard, RwLockReadGuard};
 
 /// The fewest records the table holds before it sweeps out empty ones.
 const FIRST_SWEEP: usize = 64;
@@ -82,7 +85,7 @@ pub(super) struct ConversationRecord {
     /// [`super::ConversationService::commit_applied_model_plan`] is the only
     /// writer. A crash drops it; catch-up runs the same plan while the
     /// preference is on.
-    pub(super) model_reconcile_owed: bool,
+    pub(super) model_reconcile_owed: Option<String>,
     /// The unfinished-turn mark this run has written or read, so a busy
     /// conversation's turns write one mark, not one each, and its failure
     /// retry. Set under the conversation's submission gate, and cleared under
@@ -103,7 +106,7 @@ impl ConversationRecord {
     /// Nothing held, nothing waited for, nothing owed: it can be forgotten.
     fn is_empty(&self) -> bool {
         self.gates.iter().all(|gate| gate.strong_count() == 0)
-            && !self.model_reconcile_owed
+            && self.model_reconcile_owed.is_none()
             && self.unfinished.is_none()
             && self.fork.is_none()
             && self.restart.is_none()
@@ -327,6 +330,48 @@ impl Gates<'_> {
     }
 }
 
+pub(super) struct SelectionHold<'a> {
+    _admission: Option<RwLockReadGuard<'a, ()>>,
+    guard: OwnedMutexGuard<()>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SelectionHeld<'g> {
+    _guard: &'g OwnedMutexGuard<()>,
+}
+
+impl<'g> SelectionHeld<'g> {
+    pub(super) fn of_guard(guard: &'g OwnedMutexGuard<()>) -> Self {
+        Self { _guard: guard }
+    }
+    pub(super) fn of_permit(permit: &'g SubmissionPermit) -> Self {
+        Self::of_guard(&permit._selection)
+    }
+}
+
+impl SelectionHold<'_> {
+    pub(super) fn held(&self) -> SelectionHeld<'_> {
+        SelectionHeld::of_guard(&self.guard)
+    }
+}
+
+impl ConversationService {
+    pub(super) async fn hold_selection(
+        &self,
+        id: &ConversationId,
+        by: ChangedBy,
+    ) -> Result<SelectionHold<'_>, ConversationError> {
+        let admission = match by {
+            ChangedBy::Profile { admitted: true } => None,
+            _ => Some(self.admit().await?),
+        };
+        Ok(SelectionHold {
+            _admission: admission,
+            guard: self.inner.records.mode_changes().lock(id).await,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,7 +440,9 @@ mod tests {
         // A change to a held record settles it, and must not forget it.
         records.with(&held_id, |_| ());
         records.with(&marked, |record| record.unfinished = Some(Retry::default()));
-        records.with(&owed, |record| record.model_reconcile_owed = true);
+        records.with(&owed, |record| {
+            record.model_reconcile_owed = Some("request".into())
+        });
         for n in 1000..(1000 + FIRST_SWEEP as u32 * 4) {
             drop(records.creation().lock(&id(n)).await);
         }
@@ -404,7 +451,7 @@ mod tests {
         assert!(records.read(&marked, |record| record
             .is_some_and(|r| r.unfinished.is_some())));
         assert!(records.read(&owed, |record| record
-            .is_some_and(|r| r.model_reconcile_owed)));
+            .is_some_and(|r| r.model_reconcile_owed.is_some())));
         let mut walked = Vec::new();
         records.each_unfinished(|id, _| walked.push(id.clone()));
         assert_eq!(walked, vec![marked]);
@@ -425,7 +472,9 @@ mod tests {
     fn only_marked_conversations_are_walked_for_retries() {
         let records = ConversationRecords::default();
         let (marked, other) = (id(3), id(4));
-        records.with(&other, |record| record.model_reconcile_owed = true);
+        records.with(&other, |record| {
+            record.model_reconcile_owed = Some("request".into())
+        });
         records.with(&marked, |record| record.unfinished = Some(Retry::default()));
         let mut walked = Vec::new();
         records.each_unfinished(|id, _| walked.push(id.clone()));
@@ -441,9 +490,12 @@ mod tests {
     fn owed_state_is_kept_until_it_is_cleared() {
         let records = ConversationRecords::default();
         let id = id(2);
-        records.with(&id, |record| record.model_reconcile_owed = true);
-        assert!(records.read(&id, |record| record.is_some_and(|r| r.model_reconcile_owed)));
-        records.with(&id, |record| record.model_reconcile_owed = false);
+        records.with(&id, |record| {
+            record.model_reconcile_owed = Some("request".into())
+        });
+        assert!(records.read(&id, |record| record
+            .is_some_and(|r| r.model_reconcile_owed.is_some())));
+        records.with(&id, |record| record.model_reconcile_owed = None);
         assert_eq!(records.kept(), 0);
     }
 }

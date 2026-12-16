@@ -390,15 +390,37 @@ pub struct SessionManager {
     // a crash before that save leaves the durable identity unchanged, so the
     // next open takes the same path (docs/design/restoration-fingerprint.md, S6).
     open_fresh_context: AtomicBool,
-    // What the host asked the next preparation to record (`expect_handoff`),
-    // taken by prepare. A switch it accepted waits here for attach, which
-    // saves it with the new native session's id (docs/design/conversation-handoffs.md).
     handoff: std::sync::Mutex<Option<HandoffIntent>>,
-    switching: std::sync::Mutex<Option<(ActionContext, u64)>>,
-    /// A restart to save with the next new native session's id: one the person
-    /// asked for, accepted by prepare, or the one attach opens by itself after
-    /// the agent refused its saved session (design/features/agents/start-fresh.md).
-    restarting: std::sync::Mutex<Option<(ActionContext, u64)>>,
+    expected: std::sync::Mutex<Option<ExpectedHandoff>>,
+}
+/// The handoff selected for the next fresh native-session attachment.
+///
+/// At most one expected handoff is active at a time on a [`SessionManager`]:
+/// either a [`Self::Switch`] accepted by provider preparation, or a
+/// [`Self::Restart`] accepted by provider preparation or installed once
+/// automatically after the agent refused to resume its saved session.
+///
+/// # Lifecycle
+///
+/// - Provider preparation clears any previous slot before evaluating the next
+///   [`HandoffIntent`], then populates `Switch` or `Restart` when applicable.
+/// - Lease-only cleanup preparation ([`SessionManager::prepare_for_lease_record`])
+///   never reads or clears this slot, preserving a pending or selected handoff
+///   and its original actor and timestamp.
+/// - Attachment reads the slot when opening a fresh native context, writes the
+///   corresponding [`HandoffRecord`] together with the new native session id in
+///   one save, and clears the slot only after that save succeeds.
+/// - An automatic fresh-session fallback after a refused resume installs
+///   `Restart` for the single retry and clears the slot if that retry fails.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ExpectedHandoff {
+    /// A provider or model switch accepted by provider preparation, waiting
+    /// for attach to save it with the new native session id.
+    Switch { actor: ActionContext, at_ms: u64 },
+    /// A same-provider restart accepted by provider preparation or started
+    /// automatically after a refused resume, waiting for attach to save it
+    /// with the new native session id.
+    Restart { actor: ActionContext, at_ms: u64 },
 }
 #[derive(Clone, Copy)]
 enum ObservationAuthority {
@@ -538,30 +560,36 @@ impl SessionManager {
             attachment: Arc::new(AttachmentLease::empty()),
             open_fresh_context: AtomicBool::new(false),
             handoff: std::sync::Mutex::new(None),
-            switching: std::sync::Mutex::new(None),
-            restarting: std::sync::Mutex::new(None),
+            expected: std::sync::Mutex::new(None),
         })
     }
     /// Ask the next preparation of this conversation to record `intent`: a
-    /// fork, for a conversation being created, or an agent switch, for one
-    /// whose history holds another provider name or model than the provider
-    /// it is prepared with. Without it, that second case is refused as
+    /// fork, for a conversation being created; an agent or model switch, for
+    /// one whose history holds another provider name or model than the
+    /// provider it is prepared with; or a restart, for one whose history holds
+    /// at least one turn under the same provider. Without a switch intent, a
+    /// different provider name or model is refused as
     /// [`StorageError::IdentityMismatch`] and nothing is launched.
     ///
     /// A fork is saved with the conversation's first records, before any
-    /// provider opens. A switch is saved with the new native session's id
-    /// once it exists, in one write, so a crash before then leaves the
-    /// history on its earlier provider. The host finds either again with
-    /// [`SessionSnapshot::handoff`] under the intent's actor. A retry of the
-    /// same fork, on a conversation that already holds it, records nothing
-    /// again; any other existing conversation refuses a fork.
+    /// provider opens. A switch or restart waits in the manager's single
+    /// expected-handoff slot and is saved with the new native session's id
+    /// once it exists, in one write, so a crash before then leaves the history
+    /// on its earlier provider and native session. The host finds any of the
+    /// three again with [`SessionSnapshot::handoff`] or
+    /// [`SessionSnapshot::correlate_handoff`] under the intent's actor. A
+    /// retry of the same fork, on a conversation that already holds it,
+    /// records nothing again; any other existing conversation refuses a fork.
     pub fn expect_handoff(&mut self, intent: HandoffIntent) {
         *self.handoff.get_mut().expect("handoff intent") = Some(intent);
     }
     /// Whether the preparation accepted a switch that attach has not saved
     /// yet: the history's saved settings name the earlier provider.
     pub(crate) fn switching(&self) -> bool {
-        self.switching.lock().expect("switch").is_some()
+        matches!(
+            *self.expected.lock().expect("expected handoff"),
+            Some(ExpectedHandoff::Switch { .. })
+        )
     }
     /// Returns the local conversation key used to acquire storage access.
     pub fn id(&self) -> &SessionId {
@@ -870,8 +898,7 @@ impl SessionManager {
         // cancel the fresh-context attachment selected by provider preparation.
         let intent = if preparation == Preparation::Provider {
             self.open_fresh_context.store(false, Ordering::Relaxed);
-            *self.switching.lock().expect("switch") = None;
-            *self.restarting.lock().expect("restart") = None;
+            *self.expected.lock().expect("expected handoff") = None;
             self.handoff.get_mut().expect("handoff intent").take()
         } else {
             None
@@ -883,6 +910,11 @@ impl SessionManager {
                 return Err(AgentError::InvalidInput(
                     "a conversation with no history has nothing to switch".into(),
                 ));
+            }
+            (Some(HandoffIntent::Switch { before, .. }), Some(snapshot))
+                if before != &snapshot.provider =>
+            {
+                return Err(AgentError::Storage(StorageError::IdentityMismatch));
             }
             (Some(HandoffIntent::Restart { .. }), None) => {
                 return Err(AgentError::InvalidInput(
@@ -916,11 +948,15 @@ impl SessionManager {
                     // S1 and S2, unless the host asked for this switch: then
                     // a new native session is opened as in S6, and attach
                     // saves the switch with its id.
-                    let Some(HandoffIntent::Switch { actor, at_ms }) = &intent else {
+                    let Some(HandoffIntent::Switch { actor, at_ms, .. }) = &intent else {
                         return Err(AgentError::Storage(StorageError::IdentityMismatch));
                     };
                     self.open_fresh_context.store(true, Ordering::Relaxed);
-                    *self.switching.lock().expect("switch") = Some((actor.clone(), *at_ms));
+                    *self.expected.lock().expect("expected handoff") =
+                        Some(ExpectedHandoff::Switch {
+                            actor: actor.clone(),
+                            at_ms: *at_ms,
+                        });
                     None
                 } else {
                     // A different restoration fingerprint selects a fresh native
@@ -934,7 +970,10 @@ impl SessionManager {
         };
         if let Some(HandoffIntent::Restart { actor, at_ms }) = &intent {
             self.open_fresh_context.store(true, Ordering::Relaxed);
-            *self.restarting.lock().expect("restart") = Some((actor.clone(), *at_ms));
+            *self.expected.lock().expect("expected handoff") = Some(ExpectedHandoff::Restart {
+                actor: actor.clone(),
+                at_ms: *at_ms,
+            });
         }
         let created = compacted.is_none();
         let restore_queue = preparation == Preparation::Provider
@@ -966,19 +1005,23 @@ impl SessionManager {
             false,
             Some(HandoffIntent::Fork {
                 source,
+                root,
                 history,
                 actor,
                 at_ms,
             }),
         ) = (forked, intent)
         {
-            changes.push(SessionChange::Handoff(HandoffRecord {
-                id: HandoffId::of_request(&actor),
-                kind: super::HandoffKind::Fork { source, history },
+            changes.push(SessionChange::Handoff(HandoffRecord::following(
+                observed.snapshot.as_ref(),
+                super::HandoffKind::Fork {
+                    source,
+                    root,
+                    history,
+                },
                 actor,
-                at_ms: at_ms.min(HandoffRecord::MAX_AT_MS),
-                after_execution: None,
-            }));
+                at_ms,
+            )));
         }
         changes.extend(moved);
         if restore_queue {
@@ -1249,27 +1292,36 @@ impl SessionManager {
             if self.open_fresh_context.load(Ordering::Relaxed) {
                 let current = provider.identity();
                 let saved = evidence.observed().expect("prepared session evidence");
-                let switching = self.switching.lock().expect("switch").clone();
-                let restarting = self.restarting.lock().expect("restart").clone();
-                match switching {
+                let expected = self.expected.lock().expect("expected handoff").clone();
+                match expected {
                     // The switch the host asked for, and the new native
                     // session it goes on in, are one save.
-                    Some((actor, at_ms))
+                    Some(ExpectedHandoff::Switch { actor, at_ms })
                         if super::handoffs::switches(&saved.provider, &current) =>
                     {
-                        changes.push(SessionChange::Handoff(HandoffRecord {
-                            id: HandoffId::of_request(&actor),
-                            kind: super::HandoffKind::Switch {
+                        changes.push(SessionChange::Handoff(HandoffRecord::following(
+                            Some(saved),
+                            super::HandoffKind::Switch {
                                 before: saved.provider.clone(),
                                 after: current,
                             },
                             actor,
-                            at_ms: at_ms.min(HandoffRecord::MAX_AT_MS),
-                            after_execution: saved
-                                .invocations
-                                .last()
-                                .map(|turn| turn.request.execution_id.clone()),
-                        }));
+                            at_ms,
+                        )));
+                    }
+                    Some(ExpectedHandoff::Restart { actor, at_ms }) => {
+                        if saved.provider != current {
+                            changes.push(SessionChange::ProviderIdentityChanged {
+                                before: saved.provider.clone(),
+                                after: current.clone(),
+                            });
+                        }
+                        changes.push(SessionChange::Handoff(HandoffRecord::following(
+                            Some(saved),
+                            super::HandoffKind::Restart { identity: current },
+                            actor,
+                            at_ms,
+                        )));
                     }
                     _ if saved.provider != current => {
                         changes.push(SessionChange::ProviderIdentityChanged {
@@ -1278,20 +1330,6 @@ impl SessionManager {
                         });
                     }
                     _ => {}
-                }
-                if let Some((actor, at_ms)) = restarting {
-                    changes.push(SessionChange::Handoff(HandoffRecord {
-                        id: HandoffId::of_request(&actor),
-                        kind: super::HandoffKind::Restart {
-                            identity: provider.identity(),
-                        },
-                        actor,
-                        at_ms: at_ms.min(HandoffRecord::MAX_AT_MS),
-                        after_execution: saved
-                            .invocations
-                            .last()
-                            .map(|turn| turn.request.execution_id.clone()),
-                    }));
                 }
             }
             let before = evidence
@@ -1349,8 +1387,7 @@ impl SessionManager {
         // Cleared only after the save. A failed save retries this path
         // instead of resuming the saved session under the new fingerprint.
         self.open_fresh_context.store(false, Ordering::Relaxed);
-        *self.switching.lock().expect("switch") = None;
-        *self.restarting.lock().expect("restart") = None;
+        *self.expected.lock().expect("expected handoff") = None;
         Ok(AttachedProvider { session, events })
     }
     /// The agent refused its saved session: open a new one once, saved as a
@@ -1372,12 +1409,13 @@ impl SessionManager {
         .map_err(AttachmentOpenError::independent)?;
         tracing::warn!(session_id = ?self.id, "the agent refused its saved session; opening a new one once");
         self.open_fresh_context.store(true, Ordering::Relaxed);
-        *self.restarting.lock().expect("restart") = Some((actor, at_ms));
+        *self.expected.lock().expect("expected handoff") =
+            Some(ExpectedHandoff::Restart { actor, at_ms });
         let stop = control.same_generation();
         let opened = Box::pin(self.open_attachment(provider, control, None)).await;
         opened.map_err(|failure| {
             self.open_fresh_context.store(false, Ordering::Relaxed);
-            *self.restarting.lock().expect("restart") = None;
+            *self.expected.lock().expect("expected handoff") = None;
             let passes = stop.requested().is_some()
                 || failure.source == AttachmentOpenFailureSource::FailedOpenCleanup
                 || matches!(
@@ -1439,7 +1477,7 @@ impl SessionManager {
         request: ExecutionRequest,
         submitter: Submitter,
         submission: SubmissionMode,
-        scheduling: Vec<InvocationSchedulingEvent>,
+        mut scheduling: Vec<InvocationSchedulingEvent>,
         notes: NoteIntake,
         resumed_from: Option<ExecutionId>,
     ) -> Result<usize, AgentError> {
@@ -1476,6 +1514,9 @@ impl SessionManager {
         // Read under the lock, as a note's acceptance is: a turn that waited
         // for it retires and takes notes as of its own admission.
         let now_ms = self.message_commit_clock.unix_milliseconds();
+        if let Some(submitted) = scheduling.first_mut() {
+            submitted.at_ms = Some(now_ms);
+        }
         tokio::spawn(async move {
             let snapshot = evidence.observed().expect("initialized agent session");
             if evidence.invocation(&request.execution_id).is_some() {

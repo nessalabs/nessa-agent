@@ -316,6 +316,9 @@ function OpenQuestion({
           </QuestionnaireChoice>
         ))}
       </QuestionnaireChoices>
+      {draft && "choice" in draft && draft.note ? (
+        <p className="issue-question-then">{draft.note}</p>
+      ) : null}
       {failed ? (
         <p role="status" className="issue-question-failure" data-question-failure="">
           {failed}

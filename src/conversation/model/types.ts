@@ -146,6 +146,7 @@ export type CommandFailure =
   | "agent-unavailable"
   | "context-not-restored"
   | "model-unavailable"
+  | "selection-changed"
   | "approval-mode-unavailable"
   | "approval-mode-not-applied"
   | "approval-mode-uncertain"

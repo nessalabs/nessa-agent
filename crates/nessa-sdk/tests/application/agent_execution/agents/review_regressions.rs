@@ -631,6 +631,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(actor()),
+            steering_failure: None,
             at_ms: None,
         },
         InvocationSchedulingEvent {
@@ -640,6 +641,7 @@ async fn restored_scheduling_from_a_custom_store_is_validated_before_provider_op
             stage: InvocationStage::Settled,
             cause: SchedulingCause::ExecutionSettled,
             actor: None,
+            steering_failure: None,
             at_ms: None,
         },
     ];
@@ -2212,6 +2214,7 @@ async fn custom_storage_cannot_restore_observations_before_queue_dispatch() {
             stage: InvocationStage::Queued,
             cause: SchedulingCause::Submitted,
             actor: Some(record.actor.clone()),
+            steering_failure: None,
             at_ms: None,
         }];
     }

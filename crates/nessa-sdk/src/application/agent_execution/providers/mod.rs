@@ -6,8 +6,10 @@
 //!                           |-> ExecutionEventStream
 //! WorkPermit -> NativeExecutionHandoff -> serialized native dispatch (after preparation)
 //! active ExecutionId -> steer -> Injected / PromptRequired
-//! ModelChange::between -> validated factory target -> ModelChangeEffect
+//! ModelChange::between -> validated factory target (or ModelChangeRefusal) -> ModelChangeEffect
 //!                         -> durable ModelChangeRecord / current configuration
+//!                         -> ProviderOperationFailure (stage + ModelChangeCause + session state)
+//! WorkPermit generation -> ModelChange dispatch -> matching pre-send refusal or uncertain failure
 //! SessionCloseRequest -> backend close -> CleanupReport (resources + audit)
 //! failed open -> ProviderOpenError -> ProviderCleanup (when resources remain)
 //! executable snapshot -> per-generation use guard -> release after confirmed cleanup
@@ -120,6 +122,6 @@ pub use steering::SteeringOutcome;
 
 mod model_change;
 pub use model_change::{
-    ModelChange, ModelChangeEffect, ModelChangeRecord, ModelChangeTiming, ModelConfiguration,
-    SessionConfigurationKind, SessionConfigurationRecord,
+    ModelChange, ModelChangeCause, ModelChangeEffect, ModelChangeRecord, ModelChangeRefusal,
+    ModelChangeTiming, ModelConfiguration, SessionConfigurationKind, SessionConfigurationRecord,
 };

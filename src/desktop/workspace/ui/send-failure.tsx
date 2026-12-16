@@ -1,11 +1,17 @@
 import { RefusedAgentSetup } from "../../../onboarding/ui/selected-agent-setup"
 import { agentForProvider } from "../../model/composer-options"
 import { SendFailure } from "../../../conversation"
-import { discardUnsent, resendMessage } from "../adapters/store/commands"
+import { useRetryMessage } from "./decisions/decision-answers"
+import { discardUnsent } from "../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../adapters/store/hooks"
 import { useNextModel, useRememberedValue } from "../adapters/store/remembered-session"
 import { selectFailedMessage } from "../adapters/store/selectors"
-import { commentOnlyShareSentence, failureCopy, resendable } from "./failure-copy"
+import {
+  answerUnconfirmed,
+  commentOnlyShareSentence,
+  failureCopy,
+  resendable,
+} from "./failure-copy"
 import { useOwnerName } from "./panes/use-viewer"
 import { agentName, agentOf } from "../model/workspace-index"
 import type { AgentId } from "../../../onboarding/model/onboarding"
@@ -39,6 +45,7 @@ export function WorkspaceSendRecovery({ sessionId }: { sessionId: string }) {
  */
 export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
   const dispatch = useWorkspaceDispatch()
+  const retry = useRetryMessage(sessionId)
   const live = useWorkspaceSelector((state) => selectFailedMessage(state, sessionId))
   const message = useRememberedValue(sessionId, live)
   const ownerName = useOwnerName(sessionId)
@@ -50,26 +57,18 @@ export function WorkspaceSendFailure({ sessionId }: { sessionId: string }) {
   return (
     <>
       <SendFailure
+        heading={message.delivery.answerUnconfirmed ? answerUnconfirmed : undefined}
         details={commentOnlyText ?? diagnostic?.message ?? failureCopy(reason)}
         code={diagnostic?.code}
         summary={
-          commentOnlyText ??
-          (diagnostic?.code === "agent_sign_in_required" && model
-            ? `${agentName(agentOf(model))} isn’t signed in where this chat runs.`
-            : failureCopy(reason))
+          message.delivery.answerUnconfirmed
+            ? "Check the chat before answering again."
+            : (commentOnlyText ??
+              (diagnostic?.code === "agent_sign_in_required" && model
+                ? `${agentName(agentOf(model))} isn’t signed in where this chat runs.`
+                : failureCopy(reason)))
         }
-        onRetry={
-          resendable(diagnostic?.code)
-            ? () =>
-                void dispatch(
-                  resendMessage({
-                    sessionId,
-                    messageId: message.id,
-                    initiator: "person",
-                  }),
-                )
-            : undefined
-        }
+        onRetry={resendable(message.delivery) ? () => void retry(message.id) : undefined}
         onDiscard={() => dispatch(discardUnsent({ sessionId, messageId: message.id }))}
       />
       {reason === "agent-not-configured" && agent ? (

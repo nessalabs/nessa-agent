@@ -29,6 +29,8 @@ use std::{
 };
 
 use nessa_sdk::application::agent_execution::providers::ProcessAdmission;
+use nessa_sdk::application::model_catalog::ModelChoices;
+use nessa_sdk::infrastructure::acp::vendors::discovery::LocalDiscovery;
 use nessa_sdk::{
     application::agent_execution::{
         agents::AgentError,
@@ -80,6 +82,23 @@ pub struct Launch {
 }
 
 impl LaunchedProvider {
+    pub async fn discover(
+        mut probe: LocalDiscovery<'_>,
+        credentials: Arc<dyn AgentCredentialSource>,
+    ) -> Option<ModelChoices> {
+        if !kept_environment(probe.agent).is_empty() {
+            probe.config.credential_environment = read_credential_environment(
+                probe.agent,
+                mem::take(&mut probe.config.credential_environment),
+                credentials,
+                CREDENTIAL_READ_DEADLINE,
+            )
+            .await
+            .ok()?;
+        }
+        probe.probe().await
+    }
+
     pub fn launch(
         identity: LaunchIdentity,
         gate: Arc<dyn OpeningGate>,

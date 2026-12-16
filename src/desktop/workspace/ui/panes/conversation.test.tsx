@@ -20,7 +20,7 @@ import {
   setComposerText,
 } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
-import { WorkspaceSourceError } from "../../application/ports"
+import { WorkspaceSourceError, WorkspaceModelError } from "../../application/ports"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
 import { ClockProvider } from "../../../../clock"
 import type { ModelRef } from "../../model/workspace-index"
@@ -29,6 +29,7 @@ import {
   fakeSource,
   settle,
   summary,
+  testIndex,
   testStore,
   type FakeSource,
 } from "../../testing"
@@ -192,58 +193,105 @@ describe("a pane's composer shows the model the next message is sent with", () =
     expect(await sentWith(store, source, draftId)).toEqual(astra)
   })
 
-  it("says the chat cannot be reopened on the picker, never in the composer", async () => {
-    const { store } = await conversation()
-    const choice = { requestId: "r", model: astra }
+  it.each([false, true])(
+    "says the chat cannot be reopened on the picker, uncertain %s",
+    async (uncertain) => {
+      const { store, source } = await conversation()
+      source.setModel = async () => {
+        throw new WorkspaceModelError("unavailable", uncertain, {
+          code: "conversation_configuration_changed",
+          message: "changed",
+        })
+      }
+      await act(async () => {
+        store.dispatch(chooseModel({ sessionId: "a", model: astra }))
+        await store.dispatch(
+          sendMessage({ sessionId: "a", text: "next", initiator: "person" }),
+        )
+      })
+      expect(pickerSays()).toBe("This chat can’t be reopened.")
+      expect(pickerWarns()).toBe(true)
+      expect(composerSaysNothing()).toBe(true)
+    },
+  )
+
+  it("removes a waiting message and names the captured model on a raced retry", async () => {
+    const { store, source } = await conversation()
     await act(async () => {
-      store.dispatch(
-        workspaceActions.modelChoiceAsked({
-          sessionId: "a",
-          choice: { ...choice, state: "asking" },
-        }),
-      )
-      store.dispatch(
-        workspaceActions.modelChoiceSettled({
-          sessionId: "a",
-          choice: {
-            ...choice,
-            state: "recovery_required",
-            reason: "unavailable",
-            code: "conversation_configuration_changed",
-          },
-        }),
+      source.emit({
+        kind: "transcript",
+        transcript: {
+          ...emptyTranscript("a"),
+          revision: 2,
+          activity: { label: "Working", since: 1 },
+        },
+      })
+      store.dispatch(chooseModel({ sessionId: "a", model: astra }))
+      await store.dispatch(
+        sendMessage({ sessionId: "a", text: "later", initiator: "person" }),
       )
     })
-    expect(pickerSays()).toBe("This chat can’t be reopened.")
-    expect(pickerWarns()).toBe(true)
-    expect(composerSaysNothing()).toBe(true)
+    const waiting = host.querySelector("[data-waiting-model]")
+    expect(waiting?.textContent).toContain("Waiting for this turn to finish")
+    await act(async () => waiting?.querySelector("button")?.click())
+    expect(host.querySelector("[data-waiting-model]")).toBeNull()
+    source.refuse("send", "not-supported", {
+      code: "selection_changed",
+      message: "changed",
+    })
     await act(async () => {
-      store.dispatch(
-        workspaceActions.modelChoiceSettled({
-          sessionId: "a",
-          choice: {
-            ...choice,
-            state: "refused",
-            reason: "not-supported",
-            code: "conversation_configuration_changed",
-          },
-        }),
+      source.emit({
+        kind: "transcript",
+        transcript: { ...emptyTranscript("a"), revision: 3 },
+      })
+      await store.dispatch(
+        sendMessage({ sessionId: "a", text: "next", initiator: "person" }),
       )
     })
-    expect(pickerSays()).toBe("This chat can’t be reopened.")
-    // Settled unconfirmed: the next send asks again, and says nothing now.
-    await act(async () => {
-      store.dispatch(
-        workspaceActions.modelChoiceSettled({
-          sessionId: "a",
-          choice: { ...choice, state: "recovery_required", reason: "unavailable" },
-        }),
-      )
-    })
-    expect(pickerSays()).toBe("Model and thinking")
-    expect(pickerWarns()).toBe(false)
-    expect(composerSaysNothing()).toBe(true)
+    expect(host.querySelector(".workspace-unsent-why")?.textContent).toBe(
+      "The model changed in another window",
+    )
+    expect(host.querySelector("[data-unsent-retry]")?.textContent).toBe(
+      "Send on GPT-6 Astra",
+    )
+    expect(pickerSays()).toBe("The model changed in another window.")
   })
+
+  it("offers Retry without promising the old team profile's model", async () => {
+    const index = testIndex()
+    const source = fakeSource({
+      ...index,
+      channels: index.channels.map((channel) =>
+        channel.id === "desktop"
+          ? { ...channel, owner: { kind: "group", id: "g_team" } }
+          : channel,
+      ),
+    })
+    source.profiles = async () => ({
+      profiles: [
+        {
+          id: "review",
+          name: "Review",
+          agent: "codex",
+          model: astra.modelId,
+          access: "ask",
+        },
+      ],
+      bound: "review",
+    })
+    const { store } = await conversation(source)
+    source.refuse("send", "not-supported", {
+      code: "selection_changed",
+      message: "changed",
+    })
+    await act(async () => {
+      await store.dispatch(
+        sendMessage({ sessionId: "a", text: "Review", initiator: "person" }),
+      )
+    })
+    expect(host.querySelector("[data-unsent-retry]")?.textContent).toBe("Retry")
+  })
+
   it("says nothing of an access pick on its way or held for the turn's end, only the shield shows it", async () => {
     const { store } = await conversation()
     const shield = () => host.querySelector('[data-slot="composer-access-mode"]')

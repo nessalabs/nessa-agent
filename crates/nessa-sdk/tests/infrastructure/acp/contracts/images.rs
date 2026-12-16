@@ -4,11 +4,13 @@
 //! Reading the bytes never holds up the context: a source that stalls or
 //! panics costs one message a typed failure and nothing else.
 use super::support::*;
+use crate::application::agent_execution::sessions::SubmissionEffect;
 use crate::application::dto::ImageInputLimitsDto;
 use crate::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use crate::infrastructure::acp::executions::{
     prompt_content::IMAGE_READ_TIMEOUT, steering::RESPONSE_TIMEOUT,
 };
+use crate::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -871,6 +873,59 @@ async fn reading_a_prompts_images_spends_the_executions_deadline_rather_than_add
         .expect("the execution was armed with a fresh deadline after the read")
         .unwrap();
     assert_eq!(result, Err(AgentError::Deadline));
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
+async fn steering_distinguishes_failed_preparation_from_a_lost_reply() {
+    let _slot = process_test_slot().await;
+    let (root, mut config, _) = test_acp_configuration("steering-image-stall", 32);
+    config.execution_timeout = None;
+    let clock = manual_clock(&mut config);
+    let source = Arc::new(FixedImages::default());
+    let (root, provider) = image_provider_from(root, config, Some(source.clone()), true);
+    let manager = SessionManager::open(
+        None,
+        Arc::new(InMemoryStorage::default()),
+        Arc::new(RuntimeMessageCommitClock::new()),
+    )
+    .await
+    .unwrap();
+    let agent = attached_agent(Arc::new(provider), manager).await.unwrap();
+    let active = agent
+        .enqueue(prompt("first"), Submitter::owner(close_action()))
+        .await
+        .unwrap();
+    wait_for_file(&root, "prompt-observed").await;
+    let missing = reference(b"never stored", ImageMediaType::Png);
+    let refused = message("bad", Some("adjust"), vec![missing]);
+    assert!(matches!(
+        agent.steer(refused, Submitter::owner(close_action())).await,
+        Err(AgentError::UserImage(UserImageError::Missing))
+    ));
+    assert_eq!(source.reads.load(Ordering::SeqCst), 1);
+    assert!(!root.path().join("steering-observed").exists());
+    let steering = agent.steer(prompt("sent"), Submitter::owner(close_action()));
+    let deadline = async {
+        wait_for_file(&root, "steering-observed").await;
+        clock.advance(RESPONSE_TIMEOUT);
+    };
+    let (reply, ()) = promptly(async { tokio::join!(steering, deadline) }).await;
+    assert!(matches!(reply, Err(AgentError::SteeringUnconfirmed)));
+    let saved = agent.session_manager().snapshot().await.unwrap();
+    let effect = |id| {
+        saved
+            .submission_effect(&ExecutionId::new(id).unwrap())
+            .unwrap()
+            .unwrap()
+            .1
+    };
+    assert_eq!(effect("sent"), SubmissionEffect::Unconfirmed);
+    assert_eq!(effect("bad"), SubmissionEffect::NotDelivered);
+    promptly(clock.passing(a_grace, agent.close(close_action())))
+        .await
+        .unwrap();
+    let _ = promptly(active.wait()).await;
     assert_gone(&root, "pid");
 }
 

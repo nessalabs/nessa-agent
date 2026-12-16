@@ -98,7 +98,11 @@ export function storeConversations(store: DesktopStore): VoiceConversations {
       return {
         turn,
         result:
-          outcome === "sent" ? "sent" : outcome === "unknown" ? "unknown" : "not_sent",
+          outcome === "sent"
+            ? "sent"
+            : outcome === "unknown" || outcome === "waiting"
+              ? "unknown"
+              : "not_sent",
       }
     },
     async stop() {

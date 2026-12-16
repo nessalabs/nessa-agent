@@ -11,6 +11,7 @@
 //! action id ([`auto_pick_action`]), naming the question it answers, since a
 //! newer ask may be waiting by the time the agent reads it. One that does not
 //! reach the agent is taken back.
+use super::agent_tools::AnswerState;
 use super::{
     ConversationCaller, ConversationError, ConversationService, Reach, SubmissionMode,
     SubmittedMessage, Writer,
@@ -137,6 +138,13 @@ impl ConversationService {
         {
             return Ok(None);
         }
+        if !matches!(
+            self.recover_answer(&waiting.conversation, before.as_ref(), &_writes)
+                .await?,
+            AnswerState::Waiting
+        ) {
+            return Ok(None);
+        }
         let paused = self
             .inner
             .summaries
@@ -165,7 +173,7 @@ impl ConversationService {
             .auto_pick_text(settings.auto_pick_after_seconds)
             .ok_or(ConversationError::InvalidInput)?;
         let written = ConversationSummary::after_message(before.as_ref(), &text, None, now)
-            .answering(Some(ask_id), &text, true);
+            .answering(Some(ask_id), &text, true, now);
         let settled = written.settled().cloned();
         self.inner
             .summaries

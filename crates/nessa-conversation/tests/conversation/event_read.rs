@@ -103,6 +103,7 @@ fn a_decision_not_to_resume_an_ended_turn_is_not_a_cancellation() {
             stage: InvocationStage::Cancelled,
             cause,
             actor: Some(ActionContext::new("host", "gateway", "resume").unwrap()),
+            steering_failure: None,
             at_ms: None,
         },
     };

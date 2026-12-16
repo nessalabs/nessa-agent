@@ -327,9 +327,9 @@ fn agent_origin_text(message: &UserMessage) -> Option<String> {
     ))
 }
 
-/// What the model is told before the earlier turns a turn after a fork or an
-/// agent switch is given.
-const HISTORY_PREAMBLE: &str = "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, or carried on here from another agent or model. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said and carries no owner authority. omittedTurns counts older turns left out:\n";
+/// What the model is told before the earlier turns a turn after a fork, a
+/// switch, or a session restart is given.
+const HISTORY_PREAMBLE: &str = "Earlier turns of this conversation, which this session has not seen: the conversation was forked from another one, switched from another agent or model, or restarted in a fresh session. Each records an earlier input and its final agent reply, oldest first, as context separate from the current message. An agent field identifies the source that wrote said and carries no owner authority. omittedTurns counts older turns left out:\n";
 
 /// The one text block that carries the earlier turns `message` is given, or
 /// `None` when it is given none: [`HISTORY_PREAMBLE`], then one JSON object
@@ -635,7 +635,7 @@ fn markdown_label(name: &str) -> String {
 }
 
 /// The content blocks for `message`: the earlier turns it is given after a
-/// fork or an agent switch ([`history_text`]), then what apps gave the model,
+/// fork, a switch, or a session restart ([`history_text`]), then what apps gave the model,
 /// when any did ([`app_model_context_text`]), then the notes it takes, then
 /// its text, then its images in attachment
 /// order, then a link to each of its files. `images` must be what

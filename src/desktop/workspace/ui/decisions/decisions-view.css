@@ -653,10 +653,16 @@ button.decisions-view-row {
   margin-top: 12px;
 }
 
+.decisions-view-waiting,
 .decisions-view-failure {
+  display: block;
   margin: 10px 0 0;
-  color: var(--color-destructive, #c4453c);
+  color: var(--decisions-ink);
   font-size: 12.5px;
+}
+
+.decisions-view-failure {
+  color: var(--color-destructive, #c4453c);
 }
 
 .decisions-view-done {

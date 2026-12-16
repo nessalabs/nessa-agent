@@ -14,13 +14,18 @@ use crate::application::{
     ProviderSessionErasers, Reader, ReviewNoticeAudit, ReviewNoticeAuditFailure,
     ReviewNoticeAuditRecord, UnfinishedDeletions,
 };
+use crate::application::{
+    AnswerAttempt, ConversationAgentSwitch, SelectionRecord, SwitchAuditPhase,
+};
 use crate::domain::{Conversation, ConversationDeletion, ProviderSessionErasure};
 use crate::infrastructure::CedarConversationAccessPolicy;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::selection::Cause;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEvent, ExecutionUpdate,
@@ -42,6 +47,7 @@ use nessa_sdk::application::agent_execution::providers::{
 use nessa_sdk::application::agent_execution::providers::{
     HarnessHostIdentity, NativeExecutionHandoff,
 };
+use nessa_sdk::application::agent_execution::sessions::SessionStorage;
 use nessa_sdk::application::agent_execution::tools::ToolReviewInput;
 use nessa_sdk::application::agent_execution::traces::LocalTraceStore;
 use nessa_sdk::application::dto::{ImageInputLimitsDto, ModalitiesDto, ModelMetadataDto};
@@ -69,6 +75,10 @@ use std::{future::Future, pin::Pin};
 use tokio::sync::oneshot::Receiver;
 use tokio::sync::{mpsc, oneshot, Notify};
 use uuid::Uuid;
+
+#[path = "cold_history.rs"]
+mod cold_history;
+pub use cold_history::ColdHistory;
 
 pub struct AcceptingAudit;
 impl ExecutionAudit for AcceptingAudit {
@@ -214,6 +224,9 @@ pub struct MemoryRepository {
     /// under its lock, before its resolve.
     pub pending_gate: Mutex<Option<(Arc<Notify>, Receiver<()>)>>,
     pub model_requests: Mutex<HashMap<(ConversationId, String), ConversationModelRequest>>,
+    pub refuse_diagnostic: AtomicBool,
+    pub panic_diagnostic: AtomicBool,
+    pub diagnostic_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
     pub agent_switches:
         Mutex<HashMap<(ConversationId, String), crate::application::ConversationAgentSwitch>>,
     pub mode_requests: Mutex<HashMap<(ConversationId, String), ConversationModeRequest>>,
@@ -253,6 +266,14 @@ pub struct MemoryRepository {
 
 pub struct AcceptingModeAudit;
 impl crate::application::ConversationModeAudit for AcceptingModeAudit {
+    fn record_switch(
+        &self,
+        _request: ConversationAgentSwitch,
+        _phase: SwitchAuditPhase,
+        _fallback: Option<Cause>,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
     fn record(
         &self,
         _request: crate::application::ConversationModeRequest,
@@ -263,6 +284,10 @@ impl crate::application::ConversationModeAudit for AcceptingModeAudit {
 }
 #[derive(Default)]
 pub struct RecordingModeAudit {
+    pub switches: Mutex<Vec<(ConversationAgentSwitch, SwitchAuditPhase, Option<Cause>)>>,
+    pub refuse_switch: AtomicBool,
+    pub refuse_switch_phase: Mutex<Option<SwitchAuditPhase>>,
+    pub requested_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
     pub records: Mutex<
         Vec<(
             ConversationModeRequest,
@@ -274,6 +299,32 @@ pub struct RecordingModeAudit {
     pub refuse_recovery: AtomicBool,
 }
 impl crate::application::ConversationModeAudit for RecordingModeAudit {
+    fn record_switch(
+        &self,
+        request: ConversationAgentSwitch,
+        phase: SwitchAuditPhase,
+        fallback: Option<Cause>,
+    ) -> ConversationFuture<'_, ()> {
+        Box::pin(async move {
+            if phase == SwitchAuditPhase::Requested {
+                let gate = self.requested_gate.lock().unwrap().take();
+                if let Some((entered, resume)) = gate {
+                    entered.send(()).unwrap();
+                    resume.await.unwrap();
+                }
+            }
+            if self.refuse_switch.load(Ordering::SeqCst)
+                || *self.refuse_switch_phase.lock().unwrap() == Some(phase)
+            {
+                return Err(ConversationError::Audit);
+            }
+            self.switches
+                .lock()
+                .unwrap()
+                .push((request, phase, fallback));
+            Ok(())
+        })
+    }
     fn record(
         &self,
         request: ConversationModeRequest,
@@ -348,7 +399,7 @@ impl ConversationRepository for MemoryRepository {
                 || request.state != State::Pending
                 || current.agent() != Some(request.prior_agent)
                 || current.model() != &request.prior_model
-                || request.prior_agent == request.requested_agent
+                || !request.valid_target()
             {
                 return Err(ConversationError::RequestConflict);
             }
@@ -373,18 +424,91 @@ impl ConversationRepository for MemoryRepository {
             .map(|(_, switch)| switch.clone());
         Box::pin(async move { Ok(pending) })
     }
-    fn agent_switch(
+    fn selection(
         &self,
         id: &ConversationId,
         request_id: &str,
-    ) -> ConversationFuture<'_, Option<crate::application::ConversationAgentSwitch>> {
-        let saved = self
-            .agent_switches
-            .lock()
-            .unwrap()
-            .get(&(id.clone(), request_id.to_owned()))
-            .cloned();
-        Box::pin(async move { Ok(saved) })
+    ) -> ConversationFuture<'_, Option<SelectionRecord>> {
+        let key = (id.clone(), request_id.to_owned());
+        let models = self.model_requests.lock().unwrap();
+        let switches = self.agent_switches.lock().unwrap();
+        let result =
+            SelectionRecord::resolve(models.get(&key).cloned(), switches.get(&key).cloned());
+        Box::pin(async move { result })
+    }
+    fn bind_switch_target(&self, bound: ConversationAgentSwitch) -> ConversationFuture<'_, ()> {
+        Box::pin(async move {
+            let mut switches = self.agent_switches.lock().unwrap();
+            let key = (bound.conversation_id.clone(), bound.request_id.clone());
+            let current = switches.get(&key).ok_or(ConversationError::Metadata)?;
+            let target = bound
+                .requested_identity
+                .clone()
+                .ok_or(ConversationError::Metadata)?;
+            if current.bind_target(target)? != bound {
+                return Err(ConversationError::RequestConflict);
+            }
+            switches.insert(key, bound);
+            Ok(())
+        })
+    }
+    fn note_switch_failure(
+        &self,
+        id: &ConversationId,
+        request_id: &str,
+        code: ConversationErrorCode,
+    ) -> ConversationFuture<'_, ()> {
+        let id = id.clone();
+        let request_id = request_id.to_owned();
+        Box::pin(async move {
+            assert!(
+                !self.panic_diagnostic.load(Ordering::SeqCst),
+                "diagnostic write panicked"
+            );
+            if self.refuse_diagnostic.load(Ordering::SeqCst) {
+                return Err(ConversationError::Metadata);
+            }
+            let gate = self.diagnostic_gate.lock().unwrap().take();
+            if let Some((entered, release)) = gate {
+                let _ = entered.send(());
+                let _ = release.await;
+            }
+            let mut switches = self.agent_switches.lock().unwrap();
+            let saved = switches
+                .get_mut(&(id, request_id))
+                .ok_or(ConversationError::Metadata)?;
+            if saved.state == crate::application::ConversationAgentSwitchState::Pending {
+                saved.failure_code = Some(code);
+            }
+            Ok(())
+        })
+    }
+    fn hand_off_model_request(
+        &self,
+        request: crate::application::ConversationAgentSwitch,
+    ) -> ConversationFuture<'_, crate::application::ConversationAgentSwitch> {
+        Box::pin(async move {
+            let key = (request.conversation_id.clone(), request.request_id.clone());
+            let mut models = self.model_requests.lock().unwrap();
+            let mut switches = self.agent_switches.lock().unwrap();
+            let model = models.get_mut(&key).ok_or(ConversationError::Metadata)?;
+            if !request.agrees_with(model) {
+                return Err(ConversationError::RequestConflict);
+            }
+            if model.state == ConversationModelRequestState::HandedOff {
+                return switches
+                    .get(&key)
+                    .cloned()
+                    .ok_or(ConversationError::Metadata);
+            }
+            if model.state != ConversationModelRequestState::Pending || switches.contains_key(&key)
+            {
+                return Err(ConversationError::RequestConflict);
+            }
+            model.state = ConversationModelRequestState::HandedOff;
+            switches.insert(key, request.clone());
+            Ok(request)
+        })
     }
     fn finish_agent_switch(
         &self,
@@ -415,10 +539,19 @@ impl ConversationRepository for MemoryRepository {
                 let current = records.get(id).ok_or(ConversationError::NotFound)?;
                 let switched = current
                     .clone()
-                    .with_agent_selection(request.requested_agent, request.requested_model.clone());
+                    .with_agent_selection(request.requested_agent, request.requested_model.clone())
+                    .with_approval_mode(request.target_mode);
                 records.insert(id.clone(), switched);
             }
-            let settled = crate::application::ConversationAgentSwitch { state, ..request };
+            let settled = crate::application::ConversationAgentSwitch {
+                state,
+                failure_code: if state == State::Applied {
+                    None
+                } else {
+                    request.failure_code
+                },
+                ..request
+            };
             switches.insert(key, settled.clone());
             Ok(settled)
         })();
@@ -481,19 +614,7 @@ impl ConversationRepository for MemoryRepository {
             .cloned();
         Box::pin(async move { Ok(found) })
     }
-    fn model_change(
-        &self,
-        id: &ConversationId,
-        request_id: &str,
-    ) -> ConversationFuture<'_, Option<ConversationModelRequest>> {
-        let found = self
-            .model_requests
-            .lock()
-            .unwrap()
-            .get(&(id.clone(), request_id.to_owned()))
-            .cloned();
-        Box::pin(async move { Ok(found) })
-    }
+
     fn observe_model_application(
         &self,
         id: &ConversationId,
@@ -507,29 +628,11 @@ impl ConversationRepository for MemoryRepository {
             if request.state != ConversationModelRequestState::Pending {
                 return Err(ConversationError::RequestConflict);
             }
-            if let Some(existing) = &request.application {
-                if existing == &application {
-                    return Ok(request.clone());
-                }
-                if !matches!(
-                    (existing, &application),
-                    (
-                        ConversationModelApplication::Uncertain,
-                        ConversationModelApplication::Applied(_)
-                            | ConversationModelApplication::Refused
-                    )
-                ) {
-                    return Err(ConversationError::RequestConflict);
-                }
-            }
             if matches!(&application,ConversationModelApplication::Applied(s) if s.model!=request.requested_model)
             {
                 return Err(ConversationError::RequestConflict);
             }
-            let request = ConversationModelRequest {
-                application: Some(application),
-                ..request.clone()
-            };
+            let request = request.observed(application)?;
             requests.insert(key, request.clone());
             Ok(request)
         })();
@@ -540,6 +643,7 @@ impl ConversationRepository for MemoryRepository {
         id: &ConversationId,
         request_id: &str,
         state: ConversationModelRequestState,
+        terminal_failure_code: Option<ConversationErrorCode>,
     ) -> ConversationFuture<'_, ConversationModelRequest> {
         let result = (|| {
             if state == ConversationModelRequestState::Pending {
@@ -563,7 +667,7 @@ impl ConversationRepository for MemoryRepository {
             if state == ConversationModelRequestState::NotApplied
                 && !matches!(
                     request.application,
-                    Some(ConversationModelApplication::Refused)
+                    Some(ConversationModelApplication::Refused(_))
                 )
             {
                 return Err(ConversationError::ModelChangeUncertain);
@@ -586,6 +690,7 @@ impl ConversationRepository for MemoryRepository {
             }
             let request = ConversationModelRequest {
                 state,
+                terminal_failure_code,
                 ..request.clone()
             };
             requests.insert(key, request.clone());
@@ -1320,6 +1425,7 @@ impl ConversationListing for Unlisted {
 /// behaviour when the list cannot be kept current is testable.
 #[derive(Default)]
 pub struct MemorySummaries {
+    answer_attempts: Mutex<HashMap<ConversationId, (String, AnswerAttempt)>>,
     pub summaries: Mutex<HashMap<ConversationId, ConversationSummary>>,
     /// Each conversation's decisions, oldest first.
     pub decisions:
@@ -1330,6 +1436,7 @@ pub struct MemorySummaries {
     pub writes: AtomicUsize,
     pub load_fails: AtomicBool,
     pub record_fails: AtomicBool,
+    pub fail_next_decision: AtomicBool,
     pub erase_fails: AtomicBool,
     /// While set, a write panics: whatever wrote it fails on its own task.
     pub record_panics: AtomicBool,
@@ -1338,6 +1445,34 @@ pub struct MemorySummaries {
     pub load_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
 }
 impl ConversationSummaries for MemorySummaries {
+    fn bind_answer(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+        attempt: AnswerAttempt,
+    ) -> ConversationFuture<'_, ()> {
+        self.answer_attempts
+            .lock()
+            .unwrap()
+            .insert(id.clone(), (ask_id.to_owned(), attempt));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn answer_attempt(
+        &self,
+        id: &ConversationId,
+        ask_id: &str,
+    ) -> ConversationFuture<'_, Option<AnswerAttempt>> {
+        let attempt = self
+            .answer_attempts
+            .lock()
+            .unwrap()
+            .get(id)
+            .filter(|(ask, _)| ask == ask_id)
+            .map(|(_, attempt)| attempt.clone());
+        Box::pin(async move { Ok(attempt) })
+    }
+
     fn load(&self, id: &ConversationId) -> ConversationFuture<'_, Option<ConversationSummary>> {
         let value = self.summaries.lock().unwrap().get(id).cloned();
         let fails = self.load_fails.load(Ordering::SeqCst);
@@ -1365,7 +1500,10 @@ impl ConversationSummaries for MemorySummaries {
                 !self.record_panics.load(Ordering::SeqCst),
                 "the summary's store fell over"
             );
-            if self.record_fails.load(Ordering::SeqCst) {
+            if self.record_fails.load(Ordering::SeqCst)
+                || (summary.settled().is_some()
+                    && self.fail_next_decision.swap(false, Ordering::SeqCst))
+            {
                 return Err(ConversationError::Metadata);
             }
             {
@@ -1389,6 +1527,7 @@ impl ConversationSummaries for MemorySummaries {
                     }
                 }
                 if let Some(settled) = summary.settled() {
+                    self.answer_attempts.lock().unwrap().remove(&id);
                     match kept
                         .iter_mut()
                         .find(|kept| kept.ask.ask_id == settled.ask.ask_id)
@@ -1505,6 +1644,7 @@ impl ConversationSummaries for MemorySummaries {
             }
             self.summaries.lock().unwrap().remove(&id);
             self.decisions.lock().unwrap().remove(&id);
+            self.answer_attempts.lock().unwrap().remove(&id);
             Ok(())
         })
     }
@@ -1617,6 +1757,12 @@ impl nessa_auth::application::ports::Clock for TestClock {
 }
 #[derive(Default)]
 pub struct ProviderFactory {
+    pub no_live_model: AtomicBool,
+    pub target_error: Mutex<Option<ConversationError>>,
+    pub target_offers_full: AtomicBool,
+    pub target_model_override: Mutex<Option<String>>,
+    pub target_mode_override: Mutex<Option<ApprovalMode>>,
+    pub decline_model: AtomicBool,
     /// Deliberately misconfigure the next resolved cold profile for refusal tests.
     pub force_ask_mode: AtomicBool,
     pub model_updates: Mutex<Vec<ProviderIdentity>>,
@@ -1735,6 +1881,7 @@ pub struct ProviderFactory {
     /// Whether a steer is taken into the running turn; otherwise steering
     /// is refused as unsupported.
     pub inject_steers: AtomicBool,
+    pub steer_gate: Mutex<Option<(oneshot::Sender<()>, Receiver<()>)>>,
     /// Set while the agent's answer is not known, as during a restoration.
     pub answer_unknown: AtomicBool,
     /// Whether the selected model is offered images: it records image limits
@@ -2098,7 +2245,15 @@ impl ConversationAgentSource for ModeAgentSource {
             ConversationApprovalMode::Auto => ApprovalMode::Auto,
             ConversationApprovalMode::Full => ApprovalMode::Full,
         };
-        if model == "second-model" && mode != ApprovalMode::Ask {
+        if model == "second-model" {
+            if let Some(error) = self.provider.target_error.lock().unwrap().take() {
+                return Box::pin(async move { Err(error) });
+            }
+        }
+        if model == "second-model"
+            && mode != ApprovalMode::Ask
+            && !self.provider.target_offers_full.load(Ordering::SeqCst)
+        {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
         let found =
@@ -2108,11 +2263,26 @@ impl ConversationAgentSource for ModeAgentSource {
                 } else {
                     mode
                 };
+                let mode = if model == "second-model" {
+                    self.provider
+                        .target_mode_override
+                        .lock()
+                        .unwrap()
+                        .unwrap_or(mode)
+                } else {
+                    mode
+                };
                 let mut selected = self.for_mode(mode);
+                let replacement = self.provider.target_model_override.lock().unwrap();
+                let actual = if model == "second-model" {
+                    replacement.as_deref().unwrap_or(model)
+                } else {
+                    model
+                };
                 selected.provider = Arc::new(
                     Provider::new(self.provider.clone())
                         .with_mode(mode)
-                        .with_model(model),
+                        .with_model(actual),
                 );
                 if model == "second-model" {
                     selected.reserved_output_tokens = 2048;
@@ -2176,9 +2346,20 @@ pub fn mode_fixture_with_summaries(
     Arc<RecordingModeExecutionAudit>,
     Arc<RecordingModeAudit>,
 ) {
+    mode_fixture_with_storage(summaries, Arc::new(InMemoryStorage::new()))
+}
+pub fn mode_fixture_with_storage(
+    summaries: Arc<MemorySummaries>,
+    storage: Arc<dyn SessionStorage>,
+) -> (
+    ConversationService,
+    Arc<ProviderFactory>,
+    Arc<MemoryRepository>,
+    Arc<RecordingModeExecutionAudit>,
+    Arc<RecordingModeAudit>,
+) {
     let provider = Arc::new(ProviderFactory::default());
     let repository = Arc::new(MemoryRepository::default());
-    let storage = Arc::new(InMemoryStorage::new());
     let execution_audit = Arc::new(RecordingModeExecutionAudit::default());
     let mode_audit = Arc::new(RecordingModeAudit::default());
     let service = ConversationService::new(
@@ -2405,7 +2586,7 @@ impl AgentProvider for Provider {
         HarnessHostIdentity::local()
     }
     fn model_change_context(&self) -> Option<String> {
-        Some("server-test-context".into())
+        (!self.factory.no_live_model.load(Ordering::SeqCst)).then(|| "server-test-context".into())
     }
     fn with_model_configuration(
         &self,
@@ -2547,6 +2728,11 @@ impl ProviderSessionBackend for Backend {
             if let Some(gate) = gate {
                 let _ = gate.await;
             }
+            if self.factory.decline_model.load(Ordering::SeqCst) {
+                return Err(
+                    change.declined_before_send(AgentError::Configuration("declined".into()))
+                );
+            }
             if let Some(failure) = self.factory.model_failure.lock().unwrap().take() {
                 return Err(failure);
             }
@@ -2657,6 +2843,11 @@ impl ProviderSessionBackend for Backend {
                 ProviderOperationFailure::new(error, ProviderSessionState::Usable)
             })?;
             started();
+            let gate = self.factory.steer_gate.lock().unwrap().take();
+            if let Some((entered, release)) = gate {
+                entered.send(()).unwrap();
+                release.await.unwrap();
+            }
             if self.factory.inject_steers.load(Ordering::SeqCst) {
                 return Ok(SteeringOutcome::Injected);
             }

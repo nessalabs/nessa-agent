@@ -3,7 +3,7 @@ id: gateway-surface-call
 title: Call a gateway method from the CLI or MCP
 kind: operation
 status: implemented
-sourceRevision: "9a3253951826e2ae0e5666f34298a8c9093ca9d7"
+sourceRevision: "385fbebc4fc26f4ea0a4d7cd5347dae1a51535b2"
 summary: The CLI and MCP send one catalog method through the signed-in gateway
   session, and Cedar decides.
 parent: gateway
@@ -100,6 +100,11 @@ stateDiagram-v2
     Refused --> [*]
     Lost --> [*]
 ```
+
+The same read path serves `conversation.whoami`, `conversation.readTranscript`,
+`conversation.searchTranscript` and `conversation.readAttachment`. The caller
+supplies a Nessa conversation ID. A returned parent or root ID grants no
+access to that conversation. See [transcript access](../../../design/conversation-handoffs.md#transcript-access).
 
 ## The catalog accepts the call
 

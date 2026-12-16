@@ -88,6 +88,7 @@ fn invocation(
             stage,
             cause: SchedulingCause::Submitted,
             actor: None,
+            steering_failure: None,
             at_ms: None,
         }],
         cancellation: None,

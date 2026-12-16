@@ -21,12 +21,15 @@ pub fn send_params(intent: &PhoneIntent) -> ConversationSendParams {
         files: Vec::new(),
         spoken: None,
         artifact: None,
+        expected_ask_id: None,
+        expected_selection: None,
     }
 }
 
 /// `conversation.receipt` params. `operation` is `submit`. The bytes match the send.
 pub fn receipt_params(intent: &PhoneIntent) -> ConversationReceiptParams {
     ConversationReceiptParams {
+        expected_ask_id: None,
         uploads: None,
         conversation_id: intent.conversation().to_string(),
         request_id: intent.command().as_str().to_owned(),

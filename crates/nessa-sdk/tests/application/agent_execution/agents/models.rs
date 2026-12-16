@@ -14,11 +14,19 @@ use crate::application::agent_execution::support::*;
 use nessa_sdk::application::agent_execution::providers::{
     HarnessHost, HarnessHostIdentity, HarnessLaunch, HarnessProcess,
 };
-use std::{sync::atomic::AtomicBool, time::Duration};
+use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::time::timeout;
 
+enum ModelResponse {
+    Decline,
+    Unsupported,
+    WrongIdentity,
+    Panic,
+}
+
 struct Backend {
+    response: Mutex<Option<ModelResponse>>,
     inner: RecordingSession,
     image_input: bool,
     hold: Mutex<Option<oneshot::Receiver<()>>>,
@@ -40,7 +48,7 @@ struct Backend {
     effort_calls: AtomicUsize,
     events: Mutex<Option<mpsc::Sender<ExecutionEvent>>>,
     audit: Arc<Mutex<Vec<ExecutionAuditRecord>>>,
-    fail_terminal_audit: Arc<AtomicBool>,
+    reject_audit: Arc<Mutex<Option<ConfigurationControlStage>>>,
 }
 impl ProviderSessionBackend for Backend {
     fn validate_input(
@@ -92,6 +100,21 @@ impl ProviderSessionBackend for Backend {
             if let Some(failure) = self.replayed_failure.lock().unwrap().take() {
                 return Err(failure);
             }
+            let response = self.response.lock().unwrap().take();
+            match response {
+                Some(ModelResponse::Decline) => {
+                    let refusal = change.declined_before_send(AgentError::InvalidInput(
+                        "selection declined".into(),
+                    ));
+                    *self.replayed_failure.lock().unwrap() = Some(refusal.clone());
+                    return Err(refusal);
+                }
+                Some(ModelResponse::Unsupported) => {
+                    return self.inner.set_model(change, capabilities).await
+                }
+                Some(ModelResponse::Panic) => panic!("backend model control"),
+                Some(ModelResponse::WrongIdentity) | None => {}
+            }
             if let Some(error) = self.fail_model.lock().unwrap().take() {
                 return Err(ProviderOperationFailure::new(
                     error,
@@ -99,7 +122,12 @@ impl ProviderSessionBackend for Backend {
                 ));
             }
             Ok(ModelChangeEffect::new(
-                change.after().clone(),
+                if matches!(response, Some(ModelResponse::WrongIdentity)) {
+                    change.before()
+                } else {
+                    change.after()
+                }
+                .clone(),
                 capabilities,
                 Some(*self.model_mode.lock().unwrap()),
                 self.model_effort.lock().unwrap().clone(),
@@ -233,6 +261,7 @@ enum Normalization {
     Exact,
     PanicAdjusted,
     PanicPreflight,
+    PanicIdentity,
     PanicRetained,
     PanicHostileAdjusted,
     IgnoreMode,
@@ -266,6 +295,9 @@ struct Provider {
 }
 impl AgentProvider for Provider {
     fn identity(&self) -> ProviderIdentity {
+        if matches!(self.normalization, Normalization::PanicIdentity) {
+            panic!("target identity");
+        }
         ProviderIdentity::new(
             "model-fixture",
             &self.model,
@@ -487,6 +519,7 @@ async fn prepared_with_capabilities(
     capabilities: EffectiveCapabilities,
 ) -> (Agent, Arc<Provider>, MemoryStorage) {
     let backend = Arc::new(Backend {
+        response: Mutex::new(None),
         inner: RecordingSession {
             prompts: AtomicUsize::new(0),
         },
@@ -510,7 +543,7 @@ async fn prepared_with_capabilities(
         effort_calls: AtomicUsize::new(0),
         events: Mutex::new(None),
         audit: Arc::new(Mutex::new(Vec::new())),
-        fail_terminal_audit: Arc::new(AtomicBool::new(false)),
+        reject_audit: Arc::default(),
     });
     let provider = Arc::new(Provider {
         model: "large".into(),
@@ -531,12 +564,14 @@ async fn prepared_with_capabilities(
         elsewhere: None,
     });
     let storage = MemoryStorage::default();
-    struct Audit(Arc<Mutex<Vec<ExecutionAuditRecord>>>, Arc<AtomicBool>);
+    struct Audit(
+        Arc<Mutex<Vec<ExecutionAuditRecord>>>,
+        Arc<Mutex<Option<ConfigurationControlStage>>>,
+    );
     impl ExecutionAudit for Audit {
         fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
             let fail = matches!(&record, ExecutionAuditRecord::ConfigurationControlled(record)
-                if record.stage() == ConfigurationControlStage::Failed)
-                && self.1.load(Ordering::SeqCst);
+                if Some(record.stage()) == *self.1.lock().unwrap());
             self.0.lock().unwrap().push(record);
             Box::pin(async move {
                 if fail {
@@ -552,7 +587,7 @@ async fn prepared_with_capabilities(
         storage.manager().await,
         Arc::new(Audit(
             provider.backend.audit.clone(),
-            provider.backend.fail_terminal_audit.clone(),
+            provider.backend.reject_audit.clone(),
         )),
     )
     .await
@@ -1109,6 +1144,10 @@ async fn model_storage_failure_fences_the_effect_without_publishing_a_committed_
     assert_ne!(failed.session_state(), &ProviderSessionState::Usable);
     assert_eq!(failed.stage(), ProviderOperationStage::EffectUncertain);
     assert_eq!(
+        failed.model_change_cause(),
+        Some(ModelChangeCause::Persistence)
+    );
+    assert_eq!(
         agent.session_manager().snapshot().await.unwrap().provider,
         prior.identity()
     );
@@ -1124,6 +1163,10 @@ async fn local_context_refusal_has_owner_issued_before_effect_evidence() {
     let refused = agent.set_model(wrong, close_action()).await.unwrap_err();
     assert_eq!(refused.stage(), ProviderOperationStage::BeforeEffect);
     assert_eq!(refused.session_state(), &ProviderSessionState::Usable);
+    assert_eq!(
+        refused.model_change_cause(),
+        Some(ModelChangeCause::OtherContext)
+    );
     assert_eq!(
         ProviderOperationFailure::new(
             AgentError::Unsupported("backend diagnostic".into()),
@@ -1161,6 +1204,10 @@ async fn active_checked_turn_refuses_relaxed_controls_before_dispatch() {
         .await
         .unwrap_err();
     assert_eq!(refusal.stage(), ProviderOperationStage::BeforeEffect);
+    assert_eq!(
+        refusal.model_change_cause(),
+        Some(ModelChangeCause::ToolsUnsupported)
+    );
     assert_eq!(prior.backend.model_calls.load(Ordering::SeqCst), 0);
     assert_eq!(agent.active_execution_id(), id);
     assert_eq!(agent.approval_mode(), Some(ApprovalMode::Ask));
@@ -1237,6 +1284,10 @@ async fn contradictory_target_model_capabilities_are_refused_before_native_dispa
         .await
         .unwrap_err();
     assert_eq!(failure.stage(), ProviderOperationStage::BeforeEffect);
+    assert_eq!(
+        failure.model_change_cause(),
+        Some(ModelChangeCause::InvalidConfiguration)
+    );
     assert_eq!(prior.backend.model_calls.load(Ordering::SeqCst), 0);
     assert_eq!(agent.provider_identity(), prior.identity());
     agent.close(close_action()).await.unwrap();
@@ -1250,6 +1301,10 @@ async fn an_unchanged_model_is_refused_without_claiming_a_native_change() {
         .await
         .unwrap_err();
     assert_eq!(failure.stage(), ProviderOperationStage::BeforeEffect);
+    assert_eq!(
+        failure.model_change_cause(),
+        Some(ModelChangeCause::InvalidConfiguration)
+    );
     assert_eq!(prior.backend.model_calls.load(Ordering::SeqCst), 0);
     assert_eq!(
         agent
@@ -1388,6 +1443,10 @@ async fn an_unrestorable_target_cannot_construct_cold_change_authority_or_reach_
         .await
         .unwrap_err();
     assert_eq!(failure.stage(), ProviderOperationStage::BeforeEffect);
+    assert_eq!(
+        failure.model_change_cause(),
+        Some(ModelChangeCause::InvalidConfiguration)
+    );
     assert_eq!(prior.backend.model_calls.load(Ordering::SeqCst), 0);
     agent.close(close_action()).await.unwrap();
     drop(agent);
@@ -2230,6 +2289,12 @@ async fn queued_configuration_keeps_admission_authority(case: QueuedConfiguratio
     } else {
         let failure =
             control.expect_err("queued work retains its admitted configuration authority");
+        if !matches!(case, QueuedConfiguration::DirectPreset) {
+            assert_eq!(
+                failure.model_change_cause(),
+                Some(ModelChangeCause::UnstartedWork)
+            );
+        }
         assert_eq!(failure.error(), &AgentError::Busy);
         assert_eq!(failure.stage(), ProviderOperationStage::BeforeEffect);
         assert_eq!(failure.session_state(), &ProviderSessionState::Usable);

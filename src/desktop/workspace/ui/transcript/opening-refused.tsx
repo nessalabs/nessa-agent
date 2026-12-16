@@ -3,6 +3,7 @@ import { AgentMarkCard } from "../../../../provider-authentication/ui/agent-mark
 import { AgentActionButton } from "../../../../provider-authentication/ui/agent-action-card"
 import { retryOpening } from "../../adapters/store/commands"
 import { useWorkspaceDispatch } from "../../adapters/store/hooks"
+import { useRetryMessage } from "../decisions/decision-answers"
 import { agentName } from "../../model/workspace-index"
 
 export function OpeningRefused({
@@ -13,6 +14,7 @@ export function OpeningRefused({
   agent: string
 }) {
   const dispatch = useWorkspaceDispatch()
+  const retry = useRetryMessage(sessionId)
   const [retrying, setRetrying] = useState(false)
   return (
     <AgentMarkCard
@@ -27,7 +29,7 @@ export function OpeningRefused({
           data-opening-retry=""
           onClick={() => {
             setRetrying(true)
-            void dispatch(retryOpening({ sessionId, initiator: "person" })).finally(() =>
+            void dispatch(retryOpening({ sessionId, retry })).finally(() =>
               setRetrying(false),
             )
           }}

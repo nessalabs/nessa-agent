@@ -117,9 +117,14 @@ pub(super) fn handoff(record: &HandoffRecord) -> usize {
             .map(identity_bytes)
             .fold(0usize, usize::saturating_add),
         HandoffKind::Restart { identity } => identity_bytes(identity),
-        HandoffKind::Fork { source, history } => source
+        HandoffKind::Fork {
+            source,
+            root,
+            history,
+        } => source
             .as_str()
             .len()
+            .saturating_add(root.as_str().len())
             .saturating_add(std::mem::size_of_val(history.turns()))
             .saturating_add(history.payload_bytes()),
     };

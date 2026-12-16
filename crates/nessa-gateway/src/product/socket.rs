@@ -3264,6 +3264,10 @@ async fn dispatch_authorized(
         | ProductMethod::ConversationRevokePermissionRule
         | ProductMethod::ConversationSubscribeEvents
         | ProductMethod::ConversationReadEarlier
+        | ProductMethod::ConversationWhoami
+        | ProductMethod::ConversationReadTranscript
+        | ProductMethod::ConversationSearchTranscript
+        | ProductMethod::ConversationReadAttachment
         | ProductMethod::ConversationPeek
         | ProductMethod::ConversationSetModel
         | ProductMethod::ConversationSwitchAgent

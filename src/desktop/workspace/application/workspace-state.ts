@@ -8,7 +8,7 @@ import {
   parseQualifiedId,
   qualifyEntityId,
 } from "../model/gateway-id"
-import type { ModelChoice } from "../model/model-choice"
+import type { ModelChoice, ModelSelection } from "../model/model-choice"
 import type { ChatProfilePick, ChatProfilesRead } from "../model/team-chat-profile"
 /**
  * The workspace as the window holds it: the source's index and the
@@ -237,12 +237,7 @@ export interface WorkspaceState {
    * through the same model, from this window or another client, does not.
    */
   readonly stagedModels: Readonly<Record<string, ModelRef>>
-  /**
-   * The access a session left when its last model change stepped it down to
-   * Ask, by session: the agent kept a preset the new model does not offer
-   * here. Said beside the composer until the next model or access choice.
-   */
-  readonly steppedAccess: Readonly<Record<string, AccessMode>>
+  readonly confirmedAsk: Readonly<Record<string, true>>
   /**
    * The access the person chose for a session, by session or new session,
    * until the source's conversation says it (`model/access.ts`). The
@@ -556,7 +551,7 @@ export const initialWorkspace: WorkspaceState = {
   answers: {},
   chosenModels: {},
   stagedModels: {},
-  steppedAccess: {},
+  confirmedAsk: {},
   modelChoices: {},
   chatProfiles: {},
   chatProfileReads: {},
@@ -721,12 +716,9 @@ export function withSession(
   state: WorkspaceState,
   session: SessionSummary,
 ): WorkspaceState {
-  if (session.access !== undefined) {
-    if (entry(state.guests, session.id) === session) return state
-    return { ...state, guests: { ...state.guests, [session.id]: session } }
-  }
-  if (entry(state.sessions, session.id) === session) return state
-  return { ...state, sessions: { ...state.sessions, [session.id]: session } }
+  const list = session.access === undefined ? "sessions" : "guests"
+  if (entry(state[list], session.id) === session) return state
+  return { ...state, [list]: { ...state[list], [session.id]: session } }
 }
 
 /** What a pane shows, read through the one codec (`model/pane-item.ts`). */
@@ -1008,6 +1000,18 @@ export function canChooseModel(state: WorkspaceState, sessionId: string): boolea
   return !!draftOf(state, sessionId) || (!!session && knownToSource(session))
 }
 
+export function viewSelection(
+  state: WorkspaceState,
+  sessionId: string,
+): ModelSelection | undefined {
+  const transcript = entry(state.transcripts, sessionId)
+  if (transcript?.agent && transcript.model)
+    return { agent: transcript.agent, modelId: transcript.model.modelId }
+  const model = sessionOf(state, sessionId)?.model
+  const agent = model && agentForProvider(model.provider)
+  return agent && model ? { agent, modelId: model.modelId } : undefined
+}
+
 /**
  * The model a session's next message is sent with. Draft choices do not
  * override the source-owned model of an established session; only a pick
@@ -1018,8 +1022,13 @@ export function modelForNextTurn(
   sessionId: string,
 ): ModelRef | undefined {
   const session = sessionOf(state, sessionId)
-  if (session && knownToSource(session))
-    return entry(state.stagedModels, sessionId) ?? session.model
+  if (session && knownToSource(session)) {
+    return (
+      entry(state.stagedModels, sessionId) ??
+      entry(state.transcripts, sessionId)?.model ??
+      session.model
+    )
+  }
   const draft = draftOf(state, sessionId)
   return (
     (draft && draftModel(state, draft)) ??
@@ -1045,7 +1054,7 @@ export function forgetSession(state: WorkspaceState, sessionId: string): Workspa
     answers: without(state.answers, sessionId),
     chosenModels: without(state.chosenModels, sessionId),
     stagedModels: without(state.stagedModels, sessionId),
-    steppedAccess: without(state.steppedAccess, sessionId),
+    confirmedAsk: without(state.confirmedAsk, sessionId),
     accessChoices: without(state.accessChoices, sessionId),
     modelChoices: without(state.modelChoices, sessionId),
     chatProfiles: without(state.chatProfiles, sessionId),
@@ -1085,7 +1094,7 @@ export function rehomeDraft(
     transcripts: moved(state.transcripts),
     chosenModels: moved(state.chosenModels),
     stagedModels: moved(state.stagedModels),
-    steppedAccess: moved(state.steppedAccess),
+    confirmedAsk: moved(state.confirmedAsk),
     accessChoices: moved(state.accessChoices),
     modelChoices: moved(state.modelChoices),
     chatProfiles: moved(state.chatProfiles),

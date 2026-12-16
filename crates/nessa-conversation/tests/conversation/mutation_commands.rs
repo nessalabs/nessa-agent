@@ -1,33 +1,44 @@
 //! Submit and exact-turn Stop use the same record runtime as creation.
 use super::*;
+use crate::app_call_test_support::{ExecutionRecords, Fixture as AppFixture, INSTANCE};
 use crate::conversation_test_support::{
-    only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit, ObservedPolicy,
-    Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
-    DELETION_BUDGETS,
+    mode_agents, only, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit,
+    ObservedPolicy, Provider, ProviderFactory, RecordingFileLinkAudit, RecordingTurnOriginAudit,
+    TestClock, DELETION_BUDGETS,
 };
 use crate::{
     application::{
-        ConversationAccessPolicyEvaluator, ConversationDependencies, ConversationLimits,
-        ConversationRepository, ProviderSessionErasers, RequestedConversation,
+        AnswerAttempt, ConversationAccessPolicyEvaluator, ConversationDependencies,
+        ConversationLimits, ConversationRepository, ProviderSessionErasers, RequestedConversation,
     },
     domain::ConversationDeletion,
     infrastructure::LocalConversationStore,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_protocol::conversation::domain::ConversationSummary;
+use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerDecisionOutcome, RaisedAccess};
 use nessa_sdk::application::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
 use nessa_sdk::application::agent_execution::{
     agents::{AgentError, AttachmentPhase},
     commands::CreationFailure,
-    sessions::{SessionSnapshot, SessionStorage},
+    executions::{AfterSaveCheck, AfterSaveRefusal, ExecutionRequest, Submitter},
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, MessageCommitClock, MessageCommitSleep,
+        SessionSnapshot, SessionStorage, SubmissionEffect,
+    },
 };
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, InvocationStage};
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_sdk::infrastructure::session_storage::{
+    RecordStorage, RuntimeMessageCommitClock, UNMARKED_SESSION_BATCH,
+};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
+use std::{future::Future, pin::Pin};
 use tokio::sync::oneshot;
 
 fn caller_on(request: &str, surface: &str) -> ConversationCaller {
@@ -2046,5 +2057,810 @@ async fn unpublish_waits_for_a_message_being_sent() {
         .await
         .unwrap()
         .unwrap();
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn a_replacement_during_preparation_refuses_the_answer() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let app = AppFixture::new().await;
+    app.update_context(INSTANCE, Some("April"), None)
+        .await
+        .unwrap();
+    let service = app.service.clone();
+    let target = app.id.clone();
+    let rules = Arc::new(RecordingRules::default());
+    service.bind_permission_rules(rules.clone());
+    nessa_local_storage::create_directory(&root).unwrap();
+    let storage = Arc::new(RecordStorage::new(root.join("records")).unwrap());
+    let owner = caller("answer");
+    let ask = |key: &str| RaisedAccess::Auto.ask(key.repeat(32), "Run the tests.".into());
+    service
+        .ask_owner(&target, &owner.principal_id, ask("a"))
+        .await
+        .unwrap();
+    let answer = |request: &str, key: &str| {
+        service.submit_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            Initiation::owner(),
+            true,
+            request.into(),
+            SubmittedMessage {
+                expected_ask_id: Some(key.repeat(32)),
+                ..message("Wait")
+            },
+            SubmissionMode::Queue,
+        )
+    };
+    let opening = service.inner.conversations.lock().await;
+    let (reading, read) = oneshot::channel();
+    let (resume, wait) = oneshot::channel();
+    *app.summaries.load_gate.lock().unwrap() = Some((reading, wait));
+    let first = answer("answer", "a");
+    tokio::pin!(first);
+    tokio::select! {
+        _ = &mut first => panic!("submission settled before classification"),
+        result = tokio::time::timeout(Duration::from_secs(5), read) => result.unwrap().unwrap(),
+    }
+    resume.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while command_rows(&root) != 2 {
+            tokio::select! {
+                _ = &mut first => panic!("submission settled before opening"),
+                _ = tokio::task::yield_now() => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    service
+        .ask_owner(&target, &owner.principal_id, ask("b"))
+        .await
+        .unwrap();
+    let original = service.committed_history(&target).await.unwrap().unwrap();
+    let record = &original.snapshot().unwrap().invocations[0];
+    let pending = AnswerAttempt {
+        execution: record.request.execution_id.clone(),
+        actor: record.actor.clone(),
+    };
+    service
+        .inner
+        .summaries
+        .bind_answer(&target, &"b".repeat(32), pending.clone())
+        .await
+        .unwrap();
+    app.summaries
+        .fail_next_decision
+        .store(true, Ordering::SeqCst);
+    drop(opening);
+    assert!(matches!(
+        first.await,
+        Err(MutationFailure::Target(ConversationError::AskChanged))
+    ));
+    assert_eq!(command_rows(&root), 3);
+    assert!(matches!(
+        answer("answer", "a").await,
+        Err(MutationFailure::Target(ConversationError::AskChanged))
+    ));
+    assert_eq!(command_rows(&root), 3);
+    assert!(app
+        .summaries
+        .fail_next_decision
+        .swap(false, Ordering::SeqCst));
+    assert_eq!(
+        service
+            .inner
+            .summaries
+            .answer_attempt(&target, &"b".repeat(32))
+            .await
+            .unwrap(),
+        Some(pending)
+    );
+    assert_eq!(
+        service
+            .inner
+            .summaries
+            .load(&target)
+            .await
+            .unwrap()
+            .unwrap()
+            .ask()
+            .unwrap()
+            .ask_id,
+        "b".repeat(32)
+    );
+    service
+        .ask_owner(
+            &target,
+            &PrincipalId::new("someone-else").unwrap(),
+            ask("c"),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        answer("wrong-person", "c").await,
+        Err(MutationFailure::Target(ConversationError::AskChanged))
+    ));
+    assert_eq!(app.drops.reported(), 0);
+    assert!(rules.armed.lock().unwrap().is_empty());
+    service
+        .ask_owner(&target, &owner.principal_id, ask("d"))
+        .await
+        .unwrap();
+    answer("next", "d").await.unwrap();
+    let given = app.given("next").await;
+    assert_eq!(given.app_model_context().len(), 1);
+    assert_eq!(given.app_model_context()[0].text(), Some("April"));
+    assert_eq!(app.drops.reported(), 0);
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+async fn answer_a(
+    service: &ConversationService,
+    storage: &Arc<RecordStorage>,
+    target: &ConversationId,
+    request: &str,
+    mode: SubmissionMode,
+) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
+    service
+        .submit_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            Initiation::owner(),
+            true,
+            request.into(),
+            SubmittedMessage {
+                expected_ask_id: Some("a".repeat(32)),
+                ..message("Wait")
+            },
+            mode,
+        )
+        .await
+}
+
+async fn ask(service: &ConversationService, target: &ConversationId, key: &str) {
+    service
+        .ask_owner(
+            target,
+            &caller("owner").principal_id,
+            RaisedAccess::Auto.ask(key.repeat(32), "Run the tests.".into()),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_decision_write_recovers_the_admitted_answer() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let app = AppFixture::new().await;
+    let service = &app.service;
+    let target = &app.id;
+    ask(service, target, "a").await;
+    app.summaries
+        .fail_next_decision
+        .store(true, Ordering::SeqCst);
+    let send =
+        |request: &'static str| answer_a(service, &storage, target, request, SubmissionMode::Queue);
+    let first = send("original").await.unwrap();
+    assert!(!app.summaries.fail_next_decision.load(Ordering::SeqCst));
+    assert_eq!(first.progress.outcome(), Some(MutationOutcome::Dispatched));
+    assert!(first.delivery.is_some());
+    let replay = tokio::time::timeout(Duration::from_secs(5), send("original"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.progress, first.progress);
+    assert!(replay.delivery.is_none());
+    let decisions = service
+        .decisions(target.clone(), caller("read"))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, auto: false, ..}) if text == "Wait")
+    );
+    assert!(matches!(
+        send("fresh").await,
+        Err(MutationFailure::Target(ConversationError::AskChanged))
+    ));
+    app.given("original").await;
+    assert_eq!(
+        app.provider.executions.lock().unwrap().as_slice(),
+        ["send", "original"]
+    );
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+fn assert_settled_answer(metadata: &LocalConversationStore, target: &ConversationId, ask_id: &str) {
+    let settled: bool = metadata.hold_mutation().query_row(
+        "SELECT outcome IS NOT NULL AND answer_attempt IS NULL FROM owner_decisions WHERE conversation_id = ?1 AND ask_id = ?2",
+        [target.to_string(), ask_id.to_owned()], |row| row.get(0)
+    ).unwrap();
+    assert!(settled);
+}
+
+#[tokio::test]
+async fn an_unwritten_answer_blocks_another_request_after_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    ask(&service, &target, "b").await;
+    ask(&service, &target, "a").await;
+    metadata
+        .hold_mutation()
+        .execute_batch(
+            "CREATE TRIGGER fail_decision BEFORE UPDATE OF outcome ON owner_decisions
+         BEGIN SELECT RAISE(ABORT, 'decision unavailable'); END;",
+        )
+        .unwrap();
+    let started = provider.execution_started.notified();
+    let first = answer_a(
+        &service,
+        &storage,
+        &target,
+        "original",
+        SubmissionMode::Queue,
+    )
+    .await
+    .unwrap();
+    tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
+    assert_eq!(first.progress.outcome(), Some(MutationOutcome::Dispatched));
+    assert!(service
+        .inner
+        .summaries
+        .load(&target)
+        .await
+        .unwrap()
+        .unwrap()
+        .ask()
+        .is_some());
+    retire(service, storage, metadata).await;
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let binding = service
+        .inner
+        .summaries
+        .answer_attempt(&target, &"a".repeat(32))
+        .await
+        .unwrap()
+        .unwrap();
+    for (request, mode) in [
+        ("late-send", SubmissionMode::Queue),
+        ("late-steer", SubmissionMode::Steer),
+    ] {
+        let stale = SubmittedMessage {
+            expected_ask_id: Some("b".repeat(32)),
+            ..message("Wait")
+        };
+        let lookup =
+            submit_lookup_binding(&target, &caller(request), request, &stale, mode).unwrap();
+        for _ in 0..2 {
+            assert!(matches!(
+                service
+                    .submit_command(
+                        storage.clone(),
+                        target.clone(),
+                        caller(request),
+                        Initiation::owner(),
+                        true,
+                        request.into(),
+                        stale.clone(),
+                        mode
+                    )
+                    .await,
+                Err(MutationFailure::Target(ConversationError::AskChanged))
+            ));
+        }
+        let receipt = service
+            .lookup_command(storage.clone(), target.clone(), caller(request), lookup)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(receipt.stage(), MutationStage::Settled);
+        assert_eq!(receipt.outcome(), Some(MutationOutcome::AskChanged));
+        assert_eq!(
+            service
+                .inner
+                .summaries
+                .answer_attempt(&target, &"a".repeat(32))
+                .await
+                .unwrap()
+                .as_ref(),
+            Some(&binding)
+        );
+    }
+    let blocked = tokio::time::timeout(
+        Duration::from_secs(5),
+        answer_a(&service, &storage, &target, "fresh", SubmissionMode::Queue),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        blocked,
+        Err(MutationFailure::Target(ConversationError::Metadata))
+    ));
+    metadata
+        .hold_mutation()
+        .execute_batch("DROP TRIGGER fail_decision")
+        .unwrap();
+    let replay = answer_a(
+        &service,
+        &storage,
+        &target,
+        "original",
+        SubmissionMode::Queue,
+    )
+    .await
+    .unwrap();
+    assert_eq!(replay.progress, first.progress);
+    assert!(replay.delivery.is_none());
+    assert!(service
+        .inner
+        .summaries
+        .load(&target)
+        .await
+        .unwrap()
+        .unwrap()
+        .ask()
+        .is_none());
+    let committed = service.committed_history(&target).await.unwrap().unwrap();
+    let submitted = committed.snapshot().unwrap().invocations[0].scheduling[0]
+        .at_ms
+        .unwrap();
+    let decisions = service
+        .decisions(target.clone(), caller("read"))
+        .await
+        .unwrap();
+    let answered = decisions
+        .iter()
+        .find(|decision| decision.ask.ask_id == "a".repeat(32))
+        .unwrap();
+    assert_ne!(submitted, answered.ask.asked_at_ms);
+    assert!(
+        matches!(&answered.outcome, Some(OwnerDecisionOutcome::Decided { at_ms, text, .. }) if *at_ms == submitted && text == "Wait")
+    );
+    assert_settled_answer(&metadata, &target, &"a".repeat(32));
+    assert_eq!(provider.executions.lock().unwrap().as_slice(), ["original"]);
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn a_native_answer_allows_the_provider_to_ask_before_acknowledging() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    provider.native_steering.store(true, Ordering::SeqCst);
+    provider.inject_steers.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    ask(&service, &target, "a").await;
+    let (entered, started) = oneshot::channel();
+    let (acknowledge, wait) = oneshot::channel();
+    *provider.steer_gate.lock().unwrap() = Some((entered, wait));
+    let steer = answer_a(&service, &storage, &target, "steer", SubmissionMode::Steer);
+    let replacement = async {
+        started.await.unwrap();
+        ask(&service, &target, "b").await;
+        acknowledge.send(()).unwrap();
+    };
+    let (answer, ()) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(steer, replacement)
+    })
+    .await
+    .expect("the provider can ask before it acknowledges");
+    assert_eq!(
+        answer.unwrap().delivery.unwrap().disposition,
+        ConversationDisposition::Injected
+    );
+    assert_eq!(
+        service
+            .inner
+            .summaries
+            .load(&target)
+            .await
+            .unwrap()
+            .unwrap()
+            .ask()
+            .unwrap()
+            .ask_id,
+        "b".repeat(32)
+    );
+    finish.send(()).unwrap();
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn a_saved_ordinary_answer_is_recovered_before_another_card_reply() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let app = AppFixture::new().await;
+    ask(&app.service, &app.id, "a").await;
+    app.summaries
+        .fail_next_decision
+        .store(true, Ordering::SeqCst);
+    app.person_sends("ordinary", "Already answered").await;
+    assert!(!app.summaries.fail_next_decision.load(Ordering::SeqCst));
+    assert!(matches!(
+        answer_a(
+            &app.service,
+            &storage,
+            &app.id,
+            "fresh",
+            SubmissionMode::Queue
+        )
+        .await,
+        Err(MutationFailure::Target(ConversationError::AskChanged))
+    ));
+    let decisions = app
+        .service
+        .decisions(app.id.clone(), caller("read"))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, ..}) if text == "Already answered")
+    );
+    app.given("ordinary").await;
+    assert_eq!(
+        app.provider.executions.lock().unwrap().as_slice(),
+        ["send", "ordinary"]
+    );
+    app.service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+struct RefuseBoundAnswer;
+impl AfterSaveCheck for RefuseBoundAnswer {
+    fn after_save(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<(), AfterSaveRefusal>> + Send + '_>> {
+        Box::pin(async { Err(AfterSaveRefusal::Refused) })
+    }
+
+    fn provider_operation_started(&self) {}
+}
+
+#[tokio::test]
+async fn a_cold_history_gap_cannot_clear_a_bound_answer() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    ask(&service, &target, "a").await;
+    let ask_id = "a".repeat(32);
+    let attempt = AnswerAttempt {
+        execution: ExecutionId::new("original").unwrap(),
+        actor: caller("original").actor().unwrap(),
+    };
+    service
+        .inner
+        .summaries
+        .bind_answer(&target, &ask_id, attempt.clone())
+        .await
+        .unwrap();
+    service.stop_active_agents().await.unwrap();
+    storage
+        .append_encoded_batch(conversation_session(&target), UNMARKED_SESSION_BATCH)
+        .await
+        .unwrap();
+    retire(service, storage, metadata).await;
+
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let history = service.read_committed(&target).await.unwrap().unwrap();
+    assert_eq!(
+        history.status().completeness(),
+        CommittedCompleteness::Complete
+    );
+    assert_eq!(history.status().freshness(), CommittedFreshness::Current);
+    assert_eq!(history.position(), history.observed_head());
+    assert_eq!(history.unreadable().len(), 1);
+    assert!(history.snapshot().unwrap().invocations.is_empty());
+    assert!(matches!(
+        service.repair_decision(&target, Some(&ask_id)).await,
+        Err(ConversationError::Unavailable)
+    ));
+    assert!(matches!(
+        answer_a(&service, &storage, &target, "fresh", SubmissionMode::Queue).await,
+        Err(MutationFailure::Target(ConversationError::Unavailable))
+    ));
+    assert_eq!(
+        service
+            .inner
+            .summaries
+            .answer_attempt(&target, &ask_id)
+            .await
+            .unwrap(),
+        Some(attempt)
+    );
+    assert_eq!(
+        service
+            .read_committed(&target)
+            .await
+            .unwrap()
+            .unwrap()
+            .observed_head(),
+        history.observed_head()
+    );
+    assert!(provider.executions.lock().unwrap().is_empty());
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn a_bound_answer_requires_matching_saved_evidence() {
+    for saved in [false, true] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().join("data");
+        let provider = Arc::new(ProviderFactory::default());
+        provider.native_steering.store(true, Ordering::SeqCst);
+        let (service, storage, metadata) = fixture(&root, provider.clone());
+        let target = id();
+        opened(&service, &provider, &target).await;
+        ask(&service, &target, "a").await;
+        let attempt = AnswerAttempt {
+            execution: ExecutionId::new("refused").unwrap(),
+            actor: caller("original").actor().unwrap(),
+        };
+        let ask_id = "a".repeat(32);
+        service
+            .inner
+            .summaries
+            .bind_answer(&target, &ask_id, attempt.clone())
+            .await
+            .unwrap();
+        if saved {
+            let live = service.resolve(&target, &caller("original")).await.unwrap();
+            let steer = live
+                .agent
+                .steer(
+                    ExecutionRequest {
+                        execution_id: attempt.execution.clone(),
+                        user_message: UserMessage::text_only(PromptText::new("Wait").unwrap()),
+                        estimated_input_tokens: 1,
+                        reserved_output_tokens: 100,
+                    },
+                    Submitter::owner(attempt.actor.clone())
+                        .with_after_save(Arc::new(RefuseBoundAnswer)),
+                )
+                .await;
+            assert!(matches!(steer, Err(AgentError::RefusedAfterSave)));
+        }
+        retire(service, storage, metadata).await;
+        let (service, storage, metadata) = fixture(&root, provider.clone());
+        if saved {
+            let wrong = AnswerAttempt {
+                actor: caller_on("original", "wrong-surface").actor().unwrap(),
+                ..attempt.clone()
+            };
+            service
+                .inner
+                .summaries
+                .bind_answer(&target, &ask_id, wrong.clone())
+                .await
+                .unwrap();
+            assert!(matches!(
+                answer_a(&service, &storage, &target, "bad", SubmissionMode::Queue).await,
+                Err(MutationFailure::Target(ConversationError::Metadata))
+            ));
+            assert_eq!(
+                service
+                    .inner
+                    .summaries
+                    .answer_attempt(&target, &ask_id)
+                    .await
+                    .unwrap(),
+                Some(wrong)
+            );
+            service
+                .inner
+                .summaries
+                .bind_answer(&target, &ask_id, attempt)
+                .await
+                .unwrap();
+        }
+        assert!(provider.executions.lock().unwrap().is_empty());
+        let started = provider.execution_started.notified();
+        answer_a(&service, &storage, &target, "fresh", SubmissionMode::Queue)
+            .await
+            .unwrap();
+        tokio::time::timeout(TURN_HOLD_HANG, started).await.unwrap();
+        assert_eq!(provider.executions.lock().unwrap().as_slice(), ["fresh"]);
+        assert_settled_answer(&metadata, &target, &ask_id);
+        retire(service, storage, metadata).await;
+    }
+}
+
+struct AnswerClock {
+    timer: RuntimeMessageCommitClock,
+    at: AtomicU64,
+}
+impl MessageCommitClock for AnswerClock {
+    fn now(&self) -> Duration {
+        self.timer.now()
+    }
+    fn sleep_until(&self, deadline: Duration) -> MessageCommitSleep {
+        self.timer.sleep_until(deadline)
+    }
+    fn unix_milliseconds(&self) -> u64 {
+        self.at.load(Ordering::SeqCst)
+    }
+}
+
+#[tokio::test]
+async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    provider.native_steering.store(true, Ordering::SeqCst);
+    provider.inject_steers.store(true, Ordering::SeqCst);
+    let (mut service, storage, metadata) = fixture(&root, provider.clone());
+    let audit = Arc::new(ExecutionRecords::default());
+    let clock = Arc::new(AnswerClock {
+        timer: RuntimeMessageCommitClock::new(),
+        at: AtomicU64::new(1_700_000_000_300),
+    });
+    let inner = Arc::get_mut(&mut service.inner).unwrap();
+    inner.message_commit_clock = clock.clone();
+    inner.agents = mode_agents(provider.clone(), audit.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    ask(&service, &target, "a").await;
+    metadata
+        .hold_mutation()
+        .execute_batch(
+            "CREATE TRIGGER fail_decision BEFORE UPDATE OF outcome ON owner_decisions
+         BEGIN SELECT RAISE(ABORT, 'decision unavailable'); END;",
+        )
+        .unwrap();
+    let (entered, started) = oneshot::channel();
+    let (acknowledge, wait) = oneshot::channel();
+    *provider.steer_gate.lock().unwrap() = Some((entered, wait));
+    let answer = answer_a(&service, &storage, &target, "steer", SubmissionMode::Steer);
+    let respond = async {
+        started.await.unwrap();
+        let history = service.committed_history(&target).await.unwrap().unwrap();
+        let (input, effect) = history
+            .snapshot()
+            .unwrap()
+            .submission_effect(&ExecutionId::new("steer").unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(effect, SubmissionEffect::Unconfirmed);
+        assert_eq!(input.scheduling[0].at_ms, Some(1_700_000_000_300));
+        clock.at.store(1_700_000_000_500, Ordering::SeqCst);
+        audit.failing.store(true, Ordering::SeqCst);
+        acknowledge.send(()).unwrap();
+    };
+    let (result, ()) =
+        tokio::time::timeout(TURN_HOLD_HANG, async { tokio::join!(answer, respond) })
+            .await
+            .unwrap();
+    assert!(matches!(
+        result,
+        Err(MutationFailure::Target(
+            ConversationError::AdmissionEvidence {
+                audit: Some(AgentError::AuditFailure),
+                storage: None
+            }
+        ))
+    ));
+    audit.failing.store(false, Ordering::SeqCst);
+    let _ = finish.send(());
+    retire(service, storage, metadata).await;
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    metadata
+        .hold_mutation()
+        .execute_batch("DROP TRIGGER fail_decision")
+        .unwrap();
+    assert!(matches!(
+        answer_a(&service, &storage, &target, "steer", SubmissionMode::Steer).await,
+        Err(MutationFailure::Interrupted(_))
+    ));
+    let decisions = service
+        .decisions(target.clone(), caller("read"))
+        .await
+        .unwrap();
+    assert!(
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided { text, at_ms: 1_700_000_000_500, .. }) if text == "Wait")
+    );
+    assert!(matches!(
+        answer_a(&service, &storage, &target, "fresh", SubmissionMode::Queue).await,
+        Err(MutationFailure::Target(ConversationError::AskChanged))
+    ));
+    assert_eq!(provider.executions.lock().unwrap().as_slice(), ["running"]);
+    retire(service, storage, metadata).await;
+}
+
+#[tokio::test]
+async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    provider.native_steering.store(true, Ordering::SeqCst);
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    let ask_id = "a".repeat(32);
+    let mut question = RaisedAccess::Auto.ask(ask_id.clone(), "Choose a name.".into());
+    question.access = None;
+    question.auto_pick = Some(AutoPick::Allowed);
+    question.asked_of = Some("person".into());
+    question.asked_at_ms = 1000;
+    for choice in &mut question.choices {
+        choice.undo = Some(AskUndo::Easy);
+    }
+    question.check().unwrap();
+    assert!(question.auto_pick_allowed());
+    let previous = service.inner.summaries.load(&target).await.unwrap();
+    service
+        .inner
+        .summaries
+        .record(
+            &target,
+            ConversationSummary::after_asking(previous.as_ref(), question),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        answer_a(
+            &service,
+            &storage,
+            &target,
+            "ambiguous",
+            SubmissionMode::Steer
+        )
+        .await,
+        Err(MutationFailure::Target(ConversationError::Agent(
+            AgentError::Unsupported(_)
+        )))
+    ));
+    finish.send(()).unwrap();
+    retire(service, storage, metadata).await;
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let binding = service
+        .inner
+        .summaries
+        .answer_attempt(&target, &ask_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(binding.execution.as_str(), "ambiguous");
+    assert_eq!(
+        service
+            .inner
+            .summaries
+            .auto_picks_waiting()
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    service.pick_due().await;
+    assert!(matches!(
+        answer_a(&service, &storage, &target, "fresh", SubmissionMode::Queue).await,
+        Err(MutationFailure::Target(ConversationError::Unavailable))
+    ));
+    assert_eq!(
+        service
+            .inner
+            .summaries
+            .answer_attempt(&target, &ask_id)
+            .await
+            .unwrap(),
+        Some(binding)
+    );
+    assert_eq!(provider.executions.lock().unwrap().as_slice(), ["running"]);
     retire(service, storage, metadata).await;
 }

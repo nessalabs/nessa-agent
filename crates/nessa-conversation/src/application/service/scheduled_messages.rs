@@ -38,6 +38,7 @@ pub const CATCH_UP_RETRY_MAX_MS: u64 = 60_000;
 /// How long renewal waits after `renew_fence` returns an error.
 pub const FENCE_RENEW_RETRY_MS: u64 = 1_000;
 
+use super::records::SelectionHeld;
 use super::{
     mutation::SubmissionPermit, ConversationCaller, ConversationError, ConversationId,
     ConversationService,
@@ -592,10 +593,7 @@ pub trait ScheduledMessageStore: Send + Sync {
         &self,
         request: SelectionRequest<'_>,
         conversation: &str,
-    ) -> ConversationFuture<'_, Option<String>> {
-        let _ = (request, conversation);
-        Box::pin(async { Err(ConversationError::Unavailable) })
-    }
+    ) -> ConversationFuture<'_, Option<String>>;
     /// Retained selection invalidation for this row's original causal turn.
     /// Agent invalidation takes precedence when both kinds remain without a
     /// command receipt; this does not infer historical request order.
@@ -1021,10 +1019,15 @@ impl ConversationService {
             change,
             id: request_id,
         };
+        let conversation = id.to_string();
         let mut attempts = 0;
-        loop {
+        while store
+            .selection_invalidation_causal(request, &conversation)
+            .await?
+            .is_none()
+        {
             attempts += 1;
-            let generation = store.history_generation(&id.to_string()).await?;
+            let generation = store.history_generation(&conversation).await?;
             let (history, agent, model, causal) = match self.usage_limit_facts(id).await? {
                 Some(facts) => (
                     facts.history,
@@ -1065,7 +1068,7 @@ impl ConversationService {
             let claimed = store
                 .invalidate_usage_limit(
                     request,
-                    &id.to_string(),
+                    &conversation,
                     causal.as_deref(),
                     &token,
                     actor.clone(),
@@ -1085,10 +1088,10 @@ impl ConversationService {
         // A crash can leave a pre-admission submitting row behind. Seal its
         // original command before Applied, even if the person switches back
         // before delivery recovers. Terminal and attempted receipts are retained.
-        if let Some(row) = store.open(&id.to_string()).await? {
+        if let Some(row) = store.open(&conversation).await? {
             if store.status(&row.execution_id).await?.as_deref() == Some("submitting")
                 && store
-                    .selection_invalidation_causal(request, &id.to_string())
+                    .selection_invalidation_causal(request, &conversation)
                     .await?
                     .as_deref()
                     == Some(row.causal_execution.as_str())
@@ -1645,8 +1648,7 @@ impl ConversationService {
                 },
             }));
         };
-        let session = super::conversation_session(id);
-        let Some(committed) = self.inner.storage.read_committed(session).await? else {
+        let Some(committed) = self.committed_history(id).await? else {
             return Ok(None);
         };
         let Some(snapshot) = committed.snapshot() else {
@@ -1947,8 +1949,8 @@ impl ConversationService {
             return DeliveredStep::Held;
         }
         let selection = Arc::new(SubmissionPermit {
-            _threads: threads,
-            _admission: admission,
+            profile: Default::default(),
+            _outer: Some((threads, admission)),
             _selection: self.inner.records.mode_changes().lock(&id).await,
         });
         let enabled = match store.preference().await {
@@ -1966,7 +1968,12 @@ impl ConversationService {
                 return DeliveredStep::Held;
             }
         };
-        if !submitting && self.recover_scheduled_selection(&id, &row).await.is_err() {
+        if !submitting
+            && self
+                .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, &row)
+                .await
+                .is_err()
+        {
             self.note_uncommitted_submit(&row);
             return DeliveredStep::Held;
         }
@@ -2081,7 +2088,10 @@ impl ConversationService {
         }
         // Recover pending metadata before comparing selection, including when
         // consent is off. Terminal command evidence above keeps its original cause.
-        match self.recover_scheduled_selection(&id, row).await {
+        match self
+            .recover_scheduled_selection(SelectionHeld::of_permit(&selection), &id, row)
+            .await
+        {
             Err(_) => return !self.hold_submit_retry(&store, row).await,
             Ok(false) => {}
             Ok(true) => {
@@ -2235,6 +2245,7 @@ impl ConversationService {
     /// Called under the selection lock, before fresh eligibility classification.
     async fn recover_scheduled_selection(
         &self,
+        held: SelectionHeld<'_>,
         id: &ConversationId,
         row: &ScheduledMessage,
     ) -> Result<bool, ConversationError> {
@@ -2248,18 +2259,12 @@ impl ConversationService {
             .is_some()
         {
             recovered = true;
-            self.recover_model_change(id, &caller).await?;
+            self.recover_model_change(held, id, &caller).await?;
             self.refuse_pending_model_change(id, &caller).await?;
         }
-        if self
-            .inner
-            .metadata
-            .pending_agent_switch(id)
-            .await?
-            .is_some()
-        {
+        if let Some(pending) = self.inner.metadata.pending_agent_switch(id).await? {
             recovered = true;
-            self.resolve(id, &caller).await?;
+            self.carry_switch(held, &caller, &pending).await?;
             self.finish_agent_switch_before_submission(id).await?;
         }
         Ok(recovered)
@@ -2443,18 +2448,9 @@ impl ConversationService {
         id: &ConversationId,
         execution_id: &str,
     ) -> Result<bool, ConversationError> {
-        Ok(self
-            .committed_through_head(id)
-            .await?
-            .and_then(|committed| {
-                committed.snapshot().map(|snapshot| {
-                    snapshot
-                        .invocations
-                        .iter()
-                        .any(|invocation| invocation.request.execution_id.as_str() == execution_id)
-                })
-            })
-            .unwrap_or(false))
+        let execution =
+            ExecutionId::new(execution_id).map_err(|_| ConversationError::InvalidInput)?;
+        self.has_submission(id, &execution).await
     }
 }
 

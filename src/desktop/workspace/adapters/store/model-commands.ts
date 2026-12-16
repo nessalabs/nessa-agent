@@ -1,20 +1,28 @@
-import { knownToSource } from "../../model/revision"
+import { fromSource, knownToSource } from "../../model/revision"
 /** Deliberate model choices; a draft nobody picked for follows its channel's default. */
 import {
   WorkspaceSourceError,
   WorkspaceModelError,
   failureReason,
+  type Initiator,
 } from "../../application/ports"
 import {
   canChooseModel,
   entry,
   holdsOutboxEntry,
-  modelForNextTurn,
   sessionOf,
+  viewSelection,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import type { FailureDiagnostic, WorkspaceFailureReason } from "../../model/failure"
-import type { TurnMessage } from "../../model/transcript"
+import { agentForProvider } from "../../../model/composer-options"
+import {
+  sameSelection,
+  usableSelection,
+  type ModelAttempt,
+  type ModelSelection,
+} from "../../model/model-choice"
+import type { Transcript, TurnMessage } from "../../model/transcript"
 import { sameModel, type ModelRef } from "../../model/workspace-index"
 import type { WorkspaceCommand } from "./commands"
 import { workspaceActions } from "./slice"
@@ -33,16 +41,14 @@ import { workspaceActions } from "./slice"
  * `applyStagedModel`).
  */
 export function modelChanging(state: WorkspaceState, sessionId: string): boolean {
-  const choice = entry(state.modelChoices, sessionId)
   const source = entry(state.transcripts, sessionId)
   // A model still to be asked for waits for this window's own access change
   // too, which the source cannot say is on its way until it answers.
   const applying =
     !!entry(state.stagedModels, sessionId) || modelUnsettled(state, sessionId)
   return (
-    choice?.state === "asking" ||
+    modelRequesting(state, sessionId) ||
     source?.modelControl?.pending?.status === "changing" ||
-    !!source?.access?.changing ||
     (applying && entry(state.accessChoices, sessionId)?.state === "changing")
   )
 }
@@ -54,16 +60,17 @@ export function modelChanging(state: WorkspaceState, sessionId: string): boolean
  */
 export function modelUnsettled(state: WorkspaceState, sessionId: string): boolean {
   const choice = entry(state.modelChoices, sessionId)
-  return choice?.state === "acknowledged" || choice?.state === "recovery_required"
+  return choice?.state === "unknown"
 }
 
-/** Only an active local call or access change holds another deliberate pick.
- * Recovery-required picks first reconcile in the source, as the next send asks.
- */
 export function modelRequesting(state: WorkspaceState, sessionId: string): boolean {
   const choice = entry(state.modelChoices, sessionId)
   const source = entry(state.transcripts, sessionId)
-  return choice?.state === "asking" || !!source?.access?.changing
+  return (
+    choice?.state === "asking" ||
+    choice?.state === "refreshing" ||
+    !!source?.access?.changing
+  )
 }
 
 /**
@@ -85,128 +92,240 @@ export function changeModel({
   }
 }
 
-/**
- * What applying a session's staged pick came to: the model its next message
- * is sent with, or why it is not sent.
- */
-export type StagedModelOutcome =
-  | { readonly applied: true; readonly model: ModelRef }
+export function selectionForMessage(
+  state: WorkspaceState,
+  sessionId: string,
+  model: ModelRef,
+): ModelSelection | undefined {
+  const session = sessionOf(state, sessionId)
+  if (!session || !knownToSource(session)) return undefined
+  const view = entry(state.transcripts, sessionId)
+  const agent =
+    view?.model && sameModel(view.model, model)
+      ? view.agent
+      : agentForProvider(model.provider)
+  return agent ? { agent, modelId: model.modelId } : undefined
+}
+
+function usableSnapshot(
+  transcript: Transcript | undefined,
+  sessionId: string,
+): transcript is Transcript {
+  return (
+    !!transcript &&
+    transcript.sessionId === sessionId &&
+    fromSource(transcript) &&
+    usableSelection(transcript.agent, transcript.model)
+  )
+}
+
+export function acceptSelection(
+  sessionId: string,
+  transcript: Transcript,
+): WorkspaceCommand {
+  return (dispatch, getState) => {
+    if (!usableSnapshot(transcript, sessionId))
+      throw new WorkspaceSourceError("unavailable")
+    dispatch(workspaceActions.transcriptLoaded({ transcript }))
+    const latest = entry(getState().workspace.transcripts, sessionId)
+    if (!usableSnapshot(latest, sessionId) || latest.revision < transcript.revision)
+      throw new WorkspaceSourceError("unavailable")
+  }
+}
+
+export function retryModelRefresh(
+  sessionId: string,
+  message?: TurnMessage,
+): WorkspaceCommand<Promise<boolean>> {
+  return async (dispatch, getState, { workspace }) => {
+    const choice = () => entry(getState().workspace.modelChoices, sessionId)
+    if (choice()?.state !== "refresh-required") return false
+    dispatch(workspaceActions.modelRefreshChanged({ sessionId, state: "refreshing" }))
+    const active = choice()
+    if (active?.state !== "refreshing") return false
+    const held = () =>
+      choice() === active &&
+      (!message || holdsOutboxEntry(getState().workspace, sessionId, message))
+    try {
+      const transcript = await workspace.transcript(sessionId, "fresh")
+      if (!held()) return false
+      dispatch(acceptSelection(sessionId, transcript))
+      if (!held()) return false
+      dispatch(
+        workspaceActions.modelChoiceCleared({
+          sessionId,
+          messageId: active.messageId,
+          requestId: active.attempt.requestId,
+        }),
+      )
+      return true
+    } catch {
+      return false
+    } finally {
+      if (choice() === active)
+        dispatch(
+          workspaceActions.modelRefreshChanged({ sessionId, state: "refresh-required" }),
+        )
+    }
+  }
+}
+
+type StagedModelOutcome =
+  | { readonly state: "ready" }
+  | { readonly state: "waiting"; readonly afterRevision: number }
   | {
-      readonly applied: false
+      readonly state: "selection" | "refresh"
       readonly reason: WorkspaceFailureReason
       readonly diagnostic?: FailureDiagnostic
     }
 
-/**
- * Asks the source for the model staged in a session's composer, on the way
- * to sending its next message: the same-provider control or, for another
- * provider, the switch to its agent (`gateway-source.ts`). With nothing
- * staged, an unsettled model (`modelUnsettled`) is asked for again as shown,
- * which the source reconciles before it answers. Only a change the
- * source confirmed lets the message go, on the model it now runs, and the
- * pick is then made. One the source refused outright is dropped, so the
- * picker shows the model the session still runs; one not known either way
- * stays, so sending again checks it. With nothing staged and nothing
- * unsettled it asks nothing.
- */
 export function applyStagedModel(
   sessionId: string,
   message: TurnMessage,
-): WorkspaceCommand<Promise<StagedModelOutcome>> {
+  model: ModelRef,
+  initiator: Initiator,
+): WorkspaceCommand<Promise<StagedModelOutcome | null>> {
   return async (dispatch, getState, { workspace, newId }) => {
     const state = getState().workspace
     const session = sessionOf(state, sessionId)
-    const target = modelForNextTurn(state, sessionId)
-    const stillHeld = () => holdsOutboxEntry(getState().workspace, sessionId, message)
-    if (!session || !target || !stillHeld())
-      return { applied: false, reason: "unknown-session" }
+    const selection = message.selection
+    if (!session || !holdsOutboxEntry(state, sessionId, message)) return null
+    if (!selection) return { state: "ready" }
     const pick = entry(state.stagedModels, sessionId)
-    const stillPicked = () => entry(getState().workspace.stagedModels, sessionId) === pick
     const settlePick = () => {
-      if (pick && stillPicked())
-        dispatch(workspaceActions.stagedModelSettled({ sessionId, model: target }))
+      if (pick === model && entry(getState().workspace.stagedModels, sessionId) === pick)
+        dispatch(workspaceActions.stagedModelSettled({ sessionId, model }))
     }
-    if (!knownToSource(session) || (!pick && !modelUnsettled(state, sessionId)))
-      return { applied: true, model: target }
-    // Picked what the chat already runs (another client moved it there
-    // meanwhile), with nothing unsettled: made, and nothing to ask.
-    if (sameModel(target, session.model) && !modelUnsettled(state, sessionId)) {
+    const priorChoice = entry(state.modelChoices, sessionId)
+    const current = viewSelection(state, sessionId)
+    if (priorChoice?.state === "refresh-required")
+      return { state: "selection", reason: "unavailable" }
+    if (message.selectionIntent !== "pick" && message.selectionIntent !== "retry") {
+      if (!current) return { state: "selection", reason: "unavailable" }
+      if (sameSelection(current, selection)) return { state: "ready" }
+      return {
+        state: "selection",
+        reason: "not-supported",
+        diagnostic: {
+          code: "selection_changed",
+          message: "The current selection differs from this message’s target.",
+        },
+      }
+    }
+    if (
+      !message.attempt &&
+      !modelUnsettled(state, sessionId) &&
+      current &&
+      sameSelection(current, selection)
+    ) {
       settlePick()
-      return { applied: true, model: target }
+      return { state: "ready" }
     }
     if (
       modelRequesting(state, sessionId) ||
       entry(state.accessChoices, sessionId)?.state === "changing"
     )
-      return { applied: false, reason: "unavailable" }
-    const prior = entry(state.transcripts, sessionId)?.access?.mode
-    const requestId = newId()
-    if (!stillHeld() || !stillPicked()) return { applied: false, reason: "unavailable" }
-    const choice = { requestId, model: target }
-    const retire = (): StagedModelOutcome => {
-      dispatch(workspaceActions.modelChoiceCleared({ sessionId, requestId }))
-      return { applied: false, reason: "unknown-session" }
+      return { state: "selection", reason: "unavailable" }
+    const source = entry(state.transcripts, sessionId)
+    const prior = source?.access?.mode
+    const attempt: ModelAttempt =
+      message.attempt ??
+      (priorChoice?.state === "unknown" && sameSelection(priorChoice.selection, selection)
+        ? priorChoice.attempt
+        : {
+            requestId: newId(),
+            method: current?.agent === selection.agent ? "setModel" : "switchAgent",
+          })
+    const { requestId } = attempt
+    const messageId = message.id
+    const choice = { messageId, model, selection, attempt, state: "asking" as const }
+    const stillHeld = () => {
+      const current = getState().workspace
+      const asking = entry(current.modelChoices, sessionId)
+      return (
+        asking === choice &&
+        entry(current.outbox, sessionId)?.some(
+          (row) =>
+            row.id === messageId &&
+            row.selection === selection &&
+            row.delivery?.state === "sending" &&
+            row.attempt === attempt,
+        ) === true
+      )
+    }
+    const retire = () => {
+      if (entry(getState().workspace.modelChoices, sessionId) === choice)
+        dispatch(workspaceActions.modelChoiceCleared({ sessionId, requestId, messageId }))
+      return null
     }
     dispatch(
       workspaceActions.modelChoiceAsked({
         sessionId,
-        choice: { ...choice, state: "asking" },
+        choice,
       }),
     )
     try {
       if (!stillHeld()) return retire()
-      const receipt = await workspace.setModel(sessionId, target, requestId, "person")
+      const receipt = await workspace.setModel(sessionId, selection, attempt, initiator)
       if (!stillHeld()) return retire()
-      if (receipt.requestId !== requestId || receipt.model !== target.modelId)
+      if (receipt.requestId !== requestId || receipt.model !== selection.modelId)
         throw new WorkspaceSourceError("unavailable")
-      if (receipt.sourceReconciled) {
-        dispatch(workspaceActions.modelChoiceCleared({ sessionId, requestId }))
-        // Reconciled is a settled frame, not this target: another client may
-        // have moved the chat on meanwhile. Only the model the source now
-        // says it runs is sent on; another keeps the pick for the next send.
-        const running = sessionOf(getState().workspace, sessionId)?.model
-        if (!stillHeld() || !running || !sameModel(running, target))
-          return { applied: false, reason: "unavailable" }
-        settlePick()
-        // The new model is not offered at the chat's access here, so the
-        // agent stepped it down to Ask in the same change: the shield
-        // says so (`steppedAccess`).
-        if (stillHeld() && prior && prior !== "ask" && receipt.approvalMode === "ask")
-          dispatch(workspaceActions.accessStepped({ sessionId, from: prior }))
-        return { applied: true, model: target }
-      }
-      dispatch(
-        workspaceActions.modelChoiceSettled({
-          sessionId,
-          choice: { ...choice, state: "acknowledged" },
-        }),
-      )
-      return { applied: false, reason: "unavailable" }
+      if (prior && prior !== "ask" && receipt.approvalMode === "ask")
+        dispatch(workspaceActions.askConfirmed({ sessionId }))
     } catch (error) {
       if (!stillHeld()) return retire()
       const reason = failureReason(error)
-      const refused = error instanceof WorkspaceModelError && !error.uncertain
+      const diagnostic =
+        error instanceof WorkspaceSourceError ? error.diagnostic : undefined
+      const code = diagnostic?.code
+      const waiting = code === "turn_running"
+      const refused = error instanceof WorkspaceModelError && !error.uncertain && !waiting
       if (refused) settlePick()
-      const code =
-        error instanceof WorkspaceSourceError ? error.diagnostic?.code : undefined
       dispatch(
         workspaceActions.modelChoiceSettled({
           sessionId,
           choice: {
             ...choice,
-            state: refused ? "refused" : "recovery_required",
+            state: refused ? "refused" : "unknown",
             reason,
-            ...(code ? { code } : {}),
+            code,
           },
         }),
       )
+      if (waiting) return { state: "waiting", afterRevision: source?.revision ?? 0 }
+      return { state: "selection", reason, diagnostic }
+    }
+    if (!stillHeld()) return retire()
+    try {
+      const transcript = await workspace.transcript(sessionId, "fresh")
+      if (!stillHeld()) return retire()
+      dispatch(acceptSelection(sessionId, transcript))
+    } catch (error) {
+      if (!stillHeld()) return retire()
+      settlePick()
+      dispatch(
+        workspaceActions.modelChoiceSettled({
+          sessionId,
+          choice: { ...choice, state: "refresh-required" },
+        }),
+      )
       return {
-        applied: false,
-        reason,
-        ...(error instanceof WorkspaceSourceError && error.diagnostic
-          ? { diagnostic: error.diagnostic }
-          : {}),
+        state: "refresh",
+        reason: failureReason(error),
+        diagnostic: {
+          code: "model_refresh_failed",
+          message: "The model changed, but the current selection couldn’t be read.",
+        },
       }
     }
+    if (!stillHeld()) return retire()
+    settlePick()
+    dispatch(
+      workspaceActions.modelChoiceSettled({
+        sessionId,
+        choice: { ...choice, state: "confirmed" },
+      }),
+    )
+    return { state: "ready" }
   }
 }

@@ -205,6 +205,7 @@ import {
   createArtifactDrafts,
   draftStoreHere,
   sharingGateway,
+  asDecisionsClient,
   decisionsGateway,
   changesGateway,
   asChangesClient,
@@ -784,7 +785,9 @@ export function createDesktopDependencies(
           }
         : samples?.issues),
     decisions: source
-      ? decisionsGateway({ connected: () => source.connected() })
+      ? decisionsGateway({
+          connected: async (gatewayId) => asDecisionsClient(await clientOf(gatewayId)),
+        })
       : samples?.decisions,
     outputs:
       options.outputs ??

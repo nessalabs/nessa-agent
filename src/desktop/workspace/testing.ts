@@ -1,3 +1,4 @@
+import { agentForCatalogProvider, agentChoice } from "../../onboarding/model/onboarding"
 /**
  * What the workspace's tests share: a small index, a source whose
  * every answer the test decides — success, a typed refusal, or silence until
@@ -133,6 +134,12 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
       summaries.set(update.session.id, update.session)
       archived.delete(update.session.id)
     }
+    if (
+      update.kind === "transcript" &&
+      update.transcript.revision >
+        (transcripts.get(update.transcript.sessionId)?.revision ?? 0)
+    )
+      transcripts.set(update.transcript.sessionId, update.transcript)
     if (update.kind === "session-removed") {
       summaries.delete(update.sessionId)
       archived.add(update.sessionId)
@@ -194,11 +201,22 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
     },
     emit,
     index: () => answer("index", [], () => index),
-    transcript: (sessionId) =>
+    transcript: (sessionId, freshness) =>
       answer("transcript", [sessionId], () => {
         if (archived.has(sessionId)) throw new WorkspaceSourceError("unknown-session")
         const transcript = transcripts.get(sessionId)
         if (!transcript) throw new WorkspaceSourceError("unknown-session")
+        const model = summaries.get(sessionId)?.model
+        if (freshness === "fresh" && model) {
+          const snapshot = {
+            ...transcript,
+            revision: transcript.revision + 1,
+            model,
+            agent: agentForCatalogProvider(model.provider),
+          }
+          transcripts.set(sessionId, snapshot)
+          return snapshot
+        }
         return transcript
       }),
     subscribe(listener) {
@@ -280,8 +298,14 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
         emit({ kind: "transcript", transcript: next })
       }),
     // Like any source: the conversation saying the new access reaches subscribers first.
-    setModel: (sessionId, model, requestId, initiator) =>
-      answer("setModel", [sessionId, model, requestId, initiator], () => {
+    setModel: (sessionId, selection, attempt, initiator) =>
+      answer("setModel", [sessionId, selection, attempt, initiator], () => {
+        const { requestId } = attempt
+        const model = {
+          provider:
+            agentChoice(selection.agent)?.description.catalogProvider ?? selection.agent,
+          modelId: selection.modelId,
+        }
         const old = summaries.get(sessionId)
         if (!old) throw new WorkspaceSourceError("unknown-session")
         const session = { ...old, model, revision: old.revision + 1 }
@@ -292,7 +316,6 @@ export function fakeSource(index: WorkspaceIndex = testIndex()): FakeSource {
           model: model.modelId,
           approvalMode: "ask" as const,
           effect: "nextTurn" as const,
-          sourceReconciled: true,
         }
       }).catch((error) => {
         if (error instanceof WorkspaceSourceError)

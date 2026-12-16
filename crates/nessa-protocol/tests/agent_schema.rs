@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use nessa_types::agents::{self, AgentDescriptor, Credential};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 fn schema() -> Value {
     serde_json::from_str(include_str!("../../../protocol/product/v1.json")).unwrap()
@@ -139,4 +139,16 @@ fn account_states_on_the_wire_are_active_and_removing() {
         strings(&definition("AgentAccountState")["enum"]),
         BTreeSet::from(["active".to_owned(), "removing".to_owned()])
     );
+}
+
+#[test]
+fn spec_model_070_schema_rejects_invalid_switch_result() {
+    let schema = json!({"$defs":{"ApprovalMode":definition("ApprovalMode"),"ConversationSwitchAgentResult":definition("ConversationSwitchAgentResult")},"$ref":"#/$defs/ConversationSwitchAgentResult"});
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    for applied in [true, false] {
+        let mut receipt = json!({"requestId":"switch","applied":applied});
+        assert_eq!(validator.is_valid(&receipt), !applied);
+        receipt["approvalMode"] = json!("ask");
+        assert_eq!(validator.is_valid(&receipt), applied);
+    }
 }

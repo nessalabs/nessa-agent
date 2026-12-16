@@ -307,17 +307,33 @@ fn an_ask_lifts_its_conversation_to_the_top_of_the_list() {
 }
 
 #[test]
+fn recovering_an_answer_preserves_a_newer_summary_and_the_original_answer_time() {
+    let asking = ConversationSummary::after_asking(None, asked("a", 10));
+    let replied = ConversationSummary::after_reply(Some(&asking), "Later reply", 50).unwrap();
+    for summary in [asking, replied] {
+        let answered = summary.clone().answering(Some("a"), "Yes", false, 30);
+        assert_eq!(answered.preview(), summary.preview());
+        assert_eq!(answered.updated_at_ms(), summary.updated_at_ms().max(30));
+        assert!(matches!(
+            answered.settled().unwrap().outcome,
+            OwnerDecisionOutcome::Decided { at_ms: 30, .. }
+        ));
+    }
+}
+
+#[test]
 fn an_ask_goes_only_with_the_message_that_answers_it() {
     let asking = ConversationSummary::after_asking(None, asked("a", 10));
     // A message that answers nothing, or answers an earlier ask, keeps it.
     let kept = ConversationSummary::after_message(Some(&asking), "hm", None, 20)
-        .answering(None, "hm", false);
+        .answering(None, "hm", false, 20);
     assert!(kept.ask().is_some());
     assert!(kept.settled().is_none());
     let stale = ConversationSummary::after_message(Some(&asking), "hm", None, 20).answering(
         Some("earlier"),
         "hm",
         false,
+        20,
     );
     assert!(stale.ask().is_some());
     assert!(stale.settled().is_none());
@@ -325,6 +341,7 @@ fn an_ask_goes_only_with_the_message_that_answers_it() {
         Some("a"),
         "Yes",
         false,
+        30,
     );
     assert!(answered.ask().is_none());
     let settled = answered.settled().expect("the answered ask is settled");
@@ -428,6 +445,7 @@ fn an_auto_pick_taken_back_waits_again_unless_something_was_asked_since() {
         Some("a"),
         "Yes. Picked for you",
         true,
+        20,
     );
     assert!(picked.ask().is_none());
     let back = ConversationSummary::reopening(Some(&picked), ask.clone()).unwrap();

@@ -29,19 +29,21 @@ const BOUND: Duration = Duration::from_secs(5);
 
 /// Counts writer opens and can time them, so a test can see that an opening
 /// has hit the history and how long it then waited.
-struct OpeningLog {
+pub(super) struct OpeningLog {
     inner: InMemoryStorage,
     opens: AtomicUsize,
     opened: Notify,
     measure: AtomicBool,
     measured_from: StdMutex<Option<std::time::Instant>>,
     /// Lease records whose saves are refused while it is set.
-    failing: FailingRecords,
+    pub(super) failing: FailingRecords,
+    pub(super) panic_after_issue: Arc<AtomicBool>,
 }
 impl OpeningLog {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             failing: Arc::new(StdMutex::new(None)),
+            panic_after_issue: Arc::default(),
             inner: InMemoryStorage::new(),
             opens: AtomicUsize::new(0),
             opened: Notify::new(),
@@ -50,7 +52,7 @@ impl OpeningLog {
         }
     }
 
-    fn opens(&self) -> usize {
+    pub(super) fn opens(&self) -> usize {
         self.opens.load(Ordering::SeqCst)
     }
 
@@ -86,10 +88,11 @@ impl SessionStorage for OpeningLog {
         }
         let failing = self.failing.clone();
         Box::pin(async move {
-            Ok(
-                Box::new(RecordsLease::failing(self.inner.open(id).await?, failing))
-                    as Box<dyn SessionStorageLease>,
-            )
+            Ok(Box::new(RecordsLease::failing(
+                self.inner.open(id).await?,
+                failing,
+                self.panic_after_issue.clone(),
+            )) as Box<dyn SessionStorageLease>)
         })
     }
     fn open_existing(
@@ -99,7 +102,11 @@ impl SessionStorage for OpeningLog {
         let failing = self.failing.clone();
         Box::pin(async move {
             Ok(self.inner.open_existing(id).await?.map(|inner| {
-                Box::new(RecordsLease::failing(inner, failing)) as Box<dyn SessionStorageLease>
+                Box::new(RecordsLease::failing(
+                    inner,
+                    failing,
+                    self.panic_after_issue.clone(),
+                )) as Box<dyn SessionStorageLease>
             }))
         })
     }
@@ -248,6 +255,8 @@ impl Fixture {
                     caller,
                     action,
                     SubmittedMessage {
+                        expected_ask_id: None,
+                        expected_selection: None,
                         sent_from: None,
                         uploads: Vec::new(),
                         text: "Afterwards".into(),

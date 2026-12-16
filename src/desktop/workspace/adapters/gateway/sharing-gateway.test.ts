@@ -440,6 +440,7 @@ describe("a refusal", () => {
     [ConversationErrorCode.ConversationsNotConfigured, "not-configured"],
     [ConversationErrorCode.DrivePolicyUnenforceable, "unenforceable"],
     [ConversationErrorCode.TurnRunning, "other"],
+    [ConversationErrorCode.SelectionChanged, "other"],
   ] as const)("%s is %s, however it is carried", (code, kind) => {
     expect(failureOf(rpc(code))).toBe(kind)
     expect(failureOf(mutation(rpc(code)))).toBe(kind)

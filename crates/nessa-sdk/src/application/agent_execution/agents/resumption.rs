@@ -410,6 +410,7 @@ fn owed(
                     stage: transition.stage(),
                     cause: transition.cause(),
                     actor,
+                    steering_failure: None,
                     at_ms: None,
                 },
             })
@@ -524,6 +525,7 @@ fn not_resumed(
         stage: transition.stage(),
         cause: transition.cause(),
         actor: Some(actor),
+        steering_failure: None,
         at_ms: None,
     })
 }

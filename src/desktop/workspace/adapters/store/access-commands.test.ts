@@ -25,7 +25,7 @@ import {
 } from "./commands"
 import { selectAccess, selectAccessNotice } from "./selectors"
 import { workspaceActions } from "./slice"
-import { accessRefusalCopy, steppedAccessCopy } from "../../ui/panes/composer-access"
+import { accessRefusalCopy, confirmedAskCopy } from "../../ui/panes/composer-access"
 
 async function ready(source = fakeSource()) {
   const store = testStore(source)
@@ -283,13 +283,8 @@ describe("a refused change, in words", () => {
     )
   })
 
-  it("names both modes when a model change moved the chat to Ask", () => {
-    expect(steppedAccessCopy("auto")).toBe(
-      "Access is now Ask for approval. This model doesn’t offer Auto approval here.",
-    )
-    expect(steppedAccessCopy("full")).toBe(
-      "Access is now Ask for approval. This model doesn’t offer Full access here.",
-    )
+  it("reports the confirmed access without guessing why it changed", () => {
+    expect(confirmedAskCopy).toBe("This conversation uses Ask for approval.")
   })
 })
 

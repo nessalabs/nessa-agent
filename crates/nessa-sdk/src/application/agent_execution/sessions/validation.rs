@@ -5,12 +5,12 @@ use super::retention::{Witness, WitnessUndo};
 use super::steering_position::SteeringPosition;
 use super::{
     InvocationCancellationEvent, InvocationRecord, InvocationSchedulingEvent, ProviderContext,
-    SessionSnapshot, StorageError, SubmissionAcknowledgement,
+    SessionSnapshot, SteeringFailure, StorageError, SubmissionAcknowledgement,
 };
 use crate::application::agent_execution::agents::{validate_saved_resumption, AgentError};
 use crate::application::agent_execution::executions::{
     limits::{validate_observation_id, ObservationUsage, MAX_RETAINED_OUTPUT_EVENTS},
-    ExecutionEvent, ExecutionUpdate,
+    ExecutionEvent, ExecutionUpdate, SubmissionMode,
 };
 use crate::application::agent_execution::providers::{ExecutionReport, ExecutionReportSource};
 use crate::domain::agent_execution::{
@@ -387,6 +387,45 @@ pub(super) fn validate_observation_identity(event: &ExecutionEvent) -> Result<()
     Ok(())
 }
 
+pub(super) fn validate_steering_failure(
+    record: &InvocationRecord,
+    edge: &InvocationSchedulingEvent,
+) -> Result<(), StorageError> {
+    if edge.steering_failure.is_some()
+        && (record.submission != SubmissionMode::Steering
+            || edge.before != Some(InvocationStage::Queued)
+            || !matches!(
+                edge.stage,
+                InvocationStage::Settled | InvocationStage::Cancelled
+            )
+            || edge.cause == SchedulingCause::NotResumed
+            || record.result.is_none()
+            || record.acknowledgement != SubmissionAcknowledgement::Pending)
+    {
+        return Err(corrupt("steering failure contradicts submission evidence"));
+    }
+    if let Some(result) = &record.result {
+        validate_steering_result(edge, result)?;
+    }
+    Ok(())
+}
+
+fn validate_steering_result(
+    edge: &InvocationSchedulingEvent,
+    result: &Result<ExecutionOutcome, AgentError>,
+) -> Result<(), StorageError> {
+    if edge.steering_failure.is_some() && result.is_ok()
+        || (edge.steering_failure == Some(SteeringFailure::NotDelivered)
+            || edge.stage == InvocationStage::Injected)
+            && result
+                .as_ref()
+                .is_err_and(AgentError::contains_unconfirmed_steering)
+    {
+        return Err(corrupt("local settlement contradicts steering evidence"));
+    }
+    Ok(())
+}
+
 /// Rebuild history authority from a boundary projection. Live mutations and
 /// restoration use this same entity; the DTO cannot authorize a transition.
 pub(super) fn invocation_history(
@@ -417,6 +456,7 @@ pub(super) fn invocation_history(
             .map_err(corrupt)?;
     }
     for event in &invocation.scheduling {
+        validate_steering_failure(invocation, event)?;
         history
             .schedule(event.transition().map_err(corrupt)?)
             .map_err(corrupt)?;
@@ -586,6 +626,9 @@ pub(super) fn validate_local_result(
 ) -> Result<(), StorageError> {
     if let Err(error) = result {
         error.validate_retained_size()?;
+    }
+    if let Some(edge) = invocation.ending() {
+        validate_steering_result(edge, result)?;
     }
     if let Some(settlement) = &invocation.provider_report {
         validate_report_against_local_result(settlement, result)?;

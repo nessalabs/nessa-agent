@@ -29,6 +29,8 @@ export const chat = {
   modelSearch: '[data-slot="model-level-picker-search"] input',
   modelOption: '[data-slot="model-level-picker-row"]',
   modelOptionLabel: '[data-slot="model-level-picker-row-label"]',
+  switchingModel: "[data-switching-model]",
+  pendingModelSwitch: "[data-pending-model-switch]",
   handoffLine: '[data-role="handoff"]',
   threadReport: '[data-role="thread-report"]',
   chatPill: (id: string) => `[data-chat-pill="${id}"]`,

@@ -438,12 +438,28 @@ against a private scripted gateway.
   (`SessionAccessory`, drawn by the workspace's slot). Counts live in
   `src/desktop/model/counts.ts`. The preview is the window preference
   `useSubagentsPreview`, offered under Settings › Advanced › Experimental.
-- Same-provider model changes use the existing desktop picker and workspace
-  source. `model/model-choice.ts` owns the correlated choice value;
-  `adapters/store/model-commands.ts` owns capture and request settlement. Source
-  model/pending facts remain in the gateway transcript; access stays with its
-  existing owner. `model-commands.test.ts` and the real-window stress model step
-  exercise both acknowledgement/frame orders and retained drafts/reviews.
+- The desktop model picker stages a selection for the next message.
+  `workspace/model/model-choice.ts` defines the target, request identity and
+  usable selection check shared by the subscription and Retry.
+  `adapters/store/session-commands.ts` captures the target on admission and
+  drains waiting messages in order. `adapters/store/model-commands.ts` chooses
+  the method at first dispatch and settles the matching attempt. A stale
+  selection refusal makes Retry refresh the existing conversation subscription.
+  Team chats get the target from `adapters/store/profile-commands.ts` and bind
+  the profile before submission. `model-commands.test.ts` exercises ordering,
+  removal and retry.
+  In `adapters/gateway/gateway-source.ts`, each pending read owns its snapshot
+  requirement across subscription replacements. `gateway-source-usage-limit.test.ts`
+  checks overlaps between preference and selection reads.
+  `workspace/ui/decisions/decision-answers.tsx` owns answers across
+  the per-chat dialog, viewer and issue entry. Its `useRetryMessage` routes
+  an owner answer from the transcript, overview or profile picker through the
+  same provider. The outbox keeps the original ask ID and records when delivery
+  is uncertain. `observeAnswerDelivery` in `adapters/store/session-commands.ts`
+  watches the outbox through direct send, queueing and Retry. The first receipt
+  or matching transcript retirement triggers the provider’s decision read.
+  `verification/eval/desktop/stories/model-selection-rows.ts` checks waiting
+  and retry rows, replacement questions and handoff dividers in Chromium and WebKit.
 - The desktop composer's Send and Stop controls have separate DOM identities
   (`src/desktop/ui/composer.tsx`). A gesture that began on one cannot invoke
   the replacement action after a source phase change; the unsent draft stays.
@@ -1039,6 +1055,13 @@ product route fixture they build on is `pub` behind the gateway's
 `test-support` feature. The default log filter in `core/logging.rs` names every
 Nessa crate the gateway is built from: a filter of named targets drops the rest.
 
+[`nessa-conversation-core`](../crates/nessa-conversation-core/src/selection.rs)
+owns the pure decision to accept a native model change, recover its effect,
+hand the chat to a new session, or keep the prior model. Its Kani proofs
+live in `src/selection_proofs.rs` and its exhaustive table test in
+`tests/selection.rs`. The conversation service gathers facts and carries out
+the decision under the submission lock.
+
 The `nessa-conversation` crate (`crates/nessa-conversation/src/`) groups durable
 conversation ownership and access (domain), shared Agent orchestration
 (application), and private metadata/audit adapters (infrastructure), with what
@@ -1055,8 +1078,7 @@ conversation code. The conversation's identity and summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
 are the read model in `crates/nessa-protocol/src/conversation/`, which a device
 reads with too; the projection's tests drive the service and stay in
-`tests/conversation/projection.rs`. A conversation records the agent it was
-created on and is reopened on that same agent for the rest of its life, so
+`tests/conversation/projection.rs`. A conversation reopens on its committed agent unless the selection owner authorizes a pending handoff after audit, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
 `composition/opencode_profile.rs` owns one static OpenCode decision shared by
 configured/default selection, image limits, readiness, and provider creation.
@@ -1102,8 +1124,21 @@ the service module so they can force its lease and retry boundaries.
 
 Conversation handoffs use `conversation/application/service/handoffs.rs` for
 switch and fork orchestration, `application/agent_switches.rs` for the durable
-switch contract, and `infrastructure/store/agent_switches.rs` for its metadata
-journal. SDK `application/agent_execution/sessions/handoffs.rs` owns handoff
+switch contract and selection resolver, and `infrastructure/store/agent_switches.rs`
+for its metadata journal. `service/opening_resources.rs` keeps a failed
+opening's lease, agent and actor until `application/environment.rs` confirms
+release and the end records. `service.rs` reads committed history through the
+first observed head for settlement, command replay and artifact lookup. Tests
+in `tests/conversation/model_changes/committed_history.rs` and the gateway
+socket tests share the record-backed fixture in `tests/conversation/cold_history.rs`.
+A native fallback transfers the request from
+`model_requests` to `agent_switches` in one transaction. The service tests
+live in `tests/conversation/model_changes/selection.rs` and
+`tests/conversation/handoffs.rs`. Reopen and fault injection checks live in
+`tests/conversation/store/model_changes.rs`. Guarded team admission is tested
+in `tests/conversation/team_profiles.rs`. The gateway checks the wire envelope
+in `crates/nessa-gateway/tests/conversation/wire_model_changes.rs` and socket
+replay in `crates/nessa-gateway/tests/conversation/gateway_selection.rs`. SDK `application/agent_execution/sessions/handoffs.rs` owns handoff
 identity, folding, and carried-history assembly; domain
 `agent_execution/prompts/value_objects/carried_history.rs` owns bounded carried
 values, including typed agent origin for copied inputs. Snapshot `agent_source.rs`
@@ -1168,6 +1203,10 @@ raise the list bound, and it does not open a provider. `LocalConversationStore`
 tables of one private SQLite file, `conversations/metadata.sqlite3`, defined
 once in `infrastructure/schema.sql` and opened by `crates/nessa-local-database`
 ([ADR 196](adr/done/196-conversation-metadata-database.md)).
+A waiting decision in `owner_decisions` links an attempted answer to its
+execution and caller. `application/service/agent_tools.rs` reconciles that
+link with committed SDK history under the summary lock. The command
+coordinator owns [replay](design/agent-thread-tools.md).
 The receiver journal is a different file, `receiver-access/receiver-access.sqlite3`
 under the namespace: retirement treats `conversations/` as conversation data,
 so the journal is not kept there.
@@ -2189,7 +2228,16 @@ each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `agents/infrastructure/runtime_probe.rs` checks each file and asks its version.
 `crates/nessa-server/src/composition/host_adapter.rs` builds every packaged
 launch from the resolved program and admits it at spawn under the catalog
-guard. `agents/application/gateway_catalog.rs` holds the snapshot and
+guard. Its `host_adapter/discovery.rs` follows the local desktop's admitted
+runtime and owns refresh timing and publication. Composition injects
+`host_adapter/installed_models.rs` through the worker's `ModelDiscovery`
+port. That adapter builds the launch and asks `LaunchedProvider::discover`
+for the default account's current credential and model choices.
+The SDK's `infrastructure/acp/vendors/discovery.rs` reads model
+choices without a prompt using the adapter's profile. The catalog service
+merges those choices after validating configured models and prices, then
+publishes through the same audit and admission gate as an override.
+`agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
 the Re-check budget and the pin command, and `product/agent_runtime.rs` serves
 `agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
@@ -2692,14 +2740,21 @@ at exit; the gateway socket passes its handshake client id to each send
 
 ## Agent thread tools
 
-`crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts five MCP tools to the
-conversation application. `conversation/application/service/agent_tools.rs`
+`crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts the built-in MCP tools to the
+conversation application. Its sibling `transcript_tools.rs` binds transcript
+and attachment reads to the calling chat. `application/service/transcript.rs`
+serves these reads and the product methods from committed history, the
+public turn projection and conversation-scoped attachment holds.
+`crates/nessa-projection/src/transcript.rs` owns the page cursor, text
+search and bounded turn representation. `application/service/identity.rs`
+combines the same lineage with current settings and visible SDK delegation
+relationships for `whoami`. `conversation/application/service/agent_tools.rs`
 resolves the source actor and calls the existing Cedar access evaluator before
 using ordinary target command/read paths. `application/agent_tools.rs` owns
 admission evidence and its audit port; `infrastructure/agent_tool_audit.rs`
 persists it. The built-in collection in relay composition keeps these tools
 independent of optional environment commands. See the [ordering and ownership
-contract](design/agent-thread-tools.md). The fifth, `read_window`, reads the
+contract](design/agent-thread-tools.md). `read_window` reads the
 windows `product/workspace.rs` holds for each connection — panes and the
 focused chat's right panel — in
 `application/workspace_windows.rs` (domain shape in

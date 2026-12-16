@@ -644,3 +644,6 @@ fn spec_catalog_012_a_stale_accepted_copy_is_audited_and_rewritten_at_start() {
         None
     );
 }
+
+#[path = "override/discovery.rs"]
+mod discovery;

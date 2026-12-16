@@ -143,7 +143,7 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
     let target = ConversationModelId::new("second-model").unwrap();
     assert!(matches!(
         service
-            .set_model(id.clone(), actor.clone(), target.clone())
+            .set_model(id.clone(), actor.clone(), None, target.clone())
             .await,
         Err(ConversationError::ModelChangeUncertain)
     ));
@@ -168,7 +168,7 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
     assert_eq!(provider.model_updates.lock().unwrap().len(), 1);
     assert_eq!(
         service
-            .set_model(id, actor, target)
+            .set_model(id, actor, None, target)
             .await
             .unwrap()
             .model
@@ -176,4 +176,55 @@ async fn recovery_joins_captured_adapted_identities_instead_of_raw_registry_fact
         "second-model"
     );
     service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn adapted_handoffs_bind_the_executable_target() {
+    for direct in [true, false] {
+        let (mut service, provider, _, _, _) = mode_fixture();
+        let opens = Arc::new(AtomicUsize::new(0));
+        Arc::get_mut(&mut service.inner).unwrap().environment = (Arc::new(AdaptedEnvironment {
+            opens: opens.clone(),
+            targets: Arc::new(AtomicUsize::new(0)),
+        })
+            as Arc<dyn Environment>)
+            .into();
+        let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+        service
+            .create(id.clone(), caller(), RequestedConversation::default())
+            .await
+            .unwrap();
+        service.read(id.clone(), caller()).await.unwrap();
+        provider.no_live_model.store(direct, Ordering::SeqCst);
+        provider.decline_model.store(true, Ordering::SeqCst);
+        let actor = caller();
+        let target = ConversationModelId::new("second-model").unwrap();
+        let change = || service.set_model(id.clone(), actor.clone(), None, target.clone());
+        let answer = change().await.unwrap();
+        assert_eq!(change().await.unwrap(), answer);
+        let Some(SelectionRecord::Switch(saved, native)) = service
+            .inner
+            .metadata
+            .selection(&id, &actor.action_id)
+            .await
+            .unwrap()
+        else {
+            panic!("missing switch")
+        };
+        assert_eq!(native.is_none(), direct);
+        assert_eq!(saved.prior_identity.context(), "adapted:test");
+        assert_eq!(saved.catalog_identity.context(), "test");
+        let bound = saved.requested_identity.unwrap();
+        assert_eq!(bound.context(), "adapted:test");
+        if let Some(native) = native {
+            assert_eq!(native.requested_identity, bound);
+        }
+        let live = service.live_now(&id, &caller()).await.unwrap().unwrap();
+        let history = live.agent.session_manager().snapshot().await.unwrap();
+        assert_eq!(history.provider, bound);
+        assert_eq!(history.handoffs.len(), 1);
+        assert_eq!(opens.load(Ordering::SeqCst), 2);
+        drop(live);
+        service.shutdown().await.unwrap();
+    }
 }

@@ -169,6 +169,7 @@ async fn stopped_acknowledgement(control: Control) {
                 .set_model(
                     id.clone(),
                     actor.clone(),
+                    None,
                     ConversationModelId::new("second-model").unwrap(),
                 )
                 .await
@@ -229,6 +230,7 @@ async fn prepare_stopped(control: Control) -> PreparedStop {
                     .set_model(
                         id.clone(),
                         actor.clone(),
+                        None,
                         ConversationModelId::new("second-model").unwrap()
                     )
                     .await,
@@ -260,6 +262,7 @@ async fn prepare_stopped(control: Control) -> PreparedStop {
                 .set_model(
                     id.clone(),
                     actor.clone(),
+                    None,
                     ConversationModelId::new("second-model").unwrap(),
                 )
                 .await,

@@ -8,11 +8,13 @@ use super::super::test_support::{
 };
 use super::*;
 use crate::application::agent_execution::{
+    agents::AgentError,
     executions::{ExecutionEvent, ExecutionUpdate},
     permissions::ActionContext,
     sessions::{
         records::{continuation::Continuation, fold_changes},
         validation, InvocationSchedulingEvent, ProviderContext, SessionChange, SessionSnapshot,
+        SteeringFailure,
     },
 };
 use crate::domain::agent_execution::executions::{
@@ -139,6 +141,7 @@ fn a_saved_steering_position_needs_a_recorded_provider_context() {
         stage: InvocationStage::Queued,
         cause: SchedulingCause::Submitted,
         actor: Some(ActionContext::new("user", "test", "invoke").unwrap()),
+        steering_failure: None,
         at_ms: None,
     }];
     let mut restored = snapshot(vec![running, steered]);
@@ -227,4 +230,61 @@ fn a_replayed_injection_holds_after_a_failed_unit_takes_back_its_targets_later_e
     assert!(events(&continuation) >= offset, "the target lost an event");
     assert_eq!(events(&continuation), offset, "the failed unit's events");
     assert_eq!(continuation.apply_unit(injection), Ok(()));
+}
+
+#[test]
+fn steering_evidence_survives_settlement_revisions_and_restore() {
+    let injected = steered_log(&[], DRAWN, text(), Vec::new(), Vec::new());
+    let execution_id = ExecutionId::new(STEERED).unwrap();
+    let mut refused = injected.clone();
+    let SessionChange::SchedulingTransition { mut event, .. } = refused.pop().unwrap() else {
+        panic!("missing injection");
+    };
+    event.stage = InvocationStage::Settled;
+    event.cause = SchedulingCause::DispatchFailed;
+    event.steering_failure = Some(SteeringFailure::NotDelivered);
+    let settlement = |before, error| SessionChange::LocalSettlement {
+        execution_id: execution_id.clone(),
+        before,
+        after: Err(error),
+        local_outcome: None,
+    };
+    refused.push(settlement(None, AgentError::Deadline));
+    refused.push(SessionChange::SchedulingTransition {
+        execution_id: execution_id.clone(),
+        event,
+    });
+    let wrapped = |error| AgentError::OperationAndCleanupFailure {
+        operation_error: Box::new(error),
+        cleanup_error: Box::new(AgentError::CleanupUncertain),
+    };
+    for log in [refused, injected] {
+        let mut continuation = Continuation::empty();
+        continuation.apply_unit(&log).unwrap();
+        let saved = continuation.snapshot.as_ref().unwrap().clone();
+        validation::validate(&saved).unwrap();
+        let mut restored = saved.clone();
+        let before = invocation_mut(&mut restored, STEERED).result.clone();
+        for error in [
+            wrapped(AgentError::SteeringUnconfirmed),
+            AgentError::SteeringUnconfirmed,
+        ] {
+            invocation_mut(&mut restored, STEERED).result = Some(Err(error.clone()));
+            assert!(matches!(
+                validation::validate(&restored),
+                Err(StorageError::Corrupt(_))
+            ));
+            assert!(matches!(
+                continuation.apply_unit(&[settlement(before.clone(), error)]),
+                Err(StorageError::Corrupt(_))
+            ));
+            assert_eq!(continuation.snapshot.as_ref(), Some(&saved));
+        }
+        if before.is_some() {
+            continuation
+                .apply_unit(&[settlement(before, wrapped(AgentError::Deadline))])
+                .unwrap();
+            validation::validate(continuation.snapshot.as_ref().unwrap()).unwrap();
+        }
+    }
 }

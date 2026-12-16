@@ -40,11 +40,6 @@
 //! repository intent -> attached Agent verification (or deferred cold choice)
 //! -> ConversationModeAudit -> atomic repository result. Uncertain application
 //! retires the old session and restores the last committed choice before a turn.
-//! `service/model_changes` serializes a live same-provider choice through the
-//! same admission lock: model_requests intent -> SDK attributed ModelChanged
-//! -> observed native configuration -> atomic model and approval selection.
-//! The SDK owns native context/history; model_requests owns publication and
-//! retries. Recovery correlates both records before admitting another message.
 //! Before a model request becomes applied, `service/scheduled_messages` records
 //! its causal usage-limit invalidation through `ScheduledMessageStore`. The
 //! request receipt prevents a retry from invalidating a later blocked turn.
@@ -234,6 +229,7 @@ pub use review_notice_audit::{
 mod review_notice_selection;
 pub use review_notice_selection::{AuditedReviewSelection, SelectReviewNotice};
 mod service;
+pub(crate) use service::transcript;
 mod settings_audit;
 pub use settings_audit::{
     HomeAt, SettingsAudit, SettingsAuditRecord, SettingsChange, SettingsOutcome,
@@ -308,21 +304,25 @@ pub use placement::{ConversationPlaces, Environments, PlacementError, SandboxEnv
 pub(crate) use service::browser_act::{site_host, BrowserRequest};
 pub use service::browser_act::{BrowserAgentFeed, BrowserAgentSignal, EffectLink, EffectLinkFault};
 // For the paired environment adapter, which lives with the Unix-only SSH one.
-pub use agent_switches::{ConversationAgentSwitch, ConversationAgentSwitchState};
+pub use agent_switches::{
+    ConversationAgentSwitch, ConversationAgentSwitchState, SelectionRecord, SwitchAuditPhase,
+    SwitchOrigin,
+};
 pub use drive_tools::MAX_ADMITTED_POLICIES;
 pub use drive_tools::{DriveAuthority, DriveToolAudit, DriveToolAuditRecord, DriveTools};
 pub use model_changes::{
     ConversationModelApplication, ConversationModelRequest, ConversationModelRequestState,
-    ConversationModelSelection,
+    ConversationModelSelection, ModelRecovery,
 };
+pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
     PermissionRuleUnavailable, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
     RuleSubject, StoredPermissionRule,
 };
 pub use ports::{
-    AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed, ChangedConversations,
-    ConversationAttachments, ConversationCreation, ConversationCreationAudit,
+    AnswerAttempt, AttachmentRelease, AttachmentReleaseCause, ChangeCursor, Changed,
+    ChangedConversations, ConversationAttachments, ConversationCreation, ConversationCreationAudit,
     ConversationCreationAuditRecord, ConversationCreationCause, ConversationCreationDisposition,
     ConversationCreations, ConversationDeletionAudit, ConversationDeletionAuditRecord,
     ConversationDeletionCause, ConversationFileLinkAudit, ConversationFileLinkAuditRecord,

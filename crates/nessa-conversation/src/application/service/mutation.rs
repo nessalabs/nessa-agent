@@ -6,6 +6,7 @@ use super::{
 };
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
+use nessa_protocol::conversation::view::is_interaction_key;
 use nessa_sdk::application::agent_execution::agents::{AgentError, AttachmentPhase, QueueRemoval};
 use nessa_sdk::application::agent_execution::commands::{
     CreationFuture, CreationInitializationFailure, CreationStorage, CreationTaskFault,
@@ -22,6 +23,38 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{OwnedMutexGuard, OwnedRwLockReadGuard};
 
 impl ConversationService {
+    pub(super) async fn recover_submission_selection(
+        &self,
+        held: super::SelectionHeld<'_>,
+        id: &ConversationId,
+        caller: &ConversationCaller,
+    ) -> Result<(), ConversationError> {
+        self.recover_mode_change(id, caller).await?;
+        self.recover_model_change(held, id, caller).await?;
+        self.refuse_pending_model_change(id, caller).await?;
+        if let Some(pending) = self.inner.metadata.pending_agent_switch(id).await? {
+            self.carry_switch(held, caller, &pending).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn classify_selection(
+        &self,
+        id: &ConversationId,
+        expected: &(super::AgentId, super::ConversationModelId),
+    ) -> Result<MutationPlan, ConversationError> {
+        let current = load_conversation(self.inner.metadata.as_ref(), id)
+            .await?
+            .ok_or(ConversationError::NotFound)?;
+        Ok(if current.agent() != Some(expected.0) {
+            MutationPlan::AgentChanged
+        } else if current.model() != &expected.1 {
+            MutationPlan::ModelChanged
+        } else {
+            MutationPlan::Effect
+        })
+    }
+
     /// Bind the shared principal command store. A second bind is ignored.
     /// The socket uses this store for creation, submit, and stop; it does not
     /// admit those commands when the store is absent.
@@ -251,6 +284,7 @@ impl ConversationService {
         let service = self.clone();
         let delivery = Arc::new(Mutex::new(None));
         let captured = delivery.clone();
+        let answer = message.expected_ask_id.clone().map(|ask| (id.clone(), ask));
         let progress = tokio::spawn(async move {
             let _admission = if selection.is_some() {
                 None
@@ -263,7 +297,9 @@ impl ConversationService {
                         .map_err(MutationFailure::Target)?,
                 )
             };
-            let target = Arc::new(SubmitTarget {
+            let guarded = message.expected_selection.is_some() || message.expected_ask_id.is_some();
+            let coordinator = MutationCoordinator::new(storage);
+            let mut target = SubmitTarget {
                 service: service.clone(),
                 id,
                 caller: access,
@@ -275,21 +311,47 @@ impl ConversationService {
                 delivery: captured,
                 selection,
                 on_admission,
-            });
-            MutationCoordinator::new(storage)
-                .execute(binding, target)
-                .await
+            };
+            if guarded && target.selection.is_none() {
+                let locks = service.inner.records.mode_changes();
+                let guard = match locks.try_lock(&target.id) {
+                    Some(guard) => guard,
+                    None => {
+                        if let Some(receipt) = coordinator.lookup(&binding, &target).await? {
+                            if receipt.stage() == MutationStage::Settled {
+                                return Ok(receipt);
+                            }
+                        }
+                        locks.lock(&target.id).await
+                    }
+                };
+                target.selection = Some(Arc::new(SubmissionPermit {
+                    profile: Default::default(),
+                    _outer: None,
+                    _selection: guard,
+                }));
+            }
+            coordinator.execute(binding, Arc::new(target)).await
         })
         .await
         .map_err(|error| MutationFailure::TaskFault(CreationTaskFault::from_join_error(error)))??;
+        if let (Some((id, ask)), Some(MutationOutcome::Dispatched)) = (answer, progress.outcome()) {
+            if let Err(error) = self.repair_decision(&id, Some(&ask)).await {
+                tracing::warn!(%id, ?error, "the dispatched answer still needs its decision recorded");
+            }
+        }
         match progress.outcome() {
+            Some(MutationOutcome::NoEffect | MutationOutcome::RefusedBeforeAttempt) => {
+                return Err(MutationFailure::Target(ConversationError::Revoked));
+            }
             Some(
-                MutationOutcome::NoEffect
-                | MutationOutcome::RefusedBeforeAttempt
-                | MutationOutcome::ModelChangedBeforeAttempt
+                MutationOutcome::ModelChangedBeforeAttempt
                 | MutationOutcome::AgentChangedBeforeAttempt,
             ) => {
-                return Err(MutationFailure::Target(ConversationError::Revoked));
+                return Err(MutationFailure::Target(ConversationError::SelectionChanged));
+            }
+            Some(MutationOutcome::AskChanged) => {
+                return Err(MutationFailure::Target(ConversationError::AskChanged));
             }
             Some(MutationOutcome::RefusedAfterSave) => {
                 return Err(MutationFailure::Target(ConversationError::RevokedAfterSave));
@@ -317,13 +379,12 @@ impl ConversationService {
     ) -> Result<SubmissionReceipt, ConversationError> {
         let execution =
             ExecutionId::new(&execution_id).map_err(|_| ConversationError::InvalidInput)?;
-        let live = self.resolve(&id, &caller).await?;
-        let snapshot = live
-            .agent
-            .session_manager()
-            .snapshot()
-            .await
+        ensure_live(self, &id, &caller).await?;
+        let committed = self
+            .committed_history(&id)
+            .await?
             .ok_or(ConversationError::NotFound)?;
+        let snapshot = committed.snapshot().ok_or(ConversationError::NotFound)?;
         let record = snapshot
             .invocations
             .iter()
@@ -463,10 +524,9 @@ pub struct SubmittedCommand {
     pub delivery: Option<SubmissionReceipt>,
 }
 
-/// Owns admission and selection ordering through detached scheduled submission.
 pub(super) struct SubmissionPermit {
-    pub(super) _threads: OwnedMutexGuard<()>,
-    pub(super) _admission: OwnedRwLockReadGuard<()>,
+    pub(super) profile: std::sync::OnceLock<crate::application::TeamTurnStart>,
+    pub(super) _outer: Option<(OwnedMutexGuard<()>, OwnedRwLockReadGuard<()>)>,
     pub(super) _selection: OwnedMutexGuard<()>,
 }
 
@@ -483,6 +543,15 @@ struct SubmitTarget {
     selection: Option<Arc<SubmissionPermit>>,
     on_admission: Option<Arc<dyn AdmissionNotice>>,
 }
+impl SubmitTarget {
+    fn writer(&self) -> Writer {
+        match self.initiation.initiator() {
+            Initiator::Agent(source) => Writer::Agent(source.clone()),
+            _ => Writer::Person(self.initiation.clone(), self.offers_remember),
+        }
+    }
+}
+
 impl MutationTarget for SubmitTarget {
     type Error = ConversationError;
     fn check(
@@ -496,7 +565,82 @@ impl MutationTarget for SubmitTarget {
         Box::pin(async move { ensure_live(&service, &id, &caller).await })
     }
     fn classify(&self, _: &MutationBinding) -> CreationFuture<'_, MutationPlan, Self::Error> {
-        Box::pin(async { Ok(MutationPlan::Effect) })
+        Box::pin(async move {
+            let (expected, ask) = self
+                .message
+                .lock()
+                .map_err(|_| ConversationError::Unavailable)?
+                .as_ref()
+                .map(|message| {
+                    (
+                        message.expected_selection.clone(),
+                        message.expected_ask_id.clone(),
+                    )
+                })
+                .ok_or(ConversationError::RequestConflict)?;
+            if let Some(ask) = ask {
+                let origin = self
+                    .service
+                    .submission_origin(
+                        &self.id,
+                        &self.execution_id,
+                        &self.writer().sender(),
+                        &self.caller.surface_id,
+                        self.initiation.initiator(),
+                    )
+                    .await?;
+                let answer = self
+                    .service
+                    .waiting_ask_answered(
+                        &self.id,
+                        Some(&origin),
+                        &self.caller,
+                        self.initiation.initiator(),
+                        Some(&ask),
+                    )
+                    .await?;
+                if answer.is_none() {
+                    return Ok(MutationPlan::AskChanged);
+                }
+            }
+            let Some(expected) = expected else {
+                return Ok(MutationPlan::Effect);
+            };
+            let permit = self
+                .selection
+                .as_ref()
+                .ok_or(ConversationError::Unavailable)?;
+            let held = super::SelectionHeld::of_permit(permit);
+            let execution = ExecutionId::new(&self.execution_id)
+                .map_err(|_| ConversationError::InvalidInput)?;
+            self.service
+                .recover_submission_selection(held, &self.id, &self.caller)
+                .await?;
+            if self.service.has_submission(&self.id, &execution).await? {
+                return Ok(MutationPlan::Effect);
+            }
+            if self.service.team_profiles().is_some() {
+                let record = load_conversation(self.service.inner.metadata.as_ref(), &self.id)
+                    .await?
+                    .ok_or(ConversationError::NotFound)?;
+                if let Some(start) = self.service.turn_profile(&record).await? {
+                    if start.profile.agent != expected.0 {
+                        return Ok(MutationPlan::AgentChanged);
+                    }
+                    if start.profile.model != expected.1 {
+                        return Ok(MutationPlan::ModelChanged);
+                    }
+                    self.service
+                        .align_profile_held(held, &record, &self.caller, &execution, &start)
+                        .await?;
+                    permit
+                        .profile
+                        .set(start)
+                        .map_err(|_| ConversationError::RequestConflict)?;
+                }
+            }
+            self.service.classify_selection(&self.id, &expected).await
+        })
     }
     fn effect(
         &self,
@@ -510,8 +654,7 @@ impl MutationTarget for SubmitTarget {
         let service = self.service.clone();
         let id = self.id.clone();
         let caller = self.caller.clone();
-        let initiation = self.initiation.clone();
-        let offers_remember = self.offers_remember;
+        let writer = self.writer();
         let execution_id = self.execution_id.clone();
         let mode = self.mode;
         let delivery = self.delivery.clone();
@@ -526,10 +669,7 @@ impl MutationTarget for SubmitTarget {
                     execution_id,
                     message.map_err(CreationInitializationFailure::Target)?,
                     mode,
-                    match initiation.initiator() {
-                        Initiator::Agent(source) => Writer::Agent(source.clone()),
-                        _ => Writer::Person(initiation, offers_remember),
-                    },
+                    writer,
                     true,
                     selection,
                     on_admission,
@@ -544,6 +684,7 @@ impl MutationTarget for SubmitTarget {
                 // enqueued. After the save, the SDK already cached
                 // `RefusedAfterSave` or `AfterSaveUnavailable`; the receipt
                 // keeps that answer.
+                Err(ConversationError::AskChanged) => return Ok(MutationOutcome::AskChanged),
                 Err(ConversationError::Revoked) => return Ok(MutationOutcome::NoEffect),
                 Err(ConversationError::RevokedAfterSave) => {
                     return Ok(MutationOutcome::RefusedAfterSave)
@@ -935,6 +1076,15 @@ pub(super) fn submission_fingerprint(
             .as_array_mut()
             .ok_or(ConversationError::InvalidInput)?
             .push(artifact);
+    }
+    if let Some(ask_id) = &message.expected_ask_id {
+        if !is_interaction_key(ask_id) {
+            return Err(ConversationError::InvalidInput);
+        }
+        canonical
+            .as_array_mut()
+            .ok_or(ConversationError::InvalidInput)?
+            .push(serde_json::json!(["ask", ask_id]));
     }
     let canonical = serde_json::to_vec(&canonical).map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();

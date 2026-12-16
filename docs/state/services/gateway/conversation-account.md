@@ -240,12 +240,11 @@ work:
       }
     dependsOn: [ limit-records-account, history-decides ]
 modelCheck:
-  sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
   checker: tlc-1.7.4
-  date: 2026-12-07T04:59:56.993Z
+  date: 2026-12-14T21:49:44.022Z
   config: tla/services/gateway/ConversationAccount.cfg
-  modelDigest: ae8261fb7ae768cebf49f563950ac6f99777d9818348db82488e3eff584eed5e
-  states: 1943
+  modelDigest: 2b2be8bb75c207a9e77af1b9312b6ddb2868ecde8d19b0e265c68ec1ebbae053
+  states: 1498
   held:
     - TypeOK
     - TurnRunsOnCommittedAccount
@@ -263,6 +262,10 @@ modelCheck:
     - ForkKeepsSourceAccount
     - WordsKeptUntilSentOrCancelled
     - DeletionNeverStuck
+    - SwitchModeIsTheRowsMode
+    - SameAgentSwitchOnlyBySetModel
+    - SettlementNeedsNoInitiator
+    - NoAdmissionBetweenFailureAndHandoff
     - Witness
   broke: []
   unchecked: []
@@ -365,9 +368,12 @@ agent or account". The request names agent, model and account, and is refused
 when agent and account both stay the same. The `agent_switches` row and
 `same_request` gain the account, and the row's CHECK compares agent and
 account. A switch is accepted only between turns: no turn is running, no
-other opening holds the chat, and no other switch is pending. Today a second
-request while one is pending carries the pending one on and answers
-`request_conflict`; that stays.
+other opening holds the chat, and no other switch is pending. The gateway settles a pending request before evaluating the next choice
+against the resulting selection. Reusing a request identifier for a different
+target or method returns `request_conflict`. The implemented
+[model change](model-change-settle.md) can also use this journal to hand off
+between models on one agent. Its origin distinguishes that case from the
+public cross-agent command. Account selection remains proposed.
 
 The switch writes one pending row and suspends the chat's agent. The next
 opening runs the pending row's account with the chat's history handed over,
@@ -599,6 +605,15 @@ harness sits on it.
 | Witness: a deleted chat on a signed-out account is erased | `Witness` |
 | Witness: a deleted chat on a removed account settles as erased | `Witness` |
 | Witness: a removal suspends the chat's idle harness and completes | `Witness` |
+| Save a handoff without confirming the target approval mode | `SwitchModeIsTheRowsMode` |
+| Admit a same-agent switch through `switchAgent` | `SameAgentSwitchOnlyBySetModel` |
+| Require the initiator's lock to settle a saved switch | `SettlementNeedsNoInitiator` |
+| Release the selection lock before fallback handoff | `NoAdmissionBetweenFailureAndHandoff` |
+
+The bounded run checks account removal with at most one switch and checks
+two switches with ready accounts. All 38 controls still reach their intended
+rule or witness. The latest model receipt covers the design changes for
+issue #2268. The source checkpoint awaits integrated review.
 
 The model checks the design, not code. The first version was reviewed only by
 its author. A first independent review found that the admission rule held by

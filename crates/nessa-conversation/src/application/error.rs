@@ -1,4 +1,5 @@
 use crate::domain::ConversationRefusal;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
@@ -148,6 +149,11 @@ pub enum ConversationError {
     TurnRunning,
     SandboxResetDenied,
     RevisionChanged,
+    AskChanged,
+    SelectionChanged,
+    SelectionNotApplied {
+        code: ConversationErrorCode,
+    },
     ModelChangeNotApplied,
     ModelChangeUncertain,
     ApprovalModeNotApplied,

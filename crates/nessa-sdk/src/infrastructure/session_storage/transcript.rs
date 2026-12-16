@@ -3066,6 +3066,7 @@ mod tests {
                 before: None,
                 target: None,
                 actor: Some(record.actor.clone()),
+                steering_failure: None,
                 at_ms: None,
             });
             inputs.push(change);
@@ -3275,6 +3276,7 @@ mod tests {
                     before: None,
                     target: None,
                     actor: Some(record.actor.clone()),
+                    steering_failure: None,
                     at_ms: None,
                 });
             }
@@ -3303,6 +3305,7 @@ mod tests {
                     before: Some(InvocationStage::Queued),
                     target: None,
                     actor: Some(actor.clone()),
+                    steering_failure: None,
                     at_ms: None,
                 },
             },

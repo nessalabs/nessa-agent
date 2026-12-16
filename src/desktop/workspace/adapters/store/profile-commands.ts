@@ -2,19 +2,19 @@ import {
   channelOf,
   draftOf,
   entry,
-  sessionModels,
   sessionOf,
   type WorkspaceState,
 } from "../../application/workspace-state"
 import { knownToSource } from "../../model/revision"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { channelOnGateway } from "../../model/project-join"
-import { agentForProvider } from "../../../model/composer-options"
+import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
   profileToBind,
   shownProfile,
   type ChatProfile,
 } from "../../model/team-chat-profile"
+import type { ModelSelection } from "../../model/model-choice"
 import type { ModelRef } from "../../model/workspace-index"
 import type { AccessMode } from "../../model/access"
 import type { WorkspaceCommand } from "./commands"
@@ -81,29 +81,31 @@ export function profileToBindNow(
   return profileId === undefined ? undefined : { profileId, requestId: picked?.requestId }
 }
 
-export function profileStartNow(
+export function profileTurnNow(
   state: WorkspaceState,
   sessionId: string,
-): { readonly model: ModelRef; readonly access: AccessMode } | undefined {
+):
+  | {
+      readonly selection: ModelSelection
+      readonly model: ModelRef
+      readonly access: AccessMode
+    }
+  | undefined {
   if (!teamChat(state, sessionId)) return undefined
   const profile = profileForNextTurn(state, sessionId)
   if (!profile) return undefined
-  const models = sessionModels(state, sessionId)
-  const listed = models.find(
-    (model) =>
-      model.modelId === profile.model &&
-      agentForProvider(model.provider) === profile.agent,
-  )
-  const provider =
-    listed?.provider ??
-    models.find((model) => agentForProvider(model.provider) === profile.agent)?.provider
+  const provider = agentChoice(profile.agent)?.description.catalogProvider
   return provider === undefined
     ? undefined
-    : { model: { provider, modelId: profile.model }, access: profile.access }
+    : {
+        selection: { agent: profile.agent, modelId: profile.model },
+        model: { provider, modelId: profile.model },
+        access: profile.access,
+      }
 }
 
 interface ProfileReadFlight {
-  readonly read: Promise<void>
+  readonly read: Promise<boolean>
   readonly byConversation: boolean
 }
 
@@ -134,10 +136,10 @@ export function chatProfilesSettled(sessionId: string): WorkspaceCommand<Promise
 export function readChatProfiles(
   sessionId: string,
   byConversation = false,
-): WorkspaceCommand<Promise<void>> {
+): WorkspaceCommand<Promise<boolean>> {
   return (dispatch, getState, { workspace, newId }) => {
     const state = getState().workspace
-    if (!workspace.profiles || !teamChat(state, sessionId)) return Promise.resolve()
+    if (!workspace.profiles || !teamChat(state, sessionId)) return Promise.resolve(false)
     const session = sessionOf(state, sessionId)
     const channelId =
       byConversation ||
@@ -163,12 +165,13 @@ function askChatProfiles(
   sessionId: string,
   token: string,
   channelId: string | undefined,
-): WorkspaceCommand<Promise<void>> {
-  return async (dispatch, _getState, { workspace }) => {
-    if (!workspace.profiles) return
+): WorkspaceCommand<Promise<boolean>> {
+  return async (dispatch, getState, { workspace }) => {
+    if (!workspace.profiles) return false
     dispatch(chatProfilesAsked({ sessionId, token }))
     try {
       const value = await workspace.profiles(sessionId, channelId)
+      const previous = entry(getState().workspace.chatProfiles, sessionId)
       dispatch(
         chatProfilesAnswered({
           sessionId,
@@ -177,8 +180,10 @@ function askChatProfiles(
           ...(channelId === undefined ? {} : { byChannel: true }),
         }),
       )
+      return entry(getState().workspace.chatProfiles, sessionId) !== previous
     } catch {
       dispatch(chatProfilesAnswered({ sessionId, token, read: { kind: "failed" } }))
+      return false
     }
   }
 }
