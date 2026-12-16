@@ -365,4 +365,18 @@ describe("searchSettings", () => {
     expect(() => searchSettings("(.*")).not.toThrow()
     expect(searchSettings("⌘-click")[0]?.setting).toBe("cmd-click-beside")
   })
+
+  it("includes local-only settings such as Voice on This Mac and omits them on organization workspaces", () => {
+    expect(
+      searchSettings("voice", () => true, undefined, true).some(
+        (match) => match.setting === "voice",
+      ),
+    ).toBe(true)
+    expect(
+      searchSettings("voice", () => true, undefined, false).some(
+        (match) => match.setting === "voice",
+      ),
+    ).toBe(false)
+    expect(searchSettings("voice", () => true, undefined, false)).toEqual([])
+  })
 })

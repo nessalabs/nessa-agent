@@ -98,7 +98,7 @@ export const settingsCategories = [
       {
         id: "accounts",
         label: "Accounts",
-        keywords: "sign in github login voice openai nessa cloud boat agent37",
+        keywords: "sign in github login nessa cloud boat agent37",
       },
     ],
   },
@@ -325,6 +325,7 @@ interface SettingShape {
   detail?: string
   keywords?: string
   layouts?: readonly WorkspaceLayoutId[]
+  localOnly?: boolean
 }
 
 export const settingsEntries = [
@@ -459,6 +460,7 @@ export const settingsEntries = [
     label: "Voice",
     detail: "Talk to agents using your OpenAI key.",
     keywords: "voice talk speak microphone openai realtime key vault",
+    localOnly: true,
   },
   {
     id: "boat",
@@ -781,6 +783,7 @@ export function searchSettings(
   query: string,
   shows: (category: SettingsCategoryId) => boolean = () => true,
   open: GateOpen = everyGateOpen,
+  isLocalWorkspace = true,
 ): SettingsMatch[] {
   const terms = words(query)
   if (terms.length === 0) return []
@@ -797,6 +800,7 @@ export function searchSettings(
     if (first.label === category.label) mergedExtra.push(first.keywords)
     if (visibleTabs.length === 1) {
       for (const entry of settings.values()) {
+        if (entry.localOnly && !isLocalWorkspace) continue
         if (entry.tab === first.id && entry.label === category.label) {
           if (entry.detail) mergedExtra.push(entry.detail)
           if (entry.keywords) mergedExtra.push(entry.keywords)
@@ -828,6 +832,7 @@ export function searchSettings(
     }
   }
   for (const [id, entry] of settings) {
+    if (entry.localOnly && !isLocalWorkspace) continue
     const tab = settingsTab(entry.tab)
     const category = settingsCategory(tab.category)
     if (!shows(category.id)) continue

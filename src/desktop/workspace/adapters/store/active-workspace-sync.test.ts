@@ -329,4 +329,107 @@ describe("active workspace Redux sync and selector scoping", () => {
 
     activeWorkspace.dispose()
   })
+
+  it("keeps panes empty when indexLoaded runs on an unvisited organization with no org channels", async () => {
+    const local = gateway(LOCAL_GATEWAY_ID)
+    const org = gateway("org-acme", { label: "Acme", isOrganization: true })
+    const gateways = [local, org]
+    const registry: ActiveWorkspaceRegistry = {
+      list: () => gateways,
+      organizations: () => [org],
+      subscribe(listener) {
+        listener(gateways)
+        return () => {}
+      },
+      async remove() {},
+    }
+    const activeWorkspace = createActiveWorkspaceController({
+      registry,
+      store: memoryActiveWorkspaceStore({ chosen: true, activeWorkspaceId: "org-acme" }),
+    })
+
+    const localOnlyIndex: WorkspaceIndex = {
+      sections: [{ id: "gateway", name: "This Mac", gatewayId: LOCAL_GATEWAY_ID }],
+      channels: [
+        {
+          id: "proj-local",
+          name: "local-proj",
+          sectionId: "gateway",
+          gatewayId: LOCAL_GATEWAY_ID,
+          private: false,
+          topic: "",
+        },
+      ],
+      sessions: [
+        { ...summary("chat-local", "proj-local", 1_000), gatewayId: LOCAL_GATEWAY_ID },
+      ],
+    }
+
+    const source = fakeSource(localOnlyIndex)
+    let ids = 0
+    const store = makeDesktopStore({
+      workspace: source,
+      now: () => 1_000,
+      newId: () => `id-${++ids}`,
+      measure: () => undefined,
+      overviewFilter: rememberedFilter(),
+      questionFlights: createQuestionFlights(),
+      activeWorkspace,
+    })
+
+    store.dispatch(followWorkspace())
+    await store.dispatch(loadWorkspace())
+
+    expect(selectActiveGatewayId(store.getState())).toBe("org-acme")
+    expect(selectPanes(store.getState())).toBeNull()
+    expect(selectFocusedSessionId(store.getState())).toBeNull()
+    expect(selectView(store.getState())).toEqual({ channelId: "" })
+
+    activeWorkspace.dispose()
+  })
+
+  it("clears hidden transcript failures when switching active workspace", async () => {
+    const local = gateway(LOCAL_GATEWAY_ID)
+    const org = gateway("org-acme", { label: "Acme", isOrganization: true })
+    const gateways = [local, org]
+    const registry: ActiveWorkspaceRegistry = {
+      list: () => gateways,
+      organizations: () => [org],
+      subscribe(listener) {
+        listener(gateways)
+        return () => {}
+      },
+      async remove() {},
+    }
+    const activeWorkspace = createActiveWorkspaceController({
+      registry,
+      store: memoryActiveWorkspaceStore({ chosen: true }),
+    })
+
+    const source = fakeSource(multiWorkspaceIndex())
+    source.refuse("transcript", "unavailable")
+    let ids = 0
+    const store = makeDesktopStore({
+      workspace: source,
+      now: () => 1_000,
+      newId: () => `id-${++ids}`,
+      measure: () => undefined,
+      overviewFilter: rememberedFilter(),
+      questionFlights: createQuestionFlights(),
+      activeWorkspace,
+    })
+
+    store.dispatch(followWorkspace())
+    await store.dispatch(loadWorkspace())
+    await store.dispatch(openSession({ sessionId: "chat-local" }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(store.getState().workspace.transcriptFailures["chat-local"]).toBe(
+      "unavailable",
+    )
+
+    activeWorkspace.switchWorkspace("org-acme")
+    expect(store.getState().workspace.transcriptFailures["chat-local"]).toBeUndefined()
+
+    activeWorkspace.dispose()
+  })
 })

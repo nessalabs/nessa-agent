@@ -274,8 +274,8 @@ export function useSettingsSurface({
       ? chosenTab
       : firstTabOf(category)
   const results = useMemo(
-    () => searchSettings(query, shows, gateOpen),
-    [query, shows, gateOpen],
+    () => searchSettings(query, shows, gateOpen, isLocalWorkspace),
+    [query, shows, gateOpen, isLocalWorkspace],
   )
 
   // Focus comes in on opening and goes back on closing: to what opened

@@ -49,6 +49,7 @@ import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
   entry,
   initialWorkspace,
+  keepShownFailures,
   type ComposerSelection,
   type ContentView,
   type WorkspaceState,
@@ -190,14 +191,14 @@ const workspaceSlice = createSlice({
         },
       }
       const restored = entry(panesByWorkspace, payload.gatewayId)
-      return {
+      return keepShownFailures({
         ...state,
         ...organizationUpdate,
         activeGatewayId: payload.gatewayId,
         panesByWorkspace,
         panes: restored ? restored.panes : initialWorkspace.panes,
         view: restored ? restored.view : initialWorkspace.view,
-      }
+      })
     },
     openedBeside: (
       state,

@@ -19,6 +19,7 @@ import { paneCount, removePane, singlePane } from "../../../split-panes/model/pa
 import { paneItemKey, sessionItem } from "../../model/pane-item"
 import { forgotten, remembered, removedAt } from "../../model/retention"
 import { homeGateway, rooted, rootsOf } from "../../model/project-join"
+import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import { parseQualifiedId, qualifyEntityId } from "../../model/gateway-id"
 import { fromSource, knownToSource, supersedes } from "../../model/revision"
 import type { Transcript } from "../../model/transcript"
@@ -201,22 +202,46 @@ export function indexLoaded(
     failureStages: null,
     reading: outrunBy(readAnswered(state.reading, read), state.reading, read),
   }
+  const orgIds = new Set(state.organizationGatewayIds)
+  const gatewayKeys = Object.keys(state.gateways)
+  const knownGatewayIds = gatewayKeys.length > 0 ? new Set(gatewayKeys) : undefined
+  const activeSections = index.sections.filter((section) =>
+    belongsToActiveWorkspace(
+      section.gatewayId,
+      state.activeGatewayId,
+      orgIds,
+      knownGatewayIds,
+    ),
+  )
+  const activeChannels = index.channels.filter((channel) =>
+    belongsToActiveWorkspace(
+      channel.gatewayId,
+      state.activeGatewayId,
+      orgIds,
+      knownGatewayIds,
+    ),
+  )
   if (state.panes) {
-    // A channel the index no longer lists is not looked at.
     const view = loaded.view
     return channelOf(loaded, view.channelId)
       ? loaded
-      : { ...loaded, view: { channelId: index.channels[0]?.id ?? "" } }
+      : { ...loaded, view: { channelId: activeChannels[0]?.id ?? "" } }
   }
-  const first = index.channels.find(
-    (channel) => channel.sectionId === index.sections[0]?.id,
+  const first = activeChannels.find(
+    (channel) => channel.sectionId === activeSections[0]?.id,
   )
-  const channelId = first?.id ?? index.channels[0]?.id ?? ""
-  const sessions = listedSessions(loaded)
+  const channelId = first?.id ?? activeChannels[0]?.id ?? ""
+  const sessions = listedSessions(loaded).filter((session) =>
+    belongsToActiveWorkspace(
+      session.gatewayId,
+      state.activeGatewayId,
+      orgIds,
+      knownGatewayIds,
+    ),
+  )
   const opening = sessions
     .filter((session) => session.channelId === channelId)
     .sort(byRecency)[0]
-  // Disclosed at first: the channel being opened, and every channel with something waiting.
   const expandedChannels = [
     ...new Set([
       channelId,
