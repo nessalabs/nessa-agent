@@ -41,6 +41,8 @@ const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
     "This conversation runs on an agent this version of Nessa cannot open.",
   agent_unavailable:
     "This conversation's agent is not offered on this gateway right now: it is not enabled here, its launch changed since it was enabled, the catalog stopped listing it, or its program is not installed. Nothing was sent.",
+  model_not_offered_by_provider:
+    "The agent's account does not offer this conversation's model, so nothing was sent. Choose a model the picker offers.",
   context_not_restored:
     "The agent could not reopen this chat's saved session, so nothing was sent. Start fresh to carry the chat on in a new session that is given the earlier turns.",
   conversation_deleted:
@@ -155,6 +157,7 @@ export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
     case ConversationErrorCode.AttachmentNotFound:
     case ConversationErrorCode.AttachmentUnavailable:
     case ConversationErrorCode.ModelUnavailable:
+    case ConversationErrorCode.ModelNotOfferedByProvider:
     case ConversationErrorCode.ApprovalModeUnavailable:
     case ConversationErrorCode.ApprovalRequestConflict:
     case ConversationErrorCode.ModelChangeNotApplied:

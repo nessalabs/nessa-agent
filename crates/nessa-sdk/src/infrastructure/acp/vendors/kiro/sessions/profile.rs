@@ -102,6 +102,7 @@ impl AcpProfile for KiroProfile {
         &mut self,
         session_id: &str,
         capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
         self.agent = capabilities.model().model_id().to_owned();
         self.heard = None;
@@ -115,6 +116,7 @@ impl AcpProfile for KiroProfile {
     fn retain_model_configuration(
         &mut self,
         capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
         mode: ApprovalMode,
         _: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
@@ -132,7 +134,7 @@ impl AcpProfile for KiroProfile {
         result: &Value,
         capabilities: &EffectiveCapabilities,
     ) -> Result<(ApprovalMode, Option<EffortLevel>, ModelChangeTiming), AgentError> {
-        self.retain_model_configuration(capabilities, ApprovalMode::Ask, None)?;
+        self.retain_model_configuration(capabilities, None, ApprovalMode::Ask, None)?;
         self.verify_session(result, capabilities, true)?;
         Ok((ApprovalMode::Ask, None, ModelChangeTiming::NextTurn))
     }

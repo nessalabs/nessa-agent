@@ -1,4 +1,5 @@
 use crate::domain::{CatalogSource, OverrideState, PriceBook, RuntimeRules};
+use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::application::model_catalog::{ModelCatalog, ModelChoices};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, AgentRegistry};
@@ -9,6 +10,9 @@ use std::sync::Arc;
 pub struct CatalogMembers {
     models: Arc<ModelCatalog>,
     added: Arc<BTreeSet<(String, String)>>,
+    unoffered: Arc<BTreeSet<(String, String)>>,
+    account_defaults: Arc<BTreeMap<AgentId, String>>,
+    served: Arc<BTreeMap<(String, String), String>>,
     configured: Arc<ModelCatalog>,
     prices: PriceBook,
     runtimes: Arc<RuntimeRules>,
@@ -25,6 +29,9 @@ impl CatalogMembers {
         Self {
             configured: models.clone(),
             added: Arc::new(added),
+            unoffered: Arc::default(),
+            account_defaults: Arc::default(),
+            served: Arc::default(),
             models,
             prices,
             runtimes: Arc::new(runtimes),
@@ -39,32 +46,98 @@ impl CatalogMembers {
             return Ok(self);
         }
         let mut models = self.models.models();
+        let mut unoffered = BTreeSet::new();
+        let mut account_defaults = BTreeMap::new();
+        let mut served = BTreeMap::new();
         for group in choices.values() {
             let Some(entry) = self.agents().get(group.agent()) else {
                 continue;
             };
             let provider = entry.descriptor().catalog_provider;
+            let listed = |id: &str| group.models().iter().any(|row| row.model_id == id);
+            let serving: BTreeMap<String, String> = models
+                .iter()
+                .filter(|m| m.provider == provider)
+                .flat_map(|m| {
+                    m.provider_ids
+                        .iter()
+                        .map(|alias| (alias.clone(), m.model_id.clone()))
+                })
+                .collect();
+            for model in models.iter().filter(|m| m.provider == provider) {
+                if listed(&model.model_id) {
+                    continue;
+                }
+                match model.provider_ids.iter().find(|alias| listed(alias)) {
+                    Some(alias) => {
+                        served.insert(
+                            (model.provider.clone(), model.model_id.clone()),
+                            alias.clone(),
+                        );
+                    }
+                    None if group.is_whole_list()
+                        && !self.added_by_override(&model.provider, &model.model_id) =>
+                    {
+                        unoffered.insert((model.provider.clone(), model.model_id.clone()));
+                    }
+                    None => {}
+                }
+            }
+            let current = group
+                .is_whole_list()
+                .then(|| group.current())
+                .flatten()
+                .map(|current| {
+                    serving
+                        .get(current)
+                        .map_or(current, String::as_str)
+                        .to_owned()
+                });
+            let is_known = |models: &[ModelMetadataDto], id: &str| {
+                models
+                    .iter()
+                    .any(|m| m.provider == provider && m.model_id == id)
+            };
             let mut remaining =
                 256usize.saturating_sub(models.iter().filter(|m| m.provider == provider).count());
+            if current.as_deref().is_some_and(|id| !is_known(&models, id)) {
+                remaining = remaining.saturating_sub(1);
+            }
             for row in group.models() {
                 if row.provider != provider {
                     continue;
                 }
-                if let Some(known) = models
-                    .iter_mut()
-                    .find(|m| m.provider == provider && m.model_id == row.model_id)
-                {
-                    if group.refuses_images(&row.model_id) {
-                        known.input.image = false;
-                        known.image_input = None;
+                let known = match serving.get(&row.model_id) {
+                    Some(model) => Some(model.clone()),
+                    None => models
+                        .iter()
+                        .find(|m| m.provider == provider && m.model_id == row.model_id)
+                        .map(|m| m.model_id.clone()),
+                };
+                if let Some(known) = known {
+                    let launched = served
+                        .get(&(provider.to_owned(), known.clone()))
+                        .map_or(known.as_str(), String::as_str);
+                    if launched == row.model_id && group.refuses_images(&row.model_id) {
+                        let model = models
+                            .iter_mut()
+                            .find(|m| m.provider == provider && m.model_id == known)
+                            .expect("found above");
+                        model.input.image = false;
+                        model.image_input = None;
                     }
                     continue;
                 }
-                if remaining == 0 {
-                    continue;
+                if current.as_deref() != Some(row.model_id.as_str()) {
+                    if remaining == 0 {
+                        continue;
+                    }
+                    remaining -= 1;
                 }
                 models.push(row.clone());
-                remaining -= 1;
+            }
+            if let Some(current) = current.filter(|id| is_known(&models, id)) {
+                account_defaults.insert(group.agent(), current);
             }
         }
         let models = ModelCatalog::from_metadata(
@@ -75,6 +148,9 @@ impl CatalogMembers {
         .map_err(|e| e.to_string())?;
         Ok(Self {
             models: Arc::new(models),
+            unoffered: Arc::new(unoffered),
+            account_defaults: Arc::new(account_defaults),
+            served: Arc::new(served),
             ..self
         })
     }
@@ -99,6 +175,24 @@ impl CatalogMembers {
             .contains(&(provider.to_owned(), model_id.to_owned()))
     }
 
+    pub fn offered(&self, provider: &str, model_id: &str) -> bool {
+        !self
+            .unoffered
+            .contains(&(provider.to_owned(), model_id.to_owned()))
+    }
+
+    pub fn account_default(&self, agent: AgentId) -> Option<&str> {
+        self.account_defaults.get(&agent).map(String::as_str)
+    }
+
+    pub fn served_ids(&self, provider: &str) -> BTreeMap<String, String> {
+        self.served
+            .iter()
+            .filter(|((owner, _), _)| owner == provider)
+            .map(|((_, model), alias)| (model.clone(), alias.clone()))
+            .collect()
+    }
+
     pub fn models(&self) -> &ModelCatalog {
         &self.models
     }
@@ -114,6 +208,9 @@ impl CatalogMembers {
     pub fn same_as(&self, other: &Self) -> bool {
         self.configured.models() == other.configured.models()
             && self.added == other.added
+            && self.unoffered == other.unoffered
+            && self.account_defaults == other.account_defaults
+            && self.served == other.served
             && self.prices.digest() == other.prices.digest()
             && self.models.models() == other.models.models()
             && self.runtimes.as_ref() == other.runtimes.as_ref()
@@ -169,6 +266,18 @@ impl CatalogSnapshot {
 
     pub fn added_by_override(&self, provider: &str, model_id: &str) -> bool {
         self.members.added_by_override(provider, model_id)
+    }
+
+    pub fn offered(&self, provider: &str, model_id: &str) -> bool {
+        self.members.offered(provider, model_id)
+    }
+
+    pub fn account_default(&self, agent: AgentId) -> Option<&str> {
+        self.members.account_default(agent)
+    }
+
+    pub fn served_ids(&self, provider: &str) -> BTreeMap<String, String> {
+        self.members.served_ids(provider)
     }
 
     pub fn prices(&self) -> &PriceBook {

@@ -122,6 +122,7 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
         &mut self,
         _session_id: &str,
         _capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
         Err(AgentError::Unsupported("live model change".into()))
     }
@@ -140,6 +141,7 @@ pub(crate) trait AcpProfile: Send + Sync + 'static {
     fn retain_model_configuration(
         &mut self,
         _capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
         _mode: ApprovalMode,
         _effort: Option<EffortLevel>,
     ) -> Result<(), AgentError> {

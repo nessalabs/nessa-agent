@@ -13,7 +13,7 @@ pub mod sessions;
 pub(crate) mod tools;
 
 use super::discovery::Profile;
-use crate::application::agent_execution::agents::UsageLimit;
+use crate::application::agent_execution::agents::{AgentError, UsageLimit};
 use crate::infrastructure::acp::executions::usage_limit::UsageLimitFrame;
 use crate::infrastructure::acp::wire::ErrorReading;
 use serde_json::Value;
@@ -47,6 +47,12 @@ impl ErrorReading for Claude {
                     .and_then(Value::as_str)
             })
     }
+    fn failure_capability(&self) -> Option<Value> {
+        None
+    }
+    fn turn_failure(&self, _result: &Value) -> Option<AgentError> {
+        None
+    }
 }
 
 pub(super) const DISCOVERY: Profile = Profile {
@@ -71,5 +77,6 @@ pub(super) const DISCOVERY: Profile = Profile {
         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
     ],
     selectable: |value| value != "default",
+    whole_list: false,
     native: None,
 };

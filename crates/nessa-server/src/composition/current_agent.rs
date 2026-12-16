@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use super::model_offer_audit::Requester;
 use nessa_auth::application::ports::Clock;
 use nessa_gateway::agents::domain::SignInVersion;
 use nessa_sdk::application::agent_execution::providers::{
@@ -807,6 +808,7 @@ impl CurrentAgentResolver {
         agent: AgentId,
         model: String,
         mode: ConversationApprovalMode,
+        requester: Requester,
     ) -> Result<Option<ConversationAgent>, ConversationError> {
         let selected = match mode {
             ConversationApprovalMode::Ask => ApprovalMode::Ask,
@@ -860,6 +862,11 @@ impl CurrentAgentResolver {
         if !offered.iter().any(|choice| choice.id == selected) {
             return Err(ConversationError::ApprovalModeUnavailable);
         }
+        if self.config.account.is_none() {
+            if let Some(refused) = self.offer_refusal(agent, &model, requester) {
+                return refused.await;
+            }
+        }
         if hosted {
             return self.resolve_host(agent, model, selected).await;
         }
@@ -884,6 +891,65 @@ impl CurrentAgentResolver {
 }
 
 impl CurrentAgentResolver {
+    fn admits_offer_check(&self, agent: AgentId, default_account: bool) -> bool {
+        default_account
+            && self.listed(agent)
+            && self.standard(agent).is_none()
+            && !is_keyed(agent)
+            && (self.host_adapters.contains(&agent) || self.fixed.contains_key(&agent))
+    }
+
+    fn offer_refusal_error(
+        &self,
+        agent: AgentId,
+        model: &str,
+        requester: Requester,
+    ) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ConversationError> + Send>>>
+    {
+        let snapshot = self.provider.catalog.current();
+        if !super::model_offer_audit::not_offered(&snapshot, agent, model) {
+            return None;
+        }
+        let directory = self
+            .provider
+            .directory
+            .join("audit")
+            .join(super::model_offer_audit::DIRECTORY);
+        let observed_at_ms = self.provider.clock.unix_milliseconds();
+        let model = model.to_owned();
+        Some(Box::pin(async move {
+            let recorded = tokio::task::spawn_blocking(move || {
+                super::model_offer_audit::record_refusal(
+                    &directory,
+                    &snapshot,
+                    agent,
+                    &model,
+                    &requester,
+                    observed_at_ms,
+                )
+            })
+            .await;
+            if !matches!(recorded, Ok(Ok(()))) {
+                tracing::warn!(
+                    agent = agent.name(),
+                    "a refused model could not be recorded"
+                );
+                return ConversationError::Audit;
+            }
+            ConversationError::ModelNotOfferedByProvider
+        }))
+    }
+
+    fn offer_refusal(
+        &self,
+        agent: AgentId,
+        model: &str,
+        requester: Requester,
+    ) -> Option<ConversationAgentFuture<'static>> {
+        let error = self.offer_refusal_error(agent, model, requester)?;
+        Some(Box::pin(async move { Err(error.await) }))
+    }
+
     fn standard(&self, agent: AgentId) -> Option<Arc<nessa_types::agents::StandardAcpFacts>> {
         self.provider
             .catalog
@@ -981,12 +1047,113 @@ impl CurrentAgentResolver {
             .get(agent)
             .is_some()
     }
+
+    fn resolve_for_by<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        mode: ConversationApprovalMode,
+        requester: Requester,
+    ) -> ConversationAgentFuture<'a> {
+        let selected = match mode {
+            ConversationApprovalMode::Ask => ApprovalMode::Ask,
+            ConversationApprovalMode::Auto => ApprovalMode::Auto,
+            ConversationApprovalMode::Full => ApprovalMode::Full,
+        };
+        if !self.listed(agent) {
+            return Box::pin(async { Err(ConversationError::AgentUnavailable) });
+        }
+        if let Some(facts) = self.standard(agent) {
+            return Box::pin(
+                self.clone()
+                    .resolve_standard(facts, Some(model.to_owned()), mode),
+            );
+        }
+        if is_keyed(agent) {
+            if mode != ConversationApprovalMode::Ask {
+                return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
+            }
+            if self.keyed_profile(agent).is_none() {
+                return Box::pin(async { Ok(None) });
+            }
+            return Box::pin(async move {
+                let source = self.settled().await;
+                let configured = nessa_timer::clock::timeout(
+                    RESOLUTION_DEADLINE,
+                    source.resolve_keyed(agent, Some(model.to_owned())),
+                )
+                .await
+                .map_err(|_| ConversationError::Unavailable)??;
+                match configured {
+                    Some(value) if value.provider.identity().model_id() != model => {
+                        Err(ConversationError::ModelUnavailable)
+                    }
+                    other => Ok(other),
+                }
+            });
+        }
+        let hosted = self.host_adapters.contains(&agent);
+        if !hosted && !self.fixed.contains_key(&agent) {
+            return Box::pin(async { Ok(None) });
+        }
+        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), model);
+        if !offered.iter().any(|choice| choice.id == selected) {
+            return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
+        }
+        if let Some(refused) = self.offer_refusal(agent, model, requester) {
+            return refused;
+        }
+        if hosted {
+            return Box::pin(self.resolve_host(agent, model.to_owned(), selected));
+        }
+        let default = self.fixed.get(&agent).expect("configured fixed agent");
+        if mode == ConversationApprovalMode::Ask && default.provider.identity().model_id() == model
+        {
+            let configured = default.clone();
+            return Box::pin(async move { Ok(Some(configured)) });
+        }
+        let source = self.clone();
+        let model = model.to_owned();
+        let readiness = default.readiness.clone();
+        Box::pin(async move {
+            let mut configured = tokio::task::spawn_blocking(move || {
+                agent::provider_for_fixed(agent, &source.config, &model, selected, &source.provider)
+            })
+            .await
+            .map_err(|_| ConversationError::Unavailable)?
+            .map_err(|error| {
+                tracing::warn!(%error, "conversation model could not be composed");
+                ConversationError::ModelUnavailable
+            })?;
+            configured.readiness = readiness;
+            Ok(Some(configured))
+        })
+    }
 }
 
 impl ConversationAgentSource for CurrentAgentResolver {
     fn offers(&self, agent: AgentId) -> bool {
         self.standard(agent)
             .is_some_and(|facts| facts.enabled().is_some())
+    }
+
+    fn admit_model<'a>(
+        &'a self,
+        agent: AgentId,
+        model: &'a str,
+        brief: &'a AgentBrief,
+    ) -> ConversationFuture<'a, ()> {
+        let default_account = brief
+            .account
+            .as_ref()
+            .is_none_or(nessa_types::agents::accounts::AgentAccountId::is_default);
+        if !self.admits_offer_check(agent, default_account) {
+            return Box::pin(async { Ok(()) });
+        }
+        match self.offer_refusal_error(agent, model, Requester::of(brief)) {
+            Some(error) => Box::pin(async move { Err(error.await) }),
+            None => Box::pin(async { Ok(()) }),
+        }
     }
 
     fn unresolved(&self, agent: AgentId) -> ConversationError {
@@ -1040,76 +1207,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         model: &'a str,
         mode: ConversationApprovalMode,
     ) -> ConversationAgentFuture<'a> {
-        let selected = match mode {
-            ConversationApprovalMode::Ask => ApprovalMode::Ask,
-            ConversationApprovalMode::Auto => ApprovalMode::Auto,
-            ConversationApprovalMode::Full => ApprovalMode::Full,
-        };
-        if !self.listed(agent) {
-            return Box::pin(async { Err(ConversationError::AgentUnavailable) });
-        }
-        if let Some(facts) = self.standard(agent) {
-            return Box::pin(
-                self.clone()
-                    .resolve_standard(facts, Some(model.to_owned()), mode),
-            );
-        }
-        if is_keyed(agent) {
-            if mode != ConversationApprovalMode::Ask {
-                return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
-            }
-            if self.keyed_profile(agent).is_none() {
-                return Box::pin(async { Ok(None) });
-            }
-            return Box::pin(async move {
-                let source = self.settled().await;
-                let configured = nessa_timer::clock::timeout(
-                    RESOLUTION_DEADLINE,
-                    source.resolve_keyed(agent, Some(model.to_owned())),
-                )
-                .await
-                .map_err(|_| ConversationError::Unavailable)??;
-                match configured {
-                    Some(value) if value.provider.identity().model_id() != model => {
-                        Err(ConversationError::ModelUnavailable)
-                    }
-                    other => Ok(other),
-                }
-            });
-        }
-        let hosted = self.host_adapters.contains(&agent);
-        if !hosted && !self.fixed.contains_key(&agent) {
-            return Box::pin(async { Ok(None) });
-        }
-        let offered = super::agent::offered_modes(agent, &self.provider.catalog.current(), model);
-        if !offered.iter().any(|choice| choice.id == selected) {
-            return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
-        }
-        if hosted {
-            return Box::pin(self.resolve_host(agent, model.to_owned(), selected));
-        }
-        let default = self.fixed.get(&agent).expect("configured fixed agent");
-        if mode == ConversationApprovalMode::Ask && default.provider.identity().model_id() == model
-        {
-            let configured = default.clone();
-            return Box::pin(async move { Ok(Some(configured)) });
-        }
-        let source = self.clone();
-        let model = model.to_owned();
-        let readiness = default.readiness.clone();
-        Box::pin(async move {
-            let mut configured = tokio::task::spawn_blocking(move || {
-                agent::provider_for_fixed(agent, &source.config, &model, selected, &source.provider)
-            })
-            .await
-            .map_err(|_| ConversationError::Unavailable)?
-            .map_err(|error| {
-                tracing::warn!(%error, "conversation model could not be composed");
-                ConversationError::ModelUnavailable
-            })?;
-            configured.readiness = readiness;
-            Ok(Some(configured))
-        })
+        self.resolve_for_by(agent, model, mode, Requester::default())
     }
 
     fn resolve_in<'a>(
@@ -1119,10 +1217,12 @@ impl ConversationAgentSource for CurrentAgentResolver {
         mode: ConversationApprovalMode,
         place: &'a AgentPlace,
     ) -> ConversationAgentFuture<'a> {
-        Box::pin(
-            self.placed(place)
-                .resolve_placed(agent, model.to_owned(), mode),
-        )
+        Box::pin(self.placed(place).resolve_placed(
+            agent,
+            model.to_owned(),
+            mode,
+            Requester::default(),
+        ))
     }
 
     /// With a job or a style, the agent is built for this conversation
@@ -1153,12 +1253,22 @@ impl ConversationAgentSource for CurrentAgentResolver {
             accounted.config.role_job.clone_from(&brief.job);
             accounted.config.reply_style.clone_from(&brief.style);
             accounted.config.account = Some(launch);
-            return Box::pin(accounted.resolve_placed(agent, model.to_owned(), mode));
+            return Box::pin(accounted.resolve_placed(
+                agent,
+                model.to_owned(),
+                mode,
+                Requester::of(brief),
+            ));
         }
         if brief.style.is_none() && brief.job.is_none() {
             return match &brief.place {
-                None => self.resolve_for(agent, model, mode),
-                Some(place) => self.resolve_in(agent, model, mode, place),
+                None => self.resolve_for_by(agent, model, mode, Requester::of(brief)),
+                Some(place) => Box::pin(self.placed(place).resolve_placed(
+                    agent,
+                    model.to_owned(),
+                    mode,
+                    Requester::of(brief),
+                )),
             };
         }
         let mut briefed = match &brief.place {
@@ -1167,7 +1277,7 @@ impl ConversationAgentSource for CurrentAgentResolver {
         };
         briefed.config.role_job.clone_from(&brief.job);
         briefed.config.reply_style.clone_from(&brief.style);
-        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode))
+        Box::pin(briefed.resolve_placed(agent, model.to_owned(), mode, Requester::of(brief)))
     }
 }
 

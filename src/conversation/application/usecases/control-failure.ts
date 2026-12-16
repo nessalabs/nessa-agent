@@ -154,6 +154,8 @@ function nothingWasDone(
       return "The model changed in another window. Nothing was changed here."
     case "model-unavailable":
       return "This gateway cannot run this conversation's selected model, so nothing was done."
+    case "model-not-offered":
+      return "The agent's account does not offer this conversation's selected model, so nothing was done."
     case "approval-mode-unavailable":
       return "This model does not offer that approval preset, so nothing was changed."
     case "approval-mode-not-applied":

@@ -453,6 +453,7 @@ fn capabilities_with_limits(
             max_output_tokens: maximum_output,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )

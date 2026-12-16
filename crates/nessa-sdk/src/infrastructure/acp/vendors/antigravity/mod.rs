@@ -89,6 +89,12 @@ impl ErrorReading for Antigravity {
     fn declared_tool_name<'a>(&self, params: &'a Value) -> Option<&'a str> {
         StandardAcp.declared_tool_name(params)
     }
+    fn failure_capability(&self) -> Option<Value> {
+        None
+    }
+    fn turn_failure(&self, _result: &Value) -> Option<AgentError> {
+        None
+    }
 }
 
 /// The session mode for a preset.
@@ -181,6 +187,7 @@ impl AcpProfile for AntigravityProfile {
         &mut self,
         session_id: &str,
         capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
         self.model = capabilities.model().model_id().to_owned();
         Ok(json!({"sessionId": session_id, "configId": "model", "value": self.model}))
@@ -189,6 +196,7 @@ impl AcpProfile for AntigravityProfile {
     fn retain_model_configuration(
         &mut self,
         capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
         mode: ApprovalMode,
         effort: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
@@ -211,7 +219,7 @@ impl AcpProfile for AntigravityProfile {
             _ => return Err(protocol("unknown mode after model change")),
         };
         let effort = thought_level::selected(result, EFFORT)?;
-        self.retain_model_configuration(capabilities, mode, effort.clone())?;
+        self.retain_model_configuration(capabilities, None, mode, effort.clone())?;
         self.verify_session(result, capabilities, true)?;
         Ok((mode, effort, ModelChangeTiming::NextTurn))
     }

@@ -827,6 +827,7 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 })?
                 .commands
                 .clone();
+            let served_model_id = change.served_model_id().map(str::to_owned);
             enqueue(
                 &commands,
                 Command::SetModel(Box::new((change, capabilities.clone())), sender),
@@ -856,7 +857,12 @@ impl<P: AcpProfile + Clone + Sync> ProviderSessionBackend for AcpSession<P> {
                 .profile
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .retain_model_configuration(&capabilities, mode, effect.effort_level().cloned())
+                .retain_model_configuration(
+                    &capabilities,
+                    served_model_id.as_deref(),
+                    mode,
+                    effect.effort_level().cloned(),
+                )
                 .map_err(|error| {
                     ProviderOperationFailure::new(error, ProviderSessionState::CleanupRequired)
                         .with_model_change_cause(ModelChangeCause::ProviderAnswer)

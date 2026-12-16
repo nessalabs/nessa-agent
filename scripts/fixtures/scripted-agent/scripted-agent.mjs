@@ -788,9 +788,11 @@ async function scenarioTurn({ sessionId, prompt: blocks }) {
       },
     })
     if (outcome.fail) throw new Error(outcome.fail)
-    return outcome.usage
-      ? { stopReason: outcome.stopReason, usage: outcome.usage }
-      : { stopReason: outcome.stopReason }
+    return {
+      stopReason: outcome.stopReason,
+      ...(outcome.usage ? { usage: outcome.usage } : {}),
+      ...(outcome.meta ? { _meta: outcome.meta } : {}),
+    }
   } finally {
     session.prompt = null
   }

@@ -56,6 +56,19 @@ pub(crate) fn selected(
     )
 }
 
+pub(crate) fn sign_in_version() -> Option<String> {
+    version_in(&std::env::vars_os().collect())
+}
+
+pub(crate) fn version_in(process: &BTreeMap<OsString, OsString>) -> Option<String> {
+    let custom = selected(process).ok()??;
+    if !custom.usable(process) {
+        return None;
+    }
+    let mark = credentials::file_version(&account_folder(process)?.join(CONFIG_FILE))?;
+    Some(format!("{}:{mark}", custom.id))
+}
+
 pub(crate) fn credentials(
     process: &BTreeMap<OsString, OsString>,
     lookup: impl Fn(&str) -> Option<OsString>,

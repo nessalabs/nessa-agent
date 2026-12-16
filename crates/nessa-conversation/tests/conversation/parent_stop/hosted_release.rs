@@ -239,6 +239,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
             max_output_tokens: 5000,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_protocol::agents::AgentRegistry::compiled(),
     )

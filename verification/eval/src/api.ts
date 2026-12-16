@@ -36,6 +36,7 @@ export type Capability =
   | "fault.slowStore"
   | "fault.flags"
   | "fault.loginShell"
+  | "catalog.modelChoices"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"

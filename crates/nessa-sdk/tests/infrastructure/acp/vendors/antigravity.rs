@@ -162,7 +162,7 @@ fn spec_agent_020_antigravity_model_and_thinking_model_change_is_confirmed() {
     let reply = recorded()["frames"]["modelChangedToCarbon"].clone();
     let carbon = capabilities("gemini-4-carbon");
     let mut profile = profile(ApprovalMode::Ask, Some("high"));
-    let request = profile.change_model("<session-1>", &carbon).unwrap();
+    let request = profile.change_model("<session-1>", &carbon, None).unwrap();
     assert_eq!(request["configId"], "model");
     assert_eq!(request["value"], "gemini-4-carbon");
     let (mode, effort, timing) = profile.confirm_model(&reply, &carbon).unwrap();
@@ -178,7 +178,7 @@ fn spec_agent_020_antigravity_model_and_thinking_model_change_reads_auto_back() 
     reply["configOptions"][2]["currentValue"] = "auto".into();
     let carbon = capabilities("gemini-4-carbon");
     let mut profile = profile(ApprovalMode::Auto, None);
-    profile.change_model("<session-1>", &carbon).unwrap();
+    profile.change_model("<session-1>", &carbon, None).unwrap();
     let (mode, _, _) = profile.confirm_model(&reply, &carbon).unwrap();
     assert_eq!(mode, ApprovalMode::Auto);
 }
@@ -190,7 +190,7 @@ fn spec_agent_020_antigravity_model_and_thinking_model_change_refuses_other_mode
         let mut reply = recorded()["frames"]["modelChangedToCarbon"].clone();
         reply["configOptions"][2]["currentValue"] = mode.into();
         let mut profile = profile(ApprovalMode::Ask, None);
-        profile.change_model("<session-1>", &carbon).unwrap();
+        profile.change_model("<session-1>", &carbon, None).unwrap();
         assert!(profile.confirm_model(&reply, &carbon).is_err(), "{mode}");
     }
 }

@@ -375,6 +375,12 @@ pub trait AgentProvider: Send + Sync {
     fn model_change_context(&self) -> Option<String> {
         None
     }
+    /// Wire model identifier sent to the provider when it differs from
+    /// [`Self::capabilities`]'s catalog model ID (for example, a provider-served
+    /// alias under CATALOG-035). Returns `None` when the catalog ID is sent as-is.
+    fn served_model_id(&self) -> Option<&str> {
+        None
+    }
     /// Clone this factory at the complete acknowledged native configuration.
     /// This pure operation validates settings before live mutation and retains
     /// the factory's existing credentials, lease authority and supplied trace port.

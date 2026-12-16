@@ -90,6 +90,13 @@ pub struct ModelMetadataDto {
     /// Provider's published precision: YYYY-MM or YYYY-MM-DD.
     pub knowledge_cutoff: KnowledgeCutoffDto,
     pub documentation_url: String,
+    /// The IDs other providers serve this same model under, most preferred
+    /// first: Amazon Bedrock serves `gpt-6-astra` as `global.openai.gpt-6-astra`
+    /// and `us.openai.gpt-6-astra`. An account whose agent lists one of these
+    /// offers this model, and a session on it is sent that ID. Omitted when
+    /// empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provider_ids: Vec<String>,
 }
 
 /// Local runtime choices need not publish a training cutoff. File entries require a date.

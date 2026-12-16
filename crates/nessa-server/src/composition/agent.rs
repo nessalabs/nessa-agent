@@ -1877,6 +1877,11 @@ pub(super) mod build {
         acp.runtime_environment
             .extend(nessa_eval_control::agent_environment());
         acp.provider_settings = provider_settings;
+        if config.account.is_none() {
+            let snapshot = dependencies.catalog.current();
+            acp.provider_settings.model_ids =
+                snapshot.served_ids(super::catalog_provider(agent, &snapshot));
+        }
         let (permission_rules, review_notices) = super::remembered_rules(agent, dependencies);
         acp.permission_rules = permission_rules;
         acp.review_notices = review_notices;

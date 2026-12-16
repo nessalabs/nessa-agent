@@ -34,6 +34,7 @@ const FIELDS = {
   "usage-limit": ["do"],
   "auth-required": ["do"],
   "sign-in-expired": ["do"],
+  "session-failure": ["do", "category", "title", "actions"],
   "wait-cancel": ["do"],
   end: ["do"],
   question: ["do", "message", "fields"],
@@ -131,6 +132,7 @@ function parseSteps(steps, branch) {
       "usage-limit",
       "auth-required",
       "sign-in-expired",
+      "session-failure",
       "wait-cancel",
       "end",
     ].includes(step.do),
@@ -253,6 +255,22 @@ function parseStep(step, branch) {
       if (typeof step.message !== "string" || step.message === "")
         throw new Error("a failure needs a message")
       return { do: "fail", message: step.message }
+    case "session-failure":
+      if (
+        typeof step.category !== "string" ||
+        step.category === "" ||
+        typeof step.title !== "string" ||
+        step.title === "" ||
+        !Array.isArray(step.actions) ||
+        step.actions.some((action) => typeof action !== "string" || action === "")
+      )
+        throw new Error("a session failure needs a category, a title and its actions")
+      return {
+        do: "session-failure",
+        category: step.category,
+        title: step.title,
+        actions: [...step.actions],
+      }
     case "permission":
       return {
         do: "permission",
@@ -989,6 +1007,27 @@ async function runStep(step, ctx) {
       throw new ScriptedAuthenticationRequired()
     case "sign-in-expired":
       throw new ScriptedSignInExpired(ctx.agent)
+    case "session-failure":
+      if (ctx.agent !== "codex")
+        return { fail: "only Codex reports a typed session failure" }
+      return {
+        stopReason: "end_turn",
+        meta: {
+          jetbrains: {
+            air: {
+              version: 1,
+              sessionFailure: {
+                id: "turn:error",
+                revision: 1,
+                category: step.category,
+                severity: "error",
+                title: step.title,
+                actions: [...step.actions],
+              },
+            },
+          },
+        },
+      }
     case "wait-cancel":
       await ctx.untilCancelled()
       return { stopReason: "cancelled" }

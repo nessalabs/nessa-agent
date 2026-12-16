@@ -97,6 +97,9 @@ pub fn error_code(error: &ConversationError) -> ConversationErrorCode {
             ConversationErrorCode::ConversationStateUnreadable
         }
         ConversationError::ModelUnavailable => ConversationErrorCode::ModelUnavailable,
+        ConversationError::ModelNotOfferedByProvider => {
+            ConversationErrorCode::ModelNotOfferedByProvider
+        }
         ConversationError::ApprovalModeUnavailable => {
             ConversationErrorCode::ApprovalModeUnavailable
         }

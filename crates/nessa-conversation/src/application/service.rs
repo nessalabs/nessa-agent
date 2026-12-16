@@ -562,6 +562,14 @@ pub trait ConversationAgentSource: Send + Sync {
     fn offers(&self, _agent: AgentId) -> bool {
         false
     }
+    fn admit_model<'a>(
+        &'a self,
+        _agent: AgentId,
+        _model: &'a str,
+        _brief: &'a AgentBrief,
+    ) -> super::ConversationFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
     fn unresolved(&self, _agent: AgentId) -> ConversationError {
         ConversationError::AgentNotConfigured
     }
@@ -706,6 +714,14 @@ impl ConversationAgents {
             return Err(ConversationError::InvalidInput);
         }
         Ok(configured)
+    }
+    async fn admit_model(
+        &self,
+        agent: AgentId,
+        model: &str,
+        brief: &AgentBrief,
+    ) -> Result<(), ConversationError> {
+        self.source.admit_model(agent, model, brief).await
     }
 }
 /// Whether a read opens a conversation that has no agent live.
@@ -2214,6 +2230,8 @@ impl ConversationService {
             job: None,
             style: None,
             account: None,
+            initiator: caller.actor().ok(),
+            conversation: Some(id.clone()),
         };
         let configured = match model.as_deref() {
             Some(model) => {
@@ -2710,13 +2728,14 @@ impl ConversationService {
                             let agent = plan.agent;
                             let opened_agent = agent;
                             *carried.lock().expect("carried switch") = plan.switch.clone();
-                            let place = service.agent_brief(&id).await.map_err(|cause| {
+                            let mut place = service.agent_brief(&id).await.map_err(|cause| {
                                 OpeningFailure {
                                     pending_diagnostic: None,
                                     cause,
                                     holds: false,
                                 }
                             })?;
+                            place.initiator = Some(actor.clone());
                             let mut stops = service.inner.stops.subscribe();
                             let configured = tokio::select! {
                                 resolved = service.inner.agents.resolve_for(
@@ -3579,7 +3598,7 @@ impl ConversationService {
                 .await?
                 .ok_or(ConversationError::NotFound)?;
             let agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
-            let place = service.agent_brief(&id).await?;
+            let place = service.agent_brief(&id).await?.by(&caller);
             service
                 .inner
                 .agents
@@ -5087,6 +5106,18 @@ impl ConversationService {
                 // it as refused.
                 if known {
                     hand_off.taken_over();
+                } else if !owner.stopping.load(Ordering::SeqCst) {
+                    let model = live.agent.capabilities().model().model_id().to_owned();
+                    let brief = AgentBrief {
+                        initiator: Some(actor.clone()),
+                        conversation: Some(id.clone()),
+                        ..Default::default()
+                    };
+                    service
+                        .inner
+                        .agents
+                        .admit_model(live.opened_agent, &model, &brief)
+                        .await?;
                 }
                 // A thread its agent closed is open again for new work. A
                 // retry of a message the agent already has is not new work:

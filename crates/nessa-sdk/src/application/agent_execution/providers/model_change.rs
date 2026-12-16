@@ -170,6 +170,7 @@ impl Eq for ModelControl {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelChange {
     control: Option<ModelControl>,
+    served_model_id: Option<String>,
     before: ProviderIdentity,
     after: ProviderIdentity,
     context: String,
@@ -262,6 +263,7 @@ impl ModelChange {
         }
         Ok(Self {
             control: None,
+            served_model_id: None,
             before,
             after,
             context,
@@ -269,9 +271,14 @@ impl ModelChange {
             requested_configuration,
         })
     }
-    pub(super) fn for_dispatch(mut self, generation: u64) -> (Self, ModelControl) {
+    pub(super) fn for_dispatch(
+        mut self,
+        generation: u64,
+        served_model_id: Option<String>,
+    ) -> (Self, ModelControl) {
         let control = ModelControl(Arc::new(generation));
         self.control = Some(control.clone());
+        self.served_model_id = served_model_id;
         (self, control)
     }
     /// Refuse the live request received by the backend before writing to the provider.
@@ -291,6 +298,11 @@ impl ModelChange {
     /// Exact identity selected after this transition.
     pub fn after(&self) -> &ProviderIdentity {
         &self.after
+    }
+    /// Target provider-served wire model identifier when it differs from
+    /// [`Self::after`]'s catalog model ID.
+    pub fn served_model_id(&self) -> Option<&str> {
+        self.served_model_id.as_deref()
     }
     /// Owner-observed native settings before this model transition.
     pub fn prior_configuration(&self) -> &ModelConfiguration {
@@ -393,6 +405,7 @@ impl ModelConfiguration {
             || normalized.approval_mode() != self.approval_mode()
             || normalized.effort_level().as_ref() != self.effort_level()
             || normalized.model_change_context() != provider.model_change_context()
+            || normalized.served_model_id() != provider.served_model_id()
             || normalized.harness_host_identity() != provider.harness_host_identity()
         {
             return Err(AgentError::Protocol(

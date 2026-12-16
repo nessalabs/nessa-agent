@@ -16,6 +16,7 @@ use crate::infrastructure::acp::sessions::{configuration, thought_level, AcpConf
 use crate::infrastructure::acp::wire::ErrorReading;
 use crate::infrastructure::json_rpc::protocol;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -74,7 +75,10 @@ const EFFORT: &str = "reasoning_effort";
 /// Codex's session contract: what this binding selects, checks, and retains.
 #[derive(Clone)]
 pub(crate) struct CodexProfile {
+    /// The ID sent to Codex: the catalog ID, or the one in `served` for it.
     model: String,
+    /// The provider's own ID for a catalog model, keyed by catalog ID.
+    served: BTreeMap<String, String>,
     approval_mode: ApprovalMode,
     /// `None` leaves the agent on its own default, and nothing is sent.
     effort_level: Option<EffortLevel>,
@@ -92,11 +96,13 @@ pub(crate) struct CodexProfile {
 impl CodexProfile {
     pub(super) fn new(
         model: &str,
+        served: BTreeMap<String, String>,
         approval_mode: ApprovalMode,
         effort_level: Option<EffortLevel>,
     ) -> Self {
         Self {
-            model: model.to_owned(),
+            model: served.get(model).map_or(model, String::as_str).to_owned(),
+            served,
             approval_mode,
             effort_level,
             tools: ObservedTools::default(),
@@ -108,6 +114,25 @@ impl CodexProfile {
 
     /// This profile reads `switch` once each time its process starts, and
     /// stores that bool in `launch` for the process factory.
+    fn sent(&self, model: &str) -> String {
+        self.served
+            .get(model)
+            .map_or(model, String::as_str)
+            .to_owned()
+    }
+
+    fn select_model(&mut self, catalog_id: &str, served_model_id: Option<&str>) {
+        match served_model_id {
+            Some(served) => {
+                self.served.insert(catalog_id.to_owned(), served.to_owned());
+            }
+            None => {
+                self.served.remove(catalog_id);
+            }
+        }
+        self.model = self.sent(catalog_id);
+    }
+
     pub(super) fn following(mut self, switch: NativeHooksSwitch, launch: Arc<AtomicBool>) -> Self {
         self.native_hooks = Some(switch);
         self.launch_hooks = Some(launch);
@@ -213,11 +238,10 @@ impl AcpProfile for CodexProfile {
         &mut self,
         session_id: &str,
         capabilities: &EffectiveCapabilities,
+        served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
-        self.model = capabilities.model().model_id().to_owned();
-        Ok(
-            json!({"sessionId": session_id, "configId": "model", "value": capabilities.model().model_id()}),
-        )
+        self.select_model(capabilities.model().model_id(), served_model_id);
+        Ok(json!({"sessionId": session_id, "configId": "model", "value": self.model}))
     }
     fn verified_approval_mode(
         &self,
@@ -231,11 +255,11 @@ impl AcpProfile for CodexProfile {
     fn retain_model_configuration(
         &mut self,
         capabilities: &EffectiveCapabilities,
+        served_model_id: Option<&str>,
         mode: ApprovalMode,
         effort: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
-        self.model = capabilities.model().model_id().to_owned();
-        let _ = capabilities;
+        self.select_model(capabilities.model().model_id(), served_model_id);
         self.approval_mode = mode;
         self.effort_level = effort;
         Ok(())
@@ -252,7 +276,8 @@ impl AcpProfile for CodexProfile {
             _ => return Err(protocol("unknown mode after model change")),
         };
         let effort = thought_level::selected(result, EFFORT)?;
-        self.retain_model_configuration(capabilities, mode, effort.clone())?;
+        let served = self.served.get(capabilities.model().model_id()).cloned();
+        self.retain_model_configuration(capabilities, served.as_deref(), mode, effort.clone())?;
         self.verify_session(result, capabilities, true)?;
         Ok((mode, effort, ModelChangeTiming::NextTurn))
     }

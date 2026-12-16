@@ -107,6 +107,7 @@ impl VendorWire for super::super::Codex {
     fn profile(binding: &AcpBinding<Self>, hooks: LaunchHooks) -> CodexProfile {
         let profile = CodexProfile::new(
             binding.effective().model().model_id(),
+            binding.config().provider_settings.model_ids.clone(),
             binding.preset(),
             binding.effort(),
         );
@@ -185,7 +186,10 @@ impl VendorWire for super::super::Codex {
 /// layer, and ACP exposes no effective value.
 fn session_config(binding: &AcpBinding<super::super::Codex>, allowed: bool) -> String {
     let mut config = json!({
-        "model": binding.effective().model().model_id(),
+        "model": binding
+            .config()
+            .provider_settings
+            .model_id(binding.effective().model().model_id()),
     });
     if !allowed {
         config["features"] = json!({"hooks": false});

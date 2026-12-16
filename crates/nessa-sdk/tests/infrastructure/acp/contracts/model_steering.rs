@@ -55,17 +55,19 @@ impl AcpProfile for NativeBindingProfile {
         &mut self,
         id: &str,
         capabilities: &EffectiveCapabilities,
+        served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
-        self.inner.change_model(id, capabilities)
+        self.inner.change_model(id, capabilities, served_model_id)
     }
     fn retain_model_configuration(
         &mut self,
         capabilities: &EffectiveCapabilities,
+        served_model_id: Option<&str>,
         mode: ApprovalMode,
         effort: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
         self.inner
-            .retain_model_configuration(capabilities, mode, effort)
+            .retain_model_configuration(capabilities, served_model_id, mode, effort)
     }
     fn confirm_model(
         &mut self,

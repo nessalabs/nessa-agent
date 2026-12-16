@@ -149,7 +149,7 @@ impl ConversationService {
         let id = record.id();
         let prior_agent = record.agent().ok_or(ConversationError::AgentUnsupported)?;
         let (target_mode, requested_identity) = self
-            .switch_target(id, agent, &model, record.approval_mode())
+            .switch_target(caller, id, agent, &model, record.approval_mode())
             .await?;
         let prior_identity = self
             .committed_history(id)
@@ -223,6 +223,7 @@ impl ConversationService {
 
     pub(super) async fn switch_target(
         &self,
+        caller: &ConversationCaller,
         id: &ConversationId,
         agent: AgentId,
         model: &ConversationModelId,
@@ -231,7 +232,7 @@ impl ConversationService {
         if self.holds_work(id).await? {
             return Err(ConversationError::TurnRunning);
         }
-        let place = self.agent_brief(id).await?;
+        let place = self.agent_brief(id).await?.by(caller);
         let resolve = |mode| {
             self.inner
                 .agents

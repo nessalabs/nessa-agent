@@ -99,11 +99,21 @@ use tokio::sync::{mpsc, oneshot, watch, Semaphore};
 /// every use this binding would have to refuse. The form capability is an
 /// object, as ACP's schema reads it: a boolean `true` fails that schema and is
 /// read as absent, so an agent told `true` never asks at all.
-pub(in crate::infrastructure::acp) fn initialize_params(questions: bool) -> Value {
+///
+/// `failures` is what the agent's wire asks for so that a failed turn comes
+/// back as a typed failure rather than as text in the transcript
+/// ([`ErrorReading::failure_capability`](crate::infrastructure::acp::wire::ErrorReading::failure_capability)).
+pub(in crate::infrastructure::acp) fn initialize_params(
+    questions: bool,
+    failures: Option<Value>,
+) -> Value {
     let mut capabilities =
         json!({"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false});
     if questions {
         capabilities["elicitation"] = json!({"form":{}});
+    }
+    if let Some(failures) = failures {
+        capabilities["_meta"] = failures;
     }
     json!({"protocolVersion":1,"clientInfo":{"name":"nessa-sdk","version":env!("CARGO_PKG_VERSION")},
         "clientCapabilities":capabilities})
@@ -457,6 +467,14 @@ fn prompt_reply(
         .result
         .as_ref()
         .ok_or_else(|| json_rpc::protocol("missing prompt result"))?;
+    if let Some(error) = wire.turn_failure(result) {
+        tracing::warn!(
+            phase = "prompt",
+            error = ?error,
+            "provider reported a failed turn"
+        );
+        return Ok(PromptReply::Failed(error));
+    }
     Ok(PromptReply::Outcome(wire::outcome(result)?))
 }
 fn combine_decline_result(
@@ -1401,7 +1419,10 @@ impl<P: AcpProfile> Worker<P> {
         let init = match self
             .rpc(
                 "initialize",
-                initialize_params(questions_enabled),
+                initialize_params(
+                    questions_enabled,
+                    self.profile.errors().failure_capability(),
+                ),
                 spawn_deadline,
                 None,
             )
@@ -2113,10 +2134,11 @@ impl<P: AcpProfile> Worker<P> {
         reply: tokio::sync::oneshot::Sender<ProviderOperationResult<ModelChangeEffect>>,
     ) -> Result<(), WorkerFailure> {
         let (change, capabilities) = target;
-        let params = match self
-            .profile
-            .change_model(execution.id().as_str(), &capabilities)
-        {
+        let params = match self.profile.change_model(
+            execution.id().as_str(),
+            &capabilities,
+            change.served_model_id(),
+        ) {
             Ok(params) => params,
             Err(error) => {
                 let _ = reply.send(Err(change.declined_before_send(error)));
@@ -3046,12 +3068,16 @@ impl<P: AcpProfile> Worker<P> {
         if message.id != Some(RpcId::Number(active.id)) {
             return Err(json_rpc::protocol("response for a different prompt").into());
         }
+        let prompt_id = active.id;
         match prompt_reply(
             &message,
             Some(&self.observed_rate_limit),
             self.profile.errors(),
         )? {
             PromptReply::Failed(error) => {
+                if message.result.is_some() {
+                    self.record_reported_usage(prompt_id, &message);
+                }
                 let error = self.settle_usage_limit(error, &message).await;
                 // Keep the reply until teardown has recorded pending cancellations.
                 self.provider_result = Some(Err(error.clone()));
@@ -3059,15 +3085,7 @@ impl<P: AcpProfile> Worker<P> {
                 return Err(WorkerFailure::new(error, [id]));
             }
             PromptReply::Outcome(result) => {
-                let prompt_id = active.id;
-                let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
-                let reported = message.result.as_ref().map(super::usage::reported_usage);
-                self.provider_usage = reported
-                    .as_ref()
-                    .and_then(|reported| super::usage::prompt_usage(prompt_id, at_ms, reported));
-                if let Some(reported) = reported {
-                    self.traces.usage(reported);
-                }
+                self.record_reported_usage(prompt_id, &message);
                 self.provider_result = Some(Ok(result));
                 let active_turn = self
                     .active
@@ -4288,6 +4306,16 @@ impl<P: AcpProfile> Worker<P> {
     /// is returned as it is.
     ///
     /// [AGENT-021]: ../../../../../../docs/state/services/sdk/runtime/antigravity-usage-limits.md
+    fn record_reported_usage(&mut self, prompt_id: i64, message: &Envelope) {
+        let at_ms = self.config.clock.unix_ms_at(self.config.clock.now());
+        let reported = message.result.as_ref().map(super::usage::reported_usage);
+        self.provider_usage = reported
+            .as_ref()
+            .and_then(|reported| super::usage::prompt_usage(prompt_id, at_ms, reported));
+        if let Some(reported) = reported {
+            self.traces.usage(reported);
+        }
+    }
     async fn settle_usage_limit(&mut self, error: AgentError, message: &Envelope) -> AgentError {
         let AgentError::UsageLimitReached(limit) = error else {
             return error;
