@@ -467,8 +467,6 @@ fn prompt_reply(
         .result
         .as_ref()
         .ok_or_else(|| json_rpc::protocol("missing prompt result"))?;
-    // A typed failure ends the turn with an ordinary stop reason, so it is
-    // read before the stop reason is.
     if let Some(error) = wire.turn_failure(result) {
         tracing::warn!(
             phase = "prompt",
