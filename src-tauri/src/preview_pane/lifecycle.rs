@@ -23,6 +23,7 @@ pub(super) trait NativeBrowser {
     fn refusal(&self, view: &Self::View) -> Option<&'static str>;
     fn perform(&self, view: &Self::View, action: Action) -> Result<Reply, String>;
     fn close(&self, view: Self::View) -> Result<(), (Self::View, String)>;
+    #[cfg(unix)]
     fn load_direct(&self, view: &Self::View, url: &str) -> Result<(), String> {
         let _ = (view, url);
         Err("The native browser operation failed".to_owned())

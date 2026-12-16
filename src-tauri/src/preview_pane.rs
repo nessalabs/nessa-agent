@@ -1297,6 +1297,7 @@ impl WryBrowser {
         self.profile.borrow().root.clone()
     }
 
+    #[cfg(unix)]
     fn navigation_allowed(&self, url: &str) -> bool {
         self.gate
             .borrow_mut()
@@ -1304,6 +1305,7 @@ impl WryBrowser {
             .allowed()
     }
 
+    #[cfg(unix)]
     fn load_child(&self, child: &BrowserChild, url: &str) -> Result<(), String> {
         if child.private {
             return Err("incognito".to_owned());
@@ -1571,6 +1573,7 @@ impl NativeBrowser for WryBrowser {
         Ok(())
     }
 
+    #[cfg(unix)]
     fn load_direct(&self, view: &BrowserChild, url: &str) -> Result<(), String> {
         self.load_child(view, url)
     }
