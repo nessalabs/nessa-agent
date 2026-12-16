@@ -12,7 +12,6 @@ import {
 import { ChangeReview } from "../../ui/change-review"
 import type { ChangeReviewMode } from "@nessa-ui/react/change-review"
 import { CodeBlock } from "@nessa-ui/react/code-block"
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import { providerFields } from "../model/issue-list"
 import { providerChanges } from "../model/provider-patch"
 import { Button } from "@nessa-ui/react/button"
@@ -22,6 +21,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { statusLabels } from "../model/board"
 import type { SourceSeen } from "../model/issue-source"
 import { useIssues } from "./issues-context"
+import { IssueComment } from "./issue-texts"
 
 interface Reading {
   source: SourceSeen
@@ -361,23 +361,9 @@ function IssueDiscussion({ talk, retry }: { talk?: Talk; retry: () => void }) {
         </header>
         <div className="issue-timeline">
           {comments.map((comment, i) => (
-            <div className="issue-comment" key={i}>
-              <RandomAvatar
-                className="issue-comment-avatar"
-                seed={comment.author}
-                name={comment.author}
-              />
-              <div className="issue-comment-box-body">
-                <header className="issue-comment-head">
-                  <bdi>
-                    <strong>{comment.author}</strong>
-                  </bdi>
-                </header>
-                <div className="issue-comment-text">
-                  <Prose>{comment.body}</Prose>
-                </div>
-              </div>
-            </div>
+            <IssueComment key={i} seed={comment.author} name={comment.author}>
+              <Prose>{comment.body}</Prose>
+            </IssueComment>
           ))}
         </div>
       </section>
