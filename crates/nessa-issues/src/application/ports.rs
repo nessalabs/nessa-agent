@@ -298,6 +298,20 @@ pub struct SharedFacts {
 pub trait IssuePolicyEvaluator: Send + Sync {
     fn evaluate(&self, facts: ThreadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn read_github(&self, facts: GithubReadFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
+    fn close_provider_issue(
+        &self,
+        _facts: BoardFacts,
+        _binding: &super::provider::Binding,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Err(PolicyUnavailable)
+    }
+    fn read_provider_reviews(
+        &self,
+        _facts: BoardFacts,
+        _binding: &super::provider::Binding,
+    ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        Err(PolicyUnavailable)
+    }
     fn use_board(&self, facts: BoardFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn use_shared(&self, facts: SharedFacts) -> Result<PolicyAnswer, PolicyUnavailable>;
     fn share(

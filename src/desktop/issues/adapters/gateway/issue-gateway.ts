@@ -55,6 +55,42 @@ export function issueGateway(
       (await issues()).setSource({ ...params, projectId: gatewayProjectId(project) }),
     sync: async (project) => (await issues()).sync(gatewayProjectId(project)),
     readGithub: async (issueId, refresh) => (await issues()).readGithub(issueId, refresh),
+    ...(owner
+      ? {}
+      : {
+          providerBoard: async (
+            project: string,
+            version: number,
+            poll: boolean,
+            reviewsFor?: string,
+          ) => {
+            if (sharedBoardOf(project) || isEveryProject(project))
+              throw new IssuesNotOffered()
+            const api = await issues()
+            const projectId = gatewayProjectId(project)
+            if (poll) {
+              const { status } = await api.sync(projectId, version)
+              if (status.sourceVersion !== version) throw new IssuesNotOffered()
+            } else {
+              const current = await api.readSource(projectId)
+              if (
+                current.projectId !== projectId ||
+                current.source.kind !== "provider" ||
+                current.sync.sourceVersion !== version ||
+                !current.availableProvider
+              )
+                throw new IssuesNotOffered()
+              if (!current.sync.lastOutcome) return undefined
+            }
+            const { providerBoard } = await api.list({
+              projectId,
+              providerSourceVersion: version,
+              ...(reviewsFor ? { providerReviewsFor: reviewsFor } : {}),
+            })
+            if (providerBoard?.sourceVersion !== version) throw new IssuesNotOffered()
+            return providerBoard
+          },
+        }),
     repositories: async () => {
       const { github } = await connected()
       if (!github) throw new IssuesNotOffered()

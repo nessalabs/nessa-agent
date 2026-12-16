@@ -353,6 +353,7 @@ fn a_card_is_the_issue_without_its_description() {
     let largest = largest_issue();
     let cards: Vec<_> = (0..256).map(|_| wire_card(&largest)).collect();
     let list = wire::IssueListResult {
+        provider_board: None,
         issues: Vec::new(),
         before: None,
         head: wire::IssueCursor {

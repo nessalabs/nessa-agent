@@ -623,6 +623,8 @@ export function inMemoryIssues(options: InMemoryIssuesOptions = {}): InMemoryIss
         const held = sourceOf(projectId)
         if (sourceVersion !== undefined && sourceVersion !== held.version)
           throw new NessaRpcError("issue_source_stale", "the source changed")
+        if (source.kind === "provider")
+          throw new NessaRpcError("issue_not_permitted", "no configured provider")
         if (
           source.kind === "github" &&
           !repositories.some((r) => r.fullName === source.repository)

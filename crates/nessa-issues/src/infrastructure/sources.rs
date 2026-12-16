@@ -1,6 +1,7 @@
 use super::store::{
     begin, commit_in, failed, insert_issue, owner_from, read_id, unreadable, LocalIssueStore,
 };
+use crate::application::provider::{Binding, Checkpoint, ShareablePage};
 use crate::application::{
     Fenced, GithubSource, IssueFuture, MirrorLink, NewIssue, Scan, Seeing, SourceKind, SourceRow,
     SourceStale, SourceState, SourceStore, StoreError, SyncOutcome,
@@ -12,7 +13,8 @@ use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Row,
 const SOURCE_COLUMNS: &str =
     "kind, state, repo_id, repo_name, source_version, watermark, read_count, \
      synced_at, outcome, attempted_at, swept_at, sweep_after, pending_since, \
-     scan_on, scan_since, scan_began, scan_offset, scan_floor, scan_last";
+     scan_on, scan_since, scan_began, scan_offset, scan_floor, scan_last, provider_registration, \
+     json_extract(provider_checkpoint, '$.revision')";
 
 fn int(value: u64) -> Result<i64, StoreError> {
     i64::try_from(value).map_err(|_| StoreError::Unavailable)
@@ -43,6 +45,8 @@ fn source_row(row: &Row<'_>) -> nessa_local_database::rusqlite::Result<SourcePar
         scan_offset: row.get(16)?,
         scan_floor: row.get(17)?,
         scan_last: row.get(18)?,
+        registration: row.get(19)?,
+        provider_revision: row.get(20)?,
     })
 }
 
@@ -66,18 +70,34 @@ struct SourceParts {
     scan_offset: i64,
     scan_floor: Option<i64>,
     scan_last: Option<i64>,
+    registration: Option<String>,
+    provider_revision: Option<i64>,
 }
 
 fn source_from(parts: SourceParts) -> Result<SourceRow, StoreError> {
-    let kind = match (parts.kind.as_str(), parts.repo_id, parts.repo_name) {
-        ("nessa", _, _) => SourceKind::Nessa,
-        ("github", Some(id), Some(name)) => SourceKind::Github(GithubSource {
+    let kind = match (
+        parts.kind.as_str(),
+        parts.repo_id,
+        parts.repo_name,
+        parts.registration,
+    ) {
+        ("nessa", None, None, None) => SourceKind::Nessa,
+        ("nessa", None, None, Some(id)) if parts.state == "armed" => {
+            let registration =
+                uuid::Uuid::parse_str(&id).map_err(|_| unreadable("provider registration"))?;
+            if registration.is_nil() || registration.to_string() != id {
+                return Err(unreadable("provider registration"));
+            }
+            SourceKind::Provider(registration)
+        }
+        ("github", Some(id), Some(name), None) => SourceKind::Github(GithubSource {
             repo_id: count(id)?,
             name: GithubRepo::parse(&name).map_err(|_| unreadable("repository"))?,
         }),
         _ => return Err(unreadable("source kind")),
     };
     Ok(SourceRow {
+        provider_revision: parts.provider_revision.map(count).transpose()?,
         kind,
         state: match parts.state.as_str() {
             "pending" => SourceState::Pending,
@@ -283,12 +303,14 @@ fn write_source(
     current: u64,
     at: i64,
 ) -> Result<SourceRow, StoreError> {
-    let (kind_text, repo_id, repo_name) = match kind {
-        SourceKind::Nessa => ("nessa", None, None),
+    let (kind_text, repo_id, repo_name, registration) = match kind {
+        SourceKind::Nessa => ("nessa", None, None, None),
+        SourceKind::Provider(id) => ("nessa", None, None, Some(id.to_string())),
         SourceKind::Github(github) => (
             "github",
             Some(int(github.repo_id)?),
             Some(github.name.to_string()),
+            None,
         ),
     };
     let (state_text, pending_since) = match state {
@@ -299,9 +321,10 @@ fn write_source(
     transaction
         .execute(
             "INSERT INTO project_sources (organization_id, owner_kind, owner_id, project, kind, \
-             state, repo_id, repo_name, source_version, pending_since) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+             state, repo_id, repo_name, source_version, pending_since, provider_registration) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
              ON CONFLICT (organization_id, owner_kind, owner_id, project) DO UPDATE SET \
+             provider_registration = excluded.provider_registration, provider_checkpoint=NULL, \
              kind = excluded.kind, state = excluded.state, repo_id = excluded.repo_id, \
              repo_name = excluded.repo_name, source_version = excluded.source_version, \
              pending_since = excluded.pending_since, watermark = NULL, read_count = 0, \
@@ -318,7 +341,8 @@ fn write_source(
                 repo_id,
                 repo_name,
                 int(current + 1)?,
-                pending_since
+                pending_since,
+                registration
             ],
         )
         .map_err(failed)?;
@@ -334,7 +358,87 @@ fn key(owner: &Owner, project: &ProjectId) -> [String; 4] {
     ]
 }
 
+fn checkpoint(db: &Connection, binding: &Binding) -> Result<Checkpoint, StoreError> {
+    let [org, kind, id, project] = key(&binding.owner, &binding.project);
+    let saved: Option<String> = db.query_row(
+        "SELECT provider_checkpoint FROM project_sources
+         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4
+         AND source_version = ?5 AND provider_registration = ?6 AND state = 'armed' AND kind = 'nessa'",
+        params![org, kind, id, project, int(binding.version)?, binding.registration.to_string()],
+        |row| row.get(0),
+    ).map_err(failed)?;
+    match saved {
+        Some(text) => serde_json::from_str(&text).map_err(|_| unreadable("provider checkpoint")),
+        None => Ok(Checkpoint::default()),
+    }
+}
+
+fn persist_page(
+    tx: &Transaction<'_>,
+    binding: &Binding,
+    mut before: Checkpoint,
+    page: ShareablePage,
+) -> Result<(), StoreError> {
+    let operation = page.operation.to_string();
+    let credential = page.credential_id.clone();
+    before.advance(page)?;
+    let text = serde_json::to_string(&before).map_err(|_| StoreError::Unavailable)?;
+    if text.len() > 1 << 20 {
+        return Err(StoreError::Unavailable);
+    }
+    let [org, kind, id, project] = key(&binding.owner, &binding.project);
+    let outcome = if before.more {
+        SyncOutcome::Paging
+    } else {
+        SyncOutcome::Complete
+    };
+    let changed = tx
+        .execute(
+            "UPDATE project_sources SET provider_checkpoint = ?5, outcome = ?6
+                 WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
+            params![org, kind, id, project, text, outcome.as_str()],
+        )
+        .map_err(failed)?;
+    if changed != 1 {
+        return Err(StoreError::Unavailable);
+    }
+    tx.execute(
+        "INSERT INTO provider_receipts
+                 (operation, registration, source_version, revision, credential_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            operation,
+            binding.registration.to_string(),
+            int(binding.version)?,
+            int(before.revision)?,
+            credential
+        ],
+    )
+    .map_err(failed)?;
+    Ok(())
+}
+
 impl SourceStore for LocalIssueStore {
+    fn checkpoint(&self, binding: Binding) -> IssueFuture<'_, Checkpoint> {
+        self.run(move |db| checkpoint(db, &binding))
+    }
+
+    fn apply_page(
+        &self,
+        binding: Binding,
+        before: Checkpoint,
+        page: ShareablePage,
+    ) -> IssueFuture<'_, ()> {
+        self.run(move |db| {
+            let tx = begin(db)?;
+            if checkpoint(&tx, &binding)? != before {
+                return Err(StoreError::Unavailable);
+            }
+            persist_page(&tx, &binding, before, page)?;
+            tx.commit().map_err(failed)
+        })
+    }
+
     fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>> {
         self.run(move |connection| read_source(connection, &owner, &project))
     }
@@ -352,7 +456,18 @@ impl SourceStore for LocalIssueStore {
             let stored = read_source(&transaction, &owner, &project)?;
             let current = stored.as_ref().map_or(0, |row| row.version);
             let state = stored.as_ref().map_or(SourceState::Armed, |row| row.state);
-            if expected.is_some_and(|expected| expected != current) {
+            let provider = matches!(kind, SourceKind::Provider(_))
+                || stored
+                    .as_ref()
+                    .is_some_and(|row| matches!(row.kind, SourceKind::Provider(_)));
+            if (provider
+                && (matches!(kind, SourceKind::Github(_))
+                    || stored
+                        .as_ref()
+                        .is_some_and(|row| matches!(row.kind, SourceKind::Github(_)))))
+                || expected.is_some_and(|expected| expected != current)
+                || (provider && (expected.is_none() || state != SourceState::Armed))
+            {
                 return Ok(Err(SourceStale));
             }
             if let Some(row) = stored.filter(|row| row.kind == kind && row.state == state) {

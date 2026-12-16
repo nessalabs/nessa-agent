@@ -32,6 +32,18 @@
       "lane": "requests",
       "result": "ServerReachResult"
     },
+    "providers.closeIssue": {
+      "params": "ProviderCloseParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ProviderCloseResult"
+    },
+    "providers.probe": {
+      "params": "ProviderProbeParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "ProviderProbeResult"
+    },
     "server.activity": {
       "params": null,
       "grant": "credential.manage",

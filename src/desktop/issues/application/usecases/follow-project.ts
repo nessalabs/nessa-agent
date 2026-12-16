@@ -213,18 +213,20 @@ export function followProject(context: FollowContext): ProjectFollower {
     }
   }
 
+  let sourceRead = 0
   function readSource(stamp: number, mine: number) {
     if (!alive(stamp, mine) || isEveryProject(project) || context.readsSource === false)
       return
+    const read = ++sourceRead
     events.sourceAsked({ project, feed: stamp })
     gateway.readSource(project).then(
       (answer) => {
-        if (!alive(stamp, mine)) return
+        if (read !== sourceRead || !alive(stamp, mine)) return
         again.succeeded(sourceKey)
         events.sourceAnswered({ project, feed: stamp, source: sourceSeen(answer) })
       },
       (error: unknown) => {
-        if (!alive(stamp, mine)) return
+        if (read !== sourceRead || !alive(stamp, mine)) return
         const failure = failureOf(error)
         if (failure.kind !== "final") {
           again.later(sourceKey, () => readSource(stamp, mine))
@@ -347,8 +349,9 @@ export function followProject(context: FollowContext): ProjectFollower {
           changes: (frame) => (ready ? apply(stamp, mine, frame) : early.push(frame)),
           ended: (end) => (ready ? ended(stamp, mine, end) : early.push(endMark(end))),
           sourceChanged: (frame) => {
-            if (!stopped && opening === mine)
-              events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
+            if (!alive(stamp, mine)) return
+            events.sourceFrame({ project, feed: stamp, source: sourceSeen(frame) })
+            if (ready && frame.source.kind !== "github") readSource(stamp, mine)
           },
           counts: (frame) => {
             if (!ready) earlyCounts = frame

@@ -7,6 +7,7 @@ HTTP `/health` reports process liveness only.
 
 | Source | Purpose |
 | --- | --- |
+| [providers/](providers/README.md) | Proposed machine-local issue and review provider contract and synthetic fixtures |
 | [product/manifest.json](product/manifest.json) | Authenticated method and event catalog. Each method declares the grant Cedar is asked for, or `null` when another owner admits it, and the admission `lane` it waits in (`requests`, `controls`, `recordReads`, `appCalls`, `deletions`, `uploadBegins`, `artifactReads`) |
 | [product/v1.json](product/v1.json) | Session, credential, and termination payloads |
 | [manifest.json](manifest.json) | Shared health method schema |
@@ -31,6 +32,7 @@ or schema version bump is needed merely to change this repository's current cont
 | `auth.session` | Current authenticated metadata |
 | `server.health` | Authorized health read (`server.read`) |
 | `server.reach` | Where this gateway can be reached beyond the local network (`server.read`, which an owner phone holds): the web tunnel's public address while it is ready, else `null`. A paired device keeps it to reach the gateway away from home. See [reaching the gateway through a tunnel](../docs/design/auth/tunnel.md) |
+| `providers.probe` | [Check the configured issue provider](providers/README.md#gateway-probe) through a supervised handshake (`credential.manage`, plus `issue.setSource` admission for a bound project) |
 | `server.activity` | Whether anything on the whole gateway is at work now (`credential.manage`; params `{}`): `runningConversations` (any principal's turns still opening, running, or holding an app review), `backgroundCommands`, `appCalls` (MCP App tool calls under way) and `openTerminals`, and `busy` when any is above zero. `server.drain` counts the same work before a Cloud Box sleeps |
 | `server.drain`, `server.reopen` | Put the whole gateway to rest before its Cloud Box stops (`credential.manage`; params `{}`). `server.drain` joins admitted commands, then closes admission and terminal opening only if nothing runs, and answers `{drained, activity}`; busy, it changes nothing. `server.reopen` admits again. A drained gateway admits nothing until it is reopened or stops. See [cloud box sleep](../docs/state/services/gateway/cloud-box-sleep.md) |
 | `conversation.create`, `conversation.read`, `conversation.send`, `conversation.steer` | Conversation creation, projection reads, and input submission. Send and steer accept `expectedSelection` with `agent` and `model`. A team chat checks the bound profile, then aligns and checks the running selection. A mismatch settles the send or steer with `selection_changed` before admission. The same request replays that refusal. An admitted turn keeps its original answer. |

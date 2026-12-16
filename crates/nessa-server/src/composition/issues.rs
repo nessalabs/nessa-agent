@@ -522,3 +522,10 @@ impl crate::conversation::application::IssueShareAdmission for IssueShares {
         })
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "../../tests/composition/github_provider.rs"]
+mod github_provider;
+
+#[cfg(all(unix, any(test, feature = "github-issue-provider")))]
+pub(super) mod provider;

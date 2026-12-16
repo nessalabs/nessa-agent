@@ -14,6 +14,15 @@ sources:
   - crates/nessa-issues/src/application/service.rs
   - crates/nessa-issues/src/infrastructure/store.rs
   - crates/nessa-issues/src/infrastructure/issues.sql
+  - crates/nessa-issues/src/infrastructure/issues_from_5.sql
+  - crates/nessa-issues/src/application/provider.rs
+  - crates/nessa-gateway/src/product/provider_board.rs
+  - crates/nessa-gateway/src/providers/board.rs
+  - crates/nessa-gateway/src/providers/board/close.rs
+  - crates/nessa-issues/src/infrastructure/issues_from_4.sql
+  - crates/nessa-issues/src/infrastructure/sources.rs
+  - crates/nessa-gateway/src/product/issue_source.rs
+  - crates/nessa-gateway/src/product/provider_probe.rs
   - crates/nessa-gateway/src/product/channel.rs
   - crates/nessa-gateway/src/product/issues.rs
   - crates/nessa-conversation/src/application/service/channels.rs
@@ -25,8 +34,8 @@ model:
 ---
 # Choose a project's issue source and run its syncs
 
-A project takes its issues from Nessa, or from one GitHub repository, read
-only. With GitHub, GitHub owns each issue's title, text and whether it is
+A project takes its issues from Nessa or from one read-only GitHub
+repository. A configured provider can also be selected with sync off. With GitHub, GitHub owns each issue's title, text and whether it is
 open; Nessa owns the work on it. Nessa never writes to GitHub; every call is
 a GET through the [GitHub reads](github-reads.md) broker. A **mirror** is
 the Nessa issue that stands for one GitHub issue. How a mirror follows its
@@ -164,6 +173,35 @@ answers; a running sync finds its later writes refused. A new repository
 starts unread. Mirrors of an old repository keep their links and are no
 longer followed. Switching to Nessa stops syncing; switching back starts it.
 
+### Provider selection
+
+An owner may select the configured provider on a personal project.
+The gateway holds ownership steady and rechecks the registration, both
+Cedar actions and source version after the handshake. Only a shareable
+read result can proceed. The store checks the version again in the write
+transaction. A selected provider blocks new top-level tasks and has no
+runner. Existing issues remain. The GitHub runner model above covers
+GitHub only. With an explicit instance UUID and matching source version,
+an owner may request a single shareable page. Descriptors, cursor and
+receipt commit together. A failed transaction retains the prior revision.
+The writer opens a fresh session for each provider list, verifies every
+card and rechecks the source and authority before sending. Restriction or
+loss of authority prevents the response. No provider text enters the feed.
+
+```mermaid
+stateDiagram-v2
+    Nessa --> ProviderOff: matching binding and version, shareable open
+    ProviderOff --> ProviderOff: restart or reselect
+    ProviderOff --> SavedPage: authorized page commit
+    SavedPage --> SavedPage: next commit or matching restart
+    SavedPage --> SavedPage: guarded list or refused attempt
+    SavedPage --> ProviderOff: changed registration selected
+    SavedPage --> Nessa: versioned release
+    ProviderOff --> Nessa: versioned release
+    Nessa --> GitHub: repository selection
+    GitHub --> Nessa: release before provider selection
+```
+
 ## What the window shows
 
 `issue.readSource` answers the source and its sync status. One calm line
@@ -199,3 +237,54 @@ owner and project stand for all, since keys never cross owners. It checks
 safety on a finite state space only, not the Rust code. The negative
 controls are in
 [issues-source.mjs](../../../../scripts/state-docs/probes/issues-source.mjs).
+
+## Desktop provider selection
+
+The direct source read may include the public identifier of a configured
+durable provider for this personal project. The gateway checks the caller,
+project, source version and admission for the selection and board methods.
+An ordinary source event omits the option. Desktop refreshes it from the
+current gateway before offering selection or sync. The existing task views
+read the guarded board on demand and discard the result on a source or
+feed change. The off state describes the background runner. A manual sync
+can still commit one provider page.
+
+Provider checkpoints retain the content kind of each handle across
+removal. The initial checkpoint format only supported issues. List reads
+omit reviews unless explicitly requested for one host issue ID. Both
+ends must be active in this binding. The same guarded board read checks
+issue and review visibility, project ownership and current grants through
+delivery. No link graph or review body is saved.
+
+The desktop keeps an authorized review snapshot only in the mounted
+task detail. Project feed loss and source replacement invalidate it.
+While visible it repeats the guarded board read after five seconds.
+Failure, a changed snapshot or a ten-second deadline withdraws the view.
+This check does not poll for changes or write a checkpoint. Revision
+and file order, patches and anchored discussions come from one immutable
+review response. Checkout-only files have no patch in this projection.
+
+## Conditional close
+
+The default Cedar policy grants no provider writes. The synthetic Product
+test supplies a project-specific permit for `closeProviderIssue`. A close
+uses the registered handle and immutable item version from the checkpoint.
+The gateway checks the active source, owner, grants and provider writeBack
+capability. A shareable read supplies the original workflow label and tags.
+The provider must compare the expected version atomically at mutation.
+
+| State | Event | Next state |
+| --- | --- | --- |
+| Admitted | Shareable version conflict at visibility or read | Conflict, no mutation |
+| Admitted | Private intent published and synced under current authority | Pending |
+| Pending | Confirmed shareable response | Applied or conflict |
+| Pending | Lost reply, uncertain cleanup or interruption | Unknown |
+| Existing intent | Same close requested with current authority | Receipt lookup only |
+| Receipt lookup | Shareable receipt | Applied, unapplied or unknown |
+
+The local audit directory owns the exclusive intent record. Keep it for the
+registration lifetime. Attempts and receipt lookups reference the same
+operation token. A missing final audit record leaves the intent intact.
+A close never updates the local checkpoint. An authorized sync observes
+the next version. The writer rechecks authority before delivering the
+outcome. Loss of access can hide an already applied result.

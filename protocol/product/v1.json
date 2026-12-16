@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 318,
+          "maxItems": 320,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -12403,6 +12403,74 @@
         }
       }
     },
+    "ProviderProjectBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "providerId"],
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The project on the caller's personal board."
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Public registration identifier configured on this gateway. It cannot select a program or scope."
+        }
+      },
+      "description": "Select the configured project binding for a supervised handshake."
+    },
+    "ProviderCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["projectId", "providerSourceVersion", "issueId", "closeToken"],
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1 },
+        "providerSourceVersion": { "type": "integer", "minimum": 1 },
+        "issueId": { "type": "string", "minLength": 1 },
+        "closeToken": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "description": "Request done for a version of a provider issue. A repeat checks the receipt."
+    },
+    "ProviderCloseOutcome": {
+      "type": "string",
+      "enum": ["applied", "conflict", "unknown", "unapplied"]
+    },
+    "ProviderCloseResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": { "outcome": { "$ref": "#/$defs/ProviderCloseOutcome" } },
+      "description": "Reconcile unknown outcomes upstream. Sync to refresh the board."
+    },
+    "ProviderProbeParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/ProviderProjectBinding",
+          "description": "Required for a project-bound registration. Omit for an unbound registration."
+        }
+      },
+      "description": "Check one registration without changing the board source."
+    },
+    "ProviderProbeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readable"],
+      "properties": {
+        "readable": {
+          "type": "boolean",
+          "description": "The configured provider reported read support for a shareable scope."
+        }
+      },
+      "description": "The result of a single supervised issue provider handshake. This conveys no authorization to read or sync."
+    },
     "ServerActivityResult": {
       "type": "object",
       "additionalProperties": false,
@@ -18441,6 +18509,17 @@
       "additionalProperties": false,
       "required": [],
       "properties": {
+        "providerReviewsFor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "With providerSourceVersion only, request a fresh projection of linked review metadata for one board issue ID. Absent and inaccessible links are indistinguishable."
+        },
+        "providerSourceVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page."
+        },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
@@ -18467,11 +18546,147 @@
       },
       "description": "Which of the caller's issues to list (issue.list), most recently changed first, a page at a time."
     },
+    "ProviderReviewLifecycle": {
+      "type": "string",
+      "enum": ["draft", "open", "closed", "merged", "unavailable"]
+    },
+    "ProviderReviewSide": { "type": "string", "enum": ["before", "after"] },
+    "ProviderReviewLine": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "ProviderReviewDiscussion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["side", "line", "resolved", "comments"],
+      "properties": {
+        "side": { "$ref": "#/$defs/ProviderReviewSide" },
+        "line": { "$ref": "#/$defs/ProviderReviewLine" },
+        "resolved": { "type": "boolean" },
+        "comments": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ProviderReviewFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "discussions", "originNumber", "uploaded"],
+      "properties": {
+        "originNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "One-based source number within this review snapshot."
+        },
+        "uploaded": {
+          "type": "boolean",
+          "description": "True for a snapshot, false for a repository."
+        },
+        "path": { "type": "string", "minLength": 1 },
+        "patch": {
+          "type": "string",
+          "description": "Literal provider patch. Absent for checkout-only files."
+        },
+        "discussions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProviderReviewDiscussion" }
+        }
+      }
+    },
+    "ProviderReviewRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files"],
+      "properties": {
+        "files": { "type": "array", "items": { "$ref": "#/$defs/ProviderReviewFile" } }
+      }
+    },
+    "ProviderReviewSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "lifecycle", "revisionCount"],
+      "properties": {
+        "title": { "type": "string" },
+        "lifecycle": { "$ref": "#/$defs/ProviderReviewLifecycle" },
+        "revisionCount": { "type": "integer", "minimum": 0 },
+        "snapshotId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Host identity for this linked review at this board checkpoint. Compare only within the original issue, project and source version."
+        },
+        "revisions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProviderReviewRevision" },
+          "description": "Provider order within this authorized snapshot. File and discussion positions have no meaning outside their parent."
+        }
+      }
+    },
+    "ProviderBoardCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issueId", "title", "status", "native", "labels"],
+      "properties": {
+        "closeToken": {
+          "type": "string",
+          "description": "Opaque version precondition. Grants no permission."
+        },
+        "reviews": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProviderReviewSummary" },
+          "description": "Linked reviews returned only when providerReviewsFor selects this issue and access is current."
+        },
+        "issueId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Host-assigned issue ID that follows the same provider item across address changes."
+        },
+        "title": {
+          "type": "string",
+          "description": "Current title supplied by the provider."
+        },
+        "status": {
+          "$ref": "#/$defs/IssueStatus",
+          "description": "Board state mapped from the provider workflow."
+        },
+        "native": {
+          "type": "string",
+          "description": "Provider-specific workflow state preserved alongside the board state."
+        },
+        "labels": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Labels on this issue in the provider workflow."
+        }
+      },
+      "description": "Read-only provider projection with a host identity. No local issue mutation or issue.read is defined for this identity."
+    },
+    "ProviderBoard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceVersion", "more", "issues"],
+      "properties": {
+        "sourceVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Project source version used for this read. Discard the board when the source changes."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "The last sync reported another page. Request another sync."
+        },
+        "issues": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProviderBoardCard" },
+          "description": "Issues from the committed pages that the gateway verified for this read."
+        }
+      },
+      "description": "All currently staged issue descriptors, hydrated and checked at delivery. Independent of the local issue feed."
+    },
     "IssueListResult": {
       "type": "object",
       "additionalProperties": false,
       "required": ["issues", "head", "more"],
       "properties": {
+        "providerBoard": { "$ref": "#/$defs/ProviderBoard" },
         "issues": {
           "type": "array",
           "maxItems": 256,
@@ -18847,8 +19062,14 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["nessa", "github"],
-          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only."
+          "enum": ["nessa", "github", "provider"],
+          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync."
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Required only for provider selection. Names the configured registration on this personal project."
         },
         "repository": {
           "type": "string",
@@ -18867,8 +19088,8 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["nessa", "github"],
-          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only."
+          "enum": ["nessa", "github", "provider"],
+          "description": "nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync."
         },
         "repository": {
           "type": "string",
@@ -18899,7 +19120,7 @@
         "state": {
           "type": "string",
           "enum": ["off", "idle", "syncing"],
-          "description": "off: the project keeps its own issues, or its source is pending. idle: no sync is running. syncing: one is."
+          "description": "off: the project keeps its own issues, its source is pending or provider sync requires an explicit request. idle: no sync is running. syncing: one is."
         },
         "sourceVersion": {
           "type": "integer",
@@ -18985,7 +19206,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "description": "The source version this change was decided on (from issue.readSource; 0 when the project has none yet). When given and no longer current, the change is refused issue_source_stale. Omitted, the change applies whatever came before."
+          "description": "Use the current version from issue.readSource, or 0 if the project has never had a source. Required when either the current or requested source is a provider. To switch between GitHub and a provider, select Nessa first and use the returned version for the next change. Other changes may omit the version. A stale version is refused with issue_source_stale."
         }
       },
       "description": "Choose where a project takes its issues from (issue.setSource)."
@@ -18995,6 +19216,12 @@
       "additionalProperties": false,
       "required": ["projectId", "source", "sync"],
       "properties": {
+        "availableProvider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Public identifier of the configured provider offered for this personal project by issue.readSource. It grants no access."
+        },
         "projectId": {
           "type": "string",
           "minLength": 7,
@@ -19018,6 +19245,12 @@
       "additionalProperties": false,
       "required": ["projectId"],
       "properties": {
+        "providerSourceVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page."
+        },
         "owner": {
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
@@ -19030,7 +19263,7 @@
           "description": "The project (channel): default for the default channel."
         }
       },
-      "description": "Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub."
+      "description": "Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. With providerSourceVersion, poll one shareable provider page and return its committed outcome."
     },
     "IssueSyncResult": {
       "type": "object",

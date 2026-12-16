@@ -1,7 +1,5 @@
 use nessa_issues::application::{GithubReadRefused, LinkedError, LinkedRead};
-use nessa_issues::domain::{
-    CheckState, IssueId, LinkedIssue, PullRequest, PullState, ReviewState, Roll,
-};
+use nessa_issues::domain::{CheckState, IssueId, LinkedIssue, PullRequest, ReviewState, Roll};
 use nessa_protocol::product::generated as wire;
 
 pub(super) fn refused(refused: &GithubReadRefused) -> wire::IssueErrorCode {
@@ -26,13 +24,7 @@ fn pull(pull: &PullRequest) -> wire::IssueGithubPull {
     wire::IssueGithubPull {
         reference: pull.reference.to_string(),
         title: pull.title.clone(),
-        state: match pull.state {
-            PullState::Open => "open",
-            PullState::Draft => "draft",
-            PullState::Merged => "merged",
-            PullState::Closed => "closed",
-        }
-        .to_owned(),
+        state: pull.state.as_str().to_owned(),
         roll: match pull.roll() {
             Roll::Merged => "merged",
             Roll::Failed => "failed",

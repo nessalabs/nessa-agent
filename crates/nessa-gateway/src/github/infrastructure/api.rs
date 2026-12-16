@@ -61,6 +61,43 @@ impl GithubHttps {
             .map(|client| Self { app, client })
     }
 
+    pub async fn read_unique_repository(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+    ) -> GithubResponse {
+        self.repository_get(token, repository, kind, ReadMode::Unique)
+            .await
+    }
+
+    async fn repository_get(
+        &self,
+        token: &AccessToken,
+        repository: &GithubRepository,
+        kind: GithubReadKind,
+        mode: ReadMode<'_>,
+    ) -> GithubResponse {
+        let Ok(path) = repository.path(kind) else {
+            return GithubResponse {
+                meta: GithubAnswerMeta::default(),
+                body: Err(GithubReadFailure::InvalidAnswer),
+            };
+        };
+        let url = self.app.at(&self.app.api_url, &path);
+        let mut request = self
+            .client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .bearer_auth(token.expose());
+        if let ReadMode::Conditional(etag) = mode {
+            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
+        }
+        let sent = self.send_within(request, kind.answer_limit()).await;
+        read_response(sent, mode)
+    }
+
     async fn post_form(&self, url: String, fields: &[(&str, &str)]) -> Result<Answer, ApiFailure> {
         let body = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs(fields)
@@ -217,26 +254,13 @@ impl GithubApi for GithubHttps {
         kind: GithubReadKind,
         etag: Option<&str>,
     ) -> GithubResponse {
-        let Ok(path) = repository.path(kind) else {
-            return GithubResponse {
-                meta: GithubAnswerMeta::default(),
-                body: Err(GithubReadFailure::InvalidAnswer),
-            };
-        };
-        let url = self.app.at(&self.app.api_url, &path);
-        let mut request = self
-            .client
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .bearer_auth(token.expose());
-        if let Some(etag) = etag {
-            request = request.header(reqwest::header::IF_NONE_MATCH, etag);
-        }
-        read_response(
-            self.send_within(request, kind.answer_limit()).await,
-            etag.is_some(),
+        self.repository_get(
+            token,
+            repository,
+            kind,
+            etag.map_or(ReadMode::Standard, ReadMode::Conditional),
         )
+        .await
     }
 
     async fn read_user(&self, token: &AccessToken, read: GithubUserRead) -> GithubResponse {
@@ -250,7 +274,7 @@ impl GithubApi for GithubHttps {
         read_response(
             self.send_within(request, GithubUserRead::ANSWER_LIMIT)
                 .await,
-            false,
+            ReadMode::Standard,
         )
     }
 
@@ -307,10 +331,17 @@ fn write_response(sent: Result<Answer, Failed>) -> GithubResponse {
     }
 }
 
-fn read_response(sent: Result<Answer, Failed>, sent_etag: bool) -> GithubResponse {
+#[derive(Clone, Copy)]
+enum ReadMode<'a> {
+    Standard,
+    Conditional(&'a str),
+    Unique,
+}
+
+fn read_response(sent: Result<Answer, Failed>, mode: ReadMode<'_>) -> GithubResponse {
     match sent {
         Ok(answer) => GithubResponse {
-            body: conditional_answer(&answer, sent_etag),
+            body: conditional_answer(&answer, mode),
             meta: answer.meta,
         },
         Err(Failed { failure, meta }) => GithubResponse {
@@ -325,11 +356,14 @@ fn read_response(sent: Result<Answer, Failed>, sent_etag: bool) -> GithubRespons
     }
 }
 
-fn conditional_answer(answer: &Answer, sent_etag: bool) -> Result<GithubBody, GithubReadFailure> {
-    if answer.status == 304 && sent_etag {
+fn conditional_answer(
+    answer: &Answer,
+    mode: ReadMode<'_>,
+) -> Result<GithubBody, GithubReadFailure> {
+    if answer.status == 304 && matches!(mode, ReadMode::Conditional(_)) {
         return Ok(GithubBody::NotModified);
     }
-    repository_answer(answer).map(|value| GithubBody::Fresh {
+    repository_answer(answer, mode).map(|value| GithubBody::Fresh {
         value,
         bytes: answer.body.len(),
     })
@@ -338,9 +372,17 @@ fn conditional_answer(answer: &Answer, sent_etag: bool) -> Result<GithubBody, Gi
 /// What a repository read's answer means. A 403 is a rate limit when
 /// GitHub says so in its headers or names a rate limit in its message
 /// (the secondary limit), and a refused sign-in otherwise.
-fn repository_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
+fn repository_answer(answer: &Answer, mode: ReadMode<'_>) -> Result<Value, GithubReadFailure> {
     match answer.status {
-        200 => serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer),
+        200 => match mode {
+            ReadMode::Unique => std::str::from_utf8(&answer.body)
+                .ok()
+                .and_then(|text| nessa_protocol::protocol::unique_value(text).ok())
+                .ok_or(GithubReadFailure::InvalidAnswer),
+            ReadMode::Standard | ReadMode::Conditional(_) => {
+                serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
+            }
+        },
         403 if answer.rate_limited || names_rate_limit(&answer.body) => {
             Err(GithubReadFailure::RateLimited)
         }
@@ -360,7 +402,7 @@ fn write_answer(answer: &Answer) -> Result<Value, GithubReadFailure> {
             serde_json::from_slice(&answer.body).map_err(|_| GithubReadFailure::InvalidAnswer)
         }
         204 => Ok(Value::Null),
-        _ => repository_answer(answer),
+        _ => repository_answer(answer, ReadMode::Standard),
     }
 }
 
@@ -655,11 +697,28 @@ mod tests {
     }
 
     #[test]
-    fn repository_reads_refuse_redirects_errors_and_malformed_answers() {
+    fn provider_reads_require_unique_keys_and_share_repository_statuses() {
+        let duplicate = || Answer {
+            body: br#"{"private":true,"private":false}"#.to_vec(),
+            ..answer(200, json!({}))
+        };
         assert_eq!(
-            repository_answer(&answer(200, json!({"id":7}))),
-            Ok(json!({"id":7}))
+            read_response(Ok(duplicate()), ReadMode::Unique).body,
+            Err(GithubReadFailure::InvalidAnswer)
         );
+        assert!(
+            matches!(read_response(Ok(duplicate()), ReadMode::Standard).body, Ok(GithubBody::Fresh { value, .. }) if value == json!({"private":false}))
+        );
+        for status in [200, 304, 403, 404, 429, 500] {
+            let read = |mode| read_response(Ok(answer(status, json!({"id":7}))), mode).body;
+            assert_eq!(read(ReadMode::Unique), read(ReadMode::Standard));
+        }
+    }
+
+    #[test]
+    fn repository_reads_refuse_redirects_errors_and_malformed_answers() {
+        let standard = |a: &Answer| repository_answer(a, ReadMode::Standard);
+        assert_eq!(standard(&answer(200, json!({"id":7}))), Ok(json!({"id":7})));
         for (status, failure) in [
             (301, GithubReadFailure::Moved),
             (302, GithubReadFailure::Moved),
@@ -671,24 +730,24 @@ mod tests {
             (429, GithubReadFailure::RateLimited),
             (502, GithubReadFailure::Unreachable),
         ] {
-            assert_eq!(repository_answer(&answer(status, json!({}))), Err(failure));
+            assert_eq!(standard(&answer(status, json!({}))), Err(failure));
         }
         assert_eq!(
-            repository_answer(&Answer {
+            standard(&Answer {
                 rate_limited: true,
                 ..answer(403, json!({"message": "Forbidden"}))
             }),
             Err(GithubReadFailure::RateLimited)
         );
         assert_eq!(
-            repository_answer(&answer(
+            standard(&answer(
                 403,
                 json!({"message": "You have exceeded a secondary rate limit."})
             )),
             Err(GithubReadFailure::RateLimited)
         );
         assert_eq!(
-            repository_answer(&Answer {
+            standard(&Answer {
                 body: b"not JSON".to_vec(),
                 ..answer(200, json!({}))
             }),
@@ -699,11 +758,11 @@ mod tests {
     #[test]
     fn a_304_is_not_modified_only_when_an_etag_was_sent() {
         assert_eq!(
-            conditional_answer(&answer(304, json!({})), true),
+            conditional_answer(&answer(304, json!({})), ReadMode::Conditional("etag")),
             Ok(GithubBody::NotModified)
         );
         assert_eq!(
-            conditional_answer(&answer(304, json!({})), false),
+            conditional_answer(&answer(304, json!({})), ReadMode::Standard),
             Err(GithubReadFailure::InvalidAnswer)
         );
     }
@@ -720,7 +779,7 @@ mod tests {
                 meta: spent.clone(),
                 ..answer(200, json!([]))
             }),
-            false,
+            ReadMode::Standard,
         );
         assert_eq!(response.meta, spent);
         let too_large = read_response(
@@ -728,7 +787,7 @@ mod tests {
                 failure: ApiFailure::TooLarge,
                 meta: spent.clone(),
             }),
-            false,
+            ReadMode::Standard,
         );
         assert_eq!(too_large.meta, spent);
         assert_eq!(too_large.body, Err(GithubReadFailure::TooLarge));

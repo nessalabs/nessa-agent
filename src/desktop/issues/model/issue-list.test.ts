@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { IssueStatusId } from "./board"
-import { listOrder, listRows, matches, tabCounts, type ListedIssue } from "./issue-list"
+import {
+  listOrder,
+  listRows,
+  matches,
+  providerFields,
+  tabCounts,
+  type ListedIssue,
+} from "./issue-list"
 
 type Card = ListedIssue & { status: IssueStatusId; waiting?: boolean }
 
@@ -59,6 +66,23 @@ describe("the issue list", () => {
       [true, false],
       [false, false],
       [false, true],
+    ])
+  })
+
+  it("keeps structured workflow data out of the board and search", () => {
+    const task = card(1, "todo", {
+      number: undefined,
+      labels: ["reliability"],
+      native: '{"projectStatus":null}',
+    })
+    expect(providerFields(task)).toEqual(["reliability"])
+    expect(matches(task, "Todo reliability")).toBe(true)
+    expect(matches(task, "projectStatus")).toBe(false)
+    expect(matches(task, "reliability")).toBe(true)
+    expect(providerFields({ ...task, native: '["state"]' })).toEqual(["reliability"])
+    expect(providerFields({ ...task, native: "[QA] Pending" })).toEqual([
+      "[QA] Pending",
+      "reliability",
     ])
   })
 

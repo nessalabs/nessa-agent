@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react"
+import type { ProviderBoard } from "@nessa/client"
+import { watchProviderReview } from "../application/usecases/watch-provider-review"
 import { useStore } from "react-redux"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import type { IssueStatusId } from "../model/board"
@@ -34,6 +36,12 @@ type IssuesStore = {
 
 export interface IssuesController {
   readonly available: boolean
+  watchReview(
+    project: string,
+    board: ProviderBoard,
+    issueId: string,
+    withdraw: () => void,
+  ): () => void
   gateway(project: string): IssuesGateway | undefined
   gatewayById(gatewayId: string): IssuesGateway | undefined
   follow(project: string, refused?: (issueId: string, error: unknown) => void): () => void
@@ -57,6 +65,10 @@ const noSheet: GithubSheetReader = {
 const unavailable: IssuesController = {
   github: noSheet,
   available: false,
+  watchReview: (_project, _board, _issue, withdraw) => {
+    withdraw()
+    return () => undefined
+  },
   gateway: () => undefined,
   gatewayById: () => undefined,
   follow: () => () => undefined,
@@ -95,6 +107,15 @@ export function createIssuesController(
   }
   return {
     available: true,
+    watchReview: (project, board, issue, withdraw) =>
+      watchProviderReview(
+        timers,
+        () => gateway(project),
+        project,
+        board,
+        issue,
+        withdraw,
+      ),
     github,
     gateway,
     gatewayById: (gatewayId) => source.gateway(gatewayId),
@@ -146,7 +167,7 @@ export function createIssuesController(
       const projectGateway = gateway(project)
       const source = selectSourceKind(store.getState(), project)
       const made =
-        !projectGateway || !source || source === "unreadable"
+        !projectGateway || !source || source === "unreadable" || source === "provider"
           ? ({ made: "not-movable" } as const)
           : await moveCard(
               {

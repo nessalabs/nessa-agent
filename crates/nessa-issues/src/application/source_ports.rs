@@ -7,6 +7,7 @@ use std::{future::Future, pin::Pin};
 pub enum SourceKind {
     Nessa,
     Github(GithubSource),
+    Provider(uuid::Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +77,7 @@ impl From<SourceError> for SyncOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceRow {
+    pub provider_revision: Option<u64>,
     pub kind: SourceKind,
     pub state: SourceState,
     pub version: u64,
@@ -100,6 +102,17 @@ pub struct Scan {
 }
 
 impl Scan {
+    pub fn advance(&mut self, page: &ChangedPage, boundary_moved: bool) -> bool {
+        if boundary_moved {
+            self.offset = 0;
+            self.last = None;
+        } else {
+            self.offset = self.offset.saturating_add(page.listed);
+            self.last = page.last.or(self.last);
+        }
+        page.full || boundary_moved
+    }
+
     pub fn watermark(&self) -> i64 {
         self.floor.map_or(self.began, |floor| floor.min(self.began))
     }
@@ -142,6 +155,16 @@ pub enum Fenced {
 pub struct SourceStale;
 
 pub trait SourceStore: Send + Sync {
+    fn checkpoint(
+        &self,
+        binding: super::provider::Binding,
+    ) -> IssueFuture<'_, super::provider::Checkpoint>;
+    fn apply_page(
+        &self,
+        binding: super::provider::Binding,
+        before: super::provider::Checkpoint,
+        page: super::provider::ShareablePage,
+    ) -> IssueFuture<'_, ()>;
     fn source(&self, owner: Owner, project: ProjectId) -> IssueFuture<'_, Option<SourceRow>>;
 
     fn put_source(

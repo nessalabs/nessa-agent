@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { Provider } from "react-redux"
+import { expect, it, vi } from "vitest"
+import type { ProviderBoard } from "@nessa/client"
+import { fakeSource, testIndex, testStore } from "../../workspace/testing"
+import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
+import type { IssuesGateway } from "../application/ports"
+import type { SourceSeen } from "../model/issue-source"
+import { IssuesProvider } from "./issues-context"
+import { useProviderCards } from "./provider-cards"
+
+const source: SourceSeen = { kind: "provider", version: 4, sync: { state: "idle" } }
+const card = {
+  issueId: "first",
+  title: "old",
+  status: "review" as const,
+  native: "Pending",
+  labels: [],
+}
+const board: ProviderBoard = { sourceVersion: 4, more: false, issues: [card] }
+const review = {
+  title: "private",
+  lifecycle: "open" as const,
+  revisionCount: 1,
+  snapshotId: "bound-v1",
+  revisions: [{ files: [] }],
+}
+
+it.each(["allowed", "denied", "superseded by sync"])(
+  "after review withdrawal, fresh board %s",
+  async (access) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const root = createRoot(document.createElement("div"))
+    try {
+      const store = testStore(fakeSource(testIndex()))
+      let resolve!: (board: ProviderBoard) => void
+      let reject!: (failure: Error) => void
+      const recovery = new Promise<ProviderBoard>((yes, no) => {
+        resolve = yes
+        reject = no
+      })
+      const read = vi
+        .fn<NonNullable<IssuesGateway["providerBoard"]>>()
+        .mockResolvedValueOnce(board)
+        .mockResolvedValueOnce({ ...board, issues: [{ ...card, reviews: [review] }] })
+        .mockRejectedValueOnce(new Error("unavailable"))
+        .mockReturnValue(recovery)
+      const gateway = { ...inMemoryIssues(), providerBoard: read }
+      let check!: () => void
+      const timers = {
+        now: () => 0,
+        after: (_delay: number, run: () => void) => {
+          check = run
+          return () => undefined
+        },
+      }
+      let cards!: ReturnType<typeof useProviderCards>
+      function Probe() {
+        cards = useProviderCards("desktop", 1, source)
+        return null
+      }
+      await act(async () =>
+        root.render(
+          <Provider store={store}>
+            <IssuesProvider
+              source={{ gateway: () => gateway }}
+              timers={timers}
+              newId={() => "id"}
+            >
+              <Probe />
+            </IssuesProvider>
+          </Provider>,
+        ),
+      )
+      await act(async () => cards.reviews("first"))
+      expect(cards.detail?.reviews).toEqual([review])
+      const syncing = access === "superseded by sync"
+      await act(async () => {
+        check()
+        if (syncing) cards.sync()
+      })
+      expect(cards.detail).toBeUndefined()
+      expect(cards.board).toBeUndefined()
+      expect(cards.pending).toBe(true)
+      expect(read).toHaveBeenLastCalledWith("desktop", 4, syncing, undefined)
+      if (access !== "denied") {
+        const fresh = { ...board, issues: [{ ...card, title: "fresh" }] }
+        await act(async () => resolve(fresh))
+        expect(cards.board).toEqual(fresh)
+      } else {
+        await act(async () => reject(new Error("unavailable")))
+        expect(cards.board).toBeUndefined()
+        expect(cards.failed).toBe("board")
+      }
+      expect(cards.detail).toBeUndefined()
+      expect(read).toHaveBeenCalledTimes(4)
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  },
+)

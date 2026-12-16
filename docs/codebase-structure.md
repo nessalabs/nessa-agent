@@ -33,6 +33,25 @@ Desktop gateway service-label ownership is described in
 [desktop host ownership](design/desktop-host-ownership.md); its application lease
 precedes macOS recovery and shared writes, separate from registration locking.
 
+## Issue provider discovery
+
+[Product dispatch](../crates/nessa-gateway/src/product/provider_probe.rs)
+owns admission and delivery of the [provider probe](../protocol/providers/README.md#gateway-probe).
+The [provider host](../crates/nessa-gateway/src/providers/mod.rs) validates the
+handshake. Its local adapter and the local team host share the
+[supervised process adapter](../crates/nessa-gateway/src/core/infrastructure/process.rs).
+The [socket tests](../crates/nessa-gateway/tests/product/socket/subscriptions/provider_probe.rs)
+launch a synthetic child and exercise admission and revocation.
+
+The opt-in [GitHub issue adapter](../crates/nessa-server/src/composition/issues/provider/process.rs)
+runs separately. It shares the [projection and cursor](../crates/nessa-server/src/composition/issues/provider.rs)
+with the GitHub handoff tests. Its credential and HTTP fixture stay outside
+the gateway. The [HTTP tests](../crates/nessa-server/tests/composition/github_http.rs)
+exercise the existing GitHub transport with synthetic responses.
+The [review mapper](../crates/nessa-server/src/composition/issues/provider/review.rs)
+projects [captured GitHub review data](../crates/nessa-server/tests/composition/github-review.json)
+into the same read-only review model as other providers.
+
 ## Today
 
 Nessa has a Rust desktop host (window, tray, settings, OS integration), a React

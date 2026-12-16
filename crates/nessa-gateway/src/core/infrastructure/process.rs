@@ -6,7 +6,7 @@ use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::providers::HarnessProcess;
 use nessa_sdk::infrastructure::harness_process::SupervisedHarness;
 
-pub(super) fn start(
+pub(crate) fn start(
     executable: &Path,
     arguments: &[std::ffi::OsString],
     workspace: &Path,

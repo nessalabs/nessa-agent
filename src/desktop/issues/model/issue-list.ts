@@ -1,4 +1,4 @@
-import type { IssueStatusId } from "./board"
+import { statusLabels, type IssueStatusId } from "./board"
 
 export const issueTabs = [
   { id: "active", label: "Active" },
@@ -40,20 +40,41 @@ const groupOrder: readonly IssueGroupId[] = [
 
 export interface ListedIssue {
   readonly issueId: string
-  readonly number: number
+  readonly number?: number
+  readonly native?: string
+  readonly status?: IssueStatusId
   readonly title: string
   readonly labels: readonly string[]
-  readonly updatedAt: number
+  readonly updatedAt?: number
 }
 
 export function inTab(tab: IssueTab, status: string): boolean {
   return (tabStatuses[tab] as readonly string[]).includes(status)
 }
 
+export function providerFields(
+  card: Pick<ListedIssue, "native" | "labels">,
+): readonly string[] {
+  const state = card.native?.trim()
+  if (!state) return card.labels
+  if (state.startsWith("{") || state.startsWith("[")) {
+    try {
+      JSON.parse(state)
+      return card.labels
+    } catch {
+      return [state, ...card.labels]
+    }
+  }
+  return [state, ...card.labels]
+}
+
 export function matches(card: ListedIssue, query: string): boolean {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return true
-  const text = `${card.title} ${card.labels.join(" ")} #${card.number}`.toLowerCase()
+  const fields =
+    card.number === undefined ? providerFields(card) : [...card.labels, `#${card.number}`]
+  const status = card.number === undefined && card.status ? statusLabels[card.status] : ""
+  const text = [card.title, status, ...fields].join(" ").toLowerCase()
   return words.every((word) => text.includes(word))
 }
 
@@ -93,7 +114,9 @@ export function listRows<C extends ListedIssue>(
     const held = groups.get(group)
     if (!held?.length) continue
     held.sort(
-      (a, b) => b.card.updatedAt - a.card.updatedAt || b.card.number - a.card.number,
+      (a, b) =>
+        (b.card.updatedAt ?? 0) - (a.card.updatedAt ?? 0) ||
+        (b.card.number ?? 0) - (a.card.number ?? 0),
     )
     if (headed) rows.push({ kind: "group", group, count: held.length })
     held.forEach(({ card, status }, index) =>

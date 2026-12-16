@@ -1,0 +1,405 @@
+use super::issues::requested_owner;
+use super::provider_probe::{guarded, project_admission, Purpose};
+use super::socket::{admit_now, bounded_success, failure};
+use super::state::ProductRouteState;
+use crate::providers::{
+    board::{Job, Scope},
+    ClosePhase, SyncPhase,
+};
+use nessa_auth::application::{
+    owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
+};
+use nessa_issues::application::{provider::Binding, Making};
+use nessa_protocol::product::generated::{
+    product_method, IssueSyncStatus, ProviderBoard, ProviderCloseOutcome, ProviderCloseParams,
+    ProviderCloseResult,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+const UNAVAILABLE: &str = "issues_unavailable";
+type Guards = (
+    AccessHold,
+    OwnersSteady,
+    Making,
+    Option<crate::providers::Permit>,
+);
+enum ResultView {
+    Synced(IssueSyncStatus),
+    Closed(ProviderCloseOutcome),
+    Read(ProviderBoard, Box<Guards>),
+}
+
+async fn execute(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    id: &str,
+    params: &Value,
+    method: &'static str,
+    operation: Uuid,
+    socket: Option<(&std::sync::Weak<()>, u64)>,
+) -> Result<ResultView, &'static str> {
+    let probe = state
+        .provider_probe
+        .as_ref()
+        .filter(|p| p.matches(session))
+        .ok_or(UNAVAILABLE)?;
+    let bound = probe
+        .binding
+        .as_ref()
+        .filter(|b| b.durable)
+        .ok_or(UNAVAILABLE)?;
+    let version = params["providerSourceVersion"]
+        .as_u64()
+        .ok_or("invalid_request")?;
+    let mut expected = json!({"projectId":bound.project.as_str(),"providerSourceVersion":version});
+    let reviews = params["providerReviewsFor"]
+        .as_str()
+        .filter(|_| method == product_method::ISSUE_LIST);
+    if let Some(issue) = reviews {
+        expected["providerReviewsFor"] = json!(issue);
+    }
+    let close = if method == product_method::PROVIDERS_CLOSE_ISSUE {
+        let request = serde_json::from_value::<ProviderCloseParams>(params.clone())
+            .map_err(|_| "invalid_request")?;
+        expected["issueId"] = json!(request.issue_id);
+        expected["closeToken"] = json!(request.close_token);
+        Some(request)
+    } else {
+        None
+    };
+    if params != &expected {
+        return Err("invalid_request");
+    }
+    let binding = Binding {
+        owner: requested_owner(session, None).ok_or("forbidden")?,
+        project: bound.project.clone(),
+        registration: bound.registration,
+        version,
+    };
+    let purpose = Purpose::Board(
+        version,
+        binding.registration,
+        if reviews.is_some() {
+            product_method::CHANGES_READ
+        } else {
+            method
+        },
+    );
+    let sources = state
+        .issues
+        .as_ref()
+        .and_then(|s| s.sources())
+        .ok_or(UNAVAILABLE)?;
+    let (_, initial) = project_admission(state, session, id, &binding.project, purpose).await?;
+    let initial = initial.ok_or("forbidden")?;
+    if socket.is_some_and(|(_, revision)| revision != initial.revision) {
+        return Err("forbidden");
+    }
+    let before = sources
+        .checkpoint(binding.clone())
+        .await
+        .map_err(|_| UNAVAILABLE)?;
+    let mut job = if let Some(request) = &close {
+        Job::close(probe, &before, request).map_err(|_| UNAVAILABLE)?
+    } else if method == product_method::ISSUE_SYNC {
+        Job::Poll {
+            cursor: before.cursor.clone(),
+            credential: session.context().credential_id().as_str().to_owned(),
+        }
+    } else {
+        if before.cursor.is_none() {
+            return Err(UNAVAILABLE);
+        }
+        Job::Read(before.clone(), reviews.map(str::to_owned))
+    };
+    let authorize = || async {
+        let (caller, snapshot) = project_admission(state, session, id, &binding.project, purpose)
+            .await
+            .ok()?;
+        if snapshot?.revision != initial.revision
+            || sources.checkpoint(binding.clone()).await.ok()? != before
+        {
+            return None;
+        }
+        if close.is_some() {
+            socket?.0.upgrade()?;
+        }
+        Some(caller)
+    };
+    let dispatched = std::sync::atomic::AtomicBool::new(false);
+    let fence = |mutate: bool| {
+        let (close, binding, initial, before, dispatched) =
+            (&close, &binding, &initial, &before, &dispatched);
+        async move {
+            let request = close.as_ref()?;
+            let (access, steady) =
+                guarded(state, session, id, &binding.project, purpose, Some(initial))
+                    .await
+                    .ok()?;
+            let turn = sources
+                .making(binding.owner.clone(), binding.project.clone())
+                .await;
+            if sources.checkpoint(binding.clone()).await.ok()? != *before {
+                return None;
+            }
+            probe
+                .close_record(
+                    operation,
+                    session,
+                    if mutate {
+                        ClosePhase::Pending(request.close_token.clone())
+                    } else {
+                        ClosePhase::Receipt(request.close_token.clone())
+                    },
+                    state.clock.as_ref(),
+                )
+                .await
+                .ok()?;
+            authorize().await?;
+            dispatched.store(true, std::sync::atomic::Ordering::Release);
+            Some((access, steady, turn))
+        }
+    };
+    let ran = probe
+        .run(
+            session,
+            state.clock.as_ref(),
+            authorize(),
+            async {
+                admit_now(state, session, product_method::PROVIDERS_PROBE)
+                    .await
+                    .ok()
+            },
+            &mut job,
+            Some(Scope {
+                operation,
+                fence: &|mutate| Box::pin(fence(mutate)),
+                admitted: &|| Box::pin(async { authorize().await.is_some() }),
+            }),
+        )
+        .await;
+    if dispatched.load(std::sync::atomic::Ordering::Acquire) && !matches!(ran, Ok(Some(_))) {
+        return Ok(ResultView::Closed(ProviderCloseOutcome::Unknown));
+    }
+    let permit = ran.map_err(|_| UNAVAILABLE)?.ok_or(UNAVAILABLE)?;
+    if let Job::Closed(outcome) = job {
+        return Ok(ResultView::Closed(outcome));
+    }
+    let (access, steady) = guarded(
+        state,
+        session,
+        id,
+        &binding.project,
+        purpose,
+        Some(&initial),
+    )
+    .await?;
+    let turn = sources
+        .making(binding.owner.clone(), binding.project.clone())
+        .await;
+    match job {
+        Job::Page(page) => {
+            sources
+                .apply_page(binding.clone(), before, page)
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+            let view = sources
+                .view(binding.owner, binding.project)
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+            Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+        }
+        Job::Cards(issues)
+            if sources.checkpoint(binding).await.map_err(|_| UNAVAILABLE)? == before =>
+        {
+            Ok(ResultView::Read(
+                ProviderBoard {
+                    source_version: version,
+                    more: before.more,
+                    issues,
+                },
+                Box::new((access, steady, turn, Some(permit))),
+            ))
+        }
+        _ => Err(UNAVAILABLE),
+    }
+}
+
+pub(super) async fn sync(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: &RequestFrame,
+) -> Result<IssueSyncStatus, &'static str> {
+    let state = state.clone();
+    let session = session.clone();
+    let id = frame.id.clone();
+    let params = frame.params.clone();
+    tokio::spawn(async move {
+        let probe = state
+            .provider_probe
+            .as_ref()
+            .filter(|p| p.matches(&session))
+            .ok_or(UNAVAILABLE)?;
+        let operation = Uuid::new_v4();
+        let journal = |phase| probe.journal(operation, &session, phase, state.clock.as_ref());
+        journal(SyncPhase::Started).await.map_err(|_| UNAVAILABLE)?;
+        let result = execute(
+            &state,
+            &session,
+            &id,
+            &params,
+            product_method::ISSUE_SYNC,
+            operation,
+            None,
+        )
+        .await;
+        let phase = if matches!(result, Ok(ResultView::Synced(_))) {
+            SyncPhase::Committed
+        } else {
+            SyncPhase::Unconfirmed
+        };
+        journal(phase).await.map_err(|_| UNAVAILABLE)?;
+        match result? {
+            ResultView::Synced(status) => Ok(status),
+            _ => Err(UNAVAILABLE),
+        }
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
+}
+
+pub(super) struct Ticket {
+    pub state: ProductRouteState,
+    pub session: AuthenticatedSession,
+    pub params: Value,
+    pub close: Option<Box<nessa_auth::application::ports::AccessSnapshot>>,
+    pub response: ResponseFrame,
+}
+
+impl Ticket {
+    pub(super) async fn deliver(self) -> (OutgoingMessage, Option<Guards>) {
+        let Self {
+            state,
+            session,
+            params,
+            close,
+            mut response,
+        } = self;
+        let id = response.id.clone();
+        let result = tokio::spawn(async move {
+            if let Some(snapshot) = close {
+                let probe = state
+                    .provider_probe
+                    .as_ref()
+                    .filter(|p| p.matches(&session))
+                    .ok_or(UNAVAILABLE)?;
+                let bound = probe.binding.as_ref().ok_or(UNAVAILABLE)?;
+                let binding = Binding {
+                    owner: requested_owner(&session, None).ok_or("forbidden")?,
+                    project: bound.project.clone(),
+                    registration: bound.registration,
+                    version: params["providerSourceVersion"]
+                        .as_u64()
+                        .ok_or(UNAVAILABLE)?,
+                };
+                let purpose = Purpose::Board(
+                    binding.version,
+                    binding.registration,
+                    product_method::PROVIDERS_CLOSE_ISSUE,
+                );
+                let (access, steady) = guarded(
+                    &state,
+                    &session,
+                    &response.id,
+                    &binding.project,
+                    purpose,
+                    Some(&snapshot),
+                )
+                .await?;
+                let sources = state
+                    .issues
+                    .as_ref()
+                    .and_then(|s| s.sources())
+                    .ok_or(UNAVAILABLE)?;
+                let turn = sources
+                    .making(binding.owner.clone(), binding.project.clone())
+                    .await;
+                sources.checkpoint(binding).await.map_err(|_| UNAVAILABLE)?;
+                return Ok((
+                    OutgoingMessage::Response(response),
+                    Some((access, steady, turn, None)),
+                ));
+            }
+            let ResultView::Read(board, guards) = execute(
+                &state,
+                &session,
+                &response.id,
+                &params,
+                product_method::ISSUE_LIST,
+                Uuid::new_v4(),
+                None,
+            )
+            .await?
+            else {
+                return Err(UNAVAILABLE);
+            };
+            let mut payload = response.payload.take().ok_or(UNAVAILABLE)?;
+            payload["providerBoard"] = serde_json::to_value(board).map_err(|_| UNAVAILABLE)?;
+            Ok((bounded_success(&response.id, &payload), Some(*guards)))
+        })
+        .await;
+        match result {
+            Ok(Ok(answer)) => answer,
+            Ok(Err(code)) => (failure(&id, code), None),
+            Err(_) => (failure(&id, UNAVAILABLE), None),
+        }
+    }
+}
+
+pub(super) async fn close(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+    connected: std::sync::Weak<()>,
+    revision: u64,
+) -> OutgoingMessage {
+    let state = state.clone();
+    let session = session.clone();
+    let id = frame.id.clone();
+    let task = tokio::spawn(async move {
+        let probe = state
+            .provider_probe
+            .as_ref()
+            .filter(|p| p.matches(&session))
+            .ok_or(UNAVAILABLE)?;
+        let operation = Uuid::new_v4();
+        let record = |phase| probe.close_record(operation, &session, phase, state.clock.as_ref());
+        record(ClosePhase::Started).await.map_err(|_| UNAVAILABLE)?;
+        let result = execute(
+            &state,
+            &session,
+            &frame.id,
+            &frame.params,
+            product_method::PROVIDERS_CLOSE_ISSUE,
+            operation,
+            Some((&connected, revision)),
+        )
+        .await;
+        let phase = match &result {
+            Ok(ResultView::Closed(outcome)) => ClosePhase::Finished(*outcome),
+            _ => ClosePhase::Denied,
+        };
+        record(phase).await.map_err(|_| UNAVAILABLE)?;
+        match result? {
+            ResultView::Closed(outcome) => Ok(ProviderCloseResult { outcome }),
+            _ => Err(UNAVAILABLE),
+        }
+    });
+    match task.await {
+        Ok(Ok(result)) => super::socket::success(&id, &result),
+        Ok(Err(code)) => failure(&id, code),
+        Err(_) => failure(&id, UNAVAILABLE),
+    }
+}

@@ -487,6 +487,7 @@ impl Call<'_> {
             cards.push((issue.change_seq, shown.then(|| wire_card(issue))));
         }
         let mut result = wire::IssueListResult {
+            provider_board: None,
             issues: Vec::new(),
             before: None,
             head: wire_cursor(&page.head),

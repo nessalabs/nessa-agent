@@ -8,7 +8,8 @@ import {
   type KanbanAcceptsMove,
   type KanbanMove,
 } from "@nessa-ui/react/kanban"
-import type { IssueCard } from "@nessa/client"
+import { ProviderMeta } from "./provider-cards"
+import type { IssueCard, ProviderBoardCard } from "@nessa/client"
 import {
   boardCardHeight,
   boardColumns,
@@ -32,6 +33,8 @@ export function cardsByColumn(copy: IssuesCopy): Record<string, IssueCard[]> {
 }
 
 export function IssuesBoard({
+  partial = false,
+  providerCards = [],
   project,
   copy,
   tracked,
@@ -39,6 +42,8 @@ export function IssuesBoard({
   onMove,
   onOpen,
 }: {
+  partial?: boolean
+  providerCards?: readonly ProviderBoardCard[]
   project: string
   copy: IssuesCopy
   tracked: boolean
@@ -70,7 +75,8 @@ export function IssuesBoard({
       }}
     >
       {boardColumns.map((column) => {
-        const cards = columns[column.id] ?? []
+        const external = providerCards.filter((card) => card.status === column.id)
+        const cards = [...(columns[column.id] ?? []), ...external]
         return (
           <KanbanColumn
             key={column.id}
@@ -82,7 +88,9 @@ export function IssuesBoard({
             <div className="issues-column-head">
               <StatusRing status={column.id} />
               <span className="issues-column-name">{column.label}</span>
-              <span className="issues-column-count nessa-count">{cards.length}</span>
+              {!partial ? (
+                <span className="issues-column-count nessa-count">{cards.length}</span>
+              ) : null}
             </div>
             <KanbanColumnList
               aria-label={`${column.label} tasks`}
@@ -94,7 +102,25 @@ export function IssuesBoard({
                 const card = Object.hasOwn(copy.held, cardId)
                   ? copy.held[cardId]
                   : undefined
-                if (!card) return null
+                if (!card) {
+                  const item = external.find((each) => each.issueId === cardId)
+                  return item ? (
+                    <KanbanCard
+                      cardId={cardId}
+                      className="issue-card"
+                      aria-label={item.title}
+                      onClick={() => onOpen(cardId)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") onOpen(cardId)
+                      }}
+                    >
+                      <div className="issue-card-face">
+                        <span className="issue-card-title">{item.title}</span>
+                        <ProviderMeta card={item} />
+                      </div>
+                    </KanbanCard>
+                  ) : null
+                }
                 const pending = Object.hasOwn(copy.pending, cardId)
                 return (
                   <KanbanCard

@@ -10,6 +10,7 @@ import {
   type IssueEntryAck,
   type IssueGithubChanged,
   type IssueListResult,
+  type IssueListParams,
   type IssuePageResult,
   type IssueReadGithubResult,
   type IssueReadResult,
@@ -18,6 +19,7 @@ import {
   type IssueCounts,
   type IssueSubscribeResult,
 } from "../generated/product.js"
+import { fitsProductShape } from "./product-shape.js"
 import { validSubscriptionId } from "./subscription-validate.js"
 
 function invalid(what: string): never {
@@ -122,10 +124,32 @@ export function issueEntryAck(value: unknown): IssueEntryAck {
   }
 }
 
-export function issueList(value: unknown): IssueListResult {
+export function issueList(value: unknown, request: IssueListParams): IssueListResult {
   const item = record(value, "list")
+  const board = item.providerBoard as IssueListResult["providerBoard"]
+  if (board) whole(board.sourceVersion, "source version")
+  if (board?.sourceVersion !== request.providerSourceVersion)
+    invalid("provider source version")
+  const requested = request.providerReviewsFor
+  let found = false
+  for (const card of board?.issues ?? []) {
+    if (card.reviews === undefined) continue
+    if (found || card.issueId !== requested || !card.reviews.length)
+      invalid("linked reviews")
+    for (const review of card.reviews) {
+      whole(review.revisionCount, "revision count")
+      if (
+        review.revisions !== undefined &&
+        (!review.snapshotId || review.revisions.length !== review.revisionCount)
+      )
+        invalid("review snapshot")
+    }
+    found = true
+  }
+  if (requested !== undefined && !found) invalid("missing review answer")
   if (typeof item.more !== "boolean") invalid("list more")
   return {
+    ...(board ? { providerBoard: board } : {}),
     issues: list(item.issues, "list issues").map(issueCard),
     head: issueCursor(item.head, "list head"),
     more: item.more,
@@ -200,7 +224,8 @@ export function issueSourceChangedFrame(
   const item = record(value, "source frame")
   const projectId = text(item.projectId, "source project")
   const source = record(item.source, "source")
-  if (source.kind !== "nessa" && source.kind !== "github") invalid("source kind")
+  if (source.kind !== "nessa" && source.kind !== "github" && source.kind !== "provider")
+    invalid("source kind")
   if (source.state !== "pending" && source.state !== "armed") invalid("source state")
   if (source.repository !== undefined) text(source.repository, "source repository")
   if (source.repositoryId !== undefined)
@@ -208,6 +233,16 @@ export function issueSourceChangedFrame(
   const sync = record(item.sync, "source sync")
   if (typeof sync.state !== "string" || !syncStates.has(sync.state)) invalid("sync state")
   whole(sync.sourceVersion, "sync source version")
+  if (
+    source.kind === "provider" &&
+    (source.state !== "armed" ||
+      sync.state !== "off" ||
+      sync.sourceVersion === 0 ||
+      !fitsProductShape(source, "IssueSourceView") ||
+      source.repository !== undefined ||
+      source.repositoryId !== undefined)
+  )
+    invalid("provider source")
   return {
     projectId,
     source: source as unknown as IssueSourceChanged["source"],

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { ChangesView as ChangeReview } from "@nessa-ui/react/change-review"
+import { ChangeReview } from "../../../ui/change-review"
 import type { DiffFileText } from "@nessa-ui/react/diff-file"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FocusView } from "@nessa-ui/react/focus-view"
@@ -23,8 +23,6 @@ import { useChanges } from "../chrome/changes-source"
 import type { ViewFrame } from "./view-frame"
 
 type ChangesChatView = Extract<ChatView, { kind: "changes" }>
-
-export const changesSidebarWidth = "21rem"
 
 export function ChangesView({
   view,
@@ -112,6 +110,7 @@ function Review({
   )
   return (
     <ChangeReview
+      frame={frame}
       repository={listing.repository}
       totals={listing.totals}
       files={listing.files}
@@ -130,45 +129,24 @@ function Review({
       layout={layout}
       onLayoutChange={setLayout}
     >
-      {({ toolbar, sidebar, main }) => (
-        <FocusView
-          container={frame.container}
-          open
-          onOpenChange={(open) => {
-            if (!open) frame.onClose()
-          }}
-          title="Changes"
-          data-changes-view=""
-          data-changes-mode={view.mode}
-          sidebar={{
-            content: sidebar,
-            label: "Changed files",
-            width: changesSidebarWidth,
-            available: sidebar !== null,
-            hidden: frame.sidebarHidden,
-            onHiddenChange: frame.onSidebarHiddenChange,
-          }}
-          sideChat={frame.sideChat}
-          toolbar={toolbar}
-        >
-          {state.failure ? (
-            <div className="flex h-full min-h-0 flex-col">
-              <div
-                data-changes-failure=""
-                className="flex shrink-0 items-center gap-3 px-5 py-2"
-              >
-                <StatusLabel tone="bad">{state.failure}</StatusLabel>
-                <Button variant="outline" size="sm" onClick={retry}>
-                  Try again
-                </Button>
-              </div>
-              <div className="min-h-0 flex-1">{main}</div>
+      {(main) =>
+        state.failure ? (
+          <div className="flex h-full min-h-0 flex-col">
+            <div
+              data-changes-failure=""
+              className="flex shrink-0 items-center gap-3 px-5 py-2"
+            >
+              <StatusLabel tone="bad">{state.failure}</StatusLabel>
+              <Button variant="outline" size="sm" onClick={retry}>
+                Try again
+              </Button>
             </div>
-          ) : (
-            main
-          )}
-        </FocusView>
-      )}
+            <div className="min-h-0 flex-1">{main}</div>
+          </div>
+        ) : (
+          main
+        )
+      }
     </ChangeReview>
   )
 }

@@ -96,6 +96,8 @@ mod model_accounts;
 pub use budgets::BudgetRoutes;
 pub use model_accounts::ModelAccountRoutes;
 mod people;
+mod provider_board;
+mod provider_probe;
 mod remote;
 mod team_profiles;
 pub use issues::{

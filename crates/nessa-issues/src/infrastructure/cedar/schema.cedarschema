@@ -29,6 +29,24 @@ namespace NessaIssues {
             closed: Bool
         }
     };
+    action "closeProviderIssue" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {
+            project: String,
+            registration: String,
+            sourceVersion: Long
+        }
+    };
+    action "readProviderReviews" appliesTo {
+        principal: Person,
+        resource: Issue,
+        context: {
+            project: String,
+            registration: String,
+            sourceVersion: Long
+        }
+    };
     action "use" appliesTo {
         principal: Person,
         resource: Issue,

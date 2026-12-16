@@ -153,19 +153,27 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
   const gateway = offered ? issues.gatewayById(gatewayId) : undefined
   if (!gateway) return null
   const seen = source && source !== "unreadable" ? source : undefined
+  const external = seen?.kind === "provider"
+  const provider = seen?.availableProvider
   const chosen = seen?.kind === "github" ? seen.repository : undefined
   const busy = saving || (awaiting !== null && (seen?.version ?? -1) < awaiting)
 
   const change = (next: string) => {
     if (busy || !seen || fixed) return
     const repository = repositoryOf(next)
-    if (repository === chosen) return
+    if (next === "provider" && (!provider || external)) return
+    if (next !== "provider" && !external && repository === chosen) return
     setSaving(true)
     setSaid(null)
     gateway
       .setSource({
         project: channelId,
-        source: repository ? { kind: "github", repository } : { kind: "nessa" },
+        source:
+          next === "provider" && provider
+            ? { kind: "provider", providerId: provider }
+            : repository
+              ? { kind: "github", repository }
+              : { kind: "nessa" },
         sourceVersion: seen.version,
       })
       .then((answer) => setAwaiting(answer.sync.sourceVersion))
@@ -188,7 +196,7 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
       aria-label="Tasks"
       aria-busy={busy || undefined}
       data-channel-issues={channelId}
-      data-issue-source={seen ? (chosen ? "github" : "nessa") : "unknown"}
+      data-issue-source={seen?.kind ?? "unknown"}
     >
       <ItemRow
         label="Tasks"
@@ -197,14 +205,38 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
             ? "Where its tasks come from could not be read."
             : fixed
               ? "Nessa keeps them. This gateway can’t mirror a repository."
-              : sourceDetail(repositories, chosen)
+              : external
+                ? provider
+                  ? "Manage these tasks in the provider."
+                  : "Provider unavailable. Select Nessa to disconnect."
+                : sourceDetail(repositories, chosen)
         }
         unavailable={busy || !seen || fixed}
         control={
           <Choice
             label="Tasks from"
-            value={seen ? (chosen ? github(chosen) : nessaChoice) : undefined}
-            options={sourceOptions(repositories, chosen)}
+            value={
+              external
+                ? "provider"
+                : seen
+                  ? chosen
+                    ? github(chosen)
+                    : nessaChoice
+                  : undefined
+            }
+            options={[
+              ...(external
+                ? [{ id: nessaChoice, label: "Nessa" }]
+                : sourceOptions(repositories, chosen)),
+              ...(external || (provider && seen?.kind === "nessa")
+                ? [
+                    {
+                      id: "provider",
+                      label: provider ? "Provider · " + provider : "External provider",
+                    },
+                  ]
+                : []),
+            ]}
             onChange={change}
             placeholder="Reading…"
           />

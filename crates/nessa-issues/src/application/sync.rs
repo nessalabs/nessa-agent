@@ -191,6 +191,24 @@ impl IssueSources {
         })
     }
 
+    pub fn checkpoint(
+        &self,
+        binding: super::provider::Binding,
+    ) -> super::ports::IssueFuture<'_, super::provider::Checkpoint> {
+        self.store.checkpoint(binding)
+    }
+    pub async fn apply_page(
+        &self,
+        binding: super::provider::Binding,
+        before: super::provider::Checkpoint,
+        page: super::provider::ShareablePage,
+    ) -> Result<(), StoreError> {
+        self.store.apply_page(binding.clone(), before, page).await?;
+        self.notifier
+            .source_changed(&binding.owner, &binding.project);
+        Ok(())
+    }
+
     pub async fn making(&self, owner: Owner, project: ProjectId) -> Making {
         let key = (owner, project);
         let turn = self
@@ -298,6 +316,35 @@ impl IssueSources {
             None => SourceKind::Nessa,
             Some(repository) => SourceKind::Github(self.resolve(repository).await?),
         };
+        self.select(owner, project, kind, expected, _steady).await
+    }
+
+    pub async fn select_provider(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        registration: uuid::Uuid,
+        expected: u64,
+        steady: &OwnersSteady,
+    ) -> Result<SourceView, SourceRefused> {
+        self.select(
+            owner,
+            project,
+            SourceKind::Provider(registration),
+            Some(expected),
+            steady,
+        )
+        .await
+    }
+
+    async fn select(
+        &self,
+        owner: Owner,
+        project: ProjectId,
+        kind: SourceKind,
+        expected: Option<u64>,
+        _steady: &OwnersSteady,
+    ) -> Result<SourceView, SourceRefused> {
         let row = self
             .store
             .put_source(
@@ -352,6 +399,7 @@ impl IssueSources {
         match row.as_ref().map(|row| (&row.kind, row.state)) {
             None | Some((SourceKind::Nessa, _)) => Err(SourceRefused::NotExternal),
             Some((_, SourceState::Pending)) => Err(SourceRefused::Pending),
+            Some((SourceKind::Provider(_), _)) => Err(SourceRefused::Unavailable),
             Some(_) => {
                 self.trigger(owner.clone(), project.clone());
                 Ok(SourceView::of(row, true))
@@ -616,13 +664,8 @@ impl Run<'_> {
             }
             if moved {
                 report.rescans += 1;
-                scan.offset = 0;
-                scan.last = None;
-            } else {
-                scan.offset = scan.offset.saturating_add(changed.listed);
-                scan.last = changed.last.or(scan.last);
             }
-            let (watermark, going_on) = if changed.full || moved {
+            let (watermark, going_on) = if scan.advance(&changed, moved) {
                 (row.watermark, Some(scan))
             } else {
                 (Some(scan.watermark()), None)

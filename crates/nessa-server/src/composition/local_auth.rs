@@ -21,6 +21,7 @@ use crate::{
         },
     },
 };
+use nessa_gateway::providers::Probe;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -1038,6 +1039,9 @@ pub(super) async fn product_state(
     if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
         product = product.with_terminals(hub, host);
     }
+    if let Some(probe) = issue_provider(namespace) {
+        product = product.with_provider_probe(probe);
+    }
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
     }
@@ -1248,6 +1252,31 @@ pub(super) async fn product_state(
         deployment_secrets,
         github_app,
     })
+}
+
+fn issue_provider(namespace: &Path) -> Option<Probe> {
+    let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
+    let probe = Probe::local(
+        program,
+        std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?,
+        std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
+        std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
+        namespace.join("provider-probe-audit"),
+    )?;
+    match (
+        std::env::var_os("NESSA_ISSUE_PROVIDER_ID"),
+        std::env::var_os("NESSA_ISSUE_PROVIDER_PROJECT"),
+    ) {
+        (None, None) => Some(probe),
+        (Some(id), Some(project)) => {
+            let bound = probe.for_project(id.into_string().ok()?, project.to_str()?)?;
+            match std::env::var_os("NESSA_ISSUE_PROVIDER_INSTANCE") {
+                None => Some(bound),
+                Some(value) => bound.persistent(value.to_str()?),
+            }
+        }
+        _ => None,
+    }
 }
 
 /// What the readiness probe is given to ask about, for every agent it should

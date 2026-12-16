@@ -71,7 +71,7 @@ struct Feed {
     incarnation: String,
     position: u64,
     told: u64,
-    told_source: Option<serde_json::Value>,
+    told_source: Option<(serde_json::Value, Option<u64>)>,
     told_counts: Option<Vec<(String, u64)>>,
     hidden: HashSet<ProjectId>,
     github_position: u64,
@@ -434,8 +434,10 @@ impl Feed {
             source: source_view(&view),
             sync: sync_status(&view),
         };
-        let told =
-            serde_json::to_value((&event.source, &event.sync)).map_err(|_| Stop::SourceClosed)?;
+        let told = (
+            serde_json::to_value((&event.source, &event.sync)).map_err(|_| Stop::SourceClosed)?,
+            view.row.as_ref().and_then(|row| row.provider_revision),
+        );
         if self.told_source.as_ref() == Some(&told) {
             return Ok(());
         }

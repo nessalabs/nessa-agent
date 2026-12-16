@@ -4804,6 +4804,42 @@ export interface DevicesListResult {
   /** Where this gateway's native listener, which paired devices dial, is bound: host:port, [v6]:port for IPv6. Absent while native linking is off. A loopback host means only this machine can reach it. */
   listening?: string
 }
+/** Select the configured project binding for a supervised handshake. */
+export interface ProviderProjectBinding {
+  /** The project on the caller's personal board. */
+  projectId: string
+  /** Public registration identifier configured on this gateway. It cannot select a program or scope. */
+  providerId: string
+}
+/** Request done for a version of a provider issue. A repeat checks the receipt. */
+export interface ProviderCloseParams {
+  projectId: string
+  providerSourceVersion: number
+  issueId: string
+  closeToken: string
+}
+export const ProviderCloseOutcome = {
+  Applied: "applied",
+  Conflict: "conflict",
+  Unknown: "unknown",
+  Unapplied: "unapplied",
+} as const
+export type ProviderCloseOutcome =
+  (typeof ProviderCloseOutcome)[keyof typeof ProviderCloseOutcome]
+/** Reconcile unknown outcomes upstream. Sync to refresh the board. */
+export interface ProviderCloseResult {
+  outcome: ProviderCloseOutcome
+}
+/** Check one registration without changing the board source. */
+export interface ProviderProbeParams {
+  /** Required for a project-bound registration. Omit for an unbound registration. */
+  binding?: ProviderProjectBinding
+}
+/** The result of a single supervised issue provider handshake. This conveys no authorization to read or sync. */
+export interface ProviderProbeResult {
+  /** The configured provider reported read support for a shareable scope. */
+  readable: boolean
+}
 /** Result of server.activity: what runs on this gateway now, whoever started it. Every other list is scoped to the caller's own conversations and terminals; this one counts all of them, so a cloud box is never put to sleep under work another credential started. */
 export interface ServerActivityResult {
   /** True while any count below is above zero. */
@@ -7296,6 +7332,10 @@ export interface IssueCreateResult {
 }
 /** Which of the caller's issues to list (issue.list), most recently changed first, a page at a time. */
 export interface IssueListParams {
+  /** With providerSourceVersion only, request a fresh projection of linked review metadata for one board issue ID. Absent and inaccessible links are indistinguishable. */
+  providerReviewsFor?: string
+  /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
+  providerSourceVersion?: number
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** Only this project's issues. */
@@ -7307,8 +7347,76 @@ export interface IssueListParams {
   /** Continue below this cursor: the before of the page before. One from another incarnation starts again from the newest. */
   before?: IssueCursor
 }
+export const ProviderReviewLifecycle = {
+  Draft: "draft",
+  Open: "open",
+  Closed: "closed",
+  Merged: "merged",
+  Unavailable: "unavailable",
+} as const
+export type ProviderReviewLifecycle =
+  (typeof ProviderReviewLifecycle)[keyof typeof ProviderReviewLifecycle]
+export const ProviderReviewSide = { Before: "before", After: "after" } as const
+export type ProviderReviewSide =
+  (typeof ProviderReviewSide)[keyof typeof ProviderReviewSide]
+export type ProviderReviewLine = number
+export interface ProviderReviewDiscussion {
+  side: ProviderReviewSide
+  line: ProviderReviewLine
+  resolved: boolean
+  comments: string[]
+}
+export interface ProviderReviewFile {
+  /** One-based source number within this review snapshot. */
+  originNumber: number
+  /** True for a snapshot, false for a repository. */
+  uploaded: boolean
+  path: string
+  /** Literal provider patch. Absent for checkout-only files. */
+  patch?: string
+  discussions: ProviderReviewDiscussion[]
+}
+export interface ProviderReviewRevision {
+  files: ProviderReviewFile[]
+}
+export interface ProviderReviewSummary {
+  title: string
+  lifecycle: ProviderReviewLifecycle
+  revisionCount: number
+  /** Host identity for this linked review at this board checkpoint. Compare only within the original issue, project and source version. */
+  snapshotId?: string
+  /** Provider order within this authorized snapshot. File and discussion positions have no meaning outside their parent. */
+  revisions?: ProviderReviewRevision[]
+}
+/** Read-only provider projection with a host identity. No local issue mutation or issue.read is defined for this identity. */
+export interface ProviderBoardCard {
+  /** Opaque version precondition. Grants no permission. */
+  closeToken?: string
+  /** Linked reviews returned only when providerReviewsFor selects this issue and access is current. */
+  reviews?: ProviderReviewSummary[]
+  /** Host-assigned issue ID that follows the same provider item across address changes. */
+  issueId: string
+  /** Current title supplied by the provider. */
+  title: string
+  /** Board state mapped from the provider workflow. */
+  status: IssueStatus
+  /** Provider-specific workflow state preserved alongside the board state. */
+  native: string
+  /** Labels on this issue in the provider workflow. */
+  labels: string[]
+}
+/** All currently staged issue descriptors, hydrated and checked at delivery. Independent of the local issue feed. */
+export interface ProviderBoard {
+  /** Project source version used for this read. Discard the board when the source changes. */
+  sourceVersion: number
+  /** The last sync reported another page. Request another sync. */
+  more: boolean
+  /** Issues from the committed pages that the gateway verified for this read. */
+  issues: ProviderBoardCard[]
+}
 /** A page of the caller's issues. */
 export interface IssueListResult {
+  providerBoard?: ProviderBoard
   /** Up to 256 issues that fit one answer, most recently changed first. */
   issues: IssueCard[]
   /** The oldest change on this page: pass it as before for the next. Absent when the page is empty. */
@@ -7454,15 +7562,17 @@ export interface IssueLinkExternalResult {
 }
 /** Where a project takes its issues from. */
 export interface IssueSource {
-  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. */
-  kind: "nessa" | "github"
+  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync. */
+  kind: "nessa" | "github" | "provider"
+  /** Required only for provider selection. Names the configured registration on this personal project. */
+  providerId?: string
   /** For github: owner/repository. */
   repository?: string
 }
 /** Where a project takes its issues from, as stored. */
 export interface IssueSourceView {
-  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. */
-  kind: "nessa" | "github"
+  /** nessa: the project keeps its own issues. github: it takes them from a GitHub repository, read only. provider: a configured read-only registration without automatic sync. */
+  kind: "nessa" | "github" | "provider"
   /** For github: owner/repository as GitHub last named it. A rename shows here; the source follows the repository's id. */
   repository?: string
   /** For github: GitHub's numeric repository id. */
@@ -7472,7 +7582,7 @@ export interface IssueSourceView {
 }
 /** How a project's syncs with its source stand. */
 export interface IssueSyncStatus {
-  /** off: the project keeps its own issues, or its source is pending. idle: no sync is running. syncing: one is. */
+  /** off: the project keeps its own issues, its source is pending or provider sync requires an explicit request. idle: no sync is running. syncing: one is. */
   state: "off" | "idle" | "syncing"
   /** Moves on with every change of source, back to an earlier one too; 0 when the project never had one. Name it in issue.setSource to refuse a change decided on an older one. */
   sourceVersion: number
@@ -7508,11 +7618,13 @@ export interface IssueSetSourceParams {
   projectId: string
   /** The new source. A repository is resolved to GitHub's numeric id first. A new setting starts unread; issues already in the project stay, and mirrors of an earlier repository are no longer followed. */
   source: IssueSource
-  /** The source version this change was decided on (from issue.readSource; 0 when the project has none yet). When given and no longer current, the change is refused issue_source_stale. Omitted, the change applies whatever came before. */
+  /** Use the current version from issue.readSource, or 0 if the project has never had a source. Required when either the current or requested source is a provider. To switch between GitHub and a provider, select Nessa first and use the returned version for the next change. Other changes may omit the version. A stale version is refused with issue_source_stale. */
   sourceVersion?: number
 }
 /** A project's issue source and its syncs. */
 export interface IssueSourceResult {
+  /** Public identifier of the configured provider offered for this personal project by issue.readSource. It grants no access. */
+  availableProvider?: string
   /** The project (channel): default for the default channel. */
   projectId: string
   /** Where the project takes its issues from. */
@@ -7520,8 +7632,10 @@ export interface IssueSourceResult {
   /** How the project's syncs stand: the runner, the source version and how the last read ended. */
   sync: IssueSyncStatus
 }
-/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. Only reads GitHub. */
+/** Ask for a sync of a project's GitHub source now (issue.sync). It answers at once; the sync's end comes as issue.sourceChanged. With providerSourceVersion, poll one shareable provider page and return its committed outcome. */
 export interface IssueSyncParams {
+  /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
+  providerSourceVersion?: number
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
   owner?: WorkOwner
   /** The project (channel): default for the default channel. */
@@ -9114,7 +9228,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 318,
+  maxReadyMethods: 320,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9359,6 +9473,8 @@ export const ProductMethod = {
   SessionRefresh: "session.refresh",
   ServerHealth: "server.health",
   ServerReach: "server.reach",
+  ProvidersCloseIssue: "providers.closeIssue",
+  ProvidersProbe: "providers.probe",
   ServerActivity: "server.activity",
   ServerDrain: "server.drain",
   ServerReopen: "server.reopen",
@@ -9702,6 +9818,8 @@ export const productReadyMethods = [
   "session.refresh",
   "server.health",
   "server.reach",
+  "providers.closeIssue",
+  "providers.probe",
   "server.activity",
   "server.drain",
   "server.reopen",
@@ -10024,6 +10142,8 @@ export const productMethodGrants = {
   "session.refresh": null,
   "server.health": "server.read",
   "server.reach": "server.read",
+  "providers.closeIssue": "conversation.write",
+  "providers.probe": "credential.manage",
   "server.activity": "credential.manage",
   "server.drain": "credential.manage",
   "server.reopen": "credential.manage",

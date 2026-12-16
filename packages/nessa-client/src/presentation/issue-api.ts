@@ -62,7 +62,7 @@ export interface IssueApi {
   linkExternal(params: IssueLinkExternalParams): Promise<Issue>
   readSource(projectId: string): Promise<IssueSourceResult>
   setSource(params: IssueSetSourceParams): Promise<IssueSourceResult>
-  sync(projectId: string): Promise<IssueSyncResult>
+  sync(projectId: string, providerSourceVersion?: number): Promise<IssueSyncResult>
   readGithub(issue: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
 }
 
@@ -78,8 +78,10 @@ export function createIssueApi(port: RpcRequester): IssueApi {
   return {
     create: async (params) =>
       issueAnswer(await session.request(ProductMethod.IssueCreate, params)),
-    list: async (params = {}) =>
-      issueList(await session.request(ProductMethod.IssueList, params)),
+    list: async (params = {}) => {
+      const request = { ...params }
+      return issueList(await session.request(ProductMethod.IssueList, request), request)
+    },
     read: async (issue, options = {}) =>
       issueRead(
         await session.request(ProductMethod.IssueRead, {
@@ -112,8 +114,13 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       sourceResult(await session.request(ProductMethod.IssueReadSource, { projectId })),
     setSource: async (params) =>
       sourceResult(await session.request(ProductMethod.IssueSetSource, params)),
-    sync: async (projectId) =>
-      (await session.request(ProductMethod.IssueSync, { projectId })) as IssueSyncResult,
+    sync: async (projectId, providerSourceVersion) =>
+      (await session.request(
+        ProductMethod.IssueSync,
+        providerSourceVersion === undefined
+          ? { projectId }
+          : { projectId, providerSourceVersion },
+      )) as IssueSyncResult,
     readGithub: async (issue, refresh) =>
       issueReadGithub(
         await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
