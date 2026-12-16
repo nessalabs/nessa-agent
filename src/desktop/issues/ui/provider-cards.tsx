@@ -48,6 +48,10 @@ interface Discussion {
   talk: Talk
 }
 
+function sameSource(a: SourceSeen, b: SourceSeen) {
+  return a.kind === b.kind && a.version === b.version
+}
+
 export function useProviderCards(
   project: string,
   feed: number,
@@ -63,7 +67,26 @@ export function useProviderCards(
       if (!load) return
       const request = ++current.current
       const key = { source, project, feed }
-      setReading({ ...key, pending: true })
+      const kept = (prev?: Reading) =>
+        !poll &&
+        prev?.board &&
+        prev.selected &&
+        prev.project === project &&
+        prev.feed === feed &&
+        sameSource(prev.source, source)
+          ? {
+              selected: prev.selected,
+              board: {
+                ...prev.board,
+                issues: prev.board.issues.map(({ reviews: _reviews, ...card }) => card),
+              },
+            }
+          : undefined
+      setReading((prev) => ({
+        ...key,
+        pending: true,
+        ...kept(prev),
+      }))
       load(
         project,
         source.version,
@@ -72,11 +95,14 @@ export function useProviderCards(
       ).then(
         (board) => {
           if (current.current === request)
-            setReading({
-              ...key,
-              pending: false,
-              ...(board ? { board } : {}),
-              ...(reviewsFor ? { selected: reviewsFor } : {}),
+            setReading((prev) => {
+              const selected = reviewsFor ?? kept(prev)?.selected
+              return {
+                ...key,
+                pending: false,
+                ...(board ? { board } : {}),
+                ...(selected ? { selected } : {}),
+              }
             })
         },
         () => {
@@ -92,7 +118,15 @@ export function useProviderCards(
     [source, project, feed, issues],
   )
   useEffect(() => {
-    setReading(undefined)
+    setReading((prev) =>
+      prev &&
+      source &&
+      prev.project === project &&
+      prev.feed === feed &&
+      sameSource(prev.source, source)
+        ? prev
+        : undefined,
+    )
     const requests = current
     const start = requests.current
     if (source)
@@ -102,10 +136,11 @@ export function useProviderCards(
     return () => {
       requests.current++
     }
-  }, [read, source])
+  }, [read, source, project, feed])
   const active =
     reading &&
-    reading.source === source &&
+    source &&
+    sameSource(reading.source, source) &&
     reading.project === project &&
     reading.feed === feed
       ? reading
@@ -187,7 +222,8 @@ export function useProviderCards(
   )
   const talk =
     talking &&
-    talking.source === source &&
+    source &&
+    sameSource(talking.source, source) &&
     talking.project === project &&
     talking.feed === feed &&
     talking.issue === active?.selected

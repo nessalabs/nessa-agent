@@ -235,6 +235,11 @@ it("spec_provider_023_window_discussion drops the discussion when hidden or the 
     hidden = false
     await act(async () => document.dispatchEvent(new Event("visibilitychange")))
     expect(cards.discussion?.state).toBe("shown")
+    await act(async () =>
+      render({ ...source, sync: { state: "idle", lastOutcome: "complete" } }),
+    )
+    expect(cards.detail?.issueId).toBe("first")
+    expect(cards.discussion?.state).toBe("shown")
     await act(async () => render({ ...source, version: 5 }))
     expect(cards.discussion).toBeUndefined()
   } finally {

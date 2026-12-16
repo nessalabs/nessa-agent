@@ -433,6 +433,7 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | An earlier read answers after a newer one started | Dropped |
 | Comment added upstream while open | The recheck sees a changed snapshot, clears the list, syncs the checkpoint and reads again. Try again also syncs first |
 | Source switch, close or hidden window | No discussion is kept. A hidden window reads again when shown |
+| Sync moves the checkpoint at the same source version | The open task and its discussion stay |
 | Both `providerDiscussionFor` and `providerReviewsFor` | Invalid request |
 
 Board admission is the grant for the discussion: the description and comments are part of the issue the board already shows. Linked reviews keep their own Cedar action.

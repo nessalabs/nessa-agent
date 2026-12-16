@@ -91,7 +91,8 @@ stateDiagram-v2
 Hiding the window while a discussion is shown, empty or loading drops it and
 any read in flight, holds Loading without asking and reads again when the
 window is shown. Unavailable and Revoked stay as they are while hidden.
-Revoked offers no retry; closing and
+A source switch means a new source version. A sync that only moves the
+checkpoint keeps the open task and its discussion. Revoked offers no retry; closing and
 reopening the task reads again.
 
 ## Bounded rule model
