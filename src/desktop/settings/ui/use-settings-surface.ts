@@ -45,6 +45,7 @@ import {
   scopeFeature,
   scopeOfCategory,
   settingsCategories,
+  settingsCategoryKind,
   settingsScopes,
   searchSettings,
   settingsTab,
@@ -95,6 +96,7 @@ export interface SettingsSurfaceModel {
   scopes: readonly (typeof settingsScopes)[number][]
   chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
+  pageKey: string
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
   gateOpen: GateOpen
@@ -211,6 +213,10 @@ export function useSettingsSurface({
     [featureSettings],
   )
   const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const pageKey =
+    settingsCategoryKind(category) === "workspace"
+      ? `${category}:${activeWorkspaceId}`
+      : category
   const scope = scopeOfCategory(category)
   const categories = useMemo(() => {
     const visible = settingsCategories.filter(
@@ -349,7 +355,7 @@ export function useSettingsSurface({
   // to the middle of the view, where the eye is.
   useLayoutEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [category])
+  }, [pageKey])
   useEffect(() => {
     if (!found) return
     const row = scrollRef.current?.querySelector(`[data-setting="${found}"]`)
@@ -396,7 +402,7 @@ export function useSettingsSurface({
       cancelAnimationFrame(frame)
       content.removeAttribute("data-condensed")
     }
-  }, [category])
+  }, [pageKey])
 
   const showTab = (next: SettingsTab) => {
     setChosenTabs((all) => ({ ...all, [next.category]: next.id }))
@@ -453,6 +459,7 @@ export function useSettingsSurface({
     scopes,
     chooseScope,
     category,
+    pageKey,
     categories,
     chooseCategory: setCategory,
     gateOpen,

@@ -19,14 +19,22 @@ import {
   loadWorkspace,
   newSession,
   openChannelCreation,
+  openSession,
+  terminalsListed,
 } from "./commands"
 import {
   selectActiveGatewayId,
   selectChannels,
+  selectFocusedSessionId,
+  selectGlance,
   selectListedSessions,
+  selectPanes,
   selectSections,
+  selectStatusCounts,
+  selectView,
 } from "./selectors"
 import { rememberedFilter } from "../storage/remembered-filter"
+import { terminalsById, type TerminalEntry } from "../../model/terminal"
 
 function gateway(
   gatewayId: string,
@@ -88,6 +96,32 @@ function multiWorkspaceIndex(): WorkspaceIndex {
       { ...summary(sshSessionId, sshChannelId, 1_000), gatewayId: "ssh-box" },
       { ...summary(orgSessionId, orgChannelId, 1_000), gatewayId: "org-acme" },
     ],
+  }
+}
+
+function makeTerminalAgent(
+  id: string,
+  channelId: string,
+  gatewayId: string,
+): TerminalEntry {
+  return {
+    id,
+    title: `agent-${id}`,
+    kind: "shell",
+    channelId,
+    requestId: `req-${id}`,
+    folder: "/tmp",
+    shell: "zsh",
+    runsOn: gatewayId === LOCAL_GATEWAY_ID ? "here" : gatewayId,
+    startedAtMs: 1_000,
+    state: "running",
+    gatewayId,
+    programStatus: {
+      state: "blocked",
+      kind: "permission",
+      app: "claude",
+      updatedAtMs: 1_000,
+    },
   }
 }
 
@@ -174,6 +208,124 @@ describe("active workspace Redux sync and selector scoping", () => {
       LOCAL_GATEWAY_ID,
       "ssh-box",
     ])
+
+    activeWorkspace.dispose()
+  })
+
+  it("switches visible panes away from local conversations on workspace change and restores them on return", async () => {
+    const local = gateway(LOCAL_GATEWAY_ID)
+    const org = gateway("org-acme", { label: "Acme", isOrganization: true })
+    const gateways = [local, org]
+    const registry: ActiveWorkspaceRegistry = {
+      list: () => gateways,
+      organizations: () => [org],
+      subscribe(listener) {
+        listener(gateways)
+        return () => {}
+      },
+      async remove() {},
+    }
+    const activeWorkspace = createActiveWorkspaceController({
+      registry,
+      store: memoryActiveWorkspaceStore({ chosen: true }),
+    })
+
+    const source = fakeSource(multiWorkspaceIndex())
+    let ids = 0
+    const store = makeDesktopStore({
+      workspace: source,
+      now: () => 1_000,
+      newId: () => `id-${++ids}`,
+      measure: () => undefined,
+      overviewFilter: rememberedFilter(),
+      questionFlights: createQuestionFlights(),
+      activeWorkspace,
+    })
+
+    store.dispatch(followWorkspace())
+    await store.dispatch(loadWorkspace())
+    await store.dispatch(openSession({ sessionId: "chat-local" }))
+
+    expect(selectFocusedSessionId(store.getState())).toBe("chat-local")
+    expect(selectView(store.getState())).toEqual({ channelId: "proj-local" })
+
+    activeWorkspace.switchWorkspace("org-acme")
+    expect(selectFocusedSessionId(store.getState())).toBeNull()
+    expect(selectPanes(store.getState())).toBeNull()
+    expect(selectView(store.getState())).toEqual({ channelId: "" })
+    expect(store.getState().workspace.sessions["chat-local"]).toBeDefined()
+
+    const orgSessionId = qualifyEntityId("org-acme", "chat-acme")
+    await store.dispatch(openSession({ sessionId: orgSessionId }))
+    expect(selectFocusedSessionId(store.getState())).toBe(orgSessionId)
+
+    activeWorkspace.switchWorkspace(LOCAL_GATEWAY_ID)
+    expect(selectFocusedSessionId(store.getState())).toBe("chat-local")
+    expect(selectView(store.getState())).toEqual({ channelId: "proj-local" })
+
+    activeWorkspace.switchWorkspace("org-acme")
+    expect(selectFocusedSessionId(store.getState())).toBe(orgSessionId)
+
+    activeWorkspace.dispose()
+  })
+
+  it("excludes terminal agents from another workspace in selectGlance and selectStatusCounts", async () => {
+    const local = gateway(LOCAL_GATEWAY_ID)
+    const org = gateway("org-acme", { label: "Acme", isOrganization: true })
+    const gateways = [local, org]
+    const registry: ActiveWorkspaceRegistry = {
+      list: () => gateways,
+      organizations: () => [org],
+      subscribe(listener) {
+        listener(gateways)
+        return () => {}
+      },
+      async remove() {},
+    }
+    const activeWorkspace = createActiveWorkspaceController({
+      registry,
+      store: memoryActiveWorkspaceStore({ chosen: true }),
+    })
+
+    const source = fakeSource(multiWorkspaceIndex())
+    let ids = 0
+    const store = makeDesktopStore({
+      workspace: source,
+      now: () => 1_000,
+      newId: () => `id-${++ids}`,
+      measure: () => undefined,
+      overviewFilter: rememberedFilter(),
+      questionFlights: createQuestionFlights(),
+      activeWorkspace,
+    })
+
+    store.dispatch(followWorkspace())
+    await store.dispatch(loadWorkspace())
+
+    const localTerminalId = "t_11111111111111111111111111111111"
+    const orgTerminalId = qualifyEntityId(
+      "org-acme",
+      "t_22222222222222222222222222222222",
+    )
+    store.dispatch(
+      terminalsListed({
+        terminals: terminalsById([
+          makeTerminalAgent(localTerminalId, "proj-local", LOCAL_GATEWAY_ID),
+          makeTerminalAgent(
+            orgTerminalId,
+            qualifyEntityId("org-acme", "proj-acme"),
+            "org-acme",
+          ),
+        ]),
+      }),
+    )
+
+    expect(selectStatusCounts(store.getState()).needsYou).toBe(1)
+    expect(selectGlance(store.getState(), [], 1_000).needsYou).toEqual([localTerminalId])
+
+    activeWorkspace.switchWorkspace("org-acme")
+    expect(selectStatusCounts(store.getState()).needsYou).toBe(1)
+    expect(selectGlance(store.getState(), [], 1_000).needsYou).toEqual([orgTerminalId])
 
     activeWorkspace.dispose()
   })

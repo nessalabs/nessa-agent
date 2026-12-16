@@ -54,6 +54,7 @@ import {
   selectSessionListChosen,
   shortcutNames,
   toggleSessionList,
+  useActiveWorkspace,
   workspaceShortcuts,
   useWorkspaceDispatch,
   useWorkspaceSelector,
@@ -411,6 +412,7 @@ function ChatPage() {
 }
 
 function AccountsPage() {
+  const isLocal = useActiveWorkspace()?.isLocal ?? true
   const [clouds, setClouds] = useState(0)
   const changed = useCallback(() => setClouds((n) => n + 1), [])
   return (
@@ -421,9 +423,11 @@ function AccountsPage() {
       <Group title="Code">
         <GithubRow />
       </Group>
-      <Group title="Voice">
-        <VoiceKeyRow />
-      </Group>
+      {isLocal ? (
+        <Group title="Voice">
+          <VoiceKeyRow />
+        </Group>
+      ) : null}
       <Group title="Cloud workspaces">
         <BoatRow onChange={changed} />
         <Agent37Row onChange={changed} />

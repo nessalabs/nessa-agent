@@ -143,17 +143,40 @@ describe("resolveInitialActiveWorkspace & stepActiveWorkspace", () => {
     expect(state).toEqual({ activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true })
   })
 
-  it("scopes entities via belongsToActiveWorkspace", () => {
+  it("scopes entities via belongsToActiveWorkspace and excludes removed organizations from This Mac", () => {
     const orgs = new Set(["org-1", "org-2"])
-    expect(belongsToActiveWorkspace(undefined, LOCAL_GATEWAY_ID, orgs)).toBe(true)
-    expect(belongsToActiveWorkspace(LOCAL_GATEWAY_ID, LOCAL_GATEWAY_ID, orgs)).toBe(true)
-    expect(belongsToActiveWorkspace("ssh-host", LOCAL_GATEWAY_ID, orgs)).toBe(true)
-    expect(belongsToActiveWorkspace("org-1", LOCAL_GATEWAY_ID, orgs)).toBe(false)
+    const knownGateways = new Set([
+      LOCAL_GATEWAY_ID,
+      "ssh-host",
+      "cloud-box",
+      "org-1",
+      "org-2",
+    ])
+    expect(
+      belongsToActiveWorkspace(undefined, LOCAL_GATEWAY_ID, orgs, knownGateways),
+    ).toBe(true)
+    expect(
+      belongsToActiveWorkspace(LOCAL_GATEWAY_ID, LOCAL_GATEWAY_ID, orgs, knownGateways),
+    ).toBe(true)
+    expect(
+      belongsToActiveWorkspace("ssh-host", LOCAL_GATEWAY_ID, orgs, knownGateways),
+    ).toBe(true)
+    expect(
+      belongsToActiveWorkspace("cloud-box", LOCAL_GATEWAY_ID, orgs, knownGateways),
+    ).toBe(true)
+    expect(belongsToActiveWorkspace("org-1", LOCAL_GATEWAY_ID, orgs, knownGateways)).toBe(
+      false,
+    )
+    expect(
+      belongsToActiveWorkspace("removed-org", LOCAL_GATEWAY_ID, orgs, knownGateways),
+    ).toBe(false)
 
-    expect(belongsToActiveWorkspace("org-1", "org-1", orgs)).toBe(true)
-    expect(belongsToActiveWorkspace("org-2", "org-1", orgs)).toBe(false)
-    expect(belongsToActiveWorkspace(LOCAL_GATEWAY_ID, "org-1", orgs)).toBe(false)
-    expect(belongsToActiveWorkspace(undefined, "org-1", orgs)).toBe(false)
+    expect(belongsToActiveWorkspace("org-1", "org-1", orgs, knownGateways)).toBe(true)
+    expect(belongsToActiveWorkspace("org-2", "org-1", orgs, knownGateways)).toBe(false)
+    expect(belongsToActiveWorkspace(LOCAL_GATEWAY_ID, "org-1", orgs, knownGateways)).toBe(
+      false,
+    )
+    expect(belongsToActiveWorkspace(undefined, "org-1", orgs, knownGateways)).toBe(false)
   })
 
   it("[WORKSP-001|property] every state x event transition preserves the active-workspace invariant", () => {

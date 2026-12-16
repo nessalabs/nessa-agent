@@ -60,7 +60,11 @@ export function useAgentRuntimesSource(options: {
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   const currentWorkspaceRef = useRef(activeWorkspaceId)
-  currentWorkspaceRef.current = activeWorkspaceId
+  const generationRef = useRef(0)
+  if (currentWorkspaceRef.current !== activeWorkspaceId) {
+    currentWorkspaceRef.current = activeWorkspaceId
+    generationRef.current += 1
+  }
   const effectiveHost: AgentRuntimesHost = useMemo(
     () =>
       activeWorkspace
@@ -111,9 +115,10 @@ export function useAgentRuntimesSource(options: {
   useEffect(() => {
     const waiters = enableWaiters.current
     mounted.current = true
-    const stop = subscribeDescribedStamp(() =>
-      stepEnables((now) => described(now, describedStamp())),
-    )
+    const stop = subscribeDescribedStamp(() => {
+      if (currentWorkspaceRef.current !== LOCAL_GATEWAY_ID) return
+      stepEnables((now) => described(now, describedStamp()))
+    })
     return () => {
       mounted.current = false
       stop()
@@ -136,10 +141,10 @@ export function useAgentRuntimesSource(options: {
       if (!asking) return { kind: "unanswered" }
       if (agents.some((agent) => isChecking(current.current, agent)))
         return { kind: "in-progress" }
-      const startedWorkspaceId = currentWorkspaceRef.current
+      const opGeneration = generationRef.current
       update((now) => asked(now, agents, asking))
       const answer = await send().catch(() => undefined)
-      if (!mounted.current || currentWorkspaceRef.current !== startedWorkspaceId) {
+      if (!mounted.current || generationRef.current !== opGeneration) {
         return answer?.ok === false ? answer.problem : undefined
       }
       if (!answer?.ok) {
@@ -185,16 +190,27 @@ export function useAgentRuntimesSource(options: {
       setEnabled: async (agent, enabled, launchDigest) => {
         if (isEnabling(enablesNow.current, agent)) return { kind: "in-progress" }
         const startedWorkspaceId = currentWorkspaceRef.current
-        stepEnables((now) => pressed(now, agent, describedStamp()))
+        const opGeneration = generationRef.current
+        stepEnables((now) =>
+          pressed(
+            now,
+            agent,
+            startedWorkspaceId === LOCAL_GATEWAY_ID ? describedStamp() : undefined,
+          ),
+        )
         const answer = await gateway
           .setEnabled(agent, enabled ? launchDigest : undefined, newId())
           .catch(() => undefined)
-        if (!mounted.current || currentWorkspaceRef.current !== startedWorkspaceId) {
+        if (!mounted.current || generationRef.current !== opGeneration) {
           return answer?.ok === false ? answer.problem : undefined
         }
         if (!answer?.ok) {
           stepEnables((now) => refused(now, agent))
           return answer ? answer.problem : { kind: "unanswered" }
+        }
+        if (startedWorkspaceId !== LOCAL_GATEWAY_ID) {
+          stepEnables((now) => refused(now, agent))
+          return undefined
         }
         const seen = new Promise<void>((resolve) =>
           enableWaiters.current.set(agent, resolve),

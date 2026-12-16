@@ -117,10 +117,13 @@ export function belongsToActiveWorkspace(
   entityGatewayId: string | undefined,
   activeGatewayId: string,
   organizationIds: ReadonlySet<string>,
+  knownGatewayIds?: ReadonlySet<string>,
 ): boolean {
   const owner = entityGatewayId ?? LOCAL_GATEWAY_ID
   if (activeGatewayId === LOCAL_GATEWAY_ID) {
-    return owner === LOCAL_GATEWAY_ID || !organizationIds.has(owner)
+    if (owner === LOCAL_GATEWAY_ID) return true
+    if (organizationIds.has(owner)) return false
+    return knownGatewayIds === undefined || knownGatewayIds.has(owner)
   }
   return owner === activeGatewayId
 }

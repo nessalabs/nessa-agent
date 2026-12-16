@@ -66,6 +66,7 @@ export default story(
     )
 
     let adminSession: HostedSession | undefined
+    let stopFresh: (() => void) | undefined
     try {
       org.idp.person(ADMIN_USER, {
         email: FIRST_ADMIN_EMAIL,
@@ -77,6 +78,7 @@ export default story(
         wallNow,
         `eval-workspaces-${seed}`,
       )
+      stopFresh = adminSession.signIn.keepFresh(adminSession.client.auth)
 
       for (const engine of ["chromium", "webkit"] as const) {
         const ownerWindow = await people.owner.window(engine, {
@@ -350,6 +352,11 @@ export default story(
         }
       }
     } finally {
+      try {
+        stopFresh?.()
+      } catch (error) {
+        void error
+      }
       try {
         adminSession?.client.close()
       } catch (error) {

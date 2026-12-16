@@ -191,7 +191,11 @@ export function DesktopWindow({
         />
       ) : null}
       <Toaster />
-      {startup === null && firstLaunch ? <WorkspaceFirstLaunch /> : null}
+      {startup === null && firstLaunch ? (
+        <div inert={connecting || undefined}>
+          <WorkspaceFirstLaunch />
+        </div>
+      ) : null}
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </WindowProviders>

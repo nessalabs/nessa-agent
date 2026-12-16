@@ -24,7 +24,12 @@
     color var(--desktop-fast) ease;
 }
 
-.workspace-switcher-trigger:hover,
+@media (hover: hover) and (pointer: fine) {
+  .workspace-switcher-trigger:hover {
+    background: var(--desktop-hover);
+  }
+}
+
 .workspace-switcher-trigger[data-state="open"] {
   background: var(--desktop-hover);
 }

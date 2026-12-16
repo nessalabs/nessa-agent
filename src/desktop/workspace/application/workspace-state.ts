@@ -376,6 +376,9 @@ export interface WorkspaceState {
   >
   readonly activeGatewayId: string
   readonly organizationGatewayIds: readonly string[]
+  readonly panesByWorkspace: Readonly<
+    Record<string, { readonly panes: PaneLayout | null; readonly view: SessionView }>
+  >
 }
 
 /**
@@ -598,6 +601,7 @@ export const initialWorkspace: WorkspaceState = {
   gateways: {},
   activeGatewayId: LOCAL_GATEWAY_ID,
   organizationGatewayIds: [],
+  panesByWorkspace: {},
 }
 
 /**
@@ -927,6 +931,7 @@ export function withPanes(
   if (panes === state.panes) return state
   const kept = new Set([
     ...paneIds(panes),
+    ...Object.values(state.panesByWorkspace).flatMap((saved) => paneIds(saved.panes)),
     ...Object.keys(state.composerText),
     ...Object.keys(state.composerImages),
   ])

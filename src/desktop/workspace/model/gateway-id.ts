@@ -128,6 +128,7 @@ export interface GatewaySnapshot {
   /** Present when this gateway is backed by a managed persistent Cloud VM. */
   readonly cloudBox?: CloudBoxMetadata
   readonly sshHost?: SshHostMetadata
+  readonly isOrganization?: boolean
   readonly updatedAtMs: number
 }
 
@@ -141,6 +142,7 @@ export interface PersistedRemoteGateway {
   readonly url: string
   readonly cloudBox?: CloudBoxMetadata
   readonly sshHost?: SshHostMetadata
+  readonly isOrganization?: boolean
   readonly addedAtMs: number
 }
 

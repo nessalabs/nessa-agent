@@ -319,8 +319,7 @@ function startWindow(
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
     workspace: seeded?.workspace,
     sample,
-    initialWorkspaceChosen:
-      backend === "seeded" || backend === "sample" ? true : undefined,
+    initialWorkspaceChosen: backend === "host" ? undefined : true,
     now: seeded?.now,
     issues: seeded?.issues,
     sshHostOps:

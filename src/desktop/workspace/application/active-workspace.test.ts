@@ -7,6 +7,7 @@ import {
 } from "./active-workspace"
 import {
   initialActiveWorkspaceState,
+  workspaceConnectionLabel,
   type ActiveWorkspaceState,
 } from "../model/active-workspace"
 import { LOCAL_GATEWAY_ID, type GatewaySnapshot } from "../model/gateway-id"
@@ -206,6 +207,26 @@ describe("createActiveWorkspaceController", () => {
 
     expect(controller.snapshot().activeWorkspaceId).toBe("org-globex")
     expect(controller.snapshot().workspaces).toEqual([local, globex])
+    controller.dispose()
+  })
+
+  it("retains a signed-out persisted organization as selected across restart", () => {
+    const local = gateway(LOCAL_GATEWAY_ID)
+    const org = gateway("org-acme", {
+      label: "Acme",
+      isOrganization: true,
+      status: "auth-refused",
+    })
+    const registry = fakeRegistry([local, org], ["org-acme"])
+    const store = fakeStore({ activeWorkspaceId: "org-acme", chosen: true })
+    const controller = createActiveWorkspaceController({ registry, store })
+
+    const snap = controller.snapshot()
+    expect(snap.activeWorkspaceId).toBe("org-acme")
+    expect(snap.activeGateway?.isOrganization).toBe(true)
+    expect(snap.activeGateway?.status).toBe("auth-refused")
+    expect(snap.workspaces).toEqual([local, org])
+    expect(workspaceConnectionLabel(snap.activeGateway!.status)).toBe("Signed out")
     controller.dispose()
   })
 

@@ -171,13 +171,34 @@ const workspaceSlice = createSlice({
         gatewayId: string
         organizationGatewayIds?: readonly string[]
       }>,
-    ) => ({
-      ...state,
-      activeGatewayId: payload.gatewayId,
-      ...(payload.organizationGatewayIds !== undefined
-        ? { organizationGatewayIds: payload.organizationGatewayIds }
-        : {}),
-    }),
+    ) => {
+      const organizationUpdate =
+        payload.organizationGatewayIds !== undefined
+          ? { organizationGatewayIds: payload.organizationGatewayIds }
+          : {}
+      if (payload.gatewayId === state.activeGatewayId) {
+        return {
+          ...state,
+          ...organizationUpdate,
+        }
+      }
+      const panesByWorkspace = {
+        ...state.panesByWorkspace,
+        [state.activeGatewayId]: {
+          panes: state.panes,
+          view: state.view,
+        },
+      }
+      const restored = entry(panesByWorkspace, payload.gatewayId)
+      return {
+        ...state,
+        ...organizationUpdate,
+        activeGatewayId: payload.gatewayId,
+        panesByWorkspace,
+        panes: restored ? restored.panes : initialWorkspace.panes,
+        view: restored ? restored.view : initialWorkspace.view,
+      }
+    },
     openedBeside: (
       state,
       {

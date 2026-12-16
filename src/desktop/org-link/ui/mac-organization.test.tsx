@@ -224,3 +224,53 @@ it("ignores stale org.linkStatus responses when a newer reread resolves first", 
   await flush()
   expect(latest.link).toBeUndefined()
 })
+
+it("retries a failed initial linkStatus read when MacOrganization remounts", async () => {
+  let attempt = 0
+  const linkStatus = vi.fn(async () => {
+    attempt += 1
+    if (attempt === 1) {
+      throw new Error("gateway temporarily unreachable")
+    }
+    return {
+      gatewayKey: "a".repeat(64),
+      link: {
+        organizationId: "acme",
+        organizationName: "Acme",
+        keys: ["b".repeat(64)],
+        registeredUntilMs: 100,
+        renewFromMs: 50,
+      },
+    }
+  })
+  const ports: OrgLinkPorts = {
+    ...buildPorts({ methods: [], onKeys: () => {} }),
+    mac: async () =>
+      ({
+        org: { linkStatus },
+      }) as unknown as Awaited<ReturnType<OrgLinkPorts["mac"]>>,
+  }
+  const orgLink = {
+    ports,
+    keeper: { ask: vi.fn(), settled: async () => {}, stop: vi.fn() },
+  }
+
+  await act(async () => {
+    root.render(<OrgLinkProvider orgLink={orgLink}>{null}</OrgLinkProvider>)
+  })
+  await flush()
+  expect(linkStatus).toHaveBeenCalledTimes(1)
+  expect(container.querySelector("[data-mac-organization]")).toBeNull()
+
+  await act(async () => {
+    root.render(
+      <OrgLinkProvider orgLink={orgLink}>
+        <MacOrganization />
+      </OrgLinkProvider>,
+    )
+  })
+  await flush()
+  expect(linkStatus).toHaveBeenCalledTimes(2)
+  expect(container.querySelector("[data-mac-organization='linked']")).not.toBeNull()
+  expect(container.textContent).toContain("Acme")
+})

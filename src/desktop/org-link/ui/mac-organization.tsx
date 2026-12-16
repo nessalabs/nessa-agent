@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
@@ -73,6 +73,11 @@ export function MacOrganization() {
 function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () => void }) {
   const organizations = useOrganizations(ports)
   const { status, reread } = useMacLinkStatus()
+  const statusRef = useRef(status)
+  statusRef.current = status
+  useEffect(() => {
+    if (statusRef.current === undefined) reread()
+  }, [reread])
   const view = macLinkView(status, organizations)
   const [asking, setAsking] = useState<Asking>()
   const [sending, setSending] = useState(false)

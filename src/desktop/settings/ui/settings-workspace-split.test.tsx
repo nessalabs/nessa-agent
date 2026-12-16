@@ -495,4 +495,135 @@ describe("Settings This device vs Workspace split", () => {
     await flush()
     expect(source?.isEnabling?.("claude")).toBe(false)
   })
+
+  it("isolates A->B->A stale-generation refusals so an older workspace-A refusal does not clear a newer flow in A", async () => {
+    const controller = createActiveWorkspaceController({
+      registry: makeRegistry([localGateway, acmeGateway]),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
+      initialChosen: true,
+    })
+    type SetEnabledResult =
+      | { ok: true; enabled: boolean; gatewayEpoch: string; snapshotId: number }
+      | { ok: false; problem: { kind: "unanswered" } }
+    const resolvers: Array<(value: SetEnabledResult) => void> = []
+    const runtimeGateway: AgentRuntimesGateway = {
+      recheck: vi.fn(async () => ({
+        ok: true as const,
+        gatewayEpoch: "ep-1",
+        generations: [],
+      })),
+      setPath: vi.fn(async () => ({
+        ok: false as const,
+        problem: { kind: "unanswered" as const },
+      })),
+      setEnabled: vi.fn(
+        () =>
+          new Promise<SetEnabledResult>((resolve) => {
+            resolvers.push(resolve)
+          }),
+      ),
+    }
+
+    let source: ReturnType<typeof useAgentRuntimesSource>
+    function Probe() {
+      source = useAgentRuntimesSource({
+        gateway: runtimeGateway,
+        host: { kind: "local", name: "This Mac" },
+        newId: () => `req-${resolvers.length + 1}`,
+      })
+      return null
+    }
+
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ActiveWorkspaceProvider controller={controller}>
+            <Probe />
+          </ActiveWorkspaceProvider>
+        </Provider>,
+      ),
+    )
+    await flush()
+
+    let staleOp!: Promise<unknown>
+    act(() => {
+      staleOp = source?.setEnabled?.("claude", true, "sha256:old") ?? Promise.resolve()
+    })
+    await flush()
+    expect(resolvers).toHaveLength(1)
+    expect(source?.isEnabling?.("claude")).toBe(true)
+
+    await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
+    await flush()
+    await act(async () => controller.switchWorkspace("org:acme"))
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(false)
+
+    let freshOp!: Promise<unknown>
+    act(() => {
+      freshOp = source?.setEnabled?.("claude", true, "sha256:new") ?? Promise.resolve()
+    })
+    await flush()
+    expect(resolvers).toHaveLength(2)
+    expect(source?.isEnabling?.("claude")).toBe(true)
+
+    await act(async () => {
+      resolvers[0]?.({ ok: false, problem: { kind: "unanswered" } })
+      await staleOp
+    })
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(true)
+
+    await act(async () => {
+      resolvers[1]?.({
+        ok: true,
+        enabled: true,
+        gatewayEpoch: "ep-org",
+        snapshotId: 7,
+      })
+      await freshOp
+    })
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(false)
+  })
+
+  it("shows device-scoped Voice key row in Accounts only when This Mac is active", async () => {
+    const controller = createActiveWorkspaceController({
+      registry: makeRegistry([localGateway, acmeGateway]),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
+      initialChosen: true,
+    })
+
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <ActiveWorkspaceProvider controller={controller}>
+              <SettingsHost
+                hostKind="browser"
+                browserSurface
+                open
+                tab="accounts"
+                onClose={() => {}}
+              />
+            </ActiveWorkspaceProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await flush()
+
+    expect(document.querySelector("#settings-heading")?.textContent).toBe(
+      "Accounts in Acme",
+    )
+    expect(document.querySelector('[data-setting="voice"]')).toBeNull()
+
+    await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
+    await flush()
+
+    expect(document.querySelector("#settings-heading")?.textContent).toBe(
+      "Accounts in This Mac",
+    )
+    expect(document.querySelector('[data-setting="voice"]')).not.toBeNull()
+  })
 })

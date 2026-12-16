@@ -90,6 +90,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     scopes,
     chooseScope,
     category,
+    pageKey,
     categories,
     chooseCategory,
     gateOpen,
@@ -109,7 +110,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   const kind = settingsCategoryKind(category)
   const pageTitle = settingsPageTitle(category, workspaceName)
   const pageEyebrow = settingsKindLabel(kind, workspaceName)
-  const pageKey = kind === "workspace" ? `${category}:${activeWorkspaceId}` : category
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
   const scopeListRef = useRef<HTMLDivElement>(null)
   // Where the UI kit's layers opened from a page land — a modal, a menu, a

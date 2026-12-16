@@ -395,18 +395,30 @@ export function createDraft(
 
 function draftChannel(state: WorkspaceState): string | undefined {
   const orgIds = new Set(state.organizationGatewayIds)
+  const gatewayKeys = Object.keys(state.gateways)
+  const knownGatewayIds = gatewayKeys.length > 0 ? new Set(gatewayKeys) : undefined
   const inActive = (id: string) => {
     const channel = channelOf(state, id)
     return (
       channel !== undefined &&
-      belongsToActiveWorkspace(channel.gatewayId, state.activeGatewayId, orgIds)
+      belongsToActiveWorkspace(
+        channel.gatewayId,
+        state.activeGatewayId,
+        orgIds,
+        knownGatewayIds,
+      )
     )
   }
   if (inActive(state.view.channelId)) return state.view.channelId
   const focused = focusedChannel(state)
   if (focused && inActive(focused)) return focused
   return state.channels.find((channel) =>
-    belongsToActiveWorkspace(channel.gatewayId, state.activeGatewayId, orgIds),
+    belongsToActiveWorkspace(
+      channel.gatewayId,
+      state.activeGatewayId,
+      orgIds,
+      knownGatewayIds,
+    ),
   )?.id
 }
 
