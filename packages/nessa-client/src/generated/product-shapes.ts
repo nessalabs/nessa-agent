@@ -768,6 +768,8 @@ export type ProductShapeName =
   | "ProviderCloseOutcome"
   | "ProviderCloseParams"
   | "ProviderCloseResult"
+  | "ProviderIssueComment"
+  | "ProviderIssueDiscussion"
   | "ProviderProbeParams"
   | "ProviderProbeResult"
   | "ProviderProjectBinding"
@@ -2305,7 +2307,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   IssueLinkExternalResult:
     '{"type":["object"],"additionalProperties":false,"required":["issue"],"properties":{"issue":{"$ref":"Issue"}}}',
   IssueListParams:
-    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"providerReviewsFor":{"type":["string"],"minLength":1},"providerSourceVersion":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"status":{"$ref":"IssueStatus"},"includeClosed":{"type":["boolean"]},"before":{"$ref":"IssueCursor"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"providerReviewsFor":{"type":["string"],"minLength":1},"providerDiscussionFor":{"type":["string"],"minLength":1},"providerSourceVersion":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"owner":{"$ref":"WorkOwner"},"projectId":{"type":["string"],"minLength":7,"maxLength":13,"pattern":"^(default|ch_[a-z2-7]{10})$"},"status":{"$ref":"IssueStatus"},"includeClosed":{"type":["boolean"]},"before":{"$ref":"IssueCursor"}}}',
   IssueListResult:
     '{"type":["object"],"additionalProperties":false,"required":["issues","head","more"],"properties":{"providerBoard":{"$ref":"ProviderBoard"},"issues":{"type":["array"],"maxItems":256,"items":{"$ref":"IssueCard"}},"before":{"$ref":"IssueCursor"},"head":{"$ref":"IssueCursor"},"more":{"type":["boolean"]},"restarted":{"type":["boolean"],"enum":[true]}}}',
   IssueOpenedValues:
@@ -2752,13 +2754,17 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProviderBoard:
     '{"type":["object"],"additionalProperties":false,"required":["sourceVersion","more","issues"],"properties":{"sourceVersion":{"type":["integer"],"minimum":1},"more":{"type":["boolean"]},"issues":{"type":["array"],"items":{"$ref":"ProviderBoardCard"}}}}',
   ProviderBoardCard:
-    '{"type":["object"],"additionalProperties":false,"required":["issueId","title","status","native","labels"],"properties":{"closeToken":{"type":["string"]},"reviews":{"type":["array"],"items":{"$ref":"ProviderReviewSummary"}},"issueId":{"type":["string"],"minLength":1},"title":{"type":["string"]},"status":{"$ref":"IssueStatus"},"native":{"type":["string"]},"labels":{"type":["array"],"items":{"type":["string"]}}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["issueId","title","status","native","labels"],"properties":{"closeToken":{"type":["string"]},"reviews":{"type":["array"],"items":{"$ref":"ProviderReviewSummary"}},"discussion":{"$ref":"ProviderIssueDiscussion"},"issueId":{"type":["string"],"minLength":1},"title":{"type":["string"]},"status":{"$ref":"IssueStatus"},"native":{"type":["string"]},"labels":{"type":["array"],"items":{"type":["string"]}}}}',
   ProviderCloseOutcome:
     '{"type":["string"],"enum":["applied","conflict","unknown","unapplied"]}',
   ProviderCloseParams:
     '{"type":["object"],"additionalProperties":false,"required":["projectId","providerSourceVersion","issueId","closeToken"],"properties":{"projectId":{"type":["string"],"minLength":1},"providerSourceVersion":{"type":["integer"],"minimum":1},"issueId":{"type":["string"],"minLength":1},"closeToken":{"type":["string"],"minLength":64,"maxLength":64}}}',
   ProviderCloseResult:
     '{"type":["object"],"additionalProperties":false,"required":["outcome"],"properties":{"outcome":{"$ref":"ProviderCloseOutcome"}}}',
+  ProviderIssueComment:
+    '{"type":["object"],"additionalProperties":false,"required":["author","body"],"properties":{"author":{"type":["string"]},"body":{"type":["string"]}}}',
+  ProviderIssueDiscussion:
+    '{"type":["object"],"additionalProperties":false,"required":["body","comments"],"properties":{"body":{"type":["string"]},"comments":{"type":["array"],"items":{"$ref":"ProviderIssueComment"}}}}',
   ProviderProbeParams:
     '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"binding":{"$ref":"ProviderProjectBinding"}}}',
   ProviderProbeResult:

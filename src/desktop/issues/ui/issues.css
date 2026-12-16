@@ -2301,6 +2301,18 @@ button.issue-git-chip:focus-visible {
   flex: 1;
 }
 
+.issue-provider-discussion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--desktop-row-gap);
+  margin-top: calc(var(--spacing) * 4);
+  font-size: var(--desktop-text-body);
+}
+
+.issue-provider-discussion > p {
+  color: var(--desktop-ink-2);
+}
+
 @container (width < 36rem) {
   .issue-provider-info {
     flex-wrap: wrap;

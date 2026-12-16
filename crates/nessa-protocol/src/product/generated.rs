@@ -8163,6 +8163,8 @@ pub struct IssueListParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_reviews_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_discussion_for: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_source_version: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
@@ -8217,6 +8219,18 @@ impl ProviderReviewSide {
 pub type ProviderReviewLine = u64;
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderIssueDiscussion {
+    pub body: String,
+    pub comments: Vec<ProviderIssueComment>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderIssueComment {
+    pub author: String,
+    pub body: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderReviewDiscussion {
     pub side: ProviderReviewSide,
     pub line: ProviderReviewLine,
@@ -8256,6 +8270,8 @@ pub struct ProviderBoardCard {
     pub close_token: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviews: Option<Vec<ProviderReviewSummary>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discussion: Option<ProviderIssueDiscussion>,
     pub issue_id: String,
     pub title: String,
     pub status: IssueStatus,

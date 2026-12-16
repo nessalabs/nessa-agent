@@ -419,6 +419,22 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | Multiple origins, unsupported or missing patches | Disambiguate filenames before constructing the tree. Preserve literal patches and checkout-only notices outside the parser. |
 | Close, revoke or switch source | Drop review contents and marks. No stale overlay. |
 
+- **PROVIDER-023**: Opening a provider task shows its description and every current comment from one guarded read of that issue's committed version, or says why not. Loading, no comments, unavailable and lost access read differently. Only the latest read for the open task paints. Closing the task, a source change and hiding the window clear it. A changed discussion on the five-second recheck clears and reads again.
+  Required scenarios: gateway-discussion, desktop-states, window-discussion
+
+| Input | Expected |
+| --- | --- |
+| Open a task whose provider issue has comments | Description, then comments oldest first, rendered as inert Markdown |
+| Issue with no comments | The description and "No comments" |
+| Provider answers revoked for that issue, or Cedar refuses | "You no longer have access to this discussion." with nothing else |
+| Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
+| An earlier read answers after a newer one started | Dropped |
+| Comment added upstream while open | The recheck sees a changed snapshot, clears the list and reads again |
+| Source switch, close or hidden window | No discussion is kept. A hidden window reads again when shown |
+| Both `providerDiscussionFor` and `providerReviewsFor` | Invalid request |
+
+The [discussion model](../../../docs/state/services/desktop/workspace/provider-discussion.md) checks these transitions.
+
 ## Shared Product conformance
 
 These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019

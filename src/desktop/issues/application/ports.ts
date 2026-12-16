@@ -104,11 +104,13 @@ export interface IssuesGateway {
     project: string,
     version: number,
     poll: boolean,
-    reviewsFor?: string,
+    open?: ProviderOpen,
   ): Promise<ProviderBoard | undefined>
   repositories(): Promise<GithubRepositoriesResult>
   readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
 }
+
+export type ProviderOpen = { reviews: string } | { discussion: string }
 
 export interface IssuesSource {
   gateway(gatewayId: string, owner?: BoardOwner): IssuesGateway | undefined

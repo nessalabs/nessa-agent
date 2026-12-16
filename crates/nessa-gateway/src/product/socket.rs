@@ -1804,7 +1804,8 @@ async fn serve_authenticated<S>(
                 let board = (close.is_some()
                     || frame.method == "issue.list"
                         && (frame.params.get("providerSourceVersion").is_some()
-                            || frame.params.get("providerReviewsFor").is_some()))
+                            || frame.params.get("providerReviewsFor").is_some()
+                            || frame.params.get("providerDiscussionFor").is_some()))
                 .then(|| frame.params.clone());
                 let refreshing = admitted.request().frame().method == "session.refresh";
                 let message = dispatch_on(

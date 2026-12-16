@@ -6,8 +6,8 @@ use super::{
 use nessa_issues::application::provider::{Address, Checkpoint, ContentKind, ShareablePage};
 use nessa_protocol::{
     product::generated::{
-        ProviderBoardCard, ProviderReviewDiscussion, ProviderReviewFile, ProviderReviewRevision,
-        ProviderReviewSummary,
+        ProviderBoardCard, ProviderIssueComment, ProviderIssueDiscussion, ProviderReviewDiscussion,
+        ProviderReviewFile, ProviderReviewRevision, ProviderReviewSummary,
     },
     protocol::unique_value,
 };
@@ -23,11 +23,17 @@ pub(crate) enum Job {
         cursor: Option<String>,
         credential: String,
     },
-    Read(Checkpoint, Option<String>),
+    Read(Checkpoint, Option<Open>),
     Close(close::Intent),
+    Revoked,
     Closed(nessa_protocol::product::generated::ProviderCloseOutcome),
     Page(ShareablePage),
     Cards(Vec<ProviderBoardCard>),
+}
+
+pub(crate) enum Open {
+    Reviews(String),
+    Discussion(String),
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +51,7 @@ type WriteHold = (
 
 enum CallError {
     Conflict,
+    Revoked,
     Unavailable,
 }
 
@@ -100,12 +107,15 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
         if matches!(op, "visible" | "read" | "mutate")
             && reply["classification"] == "shareable"
             && reply["id"] == id
-            && reply["code"] == "conflict"
             && validator("#/$defs/failure")
                 .ok_or(Unavailable)?
                 .is_valid(&reply)
         {
-            return Err(CallError::Conflict);
+            match reply["code"].as_str() {
+                Some("conflict") => return Err(CallError::Conflict),
+                Some("revoked") => return Err(CallError::Revoked),
+                _ => {}
+            }
         }
         if !matches!(
             classify_reply(&reply, &id, op, &self.probe.replies)?,
@@ -141,9 +151,12 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
     async fn cards(
         &mut self,
         checkpoint: &Checkpoint,
-        requested: Option<&str>,
+        open: Option<&Open>,
         writable: bool,
-    ) -> Result<Job, Unavailable> {
+    ) -> Result<Job, CallError> {
+        let requested = open.map(|open| match open {
+            Open::Reviews(issue) | Open::Discussion(issue) => issue.as_str(),
+        });
         let schema = validator("#/$defs/issue").ok_or(Unavailable)?;
         let mut result = Vec::new();
         let mut visible = Vec::new();
@@ -157,12 +170,21 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
                 continue;
             }
             let key = json!({"handle":handle,"version":active.version});
-            let issue = self.content(key, &mut size, &mut visible).await?;
+            let selected = requested == Some(&descriptor.id);
+            let issue = match self.content(key, &mut size, &mut visible).await {
+                Err(CallError::Revoked) if selected => return Ok(Job::Revoked),
+                Err(CallError::Revoked) => return Err(CallError::Unavailable),
+                read => read?,
+            };
             if !schema.is_valid(&issue) {
-                return Err(Unavailable);
+                return Err(CallError::Unavailable);
             }
             let mut reviews = None;
-            if requested == Some(&descriptor.id) {
+            let mut discussion = None;
+            if selected && matches!(open, Some(Open::Discussion(_))) {
+                discussion = Some(thread(&issue)?);
+                resolved = true;
+            } else if selected {
                 let schema = validator("#/$defs/review").ok_or(Unavailable)?;
                 let mut summaries = Vec::new();
                 let mut seen = std::collections::HashSet::new();
@@ -170,13 +192,13 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
                     let handle = link.as_str().ok_or(Unavailable)?;
                     let target = checkpoint.descriptors.get(handle).ok_or(Unavailable)?;
                     if target.kind != ContentKind::Review || !seen.insert(handle) {
-                        return Err(Unavailable);
+                        return Err(CallError::Unavailable);
                     }
                     let version = &target.active.as_ref().ok_or(Unavailable)?.version;
                     let key = json!({"handle":handle,"version":version});
                     let review = self.content(key, &mut size, &mut visible).await?;
                     if !schema.is_valid(&review) {
-                        return Err(Unavailable);
+                        return Err(CallError::Unavailable);
                     }
                     summaries.push(summary(
                         &review,
@@ -189,7 +211,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
                         .len()
                         > 128 * 1024
                 {
-                    return Err(Unavailable);
+                    return Err(CallError::Unavailable);
                 }
                 reviews = Some(summaries);
                 resolved = true;
@@ -197,6 +219,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             let workflow = &issue["workflow"];
             result.push(ProviderBoardCard {
                 reviews,
+                discussion,
                 close_token: if writable {
                     Some(close::token(self.probe, handle, &active.version)?)
                 } else {
@@ -212,13 +235,39 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
             });
         }
         if requested.is_some() && !resolved {
-            return Err(Unavailable);
+            return Err(CallError::Unavailable);
         }
         for key in visible {
             self.call("visible", key).await?;
         }
         Ok(Job::Cards(result))
     }
+}
+
+fn thread(issue: &Value) -> Result<ProviderIssueDiscussion, Unavailable> {
+    let mut ids = std::collections::HashSet::new();
+    let mut comments = Vec::new();
+    for comment in members(issue, "comments")? {
+        if !ids.insert(string(&comment["comment"])?) {
+            return Err(Unavailable);
+        }
+        comments.push(ProviderIssueComment {
+            author: string(&comment["author"])?,
+            body: string(&comment["body"])?,
+        });
+    }
+    let discussion = ProviderIssueDiscussion {
+        body: string(&issue["body"])?,
+        comments,
+    };
+    if serde_json::to_vec(&discussion)
+        .map_err(|_| Unavailable)?
+        .len()
+        > 256 * 1024
+    {
+        return Err(Unavailable);
+    }
+    Ok(discussion)
 }
 
 fn members<'a>(value: &'a Value, name: &str) -> Result<&'a [Value], Unavailable> {
@@ -383,15 +432,13 @@ impl Job {
                 let body = session.call("changed", json!({"cursor":cursor})).await?;
                 page(body, &probe.scope, scope.operation, credential.clone())?
             }
-            Self::Read(saved, requested) => {
-                session.cards(saved, requested.as_deref(), writable).await?
-            }
+            Self::Read(saved, open) => session.cards(saved, open.as_ref(), writable).await?,
             Self::Close(intent) if writable => match session.close(intent).await {
                 Ok(outcome) => Self::Closed(outcome),
                 Err(CallError::Conflict) => {
                     Self::Closed(nessa_protocol::product::generated::ProviderCloseOutcome::Conflict)
                 }
-                Err(CallError::Unavailable) => return Err(Unavailable),
+                Err(CallError::Unavailable | CallError::Revoked) => return Err(Unavailable),
             },
             _ => return Err(Unavailable),
         };

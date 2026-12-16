@@ -25,8 +25,9 @@ const gateway: IssuesGateway = {
     source: { kind: view === "picker" ? "nessa" : "provider", state: "armed" },
     sync: { state: "off", sourceVersion: 1, lastOutcome: "complete" },
   }),
-  providerBoard: async (_project, _version, poll, reviewsFor) => {
-    if (view === "unavailable" && (reviewsFor || poll)) throw new Error()
+  providerBoard: async (_project, _version, poll, open) => {
+    const reviewsFor = open && "reviews" in open ? open.reviews : undefined
+    if (view === "unavailable" && (open || poll)) throw new Error()
     return {
       sourceVersion: 1,
       more: view === "empty" || (view === "search" && !poll),
@@ -45,6 +46,23 @@ const gateway: IssuesGateway = {
               ]
             : [
                 {
+                  ...(open && "discussion" in open && open.discussion === "task-a"
+                    ? {
+                        discussion: {
+                          body: "Publish once the **changelog** is reviewed.",
+                          comments:
+                            view === "quiet"
+                              ? []
+                              : [
+                                  {
+                                    author: "maya",
+                                    body: "Dates are in `CHANGELOG.md`.",
+                                  },
+                                  { author: "omar", body: "Looks ready to me." },
+                                ],
+                        },
+                      }
+                    : {}),
                   ...(reviewsFor === "task-a"
                     ? {
                         reviews: [

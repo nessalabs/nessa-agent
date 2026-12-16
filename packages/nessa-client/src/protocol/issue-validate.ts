@@ -147,6 +147,19 @@ export function issueList(value: unknown, request: IssueListParams): IssueListRe
     found = true
   }
   if (requested !== undefined && !found) invalid("missing review answer")
+  const opened = request.providerDiscussionFor
+  let discussed = false
+  for (const card of board?.issues ?? []) {
+    if (card.discussion === undefined) continue
+    if (discussed || card.issueId !== opened) invalid("issue discussion")
+    if (
+      typeof card.discussion.body !== "string" ||
+      !Array.isArray(card.discussion.comments)
+    )
+      invalid("issue discussion")
+    discussed = true
+  }
+  if (opened !== undefined && !discussed) invalid("missing discussion answer")
   if (typeof item.more !== "boolean") invalid("list more")
   return {
     ...(board ? { providerBoard: board } : {}),

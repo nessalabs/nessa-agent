@@ -9,7 +9,11 @@ import {
   gatewayChannelRef,
 } from "../../../workspace/adapters/gateway/gateway-views"
 import { parseQualifiedId, qualifyEntityId } from "../../../workspace/model/gateway-id"
-import { IssuesNotOffered, type IssuesGateway } from "../../application/ports"
+import {
+  IssuesNotOffered,
+  type IssuesGateway,
+  type ProviderOpen,
+} from "../../application/ports"
 import { sharedBoardOf, type BoardOwner } from "../../model/board-key"
 import { isEveryProject } from "../../model/feed-key"
 
@@ -62,7 +66,7 @@ export function issueGateway(
             project: string,
             version: number,
             poll: boolean,
-            reviewsFor?: string,
+            open?: ProviderOpen,
           ) => {
             if (sharedBoardOf(project) || isEveryProject(project))
               throw new IssuesNotOffered()
@@ -85,7 +89,10 @@ export function issueGateway(
             const { providerBoard } = await api.list({
               projectId,
               providerSourceVersion: version,
-              ...(reviewsFor ? { providerReviewsFor: reviewsFor } : {}),
+              ...(open && "reviews" in open ? { providerReviewsFor: open.reviews } : {}),
+              ...(open && "discussion" in open
+                ? { providerDiscussionFor: open.discussion }
+                : {}),
             })
             if (providerBoard?.sourceVersion !== version) throw new IssuesNotOffered()
             return providerBoard

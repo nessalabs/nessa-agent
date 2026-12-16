@@ -7335,6 +7335,8 @@ export interface IssueCreateResult {
 export interface IssueListParams {
   /** With providerSourceVersion only, request a fresh projection of linked review metadata for one board issue ID. Absent and inaccessible links are indistinguishable. */
   providerReviewsFor?: string
+  /** With providerSourceVersion only and never with providerReviewsFor, request the description and comments of one board issue ID at its committed version. */
+  providerDiscussionFor?: string
   /** Opt into the configured provider on the personal project at exactly this source version. Sync takes one page. List returns a separate current read-only projection on the unfiltered first page. */
   providerSourceVersion?: number
   /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
@@ -7361,6 +7363,19 @@ export const ProviderReviewSide = { Before: "before", After: "after" } as const
 export type ProviderReviewSide =
   (typeof ProviderReviewSide)[keyof typeof ProviderReviewSide]
 export type ProviderReviewLine = number
+/** The complete discussion of one issue version. Never partial. */
+export interface ProviderIssueDiscussion {
+  /** Issue description as Markdown. */
+  body: string
+  /** Every current comment in provider order, oldest first. */
+  comments: ProviderIssueComment[]
+}
+export interface ProviderIssueComment {
+  /** Provider display key of the author. */
+  author: string
+  /** Comment as Markdown. */
+  body: string
+}
 export interface ProviderReviewDiscussion {
   side: ProviderReviewSide
   line: ProviderReviewLine
@@ -7395,6 +7410,8 @@ export interface ProviderBoardCard {
   closeToken?: string
   /** Linked reviews returned only when providerReviewsFor selects this issue and access is current. */
   reviews?: ProviderReviewSummary[]
+  /** Returned only when providerDiscussionFor selects this issue and access is current. */
+  discussion?: ProviderIssueDiscussion
   /** Host-assigned issue ID that follows the same provider item across address changes. */
   issueId: string
   /** Current title supplied by the provider. */

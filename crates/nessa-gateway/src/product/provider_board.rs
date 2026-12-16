@@ -3,7 +3,7 @@ use super::provider_probe::{guarded, project_admission, Purpose};
 use super::socket::{admit_now, bounded_success, failure};
 use super::state::ProductRouteState;
 use crate::providers::{
-    board::{Job, Scope},
+    board::{Job, Open, Scope},
     ClosePhase, Phase, SyncPhase,
 };
 use nessa_auth::application::{
@@ -50,12 +50,21 @@ async fn execute(
         .as_u64()
         .ok_or("invalid_request")?;
     let mut expected = json!({"projectId":bound.project.as_str(),"providerSourceVersion":version});
-    let reviews = params["providerReviewsFor"]
-        .as_str()
-        .filter(|_| method == product_method::ISSUE_LIST);
-    if let Some(issue) = reviews {
-        expected["providerReviewsFor"] = json!(issue);
-    }
+    let open = match (
+        params["providerReviewsFor"].as_str(),
+        params["providerDiscussionFor"].as_str(),
+    ) {
+        _ if method != product_method::ISSUE_LIST => None,
+        (Some(issue), None) => {
+            expected["providerReviewsFor"] = json!(issue);
+            Some(Open::Reviews(issue.to_owned()))
+        }
+        (None, Some(issue)) => {
+            expected["providerDiscussionFor"] = json!(issue);
+            Some(Open::Discussion(issue.to_owned()))
+        }
+        _ => None,
+    };
     let close = if method == product_method::PROVIDERS_CLOSE_ISSUE {
         let request = serde_json::from_value::<ProviderCloseParams>(params.clone())
             .map_err(|_| "invalid_request")?;
@@ -77,7 +86,7 @@ async fn execute(
     let purpose = Purpose::Board(
         version,
         binding.registration,
-        if reviews.is_some() {
+        if matches!(open, Some(Open::Reviews(_))) {
             product_method::CHANGES_READ
         } else {
             method
@@ -108,7 +117,7 @@ async fn execute(
         if before.cursor.is_none() {
             return Err(UNAVAILABLE);
         }
-        Job::Read(before.clone(), reviews.map(str::to_owned))
+        Job::Read(before.clone(), open)
     };
     let authorize = || async {
         let (caller, snapshot) = project_admission(state, session, id, &binding.project, purpose)
@@ -182,6 +191,9 @@ async fn execute(
     let permit = ran.map_err(|_| UNAVAILABLE)?.ok_or(UNAVAILABLE)?;
     if let Job::Closed(outcome) = job {
         return Ok(ResultView::Closed(outcome));
+    }
+    if let Job::Revoked = job {
+        return Err("forbidden");
     }
     let (access, steady) = guarded(
         state,
