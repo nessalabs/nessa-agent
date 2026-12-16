@@ -1187,7 +1187,10 @@ export const screens = [
         .first()
         .waitFor()
     },
-    sources: ["src/desktop/issues/ui/provider-cards.tsx"],
+    sources: [
+      "src/desktop/issues/ui/provider-cards.tsx",
+      "src/desktop/issues/ui/issue-texts.tsx",
+    ],
   },
   {
     name: "issue-provider-discussion-empty",
@@ -1665,6 +1668,7 @@ export const screens = [
       await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
     },
     sources: [
+      "src/desktop/issues/ui/issue-texts.tsx",
       "src/desktop/issues/ui/issue-page.tsx",
       "src/desktop/issues/ui/issues-view.tsx",
       "src/desktop/issues/ui/issue-detail.tsx",

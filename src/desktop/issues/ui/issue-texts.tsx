@@ -75,7 +75,9 @@ export function IssueComment({
       <RandomAvatar className="issue-comment-avatar" seed={seed} name={name} />
       <div className="issue-comment-box-body" data-intent={intent}>
         <header className="issue-comment-head">
-          <strong>{name}</strong>
+          <bdi>
+            <strong>{name}</strong>
+          </bdi>
           {head}
         </header>
         <div className="issue-comment-text">{children}</div>
