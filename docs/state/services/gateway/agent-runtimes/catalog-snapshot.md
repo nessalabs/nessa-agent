@@ -152,6 +152,13 @@ the account's own configuration opens on; `CatalogSnapshot::account_default`
 keeps it (as the catalog ID when it is an alias), and `agents.list` uses it as
 Codex's default when the configured default is unoffered.
 
+A gateway-hosted agent's turn on its default account, on a compiled model the
+snapshot marks unoffered, is refused before the agent is asked with
+`model_not_offered_by_provider` (`model_offer_audit.rs` in the server's
+composition), and a record naming the agent, provider, model and snapshot is
+written under `audit/model-offer`. A model served under a provider ID is not
+unoffered and launches on that ID.
+
 ## Readers
 
 | Reader | Takes one `Arc<CatalogSnapshot>` | Keeps it for |

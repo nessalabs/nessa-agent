@@ -1893,6 +1893,73 @@ async fn managed_model_and_mode_refusals_match_fixed_provider_semantics() {
     }
 }
 
+#[tokio::test]
+async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_the_turn() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::application::model_catalog::ModelChoices;
+
+    let agent = AgentId::CODEX;
+    let root = tempfile::tempdir().unwrap();
+    let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Ready(executable(root.path()))));
+    let mut source = resolver(
+        root.path(),
+        runtimes,
+        Arc::new(ClaudeCredentials),
+        HashMap::new(),
+    );
+    let mut runtime = source.config.runtime(AgentId::CLAUDE).unwrap().clone();
+    runtime.model = "gpt-6-astra".into();
+    runtime.tools_enabled = true;
+    std::fs::write(runtime.command.executable(), "adapter fixture").unwrap();
+    source.config.runtimes.insert(agent.name().into(), runtime);
+    source.host_adapters.insert(agent);
+    let session = serde_json::json!({"configOptions":[{"id":"model","type":"select",
+        "currentValue":"global.openai.gpt-6-astra","options":[
+        {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
+    ]}]});
+    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let inputs = CompiledBaseline::load().unwrap();
+    source.provider.catalog = Arc::new(Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    ));
+    let audit = root.path().join("providers/audit/model-offer");
+
+    assert!(matches!(
+        source
+            .resolve_for(agent, "gpt-5.6-sol", ConversationApprovalMode::Ask)
+            .await,
+        Err(ConversationError::ModelNotOfferedByProvider)
+    ));
+    let records: Vec<_> = std::fs::read_dir(&audit)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(records.len(), 1);
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&records[0]).unwrap()).unwrap();
+    assert_eq!(record["kind"], "model_not_offered_by_provider");
+    assert_eq!(record["target"]["agent"], "codex");
+    assert_eq!(record["target"]["provider"], "openai");
+    assert_eq!(record["target"]["model"], "gpt-5.6-sol");
+    assert_eq!(record["outcome"], "refused");
+
+    assert!(source
+        .resolve_for(agent, "gpt-6-astra", ConversationApprovalMode::Ask)
+        .await
+        .unwrap()
+        .is_some());
+    assert_eq!(std::fs::read_dir(&audit).unwrap().count(), 1);
+}
+
 #[test]
 fn a_selected_agent_whose_mock_is_missing_stays_configured_with_no_provider() {
     let root = tempfile::tempdir().unwrap();

@@ -103,6 +103,8 @@ pub enum ConversationErrorCode {
     EnvironmentUnavailable,
     #[serde(rename = "model_unavailable")]
     ModelUnavailable,
+    #[serde(rename = "model_not_offered_by_provider")]
+    ModelNotOfferedByProvider,
     #[serde(rename = "approval_mode_unavailable")]
     ApprovalModeUnavailable,
     #[serde(rename = "approval_mode_not_applied")]
@@ -285,6 +287,7 @@ impl ConversationErrorCode {
             Self::EnvironmentNotConfigured => "environment_not_configured",
             Self::EnvironmentUnavailable => "environment_unavailable",
             Self::ModelUnavailable => "model_unavailable",
+            Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
             Self::ApprovalModeUnavailable => "approval_mode_unavailable",
             Self::ApprovalModeNotApplied => "approval_mode_not_applied",
             Self::ApprovalModeUncertain => "approval_mode_uncertain",

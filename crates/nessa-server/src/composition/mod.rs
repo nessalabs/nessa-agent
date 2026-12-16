@@ -83,6 +83,8 @@ mod keyed_profile;
 mod leader;
 mod local_auth;
 #[cfg(unix)]
+mod model_offer_audit;
+#[cfg(unix)]
 mod native_linking;
 mod native_pairing;
 mod nessa_cloud;

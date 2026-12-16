@@ -96,6 +96,7 @@ const conversationFailure: Record<ConversationErrorCode, SharingFailure> = {
   [ConversationErrorCode.EnvironmentNotConfigured]: "other",
   [ConversationErrorCode.EnvironmentUnavailable]: "other",
   [ConversationErrorCode.ModelUnavailable]: "other",
+  [ConversationErrorCode.ModelNotOfferedByProvider]: "other",
   [ConversationErrorCode.ApprovalModeUnavailable]: "other",
   [ConversationErrorCode.ApprovalModeNotApplied]: "other",
   [ConversationErrorCode.ApprovalModeUncertain]: "other",

@@ -261,6 +261,8 @@ export function submissionRefusalMessage(reason: CommandFailure): string | undef
       return "The model changed in another window. Your message is back in the draft."
     case "model-unavailable":
       return "This gateway cannot run the model selected for this conversation. The message is back in the draft; choose an available model in a new conversation."
+    case "model-not-offered":
+      return "The agent's account does not offer the model selected for this conversation, so the message was not sent. It is back in the draft; choose a model the picker offers."
     case "share-comment-only":
     case "agent-not-configured":
     case "agent-unsupported":

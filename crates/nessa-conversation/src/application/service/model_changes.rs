@@ -350,6 +350,7 @@ impl ConversationService {
                 Ok(_) => return Ok(()),
                 Err(
                     error @ (ConversationError::ModelUnavailable
+                    | ConversationError::ModelNotOfferedByProvider
                     | ConversationError::ApprovalModeUnavailable
                     | ConversationError::AgentUnsupported),
                 ) => error_code(&error),

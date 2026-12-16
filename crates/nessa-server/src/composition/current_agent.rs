@@ -1086,6 +1086,35 @@ impl ConversationAgentSource for CurrentAgentResolver {
             return Box::pin(async { Err(ConversationError::ApprovalModeUnavailable) });
         }
         if hosted {
+            let snapshot = self.provider.catalog.current();
+            if super::model_offer_audit::not_offered(&snapshot, agent, model) {
+                let directory = self
+                    .provider
+                    .directory
+                    .join("audit")
+                    .join(super::model_offer_audit::DIRECTORY);
+                let observed_at_ms = self.provider.clock.unix_milliseconds();
+                let model = model.to_owned();
+                return Box::pin(async move {
+                    let recorded = tokio::task::spawn_blocking(move || {
+                        super::model_offer_audit::record_refusal(
+                            &directory,
+                            &snapshot,
+                            agent,
+                            &model,
+                            observed_at_ms,
+                        )
+                    })
+                    .await;
+                    if !matches!(recorded, Ok(Ok(()))) {
+                        tracing::warn!(
+                            agent = agent.name(),
+                            "a refused model could not be recorded"
+                        );
+                    }
+                    Err(ConversationError::ModelNotOfferedByProvider)
+                });
+            }
             return Box::pin(self.resolve_host(agent, model.to_owned(), selected));
         }
         let default = self.fixed.get(&agent).expect("configured fixed agent");

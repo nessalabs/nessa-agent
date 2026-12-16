@@ -140,6 +140,10 @@ pub enum ConversationError {
     /// saved-session evidence or a recorded prospective default.
     /// The selected or saved model cannot be run by this agent on this gateway.
     ModelUnavailable,
+    /// The model is in the catalog but the agent's account does not offer it:
+    /// the agent's whole model list names neither it nor any provider ID the
+    /// catalog names for it, so the turn is refused before the agent is asked.
+    ModelNotOfferedByProvider,
     /// The binding has not verified this approval preset for the model.
     ApprovalModeUnavailable,
     RequestConflict,

@@ -136,6 +136,7 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::EnvironmentNotConfigured => "environment-not-configured",
         E::PlacementUnreadable => "placement-unreadable",
         E::ModelUnavailable => "model-unavailable",
+        E::ModelNotOfferedByProvider => "model-not-offered-by-provider",
         E::ApprovalModeUnavailable => "approval-mode-unavailable",
         E::RequestConflict => "request-conflict",
         E::TurnRunning => "turn-running",
