@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "3ab93c063b7cd2c89f8a1bb8d31eac0dcf38a57c"
+sourceRevision: "5960f2b4bd0f4a5473cabac3c787c384276995cc"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -77,12 +77,14 @@ unchanged when switching workspaces.
 
 Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
-`nessaCloud`, `github`, `voiceKey`, `boat`, and `agent37`) route through the
-single `activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
+`nessaCloud`, `github`, `boat`, and `agent37`) route through the single
+`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
 **This Mac**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
 Switching workspaces reloads workspace-scoped Settings pages against the newly
-active gateway.
+active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
+gateway (`source.connected()`), and its Voice row in Accounts is shown only when
+**This Mac** is active.
 
 On **This Mac** (where `person.membership` reports an unmanaged local gateway),
 Settings › People, Settings › Teams, and the team "Add people" dialog omit
