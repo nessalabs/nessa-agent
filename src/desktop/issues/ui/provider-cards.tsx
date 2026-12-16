@@ -146,7 +146,7 @@ export function useProviderCards(
   const asked = useRef(0)
   const [talking, setTalking] = useState<Discussion>()
   const discuss = useCallback(
-    (issue: string) => {
+    (issue: string, poll = false) => {
       const request = ++asked.current
       if (!source) return setTalking(undefined)
       const load = issues.gateway(project)?.providerBoard
@@ -155,7 +155,7 @@ export function useProviderCards(
       if (document.hidden)
         return setTalking({ ...key, talk: { state: "loading", hidden: true } })
       setTalking({ ...key, talk: { state: "loading" } })
-      load(project, source.version, false, { discussion: issue }).then(
+      load(project, source.version, poll, { discussion: issue }).then(
         (board) => {
           const discussion = board?.issues.find(
             (card) => card.issueId === issue,
@@ -202,7 +202,7 @@ export function useProviderCards(
     const stop =
       state === "shown"
         ? issues.watchReview(project, talk.talk.board, { discussion: issue }, () => {
-            if (asked.current === request) discuss(issue)
+            if (asked.current === request) discuss(issue, true)
           })
         : () => undefined
     function visibility() {
@@ -227,7 +227,7 @@ export function useProviderCards(
     },
     discussion: talk?.talk,
     discuss: () => {
-      if (active?.selected) discuss(active.selected)
+      if (active?.selected) discuss(active.selected, true)
     },
     inspect: (selected: string) => {
       if (selected && active?.board) discuss(selected)

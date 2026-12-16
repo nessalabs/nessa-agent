@@ -431,7 +431,7 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | Provider answers revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
 | Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
 | An earlier read answers after a newer one started | Dropped |
-| Comment added upstream while open | The recheck sees a changed snapshot, clears the list and reads again |
+| Comment added upstream while open | The recheck sees a changed snapshot, clears the list, syncs the checkpoint and reads again. Try again also syncs first |
 | Source switch, close or hidden window | No discussion is kept. A hidden window reads again when shown |
 | Both `providerDiscussionFor` and `providerReviewsFor` | Invalid request |
 

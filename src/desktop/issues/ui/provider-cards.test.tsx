@@ -162,6 +162,7 @@ it("spec_provider_023_desktop_states shows only the latest discussion read, refr
     })
     expect(cards.board?.issues).toHaveLength(1)
     await act(async () => check())
+    expect(read).toHaveBeenLastCalledWith("desktop", 4, true, { discussion: "first" })
     expect(cards.discussion).toMatchObject({
       state: "shown",
       discussion: { comments: [{ author: "maya", body: "new" }] },
