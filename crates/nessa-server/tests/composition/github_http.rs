@@ -10,6 +10,17 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+fn decoded_content(frame: &Value) -> Value {
+    let data = frame["data"].as_str().unwrap().as_bytes();
+    let (pairs, remainder) = data.as_chunks::<2>();
+    assert!(remainder.is_empty());
+    let bytes = pairs
+        .iter()
+        .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
+        .collect::<Vec<_>>();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
 #[derive(Clone, Copy)]
 enum Mode {
     Public,
@@ -228,14 +239,7 @@ async fn spec_provider_019_github_http_board() {
         github.answer(&mut opened, &request, &schema).await.unwrap(),
         read
     );
-    let bytes = read["data"]
-        .as_str()
-        .unwrap()
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
-        .collect::<Vec<_>>();
-    let content: Value = serde_json::from_slice(&bytes).unwrap();
+    let content = decoded_content(&read);
     assert_eq!(content["workflow"]["state"], "todo");
     assert_eq!(content["workflow"]["labels"], json!(["hold"]));
 }
@@ -449,14 +453,7 @@ async fn spec_provider_021_github_review() {
     for descriptor in [&changes[0], &changes[1], review] {
         let request = json!({"op":"read","body":{"handle":descriptor["handle"],"version":descriptor["version"],"continuation":null}});
         let value = github.answer(&mut opened, &request, &schema).await.unwrap();
-        let bytes = value["data"]
-            .as_str()
-            .unwrap()
-            .as_bytes()
-            .chunks_exact(2)
-            .map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(), 16).unwrap())
-            .collect::<Vec<_>>();
-        let content: Value = serde_json::from_slice(&bytes).unwrap();
+        let content = decoded_content(&value);
         match descriptor["handle"].as_str().unwrap() {
             "opaque-1" => assert_eq!(content["reviewHandles"], json!(["pr-8"])),
             "opaque-2" => assert_eq!(content["reviewHandles"], json!([])),
