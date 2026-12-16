@@ -245,6 +245,62 @@ fn spec_catalog_035_a_provider_id_offers_its_catalog_model() {
 }
 
 #[test]
+fn spec_catalog_034_the_account_model_is_kept_when_the_list_is_full() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let rows: Vec<Value> = (0..256)
+        .map(|n| json!({"value": format!("global.openai.model-{n:03}"), "name": format!("Model {n}")}))
+        .collect();
+    let last = "global.openai.model-255";
+    let full = json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select",
+        "currentValue":last,"options":rows}]});
+    let choices = ModelChoices::read(AgentId::CODEX, &full, true, None).unwrap();
+    assert_eq!(choices.current(), Some(last));
+    service
+        .replace_choices(AgentId::CODEX, Some(choices))
+        .unwrap();
+    let current = service.catalog().current();
+    assert_eq!(current.account_default(AgentId::CODEX), Some(last));
+    assert!(current.models().select("openai", last).is_ok());
+    let openai = current
+        .models()
+        .models()
+        .into_iter()
+        .filter(|m| m.provider == "openai")
+        .count();
+    assert!(openai <= 256, "{openai}");
+}
+
+#[test]
+fn spec_catalog_035_a_partial_list_still_sends_the_provider_id() {
+    let ns = private_namespace();
+    let service = service(ns.path(), recorded());
+    let rows = json!([
+        {"value":"us.openai.gpt-6-astra","name":"GPT-6-Astra (US)"},
+        {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra (Global)"},
+        {"value":"global.openai.gpt-5.6-sol","name":" "}
+    ]);
+    let choices = ModelChoices::read(AgentId::CODEX, &session(rows), true, None).unwrap();
+    assert!(!choices.is_whole_list());
+    service
+        .replace_choices(AgentId::CODEX, Some(choices))
+        .unwrap();
+    let current = service.catalog().current();
+    assert_eq!(
+        current
+            .served_ids("openai")
+            .get("gpt-6-astra")
+            .map(String::as_str),
+        Some("global.openai.gpt-6-astra")
+    );
+    assert!(current.offered("openai", "gpt-5.6-sol"));
+    assert!(current
+        .models()
+        .select("openai", "us.openai.gpt-6-astra")
+        .is_err());
+}
+
+#[test]
 fn spec_catalog_035_provider_ids_are_unique() {
     let catalog = |models: serde_json::Value| {
         nessa_sdk::infrastructure::model_metadata_json::CatalogDocument::parse(

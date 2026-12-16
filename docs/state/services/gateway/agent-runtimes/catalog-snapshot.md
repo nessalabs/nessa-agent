@@ -139,20 +139,27 @@ a row discovery rejected marks nothing either.
 On a custom model provider (a non-OpenAI `model_provider` in Codex's
 `config.toml`, such as Amazon Bedrock), Codex lists the provider's own IDs,
 for example `global.openai.gpt-6-astra`, and no compiled ID. The account's
-sign-in version is then a mark of that `config.toml`, so discovery runs on it.
+sign-in version is then a mark of that `config.toml`, so discovery runs on it,
+when the provider is usable (its `env_key`, if it names one, is set). A key
+Nessa keeps or an `auth.json` credential comes first and gives the version
+instead. With neither, a custom provider whose `env_key` is unset gets no
+version, and discovery does not run.
 A compiled model whose `providerIds` (in `models.json`) name a listed ID stays
 offered under its catalog ID and name, and that alias is not added as a model
-of its own; `CatalogSnapshot::served_ids` maps the catalog ID to the first
-listed alias. The default account's launch copies that map into
+of its own; `CatalogSnapshot::served_ids` maps the catalog ID to the alias
+that comes first in `providerIds` among those the account lists, whatever
+order the account lists them in. This mapping holds even when discovery
+rejected a row and the list is not whole; only hiding needs a whole list. The default account's launch copies that map into
 `ProviderSettings::model_ids`, so Codex is configured with the alias, for new
 and existing conversations alike, while records, prices and approval modes keep
 the catalog ID. Every other compiled OpenAI model is unoffered and the
 provider's other IDs are added. The model option's current value is the model
 the account's own configuration opens on; `CatalogSnapshot::account_default`
 keeps it (as the catalog ID when it is an alias), and `agents.list` uses it as
-Codex's default when the configured default is unoffered.
+Codex's default when the configured default is unoffered. A new model it names
+is admitted ahead of the 256-model cap, so the default is always in the list.
 
-A gateway-hosted agent's turn on its default account, on a compiled model the
+A gateway-hosted or fixed agent's turn on its default account, on a compiled model the
 snapshot marks unoffered, is refused before the agent is asked with
 `model_not_offered_by_provider` (`model_offer_audit.rs` in the server's
 composition), and a record naming the agent, provider, model and snapshot is

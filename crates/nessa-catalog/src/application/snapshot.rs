@@ -1,4 +1,5 @@
 use crate::domain::{CatalogSource, OverrideState, PriceBook, RuntimeRules};
+use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::application::model_catalog::{ModelCatalog, ModelChoices};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentId, AgentRegistry};
@@ -63,32 +64,45 @@ impl CatalogMembers {
                         .map(|alias| (alias.clone(), m.model_id.clone()))
                 })
                 .collect();
-            if group.is_whole_list() {
-                for model in models.iter().filter(|m| m.provider == provider) {
-                    if listed(&model.model_id)
-                        || self.added_by_override(&model.provider, &model.model_id)
-                    {
-                        continue;
-                    }
-                    match model.provider_ids.iter().find(|alias| listed(alias)) {
-                        Some(alias) => {
-                            served.insert(
-                                (model.provider.clone(), model.model_id.clone()),
-                                alias.clone(),
-                            );
-                        }
-                        None => {
-                            unoffered.insert((model.provider.clone(), model.model_id.clone()));
-                        }
-                    }
+            for model in models.iter().filter(|m| m.provider == provider) {
+                if listed(&model.model_id) {
+                    continue;
                 }
-                if let Some(current) = group.current() {
-                    let own = serving.get(current).map_or(current, String::as_str);
-                    account_defaults.insert(group.agent(), own.to_owned());
+                match model.provider_ids.iter().find(|alias| listed(alias)) {
+                    Some(alias) => {
+                        served.insert(
+                            (model.provider.clone(), model.model_id.clone()),
+                            alias.clone(),
+                        );
+                    }
+                    None if group.is_whole_list()
+                        && !self.added_by_override(&model.provider, &model.model_id) =>
+                    {
+                        unoffered.insert((model.provider.clone(), model.model_id.clone()));
+                    }
+                    None => {}
                 }
             }
+            let current = group
+                .is_whole_list()
+                .then(|| group.current())
+                .flatten()
+                .map(|current| {
+                    serving
+                        .get(current)
+                        .map_or(current, String::as_str)
+                        .to_owned()
+                });
+            let is_known = |models: &[ModelMetadataDto], id: &str| {
+                models
+                    .iter()
+                    .any(|m| m.provider == provider && m.model_id == id)
+            };
             let mut remaining =
                 256usize.saturating_sub(models.iter().filter(|m| m.provider == provider).count());
+            if current.as_deref().is_some_and(|id| !is_known(&models, id)) {
+                remaining = remaining.saturating_sub(1);
+            }
             for row in group.models() {
                 if row.provider != provider {
                     continue;
@@ -111,11 +125,16 @@ impl CatalogMembers {
                     }
                     continue;
                 }
-                if remaining == 0 {
-                    continue;
+                if current.as_deref() != Some(row.model_id.as_str()) {
+                    if remaining == 0 {
+                        continue;
+                    }
+                    remaining -= 1;
                 }
                 models.push(row.clone());
-                remaining -= 1;
+            }
+            if let Some(current) = current.filter(|id| is_known(&models, id)) {
+                account_defaults.insert(group.agent(), current);
             }
         }
         let models = ModelCatalog::from_metadata(
