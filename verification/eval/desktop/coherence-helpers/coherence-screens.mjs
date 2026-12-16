@@ -254,7 +254,6 @@ export const screens = [
       "src/desktop/ui/list-row.",
       "src/desktop/ui/pill-ink.css",
       "src/desktop/ui/resize-edge.",
-      "src/desktop/workspace/ui/active-workspace-context.tsx",
       "src/desktop/workspace/ui/chrome/",
       "src/desktop/workspace/ui/layouts/",
       "src/desktop/workspace/ui/panes/",
@@ -262,14 +261,36 @@ export const screens = [
       "src/desktop/workspace/ui/source-list/",
       "src/desktop/workspace/ui/transcript/",
       "src/desktop/workspace/ui/tray/",
-      "src/desktop/workspace/ui/workspace-first-launch.",
       "src/desktop/workspace/ui/workspace-frame.tsx",
-      "src/desktop/workspace/ui/workspace-switcher.",
       "src/conversation/ui/",
       "src/styles.css",
       "src/main.tsx",
       "desktop.html",
       "nessa-ui-revision",
+    ],
+  },
+  {
+    name: "workspace-switcher",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator("[data-workspace-switcher-menu]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-switcher.",
+    ],
+  },
+  {
+    name: "workspace-first-launch",
+    page: "/desktop.html?workspace-preview=first-launch",
+    ready: '[data-cover="workspace-first-launch"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-first-launch.",
     ],
   },
   {

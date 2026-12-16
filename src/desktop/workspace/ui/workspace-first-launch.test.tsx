@@ -184,8 +184,11 @@ it("transitions to AddOrganization, supports Back, and switches to the joined or
       .querySelector<HTMLButtonElement>('[data-first-launch-choice="organization"]')
       ?.click(),
   )
-  const input = container.querySelector<HTMLInputElement>("[data-organization-address]")
-  if (!input) throw new Error("no address input")
+  const input = await vi.waitFor(() => {
+    const found = container.querySelector<HTMLInputElement>("[data-organization-address]")
+    if (!found) throw new Error("no address input")
+    return found
+  })
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
     set?.call(input, "https://team.example.com/invite/abc123")

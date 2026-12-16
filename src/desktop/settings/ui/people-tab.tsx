@@ -9,7 +9,11 @@ import {
   useTeamRead,
   type InviteSent,
 } from "../../teams"
-import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
+import {
+  JOIN_ORGANIZATION_EVENT,
+  LOCAL_GATEWAY_ID,
+  useActiveWorkspace,
+} from "../../workspace"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { useLimitEditor, type LimitScope } from "../../usage"
@@ -17,7 +21,7 @@ import type { TeamsGateway } from "../adapters/teams-gateway"
 import { LimitsContext, TeamsContext } from "./teams-context"
 
 function dispatchJoinOrganization() {
-  window.dispatchEvent(new CustomEvent("nessa:join-organization"))
+  window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
 }
 
 function LocalWorkspacePeople({ label }: { label: string }) {
@@ -44,9 +48,6 @@ export function PeopleTab() {
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
-  if (activeWorkspace?.isLocal) {
-    return <LocalWorkspacePeople label={activeLabel} />
-  }
   if (!gateway)
     return (
       <div className="settings-empty">

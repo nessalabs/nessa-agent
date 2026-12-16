@@ -168,6 +168,48 @@ describe("createActiveWorkspaceController", () => {
     controller.dispose()
   })
 
+  it("ignores stale signOutOrganization completion if the user switched workspaces while remove was in flight", async () => {
+    const local = gateway(LOCAL_GATEWAY_ID)
+    const acme = gateway("org-acme", { label: "Acme" })
+    const globex = gateway("org-globex", { label: "Globex" })
+    let gateways = [local, acme, globex]
+    const orgs = new Set(["org-acme", "org-globex"])
+    const listeners = new Set<(g: readonly GatewaySnapshot[]) => void>()
+    let resolveRemove!: () => void
+    const registry: ActiveWorkspaceRegistry = {
+      list: () => gateways,
+      organizations: () => gateways.filter((g) => !g.isLocal && orgs.has(g.gatewayId)),
+      subscribe(listener) {
+        listeners.add(listener)
+        listener(gateways)
+        return () => listeners.delete(listener)
+      },
+      remove(gatewayId) {
+        return new Promise<void>((resolve) => {
+          resolveRemove = () => {
+            gateways = gateways.filter((g) => g.gatewayId !== gatewayId)
+            orgs.delete(gatewayId)
+            for (const listener of [...listeners]) listener(gateways)
+            resolve()
+          }
+        })
+      },
+    }
+    const store = fakeStore({ activeWorkspaceId: "org-acme", chosen: true })
+    const controller = createActiveWorkspaceController({ registry, store })
+
+    const pendingSignOut = controller.signOutOrganization("org-acme")
+    controller.switchWorkspace("org-globex")
+    expect(controller.snapshot().activeWorkspaceId).toBe("org-globex")
+
+    resolveRemove()
+    await pendingSignOut
+
+    expect(controller.snapshot().activeWorkspaceId).toBe("org-globex")
+    expect(controller.snapshot().workspaces).toEqual([local, globex])
+    controller.dispose()
+  })
+
   it("stops notifying listeners after dispose", () => {
     const local = gateway(LOCAL_GATEWAY_ID)
     const registry = fakeRegistry([local])

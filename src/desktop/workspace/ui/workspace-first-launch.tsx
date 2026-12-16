@@ -7,12 +7,11 @@
  * `ActiveWorkspaceController`.
  */
 import { Button } from "@nessa-ui/react/button"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { hasNativeHost } from "../../../host"
 import {
-  AddOrganization,
-  browserHostedReturn,
-  nativeHostedReturn,
+  loadAddOrganization,
+  loadHostedReturn,
   type HostedReturnPort,
 } from "../../devices"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
@@ -25,8 +24,15 @@ import {
 } from "./active-workspace-context"
 import "./workspace-first-launch.css"
 
-const defaultHostedReturn: HostedReturnPort = () =>
-  (hasNativeHost() ? nativeHostedReturn() : browserHostedReturn(window.location.origin))()
+const LazyAddOrganization = lazy(() =>
+  loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
+)
+const defaultHostedReturn: HostedReturnPort = async () => {
+  const { browserHostedReturn, nativeHostedReturn } = await loadHostedReturn()
+  return (
+    hasNativeHost() ? nativeHostedReturn() : browserHostedReturn(window.location.origin)
+  )()
+}
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
 export interface WorkspaceFirstLaunchProps {
@@ -127,15 +133,17 @@ export function WorkspaceFirstLaunch({
               </p>
             </header>
             <div className="workspace-first-launch-join">
-              <AddOrganization
-                registry={registry}
-                hostedReturn={hostedReturn}
-                openInBrowser={openUrl}
-                embedded
-                onDone={(gatewayId) => {
-                  if (gatewayId) controller?.joinSucceeded(gatewayId)
-                }}
-              />
+              <Suspense fallback={null}>
+                <LazyAddOrganization
+                  registry={registry}
+                  hostedReturn={hostedReturn}
+                  openInBrowser={openUrl}
+                  embedded
+                  onDone={(gatewayId) => {
+                    if (gatewayId) controller?.joinSucceeded(gatewayId)
+                  }}
+                />
+              </Suspense>
             </div>
           </>
         )}

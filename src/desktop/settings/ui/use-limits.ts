@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import type { Shown } from "../../teams"
 import { useTeamRead } from "../../teams/ui/use-team-read"
 import type { CostLimit, LimitChange, Limits, UsageReadFailure } from "../../usage"
@@ -44,6 +44,8 @@ export function useLimits(
   wanted: boolean,
   workspaceId = "",
 ): LimitsRead {
+  const currentWorkspaceRef = useRef(workspaceId)
+  currentWorkspaceRef.current = workspaceId
   const asked = gateway !== undefined && wanted
   const [read, reread] = useTeamRead(
     useMemo(
@@ -66,12 +68,15 @@ export function useLimits(
       if (!gateway) return
       try {
         const left = await gateway.change(revision, next)
+        if (currentWorkspaceRef.current !== workspaceId) return
         setLearned((was) => ({
           workspaceId,
           revision: Math.max(was.workspaceId === workspaceId ? was.revision : 0, left),
         }))
       } finally {
-        reread()
+        if (currentWorkspaceRef.current === workspaceId) {
+          reread()
+        }
       }
     },
     [gateway, revision, reread, workspaceId],

@@ -6,7 +6,7 @@ import { ProductMethod } from "@nessa/client"
 import { changeFeatures } from "../../app-mode"
 import type { OrgLinkPorts } from "../application/link-mac"
 import { MacOrganization } from "./mac-organization"
-import { OrgLinkProvider } from "./org-link-context"
+import { OrgLinkProvider, useMacLinkStatus } from "./org-link-context"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -156,4 +156,73 @@ it("reads org.keys and offers linking when the organization gateway advertises o
   expect(onKeys).toHaveBeenCalledTimes(1)
   expect(container.querySelector("[data-mac-organization='unlinked']")).not.toBeNull()
   expect(container.textContent).toContain("Acme")
+})
+
+it("ignores stale org.linkStatus responses when a newer reread resolves first", async () => {
+  const resolvers: Array<
+    (value: {
+      gatewayKey: string
+      link?: {
+        organizationId: string
+        organizationName: string
+        keys: string[]
+        registeredUntilMs: number
+        renewFromMs: number
+      }
+    }) => void
+  > = []
+  const ports = {
+    ...buildPorts({ methods: [], onKeys: () => {} }),
+    mac: async () =>
+      ({
+        org: {
+          linkStatus: () =>
+            new Promise((resolve) => {
+              resolvers.push(resolve)
+            }),
+        },
+      }) as unknown as Awaited<ReturnType<OrgLinkPorts["mac"]>>,
+  }
+  let latest!: ReturnType<typeof useMacLinkStatus>
+  function Probe() {
+    latest = useMacLinkStatus()
+    return <span data-org-name={latest.link?.organizationName ?? "none"} />
+  }
+  await act(async () => {
+    root.render(
+      <OrgLinkProvider
+        orgLink={{
+          ports,
+          keeper: { ask: vi.fn(), settled: async () => {}, stop: vi.fn() },
+        }}
+      >
+        <Probe />
+      </OrgLinkProvider>,
+    )
+  })
+  await flush()
+  expect(resolvers).toHaveLength(1)
+
+  act(() => latest.reread())
+  await flush()
+  expect(resolvers).toHaveLength(2)
+
+  // Newer response resolves first as unlinked.
+  resolvers[1]?.({ gatewayKey: "a".repeat(64) })
+  await flush()
+  expect(latest.link).toBeUndefined()
+
+  // Older response resolves later with stale Acme link and must be ignored.
+  resolvers[0]?.({
+    gatewayKey: "a".repeat(64),
+    link: {
+      organizationId: "acme",
+      organizationName: "Acme",
+      keys: ["b".repeat(64)],
+      registeredUntilMs: 100,
+      renewFromMs: 50,
+    },
+  })
+  await flush()
+  expect(latest.link).toBeUndefined()
 })

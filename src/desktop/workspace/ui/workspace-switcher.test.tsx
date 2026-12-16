@@ -240,9 +240,13 @@ it("opens the Join Organization dialog on nessa:join-organization and switches o
     window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
   })
 
-  const input = document.body.querySelector<HTMLInputElement>(
-    "[data-organization-address]",
-  )
+  const input = await vi.waitFor(() => {
+    const found = document.body.querySelector<HTMLInputElement>(
+      "[data-organization-address]",
+    )
+    if (!found) throw new Error("no address input")
+    return found
+  })
   expect(input).not.toBeNull()
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set

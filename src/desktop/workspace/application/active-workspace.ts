@@ -88,6 +88,7 @@ export function createActiveWorkspaceController({
 }: ActiveWorkspaceControllerOptions): ActiveWorkspacePort {
   const listeners = new Set<(snapshot: ActiveWorkspaceSnapshot) => void>()
   let disposed = false
+  let generation = 0
 
   const readOrgIds = () =>
     new Set(registry.organizations().map((gateway) => gateway.gatewayId))
@@ -147,19 +148,24 @@ export function createActiveWorkspaceController({
     },
 
     chooseLocal() {
+      generation += 1
       apply({ type: "choose-local" })
     },
 
     switchWorkspace(gatewayId) {
+      generation += 1
       apply({ type: "switch", gatewayId })
     },
 
     joinSucceeded(gatewayId) {
+      generation += 1
       apply({ type: "join-succeeded", gatewayId })
     },
 
     async signOutOrganization(gatewayId) {
+      const op = ++generation
       await registry.remove(gatewayId)
+      if (op !== generation) return
       apply({ type: "sign-out", gatewayId }, registry.list())
     },
 

@@ -121,13 +121,19 @@ import {
 import { followFeature } from "./app-mode"
 import {
   ActiveWorkspaceProvider,
+  createActiveWorkspaceController,
   DecisionsProvider,
   ChangesProvider,
   followWorkspace,
   holdSession,
+  LOCAL_GATEWAY_ID,
   loadWorkspace,
+  memoryActiveWorkspaceStore,
   openSession,
   workspaceActions,
+  type ActiveWorkspacePort,
+  type ActiveWorkspaceRegistry,
+  type GatewaySnapshot,
   type PathPicker,
 } from "./workspace"
 
@@ -335,6 +341,9 @@ function startWindow(
       platform: platformFor(host.kind),
     },
   })
+  const activeWorkspace =
+    dependencies.activeWorkspace ??
+    (backend === "sample" ? previewActiveWorkspace(window.location.search) : undefined)
   const agentSetup =
     backend === "host" && gateway !== undefined
       ? {
@@ -482,9 +491,7 @@ function startWindow(
                           registry={dependencies.gatewayRegistry}
                           sshHosts={dependencies.sshHosts}
                         >
-                          <ActiveWorkspaceProvider
-                            controller={dependencies.activeWorkspace}
-                          >
+                          <ActiveWorkspaceProvider controller={activeWorkspace}>
                             <LinkedDevicesProvider gateway={dependencies.linkedDevices}>
                               <DevicesProvider gateway={dependencies.devices}>
                                 <OrgLinkProvider orgLink={dependencies.orgLink}>
@@ -724,4 +731,67 @@ function startWindow(
       <DesktopRoot />
     </RootBoundary>,
   )
+}
+
+/**
+ * In-memory active workspace fixture for `?workspace-preview=switcher|first-launch`
+ * in sample mode, so visual coherence can mount and measure `WorkspaceSwitcher`
+ * and `WorkspaceFirstLaunch` without a live gateway.
+ */
+function previewActiveWorkspace(search: string): ActiveWorkspacePort | undefined {
+  const mode = new URLSearchParams(search).get("workspace-preview")
+  if (mode !== "switcher" && mode !== "first-launch") return undefined
+  const localGateway: GatewaySnapshot = {
+    gatewayId: LOCAL_GATEWAY_ID,
+    label: "This Mac",
+    url: "local",
+    isLocal: true,
+    status: "connected",
+    updatedAtMs: 0,
+  }
+  let gateways: readonly GatewaySnapshot[] =
+    mode === "switcher"
+      ? [
+          localGateway,
+          {
+            gatewayId: "org-acme",
+            label: "Acme Corp",
+            url: "wss://acme.example.com/",
+            isLocal: false,
+            status: "connected",
+            updatedAtMs: 0,
+          },
+          {
+            gatewayId: "org-beta",
+            label: "Beta Labs",
+            url: "wss://beta.example.com/",
+            isLocal: false,
+            status: "auth-refused",
+            updatedAtMs: 0,
+          },
+        ]
+      : [localGateway]
+  const listeners = new Set<(list: readonly GatewaySnapshot[]) => void>()
+  const registry: ActiveWorkspaceRegistry = {
+    list: () => gateways,
+    organizations: () => gateways.filter((gateway) => !gateway.isLocal),
+    subscribe(listener) {
+      listeners.add(listener)
+      listener(gateways)
+      return () => listeners.delete(listener)
+    },
+    async remove(gatewayId) {
+      gateways = gateways.filter((gateway) => gateway.gatewayId !== gatewayId)
+      for (const listener of listeners) listener(gateways)
+    },
+  }
+  return createActiveWorkspaceController({
+    registry,
+    store: memoryActiveWorkspaceStore(
+      mode === "switcher"
+        ? { activeWorkspaceId: LOCAL_GATEWAY_ID, chosen: true }
+        : undefined,
+    ),
+    initialChosen: mode === "switcher",
+  })
 }

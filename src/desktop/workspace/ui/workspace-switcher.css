@@ -39,6 +39,15 @@
   outline-offset: -1px;
 }
 
+.workspace-switcher-glyph {
+  display: inline-flex;
+  width: var(--desktop-row-icon);
+  height: var(--desktop-row-icon);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
 .workspace-switcher-dot {
   width: 7px;
   height: 7px;
@@ -48,16 +57,19 @@
 }
 
 .workspace-switcher-dot[data-status="Connected"] {
-  background: #34c759;
+  background: var(--nessa-market-gain);
 }
 
 .workspace-switcher-dot[data-status="Signing in"] {
-  background: #f59e0b;
+  background: var(--desktop-needs);
 }
 
-.workspace-switcher-dot[data-status="Signed out"],
+.workspace-switcher-dot[data-status="Signed out"] {
+  background: var(--destructive);
+}
+
 .workspace-switcher-dot[data-status="Unreachable"] {
-  background: #ef4444;
+  background: var(--desktop-muted);
 }
 
 .workspace-switcher-label {
@@ -81,8 +93,12 @@
 .workspace-switcher-option {
   display: flex;
   width: 100%;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+}
+
+.workspace-switcher-option .workspace-switcher-dot {
+  margin-top: 5px;
 }
 
 .workspace-switcher-option-text {
@@ -95,6 +111,7 @@
 
 .workspace-switcher-option-name {
   overflow: hidden;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -108,6 +125,7 @@
 .workspace-switcher-check {
   display: inline-flex;
   flex: none;
+  align-self: center;
   color: var(--foreground);
 }
 

@@ -33,7 +33,7 @@
 
 .workspace-first-launch-title {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--desktop-text-display);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -67,12 +67,18 @@
   text-align: left;
   transition:
     background-color var(--desktop-fast) var(--desktop-ease, ease),
-    border-color var(--desktop-fast) var(--desktop-ease, ease);
+    border-color var(--desktop-fast) var(--desktop-ease, ease),
+    transform var(--desktop-fast) var(--desktop-ease, ease);
 }
 
 .workspace-first-launch-card:hover {
   background: var(--desktop-hover);
   border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+
+.workspace-first-launch-card:active {
+  background: var(--desktop-press);
+  transform: scale(0.98);
 }
 
 .workspace-first-launch-card:focus-visible {
@@ -92,7 +98,7 @@
 }
 
 .workspace-first-launch-card-title {
-  font-size: 14px;
+  font-size: var(--desktop-text-callout);
   font-weight: 600;
   line-height: 1.3;
 }

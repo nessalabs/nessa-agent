@@ -753,7 +753,7 @@ export function createDesktopDependencies(
       : undefined,
     voice: source ? voiceGateway(() => source.connected()) : undefined,
     voiceKey: source
-      ? watchedVoiceKey(voiceKeyGateway(activeWorkspaceClient))
+      ? watchedVoiceKey(voiceKeyGateway(() => source.connected()))
       : undefined,
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.

@@ -59,6 +59,8 @@ export function useAgentRuntimesSource(options: {
   const { gateway, host, pickFile, newId } = options
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const currentWorkspaceRef = useRef(activeWorkspaceId)
+  currentWorkspaceRef.current = activeWorkspaceId
   const effectiveHost: AgentRuntimesHost = useMemo(
     () =>
       activeWorkspace
@@ -80,10 +82,6 @@ export function useAgentRuntimesSource(options: {
     setShownChecks(current.current)
   }, [])
   useEffect(() => {
-    current.current = noChecks
-    setShownChecks(noChecks)
-  }, [activeWorkspaceId])
-  useEffect(() => {
     latest.current = held
     if (held) update((now) => settled(now, held))
   }, [held, update])
@@ -92,6 +90,14 @@ export function useAgentRuntimesSource(options: {
   const enablesNow = useRef<EnableFlows>(noEnables)
   const enableWaiters = useRef(new Map<string, () => void>())
   const mounted = useRef(false)
+  useEffect(() => {
+    current.current = noChecks
+    setShownChecks(noChecks)
+    enablesNow.current = noEnables
+    setShownEnables(noEnables)
+    for (const resolve of enableWaiters.current.values()) resolve()
+    enableWaiters.current.clear()
+  }, [activeWorkspaceId])
   const stepEnables = useCallback((step: (flows: EnableFlows) => EnableFlows) => {
     const before = enablesNow.current
     enablesNow.current = step(before)
@@ -130,8 +136,12 @@ export function useAgentRuntimesSource(options: {
       if (!asking) return { kind: "unanswered" }
       if (agents.some((agent) => isChecking(current.current, agent)))
         return { kind: "in-progress" }
+      const startedWorkspaceId = currentWorkspaceRef.current
       update((now) => asked(now, agents, asking))
       const answer = await send().catch(() => undefined)
+      if (!mounted.current || currentWorkspaceRef.current !== startedWorkspaceId) {
+        return answer?.ok === false ? answer.problem : undefined
+      }
       if (!answer?.ok) {
         update((now) => unasked(now, agents))
         return answer ? answer.problem : { kind: "unanswered" }
@@ -174,11 +184,14 @@ export function useAgentRuntimesSource(options: {
       isEnabling: (agent) => isEnabling(enables, agent),
       setEnabled: async (agent, enabled, launchDigest) => {
         if (isEnabling(enablesNow.current, agent)) return { kind: "in-progress" }
+        const startedWorkspaceId = currentWorkspaceRef.current
         stepEnables((now) => pressed(now, agent, describedStamp()))
         const answer = await gateway
           .setEnabled(agent, enabled ? launchDigest : undefined, newId())
           .catch(() => undefined)
-        if (!mounted.current) return answer?.ok === false ? answer.problem : undefined
+        if (!mounted.current || currentWorkspaceRef.current !== startedWorkspaceId) {
+          return answer?.ok === false ? answer.problem : undefined
+        }
         if (!answer?.ok) {
           stepEnables((now) => refused(now, agent))
           return answer ? answer.problem : { kind: "unanswered" }

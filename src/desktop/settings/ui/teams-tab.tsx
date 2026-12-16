@@ -5,7 +5,7 @@
  * list is read again (TeamOwners.tla). The projects a team owns are the
  * index's, as the gateway listed them; moving one is `owner.transfer`.
  */
-import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useContext, useMemo, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import {
   ModelKeysSection,
@@ -30,6 +30,7 @@ import {
   type TeamPerson,
 } from "../../teams"
 import {
+  JOIN_ORGANIZATION_EVENT,
   LOCAL_GATEWAY_ID,
   readOwnerChoices,
   transferChannelOwner,
@@ -54,7 +55,7 @@ const keyRefusalCode = (error: unknown): string | undefined =>
 const newTeamName = "New team"
 
 function dispatchJoinOrganization() {
-  window.dispatchEvent(new CustomEvent("nessa:join-organization"))
+  window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
 }
 
 export function TeamsTab() {
@@ -62,24 +63,6 @@ export function TeamsTab() {
   const activeWorkspace = useActiveWorkspace()
   const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   const activeLabel = activeWorkspace?.activeLabel ?? "This Mac"
-  if (activeWorkspace?.isLocal) {
-    return (
-      <div className="settings-local-workspace" data-local-workspace-teams="">
-        <p>
-          {activeLabel} is a local workspace with no one else to add. Join an organization
-          to create shared teams and invite teammates.
-        </p>
-        <Button
-          variant="inverse"
-          size="30"
-          data-join-organization=""
-          onClick={dispatchJoinOrganization}
-        >
-          Join an organization
-        </Button>
-      </div>
-    )
-  }
   if (!gateway)
     return (
       <div className="settings-empty">
@@ -92,40 +75,44 @@ export function TeamsTab() {
       key={activeWorkspaceId}
       gateway={gateway}
       activeWorkspaceId={activeWorkspaceId}
+      activeLabel={activeLabel}
     />
   )
-}
-
-type Invites = ReturnType<typeof useInvites>
-
-function WithInvites({
-  gateway,
-  enabled,
-  children,
-}: {
-  gateway: TeamsGateway
-  enabled: boolean
-  children: (invites: Invites) => ReactNode
-}) {
-  const read = useCallback((after?: string) => gateway.invited(after), [gateway])
-  const send = useCallback((sent: InviteSent) => gateway.sendInvite(sent), [gateway])
-  const now = Math.floor(useNow(60_000) / 1000)
-  return children(useInvites({ read, send, now, enabled }))
 }
 
 function Teams({
   gateway,
   activeWorkspaceId,
+  activeLabel,
 }: {
   gateway: TeamsGateway
   activeWorkspaceId: string
+  activeLabel: string
 }) {
   const [list, reread] = useTeamRead(
     useCallback(() => gateway.list(), [gateway]),
     `teams:${activeWorkspaceId}`,
   )
+  const hasInvites = typeof gateway.invited === "function"
+  const readInvites = useCallback(
+    (after?: string) =>
+      typeof gateway.invited === "function"
+        ? gateway.invited(after)
+        : Promise.resolve({ managed: false as const }),
+    [gateway],
+  )
+  const sendInvite = useCallback(
+    (sent: InviteSent) => gateway.sendInvite(sent),
+    [gateway],
+  )
+  const now = Math.floor(useNow(60_000) / 1000)
+  const invites = useInvites({
+    read: readInvites,
+    send: sendInvite,
+    now,
+    enabled: hasInvites,
+  })
   const [open, setOpen] = useState<{ id: string; made?: boolean } | undefined>()
-  const [subTeamInvites, setSubTeamInvites] = useState(false)
   const [moving, setMoving] = useState<string | undefined>()
   const [createRefused, setCreateRefused] = useState<string | undefined>()
   const [learned, setLearned] = useState(0)
@@ -254,7 +241,8 @@ function Teams({
   const movingWork = moving
     ? channels.find((channel) => channel.id === moving)
     : undefined
-  const pageWith = (invites?: Invites) =>
+  const isLocalUnmanaged = invites.status === "unmanaged" && invites.reason === "local"
+  const page =
     team && open ? (
       <TeamPage
         tree={tree}
@@ -273,18 +261,15 @@ function Teams({
             onChange={changeKey}
           />
         }
-        {...(invites && atRoot
-          ? { inviteAction: invites.action, invites: invites.section }
-          : {})}
-        {...(!atRoot ? { onAddingPeople: () => setSubTeamInvites(true) } : {})}
-        {...(invites && !atRoot && invites.status === "managed"
+        {...(atRoot ? { inviteAction: invites.action, invites: invites.section } : {})}
+        {...(!atRoot && invites.status === "managed"
           ? {
               addPeopleInvite: {
                 status: "managed" as const,
                 onInvite: invites.openInvite,
               },
             }
-          : invites && !atRoot && invites.status === "unmanaged" && invites.reason
+          : !atRoot && invites.status === "unmanaged" && invites.reason
             ? {
                 addPeopleInvite: {
                   status: "unmanaged" as const,
@@ -316,7 +301,6 @@ function Teams({
             }
           : {})}
         onOpenTeam={(id) => {
-          setSubTeamInvites(false)
           setOpen(id === undefined ? undefined : { id })
         }}
         onMoveWork={setMoving}
@@ -325,7 +309,6 @@ function Teams({
           try {
             left = await gateway.change(revision, team.id, change)
             if (change.kind === "delete") {
-              setSubTeamInvites(false)
               setOpen(undefined)
             }
           } finally {
@@ -336,21 +319,32 @@ function Teams({
     ) : null
   return (
     <div className="settings-teams" data-settings-teams="">
-      {team && open ? (
-        <WithInvites gateway={gateway} enabled={atRoot || subTeamInvites}>
-          {(invites) => (
-            <>
-              {pageWith(invites)}
-              {!atRoot ? invites.dialog : null}
-            </>
-          )}
-        </WithInvites>
+      {isLocalUnmanaged ? (
+        <div className="settings-local-workspace" data-local-workspace-teams="">
+          <p>
+            {activeLabel} is a local workspace with no one else to add. Join an
+            organization to create shared teams and invite teammates.
+          </p>
+          <Button
+            variant="inverse"
+            size="30"
+            data-join-organization=""
+            onClick={dispatchJoinOrganization}
+          >
+            Join an organization
+          </Button>
+        </div>
+      ) : null}
+      {page ? (
+        <>
+          {page}
+          {!atRoot ? invites.dialog : null}
+        </>
       ) : (
         <TeamsList
           tree={tree}
           ownedCounts={new Map([...owned].map(([id, work]) => [id, work.length]))}
           onOpen={(id) => {
-            setSubTeamInvites(false)
             setOpen({ id })
           }}
           refusal={createRefused}

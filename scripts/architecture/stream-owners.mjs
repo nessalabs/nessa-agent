@@ -175,6 +175,20 @@ export const streamOwners = [
       /["'`]github\.(?:feed|comments|addComment|reactComment|unreactComment)["'`]/,
     ],
   },
+  {
+    stream: "the Mac's organization link status",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/org-link/ui/org-link-context.tsx",
+        "src/desktop/org-link/application/link-mac.ts",
+        "src/desktop/org-link/application/offer-keeper.ts",
+        "src/desktop/shares/adapters/reached-ports.ts",
+      ],
+      "src/": null,
+    },
+    fakes: [],
+    patterns: [/\borg\s*\.\s*linkStatus\s*\(/, /["'`]org\.linkStatus["'`]/],
+  },
 ]
 
 function ownersFor(owners, path) {

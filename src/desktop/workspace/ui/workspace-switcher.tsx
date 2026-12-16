@@ -7,12 +7,11 @@
  * so there is a single Join Organization dialog in the window.
  */
 import { Dialog } from "@nessa-ui/react/dialog"
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { hasNativeHost } from "../../../host"
 import {
-  AddOrganization,
-  browserHostedReturn,
-  nativeHostedReturn,
+  loadAddOrganization,
+  loadHostedReturn,
   type HostedReturnPort,
 } from "../../devices"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
@@ -34,8 +33,15 @@ import {
 } from "./active-workspace-context"
 import "./workspace-switcher.css"
 
-const defaultHostedReturn: HostedReturnPort = () =>
-  (hasNativeHost() ? nativeHostedReturn() : browserHostedReturn(window.location.origin))()
+const LazyAddOrganization = lazy(() =>
+  loadAddOrganization().then((m) => ({ default: m.AddOrganization })),
+)
+const defaultHostedReturn: HostedReturnPort = async () => {
+  const { browserHostedReturn, nativeHostedReturn } = await loadHostedReturn()
+  return (
+    hasNativeHost() ? nativeHostedReturn() : browserHostedReturn(window.location.origin)
+  )()
+}
 const defaultOpenInBrowser = (url: string) => openInBrowser(hasNativeHost())(url)
 
 /** Window event dispatched by Settings › People/Teams to open the Join Organization dialog. */
@@ -82,11 +88,9 @@ export function WorkspaceSwitcher({
             data-workspace-switcher=""
             data-active-workspace={activeWorkspace.activeWorkspaceId}
           >
-            <span
-              className="workspace-switcher-dot"
-              data-status={activeStatus}
-              aria-hidden="true"
-            />
+            <span className="workspace-switcher-glyph" aria-hidden="true">
+              <span className="workspace-switcher-dot" data-status={activeStatus} />
+            </span>
             <span className="workspace-switcher-label">
               {activeWorkspace.activeLabel}
             </span>
@@ -163,16 +167,18 @@ export function WorkspaceSwitcher({
             if (!open) setJoinOpen(false)
           }}
         >
-          <AddOrganization
-            registry={registry}
-            hostedReturn={hostedReturn}
-            openInBrowser={openUrl}
-            embedded
-            onDone={(gatewayId) => {
-              if (gatewayId) controller.joinSucceeded(gatewayId)
-              setJoinOpen(false)
-            }}
-          />
+          <Suspense fallback={null}>
+            <LazyAddOrganization
+              registry={registry}
+              hostedReturn={hostedReturn}
+              openInBrowser={openUrl}
+              embedded
+              onDone={(gatewayId) => {
+                if (gatewayId) controller.joinSucceeded(gatewayId)
+                setJoinOpen(false)
+              }}
+            />
+          </Suspense>
         </Dialog>
       ) : null}
     </div>

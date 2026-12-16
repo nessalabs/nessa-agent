@@ -240,7 +240,7 @@
   border: 1px solid var(--settings-hairline);
   border-radius: var(--desktop-radius-sm);
   background: var(--settings-fill);
-  font-size: 12.5px;
+  font-size: var(--desktop-text-body);
   user-select: none;
 }
 
@@ -263,7 +263,7 @@
 .settings-workspace-status {
   flex: none;
   color: var(--desktop-faint);
-  font-size: 11px;
+  font-size: var(--desktop-text-caption);
   white-space: nowrap;
 }
 
@@ -548,7 +548,7 @@
 .settings-bar-workspace {
   flex: none;
   color: var(--desktop-faint);
-  font-size: 11.5px;
+  font-size: var(--desktop-text-footnote);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -594,7 +594,7 @@
 .settings-masthead-scope {
   margin: 0 0 6px;
   color: var(--desktop-faint);
-  font-size: 11.5px;
+  font-size: var(--desktop-text-footnote);
   font-weight: 500;
 }
 

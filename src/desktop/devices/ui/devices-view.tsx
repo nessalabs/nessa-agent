@@ -35,7 +35,7 @@ import { AddOrganization } from "./add-organization"
 import type { AwsSetupView } from "@nessa/client"
 import { awsTile } from "../model/aws-setup"
 import { AwsSetup } from "./aws-setup"
-import { MacOrganization, useOrgLink, type OrgLink } from "../../org-link"
+import { MacOrganization, useMacLinkStatus } from "../../org-link"
 import { useGatewayRegistry } from "../../settings/ui/settings-wiring"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { hasNativeHost } from "../../../host"
@@ -265,33 +265,6 @@ const plus = (
   </svg>
 )
 
-/** Reads the linked organization name from the local Mac's org-link status, if linked. */
-function useLinkedOrganizationName(orgLink: OrgLink | undefined): string | undefined {
-  const [name, setName] = useState<string | undefined>(undefined)
-  useEffect(() => {
-    if (!orgLink) {
-      setName(undefined)
-      return
-    }
-    let live = true
-    const read = async () => {
-      try {
-        const { link } = await (await orgLink.ports.mac()).org.linkStatus()
-        if (live) setName(link?.organizationName)
-      } catch {
-        if (live) setName(undefined)
-      }
-    }
-    void read()
-    const stop = orgLink.ports.onOrganizations(() => void read())
-    return () => {
-      live = false
-      stop()
-    }
-  }, [orgLink])
-  return name
-}
-
 function DevicesList({
   read,
   aws,
@@ -314,11 +287,11 @@ function DevicesList({
   onAdd: () => void
 }) {
   const [asked, setAsked] = useState<IntroducedPhone | null>(null)
-  const orgLink = useOrgLink()
+  const { link } = useMacLinkStatus()
   const activeWorkspace = useActiveWorkspace()
-  const linkedOrgName = useLinkedOrganizationName(orgLink)
   const hubWorkspace =
-    linkedOrgName ?? (activeWorkspace?.isLocal ? activeWorkspace.activeLabel : "This Mac")
+    link?.organizationName ??
+    (activeWorkspace?.isLocal ? activeWorkspace.activeLabel : "This Mac")
   const loaded = read.hub !== undefined
   return (
     <div className="devices-page" data-devices-page="list">

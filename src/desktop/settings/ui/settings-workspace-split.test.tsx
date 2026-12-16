@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../clock"
 import {
   ActiveWorkspaceProvider,
+  JOIN_ORGANIZATION_EVENT,
   LOCAL_GATEWAY_ID,
   createActiveWorkspaceController,
   memoryActiveWorkspaceStore,
@@ -13,12 +14,15 @@ import {
   type GatewaySnapshot,
 } from "../../workspace"
 import { testStore } from "../../workspace/testing"
+import type { AgentRuntimesGateway } from "../adapters/agent-runtimes-gateway"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
+import { useAgentRuntimesSource } from "./agent-runtimes-provider"
 import { PeopleTab } from "./people-tab"
 import { SettingsHost } from "./settings-view"
 import { TeamsProvider } from "./teams-context"
 import { TeamsTab } from "./teams-tab"
+import { useLimits } from "./use-limits"
 
 let root: Root
 let host: HTMLDivElement
@@ -231,7 +235,7 @@ describe("Settings This device vs Workspace split", () => {
     ).toBeGreaterThanOrEqual(limitsCallsBeforeSwitch)
   })
 
-  it("[WORKSP-005|test|local-workspace-no-invite-action] shows no invite action on This Mac in People and Teams and dispatches nessa:join-organization", async () => {
+  it("[WORKSP-005|test|local-workspace-no-invite-action] shows no invite action on This Mac in People and Teams when gateway reports unmanaged local membership and dispatches JOIN_ORGANIZATION_EVENT", async () => {
     const controller = createActiveWorkspaceController({
       registry: makeRegistry([localGateway]),
       store: memoryActiveWorkspaceStore({
@@ -241,8 +245,12 @@ describe("Settings This device vs Workspace split", () => {
       initialChosen: true,
     })
     const teamsGateway = makeTeamsGateway("This Mac")
+    ;(teamsGateway.invited as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
+      managed: false as const,
+      reason: "local" as const,
+    }))
     const joinListener = vi.fn()
-    window.addEventListener("nessa:join-organization", joinListener)
+    window.addEventListener(JOIN_ORGANIZATION_EVENT, joinListener)
 
     try {
       await act(async () =>
@@ -260,6 +268,7 @@ describe("Settings This device vs Workspace split", () => {
       )
       await flush()
 
+      expect(teamsGateway.invited).toHaveBeenCalled()
       expect(document.querySelector("[data-local-workspace-people]")).not.toBeNull()
       expect(document.body.textContent).toContain("This Mac is a local workspace")
       expect(
@@ -305,7 +314,7 @@ describe("Settings This device vs Workspace split", () => {
       act(() => joinTeamsBtn?.click())
       expect(joinListener).toHaveBeenCalledTimes(2)
     } finally {
-      window.removeEventListener("nessa:join-organization", joinListener)
+      window.removeEventListener(JOIN_ORGANIZATION_EVENT, joinListener)
     }
   })
 
@@ -360,5 +369,140 @@ describe("Settings This device vs Workspace split", () => {
       (btn) => btn.textContent?.trim() === "New team…",
     )
     expect(newTeamBtn).toBeDefined()
+  })
+
+  it("ignores stale useLimits change() completion after switching workspaces", async () => {
+    let resolveChange!: (revision: number) => void
+    const usageGateway: UsageGateway = {
+      limits: vi.fn(async () => ({ revision: 1, limits: [] })),
+      change: vi.fn(
+        () =>
+          new Promise<number>((resolve) => {
+            resolveChange = resolve
+          }),
+      ),
+      summary: vi.fn(async () => ({
+        total: { costMicros: 0, chats: 0, created: 0, closed: 0 },
+        rows: [],
+        complete: true,
+      })),
+      days: vi.fn(async () => []),
+    }
+    let latestLimits!: ReturnType<typeof useLimits>
+    function Probe({ workspaceId }: { workspaceId: string }) {
+      latestLimits = useLimits(usageGateway, true, workspaceId)
+      return null
+    }
+
+    await act(async () => root.render(<Probe workspaceId="org:acme" />))
+    await flush()
+    expect(usageGateway.limits).toHaveBeenCalledTimes(1)
+
+    const pendingChange = latestLimits.change({
+      kind: "remove",
+      scope: { kind: "organization" },
+      period: "month",
+    })
+
+    // Switch workspace before gateway.change resolves.
+    await act(async () => root.render(<Probe workspaceId={LOCAL_GATEWAY_ID} />))
+    await flush()
+    const limitsCallsAfterSwitch = (usageGateway.limits as ReturnType<typeof vi.fn>).mock
+      .calls.length
+
+    await act(async () => {
+      resolveChange(99)
+      await pendingChange
+    })
+    await flush()
+
+    // Stale completion must not trigger a reread on the new workspace.
+    expect(usageGateway.limits).toHaveBeenCalledTimes(limitsCallsAfterSwitch)
+  })
+
+  it("resets enabling state and ignores stale setEnabled() completion after switching workspaces", async () => {
+    const controller = createActiveWorkspaceController({
+      registry: makeRegistry([localGateway, acmeGateway]),
+      store: memoryActiveWorkspaceStore({ activeWorkspaceId: "org:acme", chosen: true }),
+      initialChosen: true,
+    })
+    let resolveSetEnabled!: (value: {
+      ok: true
+      enabled: boolean
+      gatewayEpoch: string
+      snapshotId: number
+    }) => void
+    const runtimeGateway: AgentRuntimesGateway = {
+      recheck: vi.fn(async () => ({
+        ok: true as const,
+        gatewayEpoch: "ep-1",
+        generations: [],
+      })),
+      setPath: vi.fn(async () => ({
+        ok: false as const,
+        problem: { kind: "unanswered" as const },
+      })),
+      setEnabled: vi.fn(
+        () =>
+          new Promise<{
+            ok: true
+            enabled: boolean
+            gatewayEpoch: string
+            snapshotId: number
+          }>((resolve) => {
+            resolveSetEnabled = resolve
+          }),
+      ),
+    }
+
+    let source: ReturnType<typeof useAgentRuntimesSource>
+    function Probe() {
+      source = useAgentRuntimesSource({
+        gateway: runtimeGateway,
+        host: { kind: "local", name: "This Mac" },
+        newId: () => "req-1",
+      })
+      return null
+    }
+
+    await act(async () =>
+      root.render(
+        <Provider store={testStore()}>
+          <ActiveWorkspaceProvider controller={controller}>
+            <Probe />
+          </ActiveWorkspaceProvider>
+        </Provider>,
+      ),
+    )
+    await flush()
+
+    const setEnabled = source?.setEnabled
+    expect(setEnabled).toBeDefined()
+    let pendingEnable!: Promise<unknown>
+    act(() => {
+      pendingEnable = setEnabled
+        ? setEnabled("claude", true, "sha256:abc")
+        : Promise.resolve()
+    })
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(true)
+
+    // Switch workspace while setEnabled is still in flight.
+    await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(false)
+
+    // Resolving the stale setEnabled must not mark the new workspace as enabling.
+    await act(async () => {
+      resolveSetEnabled({
+        ok: true,
+        enabled: true,
+        gatewayEpoch: "ep-1",
+        snapshotId: 1,
+      })
+      await pendingEnable
+    })
+    await flush()
+    expect(source?.isEnabling?.("claude")).toBe(false)
   })
 })
