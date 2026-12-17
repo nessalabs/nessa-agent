@@ -3,6 +3,7 @@ id: enterprise-view
 title: "Keep an organization's copy of enterprise facts current"
 kind: statechart
 status: proposed
+sourceRevision: "b7d2f5f0e749a653dcdceb51a1fedb1058e06b06"
 parent: enterprise
 summary: "An organization's gateway holds a signed view of enterprise facts. It
   applies only a newer view signed by its pinned enterprise key: a higher
