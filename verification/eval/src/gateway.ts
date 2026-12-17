@@ -27,6 +27,8 @@ export type LocalGatewayOptions = {
   readonly serverArgs?: readonly string[]
   readonly native?: boolean
   readonly host?: HostEnvironment
+  readonly directory?: string
+  readonly process?: string
 }
 
 function local(options: LocalGatewayOptions = {}): HarnessVariant {
@@ -53,7 +55,7 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
             ? `build the eval binary first (${EVAL_BUILD_COMMAND}), or set NESSA_EVAL_BINARY`
             : "build the gateway first (cargo build -p nessa-server), or set MCP_LIVE_NESSA",
         )
-      const directory = join(dirname(context.controlDir), "gateway")
+      const directory = join(dirname(context.controlDir), options.directory ?? "gateway")
       mkdirSync(directory, { mode: 0o700 })
       const dispose = async () => rmSync(directory, { recursive: true, force: true })
       try {
@@ -100,11 +102,11 @@ function local(options: LocalGatewayOptions = {}): HarnessVariant {
         return {
           gateway: { url, ownerTokenFile, appTokenFile, directory, namespace },
           records: healthRecords(url),
-          command: { process: "gateway", executable, env },
+          command: { process: options.process ?? "gateway", executable, env },
           dispose,
           processes: [
             {
-              name: "gateway",
+              name: options.process ?? "gateway",
               needs: [],
               command: executable,
               args: [

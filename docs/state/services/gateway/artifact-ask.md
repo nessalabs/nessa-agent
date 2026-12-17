@@ -15,13 +15,16 @@ sources:
   - crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs
   - crates/nessa-conversation/src/application/service/artifact_reads.rs
   - crates/nessa-conversation/src/application/service/artifact_comments.rs
+  - crates/nessa-conversation/src/application/service/artifacts.rs
+  - crates/nessa-conversation/src/application/service/publish_file.rs
+  - crates/nessa-sdk/src/application/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/mcp_servers/artifact_tools.rs
   - src/desktop/workspace/ui/artifacts/artifact-document.tsx
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
   - crates/nessa-gateway/src/product/conversation.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
+sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactAsk.tla
@@ -54,7 +57,7 @@ stateDiagram-v2
     [*] --> Queued: send or steer with artifact / ask kept on the turn as sent
     Queued --> Running: turn given to the agent / render the ask from what the chat lists now
     Running --> Queued: restart / render again at the next delivery
-    Running --> Running: read_artifact, list_artifact_comments
+    Running --> Running: list_artifacts, read_artifact, list_artifact_comments
     Running --> Running: reply_to_artifact_comment, edit_artifact naming the thread [this delivery's lease is live, store holds the thread]
     Running --> Ended: turn settles
     Ended --> [*]
@@ -71,6 +74,11 @@ stateDiagram-v2
   answers the newest and names it; the agent names that version for the next
   pages, so every page is of one version even when a newer one lands while
   it reads. Only a document or page is read, at most 8 MiB.
+- **Finding an artifact.** `list_artifacts` lists what the chat shows now,
+  the most recently versioned first, each with its newest version and its
+  open threads, so a later turn can find a document with no artifactId in
+  the person's message. Its cursor is a place in that order (the newest
+  version's time and the id), not a count.
 - **Comments.** `list_artifact_comments` pages threads as `artifact.comments`
   does and trims replies to fit one answer, naming `earlier` for the rest; a
   thread whose own text and passage are too long for one answer has them cut
@@ -82,24 +90,30 @@ stateDiagram-v2
   hold. It is written under the session lock only while the turn's lease is
   still the chat's live lease (`lease_ended` otherwise) and the artifact is
   still listed.
-- **Asking from a comment thread (proposed, plan item E).** An ask may name
-  a thread: from a new comment or a reply with Ask on, from the thread's
-  "Ask agent to edit" box, or by typing the agent's name. The send is
-  refused unless the comment store holds that thread on that artifact. Each
+- **Asking from a comment thread.** An ask may name a thread (the desktop's
+  ways to send one, from a reply, the thread's "Ask agent to edit" box or by
+  typing the agent's name, are plan item E's desktop phase). The send is
+  refused `comment_target_gone` unless the comment store holds that thread
+  on that artifact; a retry of a send already admitted is answered as it
+  was. Each
   delivery opens a lease that a restart or the turn's end closes, and every
   write for the turn, a reply in the thread or an edit naming the thread as
   its cause, carries the lease of the delivery that made it. It lands under
   the session lock only while that lease is live (`lease_ended`) and the
   store holds the thread (`comment_target_gone`), so a process left from an
-  earlier delivery writes nothing. The edit records the thread on the new
-  version, and the thread's "Edited" rows are read from those records. The
+  earlier delivery writes nothing. An edit names the thread with
+  `edit_artifact`'s `commentId`; the thread check runs inside the version
+  record's commit, under the session lock, and the new version records the
+  thread (`commentId` on the version), which is where the thread's "Edited"
+  rows are read from. The ask tells the agent to answer in the thread and keep
+  its chat reply to one line, since the thread holds the answer. The
   thread's own life (replies, resolve, removal) is
   [Comments on an artifact](artifact-comments.md): a resolved thread still
   takes the agent's replies, a removed one takes none. Which turn runs next
   is the chat's turn queue; one turn answers one ask. What the desktop shows
   meanwhile is
   [Show the agent working on a thread](../desktop/workspace/artifact-thread-working.md).
-- **Who may.** Reading and listing are admitted as reading the chat's turns;
+- **Who may.** Reading and both listings are admitted as reading the chat's turns;
   replying and editing as publishing. Both run in report-started turns, which
   are not owner-initiated.
 

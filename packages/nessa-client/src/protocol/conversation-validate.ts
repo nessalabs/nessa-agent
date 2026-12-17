@@ -1246,6 +1246,11 @@ function conversationArtifact(item: Record<string, unknown>) {
     throw new Error("Invalid conversation artifact mimeType")
   if (!validSize(item.size, MAX_UPLOAD_BYTES))
     throw new Error("Invalid conversation artifact size")
+  if (
+    item.commentId !== undefined &&
+    (typeof item.commentId !== "string" || !ARTIFACT_ID.test(item.commentId))
+  )
+    throw new Error("Invalid conversation artifact commentId")
 }
 
 /** Where a note stands, with the turn that took it and why it was retired

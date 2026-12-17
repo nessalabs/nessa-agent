@@ -746,6 +746,53 @@ impl ArtifactCommentStore for SqlArtifactComments {
         .await
     }
 
+    async fn open_threads(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, CommentStoreError> {
+        let conversation = conversation.to_string();
+        self.run(move |store| {
+            store.read(|tx| {
+                tx.query(
+                    "SELECT artifact, COUNT(*) FROM threads \
+                     WHERE conversation = ? AND resolved = 0 GROUP BY artifact",
+                    params![conversation],
+                )?
+                .iter()
+                .map(|row| {
+                    let artifact = ArtifactId::parse(&row.get::<String>(0)?)
+                        .map_err(|_| corrupt("an artifact id"))?;
+                    let open = u32::try_from(row.get::<u64>(1)?)
+                        .map_err(|_| corrupt("an open thread count"))?;
+                    Ok((artifact, open))
+                })
+                .collect()
+            })
+        })
+        .await
+    }
+
+    async fn holds_thread(
+        &self,
+        conversation: &ConversationId,
+        artifact: &ArtifactId,
+        thread: CommentId,
+    ) -> Result<bool, CommentStoreError> {
+        let (conversation, artifact) = (conversation.to_string(), artifact.to_string());
+        let thread = thread.to_string();
+        self.run(move |store| {
+            store.read(|tx| {
+                Ok(tx
+                    .query_opt(
+                        "SELECT 1 FROM threads WHERE conversation = ? AND artifact = ? AND id = ?",
+                        params![conversation, artifact, thread],
+                    )?
+                    .is_some())
+            })
+        })
+        .await
+    }
+
     async fn write(&self, write: CommentWrite) -> Result<CommentWritten, CommentStoreError> {
         self.run(move |store| store.write(|tx| apply(tx, &write)))
             .await

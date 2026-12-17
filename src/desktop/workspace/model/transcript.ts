@@ -27,6 +27,11 @@ import type {
   UsageLimitNotice,
 } from "../../../conversation"
 
+export interface ThreadAskTurn {
+  readonly executions: readonly string[]
+  readonly working: boolean
+}
+
 export type StepKind = "read" | "edit" | "run" | "search"
 export type StepStatus = "pending" | "running" | "completed" | "failed" | "stopped"
 export type StepDiff = {
@@ -245,6 +250,7 @@ export interface TurnMessage {
    */
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  readonly threadAsk?: ThreadAskTurn
   /**
    * Set on the agent's reply while its turn still runs or waits to, as the
    * source reported the turn. Absent once the turn ended, however it ended:

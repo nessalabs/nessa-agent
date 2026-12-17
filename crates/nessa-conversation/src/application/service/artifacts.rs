@@ -7,7 +7,7 @@ use crate::application::{
     AccessAction, AgentToolSource, AttachmentRelease, AttachmentReleaseCause, ConversationCaller,
     ConversationError, HeldRange,
 };
-use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits};
+use crate::domain::{artifact_change, ArtifactEdit, ArtifactEditRefusal, ArtifactEdits, CommentId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     is_document, published_files, ArtifactId, ArtifactRecord, ArtifactRecordError,
@@ -329,6 +329,7 @@ impl ConversationService {
         source: AgentToolSource,
         artifact: ArtifactId,
         edits: Vec<ArtifactEdit>,
+        thread: Option<CommentId>,
     ) -> Result<ArtifactRecorded, EditArtifactError> {
         let publish = EditArtifactError::Publish;
         let live = self
@@ -384,12 +385,19 @@ impl ConversationService {
             write: ArtifactWrite::Patch {
                 id: artifact,
                 from: newest.version,
+                comment: thread.map(CommentId::as_artifact_id),
             },
             request: Some(source.caller.action_id.clone().into()),
         };
-        self.keep_version(&source, live.clone(), MemoryChunks::of(changed), record)
-            .await
-            .map(|kept| kept.recorded)
-            .map_err(publish)
+        self.keep_version(
+            &source,
+            live.clone(),
+            MemoryChunks::of(changed),
+            record,
+            thread,
+        )
+        .await
+        .map(|kept| kept.recorded)
+        .map_err(publish)
     }
 }

@@ -3705,6 +3705,7 @@ mod artifacts {
             recorded_at_ms: 1_700_000_000_000 + index as u64,
             replaced: None,
             request: None,
+            comment: None,
         }
     }
     fn holding(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
@@ -3744,6 +3745,7 @@ mod artifacts {
                 digest: format!("sha256:{}", "01".repeat(32)),
                 mime_type: "text/plain".into(),
                 size: 1,
+                comment_id: None,
             }
         );
         let wire = serde_json::to_value(&view).unwrap();
@@ -3769,6 +3771,13 @@ mod artifacts {
         );
         // No turn was running: the field is left out, not null.
         assert!(wire["artifacts"][1].get("executionId").is_none());
+        assert!(wire["artifacts"][0].get("commentId").is_none());
+        let mut caused = artifact(2, None);
+        caused.comment = Some(
+            nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([7; 16]),
+        );
+        let wire = serde_json::to_value(shown_snapshot(&holding(vec![caused]))).unwrap();
+        assert_eq!(wire["artifacts"][0]["commentId"], "07".repeat(16));
         assert_eq!(
             serde_json::to_value(shown_snapshot(&holding(Vec::new()))).unwrap()["artifacts"],
             serde_json::json!([])
