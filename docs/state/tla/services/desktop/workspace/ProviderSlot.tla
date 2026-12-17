@@ -33,7 +33,7 @@ Ask ==
        asks' = {[tool |-> tool, target |-> target, src |-> slot.src, ver |-> slot.ver]}
   /\ UNCHANGED <<version, source, access, slot, sent>>
 
-Admit(a) == a.tool \in Writes /\ a.src = source /\ slot.state = "Shown" /\ access
+Admit(a) == a.tool \in Writes /\ a.src = source /\ access
 
 Admission ==
   \E a \in asks:
