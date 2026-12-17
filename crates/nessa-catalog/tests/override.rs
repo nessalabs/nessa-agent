@@ -128,7 +128,7 @@ fn listed(service: &CatalogService, id: &str) -> bool {
 }
 
 #[test]
-fn spec_catalog_002_starts_offline_on_the_compiled_baseline() {
+fn spec_catalog_002_starts_offline() {
     let namespace = private_namespace();
     let service = service(namespace.path(), recorded());
     let snapshot = service.catalog().current();
@@ -325,7 +325,7 @@ fn a_removed_override_file_clears_the_accepted_override() {
 }
 
 #[test]
-fn spec_catalog_012_a_failed_audit_write_applies_nothing() {
+fn spec_catalog_012_audit_before_publish() {
     let namespace = private_namespace();
     let audit = recorded();
     let service = service(namespace.path(), audit.clone());

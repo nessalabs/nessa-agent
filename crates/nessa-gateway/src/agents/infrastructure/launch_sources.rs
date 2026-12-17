@@ -1158,7 +1158,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_runupd_003_the_same_request_id_for_another_path_is_reused() {
+    fn spec_runupd_003_request_reused() {
         let directory = private();
         let preferences =
             LaunchSourcePreferences::open(directory.path().join("agents"), &[], recorded())

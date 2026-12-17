@@ -28,7 +28,7 @@ fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
 }
 
 #[test]
-fn the_baseline_names_every_agent_this_build_ships_with_a_band_for_its_adapter() {
+fn spec_catalog_014_baseline_rules_parse() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
     assert_eq!(snapshot.id(), SnapshotId::FIRST);
@@ -112,7 +112,7 @@ fn the_version_pattern_reads_the_version_a_cli_prints() {
 }
 
 #[test]
-fn a_rules_file_is_refused_whole_for_any_field_outside_its_shape() {
+fn spec_catalog_014_malformed_rules_refused() {
     let refused: Vec<(&str, Breaks)> = vec![
         (
             "unknown field",
@@ -260,7 +260,7 @@ fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
 }
 
 #[test]
-fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dropped() {
+fn spec_hostrt_022_publish_while_agent_runs() {
     let catalog = baseline().unwrap();
     let admission = catalog.admission();
     let admitted_on = admission.snapshot().id();

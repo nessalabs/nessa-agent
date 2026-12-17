@@ -345,7 +345,7 @@ async fn an_agent_the_sandbox_cannot_launch_is_refused_before_waking() {
 }
 
 #[tokio::test]
-async fn spec_agent_039_a_standard_catalog_agent_is_never_placed_in_a_team_sandbox() {
+async fn spec_agent_039_no_sandbox_for_standard() {
     let world = World::with_runs(HubTiming::default(), RunTiming::default()).await;
     let lease = lease();
     let refused = world

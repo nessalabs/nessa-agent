@@ -432,6 +432,56 @@ async fn spec_hostrt_021_blocked_never_runs() {
 }
 
 #[tokio::test]
+async fn spec_catalog_006_override_raises_minimum() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    let ready = settle(&world).await;
+    assert_eq!(ready.state, RuntimeState::Ready);
+    let before = world.catalog.current().id();
+    let mut rules: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
+    rules["agents"]["opencode"]["bands"][0]["minCliVersion"] = serde_json::json!("1.18.32");
+    rules["agents"]["opencode"]["bands"][0]["maxTestedCliVersion"] = serde_json::json!("1.18.32");
+    world
+        .catalog
+        .publish(
+            before.next(),
+            CatalogRevision::new(2).unwrap(),
+            CatalogSource::Baseline,
+            world.catalog.current().members().with_runtimes(
+                parse_runtime_rules(
+                    &serde_json::to_vec(&rules).unwrap(),
+                    &nessa_types::agents::AgentRegistry::compiled(),
+                )
+                .unwrap(),
+            ),
+            nessa_catalog::domain::OverrideState::None,
+        )
+        .unwrap();
+    assert!(world.catalog.current().id() > before);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Outdated
+    );
+    let outdated = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = world.runtimes.status(opencode());
+            if status.state == RuntimeState::Outdated {
+                break status;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(outdated.generation > ready.generation);
+    assert_eq!(outdated.required.as_deref(), Some("1.18.32"));
+}
+
+#[tokio::test]
 async fn spec_hostrt_012_pinned_missing() {
     let world = world(login(&[Path::new("/login")]), &[]);
     world.probe.install("/login/opencode", 1, IN_BAND);
@@ -894,7 +944,7 @@ async fn spec_hostrt_042_link_moved_before_spawn() {
 }
 
 #[tokio::test]
-async fn spec_hostrt_042_link_moved_while_its_version_is_asked() {
+async fn spec_hostrt_042_link_moved_while_asked() {
     let world = world(login(&[Path::new("/login")]), &[]);
     settle(&world).await;
     world.probe.asked.lock().unwrap().clear();

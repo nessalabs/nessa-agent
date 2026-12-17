@@ -59,8 +59,17 @@ A launch the status does not admit is refused with
 
 - P1-U builds the commands against the `HostRuntimes` port; R1b's
   `LocalHostRuntimes` reads the stored pin at each probe through
-  `RuntimePins`. RUNUPD-005's spawn scenario needs a real second program on
-  the gateway's computer, which the mock-agent eval world does not have yet.
+  `RuntimePins`. Pins reach a launch only through `HostLaunch` in a
+  packaged gateway; the eval world runs standalone on configured commands, so
+  RUNUPD-005 is checked in composition with two programs on disk
+  (`spec_runupd_005_pin_applies_to_next_spawn` in
+  `crates/nessa-server/tests/composition/current_agent.rs`: the live chat
+  keeps its process, a new chat spawns the new program, and the parked chat
+  resumes its session on the new program).
+- RUNUPD-002 `status-starts-no-process`:
+  `spec_runupd_002_status_starts_no_process` in
+  `crates/nessa-gateway/tests/product/socket/runtime_commands.rs` (status reads
+  admit, re-check and validate nothing and start no generation).
 - The Re-check limit (`x-recheckBudget`) is the brief's recommended
   answer; each Re-check runs the person's shell profile.
 - A `launch-sources.json` that cannot be read loses its pins as it loses its

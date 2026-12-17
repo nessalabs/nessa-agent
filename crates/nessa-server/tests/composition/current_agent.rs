@@ -1112,7 +1112,7 @@ async fn wait_attached(service: &ConversationService, conversation: &Conversatio
 }
 
 #[tokio::test]
-async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_owned() {
+async fn spec_runupd_005_pin_applies_to_next_spawn() {
     let root = tempfile::tempdir().unwrap();
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey(
@@ -1254,10 +1254,49 @@ async fn install_refresh_launches_the_managed_fixture_and_live_generation_stays_
     assert_process(second_pid, true);
     assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 8);
 
-    service.close(first, caller("close-first")).await.unwrap();
     service.close(second, caller("close-second")).await.unwrap();
+    service.close(first.clone(), caller("park-first")).await.unwrap();
     assert_process(first_pid, false);
     assert_process(second_pid, false);
+    let workspace = root.path().join("workspace");
+    let _ = std::fs::remove_file(workspace.join("resumed"));
+    service
+        .submit(
+            first.clone(),
+            caller("submit-parked"),
+            "parked-execution".into(),
+            SubmittedMessage {
+                uploads: Vec::new(),
+                text: "after the move".into(),
+                ..SubmittedMessage::default()
+            },
+            SubmissionMode::Queue,
+        )
+        .await
+        .unwrap();
+    let resumed_launch = launched(
+        &workspace.join("launch-opencode-second.json"),
+        3,
+        LaunchObservation::Live,
+    )
+    .await;
+    wait_attached(&service, &first, "read-parked").await;
+    assert_eq!(
+        resumed_launch["executable"],
+        second_path
+            .canonicalize()
+            .unwrap()
+            .to_string_lossy()
+            .as_ref()
+    );
+    let resumed_pid = i32::try_from(resumed_launch["pid"].as_i64().unwrap()).unwrap();
+    assert_ne!(resumed_pid, second_pid);
+    assert!(!std::fs::read_to_string(workspace.join("resumed"))
+        .unwrap()
+        .is_empty());
+
+    service.close(first, caller("close-first")).await.unwrap();
+    assert_process(resumed_pid, false);
 }
 
 fn configured_warm_up_runtime(resolver: &CurrentAgentResolver) -> RuntimeFingerprint {

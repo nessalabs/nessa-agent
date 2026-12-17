@@ -257,7 +257,7 @@ fn spec_hostrt_003_moved_program_changed() {
 }
 
 #[test]
-fn spec_hostrt_042_file_changed_behind_its_path_after_spawn() {
+fn spec_hostrt_042_file_changed_after_spawn() {
     let catalog = baseline().unwrap();
     let runtimes = FakeRuntimes::ready(AgentId::OPENCODE, "/bin/opencode");
     let environment = crate::agents::application::UncapturedEnvironment::default();

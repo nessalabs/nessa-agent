@@ -1,8 +1,12 @@
+import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
 import { describe, expect, it } from "vitest"
+import described from "../../../../protocol/defaults/agents-described.json"
+import { agentChoices, learnAgents } from "../../../onboarding/model/onboarding"
 import {
   initialProfiles,
   modelsFor,
   newDraft,
+  profileAgents,
   profilesReducer,
   withAgent,
   type ProfilesEvent,
@@ -96,5 +100,27 @@ describe("team profiles section", () => {
       kind: "idle",
       refusal: { code: "profile_in_use", change: "remove" },
     })
+  })
+})
+
+describe("AGENT-039: a team profile runs only a compiled agent", () => {
+  it("does not offer a catalog agent, which never runs in a team sandbox", () => {
+    const quokka = {
+      ...(described as AgentsDescribeResult).agents[0],
+      kind: "standard-acp",
+      enabled: true,
+      launch: { program: "quokka", arguments: ["acp"], launchDigest: "0".repeat(64) },
+      name: "quokka",
+      displayName: "Quokka",
+      catalogProvider: "quokka",
+      asksBeforeEveryTool: true,
+    } satisfies AgentDescription
+    learnAgents({
+      ...(described as AgentsDescribeResult),
+      gatewayEpoch: "agent-039",
+      agents: [...(described as AgentsDescribeResult).agents, quokka],
+    })
+    expect(agentChoices().map((choice) => choice.id)).toContain("quokka")
+    expect(profileAgents()).toEqual(["claude", "codex"])
   })
 })
