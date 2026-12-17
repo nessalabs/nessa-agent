@@ -1,24 +1,18 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{pairing::DeviceKey, DomainError, OrganizationId};
+use nessa_enterprise::application::{SignedView, SignedViewCheck};
 use nessa_enterprise::domain::{
-    apply_view, fresh, sibling_facts, ClientId, Dropped, EnterpriseId, EnterpriseName,
-    EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys,
-    OrgName, OrgState, PersonId, PinnedKeys, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS,
-    MAX_SUBJECT_BYTES,
+    fresh, sibling_facts, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
+    EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys, OrgName, OrgState,
+    PersonId, PinnedKeys, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_SUBJECT_BYTES,
 };
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
 use std::sync::{Arc, Mutex, PoisonError};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Delivered {
-    pub view: EnterpriseView,
-    pub signed_by: DeviceKey,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FeedAnswer {
-    View(Box<Delivered>),
+    View(Box<SignedView>),
     NotModified,
     NotHeld,
     Unreachable,
@@ -49,12 +43,14 @@ struct Held {
 
 pub struct ViewCache {
     held: Mutex<Held>,
+    check: Arc<dyn SignedViewCheck>,
 }
 
 impl ViewCache {
-    pub fn new(pinned: PinnedKeys) -> Self {
+    pub fn new(pinned: PinnedKeys, check: Arc<dyn SignedViewCheck>) -> Self {
         Self {
             held: Mutex::new(Held { pinned, view: None }),
+            check,
         }
     }
 
@@ -77,14 +73,18 @@ impl ViewCache {
         })
     }
 
-    pub fn offer(&self, delivered: &Delivered) -> Offered {
+    pub fn offer(&self, signed: &SignedView) -> Offered {
         self.with(|held| {
-            match apply_view(
-                held.view.as_ref(),
-                &delivered.view,
-                &delivered.signed_by,
-                &held.pinned,
-            ) {
+            let received = self.check.receive(held.view.as_ref(), signed, &held.pinned);
+            held.pinned = received.pinned;
+            for rotation in &received.rotated {
+                tracing::info!(
+                    from = ?rotation.from,
+                    to = ?rotation.to,
+                    "the enterprise authority's view key rotated"
+                );
+            }
+            match received.view {
                 ViewApplied::Applied(view) => {
                     held.view = Some(*view);
                     Offered::Applied

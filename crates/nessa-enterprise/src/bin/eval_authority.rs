@@ -10,20 +10,19 @@ use base64::Engine;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_enterprise::application::{
-    Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
-    StoreFacts, StoreRead, ViewAnswer,
+    Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, SignedView,
+    StoreAnswer, StoreFacts, StoreRead, ViewAnswer,
 };
 use nessa_enterprise::domain::{
     Actor, AuditCause, AuditEntry, AuditOutcome, Binding, Change, ClientId, EnterpriseId,
     EnterpriseName, EnterpriseOfOne, EnterpriseRecord, Founder, HeldMark, IdentitySource, InviteId,
     Issuer, MembershipSource, OrgKeys, OrgName, PersonId, Refusal, Revision, ServedEnterprise,
-    Subject, DEFAULT_MAX_AGE_MS,
+    Subject, DEFAULT_MAX_AGE_MS, SIGNATURE_BYTES,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::wire::{
     decode_request, encode_response, AdminChange, Answer, Call, ErrorCode, Request, Response,
-    SIGNATURE_BYTES,
 };
 use nessa_timer::clock;
 use serde::Deserialize;
@@ -420,10 +419,11 @@ async fn view(
     now_ms: u64,
 ) -> Answer {
     match host.feed.view(organization, after, now_ms).await {
-        ViewAnswer::View(view) => Answer::View {
+        ViewAnswer::View(view) => Answer::View(SignedView {
             view,
             signature: [0u8; SIGNATURE_BYTES],
-        },
+            rotations: Vec::new(),
+        }),
         ViewAnswer::NotModified => Answer::NotModified,
         ViewAnswer::NotHeld => error(ErrorCode::UnknownEnterprise, "the organization is not held"),
         ViewAnswer::Unavailable => error(

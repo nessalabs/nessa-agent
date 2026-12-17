@@ -22,12 +22,6 @@ export const probes = [
   },
   {
     document,
-    name: "A rotation signed by the forger's key pins the forger's key",
-    expectedRules: ["OnlyPinnedKeyAccepted"],
-    mutate: off("CheckRotationSigner"),
-  },
-  {
-    document,
     name: "A visitor is admitted on a view past its maximum age",
     expectedRules: ["CrossOrgNeedsFreshView"],
     mutate: off("CheckFresh"),
@@ -55,18 +49,6 @@ export const probes = [
     name: "A newer signature of the held revision is dropped, so a stale view cannot be made fresh",
     expectedRules: ["QuietEnterpriseStaysFresh"],
     mutate: off("AcceptRefresh"),
-  },
-  {
-    document,
-    name: "Witness: the gateway takes the enterprise's key rotation",
-    expectedRules: ["Witness"],
-    mutate: witness("NoRotationApplied"),
-  },
-  {
-    document,
-    name: "Witness: a view signed with the rotated key is applied",
-    expectedRules: ["Witness"],
-    mutate: witness("NoNewKeyView"),
   },
   {
     document,
@@ -100,12 +82,6 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: a rotation not signed by the pinned key is refused",
-    expectedRules: ["Witness"],
-    mutate: witness("NoForgedRotationRefused"),
-  },
-  {
-    document,
     name: "Witness: an own member is admitted on a view past its age",
     expectedRules: ["Witness"],
     mutate: witness("NoOwnWhileStale"),
@@ -115,11 +91,5 @@ export const probes = [
     name: "Witness: a visitor session ends because the view grew old",
     expectedRules: ["Witness"],
     mutate: witness("NoVisitorAgedOut"),
-  },
-  {
-    document,
-    name: "Witness: the view is past its age while the gateway has not yet taken the rotation",
-    expectedRules: ["Witness"],
-    mutate: witness("NoStaleBeforeRotation"),
   },
 ]

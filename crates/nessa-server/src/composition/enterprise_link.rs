@@ -5,6 +5,7 @@ use nessa_enterprise::domain::{
     Actor, EnterpriseRecord, MembershipSource, PinnedKeys, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
+use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use nessa_gateway::enterprise::application::{
     of_one_start, EnterpriseLink, OfOneSettings, SignInSource, ViewCache,
 };
@@ -68,16 +69,29 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
             return None;
         }
     }
+    let signer = match AuthoritySigner::ephemeral(start.organization.as_str()) {
+        Ok(signer) => signer,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: its view signer did not start");
+            return None;
+        }
+    };
+    let authority_key = match signer.key() {
+        Ok(key) => key,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: its view signer has no key");
+            return None;
+        }
+    };
     let feed = Arc::new(InProcessFeed::new(
         authority,
-        start.key,
+        Arc::new(Arc::new(signer)),
         start.clock.clone(),
     ));
-    let cache = Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise,
-        start.organization.clone(),
-        [start.key],
-    )));
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(enterprise, start.organization.clone(), [authority_key]),
+        Arc::new(Ed25519ViewCheck),
+    ));
     let link = Arc::new(EnterpriseLink::new(start.organization.clone(), feed, cache));
     link.refresh().await;
     Some(link)
