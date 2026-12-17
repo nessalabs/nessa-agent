@@ -439,7 +439,7 @@ impl EngineEvents for HubEvents {
         hub.post(move |hub| hub.program_status_changed(&terminal, status));
     }
 
-    fn resume(&self, terminal: &str, change: ResumeChange, revision: u64) {
+    fn resume(&self, terminal: &str, change: ResumeChange) {
         let Some(hub) = self.0.upgrade() else {
             return;
         };
@@ -448,11 +448,11 @@ impl EngineEvents for HubEvents {
             .as_ref()
             .is_some_and(|resume| resume.held_by_current_thread())
         {
-            hub.resume_changed(terminal, change, revision);
+            hub.resume_changed(terminal, change);
             return;
         }
         let terminal = terminal.to_owned();
-        hub.post(move |hub| hub.resume_changed(&terminal, change, revision));
+        hub.post(move |hub| hub.resume_changed(&terminal, change));
     }
 
     fn processes(&self) -> Arc<dyn Processes> {
@@ -1928,7 +1928,7 @@ impl TerminalHub {
         }
         for event in deferred {
             match event {
-                DeferredDuringRestore::Resume(change) => self.resume_changed(id, change, 0),
+                DeferredDuringRestore::Resume(change) => self.resume_changed(id, change),
                 DeferredDuringRestore::ResumeClear { epoch, token } => {
                     self.helper_resume_clear(id, epoch, token);
                 }

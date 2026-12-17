@@ -1707,7 +1707,7 @@ impl Supervisor {
                     .get(&id)
                     .map(|session| Arc::clone(&session.events));
                 if let Some(events) = events {
-                    events.resume(&id, change, 0);
+                    events.resume(&id, change);
                 }
             }
             HelperMessage::Closed { id, token } => {
@@ -2055,7 +2055,7 @@ mod delivery {
         fn exited(&self, _: &str, _: Option<i32>, _: Option<ProgramStatus>) {}
         fn thread_ended(&self, _: &str) {}
         fn program_status(&self, _: &str, _: Option<ProgramStatus>) {}
-        fn resume(&self, _: &str, _: crate::terminal::ResumeChange, _: u64) {
+        fn resume(&self, _: &str, _: crate::terminal::ResumeChange) {
             let _held = self.0.lock();
         }
     }

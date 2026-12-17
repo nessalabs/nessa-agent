@@ -84,9 +84,8 @@ impl TerminalHub {
         })
     }
 
-    /// The engine took or dropped `terminal`'s record at `revision`.
-    pub(super) fn resume_changed(&self, terminal: &str, change: ResumeChange, revision: u64) {
-        let _ = revision;
+    /// The engine took or dropped `terminal`'s record.
+    pub(super) fn resume_changed(&self, terminal: &str, change: ResumeChange) {
         {
             let mut hub = self.lock();
             if hub.restoring.contains(terminal) {
