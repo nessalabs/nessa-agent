@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import {
   decide,
   findPeople,
+  isAdmin,
+  membersOf,
   shareBlock,
   PEOPLE_PAGE,
   type EnterpriseChange,
@@ -116,6 +118,35 @@ describe("enterprise mock state machine", () => {
       kind: "refused",
       refusal: "enterprise_last_admin",
     })
+  })
+
+  it("takes enterprise changes away from an admin who removes themself", () => {
+    const state = fixture("admin")
+    const demoted = decide(state, { kind: "removeAdmin", person: state.you })
+    if (demoted.kind !== "committed") throw new Error("could not step down")
+    expect(isAdmin(demoted.state)).toBe(false)
+    expect(decide(demoted.state, { kind: "renameEnterprise", name: "Acme" })).toEqual({
+      kind: "refused",
+      refusal: "forbidden",
+    })
+    expect(
+      decide(demoted.state, { kind: "setRule", key: "listed", on: false }).kind,
+    ).toBe("committed")
+  })
+
+  it("counts the person who runs a new organization among its people", () => {
+    const state = fixture("admin")
+    const created = decide(state, {
+      kind: "createOrg",
+      name: "Fieldwork",
+      admin: "pe-orbit-3",
+    })
+    if (created.kind !== "committed") throw new Error("not created")
+    const org = created.state.orgs.find((each) => each.name === "Fieldwork")
+    if (!org) throw new Error("no organization")
+    expect(membersOf(created.state, org.id).map((person) => person.id)).toEqual([
+      "pe-orbit-3",
+    ])
   })
 
   it("refuses adding organizations past the view's maximum age", () => {

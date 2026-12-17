@@ -49,24 +49,30 @@ const last = [
 const ON = { listed: true, sharingOut: true, sharingIn: true }
 
 const orgs: readonly Organization[] = [
-  { id: "org-nessa", name: "Nessa Labs", people: 14, state: "joined", rule: ON },
-  { id: "org-orbit", name: "Orbit", people: 41, state: "joined", rule: ON },
+  { id: "org-nessa", name: "Nessa Labs", state: "joined", rule: ON },
+  { id: "org-orbit", name: "Orbit", state: "joined", rule: ON },
   {
     id: "org-northwind",
     name: "Northwind",
-    people: 9,
     state: "joined",
     rule: { listed: false, sharingOut: true, sharingIn: true },
   },
   {
     id: "org-halden",
     name: "Halden Studio",
-    people: 23,
     state: "joined",
     rule: { listed: true, sharingOut: true, sharingIn: false },
   },
-  { id: "org-quarry", name: "Quarry", people: 6, state: "leaving", rule: ON },
+  { id: "org-quarry", name: "Quarry", state: "leaving", rule: ON },
 ]
+
+const sizes: Readonly<Record<string, number>> = {
+  "org-nessa": 14,
+  "org-orbit": 41,
+  "org-northwind": 9,
+  "org-halden": 23,
+  "org-quarry": 6,
+}
 
 const domains: Readonly<Record<string, string>> = {
   "org-nessa": "nessalabs.ai",
@@ -77,7 +83,7 @@ const domains: Readonly<Record<string, string>> = {
 }
 
 function peopleOf(org: Organization, offset: number): Person[] {
-  return Array.from({ length: org.people }, (_, at) => {
+  return Array.from({ length: sizes[org.id] ?? 0 }, (_, at) => {
     const n = offset + at
     const given = first[n % first.length] as string
     const family = last[(Math.floor(n / first.length) + n) % last.length] as string
@@ -98,7 +104,7 @@ function peopleOf(org: Organization, offset: number): Person[] {
 const people: readonly Person[] = orgs.flatMap((org, at) =>
   peopleOf(
     org,
-    orgs.slice(0, at).reduce((sum, each) => sum + each.people, 0),
+    orgs.slice(0, at).reduce((sum, each) => sum + (sizes[each.id] ?? 0), 0),
   ),
 )
 
@@ -118,7 +124,7 @@ const enterprise: EnterpriseMock = {
   name: "Acme Group",
   you: YOU,
   yourOrg: "org-nessa",
-  role: "admin",
+  orgRole: "admin",
   viewAgeMin: 2,
   revision: 41,
   orgs,
@@ -134,7 +140,7 @@ export function fixture(scenario: Scenario): EnterpriseMock {
     case "admin":
       return enterprise
     case "member":
-      return { ...enterprise, role: "member" }
+      return { ...enterprise, orgRole: "member", admins: ["pe-orbit-0"] }
     case "stale":
       return { ...enterprise, viewAgeMin: 14 }
     case "sharingOff":

@@ -11,6 +11,8 @@ import {
   PEOPLE_PAGE,
   fresh,
   isAdmin,
+  isOrgAdmin,
+  membersOf,
   orgOf,
   yourOrg,
   type EnterpriseChange,
@@ -110,6 +112,7 @@ export function EnterpriseSettings({
   }
 
   const admin = isAdmin(state)
+  const orgAdmin = isOrgAdmin(state)
   const own = yourOrg(state)
 
   const personActions = (person: Person): Action[] => {
@@ -369,7 +372,7 @@ export function EnterpriseSettings({
           "Just this organization",
         )}
         {refusalLine}
-        {admin ? (
+        {orgAdmin ? (
           <div className="enterprise-start">
             <Button
               variant="inverse"
@@ -398,42 +401,40 @@ export function EnterpriseSettings({
       return null
     }
     const mine = org.id === state.yourOrg
-    const editable = mine && admin
+    const editable = mine && orgAdmin
     const actions: Action[] = []
-    if (admin && org.state === "joined") {
+    if (admin && org.state === "joined")
       actions.push({
         label: "Rename",
         takesFocus: true,
         onSelect: () => setRenaming({ kind: "org", id: org.id }),
       })
-      actions.push(
-        mine
-          ? {
-              label: "Leave enterprise…",
-              apart: true,
-              onSelect: () =>
-                setOpened({
-                  kind: "confirm",
-                  title: `Leave ${state.name}?`,
-                  confirm: "Leave",
-                  change: { kind: "leaveEnterprise" },
-                  then: { page: "home" },
-                }),
-            }
-          : {
-              label: "Remove from enterprise…",
-              apart: true,
-              onSelect: () =>
-                setOpened({
-                  kind: "confirm",
-                  title: `Remove ${org.name}?`,
-                  confirm: "Remove",
-                  change: { kind: "removeOrg", org: org.id },
-                }),
-            },
-      )
-    }
-    const members = state.people.filter((person) => person.org === org.id)
+    if (mine && orgAdmin && org.state === "joined")
+      actions.push({
+        label: "Leave enterprise…",
+        apart: true,
+        onSelect: () =>
+          setOpened({
+            kind: "confirm",
+            title: `Leave ${state.name}?`,
+            confirm: "Leave",
+            change: { kind: "leaveEnterprise" },
+            then: { page: "home" },
+          }),
+      })
+    if (!mine && admin && org.state === "joined")
+      actions.push({
+        label: "Remove from enterprise…",
+        apart: true,
+        onSelect: () =>
+          setOpened({
+            kind: "confirm",
+            title: `Remove ${org.name}?`,
+            confirm: "Remove",
+            change: { kind: "removeOrg", org: org.id },
+          }),
+      })
+    const members = membersOf(state, org.id)
     const seesTeams = mine || org.rule.listed
     const teams = seesTeams ? state.teams.filter((team) => team.org === org.id) : []
     return (
@@ -568,7 +569,7 @@ export function EnterpriseSettings({
         {org.id === state.yourOrg ? <span>Yours</span> : null}
         {org.state === "leaving" ? <span>Leaving</span> : null}
         {!org.rule.listed ? <span>Hidden</span> : null}
-        <span>{peopleCount(org.people)}</span>
+        <span>{peopleCount(membersOf(state, org.id).length)}</span>
       </span>
       <DesktopIcon name="chevronRight" className="teams-chevron" />
     </button>

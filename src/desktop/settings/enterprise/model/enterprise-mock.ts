@@ -14,9 +14,9 @@ export interface OrgRule {
 export interface Organization {
   readonly id: string
   readonly name: string
-  readonly people: number
   readonly state: "joined" | "leaving"
   readonly rule: OrgRule
+  readonly admin?: string
 }
 
 export interface OrgInvite {
@@ -45,7 +45,7 @@ export interface EnterpriseMock {
   readonly name: string
   readonly you: string
   readonly yourOrg: string
-  readonly role: Role
+  readonly orgRole: Role
   readonly viewAgeMin: number
   readonly revision: number
   readonly orgs: readonly Organization[]
@@ -106,10 +106,17 @@ export const fresh = (state: EnterpriseMock) => state.viewAgeMin <= VIEW_MAX_AGE
 export const yourOrg = (state: EnterpriseMock): Organization | undefined =>
   state.orgs.find((org) => org.id === state.yourOrg)
 
-export const isAdmin = (state: EnterpriseMock) => state.role === "admin"
+export const isAdmin = (state: EnterpriseMock) => state.admins.includes(state.you)
+
+export const isOrgAdmin = (state: EnterpriseMock) => state.orgRole === "admin"
 
 export const orgOf = (state: EnterpriseMock, id: string) =>
   state.orgs.find((org) => org.id === id)
+
+export const membersOf = (state: EnterpriseMock, id: string): readonly Person[] => {
+  const runBy = orgOf(state, id)?.admin
+  return state.people.filter((person) => person.org === id || person.id === runBy)
+}
 
 const ENTERPRISE_ONLY: ReadonlySet<EnterpriseChange["kind"]> = new Set([
   "deleteEnterprise",
@@ -165,7 +172,8 @@ function refusalFor(
     return "enterprise_of_one"
   if (state.kind === "enterprise" && ALONE_ONLY.has(change.kind))
     return "enterprise_has_orgs"
-  if (!isAdmin(state)) return "forbidden"
+  if (OWN_ORG_ADMIN.has(change.kind) ? !isOrgAdmin(state) : !isAdmin(state))
+    return "forbidden"
   if (
     !fresh(state) &&
     state.kind === "enterprise" &&
@@ -223,11 +231,10 @@ function refusalFor(
 export const ownOrgChange = (change: EnterpriseChange) => OWN_ORG_ADMIN.has(change.kind)
 
 const JOINED_ORGS: readonly Organization[] = [
-  { id: "org-orbit", name: "Orbit", people: 41, state: "joined", rule: DEFAULT_RULE },
+  { id: "org-orbit", name: "Orbit", state: "joined", rule: DEFAULT_RULE },
   {
     id: "org-northwind",
     name: "Northwind",
-    people: 9,
     state: "joined",
     rule: { listed: false, sharingOut: true, sharingIn: true },
   },
@@ -298,9 +305,9 @@ function apply(state: EnterpriseMock, change: EnterpriseChange): EnterpriseMock 
           {
             id: id("org"),
             name: named(change.name),
-            people: 1,
             state: "joined",
             rule: DEFAULT_RULE,
+            admin: change.admin,
           },
         ],
       }
