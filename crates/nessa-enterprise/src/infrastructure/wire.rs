@@ -3,7 +3,7 @@ use crate::domain::{
     IdentitySource, InviteId, Issuer, JoiningPerson, Membership, MembershipSource, OrgEntry,
     OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId, PersonRecord,
     PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing, Subject,
-    TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, MAX_ENTERPRISE_ADMINS, MAX_NEEDS,
+    TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_NEEDS,
     MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION,
 };
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -825,7 +825,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
 }
 
 fn envelope(text: &str, fields: [&str; 2]) -> Result<(String, Map<String, Value>), WireError> {
-    let Value::Object(mut object) = serde_json::from_str::<Value>(text).map_err(malformed)? else {
+    let Value::Object(mut object) = super::strict_json::parse(text).map_err(malformed)? else {
         return Err(malformed("a frame is an object"));
     };
     let Some(Value::String(id)) = object.remove("id") else {
@@ -909,15 +909,15 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
 
 fn wire_view(view: &EnterpriseView) -> WireView {
     WireView {
-        enterprise: view.enterprise.as_str().to_owned(),
-        organization: view.organization.as_str().to_owned(),
-        revision: view.revision.get(),
-        issued_at_ms: view.issued_at_ms,
-        max_age_ms: view.max_age_ms,
-        identity: wire_identity(&view.identity),
-        policy: wire_policy(view.policy),
+        enterprise: view.enterprise().as_str().to_owned(),
+        organization: view.organization().as_str().to_owned(),
+        revision: view.revision().get(),
+        issued_at_ms: view.issued_at_ms(),
+        max_age_ms: view.max_age_ms(),
+        identity: wire_identity(view.identity()),
+        policy: wire_policy(view.policy()),
         orgs: view
-            .orgs
+            .orgs()
             .iter()
             .map(|entry| WireOrgEntry {
                 organization: entry.organization.as_str().to_owned(),
@@ -932,7 +932,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
             })
             .collect(),
         people: view
-            .people
+            .people()
             .iter()
             .map(|person| WirePerson {
                 id: person.id().as_str().to_owned(),
@@ -944,7 +944,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
             })
             .collect(),
         memberships: view
-            .memberships
+            .memberships()
             .iter()
             .map(|membership| WireMembership {
                 person: membership.person.as_str().to_owned(),
@@ -952,7 +952,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
             })
             .collect(),
         teams: view
-            .teams
+            .teams()
             .iter()
             .map(|team| WireViewTeam {
                 organization: team.organization.as_str().to_owned(),
@@ -961,7 +961,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
             })
             .collect(),
         team_members: view
-            .team_members
+            .team_members()
             .iter()
             .map(|team| WireViewTeamMembers {
                 organization: team.organization.as_str().to_owned(),
@@ -974,7 +974,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
             })
             .collect(),
         offers: view
-            .offers
+            .offers()
             .iter()
             .map(|offer| WireViewOffer {
                 resource_org: offer.resource_org.as_str().to_owned(),
@@ -982,7 +982,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 offer_revision: offer.offer_revision,
             })
             .collect(),
-        recovery: view.recovery.as_ref().map(|recovery| WireRecovery {
+        recovery: view.recovery().as_ref().map(|recovery| WireRecovery {
             organization: recovery.organization().as_str().to_owned(),
             person: recovery.person().as_str().to_owned(),
             at_revision: recovery.at_revision().get(),
@@ -1115,7 +1115,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             ))
         })
         .transpose()?;
-    Ok(EnterpriseView {
+    Ok(EnterpriseView::new(ViewParts {
         enterprise: domain(EnterpriseId::new(wire.enterprise))?,
         organization: organization(wire.organization)?,
         revision: revision(wire.revision)?,
@@ -1130,7 +1130,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         team_members,
         offers,
         recovery,
-    })
+    }))
 }
 
 pub fn encode_response(response: &Response) -> Value {

@@ -1059,7 +1059,7 @@
       "decoder": false
     },
     {
-      "name": "bind with a name over 64 characters (the schema cannot say)",
+      "name": "bind with a name over 64 characters is refused",
       "def": "Request",
       "value": {
         "id": "1",
@@ -1073,7 +1073,139 @@
           "displayName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
         }
       },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "bind with a 64-character name",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.person.bind",
+        "params": {
+          "binding": {
+            "issuer": "https://sign-in.example",
+            "client": "nessa",
+            "subject": "sub-1"
+          },
+          "displayName": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+        }
+      },
       "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "publish with an 80-character team name",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "publish with a team name over 80 characters is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": false,
       "decoder": false
     },
     {

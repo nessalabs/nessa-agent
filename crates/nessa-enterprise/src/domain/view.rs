@@ -48,7 +48,7 @@ pub struct ViewOffer {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EnterpriseView {
+pub struct ViewParts {
     pub enterprise: EnterpriseId,
     pub organization: OrganizationId,
     pub revision: Revision,
@@ -65,9 +65,79 @@ pub struct EnterpriseView {
     pub recovery: Option<Recovery>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EnterpriseView {
+    parts: ViewParts,
+}
+
 impl EnterpriseView {
+    pub fn new(parts: ViewParts) -> Self {
+        Self { parts }
+    }
+
+    pub fn into_parts(self) -> ViewParts {
+        self.parts
+    }
+
+    pub fn enterprise(&self) -> &EnterpriseId {
+        &self.parts.enterprise
+    }
+
+    pub fn organization(&self) -> &OrganizationId {
+        &self.parts.organization
+    }
+
+    pub fn revision(&self) -> Revision {
+        self.parts.revision
+    }
+
+    pub fn issued_at_ms(&self) -> u64 {
+        self.parts.issued_at_ms
+    }
+
+    pub fn max_age_ms(&self) -> u64 {
+        self.parts.max_age_ms
+    }
+
+    pub fn identity(&self) -> &IdentitySource {
+        &self.parts.identity
+    }
+
+    pub fn policy(&self) -> OrgPolicy {
+        self.parts.policy
+    }
+
+    pub fn orgs(&self) -> &[OrgEntry] {
+        &self.parts.orgs
+    }
+
+    pub fn people(&self) -> &[PersonRecord] {
+        &self.parts.people
+    }
+
+    pub fn memberships(&self) -> &BTreeSet<Membership> {
+        &self.parts.memberships
+    }
+
+    pub fn teams(&self) -> &[TeamEntry] {
+        &self.parts.teams
+    }
+
+    pub fn team_members(&self) -> &[TeamMembers] {
+        &self.parts.team_members
+    }
+
+    pub fn offers(&self) -> &BTreeSet<ViewOffer> {
+        &self.parts.offers
+    }
+
+    pub fn recovery(&self) -> Option<&Recovery> {
+        self.parts.recovery.as_ref()
+    }
+
     pub fn org(&self, organization: &OrganizationId) -> Option<&OrgEntry> {
-        self.orgs
+        self.parts
+            .orgs
             .iter()
             .find(|entry| entry.organization == *organization)
     }
@@ -78,11 +148,11 @@ impl EnterpriseView {
     }
 
     pub fn person(&self, person: &PersonId) -> Option<&PersonRecord> {
-        self.people.iter().find(|record| record.id == *person)
+        self.parts.people.iter().find(|record| record.id == *person)
     }
 
     pub fn is_member(&self, person: &PersonId, organization: &OrganizationId) -> bool {
-        self.memberships.contains(&Membership {
+        self.parts.memberships.contains(&Membership {
             person: person.clone(),
             organization: organization.clone(),
         })
@@ -248,7 +318,7 @@ pub fn view_for(
             effective_policy: record.policy_of(&row.organization),
         })
         .collect();
-    Some(EnterpriseView {
+    Some(EnterpriseView::new(ViewParts {
         enterprise: record.id.clone(),
         organization: organization.clone(),
         revision: record.revision,
@@ -263,7 +333,7 @@ pub fn view_for(
         team_members,
         offers,
         recovery: record.recovery(organization).cloned(),
-    })
+    }))
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -327,17 +397,18 @@ pub fn apply_view(
     if !pinned.contains(signed_by) {
         return ViewApplied::Dropped(Dropped::UnknownKey);
     }
-    if incoming.enterprise != pinned.enterprise {
+    if *incoming.enterprise() != pinned.enterprise {
         return ViewApplied::Dropped(Dropped::OtherEnterprise);
     }
-    if incoming.organization != pinned.organization {
+    if *incoming.organization() != pinned.organization {
         return ViewApplied::Dropped(Dropped::OtherOrganization);
     }
     if let Some(held) = held {
-        if incoming.revision < held.revision {
+        if incoming.revision() < held.revision() {
             return ViewApplied::Dropped(Dropped::Older);
         }
-        if incoming.revision == held.revision && incoming.issued_at_ms <= held.issued_at_ms {
+        if incoming.revision() == held.revision() && incoming.issued_at_ms() <= held.issued_at_ms()
+        {
             return ViewApplied::Dropped(Dropped::NotNewer);
         }
     }
@@ -345,5 +416,5 @@ pub fn apply_view(
 }
 
 pub fn fresh(held: &EnterpriseView, now_ms: u64) -> bool {
-    now_ms.saturating_sub(held.issued_at_ms) <= held.max_age_ms
+    now_ms.saturating_sub(held.issued_at_ms()) <= held.max_age_ms()
 }

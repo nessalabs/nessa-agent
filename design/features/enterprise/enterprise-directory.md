@@ -20,8 +20,8 @@ it. Seeing a person never shows their work.
   Model rules: enterprise-org-publication#OnlyJoinedOrgsPublish, enterprise-org-publication#PublicationNeverGoesBack
 - **ENTDIR-002** [model]: A Hidden organization's people, membership rows and team names reach another organization only for people that organization already shares with (its needs), and those keep arriving while they are members of any Joined organization.
   Model rules: enterprise-org-publication#HiddenPeopleNotSent, enterprise-org-publication#HiddenMembershipOnlyForNeeds, enterprise-org-publication#HiddenTeamsNotSent, enterprise-org-publication#NeededPeopleStillSent, enterprise-org-publication#NeededMembershipStillSent
-- **ENTDIR-003** [model]: A need is accepted only while the enterprise holds a live offer from that organization to that person or team, stays accepted after their organization hides, and lapses when the offer is withdrawn; so a sibling cannot keep receiving a Hidden organization's rows without a share.
-  Model rules: enterprise-org-publication#NeedsOnlyWithLiveOffer, enterprise-org-publication#OfferedNeedsKept, enterprise-org-publication#HiddenNeedsTheirOffer
+- **ENTDIR-003** [model]: A need is accepted only while the enterprise holds a live offer from that organization to that person or team, stays accepted after their organization hides, and lapses when the offer is withdrawn; a withdrawn or left offer never comes back when an old offer arrives late or again; so a sibling cannot keep receiving a Hidden organization's rows without a share.
+  Model rules: enterprise-org-publication#NeedsOnlyWithLiveOffer, enterprise-org-publication#OfferedNeedsKept, enterprise-org-publication#HiddenNeedsTheirOffer, enterprise-offer-delivery#NoWithdrawnOfferLive
 - **ENTDIR-004**: `directory.search` finds people across the enterprise by name or email with their Listed organizations, pages of 32, and never returns a person or organization the caller's view does not hold.
   Required scenarios: finds-sibling-person, hidden-org-not-found, needed-person-still-shown, pages-of-32, stale-view-refused
 - **ENTDIR-005**: Turning an organization Hidden removes its people and teams from other organizations' search on their next view, ends no share and no live session, and turning it Listed again brings them back.
@@ -32,6 +32,7 @@ it. Seeing a person never shows their work.
 ## Plan
 
 - [x] `model` OrgPublication with negative controls (E0a).
+- [x] `model` OfferDelivery with negative controls (E0b, after Codex found a replayed offer came back).
 - [ ] `publish` publication and the rule in the organization link (E2).
 - [ ] `search` `directory.search` and `directory.teams` (E5).
 - [ ] `stress` steps `enterpriseDirectory`, `orgHidden` (E5).
@@ -49,4 +50,8 @@ rows without any share; needs are now tied to live offers.
 ## Verification
 
 Model: `docs/state/services/enterprise/org-publication.md`, controls in
-`scripts/state-docs/probes/org-publication.mjs`.
+`scripts/state-docs/probes/org-publication.mjs`; offers out of order:
+`docs/state/services/enterprise/offer-delivery.md`, controls in
+`scripts/state-docs/probes/offer-delivery.mjs`. The rule in code:
+`crates/nessa-enterprise/tests/decide.rs` checks every reachable record keeps
+no live offer at or below its withdrawal mark.

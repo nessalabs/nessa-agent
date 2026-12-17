@@ -4,7 +4,7 @@
 //! is held, and get back a decision or a set of facts.
 //!
 //! ```text
-//!   change ──▶ decide(record) ──▶ record'            (authority, one write rule)
+//!   change ──▶ decide(record) ──▶ record' + audit     (authority, one write rule)
 //!   record ──▶ view_for(org)  ──▶ view               (authority, what org sees)
 //!   view   ──▶ apply_view     ──▶ held view          (organization, newest only)
 //!   view   ──▶ visitor_facts / vouch_facts / share_path ──▶ facts for Cedar
@@ -12,6 +12,7 @@
 //!
 //! The arrows are data flow. Contracts: `docs/design/enterprise-layer/contracts.md`.
 
+mod audit;
 mod change;
 mod publication;
 mod record;
@@ -19,6 +20,7 @@ mod values;
 mod view;
 mod visitor;
 
+pub use audit::{AuditCause, AuditEntry, AuditOutcome};
 pub use change::{
     decide, found, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision, JoiningPerson,
     OrgHolder, Permission, Refusal,
@@ -34,11 +36,13 @@ pub use record::{
 pub use values::{
     AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName, IdentitySource, InviteId,
     Issuer, MembershipSource, OrgName, OrgPolicy, OrgState, PersonId, Revision, Sharing, Standing,
-    Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_REVISION,
+    Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_REVISION,
+    MAX_SUBJECT_BYTES,
 };
 pub use view::{
     apply_view, fresh, not_modified, view_for, Dropped, EnterpriseView, HeldMark, Membership,
-    OrgEntry, PinnedKeys, TeamEntry, TeamMembers, ViewApplied, ViewOffer, DEFAULT_MAX_AGE_MS,
+    OrgEntry, PinnedKeys, TeamEntry, TeamMembers, ViewApplied, ViewOffer, ViewParts,
+    DEFAULT_MAX_AGE_MS,
 };
 pub use visitor::{
     share_path, visitor_facts, vouch_facts, HeldStatements, VisitorClaim, VisitorFacts, VouchFacts,

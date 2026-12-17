@@ -1,6 +1,6 @@
 use crate::domain::{
-    Actor, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, InviteId, Permission,
-    PersonId, Refusal, Revision,
+    Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, InviteId,
+    Permission, PersonId, Refusal, Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
@@ -43,6 +43,8 @@ pub trait EnterpriseStore: Send + Sync {
         change: &Change,
         facts: StoreFacts<'_>,
     ) -> StoreAnswer;
+
+    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

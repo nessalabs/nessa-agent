@@ -202,6 +202,7 @@ pub struct EnterpriseRecord {
     pub(crate) people: BTreeMap<PersonId, PersonRecord>,
     pub(crate) publications: BTreeMap<OrganizationId, OrgPublication>,
     pub(crate) offers: BTreeMap<(OrganizationId, ShareSubject), u64>,
+    pub(crate) withdrawn: BTreeMap<(OrganizationId, ShareSubject), u64>,
     pub(crate) recoveries: BTreeMap<OrganizationId, Recovery>,
 }
 
@@ -251,6 +252,7 @@ impl EnterpriseRecord {
             people: BTreeMap::from([(start.founder.person, founder)]),
             publications: BTreeMap::new(),
             offers: BTreeMap::new(),
+            withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
         }
     }
@@ -275,6 +277,7 @@ impl EnterpriseRecord {
             people: BTreeMap::new(),
             publications: BTreeMap::new(),
             offers: BTreeMap::new(),
+            withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
         }
     }
@@ -308,6 +311,7 @@ impl EnterpriseRecord {
                 .map(|kept| BTreeMap::from([(organization, kept)]))
                 .unwrap_or_default(),
             offers: BTreeMap::new(),
+            withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
         }
     }
@@ -419,6 +423,12 @@ impl EnterpriseRecord {
 
     pub fn offer(&self, resource_org: &OrganizationId, subject: &ShareSubject) -> Option<u64> {
         self.offers
+            .get(&(resource_org.clone(), subject.clone()))
+            .copied()
+    }
+
+    pub fn withdrawn(&self, resource_org: &OrganizationId, subject: &ShareSubject) -> Option<u64> {
+        self.withdrawn
             .get(&(resource_org.clone(), subject.clone()))
             .copied()
     }

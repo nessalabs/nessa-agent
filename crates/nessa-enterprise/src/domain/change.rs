@@ -599,9 +599,18 @@ fn finish_leave(
     }
     let publication = draft.publications.remove(organization);
     draft.recoveries.remove(organization);
-    draft.offers.retain(|(resource_org, subject), _| {
-        resource_org != organization && !subject.is_team_of(organization)
-    });
+    let ended: Vec<_> = draft
+        .offers
+        .iter()
+        .filter(|((resource_org, subject), _)| {
+            resource_org == organization || subject.is_team_of(organization)
+        })
+        .map(|(key, offer_revision)| (key.clone(), *offer_revision))
+        .collect();
+    for (key, offer_revision) in ended {
+        draft.offers.remove(&key);
+        draft.withdrawn.insert(key, offer_revision);
+    }
     let publications = std::mem::take(&mut draft.publications);
     draft.publications = publications
         .into_iter()
@@ -618,12 +627,12 @@ fn finish_leave(
     }))
 }
 
-fn remaining_admins(draft: &EnterpriseRecord) -> Result<(), Refusal> {
-    match &draft.admins {
-        Admins::OfOrganization(_) => Ok(()),
-        Admins::Named(_) if draft.active_admins().is_empty() => Err(Refusal::LastEnterpriseAdmin),
-        Admins::Named(_) => Ok(()),
+fn remaining_admins(had_active: bool, draft: &EnterpriseRecord) -> Result<(), Refusal> {
+    let named = matches!(draft.admins, Admins::Named(_));
+    if (had_active || named) && draft.active_admins().is_empty() {
+        return Err(Refusal::LastEnterpriseAdmin);
     }
+    Ok(())
 }
 
 fn set_admins(mut draft: EnterpriseRecord, admins: &BTreeSet<PersonId>) -> Step {
@@ -642,8 +651,9 @@ fn set_admins(mut draft: EnterpriseRecord, admins: &BTreeSet<PersonId>) -> Step 
     if draft.admins == Admins::Named(admins.clone()) {
         return Ok(None);
     }
+    let had_active = !draft.active_admins().is_empty();
     draft.admins = Admins::Named(admins.clone());
-    remaining_admins(&draft)?;
+    remaining_admins(had_active, &draft)?;
     write(draft)
 }
 
@@ -715,11 +725,12 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
     if current == standing {
         return Ok(None);
     }
+    let had_active = !draft.active_admins().is_empty();
     if let Some(found) = draft.people.get_mut(person) {
         found.standing = standing;
         found.changed_at = changed_at;
     }
-    remaining_admins(&draft)?;
+    remaining_admins(had_active, &draft)?;
     write(draft)
 }
 
@@ -781,11 +792,8 @@ fn offer(
     }
     subject_open(&draft, subject)?;
     let key = (resource_org.clone(), subject.clone());
-    if draft
-        .offers
-        .get(&key)
-        .is_some_and(|held| *held >= offer_revision)
-    {
+    let seen = draft.offers.get(&key).max(draft.withdrawn.get(&key));
+    if seen.is_some_and(|held| *held >= offer_revision) {
         return Ok(None);
     }
     draft.offers.insert(key, offer_revision);
@@ -799,11 +807,14 @@ fn withdraw_offer(
     offer_revision: u64,
 ) -> Step {
     let key = (resource_org.clone(), subject.clone());
-    match draft.offers.get(&key) {
-        Some(held) if *held <= offer_revision => {}
-        _ => return Ok(None),
+    let seen = draft.offers.get(&key).max(draft.withdrawn.get(&key));
+    if seen.is_some_and(|held| *held > offer_revision)
+        || draft.withdrawn.get(&key) == Some(&offer_revision)
+    {
+        return Ok(None);
     }
     draft.offers.remove(&key);
+    draft.withdrawn.insert(key, offer_revision);
     if let Some(publication) = draft.publications.get(resource_org) {
         let mut needs = publication.needs.clone();
         needs.remove(subject);

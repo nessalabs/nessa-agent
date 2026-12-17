@@ -1,7 +1,7 @@
 use crate::application::{EnterpriseFeed, EnterpriseStore, StoreAnswer, StoreFacts, ViewAnswer};
 use crate::domain::{
-    decide, found, not_modified, view_for, Change, ChangeFacts, Commit, Decision, EnterpriseId,
-    EnterpriseRecord, HeldMark, OrgHolder, Refusal, Revision,
+    decide, found, not_modified, view_for, Actor, AuditEntry, AuditOutcome, Change, ChangeFacts,
+    Commit, Decision, EnterpriseId, EnterpriseRecord, HeldMark, OrgHolder, Refusal, Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
@@ -11,6 +11,7 @@ use tokio::sync::Mutex;
 #[derive(Default)]
 struct State {
     enterprises: BTreeMap<EnterpriseId, EnterpriseRecord>,
+    audit: BTreeMap<EnterpriseId, Vec<AuditEntry>>,
 }
 
 impl State {
@@ -45,13 +46,24 @@ impl State {
         }
     }
 
-    fn commit(&mut self, commit: Commit) -> Result<Revision, Refusal> {
+    fn record_audit(&mut self, entry: AuditEntry) {
+        self.audit
+            .entry(entry.enterprise().clone())
+            .or_default()
+            .push(entry);
+    }
+
+    fn commit(&mut self, commit: Commit) -> Result<AuditOutcome, Refusal> {
         if let Some(created) = &commit.create {
             if self.enterprises.contains_key(created.id()) {
                 return Err(Refusal::EnterpriseIdTaken);
             }
         }
-        let revision = commit.record.revision();
+        let outcome = AuditOutcome::Committed {
+            revision: commit.record.revision(),
+            retired: commit.retire.clone(),
+            created: commit.create.as_ref().map(|created| created.id().clone()),
+        };
         if let Some(retired) = &commit.retire {
             self.enterprises.remove(retired);
         }
@@ -60,7 +72,7 @@ impl State {
         }
         self.enterprises
             .insert(commit.record.id().clone(), commit.record);
-        Ok(revision)
+        Ok(outcome)
     }
 }
 
@@ -77,7 +89,12 @@ impl MemoryAuthority {
         }
     }
 
-    pub async fn create(&self, record: EnterpriseRecord) -> Result<(), Refusal> {
+    pub async fn create(
+        &self,
+        record: EnterpriseRecord,
+        actor: Actor,
+        now_ms: u64,
+    ) -> Result<(), Refusal> {
         let mut state = self.state.lock().await;
         if state.enterprises.contains_key(record.id()) {
             return Err(Refusal::EnterpriseIdTaken);
@@ -85,7 +102,9 @@ impl MemoryAuthority {
         found(&record, &|organization: &OrganizationId| {
             state.holder(organization)
         })?;
+        let entry = AuditEntry::founded(record.id().clone(), record.revision(), actor, now_ms);
         state.enterprises.insert(record.id().clone(), record);
+        state.record_audit(entry);
         Ok(())
     }
 }
@@ -125,15 +144,41 @@ impl EnterpriseStore for MemoryAuthority {
                 },
             )
         };
-        match decision {
+        let outcome = match decision {
             Decision::Committed(commit) => match state.commit(*commit) {
-                Ok(revision) => StoreAnswer::Committed(revision),
-                Err(refusal) => StoreAnswer::Refused(refusal),
+                Ok(outcome) => outcome,
+                Err(refusal) => AuditOutcome::Refused(refusal),
             },
-            Decision::Unchanged => StoreAnswer::Unchanged,
-            Decision::Conflict => StoreAnswer::Conflict,
-            Decision::Refused(refusal) => StoreAnswer::Refused(refusal),
-        }
+            Decision::Unchanged => return StoreAnswer::Unchanged,
+            Decision::Conflict => return StoreAnswer::Conflict,
+            Decision::Refused(refusal) => AuditOutcome::Refused(refusal),
+        };
+        let answer = match &outcome {
+            AuditOutcome::Committed { revision, .. } | AuditOutcome::Founded { revision } => {
+                StoreAnswer::Committed(*revision)
+            }
+            AuditOutcome::Refused(refusal) => StoreAnswer::Refused(*refusal),
+        };
+        state.record_audit(AuditEntry::requested(
+            enterprise.clone(),
+            record.revision(),
+            facts.actor.clone(),
+            change.clone(),
+            facts.permission,
+            facts.now_ms,
+            outcome,
+        ));
+        answer
+    }
+
+    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
+        self.state
+            .lock()
+            .await
+            .audit
+            .get(enterprise)
+            .cloned()
+            .unwrap_or_default()
     }
 }
 

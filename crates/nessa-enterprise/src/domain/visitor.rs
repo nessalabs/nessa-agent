@@ -64,13 +64,13 @@ pub fn visitor_facts(
 ) -> VisitorFacts {
     let signer = view.org(&claim.signer);
     VisitorFacts {
-        same_enterprise: claim.enterprise == view.enterprise,
-        signer_joined: claim.signer != view.organization && view.is_joined(&claim.signer),
+        same_enterprise: claim.enterprise == *view.enterprise(),
+        signer_joined: claim.signer != *view.organization() && view.is_joined(&claim.signer),
         active_member_of_signer: view.is_member(&claim.person, &claim.signer)
             && view
                 .person(&claim.person)
                 .is_some_and(|person| person.standing == Standing::Active),
-        toward_here: claim.toward == view.organization,
+        toward_here: claim.toward == *view.organization(),
         current: statement_current(claim.issued_at_ms, claim.until_ms, now_ms).is_ok(),
         newest: held
             .newest(&claim.signer, &claim.person)
@@ -95,8 +95,8 @@ pub fn vouch_facts(
     now_ms: u64,
 ) -> VouchFacts {
     VouchFacts {
-        target_joined: *toward != view.organization && view.is_joined(toward),
-        active_member_here: view.is_member(person, &view.organization)
+        target_joined: *toward != *view.organization() && view.is_joined(toward),
+        active_member_here: view.is_member(person, view.organization())
             && view
                 .person(person)
                 .is_some_and(|record| record.standing == Standing::Active),
@@ -107,12 +107,12 @@ pub fn vouch_facts(
 pub fn share_path(view: &EnterpriseView, subject: &ShareSubject) -> bool {
     match subject {
         ShareSubject::Team { organization, .. } => {
-            *organization == view.organization || view.is_joined(organization)
+            *organization == *view.organization() || view.is_joined(organization)
         }
         ShareSubject::Person(person) => {
-            view.is_member(person, &view.organization)
-                || view.orgs.iter().any(|entry| {
-                    entry.organization != view.organization
+            view.is_member(person, view.organization())
+                || view.orgs().iter().any(|entry| {
+                    entry.organization != *view.organization()
                         && view.is_joined(&entry.organization)
                         && entry.effective_policy.sharing_in == Sharing::On
                         && view.is_member(person, &entry.organization)

@@ -1,9 +1,18 @@
-use nessa_enterprise::domain::Refusal;
+use nessa_auth::domain::org_statement::MAX_ORG_KEYS;
+use nessa_auth::domain::{
+    MAX_EMAIL_BYTES, MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES, MAX_PERSON_NAME_CHARS,
+};
+use nessa_enterprise::domain::{
+    Refusal, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
+    MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES,
+};
 use nessa_enterprise::infrastructure::wire::{
-    decode_request, decode_response, encode_response, ErrorCode,
+    decode_request, decode_response, encode_response, ErrorCode, MAX_MESSAGE_CHARS,
+    MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES, MAX_SESSION_BYTES,
 };
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 const SCHEMA: &str = include_str!("../../../protocol/enterprise/v1.json");
 const VECTORS: &str = include_str!("../../../protocol/enterprise/vectors.json");
@@ -116,7 +125,7 @@ fn the_decoder_and_the_schema_refuse_a_join_listing_one_past_the_people_bound() 
         .unwrap()
         .value;
     let joining = request["params"]["acceptance"]["people"][0].clone();
-    let people: Vec<Value> = (0..10_001)
+    let people: Vec<Value> = (0..=MAX_PUBLISHED_PEOPLE)
         .map(|index| {
             let mut person = joining.clone();
             person["person"] = Value::String(person_number(index));
@@ -136,18 +145,7 @@ fn oversized_publication(field: &str, count: usize) -> Value {
         .find(|case| case.name == "publish")
         .unwrap()
         .value;
-    let person = |index: usize| {
-        let letters: String = (0..26)
-            .rev()
-            .map(|place| {
-                char::from(
-                    b"abcdefghijklmnopqrstuvwxyz234567"
-                        [index.checked_shr(5 * place).unwrap_or(0) & 31],
-                )
-            })
-            .collect();
-        format!("pe_{letters}")
-    };
+    let person = person_number;
     let items: Vec<Value> = (0..count)
         .map(|index| match field {
             "teams" => serde_json::json!({"group": format!("g{index}"), "name": "Team"}),
@@ -163,7 +161,11 @@ fn oversized_publication(field: &str, count: usize) -> Value {
 fn the_decoder_and_the_schema_refuse_one_past_each_publication_bound() {
     let schema = schema();
     let request = validator(&schema, "Request");
-    for (field, bound) in [("members", 10_000), ("needs", 10_000), ("teams", 1_000)] {
+    for (field, bound) in [
+        ("members", MAX_PUBLISHED_PEOPLE),
+        ("needs", MAX_NEEDS),
+        ("teams", MAX_PUBLISHED_TEAMS),
+    ] {
         assert!(
             request.is_valid(&oversized_publication(field, bound)),
             "{field}: the schema accepts the bound"
@@ -175,4 +177,154 @@ fn the_decoder_and_the_schema_refuse_one_past_each_publication_bound() {
             "{field}: the decoder refuses"
         );
     }
+}
+
+fn bounds_in(node: &Value, pointer: &str, found: &mut BTreeMap<String, u64>) {
+    match node {
+        Value::Object(object) => {
+            for (key, child) in object {
+                let here = format!("{pointer}/{key}");
+                if matches!(key.as_str(), "maxLength" | "maxItems" | "maximum") {
+                    found.insert(here.clone(), child.as_u64().unwrap());
+                }
+                bounds_in(child, &here, found);
+            }
+        }
+        Value::Array(items) => {
+            for (index, child) in items.iter().enumerate() {
+                bounds_in(child, &format!("{pointer}/{index}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn count(bound: usize) -> u64 {
+    u64::try_from(bound).unwrap()
+}
+
+#[test]
+fn every_schema_bound_is_the_rust_constant_that_owns_it() {
+    assert_eq!(MAX_NAME_CHARS, MAX_PERSON_NAME_CHARS);
+    let mut found = BTreeMap::new();
+    bounds_in(&schema(), "", &mut found);
+    let owned: BTreeMap<String, u64> = [
+        ("/$defs/EnterpriseId/maxLength", count(MAX_ID_BYTES)),
+        ("/$defs/InviteId/maxLength", count(MAX_ID_BYTES)),
+        (
+            "/$defs/OrganizationId/maxLength",
+            count(MAX_IDENTIFIER_BYTES),
+        ),
+        ("/$defs/GroupId/maxLength", count(MAX_IDENTIFIER_BYTES)),
+        ("/$defs/Name/maxLength", count(MAX_NAME_CHARS)),
+        ("/$defs/TeamName/maxLength", count(MAX_GROUP_NAME_CHARS)),
+        ("/$defs/Revision/maximum", MAX_REVISION),
+        ("/$defs/Counter/maximum", MAX_REVISION),
+        ("/$defs/Milliseconds/maximum", MAX_REVISION),
+        ("/$defs/Email/maxLength", count(MAX_EMAIL_BYTES)),
+        ("/$defs/Origin/maxLength", count(MAX_ORIGIN_BYTES)),
+        ("/$defs/Keys/maxItems", count(MAX_ORG_KEYS)),
+        (
+            "/$defs/Binding/properties/issuer/maxLength",
+            count(MAX_SUBJECT_BYTES),
+        ),
+        (
+            "/$defs/Binding/properties/client/maxLength",
+            count(MAX_SUBJECT_BYTES),
+        ),
+        (
+            "/$defs/Binding/properties/subject/maxLength",
+            count(MAX_SUBJECT_BYTES),
+        ),
+        (
+            "/$defs/IdentitySource/properties/issuer/maxLength",
+            count(MAX_SUBJECT_BYTES),
+        ),
+        (
+            "/$defs/IdentitySource/properties/client/maxLength",
+            count(MAX_SUBJECT_BYTES),
+        ),
+        (
+            "/$defs/TeamMembers/properties/members/maxItems",
+            count(MAX_PUBLISHED_PEOPLE),
+        ),
+        (
+            "/$defs/OrgPublication/properties/members/maxItems",
+            count(MAX_PUBLISHED_PEOPLE),
+        ),
+        (
+            "/$defs/OrgPublication/properties/admins/maxItems",
+            count(MAX_PUBLISHED_PEOPLE),
+        ),
+        (
+            "/$defs/OrgPublication/properties/teams/maxItems",
+            count(MAX_PUBLISHED_TEAMS),
+        ),
+        (
+            "/$defs/OrgPublication/properties/teamMembers/maxItems",
+            count(MAX_PUBLISHED_TEAMS),
+        ),
+        (
+            "/$defs/OrgPublication/properties/needs/maxItems",
+            count(MAX_NEEDS),
+        ),
+        (
+            "/$defs/Acceptance/properties/people/maxItems",
+            count(MAX_PUBLISHED_PEOPLE),
+        ),
+        (
+            "/$defs/AdminChange/oneOf/5/properties/admins/maxItems",
+            count(MAX_ENTERPRISE_ADMINS),
+        ),
+        ("/$defs/RequestId/maxLength", count(MAX_REQUEST_ID_BYTES)),
+        (
+            "/$defs/Request/oneOf/7/properties/params/properties/session/maxLength",
+            count(MAX_SESSION_BYTES),
+        ),
+        (
+            "/$defs/Person/properties/bindings/maxItems",
+            count(MAX_PERSON_BINDINGS),
+        ),
+        (
+            "/$defs/ViewTeamMembers/properties/members/maxItems",
+            count(MAX_PUBLISHED_PEOPLE),
+        ),
+        (
+            "/$defs/Response/oneOf/1/properties/error/properties/message/maxLength",
+            count(MAX_MESSAGE_CHARS),
+        ),
+    ]
+    .into_iter()
+    .map(|(pointer, bound)| (pointer.to_owned(), bound))
+    .collect();
+    assert_eq!(found, owned);
+}
+
+#[test]
+fn a_frame_naming_a_key_twice_is_refused_at_any_depth() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let policy = vectors
+        .wire
+        .into_iter()
+        .find(|case| case.name == "admin sets the default rule")
+        .unwrap()
+        .value;
+    let frame = policy.to_string();
+    assert!(decode_request(&frame).is_ok());
+    let sharing = policy["params"]["change"]["policy"]["sharingIn"]
+        .as_str()
+        .unwrap();
+    let marker = format!("\"sharingIn\":\"{sharing}\"");
+    assert_eq!(frame.matches(&marker).count(), 1);
+    for (first, second) in [("on", "off"), ("off", "on"), ("on", "on"), ("off", "off")] {
+        let doubled = frame.replacen(
+            &marker,
+            &format!("\"sharingIn\":\"{first}\",\"sharingIn\":\"{second}\""),
+            1,
+        );
+        assert!(decode_request(&doubled).is_err(), "{doubled}");
+    }
+    let top = frame.replacen("{\"id\":", "{\"id\":\"0\",\"id\":", 1);
+    assert_ne!(top, frame);
+    assert!(decode_request(&top).is_err(), "{top}");
 }

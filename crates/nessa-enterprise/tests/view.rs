@@ -4,9 +4,9 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     apply_view, decide, fresh, share_path, view_for, visitor_facts, vouch_facts, Acceptance, Actor,
-    Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseRecord, EnterpriseView,
-    HeldStatements, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId, PinnedKeys,
-    Revision, ShareSubject, Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
+    Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseId, EnterpriseRecord,
+    EnterpriseView, HeldStatements, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId,
+    PinnedKeys, Revision, ShareSubject, Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
 };
 use std::collections::BTreeSet;
 
@@ -291,22 +291,22 @@ fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
 fn sent_by(view: &EnterpriseView) -> Sent {
     Sent {
         people: view
-            .people
+            .people()
             .iter()
             .map(|record| record.id().clone())
             .collect(),
         memberships: view
-            .memberships
+            .memberships()
             .iter()
             .map(|row| (row.person.clone(), row.organization.clone()))
             .collect(),
         teams: view
-            .teams
+            .teams()
             .iter()
             .map(|team| (team.organization.clone(), team.group.as_str().to_owned()))
             .collect(),
         team_members: view
-            .team_members
+            .team_members()
             .iter()
             .map(|team| {
                 (
@@ -317,12 +317,12 @@ fn sent_by(view: &EnterpriseView) -> Sent {
             })
             .collect(),
         offers: view
-            .offers
+            .offers()
             .iter()
             .map(|offer| (offer.resource_org.clone(), offer.subject.clone()))
             .collect(),
         orgs: view
-            .orgs
+            .orgs()
             .iter()
             .map(|entry| {
                 (
@@ -332,7 +332,7 @@ fn sent_by(view: &EnterpriseView) -> Sent {
                 )
             })
             .collect(),
-        recovery: view.recovery.is_some(),
+        recovery: view.recovery().is_some(),
     }
 }
 
@@ -368,7 +368,7 @@ fn prop_entorg_006() {
                                 contract_view(&record, &x),
                                 "view for {x:?}"
                             );
-                            for person in &view.people {
+                            for person in view.people() {
                                 assert_eq!(Some(person), record.person(person.id()));
                             }
                             checked += 1;
@@ -399,8 +399,11 @@ fn a_needed_person_of_a_hidden_org_keeps_their_row() {
     let view = view_for(&build(&case), &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
     assert!(view.is_member(&p(4), &org("o2")));
     assert!(!view.is_member(&p(2), &org("o2")));
-    assert!(view.teams.iter().all(|team| team.organization != org("o2")));
-    assert_eq!(view.team_members.len(), 1);
+    assert!(view
+        .teams()
+        .iter()
+        .all(|team| team.organization != org("o2")));
+    assert_eq!(view.team_members().len(), 1);
 }
 
 #[test]
@@ -430,9 +433,17 @@ fn withdrawing_an_offer_drops_its_need_in_the_same_commit() {
 
 fn view_at(revision: u64, issued_at_ms: u64) -> EnterpriseView {
     let record = joined(&["o1", "o2"]);
-    let mut view = view_for(&record, &org("o1"), issued_at_ms, DEFAULT_MAX_AGE_MS).unwrap();
-    view.revision = Revision::new(revision).unwrap();
-    view
+    let mut parts = view_for(&record, &org("o1"), issued_at_ms, DEFAULT_MAX_AGE_MS)
+        .unwrap()
+        .into_parts();
+    parts.revision = Revision::new(revision).unwrap();
+    EnterpriseView::new(parts)
+}
+
+fn of_enterprise(view: EnterpriseView, enterprise: EnterpriseId) -> EnterpriseView {
+    let mut parts = view.into_parts();
+    parts.enterprise = enterprise;
+    EnterpriseView::new(parts)
 }
 
 #[test]
@@ -462,8 +473,7 @@ fn an_organization_applies_only_a_newer_view_under_a_pinned_key() {
         applied(&view_at(6, 1), 1),
         ViewApplied::Applied(_)
     ));
-    let mut other = view_at(6, 200);
-    other.enterprise = enterprise("ent-other");
+    let other = of_enterprise(view_at(6, 200), enterprise("ent-other"));
     assert_eq!(
         applied(&other, 1),
         ViewApplied::Dropped(Dropped::OtherEnterprise)
@@ -472,8 +482,7 @@ fn an_organization_applies_only_a_newer_view_under_a_pinned_key() {
         apply_view(None, &view_at(1, 1), &key(1), &pinned),
         ViewApplied::Applied(_)
     ));
-    let mut first_of_other_enterprise = view_at(1, 1);
-    first_of_other_enterprise.enterprise = enterprise("ent-other");
+    let first_of_other_enterprise = of_enterprise(view_at(1, 1), enterprise("ent-other"));
     assert_eq!(
         apply_view(None, &first_of_other_enterprise, &key(1), &pinned),
         ViewApplied::Dropped(Dropped::OtherEnterprise)

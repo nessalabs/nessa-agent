@@ -274,6 +274,14 @@ fn alphabet() -> Vec<(Actor, Change)> {
             },
         ),
         (
+            by(o1()),
+            Change::WithdrawOffer {
+                resource_org: o1(),
+                subject: ShareSubject::Person(pc()),
+                offer_revision: 2,
+            },
+        ),
+        (
             by(o2()),
             Change::Offer {
                 resource_org: o2(),
@@ -482,7 +490,10 @@ fn standing_expect(record: &EnterpriseRecord, person: &PersonId, standing: Stand
         None => Expect::Refused(Refusal::UnknownPerson),
         Some(Standing::Removed) => Expect::Refused(Refusal::PersonRemoved),
         Some(current) if current == standing => Expect::Unchanged,
-        Some(_) if !record.is_of_one() && !active_admins_after(record, person, standing) => {
+        Some(_)
+            if (!record.is_of_one() || !record.active_admins().is_empty())
+                && !active_admins_after(record, person, standing) =>
+        {
             Expect::Refused(Refusal::LastEnterpriseAdmin)
         }
         Some(_) => Expect::Commit,
@@ -690,6 +701,7 @@ fn oracle(
                 Some(refusal) => Expect::Refused(refusal),
                 None if record
                     .offer(resource_org, subject)
+                    .max(record.withdrawn(resource_org, subject))
                     .is_some_and(|held| held >= *offer_revision) =>
                 {
                     Expect::Unchanged
@@ -702,13 +714,14 @@ fn oracle(
             subject,
             offer_revision,
         } => {
-            if record
+            let newer = record
                 .offer(resource_org, subject)
-                .is_some_and(|held| held <= *offer_revision)
-            {
-                Expect::Commit
-            } else {
+                .max(record.withdrawn(resource_org, subject))
+                .is_some_and(|held| held > *offer_revision);
+            if newer || record.withdrawn(resource_org, subject) == Some(*offer_revision) {
                 Expect::Unchanged
+            } else {
+                Expect::Commit
             }
         }
         Change::Publish { publication } => {
@@ -755,6 +768,12 @@ fn holds_after_commit(
         assert!(
             !after.active_admins().is_empty(),
             "no active enterprise admin after {change:?}"
+        );
+    }
+    if !before.active_admins().is_empty() && !matches!(change, Change::Publish { .. }) {
+        assert!(
+            !after.active_admins().is_empty(),
+            "the last active enterprise admin is gone after {change:?}"
         );
     }
     assert!(
@@ -870,6 +889,15 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
         }
         Change::FinishLeave { organization, .. } => {
             assert_eq!(after.org_state(organization), Some(OrgState::Left));
+            for (resource_org, subject, offer_revision) in before.offers() {
+                if resource_org == organization || subject.is_team_of(organization) {
+                    assert_eq!(
+                        after.withdrawn(resource_org, subject),
+                        Some(offer_revision),
+                        "an ended offer can be replayed after {change:?}"
+                    );
+                }
+            }
         }
         Change::SetPolicy { policy } => assert_eq!(after.default_policy(), *policy),
         Change::SetIdentity { identity } => assert_eq!(after.identity(), identity),
@@ -908,9 +936,13 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
         Change::WithdrawOffer {
             resource_org,
             subject,
-            ..
+            offer_revision,
         } => {
             assert_eq!(after.offer(resource_org, subject), None);
+            assert_eq!(
+                after.withdrawn(resource_org, subject),
+                Some(*offer_revision)
+            );
             assert!(after
                 .publication(resource_org)
                 .is_none_or(|kept| !kept.needs().contains(subject)));
@@ -965,7 +997,13 @@ fn holds_what_a_record_may_keep(record: &EnterpriseRecord, change: &Change) {
             }
         }
     }
-    for (resource_org, subject, _) in record.offers() {
+    for (resource_org, subject, offer_revision) in record.offers() {
+        assert!(
+            record
+                .withdrawn(resource_org, subject)
+                .is_none_or(|withdrawn| withdrawn < offer_revision),
+            "a withdrawn offer is live again after {change:?}"
+        );
         assert!(
             present(resource_org),
             "an offer from a left organization is kept after {change:?}"

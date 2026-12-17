@@ -7,8 +7,8 @@ use nessa_enterprise::application::{
     ViewAnswer,
 };
 use nessa_enterprise::domain::{
-    Acceptance, Actor, AdminSet, Change, EnterpriseId, HeldMark, InviteId, OrgName, OrgState,
-    PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS,
+    Acceptance, Actor, AdminSet, AuditCause, AuditOutcome, Change, EnterpriseId, HeldMark,
+    InviteId, OrgName, OrgState, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -44,15 +44,15 @@ fn admin() -> Actor {
 async fn world() -> World {
     let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
     store
-        .create(served("ent-e", person(1), "sub-1"))
+        .create(served("ent-e", person(1), "sub-1"), Actor::Authority, 0)
         .await
         .unwrap();
     store
-        .create(of_one("solo-o1", &org("o1"), 11))
+        .create(of_one("solo-o1", &org("o1"), 11), Actor::Authority, 0)
         .await
         .unwrap();
     store
-        .create(of_one("solo-o2", &org("o2"), 12))
+        .create(of_one("solo-o2", &org("o2"), 12), Actor::Authority, 0)
         .await
         .unwrap();
     let authority = Authority::new(
@@ -213,7 +213,7 @@ async fn a_join_is_refused_while_another_enterprise_holds_the_org() {
     let world = world().await;
     let store = world.store.clone();
     store
-        .create(served("ent-f", person(5), "sub-5"))
+        .create(served("ent-f", person(5), "sub-5"), Actor::Authority, 0)
         .await
         .unwrap();
     assert!(matches!(
@@ -468,10 +468,10 @@ async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_rev
     let ViewAnswer::View(view) = world.store.view(&org("o1"), None, 5).await else {
         panic!("no view")
     };
-    assert_eq!(view.enterprise, enterprise("solo-o1"));
+    assert_eq!(*view.enterprise(), enterprise("solo-o1"));
     let held = HeldMark {
-        revision: view.revision,
-        issued_at_ms: view.issued_at_ms,
+        revision: view.revision(),
+        issued_at_ms: view.issued_at_ms(),
     };
     assert_eq!(
         world.store.view(&org("o1"), Some(held), 6).await,
@@ -484,8 +484,8 @@ async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_rev
     else {
         panic!("a quiet enterprise re-signs its view by half its maximum age")
     };
-    assert_eq!(resigned.revision, view.revision);
-    assert_eq!(resigned.issued_at_ms, 5 + DEFAULT_MAX_AGE_MS / 2);
+    assert_eq!(resigned.revision(), view.revision());
+    assert_eq!(resigned.issued_at_ms(), 5 + DEFAULT_MAX_AGE_MS / 2);
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
@@ -493,6 +493,75 @@ async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_rev
     let ViewAnswer::View(joined) = world.store.view(&org("o1"), Some(held), 7).await else {
         panic!("no view")
     };
-    assert_eq!(joined.enterprise, world.e);
-    assert_eq!(joined.issued_at_ms, 7);
+    assert_eq!(*joined.enterprise(), world.e);
+    assert_eq!(joined.issued_at_ms(), 7);
+}
+
+#[tokio::test]
+async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_actor() {
+    let world = world().await;
+    let founded = world.store.audit(&world.e).await;
+    assert_eq!(founded.len(), 1);
+    assert_eq!(*founded[0].actor(), Actor::Authority);
+    assert_eq!(founded[0].cause(), &AuditCause::Founding);
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let joined = world.store.audit(&world.e).await;
+    assert_eq!(joined.len(), 3);
+    assert!(matches!(
+        joined[2].outcome(),
+        AuditOutcome::Committed { retired: Some(retired), created: None, .. }
+            if *retired == enterprise("solo-o1")
+    ));
+    assert_eq!(world.store.audit(&enterprise("solo-o1")).await.len(), 1);
+    let before = world.store.read(&world.e).await.unwrap().revision();
+    let change = Change::Suspend { person: person(1) };
+    let outsider = Actor::Person(person(9));
+    assert_eq!(
+        world
+            .authority
+            .apply(&world.e, before, &outsider, &change, 7)
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    );
+    let refused = world.store.audit(&world.e).await;
+    assert_eq!(refused.len(), 4);
+    let entry = &refused[3];
+    assert_eq!(*entry.actor(), outsider);
+    assert_eq!(entry.at_ms(), 7);
+    assert_eq!(
+        entry.outcome(),
+        &AuditOutcome::Refused(Refusal::NotPermitted)
+    );
+    let AuditCause::Request {
+        before: checked,
+        change: asked,
+        permission,
+    } = entry.cause()
+    else {
+        panic!("a refusal names its request")
+    };
+    assert_eq!(*checked, before);
+    assert_eq!(**asked, change);
+    assert!(!permission.allowed);
+    let policy = Change::SetPolicy {
+        policy: world.store.read(&world.e).await.unwrap().default_policy(),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply(&world.e, before, &admin(), &policy, 8)
+            .await,
+        StoreAnswer::Unchanged
+    );
+    assert_eq!(
+        world
+            .authority
+            .apply(&world.e, Revision::new(1).unwrap(), &admin(), &change, 9)
+            .await,
+        StoreAnswer::Conflict
+    );
+    assert_eq!(world.store.audit(&world.e).await.len(), 4);
 }
