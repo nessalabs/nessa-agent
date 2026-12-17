@@ -61,11 +61,13 @@ impl SupervisedHarness {
     /// Start an isolated harness whose private directory remains owned until
     /// process-tree cleanup is confirmed, including failed or dropped cleanup.
     /// The command factory is given the private directory before spawning,
-    /// and may refuse; nothing is spawned then.
+    /// and may refuse. A refusal, like a failed spawn, comes back as a
+    /// harness whose output fails with the cause and whose cleanup releases
+    /// the directory; nothing is spawned then.
     ///
     /// # Errors
-    /// A typed process-start failure, or the factory's refusal; no unowned
-    /// process is returned.
+    /// The private directory could not be made; no unowned process is
+    /// returned.
     pub fn start_private(
         command: impl FnOnce(&std::path::Path) -> Result<Command, AgentError>,
     ) -> Result<HarnessProcess, AgentError> {
