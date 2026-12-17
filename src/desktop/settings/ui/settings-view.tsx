@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
 import { isSettingsTab, type SettingsTabId } from "../model/settings-catalogue"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
@@ -12,7 +12,8 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
  * `settings-tabs.tsx`; the pieces they are built from, over the UI kit's, in
  * `settings-controls.tsx`.
  *
- * Opened from "nessa Studio" at the foot of the app's sidebar (or ⌘,); in
+ * Opened from "nessa Studio" at the foot of the app's sidebar (or ⌘,, which
+ * closes it again); in
  * Settings that same place reads "nessa Studio" with a back chevron, and
  * returns to the app. The sidebar toggle sits where the app's does and ⌘B
  * works the same; with the sidebar hidden, a back chevron beside the toggle
@@ -52,6 +53,14 @@ export function useSettingsOpening(): {
 } {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<SettingsTabId | undefined>(undefined)
+  const close = useCallback(() => {
+    setOpen(false)
+    window.dispatchEvent(new CustomEvent(settingsClosedEvent))
+  }, [])
+  const openRef = useRef(open)
+  useEffect(() => {
+    openRef.current = open
+  }, [open])
   useEffect(() => {
     const show = (event: Event) => {
       // Only a tab Settings has: anything else — a click's event handed on
@@ -64,6 +73,12 @@ export function useSettingsOpening(): {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault()
+        if (event.repeat) return
+        // ⌘, again goes back to where Settings was opened from.
+        if (openRef.current) {
+          close()
+          return
+        }
         setTab(undefined)
         setOpen(true)
       }
@@ -74,11 +89,7 @@ export function useSettingsOpening(): {
       window.removeEventListener(openEvent, show)
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [])
-  const close = useCallback(() => {
-    setOpen(false)
-    window.dispatchEvent(new CustomEvent(settingsClosedEvent))
-  }, [])
+  }, [close])
   return { open, tab, close }
 }
 

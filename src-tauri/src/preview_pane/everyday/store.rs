@@ -11,6 +11,7 @@ use nessa_browser_contracts::page::PageUrl;
 use serde::Serialize;
 use serde_json::{json, Value};
 
+use super::journal::{Found, Journal, Listed};
 use super::menu::{Armed, MenuLine};
 use super::message::Settle;
 
@@ -40,42 +41,6 @@ struct PendingAsk {
     private: bool,
 }
 
-struct Visits {
-    history: History,
-    titles: BTreeMap<String, String>,
-}
-
-impl Visits {
-    fn new() -> Self {
-        Self {
-            history: History::default(),
-            titles: BTreeMap::new(),
-        }
-    }
-
-    fn push(&mut self, page: PageUrl, title: &str) {
-        let url = page.as_str().to_owned();
-        self.history.push(page);
-        let title = clean_title(title);
-        if !title.is_empty() {
-            self.titles.insert(url, title);
-        }
-        self.prune_titles();
-    }
-
-    fn prune_titles(&mut self) {
-        let live: Vec<String> = self
-            .history
-            .stack()
-            .entries()
-            .iter()
-            .map(|entry| entry.as_str().to_owned())
-            .collect();
-        self.titles
-            .retain(|url, _| live.iter().any(|kept| kept == url));
-    }
-}
-
 enum StackMove {
     Same,
     Moved,
@@ -90,8 +55,8 @@ pub(in crate::preview_pane) struct EverydayStores {
     private_permissions: BTreeMap<(SiteOrigin, SitePrompt), PermissionAnswer>,
     tabs: BTreeMap<TabId, History>,
     private_tabs: BTreeMap<TabId, History>,
-    visits: Visits,
-    private_visits: Visits,
+    journal: Journal,
+    private_journal: Journal,
     private_views: usize,
     pending: BTreeMap<String, PendingAsk>,
     armed: BTreeMap<String, Armed>,
@@ -112,20 +77,6 @@ pub struct DownloadWire {
 pub struct PermissionWire {
     pub prompt: String,
     pub answer: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VisitWire {
-    pub url: String,
-    pub title: String,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HistoryWire {
-    pub visits: Vec<VisitWire>,
-    pub omitted: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -150,8 +101,8 @@ impl EverydayStores {
             private_permissions: BTreeMap::new(),
             tabs: BTreeMap::new(),
             private_tabs: BTreeMap::new(),
-            visits: Visits::new(),
-            private_visits: Visits::new(),
+            journal: Journal::default(),
+            private_journal: Journal::default(),
             private_views: 0,
             pending: BTreeMap::new(),
             armed: BTreeMap::new(),
@@ -188,7 +139,7 @@ impl EverydayStores {
         if self.private_views == 0 {
             self.private_permissions.clear();
             self.private_tabs.clear();
-            self.private_visits = Visits::new();
+            self.private_journal = Journal::default();
             self.downloads.retain(|row| !row.private);
             self.pending.retain(|_, ask| !ask.private);
         }
@@ -407,12 +358,17 @@ impl EverydayStores {
         changed
     }
 
+    /// A tab is on `url`. `at` is the wall-clock time in milliseconds since
+    /// the Unix epoch. A new page goes in the journal; a move back or forward
+    /// within the tab's own list, or a read of the same page, only updates
+    /// its title.
     pub(in crate::preview_pane) fn note(
         &mut self,
         tab: Option<TabId>,
         url: &str,
         title: &str,
         private: bool,
+        at: u64,
     ) {
         let Ok(page) = PageUrl::parse(url) else {
             return;
@@ -422,48 +378,47 @@ impl EverydayStores {
             None => StackMove::Pushed,
         };
         let title = clean_title(title);
-        let mut dirty = !matches!(movement, StackMove::Same);
-        match movement {
-            StackMove::Pushed => self.visits_mut(private).push(page, &title),
-            StackMove::Same | StackMove::Moved => {
-                if !title.is_empty() {
-                    let visits = self.visits_mut(private);
-                    if visits.titles.get(url) != Some(&title) {
-                        visits.titles.insert(url.to_owned(), title);
-                        dirty = true;
-                    }
-                }
+        let dirty = match movement {
+            StackMove::Pushed => {
+                self.journal_mut(private).visit(page.as_str(), &title, at);
+                true
             }
-        }
+            StackMove::Moved => {
+                self.journal_mut(private).retitle(page.as_str(), &title);
+                true
+            }
+            StackMove::Same => self.journal_mut(private).retitle(page.as_str(), &title),
+        };
         if !private && dirty {
             self.save();
         }
     }
 
-    pub(in crate::preview_pane) fn search(&self, query: &str, private: bool) -> HistoryWire {
-        let visits = self.visits_ref(private);
-        let stack = visits.history.stack();
-        let needle = query.trim().to_lowercase();
-        let mut found = Vec::new();
-        if !needle.is_empty() {
-            for page in stack.entries().iter().rev() {
-                let url = page.as_str();
-                let title = visits.titles.get(url).map(String::as_str).unwrap_or("");
-                if url.to_lowercase().contains(&needle) || title.to_lowercase().contains(&needle) {
-                    found.push(VisitWire {
-                        url: url.to_owned(),
-                        title: title.to_owned(),
-                    });
-                    if found.len() == 8 {
-                        break;
-                    }
-                }
-            }
+    /// The address field's suggestions.
+    pub(in crate::preview_pane) fn search(&self, query: &str, private: bool) -> Found {
+        self.journal_ref(private).search(query, 8)
+    }
+
+    /// The History tab's rows. The tab lists the profile's own history; a
+    /// private tab's pages are never in it.
+    pub(in crate::preview_pane) fn history(&self, query: &str, before: Option<u64>) -> Listed {
+        self.journal.list(query, before)
+    }
+
+    pub(in crate::preview_pane) fn forget_visit(&mut self, id: u64) -> bool {
+        let forgotten = self.journal.forget(id);
+        if forgotten {
+            self.save();
         }
-        HistoryWire {
-            visits: found,
-            omitted: stack.omitted(),
+        forgotten
+    }
+
+    pub(in crate::preview_pane) fn clear_history(&mut self) {
+        self.journal.clear();
+        for history in self.tabs.values_mut() {
+            *history = History::default();
         }
+        self.save();
     }
 
     pub(in crate::preview_pane) fn can_travel(
@@ -591,19 +546,19 @@ impl EverydayStores {
         }
     }
 
-    fn visits_ref(&self, private: bool) -> &Visits {
+    fn journal_ref(&self, private: bool) -> &Journal {
         if private {
-            &self.private_visits
+            &self.private_journal
         } else {
-            &self.visits
+            &self.journal
         }
     }
 
-    fn visits_mut(&mut self, private: bool) -> &mut Visits {
+    fn journal_mut(&mut self, private: bool) -> &mut Journal {
         if private {
-            &mut self.private_visits
+            &mut self.private_journal
         } else {
-            &mut self.visits
+            &mut self.journal
         }
     }
 
@@ -660,8 +615,9 @@ impl EverydayStores {
                 }
             }
         }
-        if let Some(visits) = root.get("visits") {
-            self.visits = parse_visits(visits);
+        if let Some(journal) = root.get("journal") {
+            self.journal =
+                Journal::restore(journal, |url| PageUrl::parse(url).is_ok(), clean_title);
         }
         self.next_id = self
             .downloads
@@ -704,7 +660,7 @@ impl EverydayStores {
                 "answer": answer_name(*answer),
             })).collect::<Vec<_>>(),
             "tabs": self.tabs.iter().map(|(tab, history)| export_tab(*tab, history)).collect::<Vec<_>>(),
-            "visits": export_visits(&self.visits),
+            "journal": self.journal.export(),
         })
     }
 }
@@ -759,7 +715,9 @@ impl DownloadRegistry for EverydayStores {
 
 impl HistoryStore for EverydayStores {
     fn push(&mut self, tab: TabId, page: PageUrl) {
-        self.note(Some(tab), page.as_str(), "", false);
+        // The contract's push carries no time; the pane's own visits come
+        // through `note` with the wall clock.
+        self.note(Some(tab), page.as_str(), "", false, 0);
     }
 
     fn back(&mut self, tab: TabId) -> Option<PageUrl> {
@@ -941,50 +899,12 @@ fn history_from(entries: &Value, index: Option<u64>, omitted: u64) -> History {
     History::restore(pages, index, usize::try_from(omitted).unwrap_or(usize::MAX))
 }
 
-fn parse_visits(value: &Value) -> Visits {
-    let mut pages = Vec::new();
-    let mut titles = BTreeMap::new();
-    if let Some(entries) = value.get("entries").and_then(Value::as_array) {
-        for entry in entries {
-            let Some(url) = entry.get("url").and_then(Value::as_str) else {
-                continue;
-            };
-            let Ok(page) = PageUrl::parse(url) else {
-                continue;
-            };
-            let title = clean_title(entry.get("title").and_then(Value::as_str).unwrap_or(""));
-            if !title.is_empty() {
-                titles.insert(page.as_str().to_owned(), title);
-            }
-            pages.push(page);
-        }
-    }
-    let omitted = value.get("omitted").and_then(Value::as_u64).unwrap_or(0);
-    let mut visits = Visits {
-        history: History::restore(pages, None, usize::try_from(omitted).unwrap_or(usize::MAX)),
-        titles,
-    };
-    visits.prune_titles();
-    visits
-}
-
 fn export_tab(tab: TabId, history: &History) -> Value {
     let stack = history.stack();
     json!({
         "id": format!("web:{}", tab.number()),
         "entries": stack.entries().iter().map(|entry| entry.as_str()).collect::<Vec<_>>(),
         "index": stack.index(),
-        "omitted": stack.omitted(),
-    })
-}
-
-fn export_visits(visits: &Visits) -> Value {
-    let stack = visits.history.stack();
-    json!({
-        "entries": stack.entries().iter().map(|entry| json!({
-            "url": entry.as_str(),
-            "title": visits.titles.get(entry.as_str()).cloned().unwrap_or_default(),
-        })).collect::<Vec<_>>(),
         "omitted": stack.omitted(),
     })
 }

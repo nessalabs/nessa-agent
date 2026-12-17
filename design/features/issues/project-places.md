@@ -50,7 +50,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-005**: Tabs share one width, and closing a tab never widens the rest under the pointer.
   Required scenarios: close-keeps-the-next-close-under-the-pointer
   Tier: full
-- **PROJ-006**: A browser tab reads as its page's title; resting on one behind the front tab shows its card with title, host and a recent picture of that page, the front tab shows none, and closing the tab takes its card away; a tab whose page plays sound shows a speaker.
+- **PROJ-006**: A browser tab reads as its page's title; resting on one behind the front tab shows its card with title, host and a recent picture of that page, the front tab shows none, and closing the tab takes its card away; a tab whose page plays sound shows a speaker. While a card or the browser's More menu is over the front page, the page stays where it is: a full-size picture of it taken at that moment is drawn in its place before the native page is hidden, the card shows only then, and when the card goes the native page is shown again before the picture is removed ([browser page cover](../../../docs/state/services/desktop/workspace/browser-page-cover.md)).
   Required scenarios: background-tab-shows-its-card, front-tab-shows-no-card, playing-tab-shows-a-speaker
   Tier: full
 - **PROJ-007**: In the Chats tab a click peeks at a chat live over the list with its composer and stepping moves the peek; opening it puts the chat in the Chats tab's place; and a ⌘-click opens it in a tab just right of Chats, behind it.

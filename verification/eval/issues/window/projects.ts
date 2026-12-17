@@ -153,3 +153,21 @@ export async function checkChatTabGeometry(
     { projectSelector, openedTab },
   )
 }
+
+/** Opens `address` in a new browser tab with ⌘T, and answers the new tab id. */
+export async function openBrowserAddress(
+  page: Page,
+  address: string,
+  abort: AbortSignal,
+): Promise<string> {
+  await page.keyboard.press("ControlOrMeta+t")
+  await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
+  const field = page.locator(".project-new-tab-field input")
+  await field.waitFor({ timeout: 5_000 })
+  await field.fill(address)
+  await page.getByRole("option", { name: new RegExp(`Open ${address}`) }).waitFor({
+    timeout: 5_000,
+  })
+  await page.keyboard.press("Enter")
+  return waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
+}

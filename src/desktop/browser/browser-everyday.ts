@@ -1,6 +1,7 @@
 const downloadsEvent = "nessa://browser-downloads"
 const permissionEvent = "nessa://browser-permission"
 const openTabEvent = "nessa://browser-open-tab"
+const historyEvent = "nessa://browser-history"
 
 const states = ["saving", "saved", "failed", "canceled"] as const
 
@@ -18,6 +19,11 @@ export type PermissionRow = { prompt: string; answer: "allow" | "deny" }
 export type Visit = { url: string; title: string }
 
 export type HistoryAnswer = { visits: Visit[]; omitted: number }
+
+/** One page the profile opened, for the History tab. `at` is ms since the epoch. */
+export type VisitRow = { id: string; url: string; title: string; at: number }
+
+export type VisitPage = { rows: VisitRow[]; more: boolean }
 
 export type PermissionAsk = {
   key: string
@@ -160,6 +166,55 @@ export async function travelHistory(
   const row = value as Record<string, unknown>
   if (row.kind !== "travel") return null
   return typeof row.url === "string" ? row.url : null
+}
+
+export function historyRow(value: unknown): VisitRow | null {
+  if (!value || typeof value !== "object") return null
+  const row = value as Record<string, unknown>
+  if (
+    !Object.hasOwn(row, "id") ||
+    !Object.hasOwn(row, "url") ||
+    !Object.hasOwn(row, "title") ||
+    !Object.hasOwn(row, "at")
+  )
+    return null
+  const id = text(row.id)
+  const url = text(row.url)
+  if (!id || !url || typeof row.title !== "string") return null
+  if (typeof row.at !== "number" || !Number.isFinite(row.at) || row.at < 0) return null
+  return { id, url, title: row.title, at: row.at }
+}
+
+/**
+ * The History tab's rows: the profile's visits matching `query`, newest
+ * first, older than the row `before` when given. Null when the browser
+ * cannot be asked (outside the app).
+ */
+export async function listHistory(query: string, before?: string): Promise<VisitPage | null> {
+  const value = await ask({ kind: "historyList", query, ...(before ? { before } : {}) })
+  if (!value || typeof value !== "object") return null
+  const answer = value as Record<string, unknown>
+  if (answer.kind !== "visits" || !Array.isArray(answer.rows)) return null
+  return {
+    rows: answer.rows.flatMap((row) => {
+      const parsed = historyRow(row)
+      return parsed ? [parsed] : []
+    }),
+    more: answer.more === true,
+  }
+}
+
+export async function forgetVisit(id: string): Promise<void> {
+  await ask({ kind: "forgetVisit", id })
+}
+
+export async function clearHistory(): Promise<void> {
+  await ask({ kind: "clearHistory" })
+}
+
+/** The profile's history gained or changed a visit. */
+export function listenHistory(handler: () => void): Promise<() => void> {
+  return listen(historyEvent, () => handler())
 }
 
 export async function showBrowserMenu(key: string): Promise<void> {

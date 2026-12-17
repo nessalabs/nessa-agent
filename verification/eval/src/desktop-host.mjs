@@ -183,6 +183,11 @@ export function gatewayHost({
       if (command === "preview_pane" && typeof window.__fakeBrowser === "function")
         return window.__fakeBrowser(args.key, args.action)
       if (
+        command === "browser_everyday" &&
+        typeof window.__fakeBrowserEveryday === "function"
+      )
+        return window.__fakeBrowserEveryday(args.query)
+      if (
         command === "browser_profile" &&
         typeof window.__fakeBrowserProfile === "function"
       )

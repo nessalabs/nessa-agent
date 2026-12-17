@@ -136,6 +136,8 @@ pub const REVIEW_NOTICE_OPENED: &str = "nessa://review-notice-opened";
 pub const INSTALLED_APPS_CHANGED: &str = "nessa://installed-apps-changed";
 pub const BROWSER_POPUP: &str = "nessa://browser-popup";
 pub const BROWSER_DOWNLOADS: &str = "nessa://browser-downloads";
+/// The profile's history gained or changed a visit; an open History tab reloads.
+pub const BROWSER_HISTORY: &str = "nessa://browser-history";
 pub const BROWSER_PERMISSION: &str = "nessa://browser-permission";
 pub const BROWSER_OPEN_TAB: &str = "nessa://browser-open-tab";
 pub const BROWSER_PASSKEY: &str = "nessa://browser-passkey";

@@ -129,6 +129,8 @@ Sources this file rests on:
   Required scenarios: webrtc-uses-proxy
 - **BROWSER-035**: In a project tab that shows a page, the Private button opens a new private tab and leaves the page as it is. On a tab with no page yet it turns that tab private in place, and the project tab shows purple while it is private.
   Required scenarios: private-button-new-tab
+- **BROWSER-036**: The browser toolbar ends in More. More holds Zoom (out, actual size, in), Print, Downloads, History, Clear browsing data, Open in default browser and Browser settings. Downloads is a large sheet, with an empty state when nothing was saved. History opens as one project tab: the profile's visits by day, newest first, searchable, each removable, each opening its page in a new tab. Clear browsing data clears history, or cookies, cache and sign-ins with the same wipe as Sign out of all. Browser settings opens Settings › Browser, and ⌘, closes Settings again onto the tab it was opened from. A private tab's visits never reach History.
+  Required scenarios: more-menu-history-and-clear
 
 ## Everyday browsing
 
@@ -145,8 +147,11 @@ The saved list is the registry's saved rows. A download that is still saving,
 failed, or canceled is shown in the panel and is not a saved row. The first
 record for an id stands. A permission is one answer per origin and prompt.
 No answer means ask. Reset removes the answer, so the site is asked again.
-The address field searches the visit list. The list keeps the newest 50
-visits and the count of older ones that were dropped. Search URLs are still
+The profile's history is one journal (`everyday/journal.rs`): every page
+it opened, with the time it was opened, the newest 2,000 kept. The address
+field searches it, and the History tab lists it by day in pages of 200,
+searches it, removes one visit, or clears it. A private tab writes to a
+journal of its own that is held in memory only. Search URLs are still
 built only in `browser-address.ts`, from the engine Settings stores. The
 query is encoded the same way as `SearchEngine` in the contracts crate.
 
@@ -172,7 +177,7 @@ that chart, as that page already says.
 - [ ] `unit` A `site` attribute on the permission-rule row, and a `forbid` on `rule.grant` in `rules.cedar` that refuses a `browser_*` rule with no site and any remembered rule for navigate or act. The site is in the evaluator context.
 - [ ] `unit` wry patches, sent upstream and pinned on a fork: authentication challenge, pop-up close on three operating systems, Windows `FrameNavigationStarting`, and isolated content worlds.
 - [ ] `eval` P1 scenarios: a cookie survives restart and park, the address field searches the chosen engine, a pop-up redirects and closes with `window.close()` and with its tab, and `download-prompt`.
-- [x] `unit` The preview pane's everyday stores: a saved download is listed once, a failure is not saved, a permission is per origin and resets to ask, a private tab writes neither history nor permissions, history keeps the newest 50 and its omitted count, and a context target becomes the menu lines.
+- [x] `unit` The preview pane's everyday stores: a saved download is listed once, a failure is not saved, a permission is per origin and resets to ask, a private tab writes neither history nor permissions, history keeps the newest 2,000 visits with their times, lists them newest first in pages, forgets one, and clears, and a context target becomes the menu lines.
 - [ ] `eval` P1b scenarios named on BROWSER-012 and BROWSER-026, plus a download in the list and a remembered permission answer.
 - [ ] `eval` P2 scenarios named on BROWSER-013, BROWSER-014, and BROWSER-027. The decision and toolbar sentence are specified in [Browser enterprise auth](browser-enterprise-auth.md).
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.

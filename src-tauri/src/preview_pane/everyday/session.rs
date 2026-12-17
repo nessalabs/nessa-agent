@@ -11,7 +11,7 @@ use super::command::{EverydayAnswer, EverydayQuery};
 use super::menu::{menu_lines, prompt_label, MenuCommand, MenuLine, MenuTarget};
 use super::message::{parse_page_message, save_image_script, settle_script, PageEvent, Settle};
 use super::store::{EverydayStores, SettleOrAsk, Travel};
-use crate::host::{BROWSER_DOWNLOADS, BROWSER_OPEN_TAB, BROWSER_PERMISSION};
+use crate::host::{BROWSER_DOWNLOADS, BROWSER_HISTORY, BROWSER_OPEN_TAB, BROWSER_PERMISSION};
 use crate::preview_pane::{download, website, Action, BrowserChild};
 
 pub(in crate::preview_pane) fn begin_download(
@@ -91,9 +91,17 @@ impl BrowserChild {
     }
 
     pub(in crate::preview_pane) fn note_visit(&self, url: &str, title: &str) {
+        let at = nessa_timer::clock::wall_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            });
         self.everyday
             .borrow_mut()
-            .note(self.tab, url, title, self.private);
+            .note(self.tab, url, title, self.private, at);
+        if !self.private {
+            let _ = self.window.emit(BROWSER_HISTORY, ());
+        }
     }
 
     pub(in crate::preview_pane) fn answer(&self, query: EverydayQuery) -> EverydayAnswer {
@@ -141,6 +149,9 @@ impl BrowserChild {
                 self.show_menu(&self.page_address(), None, None);
                 EverydayAnswer::Ok
             }
+            EverydayQuery::HistoryList { .. }
+            | EverydayQuery::ForgetVisit { .. }
+            | EverydayQuery::ClearHistory => super::answer_history(&self.everyday, query),
         }
     }
 

@@ -9,6 +9,7 @@ use nessa_browser_contracts::everyday::{
 use nessa_browser_contracts::identity::TabId;
 use nessa_browser_contracts::page::PageUrl;
 
+use super::journal::{Journal, MAX_VISITS, PAGE};
 use super::menu::{menu_lines, MenuTarget};
 use super::message::{page_script, parse_page_message, PageEvent, Settle};
 use super::store::{EverydayStores, SettleOrAsk, Travel};
@@ -49,13 +50,14 @@ fn corrupt_file_keeps_valid_rows() {
                 {"id": "web:1", "entries": ["https://example.com/a", "javascript:alert(1)", "https://example.com/b"], "index": 0, "omitted": 3},
                 {"id": "nope", "entries": ["https://example.com/"]}
             ],
-            "visits": {
-                "entries": [
-                    {"url": "https://example.com/a", "title": "Alpha"},
-                    {"url": "javascript:alert(1)", "title": "no"},
+            "journal": {
+                "next": 9,
+                "visits": [
+                    {"id": 3, "url": "https://example.com/a", "title": "Alpha", "at": 10},
+                    {"id": 4, "url": "javascript:alert(1)", "title": "no", "at": 11},
+                    {"id": 2, "url": "https://example.com/old", "title": "Alpha out of order", "at": 12},
                     "nope"
-                ],
-                "omitted": 2
+                ]
             }
         }"#,
     )
@@ -84,7 +86,11 @@ fn corrupt_file_keeps_valid_rows() {
     assert_eq!(stack.index(), Some(0));
     assert_eq!(stack.omitted(), 3);
     assert_eq!(stores.search("alpha", false).visits.len(), 1);
-    assert_eq!(stores.search("alpha", false).omitted, 2);
+    assert_eq!(stores.search("alpha", false).omitted, 0);
+    let listed = stores.history("", None);
+    assert_eq!(listed.rows.len(), 1);
+    assert_eq!(listed.rows[0].id, "3");
+    assert_eq!(listed.rows[0].at, 10);
 }
 
 #[test]
@@ -98,6 +104,7 @@ fn unreadable_file_does_not_fail_the_store() {
         "https://example.com/",
         "Example",
         false,
+        0,
     );
     let again = EverydayStores::new();
     let mut loaded = again;
@@ -116,6 +123,7 @@ fn private_history_and_permissions_are_not_written() {
         "https://secret.example/a",
         "Secret",
         true,
+        0,
     );
     let origin = SiteOrigin::parse("https://secret.example/a").expect("origin");
     stores.decide("tab", "1".into(), origin.clone(), SitePrompt::Camera, true);
@@ -200,6 +208,7 @@ fn closing_one_private_view_keeps_the_other() {
         "https://secret.example/a",
         "Secret",
         true,
+        0,
     );
     stores.start_download(
         "https://secret.example/a.pdf",
@@ -321,6 +330,7 @@ fn history_keeps_the_newest_cap_and_restores_the_cursor() {
             &format!("https://example.com/{number}"),
             &format!("Page {number}"),
             false,
+            0,
         );
     }
     let stack = stores.stack(tab);
@@ -337,6 +347,10 @@ fn history_keeps_the_newest_cap_and_restores_the_cursor() {
         Some(u32::try_from(MAX_HISTORY_ENTRIES - 2).expect("index"))
     );
     assert_eq!(restored.search("page 50", false).visits.len(), 1);
+    assert_eq!(
+        restored.history("", None).rows.len(),
+        MAX_HISTORY_ENTRIES + 1
+    );
     let again = restored.travel(Some(tab), false, Travel::Forward);
     assert!(again.unwrap().ends_with(&format!("/{MAX_HISTORY_ENTRIES}")));
 }
@@ -348,7 +362,7 @@ fn back_onto_the_current_entry_does_not_push() {
     stores.push(tab, page("https://example.com/a"));
     stores.push(tab, page("https://example.com/b"));
     assert!(stores.back(tab).is_some());
-    stores.note(Some(tab), "https://example.com/a", "A", false);
+    stores.note(Some(tab), "https://example.com/a", "A", false, 0);
     assert_eq!(stores.stack(tab).entries().len(), 2);
     assert_eq!(stores.stack(tab).index(), Some(0));
     assert_eq!(stores.search("example.com", false).visits.len(), 2);
@@ -477,4 +491,104 @@ fn page_message_uses_the_page_address_and_drops_the_rest() {
     )
     .is_none());
     assert!(script.contains("metaKey || event.ctrlKey"));
+}
+
+#[test]
+fn the_journal_lists_newest_first_with_times_and_pages_older_rows() {
+    let path = scratch();
+    let mut stores = EverydayStores::new();
+    stores.use_path(path.clone());
+    let tab = TabId::from_number(1);
+    for number in 0..(PAGE + 5) {
+        stores.note(
+            Some(tab),
+            &format!("https://example.com/{number}"),
+            &format!("Page {number}"),
+            false,
+            1_000 + number as u64,
+        );
+    }
+    let first = stores.history("", None);
+    assert_eq!(first.rows.len(), PAGE);
+    assert!(first.more);
+    assert_eq!(
+        first.rows[0].url,
+        format!("https://example.com/{}", PAGE + 4)
+    );
+    assert_eq!(first.rows[0].at, 1_000 + (PAGE + 4) as u64);
+    let last = first
+        .rows
+        .last()
+        .expect("row")
+        .id
+        .parse::<u64>()
+        .expect("id");
+    let rest = stores.history("", Some(last));
+    assert_eq!(rest.rows.len(), 5);
+    assert!(!rest.more);
+    assert_eq!(stores.history("page 204", None).rows.len(), 1);
+    let mut restored = EverydayStores::new();
+    restored.use_path(path);
+    assert_eq!(restored.history("", None).rows, first.rows);
+}
+
+#[test]
+fn reopening_the_same_page_moves_its_time_and_a_title_arrives_later() {
+    let mut stores = EverydayStores::new();
+    stores.note(None, "https://example.com/a", "", false, 1);
+    stores.note(None, "https://example.com/a", "", false, 5);
+    let tab = TabId::from_number(1);
+    stores.note(Some(tab), "https://example.com/a", "", false, 6);
+    stores.note(Some(tab), "https://example.com/a", "Alpha", false, 9);
+    let rows = stores.history("", None).rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title, "Alpha");
+    assert_eq!(rows[0].at, 6);
+}
+
+#[test]
+fn forgetting_and_clearing_history_are_saved_and_private_pages_are_never_listed() {
+    let path = scratch();
+    let mut stores = EverydayStores::new();
+    stores.use_path(path.clone());
+    let tab = TabId::from_number(1);
+    stores.note(Some(tab), "https://example.com/a", "A", false, 1);
+    stores.note(Some(tab), "https://example.com/b", "B", false, 2);
+    stores.private_opened();
+    stores.note(
+        Some(TabId::from_number(2)),
+        "https://secret.example/",
+        "S",
+        true,
+        3,
+    );
+    let rows = stores.history("", None).rows;
+    assert_eq!(rows.len(), 2);
+    assert!(stores.forget_visit(rows[0].id.parse().expect("id")));
+    assert!(!stores.forget_visit(999));
+    let mut restored = EverydayStores::new();
+    restored.use_path(path.clone());
+    assert_eq!(restored.history("", None).rows.len(), 1);
+    stores.clear_history();
+    assert!(stores.history("", None).rows.is_empty());
+    assert!(stores.stack(tab).entries().is_empty());
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    assert!(!text.contains("example.com"));
+}
+
+#[test]
+fn the_journal_keeps_the_newest_visits() {
+    let mut journal = Journal::default();
+    for number in 0..(MAX_VISITS + 3) {
+        journal.visit(&format!("https://example.com/{number}"), "", number as u64);
+    }
+    assert_eq!(journal.len(), MAX_VISITS);
+    let found = journal.search("example.com/2", 3);
+    assert_eq!(found.visits.len(), 3);
+    assert!(found.omitted > 0);
+    assert!(journal
+        .search("example.com/0", 8)
+        .visits
+        .iter()
+        .all(|visit| visit.url != "https://example.com/0"));
 }

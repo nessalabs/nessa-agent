@@ -142,9 +142,15 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top left;
+  object-fit: fill;
   pointer-events: none;
+}
+
+/* A card or the browser menu over a native page stays unseen until the page
+   has been swapped for its picture (page-cover.ts, overlay-hold.ts). */
+:root[data-browser-holding] :is([data-browser-card], [data-browser-menu]) {
+  opacity: 0 !important;
+  transition: none !important;
 }
 
 .workspace-browser-download-list {
@@ -191,8 +197,66 @@
   margin-top: 12px;
 }
 
+/* Downloads is a sheet of its own size, empty or not, so it does not jump
+   as rows come and go. */
+.workspace-browser-downloads .workspace-browser-download-list {
+  min-height: 0;
+  max-height: min(56vh, 30rem);
+  overflow-y: auto;
+}
+
 .workspace-browser-downloads-empty {
-  margin: 0;
+  min-height: min(40vh, 18rem);
+  justify-content: center;
+}
+
+/* The ⋯ menu: a browser's own options, words only, Zoom as an inline row. */
+.workspace-browser-menu {
+  min-width: 236px;
+}
+
+.workspace-browser-menu-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  padding: 2px 4px 2px 8px;
+  font-size: 13px;
+}
+
+.workspace-browser-menu-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.workspace-browser-menu-zoom-value {
+  min-width: 46px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-browser-menu-zoom-value:not(:disabled):hover {
+  background: var(--desktop-material-highlight);
+}
+
+.workspace-browser-menu-zoom-value:disabled {
   color: var(--desktop-muted);
-  font-size: var(--desktop-text-body);
+}
+
+.workspace-browser-menu-go {
+  margin-inline-start: auto;
+  color: var(--desktop-muted);
+}
+
+.workspace-browser-clear-error {
+  margin: 8px 0 0;
+  color: var(--destructive);
 }

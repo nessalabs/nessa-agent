@@ -45,8 +45,11 @@ pub(super) fn playing_audio(_: &WebView) -> bool {
     false
 }
 
+/// A picture of the page as it is on screen. `full` keeps the view's own size
+/// (the window draws it in the page's place while an overlay is over the
+/// page); otherwise it is scaled to a card-sized thumbnail.
 #[cfg(target_os = "linux")]
-pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
+pub(super) fn take(view: &WebView, full: bool) -> Option<Receiver<String>> {
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
     use wry::WebViewExtUnix;
     let (sender, receiver) = channel(1);
@@ -55,7 +58,7 @@ pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
         SnapshotOptions::NONE,
         None::<&gtk::gio::Cancellable>,
         move |result| {
-            if let Some(url) = result.ok().and_then(png) {
+            if let Some(url) = result.ok().and_then(|surface| png(surface, full)) {
                 let _ = sender.try_send(url);
             }
         },
@@ -64,11 +67,16 @@ pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
 }
 
 #[cfg(target_os = "linux")]
-fn png(surface: cairo::Surface) -> Option<String> {
+fn png(surface: cairo::Surface, full: bool) -> Option<String> {
     let image = cairo::ImageSurface::try_from(surface).ok()?;
     let (width, height) = (f64::from(image.width()), f64::from(image.height()));
     if width < 1.0 || height < 1.0 {
         return None;
+    }
+    if full {
+        let mut bytes = Vec::new();
+        image.write_to_png(&mut bytes).ok()?;
+        return data_url("png", &bytes);
     }
     let scale = (WIDTH / width).min(1.0);
     let small = cairo::ImageSurface::create(
@@ -89,7 +97,7 @@ fn png(surface: cairo::Surface) -> Option<String> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
+pub(super) fn take(view: &WebView, full: bool) -> Option<Receiver<String>> {
     use block2::RcBlock;
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSImage;
@@ -99,7 +107,9 @@ pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
     let main = MainThreadMarker::new()?;
     let (sender, receiver) = channel(1);
     let configuration = unsafe { WKSnapshotConfiguration::new(main) };
-    unsafe { configuration.setSnapshotWidth(Some(&NSNumber::new_f64(WIDTH))) };
+    if !full {
+        unsafe { configuration.setSnapshotWidth(Some(&NSNumber::new_f64(WIDTH))) };
+    }
     let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
         // SAFETY: WebKit passes a live image or null for the call's duration.
         if let Some(url) = unsafe { image.as_ref() }.and_then(jpeg) {
@@ -125,8 +135,9 @@ fn jpeg(image: &objc2_app_kit::NSImage) -> Option<String> {
     data_url("jpeg", &bytes.to_vec())
 }
 
+/// WebView2's preview is always the view's own size.
 #[cfg(windows)]
-pub(super) fn take(view: &WebView) -> Option<Receiver<String>> {
+pub(super) fn take(view: &WebView, _full: bool) -> Option<Receiver<String>> {
     use webview2_com::{
         CapturePreviewCompletedHandler,
         Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
@@ -187,6 +198,6 @@ fn read_jpeg(stream: &windows::Win32::System::Com::IStream) -> Option<String> {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-pub(super) fn take(_: &WebView) -> Option<Receiver<String>> {
+pub(super) fn take(_: &WebView, _: bool) -> Option<Receiver<String>> {
     None
 }
