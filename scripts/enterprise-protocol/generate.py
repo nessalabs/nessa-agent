@@ -26,13 +26,13 @@ REFUSALS = [
     "org_keys_not_rotated",
     "revision_exhausted",
 ]
-TRANSPORT = ["conflict", "unknown_enterprise", "busy", "malformed"]
+TRANSPORT = ["conflict", "unknown_enterprise", "busy", "unavailable", "malformed"]
 PROTOCOL = pathlib.Path(__file__).resolve().parents[2] / "protocol" / "enterprise"
 
 
 def outputs():
     return {
-        "v1.json": schema.build(REFUSALS),
+        "v1.json": schema.build(REFUSALS, TRANSPORT),
         "vectors.json": vectors.build(REFUSALS + TRANSPORT),
     }
 

@@ -14,6 +14,7 @@ pub enum BindAnswer {
     Refused(Refusal),
     Busy,
     UnknownEnterprise,
+    Unavailable,
 }
 
 pub struct Authority {
@@ -106,6 +107,7 @@ impl Authority {
             StoreAnswer::Conflict => return Err(BindAnswer::Busy),
             StoreAnswer::Refused(refusal) => return Err(BindAnswer::Refused(refusal)),
             StoreAnswer::UnknownEnterprise => return Err(BindAnswer::UnknownEnterprise),
+            StoreAnswer::Unavailable => return Err(BindAnswer::Unavailable),
         }
         self.store
             .read(enterprise)

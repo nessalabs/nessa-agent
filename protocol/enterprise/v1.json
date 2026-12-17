@@ -1237,9 +1237,10 @@
         "conflict",
         "unknown_enterprise",
         "busy",
+        "unavailable",
         "malformed"
       ],
-      "description": "A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), malformed."
+      "description": "A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed."
     },
     "Result": {
       "oneOf": [

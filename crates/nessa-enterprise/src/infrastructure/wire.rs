@@ -75,6 +75,7 @@ pub enum ErrorCode {
     Conflict,
     UnknownEnterprise,
     Busy,
+    Unavailable,
     Malformed,
 }
 
@@ -85,6 +86,7 @@ impl ErrorCode {
             Self::Conflict => "conflict",
             Self::UnknownEnterprise => "unknown_enterprise",
             Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
             Self::Malformed => "malformed",
         }
     }
@@ -97,6 +99,7 @@ impl ErrorCode {
                 Self::Conflict,
                 Self::UnknownEnterprise,
                 Self::Busy,
+                Self::Unavailable,
                 Self::Malformed,
             ])
             .collect()

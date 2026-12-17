@@ -1,4 +1,4 @@
-def build(codes):
+def build(codes, transport):
     def obj(props, required=None):
         return {"type":"object","properties":props,"required":sorted(required if required is not None else props.keys()),"additionalProperties":False}
     ref=lambda n:{"$ref":f"#/$defs/{n}"}
@@ -81,7 +81,7 @@ def build(codes):
       "identity":ref("IdentitySource"),"policy":ref("OrgPolicy"),"orgs":arr(ref("OrgEntry"),None,None,True),"people":arr(ref("Person"),None,None,True),"memberships":arr(ref("Membership"),None,None,True),
       "teams":arr(ref("ViewTeam"),None,None,True),"teamMembers":arr(ref("ViewTeamMembers"),None,None,True),"offers":arr(ref("ViewOffer"),None,None,True),"recovery":{"oneOf":[ref("Recovery"),{"type":"null"}]}})
     refusals=list(codes)
-    defs["ErrorCode"]={"enum":refusals+["conflict","unknown_enterprise","busy","malformed"],"description":"A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), malformed."}
+    defs["ErrorCode"]={"enum":refusals+transport,"description":"A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed."}
     defs["Result"]={"oneOf":[
      obj({"kind":{"const":"view"},"view":ref("EnterpriseView"),"signature":ref("Signature")}),
      obj({"kind":{"const":"notModified"}}),

@@ -3333,6 +3333,19 @@
       "decoder": true
     },
     {
+      "name": "error unavailable",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "unavailable",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
       "name": "error malformed",
       "def": "Response",
       "value": {

@@ -22,6 +22,7 @@ pub enum StoreAnswer {
     Conflict,
     Refused(Refusal),
     UnknownEnterprise,
+    Unavailable,
 }
 
 pub struct StoreFacts<'a> {
@@ -45,6 +46,12 @@ pub trait EnterpriseStore: Send + Sync {
     ) -> StoreAnswer;
 
     async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry>;
+
+    async fn record_at(
+        &self,
+        enterprise: &EnterpriseId,
+        revision: Revision,
+    ) -> Option<EnterpriseRecord>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

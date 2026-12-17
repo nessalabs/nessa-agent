@@ -4,11 +4,12 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
-    ViewAnswer,
+    StoreFacts, ViewAnswer,
 };
 use nessa_enterprise::domain::{
-    Acceptance, Actor, AdminSet, AuditCause, AuditOutcome, Change, EnterpriseId, HeldMark,
-    InviteId, OrgName, OrgState, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS,
+    Acceptance, Actor, AdminSet, AuditCause, AuditEntry, AuditOutcome, Change, Directory,
+    EnterpriseId, EnterpriseRecord, HeldMark, InviteId, OrgName, OrgPolicy, OrgState, PersonId,
+    Refusal, Revision, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -661,4 +662,109 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
     );
     assert_eq!(created_log[0].cause(), finished.last().unwrap().cause());
     assert_eq!(*created_log[0].actor(), Actor::Authority);
+}
+
+struct WithoutAudit(Arc<MemoryAuthority>);
+
+#[async_trait::async_trait]
+impl EnterpriseStore for WithoutAudit {
+    async fn read(&self, enterprise: &EnterpriseId) -> Option<EnterpriseRecord> {
+        self.0.read(enterprise).await
+    }
+
+    async fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
+        self.0.holder_of(organization).await
+    }
+
+    async fn apply(
+        &self,
+        _enterprise: &EnterpriseId,
+        _expected: Revision,
+        _change: &Change,
+        _facts: StoreFacts<'_>,
+    ) -> StoreAnswer {
+        StoreAnswer::Unavailable
+    }
+
+    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
+        self.0.audit(enterprise).await
+    }
+
+    async fn record_at(
+        &self,
+        enterprise: &EnterpriseId,
+        revision: Revision,
+    ) -> Option<EnterpriseRecord> {
+        self.0.record_at(enterprise, revision).await
+    }
+}
+
+#[tokio::test]
+async fn a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_commits() {
+    let w = world().await;
+    let authority = Authority::new(
+        Arc::new(WithoutAudit(w.store.clone())),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter(AtomicU8::new(0))),
+    );
+    let before = w.store.read(&w.e).await.unwrap();
+    let logged = w.store.audit(&w.e).await.len();
+    let change = Change::SetPolicy {
+        policy: OrgPolicy {
+            directory: Directory::Hidden,
+            ..OrgPolicy::OPEN
+        },
+    };
+    assert_eq!(
+        authority.apply_current(&w.e, &admin(), &change, 5).await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(
+        authority
+            .bind(&w.e, &admin(), binding("sub-9"), None, named("P"), 5)
+            .await,
+        Err(BindAnswer::Unavailable)
+    );
+    assert_eq!(w.store.read(&w.e).await.unwrap(), before);
+    assert_eq!(w.store.audit(&w.e).await.len(), logged);
+}
+
+#[tokio::test]
+async fn every_audited_commit_names_a_before_revision_the_store_still_holds() {
+    let w = world().await;
+    let old = w.store.read(&w.e).await.unwrap().default_policy();
+    let new = OrgPolicy {
+        directory: match old.directory {
+            Directory::Listed => Directory::Hidden,
+            Directory::Hidden => Directory::Listed,
+        },
+        ..old
+    };
+    let StoreAnswer::Committed(after) = w
+        .authority
+        .apply_current(&w.e, &admin(), &Change::SetPolicy { policy: new }, 5)
+        .await
+    else {
+        panic!("the policy change commits");
+    };
+    let entry = w.store.audit(&w.e).await.pop().unwrap();
+    let AuditCause::Request { before, .. } = entry.cause() else {
+        panic!("a request is audited");
+    };
+    assert_eq!(
+        w.store
+            .record_at(&w.e, *before)
+            .await
+            .unwrap()
+            .default_policy(),
+        old
+    );
+    assert_eq!(
+        w.store
+            .record_at(&w.e, after)
+            .await
+            .unwrap()
+            .default_policy(),
+        new
+    );
 }

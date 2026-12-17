@@ -12,6 +12,7 @@ use tokio::sync::Mutex;
 struct State {
     enterprises: BTreeMap<EnterpriseId, EnterpriseRecord>,
     audit: BTreeMap<EnterpriseId, Vec<AuditEntry>>,
+    versions: BTreeMap<(EnterpriseId, Revision), EnterpriseRecord>,
 }
 
 impl State {
@@ -53,6 +54,12 @@ impl State {
             .push(entry);
     }
 
+    fn keep(&mut self, record: EnterpriseRecord) {
+        self.versions
+            .insert((record.id().clone(), record.revision()), record.clone());
+        self.enterprises.insert(record.id().clone(), record);
+    }
+
     fn used(&self, enterprise: &EnterpriseId) -> bool {
         self.enterprises.contains_key(enterprise) || self.audit.contains_key(enterprise)
     }
@@ -68,10 +75,9 @@ impl State {
             self.enterprises.remove(retired);
         }
         if let Some(created) = commit.create {
-            self.enterprises.insert(created.id().clone(), created);
+            self.keep(created);
         }
-        self.enterprises
-            .insert(commit.record.id().clone(), commit.record);
+        self.keep(commit.record);
         for entry in entries {
             self.record_audit(entry);
         }
@@ -106,7 +112,7 @@ impl MemoryAuthority {
             state.holder(organization)
         })?;
         let entry = AuditEntry::founded(record.id().clone(), record.revision(), actor, now_ms);
-        state.enterprises.insert(record.id().clone(), record);
+        state.keep(record);
         state.record_audit(entry);
         Ok(())
     }
@@ -179,6 +185,19 @@ impl EnterpriseStore for MemoryAuthority {
             .get(enterprise)
             .cloned()
             .unwrap_or_default()
+    }
+
+    async fn record_at(
+        &self,
+        enterprise: &EnterpriseId,
+        revision: Revision,
+    ) -> Option<EnterpriseRecord> {
+        self.state
+            .lock()
+            .await
+            .versions
+            .get(&(enterprise.clone(), revision))
+            .cloned()
     }
 }
 
