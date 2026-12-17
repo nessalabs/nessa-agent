@@ -77,6 +77,7 @@ impl GraphGithub {
             self.sign_ins
                 .load()
                 .map_err(|_| Upstream::Unavailable)?
+                .filter(|now| now.account.id == sign_in.account.id)
                 .ok_or(Upstream::Revoked)?
         };
         Ok(self.send(&current.token, &request).await)
@@ -91,9 +92,12 @@ impl GraphGithub {
 
     async fn whole(&self, mut issue: Value) -> Result<GithubIssue, Upstream> {
         let mut info = issue["comments"]["pageInfo"].clone();
-        for _ in 0..MORE_COMMENT_PAGES {
+        for fetched in 0.. {
             if info["hasNextPage"] != true {
                 return parse_issue(&issue).ok_or(Upstream::Unavailable);
+            }
+            if fetched == MORE_COMMENT_PAGES {
+                break;
             }
             let after = info["endCursor"].as_str().ok_or(Upstream::Unavailable)?;
             let answer = self

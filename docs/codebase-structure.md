@@ -59,7 +59,7 @@ into the same read-only review model as other providers.
 as `nessa issue-provider github` on stdio and composed in
 [github_issue_provider.rs](../crates/nessa-server/src/composition/github_issue_provider.rs)
 from the one directory the gateway gives it (`NESSA_PROVIDER_DATA`). It replaces
-the opt-in adapter above, and the in-gateway GitHub mirror's scan (`nessa-issues` `Scan` and its five-minute look-back), which both go when the gateway switches over (#2283 P6). An issue with more than 1,100 comments, or one whose answer exceeds half the 1 MiB message bound, cannot be read whole and makes its listing page unavailable. Labels are read up to 100 and assignees up to 20 (GitHub allows 10 assignees); more labels than that are cut.
+the opt-in adapter above, and the in-gateway GitHub mirror's scan (`nessa-issues` `Scan` and its five-minute look-back), which both go when the gateway switches over (#2283 P6). An issue with more than 1,100 comments cannot be read whole and makes its listing page unavailable. Every tool reply is measured whole, as the serialized JSON-RPC message, against the 1 MiB bound; a reply over it answers `unavailable`. Labels are read up to 100 and assignees up to 20 (GitHub allows 10 assignees); more labels than that are cut.
 
 | Path | Owns |
 | --- | --- |

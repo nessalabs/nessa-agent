@@ -63,6 +63,14 @@ fn error(id: &Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
+fn within_bound(reply: Value, id: &Value) -> Value {
+    if reply.to_string().len() < MAX_MESSAGE {
+        reply
+    } else {
+        result(id, failure(Failure::Unavailable))
+    }
+}
+
 fn result(id: &Value, result: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": result})
 }
@@ -88,7 +96,7 @@ pub async fn answer(provider: &GithubProvider, contract: &Contract, text: &str) 
         Some("ping") => result(&id, json!({})),
         Some("tools/list") => result(&id, json!({"tools": tools(contract)})),
         Some("tools/call") => match call(provider, contract, params).await {
-            Ok(value) => result(&id, value),
+            Ok(value) => within_bound(result(&id, value), &id),
             Err(message) => error(&id, -32602, message),
         },
         Some("resources/list") => result(
@@ -161,9 +169,7 @@ async fn call(
     }
     let answer = dispatch(provider, name, &arguments).await;
     Ok(match answer {
-        Ok(value) if tool.output.is_valid(&value) && value.to_string().len() < MAX_MESSAGE / 2 => {
-            structured(value, false)
-        }
+        Ok(value) if tool.output.is_valid(&value) => structured(value, false),
         Ok(_) => failure(Failure::Unavailable),
         Err(code) => failure(code),
     })
