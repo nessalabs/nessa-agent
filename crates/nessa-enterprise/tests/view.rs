@@ -762,3 +762,15 @@ fn a_refresh_mark_from_another_enterprise_never_answers_not_modified() {
         DEFAULT_MAX_AGE_MS
     ));
 }
+
+#[test]
+fn a_view_names_its_enterprise_and_says_whether_it_is_of_one() {
+    let solo = of_one("solo-o1", &org("o1"), 1);
+    let view = view_for(&solo, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(view.of_one());
+    assert_eq!(view.name().as_str(), "o1");
+    let served = joined(&["o1", "o2"]);
+    let view = view_for(&served, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(!view.of_one());
+    assert_eq!(view.name().as_str(), "Acme");
+}

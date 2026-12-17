@@ -1,7 +1,8 @@
 use super::publication::{OrgKeys, ShareSubject};
 use super::record::{EnterpriseRecord, PersonRecord, Recovery};
 use super::values::{
-    Directory, EnterpriseId, IdentitySource, OrgName, OrgPolicy, OrgState, PersonId, Revision,
+    Directory, EnterpriseId, EnterpriseName, IdentitySource, OrgName, OrgPolicy, OrgState,
+    PersonId, Revision,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId};
@@ -50,6 +51,8 @@ pub struct ViewOffer {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ViewParts {
     pub enterprise: EnterpriseId,
+    pub name: EnterpriseName,
+    pub of_one: bool,
     pub organization: OrganizationId,
     pub revision: Revision,
     pub issued_at_ms: u64,
@@ -85,6 +88,14 @@ impl EnterpriseView {
 
     pub fn organization(&self) -> &OrganizationId {
         &self.parts.organization
+    }
+
+    pub fn name(&self) -> &EnterpriseName {
+        &self.parts.name
+    }
+
+    pub fn of_one(&self) -> bool {
+        self.parts.of_one
     }
 
     pub fn revision(&self) -> Revision {
@@ -323,6 +334,8 @@ pub fn view_for(
         .collect();
     Some(EnterpriseView::new(ViewParts {
         enterprise: record.id.clone(),
+        name: record.name.clone(),
+        of_one: record.is_of_one(),
         organization: organization.clone(),
         revision: record.revision,
         issued_at_ms,

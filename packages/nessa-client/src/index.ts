@@ -716,6 +716,7 @@ export {
 } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
+export { type EnterpriseApi } from "./presentation/enterprise-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
 export {
   guestReaches,
@@ -734,7 +735,12 @@ export {
   type GuestReachShown,
   type GuestReachView,
 } from "./application/guest-reach.js"
-export { OrgErrorCode, OrgLinkErrorCode, ShareErrorCode } from "./generated/product.js"
+export {
+  EnterpriseErrorCode,
+  OrgErrorCode,
+  OrgLinkErrorCode,
+  ShareErrorCode,
+} from "./generated/product.js"
 export { bounds as productBounds } from "./generated/product.js"
 export type {
   ShareAccessLevel,

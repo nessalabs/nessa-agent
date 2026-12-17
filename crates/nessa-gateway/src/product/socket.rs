@@ -3232,6 +3232,7 @@ async fn dispatch_authorized(
         ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
             super::guest_dial::dispatch(state, session, method, frame).await
         }
+        ProductMethod::EnterpriseStatus => super::enterprise::status(state, session, frame).await,
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus
