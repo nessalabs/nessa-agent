@@ -3952,9 +3952,7 @@ impl ConversationService {
         let live = match opening {
             ReadOpening::Open => match self.resolve(&id, &caller).await {
                 Ok(live) => live,
-                // An earlier build placed it on another machine: its agent
-                // opens nowhere, and its history is still read (ADR 1417).
-                Err(ConversationError::EnvironmentNotConfigured) => {
+                Err(error) if error.refuses_selection_here() => {
                     return self.read_unopened(&id, &caller).await;
                 }
                 Err(error) => return Err(error),

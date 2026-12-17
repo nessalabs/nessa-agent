@@ -22,7 +22,7 @@ export type StandIn = {
   queueTurn(turn: unknown): Promise<void>
 }
 
-function shellQuoted(value: string): string {
+export function shellQuoted(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`
 }
 

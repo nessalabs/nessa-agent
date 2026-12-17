@@ -1104,7 +1104,7 @@ fn uncaptured() -> crate::agents::application::Capture {
 }
 
 #[test]
-fn spec_hostrt_007_provider_selectors_are_hashed_and_plumbing_is_not() {
+fn spec_hostrt_007_fingerprint_selectors_only() {
     let injected = launch_configuration(
         &agents_config(),
         &runtime(),

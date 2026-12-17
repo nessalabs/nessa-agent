@@ -18,7 +18,7 @@ fn command(program: &str, args: &[&str], environment: &[(&str, &str)]) -> SignIn
 const AWKWARD: &str = r#"/Users/me/my "odd" it's; rm -rf ~/bin/claude"#;
 
 #[test]
-fn spec_hostrt_010_the_resolved_program_is_one_shell_word_however_it_is_spelled() {
+fn spec_hostrt_010_sign_in_quotes_path() {
     let checked = checked(
         Provider(AgentId::CLAUDE),
         &command(AWKWARD, &["auth", "login"], &[]),

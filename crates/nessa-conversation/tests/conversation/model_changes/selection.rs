@@ -1477,3 +1477,85 @@ async fn a_parked_chat_cannot_open_the_target_while_requested_audit_waits() {
     assert_eq!(c.provider.open_calls.load(Ordering::SeqCst), before + 1);
     c.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening() {
+    let c = Case::ready().await;
+    c.service.close(c.id.clone(), caller()).await.unwrap();
+    c.provider.prior_unoffered.store(true, Ordering::SeqCst);
+    let view = c.service.read(c.id.clone(), caller()).await.unwrap();
+    assert_eq!(
+        view.lifecycle.phase,
+        nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+    );
+    assert!(view
+        .messages
+        .iter()
+        .any(|message| serde_json::to_string(message).unwrap().contains("before")));
+    assert_eq!(
+        view.selection.map(|selection| selection.model),
+        Some("test".to_owned())
+    );
+    assert_eq!(
+        c.service
+            .active_execution(c.id.clone(), caller())
+            .await
+            .unwrap(),
+        None
+    );
+    c.service.shutdown().await.unwrap();
+}
+
+async fn read_refused_as(
+    refusal: ConversationError,
+) -> Result<nessa_protocol::conversation::view::ConversationView, ConversationError> {
+    let c = Case::ready().await;
+    c.service.close(c.id.clone(), caller()).await.unwrap();
+    *c.provider.resolve_refusal.lock().unwrap() = Some(refusal);
+    let read = c.service.read(c.id.clone(), caller()).await;
+    c.service.shutdown().await.unwrap();
+    read
+}
+
+#[tokio::test]
+async fn a_selection_not_offered_here_is_read_without_opening() {
+    for refusal in [
+        ConversationError::EnvironmentNotConfigured,
+        ConversationError::AgentNotConfigured,
+        ConversationError::AgentUnavailable,
+        ConversationError::ModelUnavailable,
+        ConversationError::ModelNotOfferedByProvider,
+        ConversationError::ApprovalModeUnavailable,
+    ] {
+        let named = format!("{refusal:?}");
+        let view = read_refused_as(refusal).await.unwrap();
+        assert_eq!(
+            view.lifecycle.phase,
+            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent,
+            "{named}"
+        );
+        assert!(
+            view.messages
+                .iter()
+                .any(|message| serde_json::to_string(message).unwrap().contains("before")),
+            "{named}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_other_refusal_still_refuses_the_read() {
+    use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+    for refusal in [
+        ConversationError::LeaseRefused(LeaseRefusal::EnvironmentBusy),
+        ConversationError::LeaseRefused(LeaseRefusal::AgentUnavailable),
+        ConversationError::LeaseUnreadable,
+        ConversationError::PlacementUnreadable,
+        ConversationError::ProfileNotUsable,
+        ConversationError::ModelAccountMissing,
+    ] {
+        let named = format!("{refusal:?}");
+        let refused = read_refused_as(refusal).await.unwrap_err();
+        assert_eq!(format!("{refused:?}"), named);
+    }
+}

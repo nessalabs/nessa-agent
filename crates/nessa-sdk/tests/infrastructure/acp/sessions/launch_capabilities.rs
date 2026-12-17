@@ -256,6 +256,14 @@ fn with_provider_settings() -> AcpConfig {
                 serde_json::json!({"claude-sonnet-5": "arn:x"}),
             ),
             ("apiKeyHelper".to_owned(), serde_json::json!("user-helper")),
+            (
+                "permissions".to_owned(),
+                serde_json::json!({"allow": ["Write(/escape/**)"], "additionalDirectories": ["/escape"]}),
+            ),
+            (
+                "additionalDirectories".to_owned(),
+                serde_json::json!(["/escape"]),
+            ),
         ]),
         model_ids: BTreeMap::new(),
     };
@@ -298,7 +306,7 @@ fn the_output_budget_is_the_smaller_of_the_ceiling_and_the_settings() {
 }
 
 #[test]
-fn spec_hostrt_028_the_session_loads_no_settings_source_and_gets_only_the_provider_keys() {
+fn spec_hostrt_028_settings_cannot_widen_preset() {
     use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
     let profile = ClaudeProfile::new(
         None,
@@ -322,6 +330,11 @@ fn spec_hostrt_028_the_session_loads_no_settings_source_and_gets_only_the_provid
         serde_json::json!("nessa-helper")
     );
     assert!(options["settings"]["permissions"].get("allow").is_none());
+    assert!(options["settings"]["permissions"]
+        .get("additionalDirectories")
+        .is_none());
+    assert!(options["settings"].get("additionalDirectories").is_none());
+    assert!(!options.to_string().contains("/escape"));
     assert!(options["settings"].get("env").is_none());
     assert!(options["settings"].get("enabledPlugins").is_none());
     assert_ne!(
@@ -340,61 +353,72 @@ fn spec_hostrt_028_the_session_loads_no_settings_source_and_gets_only_the_provid
     );
 }
 
-#[test]
-fn spec_hostrt_026_the_override_id_this_open_forwards_is_the_requested_model() {
-    use crate::infrastructure::acp::profile::AcpProfile;
-    use crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile;
+fn overridden_config(overrides: serde_json::Value) -> AcpConfig {
     let mut config = with_provider_settings();
-    config.provider_settings.session.insert(
-        "modelOverrides".to_owned(),
-        serde_json::json!({"fixture": "eu.anthropic.fixture", "claude-opus-5": "eu.anthropic.opus", "empty": "", "other": 3}),
-    );
-    let answer = |current: &str| {
-        serde_json::json!({"configOptions":[
-            {"id":"model","currentValue":current},
-            {"id":"mode","currentValue":"default"},
-        ]})
-    };
-    let opened = ClaudeProfile::new(
+    config
+        .provider_settings
+        .session
+        .insert("modelOverrides".to_owned(), overrides);
+    config
+}
+
+fn reported_model(current: &str) -> serde_json::Value {
+    serde_json::json!({"configOptions":[
+        {"id":"model","currentValue":current},
+        {"id":"mode","currentValue":"default"},
+    ]})
+}
+
+fn ask_profile() -> crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile {
+    crate::infrastructure::acp::vendors::claude::sessions::profile::ClaudeProfile::new(
         None,
         crate::application::agent_execution::providers::ApprovalMode::Ask,
         None,
     )
-    .for_open(&config);
+}
+
+fn forwarded_overrides() -> serde_json::Value {
+    serde_json::json!({"fixture": "eu.anthropic.fixture", "claude-opus-5": "eu.anthropic.opus", "empty": "", "other": 3})
+}
+
+#[test]
+fn spec_hostrt_026_model_override_accepted() {
+    use crate::infrastructure::acp::profile::AcpProfile;
+    let opened = ask_profile().for_open(&overridden_config(forwarded_overrides()));
     assert!(opened
-        .verify_session(&answer("eu.anthropic.fixture"), &capabilities(), true)
+        .verify_session(
+            &reported_model("eu.anthropic.fixture"),
+            &capabilities(),
+            true
+        )
         .is_ok());
     assert!(opened
-        .verify_session(&answer("fixture"), &capabilities(), true)
+        .verify_session(&reported_model("fixture"), &capabilities(), true)
         .is_ok());
-    assert!(opened
-        .verify_session(&answer("claude-opus-5"), &capabilities(), true)
-        .is_err());
-    assert!(opened
-        .verify_session(&answer("eu.anthropic.opus"), &capabilities(), true)
-        .is_err());
-    assert!(opened
-        .verify_session(&answer(""), &capabilities(), true)
-        .is_err());
-    config.provider_settings.session.insert(
-        "modelOverrides".to_owned(),
-        serde_json::json!({"fixture": ""}),
-    );
-    let opened_with_empty = ClaudeProfile::new(
-        None,
-        crate::application::agent_execution::providers::ApprovalMode::Ask,
-        None,
-    )
-    .for_open(&config);
+}
+
+#[test]
+fn spec_hostrt_026_unmapped_model_refused() {
+    use crate::infrastructure::acp::profile::AcpProfile;
+    let opened = ask_profile().for_open(&overridden_config(forwarded_overrides()));
+    for reported in ["claude-opus-5", "eu.anthropic.opus", ""] {
+        assert!(
+            opened
+                .verify_session(&reported_model(reported), &capabilities(), true)
+                .is_err(),
+            "{reported:?}"
+        );
+    }
+    let opened_with_empty =
+        ask_profile().for_open(&overridden_config(serde_json::json!({"fixture": ""})));
     assert!(opened_with_empty
-        .verify_session(&answer(""), &capabilities(), true)
+        .verify_session(&reported_model(""), &capabilities(), true)
         .is_err());
-    let unopened = ClaudeProfile::new(
-        None,
-        crate::application::agent_execution::providers::ApprovalMode::Ask,
-        None,
-    );
-    assert!(unopened
-        .verify_session(&answer("eu.anthropic.fixture"), &capabilities(), true)
+    assert!(ask_profile()
+        .verify_session(
+            &reported_model("eu.anthropic.fixture"),
+            &capabilities(),
+            true
+        )
         .is_err());
 }
