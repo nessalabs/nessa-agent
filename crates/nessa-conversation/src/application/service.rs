@@ -3954,7 +3954,11 @@ impl ConversationService {
                 Ok(live) => live,
                 // An earlier build placed it on another machine: its agent
                 // opens nowhere, and its history is still read (ADR 1417).
-                Err(ConversationError::EnvironmentNotConfigured) => {
+                Err(
+                    ConversationError::EnvironmentNotConfigured
+                    | ConversationError::AgentUnavailable
+                    | ConversationError::ModelUnavailable,
+                ) => {
                     return self.read_unopened(&id, &caller).await;
                 }
                 Err(error) => return Err(error),

@@ -373,7 +373,11 @@ fn spec_hostrt_026_model_override_accepted() {
     use crate::infrastructure::acp::profile::AcpProfile;
     let opened = ask_profile().for_open(&overridden_config(forwarded_overrides()));
     assert!(opened
-        .verify_session(&reported_model("eu.anthropic.fixture"), &capabilities(), true)
+        .verify_session(
+            &reported_model("eu.anthropic.fixture"),
+            &capabilities(),
+            true
+        )
         .is_ok());
     assert!(opened
         .verify_session(&reported_model("fixture"), &capabilities(), true)
@@ -398,6 +402,10 @@ fn spec_hostrt_026_unmapped_model_refused() {
         .verify_session(&reported_model(""), &capabilities(), true)
         .is_err());
     assert!(ask_profile()
-        .verify_session(&reported_model("eu.anthropic.fixture"), &capabilities(), true)
+        .verify_session(
+            &reported_model("eu.anthropic.fixture"),
+            &capabilities(),
+            true
+        )
         .is_err());
 }

@@ -89,18 +89,33 @@ export default story(
     )
     assert.equal(replyText(across.turn), "Started. Finished.")
     assert.equal(await listed(), false, "a retired catalog agent stays listed")
-
-    await client.conversation.submit(client.conversation.prepare(conversationId, AFTER))
-    const after = await waitForTurn(
-      client,
-      conversationId,
-      new Set(),
-      AFTER,
-      abort,
-      "the turn sent after the retirement to end",
+    const kept = await client.conversation.read(conversationId)
+    assert.ok(
+      kept.messages.some((message) => message.userText === ACROSS),
+      "a chat on a retired catalog agent can still be read",
     )
-    assert.equal(after.turn.status, "failed", "a retired catalog agent ran a new turn")
-    assert.equal(replyText(after.turn), "", "a retired catalog agent answered a new turn")
+
+    await waitFor(
+      async () => (await client.conversation.read(conversationId)).lifecycle.phase,
+      (phase) => phase === "absent",
+      abort,
+      "the retired agent's idle harness to be ended",
+    )
+    await assert.rejects(
+      client.conversation.submit(client.conversation.prepare(conversationId, AFTER)),
+      (error: unknown) =>
+        typeof error === "object" &&
+        error !== null &&
+        Object.hasOwn(error, "code") &&
+        (error as { readonly code: unknown }).code === "agent_unavailable",
+      "a message to a retired catalog agent",
+    )
+    assert.ok(
+      (await client.conversation.read(conversationId)).messages.every(
+        (message) => message.userText !== AFTER,
+      ),
+      "a message refused because its agent was retired was kept as a turn",
+    )
 
     publishCatalogAgents(world.controlDir, [entry])
     await waitFor(listed, (value) => value, abort, "quokka to be listed again")

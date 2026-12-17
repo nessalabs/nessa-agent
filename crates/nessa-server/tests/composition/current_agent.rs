@@ -1255,7 +1255,10 @@ async fn spec_runupd_005_pin_applies_to_next_spawn() {
     assert_eq!(runtimes.admissions.load(Ordering::SeqCst), 8);
 
     service.close(second, caller("close-second")).await.unwrap();
-    service.close(first.clone(), caller("park-first")).await.unwrap();
+    service
+        .close(first.clone(), caller("park-first"))
+        .await
+        .unwrap();
     assert_process(first_pid, false);
     assert_process(second_pid, false);
     let workspace = root.path().join("workspace");

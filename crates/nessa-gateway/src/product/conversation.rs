@@ -1702,13 +1702,7 @@ pub(super) async fn read_view(
         // renders; this gateway is not going to run that agent. A replica
         // with no selection is not given a passive view: there is no saved
         // agent to keep.
-        let mut view = match wire_view(state, opened.view.clone()).await {
-            Ok(view) => view,
-            Err(
-                ConversationError::ModelUnavailable | ConversationError::ApprovalModeUnavailable,
-            ) => passive_shared_view(state, opened.view).await?,
-            Err(error) => return Err(error),
-        };
+        let mut view = wire_view(state, opened.view).await?;
         name_note_authors(state, session, &mut view).await;
         return Ok(ReadView {
             view,
@@ -2486,14 +2480,15 @@ async fn wire_view(
                 .iter()
                 .find(|model| model.model_id == selection.model)
         })
-        .ok_or(ConversationError::ModelUnavailable)?;
-    if !model
-        .approval_modes
-        .iter()
-        .any(|mode| mode.id.as_str() == selection.approval_mode.as_str())
-    {
-        return Err(ConversationError::ApprovalModeUnavailable);
-    }
+        .filter(|model| {
+            model
+                .approval_modes
+                .iter()
+                .any(|mode| mode.id.as_str() == selection.approval_mode.as_str())
+        });
+    let Some(model) = model else {
+        return passive_view(state, view).await;
+    };
     let conversation_id = view.conversation_id.clone();
     let mut value = serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?;
     let fields = value
@@ -2592,7 +2587,7 @@ fn publish_retry(fields: &mut serde_json::Map<String, Value>, retry: Option<Fail
 /// that catalog would have supplied are left off, and every approval mode is
 /// offered so the saved one is still a choice the client accepts. Nothing
 /// here can be run.
-async fn passive_shared_view(
+async fn passive_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
 ) -> Result<WireConversationView, ConversationError> {

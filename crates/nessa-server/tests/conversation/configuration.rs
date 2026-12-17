@@ -911,7 +911,10 @@ fn spec_hostrt_006_vertex_by_settings() {
         env: BTreeMap::from([
             ("CLAUDE_CODE_USE_VERTEX".to_owned(), "1".to_owned()),
             ("CLOUD_ML_REGION".to_owned(), "us-east5".to_owned()),
-            ("ANTHROPIC_VERTEX_PROJECT_ID".to_owned(), "settings-project".to_owned()),
+            (
+                "ANTHROPIC_VERTEX_PROJECT_ID".to_owned(),
+                "settings-project".to_owned(),
+            ),
         ]),
         session: serde_json::Map::from_iter([(
             "gcpAuthRefresh".to_owned(),
@@ -931,8 +934,14 @@ fn spec_hostrt_006_vertex_by_settings() {
                 OsString::from("ANTHROPIC_VERTEX_PROJECT_ID"),
                 OsString::from("settings-project")
             ),
-            (OsString::from("CLAUDE_CODE_USE_VERTEX"), OsString::from("1")),
-            (OsString::from("CLOUD_ML_REGION"), OsString::from("us-east5")),
+            (
+                OsString::from("CLAUDE_CODE_USE_VERTEX"),
+                OsString::from("1")
+            ),
+            (
+                OsString::from("CLOUD_ML_REGION"),
+                OsString::from("us-east5")
+            ),
         ])
     );
     assert!(forwarded.environment.is_empty());
