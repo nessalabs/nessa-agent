@@ -8,7 +8,7 @@ import { approve, deny, retryReview } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { useRememberedValue } from "../../adapters/store/remembered-session"
 import { selectAnswer } from "../../adapters/store/selectors"
-import { answering } from "../../application/workspace-state"
+import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { left as timeLeft } from "../../model/decisions"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import { shownWhole, type Approval, type ApprovalDeadline } from "../../model/transcript"
@@ -76,6 +76,7 @@ export const ApprovalCard = memo(function ApprovalCard({
   const answer = useRememberedValue(sessionId, answerLive)
   const waiting = answering(answer, approval.id)
   const gist = approvalGist(approval)
+  if (answeredElsewhere(answer, approval.id)) return null
   return (
     <div
       className="workspace-approval"

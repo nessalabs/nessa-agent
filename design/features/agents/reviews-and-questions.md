@@ -71,8 +71,8 @@ the agent goes on with that answer. The sources:
 - **REVIEW-008**: A review shows the exact command in the order it runs, the same on the card, the list row and the peek, and no control character can reorder it.
   Required scenarios: command-shown-in-run-order
   Tier: merge
-- **REVIEW-009**: An answer counts only for the review it was given to: an answer to a review that was stopped, replaced or restored after a restart changes nothing.
-  Required scenarios: answer-reaches-its-own-review, answer-to-a-stopped-review-changes-nothing
+- **REVIEW-009**: An answer counts only for the review it was given to: an answer to a review that was stopped, replaced or restored after a restart changes nothing. An answer to a review another client already answered changes nothing either, and the window drops it quietly: the card goes, and the overview row and peek offer no answer and show no refusal.
+  Required scenarios: answer-reaches-its-own-review, answer-to-a-stopped-review-changes-nothing, answer-after-another-client-answered
   Tier: merge
 
 ## Plan

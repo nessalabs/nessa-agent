@@ -341,7 +341,7 @@
 
 .issues-list-row {
   display: grid;
-  grid-template-columns: 16px 36px minmax(0, 1fr) auto 48px 160px 14px 64px;
+  grid-template-columns: 16px 36px minmax(0, 1fr) auto 160px 14px 64px;
   align-items: center;
   column-gap: 12px;
   height: 100%;
@@ -402,7 +402,7 @@
 
 @container (width < 640px) {
   .issues-list-row {
-    grid-template-columns: 16px 36px minmax(0, 1fr) auto 48px 64px;
+    grid-template-columns: 16px 36px minmax(0, 1fr) auto 64px;
   }
 
   .issues-list-row .issue-who,
@@ -427,11 +427,6 @@
   color: var(--desktop-faint);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.issue-decide {
-  color: var(--issues-ask);
-  font-size: 12.5px;
 }
 
 .issue-who {

@@ -67,7 +67,6 @@ export function IssueCardFace({
   card: Card
   pending?: boolean
 }) {
-  const lead = useLead(project, card)
   const age = useAge(card.updatedAt)
   return (
     <div className="issue-card-face" data-pending={pending || undefined}>
@@ -77,7 +76,6 @@ export function IssueCardFace({
       </div>
       <div className="issue-card-meta">
         <LeadName project={project} card={card} />
-        {lead.state === "waiting" ? <span className="issue-decide">Decide</span> : null}
         <span className="issue-age">{age}</span>
       </div>
     </div>

@@ -69,7 +69,13 @@ export function HandoffFailed({
       >
         <FailureState
           title={recovery.heading}
-          description={recovery.detail}
+          description={
+            <span role="status" aria-live="polite">
+              {closeFailed
+                ? "Quit Nessa from the menu bar to close it."
+                : recovery.detail}
+            </span>
+          }
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               <Button
@@ -92,15 +98,6 @@ export function HandoffFailed({
             </div>
           }
         />
-        {closeFailed ? (
-          <p
-            role="status"
-            aria-live="polite"
-            className="-mt-6 pb-6 nessa-text-2 text-muted-foreground"
-          >
-            Still open? Quit Nessa from the menu bar.
-          </p>
-        ) : null}
       </div>
     </div>
   )
