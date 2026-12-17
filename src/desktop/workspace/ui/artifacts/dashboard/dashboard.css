@@ -26,6 +26,70 @@
   padding: 24px 32px 48px;
 }
 
+.dashboard {
+  --dashboard-series-1: var(--foreground);
+  --dashboard-series-2: color-mix(in oklab, var(--foreground) 22%, transparent);
+  --dashboard-series-3: color-mix(in oklab, var(--foreground) 50%, transparent);
+}
+
+.dashboard[data-dashboard-theme="blue"] {
+  --dashboard-series-1: #257de0;
+  --dashboard-series-2: #84b9f3;
+  --dashboard-series-3: #519ced;
+}
+
+.dark .dashboard[data-dashboard-theme="blue"] {
+  --dashboard-series-1: #84b9f3;
+  --dashboard-series-2: #1757ac;
+  --dashboard-series-3: #338ced;
+}
+
+.dashboard[data-dashboard-theme="color"] {
+  --dashboard-series-1: #257de0;
+  --dashboard-series-2: #f47230;
+  --dashboard-series-3: #00b894;
+}
+
+.dark .dashboard[data-dashboard-theme="color"] {
+  --dashboard-series-1: #338ced;
+  --dashboard-series-2: #e76624;
+  --dashboard-series-3: #00a888;
+}
+
+.dashboard [data-slot="sparkline"] {
+  color: var(--dashboard-series-1);
+}
+
+.dashboard [data-slot="meter"] {
+  --foreground: var(--dashboard-series-1);
+}
+
+.dashboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dashboard[data-trace-full] .dashboard-scroll {
+  display: none;
+}
+
+.dashboard[data-trace-full] .dashboard-trace {
+  position: static;
+  width: auto;
+  flex: 1;
+  margin: 8px;
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
+}
+
+.dashboard[data-trace-full] .dashboard-trace-body > * {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
 .dashboard-title {
   margin: 0;
   color: var(--foreground);

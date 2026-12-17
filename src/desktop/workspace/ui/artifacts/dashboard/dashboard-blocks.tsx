@@ -163,9 +163,9 @@ function Donut({
 }
 
 const donutInks = [
-  "color-mix(in oklab, var(--foreground) 82%, transparent)",
-  "color-mix(in oklab, var(--foreground) 22%, transparent)",
-  "color-mix(in oklab, var(--foreground) 50%, transparent)",
+  "var(--dashboard-series-1)",
+  "var(--dashboard-series-2)",
+  "var(--dashboard-series-3)",
 ]
 
 const shortDate = new Intl.DateTimeFormat("en", {

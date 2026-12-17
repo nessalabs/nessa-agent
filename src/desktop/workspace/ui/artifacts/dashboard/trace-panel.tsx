@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ArrowLeft, X } from "lucide-react"
+import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react"
 import { CodeBlock } from "@nessa-ui/react/code-block"
 import { inputName, type Trace, type TraceTarget } from "../../../model/dashboard/trace"
 import { rowLine } from "./row-line"
@@ -24,12 +24,16 @@ function pulledOn(at: string | undefined): string | undefined {
 export function TracePanel({
   trace,
   canGoBack,
+  full,
+  onSize,
   onBack,
   onClose,
   onFollow,
 }: {
   trace: Trace
   canGoBack: boolean
+  full: boolean
+  onSize: () => void
   onBack: () => void
   onClose: () => void
   onFollow: (target: TraceTarget) => void
@@ -56,6 +60,15 @@ export function TracePanel({
           </button>
         ) : null}
         <span className="dashboard-trace-heading">Where this comes from</span>
+        <button
+          type="button"
+          className="artifact-icon-button"
+          aria-label={full ? "Show beside the dashboard" : "Show full size"}
+          aria-pressed={full}
+          onClick={onSize}
+        >
+          {full ? <Minimize2 /> : <Maximize2 />}
+        </button>
         <button
           type="button"
           className="artifact-icon-button"

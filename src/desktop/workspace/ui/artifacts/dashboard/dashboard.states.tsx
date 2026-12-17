@@ -189,6 +189,60 @@ export const OpenedByClick = view(
   },
 )
 
+export const BlueTheme = view(
+  { ...sampleDashboard(), theme: "blue" },
+  [],
+  async ({ canvas, check }) => {
+    const root = await shown(canvas, "[data-dashboard]")
+    check("Draws in blue", root.dataset.dashboardTheme === "blue")
+  },
+)
+
+export const ColorTheme = view(
+  { ...sampleDashboard(), theme: "color" },
+  [],
+  async ({ canvas, check }) => {
+    const root = await shown(canvas, "[data-dashboard]")
+    check("Draws in color", root.dataset.dashboardTheme === "color")
+  },
+)
+
+export const SwitchedTheme = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, press, check }) => {
+    const root = await shown(canvas, "[data-dashboard]")
+    await press(/^Theme: Ink/)
+    await shown(document.body, "[data-value='color']")
+    for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++) {
+      const items = document.querySelectorAll<HTMLElement>("[data-value='color']")
+      items[items.length - 1]?.click()
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    check("The theme menu repaints the charts", root.dataset.dashboardTheme === "color")
+  },
+)
+
+export const FullSizeTrace = view(
+  variations,
+  [{ metric: "byLabel" }],
+  async ({ canvas, press, check }) => {
+    await shown(canvas, "[data-dashboard-trace]")
+    await press(/^Show full size$/)
+    const root = await shown(canvas, "[data-trace-full]")
+    check("The trace takes the dashboard's place", root !== null)
+    await press(/^Show beside the dashboard$/)
+    check(
+      "Restoring puts the dashboard back",
+      canvas.querySelector("[data-trace-full]") === null &&
+        canvas.querySelector("[data-dashboard-trace]") !== null,
+    )
+    await press(/^Show full size$/)
+  },
+)
+
 export const Unreadable: State = {
   render: () => (
     <Frame>
@@ -214,5 +268,9 @@ export const InTheWindow = flow(desktop(), {
   "Traced a number": async ({ press, find }) => {
     await press(/^Closed share, 78%/)
     await find("[data-dashboard-trace]")
+  },
+  "Showed it full size": async ({ press, find }) => {
+    await press(/^Show full size$/)
+    await find("[data-trace-full]")
   },
 })

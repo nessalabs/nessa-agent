@@ -18,6 +18,8 @@ const events: readonly TraceEvent[] = [
   ...targets.map((target): TraceEvent => ({ kind: "follow", target })),
   { kind: "back" },
   { kind: "close" },
+  { kind: "maximize" },
+  { kind: "restore" },
   { kind: "replaced", version: "v2", exists: (target) => target.metric !== "b" },
   { kind: "replaced", version: "v3", exists: () => true },
 ]
@@ -45,6 +47,16 @@ function broken(
     )
   )
     return "the same target twice in a row"
+  if (after.full && after.shown.length === 0) return "full size with nothing shown"
+  if (event.kind === "maximize" && after.full !== before.shown.length > 0)
+    return "maximize did not fill with what is shown"
+  if (event.kind === "restore" && after.full) return "restore stayed full size"
+  if (
+    (event.kind === "follow" || event.kind === "back") &&
+    after.shown.length > 0 &&
+    after.full !== before.full
+  )
+    return "moving within the trace changed its size"
   if (event.kind === "replaced") {
     if (after.version !== event.version) return "kept an old version"
     if (after.shown.some((target) => !event.exists(target)))

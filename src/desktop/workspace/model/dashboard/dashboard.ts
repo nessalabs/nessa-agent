@@ -75,9 +75,14 @@ export type Block =
   | { readonly kind: "bars"; readonly metric: string }
   | { readonly kind: "table"; readonly metric: string }
 
+export const dashboardThemes = ["ink", "blue", "color"] as const
+
+export type DashboardTheme = (typeof dashboardThemes)[number]
+
 export interface Dashboard {
   readonly title: string
   readonly summary?: string
+  readonly theme?: DashboardTheme
   readonly sources: readonly DashboardSource[]
   readonly metrics: readonly Metric[]
   readonly blocks: readonly Block[]
@@ -374,6 +379,14 @@ function checkReferences(dashboard: Dashboard): void {
       throw new Unreadable(`The summary names a metric that is not here, ${id}`)
 }
 
+function themeOf(value: Json | undefined): DashboardTheme | undefined {
+  if (value === undefined) return undefined
+  const theme = dashboardThemes.find((each) => each === value)
+  if (theme === undefined)
+    throw new Unreadable(`theme is not one of ${dashboardThemes.join(", ")}`)
+  return theme
+}
+
 export function readDashboard(textOfFile: string): DashboardRead {
   try {
     let json: Json
@@ -386,9 +399,11 @@ export function readDashboard(textOfFile: string): DashboardRead {
     if (fields.format !== dashboardFormat)
       throw new Unreadable(`The file is not a ${dashboardFormat} dashboard`)
     const summary = optionalText(fields.summary, "summary")
+    const theme = themeOf(fields.theme)
     const dashboard: Dashboard = {
       title: text(fields.title, "title"),
       ...(summary === undefined ? {} : { summary }),
+      ...(theme === undefined ? {} : { theme }),
       sources: list(fields.sources, "sources").map((source, index) =>
         sourceOf(source, `sources[${index}]`),
       ),

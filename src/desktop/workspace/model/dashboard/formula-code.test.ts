@@ -317,3 +317,16 @@ describe("a filter list", () => {
     expect(read.kind).toBe("unreadable")
   })
 })
+
+describe("a theme", () => {
+  it("is one of the built-in ones", () => {
+    const blue = readDashboard(
+      edge.replace('"title":"Edges"', '"title":"Edges","theme":"blue"'),
+    )
+    expect(blue.kind === "read" ? blue.dashboard.theme : undefined).toBe("blue")
+    const other = readDashboard(
+      edge.replace('"title":"Edges"', '"title":"Edges","theme":"neon"'),
+    )
+    expect(other.kind).toBe("unreadable")
+  })
+})

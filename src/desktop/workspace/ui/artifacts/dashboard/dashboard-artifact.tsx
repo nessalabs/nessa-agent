@@ -3,10 +3,16 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useState,
   type MutableRefObject,
   type ReactNode,
 } from "react"
-import { readDashboard, type Dashboard } from "../../../model/dashboard/dashboard"
+import { ChoiceMenu, type ChoiceOption } from "../../../../ui/choice-menu"
+import {
+  readDashboard,
+  type Dashboard,
+  type DashboardTheme,
+} from "../../../model/dashboard/dashboard"
 import { evaluate, type Evaluations } from "../../../model/dashboard/evaluate"
 import { traceOf, type TraceTarget } from "../../../model/dashboard/trace"
 import {
@@ -18,6 +24,12 @@ import { DashboardBlock } from "./dashboard-blocks"
 import { TracePanel } from "./trace-panel"
 import { TraceProvider, Traced } from "./traced"
 import "./dashboard.css"
+
+const themeChoices: readonly ChoiceOption<DashboardTheme>[] = [
+  { id: "ink", label: "Ink" },
+  { id: "blue", label: "Blue" },
+  { id: "color", label: "Color" },
+]
 
 function Summary({ text, evaluations }: { text: string; evaluations: Evaluations }) {
   const pieces = text.split(/(\{[A-Za-z0-9_-]+\})/)
@@ -54,6 +66,10 @@ export function DashboardView({
   onTraceOpened?: () => void
 }) {
   const evaluations = useMemo(() => evaluate(dashboard), [dashboard])
+  const [theme, setTheme] = useState<DashboardTheme>(dashboard.theme ?? "ink")
+  useEffect(() => {
+    setTheme(dashboard.theme ?? "ink")
+  }, [dashboard.theme])
   const [selection, dispatch] = useReducer(nextSelection, version, (start) => ({
     ...traceSelection(start),
     shown: initial ?? [],
@@ -66,18 +82,19 @@ export function DashboardView({
     })
   }, [version, evaluations])
   const shown = shownTarget(selection)
+  const full = selection.full
   const trace = shown ? traceOf(evaluations, shown) : undefined
   useEffect(() => {
     if (!escapeFirst) return
     escapeFirst.current = () => {
       if (!shown) return false
-      dispatch({ kind: "close" })
+      dispatch({ kind: full ? "restore" : "close" })
       return true
     }
     return () => {
       escapeFirst.current = undefined
     }
-  }, [escapeFirst, shown])
+  }, [escapeFirst, shown, full])
   const reach = useMemo(
     () => ({
       evaluations,
@@ -95,10 +112,22 @@ export function DashboardView({
         className="dashboard"
         data-dashboard=""
         data-trace-open={trace ? "" : undefined}
+        data-trace-full={trace && selection.full ? "" : undefined}
+        data-dashboard-theme={theme}
       >
-        <div className="dashboard-scroll">
+        <div className="dashboard-scroll" inert={trace !== undefined && selection.full}>
           <div className="dashboard-page">
-            <h2 className="dashboard-title">{dashboard.title}</h2>
+            <div className="dashboard-head">
+              <h2 className="dashboard-title">{dashboard.title}</h2>
+              <ChoiceMenu
+                tone="quiet"
+                label="Theme"
+                value={theme}
+                options={themeChoices}
+                onChange={setTheme}
+                data-dashboard-theme-choice=""
+              />
+            </div>
             {dashboard.summary ? (
               <Summary text={dashboard.summary} evaluations={evaluations} />
             ) : null}
@@ -112,6 +141,8 @@ export function DashboardView({
             key={`${trace.target.metric}:${trace.target.part ?? ""}`}
             trace={trace}
             canGoBack={selection.shown.length > 1}
+            full={selection.full}
+            onSize={() => dispatch({ kind: selection.full ? "restore" : "maximize" })}
             onBack={() => dispatch({ kind: "back" })}
             onClose={() => dispatch({ kind: "close" })}
             onFollow={(target) => dispatch({ kind: "follow", target })}
