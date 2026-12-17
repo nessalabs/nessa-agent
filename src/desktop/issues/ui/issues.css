@@ -939,11 +939,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  margin: 26px 0 0;
 }
 
-.issue-provider-slot:has(.widget-app-frame[data-hidden]) {
-  margin-top: 0;
+.issue-provider-slot:has(.widget-app-frame:not([data-hidden])) {
+  margin-top: 26px;
 }
 
 .issue-provider-slot .widget-app-waiting {
