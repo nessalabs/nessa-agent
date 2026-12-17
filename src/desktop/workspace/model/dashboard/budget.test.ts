@@ -198,6 +198,18 @@ describe("a metric worked out through others", () => {
     }
   })
 
+  it("[DASHBOARD-007|test|depth-budget] names a loop of 50,000 metrics once for all of them", () => {
+    const size = 50_000
+    const id = (at: number): string => `m${String(at).padStart(5, "0")}`
+    const metrics = Array.from({ length: size }, (_, at) =>
+      ratio(id(at), id((at + 1) % size), id((at + 1) % size)),
+    )
+    const evaluations = evaluate(dashboardOf(metrics))
+    const named = `Worked out from itself, in a loop of m00000, m00001, and ${counted.format(size - 2)} more`
+    expect(traceOf(evaluations, { metric: id(0) })?.problem).toBe(named)
+    expect(traceOf(evaluations, { metric: id(size - 1) })?.problem).toBe(named)
+  })
+
   it("[DASHBOARD-007|test|depth-budget] refuses a ratio of a metric that is not there", () => {
     expect(
       readDashboard(file({ metrics: [count("total"), ratio("r", "nowhere", "total")] })),

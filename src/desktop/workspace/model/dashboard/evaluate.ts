@@ -418,12 +418,13 @@ export function evaluate(dashboard: Dashboard): Evaluations {
     const looped =
       group.length > 1 ||
       (only !== undefined && inputsOf(metrics.get(only)).includes(only))
+    const loop = looped ? problem(loopProblem(group)) : undefined
     for (const id of group) {
       const metric = metrics.get(id)
       const source = metric ? sources.get(metric.source) : undefined
       if (!metric || !source) throw new Error(`${id} was not read by readDashboard`)
-      if (looped) {
-        done.set(id, { value: problem(loopProblem(group)), height: 0 })
+      if (loop) {
+        done.set(id, { value: loop, height: 0 })
         continue
       }
       const inputs = inputsOf(metric).map((input) => done.get(input))
