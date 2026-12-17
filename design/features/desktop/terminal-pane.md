@@ -27,6 +27,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: terminal-pane-shell-reflow-switch-details-rename-beside-and-end
 - **TERM-002**: When opening a terminal fails from `ControlOrMeta+KeyJ`, the `+` menu, or the switcher, the window raises a deduplicated failure toast with the shared sentence for that `TerminalOpenFailure`, offers any actionable next step (channel settings, terminal list, or retry), and logs nothing to the console (`#2231`).
   Required scenarios: terminal-open-unavailable-raises-toast-and-logs-nothing
+- **TERM-003**: A freshly opened terminal's grid, its first row with the prompt and cursor, starts below the pane header's buttons (Terminal Details and End Terminal), in a project's tab as in a pane, at every width. In a tab a chat's header floats over its transcript, which makes its own room; a terminal's header keeps its row.
+  Required scenarios: terminal-tab-first-row-clears-header
 
 ## Plan
 
@@ -35,9 +37,15 @@ Sources, each quoted where a rule below rests on it:
   `terminal`.
 - [x] `eval` Story `verification/eval/desktop/stories/terminal-open-unavailable-toast.ts`
   against a scripted gateway without terminals (`#2231`).
+- [x] `eval` Story `verification/eval/desktop/stories/terminal-tab-header-clearance.ts`
+  on a local world: a terminal tab in a project, measured at the window's width
+  and at 760 px.
 
 ## Verification
 
 - `verification/eval/desktop/stories/terminal-pane.ts`
 - `verification/eval/desktop/stories/terminal-open-unavailable-toast.ts`
 - `src/desktop/workspace/ui/terminals/terminal-open-feedback.test.tsx`
+- `verification/eval/desktop/stories/terminal-tab-header-clearance.ts`
+- Lightbox `Terminal/Panes` (`src/desktop/workspace/ui/panes/terminal-pane.states.tsx`):
+  the pane and the tab, drawn on the sample window's in-memory terminal.

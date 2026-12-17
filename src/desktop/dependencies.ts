@@ -759,8 +759,10 @@ export function createDesktopDependencies(
       ? multiChannelGateway(gatewayRegistry)
       : (samples?.channels ?? options.channels),
     paths: options.paths,
-    // Terminals are the gateway's own; the sample has none.
-    terminals: gatewayRegistry ? multiTerminalGateway(gatewayRegistry) : undefined,
+    // Terminals are the gateway's own; the sample draws a prompt in memory.
+    terminals: gatewayRegistry
+      ? multiTerminalGateway(gatewayRegistry)
+      : samples?.terminals,
     // What the window shows, for the person's agents, and the changes they
     // ask of it: only a gateway has any.
     windowPublisher: publisher,

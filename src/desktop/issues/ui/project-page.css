@@ -285,7 +285,10 @@
   contain: layout;
 }
 
-.project-page .project-chat .workspace-pane-header {
+.project-page
+  .project-chat
+  .workspace-pane:not(.workspace-terminal-pane)
+  .workspace-pane-header {
   position: absolute;
   top: 0;
   right: 0;
