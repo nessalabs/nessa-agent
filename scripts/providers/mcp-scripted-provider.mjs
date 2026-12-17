@@ -100,7 +100,7 @@ const tools = {
   provider_describe: () =>
     result({
       protocol: "nessa.provider/1",
-      classification: "shareable",
+      classification: world().describeClassification ?? "shareable",
       slots: Object.entries(world().pages ?? {}).map(([uri, page]) => ({
         slot: page.slot,
         uri,

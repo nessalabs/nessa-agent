@@ -568,6 +568,8 @@ it would after any other change.
 | Comment or reaction from the page | Sent once through the writer, aimed at the page's own issue |
 | The page's own comment moved the item | Next call `issue_stale`, page kept; after the sync the old page ends and a reopened one shows the new version |
 | Page closed while its call waits on the provider | `issue_slot_closed`, receipt denied with `refused:issue_slot_closed`, nothing sent |
+| Page closed while the receipt is being journalled | `issue_slot_closed`, receipt failed `withdrawn`, nothing sent |
+| Provider description classified local-only | No page offered |
 | Policy refuses the owner's provider or slot actions | `issue_not_permitted` on open and on calls |
 | Second reaction while one is in flight | Refused, nothing sent; the MCP path never answers `pending` |
 | Scope revoked, item gone or now local-only | Call refused and the page instance ended |

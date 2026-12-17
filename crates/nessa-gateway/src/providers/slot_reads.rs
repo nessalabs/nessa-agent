@@ -61,6 +61,9 @@ async fn offers(client: &Client, scope: &str) -> Result<Offered, SlotError> {
         .call("provider_describe", json!({}))
         .await
         .map_err(ended)?;
+    if described["classification"] != "shareable" {
+        return Ok(Offered::default());
+    }
     let pages = described["slots"]
         .as_array()
         .map(|slots| {

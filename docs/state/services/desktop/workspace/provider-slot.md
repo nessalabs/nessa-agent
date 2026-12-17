@@ -137,9 +137,12 @@ receipt before sending). Its decision at dispatch also asks the page store
 whether the asking instance is still the one open, before and after
 admission, so a call left waiting behind the provider session by a page that
 has since closed is refused `issue_slot_closed`, journalled `denied` with
-`refused:issue_slot_closed`, and nothing is sent (`SentFromLivePage`). Only
-the receipt's journal write lies between that decision and the request, the
-same step the writes model takes as one. A write
+`refused:issue_slot_closed`, and nothing is sent (`SentFromLivePage`). The
+writer asks that decision again once the receipt is journalled, right before
+the request, with no await between the last check and the send; a page that
+closed during the journal write settles the receipt failed `withdrawn` and the
+call answers `issue_slot_closed`. A provider description classified
+local-only offers no page. A write
 refused because the provider moved past the shown version answers
 `issue_stale` and keeps the instance: the new version reaches the window after
 the next sync. A revoked scope, a gone item or a local-only answer at any step

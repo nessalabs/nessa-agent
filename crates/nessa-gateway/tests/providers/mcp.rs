@@ -148,7 +148,7 @@ impl World {
         intent: &str,
         permitted: bool,
     ) -> WriteOutcome {
-        self.send_within(node, act, intent, permitted, None, self.store.clone())
+        self.send_within(node, act, intent, &[permitted], None, self.store.clone())
             .await
             .expect("an uncut write finishes")
     }
@@ -158,7 +158,7 @@ impl World {
         node: &Path,
         act: WriteAct,
         intent: &str,
-        permitted: bool,
+        permits: &[bool],
         cut: Option<Duration>,
         journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
@@ -200,7 +200,10 @@ impl World {
             60,
         );
         let fence = |_| -> futures_util::future::BoxFuture<'_, _> { Box::pin(async { None }) };
-        let admitted = move || -> futures_util::future::BoxFuture<'_, bool> {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let admitted = || -> futures_util::future::BoxFuture<'_, bool> {
+            let at = asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let permitted = permits[at.min(permits.len() - 1)];
             Box::pin(async move { permitted })
         };
         let exchanged = super::super::writes::exchange(
@@ -486,7 +489,7 @@ async fn spec_provider_026_dropped_write_settles_unknown() {
                 &node,
                 react(true),
                 "r1",
-                true,
+                &[true],
                 Some(Duration::from_secs(2)),
                 world.store.clone(),
             )
@@ -577,7 +580,7 @@ async fn spec_provider_026_failed_settle_keeps_the_known_outcome() {
     };
     assert_eq!(
         world
-            .send_within(&node, react, "r1", true, None, journal)
+            .send_within(&node, react, "r1", &[true], None, journal)
             .await,
         Some(WriteOutcome::Unknown),
         "the caller is told unknown while the receipt is not yet settled"
@@ -841,4 +844,48 @@ async fn a_slot_the_provider_does_not_list_reads_no_item_and_no_page() {
     assert_eq!(world_now["calls"].get("provider_read"), None);
     assert_eq!(world_now["calls"].get("provider_visible"), None);
     assert_eq!(world_now["sent"].get("resources/read"), None);
+}
+
+#[tokio::test]
+async fn a_write_refused_after_its_receipt_is_journalled_is_not_sent() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    world.sync(&node).await;
+    let outcome = world
+        .send_within(
+            &node,
+            comment("late"),
+            "i1",
+            &[true, false],
+            None,
+            world.store.clone(),
+        )
+        .await;
+    assert_eq!(outcome, Some(WriteOutcome::Denied));
+    assert_eq!(
+        world.receipt("i1").await,
+        ("failed".to_owned(), Some("withdrawn".to_owned())),
+        "the receipt says why nothing was sent"
+    );
+    assert_eq!(world.read()["calls"].get("provider_comment"), None);
+}
+
+#[tokio::test]
+async fn a_local_only_description_offers_no_page() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    with_page(&world);
+    let mut local = world.read();
+    local["describeClassification"] = json!("localOnly");
+    world.write(local);
+    let offers = offered(world.slot(&node, offers_job()).await).unwrap();
+    assert_eq!(offers.uri(SlotName::IssueDetails), None);
+    assert_eq!(shown(world.slot(&node, page_job("v1")).await), Ok(None));
+    assert_eq!(world.read()["sent"].get("resources/read"), None);
 }

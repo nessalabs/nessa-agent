@@ -79,7 +79,11 @@ caller's decision (permitted, and what decided it: for a slot page, the
 Cedar actions that admitted the call, or `refused:<code>` naming the refusal,
 such as `refused:issue_slot_closed` for a page that closed while the call
 waited), journals the receipt in `provider_writes` (state `sent`, or `denied`
-with nothing sent) with that, and calls the tool. After the exchange it
+with nothing sent) with that. It then asks the caller's decision once more,
+since the journal write awaited, and only if it still permits does it call the
+tool; otherwise the receipt settles failed `withdrawn` and nothing is sent.
+This only narrows the model's admission step, which takes the decision and
+the send as one. After the exchange it
 settles the receipt with the gateway clock: applied, failed with the
 provider's code, or unknown. A lost reply, an `uncertain` answer, a malformed
 answer (including a tool error without a valid failure), the exchange timing
