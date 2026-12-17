@@ -137,7 +137,7 @@ fn the_snapshot_lists_each_person_once_with_role_name_and_teams() {
         reader.name.as_ref().map(|name| name.as_str()),
         Some("Grace")
     );
-    assert_eq!(reader.external_subject, None);
+    assert_eq!(reader.sign_in, None);
     assert_eq!(read.people.len(), 2);
     assert_eq!(read.teams.len(), 1);
     assert_eq!(read.teams[0].members.len(), 2);

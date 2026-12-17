@@ -4,10 +4,16 @@ use crate::domain::{
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExternalSignIn {
+    pub issuer: String,
+    pub subject: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryPerson {
     pub principal: PrincipalId,
     pub admin: bool,
-    pub external_subject: Option<String>,
+    pub sign_in: Option<ExternalSignIn>,
     pub name: Option<PersonName>,
 }
 

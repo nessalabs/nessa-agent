@@ -82,14 +82,6 @@ fn rule_of(registry: &Registry, organization: &str) -> Option<StoredRule> {
         .map(|held| held.rule)
 }
 
-fn active_member(registry: &Registry, organization: &str, principal: &str) -> bool {
-    registry.memberships.iter().any(|membership| {
-        membership.organization_id == organization
-            && membership.principal_id == principal
-            && membership.state == MembershipStateDto::Active
-    })
-}
-
 pub(super) fn snapshot_of(
     registry: &Registry,
     organization: &OrganizationId,
@@ -97,7 +89,7 @@ pub(super) fn snapshot_of(
     let tree = groups::tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
     let people =
         groups::people_of(registry, organization, &tree).map_err(|_| AccessError::Unavailable)?;
-    let subjects = external::external_subjects(registry);
+    let subjects = external::external_sign_ins(registry);
     let admin = |membership: &str| {
         registry.memberships.iter().any(|each| {
             each.id == membership
@@ -126,7 +118,7 @@ pub(super) fn snapshot_of(
             .map(|person| RegistryPerson {
                 principal: person.principal.clone(),
                 admin: admin(person.membership.as_str()),
-                external_subject: subjects.get(person.principal.as_str()).cloned(),
+                sign_in: subjects.get(person.principal.as_str()).cloned(),
                 name: super::people::name_of(registry, person.principal.as_str()),
             })
             .collect(),
@@ -193,7 +185,7 @@ impl LocalCredentialStore {
             });
         }
         let organization = request.organization.as_str();
-        if !active_member(current, organization, request.initiator.as_str()) {
+        if !super::people::in_organization(current, organization, request.initiator.as_str()) {
             return Err(RuleChangeError::NotMember);
         }
         let before = rule_of(current, organization);

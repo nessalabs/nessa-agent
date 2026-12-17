@@ -119,10 +119,15 @@ pub(super) async fn leave(state: &ProductRouteState, frame: RequestFrame) -> Out
 
 fn left(request_id: &str, outcome: Left) -> OutgoingMessage {
     match outcome {
-        Left::Leaving => success(
+        Left::Leaving | Left::Left => success(
             request_id,
             &EnterpriseLeaveResult {
-                state: "leaving".to_owned(),
+                state: if outcome == Left::Left {
+                    "left"
+                } else {
+                    "leaving"
+                }
+                .to_owned(),
             },
         ),
         Left::Refused(Refusal::EnterpriseOfOne) => {
@@ -172,12 +177,18 @@ pub(super) async fn rule(
     let Some(rules) = state.accounts.org_rules.clone() else {
         return failure(&frame.id, OrgPolicyErrorCode::OrgPolicyUnavailable.as_str());
     };
+    let enterprise_policy = state
+        .accounts
+        .enterprise
+        .as_ref()
+        .and_then(|linked| linked.link.cache().held())
+        .map_or(OrgPolicy::OPEN, |view| view.policy());
     match rules.snapshot(session.context().organization_id()).await {
         Ok(snapshot) => success(
             &frame.id,
             &OrgPolicyGetResult {
                 revision: snapshot.revision,
-                rule: wire_rule(snapshot.rule.unwrap_or_else(|| rule_of(OrgPolicy::OPEN))),
+                rule: wire_rule(snapshot.rule.unwrap_or_else(|| rule_of(enterprise_policy))),
                 chosen: snapshot.rule.is_some(),
             },
         ),

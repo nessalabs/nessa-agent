@@ -2,7 +2,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
 use nessa_enterprise::application::{Authority, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
-    Actor, EnterpriseRecord, MembershipSource, OrgKeys, PinnedKeys, DEFAULT_MAX_AGE_MS,
+    Actor, EnterpriseRecord, MembershipSource, PinnedKeys, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -45,8 +45,14 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
         sign_in: start.hosted.map(sign_in),
         gateway: start.gateway,
     };
-    let record = match of_one_start(&settings) {
-        Ok(record) => EnterpriseRecord::of_one(record),
+    let (record, own) = match of_one_start(&settings) {
+        Ok(start) => {
+            let own = OwnFacts {
+                keys: start.keys.clone(),
+                origin: start.origin.clone(),
+            };
+            (EnterpriseRecord::of_one(start), own)
+        }
         Err(error) => {
             tracing::warn!(%error, "no enterprise of one: its settings do not make one");
             return None;
@@ -92,13 +98,6 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
             return None;
         }
     };
-    let keys = match OrgKeys::new(vec![start.key]) {
-        Ok(keys) => keys,
-        Err(error) => {
-            tracing::warn!(%error, "no enterprise of one: the organization key is not usable");
-            return None;
-        }
-    };
     let apply = Arc::new(InProcessApply::new(
         Authority::new(authority.clone(), Arc::new(policy), Arc::new(RandomIds)),
         authority.clone(),
@@ -117,7 +116,7 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
         start.organization.clone(),
         LinkPorts { feed, apply },
         cache,
-        OwnFacts { keys, origin: None },
+        own,
     ));
     link.refresh().await;
     Some(link)

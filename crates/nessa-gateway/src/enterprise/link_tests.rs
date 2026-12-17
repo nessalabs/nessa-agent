@@ -1,13 +1,12 @@
 use super::application::{
-    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPhase, LinkPorts, Passed,
-    ViewCache,
+    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, Passed, ViewCache,
 };
 use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::{
-    OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam, RuleChangeError,
-    RuleChangeRequest,
+    ExternalSignIn, OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam,
+    RuleChangeError, RuleChangeRequest,
 };
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture, RegistryFence};
 use nessa_auth::domain::pairing::DeviceKey;
@@ -68,7 +67,10 @@ fn registry_person(seed: u8, admin: bool) -> RegistryPerson {
     RegistryPerson {
         principal: principal(seed),
         admin,
-        external_subject: Some(format!("sub-{seed}")),
+        sign_in: Some(ExternalSignIn {
+            issuer: ISSUER.to_owned(),
+            subject: format!("sub-{seed}"),
+        }),
         name: Some(PersonName::new(format!("Person {seed}")).unwrap()),
     }
 }
@@ -308,6 +310,12 @@ async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
 }
 
 async fn world(store: Arc<MemoryAuthority>, held: &str, people: &[u8]) -> World {
+    let mut world = linked(store, held).await;
+    world.registry = Registry(Mutex::new(snapshot(1, people)));
+    world
+}
+
+async fn linked(store: Arc<MemoryAuthority>, held: &str) -> World {
     let organization = org("o1");
     let clock = Arc::new(Clocked(AtomicU64::new(10)));
     let signer = Arc::new(AuthoritySigner::ephemeral("o1").unwrap());
@@ -345,7 +353,7 @@ async fn world(store: Arc<MemoryAuthority>, held: &str, people: &[u8]) -> World 
     World {
         authority: authority_over(&store),
         store,
-        registry: Registry(Mutex::new(snapshot(1, people))),
+        registry: Registry(Mutex::new(snapshot(1, &[5]))),
         fence: Fence(fenced),
         apply,
         link,
@@ -505,7 +513,7 @@ async fn spec_entorg_018_leave_publishes_first() {
         "the registry is held still from the snapshot until the leave is answered"
     );
     assert!(!world.fence.0.load(Ordering::SeqCst));
-    assert_eq!(world.link.phase().await, LinkPhase::Leaving);
+    assert_eq!(world.link.state(), Some(OrgState::Leaving));
     let next = world.finish().await;
     assert!(world.member(&next, "sub-5") && world.member(&next, "sub-6"));
     assert!(world.carried("sub-5").await && world.carried("sub-6").await);
@@ -546,7 +554,7 @@ async fn spec_entorg_018_no_leave_without_publication() {
     world.apply.busy_publish.store(true, Ordering::SeqCst);
     assert_eq!(world.leave().await, Left::Busy);
     assert!(!world.apply.calls().contains(&"leave".to_owned()));
-    assert_eq!(world.link.phase().await, LinkPhase::Joined);
+    assert_eq!(world.link.state(), Some(OrgState::Joined));
     assert_eq!(
         world.held().org(&org("o1")).unwrap().state,
         OrgState::Joined
@@ -557,6 +565,37 @@ async fn spec_entorg_018_no_leave_without_publication() {
 async fn spec_entorg_018_of_one_cannot_leave() {
     let world = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
     assert_eq!(world.leave().await, Left::Refused(Refusal::EnterpriseOfOne));
-    assert_eq!(world.link.phase().await, LinkPhase::Joined);
+    assert_eq!(world.link.state(), Some(OrgState::Joined));
     assert!(world.member(&world.held(), "sub-5"));
+}
+
+#[tokio::test]
+async fn spec_entorg_018_leave_again_after_restart() {
+    let store = served_world(&org("o1")).await;
+    let first = world(store.clone(), "ent-e", &[5]).await;
+    assert_eq!(first.leave().await, Left::Leaving);
+    let restarted = world(store, "ent-e", &[5]).await;
+    assert_eq!(
+        restarted.leave().await,
+        Left::Leaving,
+        "a restarted link reads the leave from the enterprise record, not from memory"
+    );
+    assert!(restarted.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_016_member_of_another_issuer_not_bound() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    let mut other = snapshot(1, &[5, 6]);
+    other.people[1].sign_in = Some(ExternalSignIn {
+        issuer: "https://other.example".to_owned(),
+        subject: "sub-6".to_owned(),
+    });
+    world.registry.set(other);
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-5", "publish 1"],
+        "a member who signed in under another issuer is never bound under the enterprise's"
+    );
 }

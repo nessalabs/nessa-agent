@@ -220,6 +220,7 @@ pub enum Passed {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Left {
     Leaving,
+    Left,
     Refused(Refusal),
     NotPublished(Passed),
     Busy,
@@ -227,15 +228,8 @@ pub enum Left {
     RegistryUnavailable,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LinkPhase {
-    Joined,
-    Leaving,
-}
-
 struct Lane {
-    phase: LinkPhase,
-    published: Option<Content>,
+    published: Option<(EnterpriseId, Content)>,
 }
 
 pub struct LinkPorts {
@@ -265,10 +259,7 @@ impl EnterpriseLink {
             apply: ports.apply,
             cache,
             own,
-            lane: tokio::sync::Mutex::new(Lane {
-                phase: LinkPhase::Joined,
-                published: None,
-            }),
+            lane: tokio::sync::Mutex::new(Lane { published: None }),
         }
     }
 
@@ -284,8 +275,9 @@ impl EnterpriseLink {
         SiblingTrust::new(self.cache.clone())
     }
 
-    pub async fn phase(&self) -> LinkPhase {
-        self.lane.lock().await.phase
+    pub fn state(&self) -> Option<OrgState> {
+        let view = self.cache.held()?;
+        view.org(&self.organization).map(|entry| entry.state)
     }
 
     pub async fn refresh(&self) -> Refreshed {
@@ -321,14 +313,23 @@ impl EnterpriseLink {
         held.unwrap_or(Left::Unreachable)
     }
 
+    fn settled(&self, otherwise: Left) -> Left {
+        match self.state() {
+            Some(OrgState::Leaving) => Left::Leaving,
+            Some(OrgState::Left) => Left::Left,
+            Some(OrgState::Joined) | None => otherwise,
+        }
+    }
+
     async fn leave_held(&self, lane: &mut Lane, registry: &dyn OrganizationRegistry) -> Left {
-        if lane.phase == LinkPhase::Leaving {
-            return Left::Leaving;
+        self.refresh().await;
+        if let Some(OrgState::Leaving | OrgState::Left) = self.state() {
+            return self.settled(Left::Leaving);
         }
         match self.pass(lane, registry).await {
             Passed::Published | Passed::Unchanged => {}
-            Passed::Bound => return Left::Leaving,
-            Passed::Refused(refusal) => return Left::Refused(refusal),
+            Passed::Bound => return self.settled(Left::Refused(Refusal::NotJoined)),
+            Passed::Refused(refusal) => return self.settled(Left::Refused(refusal)),
             Passed::Busy => return Left::Busy,
             Passed::Unreachable => return Left::Unreachable,
             Passed::RegistryUnavailable => return Left::RegistryUnavailable,
@@ -337,16 +338,11 @@ impl EnterpriseLink {
         let change = Change::Leave {
             organization: self.organization.clone(),
         };
-        match self.apply.apply(&self.organization, change).await {
-            ApplyAnswer::Committed | ApplyAnswer::Unchanged => {
-                lane.phase = LinkPhase::Leaving;
-                Left::Leaving
-            }
-            ApplyAnswer::Refused(Refusal::NotJoined) => {
-                lane.phase = LinkPhase::Leaving;
-                Left::Leaving
-            }
-            ApplyAnswer::Refused(refusal) => Left::Refused(refusal),
+        let answer = self.apply.apply(&self.organization, change).await;
+        self.refresh().await;
+        match answer {
+            ApplyAnswer::Committed | ApplyAnswer::Unchanged => Left::Leaving,
+            ApplyAnswer::Refused(refusal) => self.settled(Left::Refused(refusal)),
             ApplyAnswer::Busy => Left::Busy,
             ApplyAnswer::Unreachable => Left::Unreachable,
         }
@@ -362,11 +358,14 @@ impl EnterpriseLink {
         let Some(view) = self.cache.held() else {
             return Passed::NoView;
         };
+        let Some(state) = view.org(&self.organization).map(|entry| entry.state) else {
+            return Passed::NoView;
+        };
         let ours = listed_as_ours(&view, &self.organization);
         let mut people: BTreeMap<PrincipalId, PersonId> = BTreeMap::new();
         for member in &snapshot.people {
             let Ok(member) = member_binding(view.identity(), member) else {
-                tracing::warn!("a member's sign-in subject does not make an enterprise binding");
+                tracing::warn!("a member's sign-in does not make an enterprise binding");
                 continue;
             };
             if let Some(person) = ours.get(&member.binding) {
@@ -382,21 +381,21 @@ impl EnterpriseLink {
                     people.insert(member.principal, person);
                 }
                 BindAnswer::Refused(Refusal::PersonRemoved) => {}
-                BindAnswer::Refused(Refusal::NotJoined | Refusal::NotPermitted)
-                    if lane.phase == LinkPhase::Leaving =>
-                {
-                    return Passed::Refused(Refusal::NotJoined);
-                }
                 BindAnswer::Refused(refusal) => return Passed::Refused(refusal),
                 BindAnswer::Busy => return Passed::Busy,
                 BindAnswer::Unreachable => return Passed::Unreachable,
             }
         }
-        if lane.phase == LinkPhase::Leaving {
+        if state != OrgState::Joined {
             return Passed::Bound;
         }
         let content = content_of(&snapshot, &people, &asked_teams(&view, &self.organization));
-        if lane.published.as_ref() == Some(&content) {
+        let enterprise = view.enterprise().clone();
+        if lane
+            .published
+            .as_ref()
+            .is_some_and(|(sent_to, sent)| *sent_to == enterprise && *sent == content)
+        {
             return Passed::Unchanged;
         }
         let Ok(publication) =
@@ -410,20 +409,19 @@ impl EnterpriseLink {
             .apply(&self.organization, Change::Publish { publication })
             .await;
         match answer {
-            ApplyAnswer::Committed | ApplyAnswer::Unchanged => {
-                lane.published = Some(content);
+            ApplyAnswer::Committed => {
+                lane.published = Some((enterprise, content));
                 self.refresh().await;
-                if answer == ApplyAnswer::Committed {
-                    Passed::Published
-                } else {
-                    Passed::Unchanged
-                }
+                Passed::Published
             }
-            ApplyAnswer::Refused(Refusal::NotJoined) => {
-                lane.phase = LinkPhase::Leaving;
-                Passed::Refused(Refusal::NotJoined)
+            ApplyAnswer::Unchanged => {
+                lane.published = Some((enterprise, content));
+                Passed::Unchanged
             }
-            ApplyAnswer::Refused(refusal) => Passed::Refused(refusal),
+            ApplyAnswer::Refused(refusal) => {
+                self.refresh().await;
+                Passed::Refused(refusal)
+            }
             ApplyAnswer::Busy => Passed::Busy,
             ApplyAnswer::Unreachable => Passed::Unreachable,
         }
@@ -498,7 +496,7 @@ impl LinkedOrganization {
     }
 }
 
-pub const REGISTRY_POLL: Duration = Duration::from_secs(2);
+pub const RETRY_AFTER: Duration = Duration::from_secs(2);
 
 pub struct LinkRegistry {
     pub registry: Arc<dyn OrganizationRegistry>,
@@ -516,13 +514,47 @@ fn noted(refreshed: Refreshed) {
     }
 }
 
+fn follow(revisions: &dyn AuthRevisionSource, wake: std::sync::Weak<tokio::sync::Notify>) {
+    let notices = match revisions.subscribe() {
+        Ok(notices) => notices,
+        Err(error) => {
+            tracing::warn!(
+                ?error,
+                "the registry's change notice could not be subscribed"
+            );
+            return;
+        }
+    };
+    let spawned = std::thread::Builder::new()
+        .name("enterprise-publication".into())
+        .spawn(move || {
+            while notices.recv().is_ok() {
+                let Some(wake) = wake.upgrade() else {
+                    return;
+                };
+                wake.notify_one();
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(?error, "the registry's change notice could not be followed");
+    }
+}
+
+fn held_revision(link: &EnterpriseLink) -> Option<(EnterpriseId, u64)> {
+    link.cache
+        .held()
+        .map(|view| (view.enterprise().clone(), view.revision().get()))
+}
+
 pub async fn keep_fresh(
     link: Arc<EnterpriseLink>,
     registry: LinkRegistry,
     fallback_max_age_ms: u64,
 ) {
+    let wake = Arc::new(tokio::sync::Notify::new());
+    follow(registry.revisions.as_ref(), Arc::downgrade(&wake));
     let mut refreshed_at = None;
-    let mut passed_at = None;
+    let mut passed = None;
     loop {
         let max_age_ms = link
             .cache
@@ -534,16 +566,20 @@ pub async fn keep_fresh(
             noted(link.refresh().await);
             refreshed_at = Some(now);
         }
-        let revision = registry.revisions.revision().ok();
-        if revision.is_none() || revision != passed_at {
+        let inputs = (registry.revisions.revision().ok(), held_revision(&link));
+        let mut wait = every;
+        if inputs.0.is_none() || passed.as_ref() != Some(&inputs) {
             match link.publish(registry.registry.as_ref()).await {
-                Passed::Published | Passed::Unchanged | Passed::Bound => passed_at = revision,
+                Passed::Published | Passed::Unchanged | Passed::Bound => {
+                    passed = Some((inputs.0, held_revision(&link)));
+                }
                 other => {
-                    tracing::warn!(outcome = ?other, "the organization's publication did not land")
+                    tracing::warn!(outcome = ?other, "the organization's publication did not land");
+                    wait = RETRY_AFTER.min(every);
                 }
             }
         }
-        nessa_timer::clock::sleep(REGISTRY_POLL.min(every)).await;
+        let _ = nessa_timer::clock::timeout(wait, wake.notified()).await;
     }
 }
 

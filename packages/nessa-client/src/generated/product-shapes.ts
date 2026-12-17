@@ -2155,7 +2155,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   EnterpriseErrorCode:
     '{"type":["string"],"enum":["enterprise_not_configured","enterprise_unavailable","enterprise_of_one","enterprise_refused"]}',
   EnterpriseLeaveResult:
-    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving"]}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving","left"]}}}',
   EnterpriseOrganization:
     '{"type":["object"],"additionalProperties":false,"required":["organizationId","name","state","yours"],"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":64},"state":{"type":["string"],"enum":["joined","leaving","left"]},"yours":{"type":["boolean"]}}}',
   EnterpriseRole: '{"type":["string"],"enum":["admin","member"]}',

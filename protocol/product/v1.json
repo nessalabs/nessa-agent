@@ -221,7 +221,7 @@
         "rule": { "$ref": "#/$defs/OrgRule" },
         "chosen": {
           "type": "boolean",
-          "description": "False while no admin has set a rule and the default (listed, sharing both ways) applies."
+          "description": "False while no admin has set a rule: rule is then the enterprise's own policy as the held view shows it (listed, sharing both ways without a view), which applies while the organization publishes none."
         }
       }
     },
@@ -266,12 +266,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["state"],
-      "description": "Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with exactly those members, no sooner than the view's maximum age later. Leaving again answers the same.",
+      "description": "Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with every member it published or bound, no sooner than the view's maximum age later. Asking again answers the state the held view shows.",
       "properties": {
         "state": {
           "type": "string",
-          "enum": ["leaving"],
-          "description": "The organization's state in the enterprise."
+          "enum": ["leaving", "left"],
+          "description": "The organization's state in the enterprise: leaving until the authority finishes the leave, then left."
         }
       }
     },

@@ -69,7 +69,7 @@ export interface OrgPolicyGetResult {
   /** The registry revision read. org.policy.set takes it back as its base. */
   revision: number
   rule: OrgRule
-  /** False while no admin has set a rule and the default (listed, sharing both ways) applies. */
+  /** False while no admin has set a rule: rule is then the enterprise's own policy as the held view shows it (listed, sharing both ways without a view), which applies while the organization publishes none. */
   chosen: boolean
 }
 /** An organization admin sets the organization's rule, or clears it back to the default. */
@@ -91,10 +91,10 @@ export const OrgPolicyErrorCode = {
 } as const
 export type OrgPolicyErrorCode =
   (typeof OrgPolicyErrorCode)[keyof typeof OrgPolicyErrorCode]
-/** Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with exactly those members, no sooner than the view's maximum age later. Leaving again answers the same. */
+/** Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with every member it published or bound, no sooner than the view's maximum age later. Asking again answers the state the held view shows. */
 export interface EnterpriseLeaveResult {
-  /** The organization's state in the enterprise. */
-  state: "leaving"
+  /** The organization's state in the enterprise: leaving until the authority finishes the leave, then left. */
+  state: "leaving" | "left"
 }
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {

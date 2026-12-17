@@ -59,10 +59,16 @@ pub fn member_binding(
     identity: &IdentitySource,
     person: &RegistryPerson,
 ) -> Result<MemberBinding, DomainError> {
-    let subject = person
-        .external_subject
-        .clone()
-        .unwrap_or_else(|| person.principal.as_str().to_owned());
+    let subject = match &person.sign_in {
+        Some(sign_in) if sign_in.issuer == identity.issuer.as_str() => sign_in.subject.clone(),
+        Some(_) => {
+            return Err(DomainError::InvalidValue {
+                field: "member sign-in",
+                reason: "signed in under another issuer than the enterprise's",
+            })
+        }
+        None => person.principal.as_str().to_owned(),
+    };
     Ok(MemberBinding {
         principal: person.principal.clone(),
         binding: Binding {
