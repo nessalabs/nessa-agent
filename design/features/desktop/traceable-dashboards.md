@@ -35,7 +35,7 @@ Sources:
 
 ## Requirements
 
-- **DASHBOARD-001**: Every number a dashboard shows is worked out by the one evaluator from its source's rows; a number that cannot be worked out shows a dash and names why, never a guess. Filters compare plain values or plain text only, so working out a number takes time in proportion to the rows and cannot stall the window.
+- **DASHBOARD-001**: Every number a dashboard shows is worked out by the one evaluator from its source's rows; a number that cannot be worked out shows a dash that opens its trace and names why, never a guess. Filters compare plain values or plain text only, so working out a number takes time in proportion to the rows and cannot stall the window.
   Required scenarios: numbers-from-rows, no-guessing, bounded-filters
 - **DASHBOARD-002**: The formula a trace shows is code that, run over the same rows with the evaluator's own helpers, gives the very number shown.
   Required scenarios: shown-code-gives-shown-number
@@ -46,6 +46,8 @@ Sources:
   Required scenarios: published-dashboard-traces-a-number
 - **DASHBOARD-005**: Each source names the one script that pulls it, how often the file says it runs and when it last pulled; a run state (running, or failed with the error) shows only when the one that runs the script gives it, and the page never works out a next run on its own. A source with no script says it does not refresh. The Source toggle, at the end of the page, lists every source and the chat that edits the dashboard.
   Required scenarios: source-script, source-running, source-failed, source-static
+- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`): a trend spans at most 1,000 weeks, a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number is finite. Past the budget the number shows a dash that opens a trace naming why (or the file is refused with the reason); the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. Whether a metric is past the budget depends only on its own inputs, never on the order of the file.
+  Required scenarios: week-budget, depth-budget, finite-only, every-metric-graph, dashboard-past-the-budget-explains-its-dash
 - **DASHBOARD-006**: A dashboard shows in one of three built-in themes (Ink, Blue, Color), starting from the file's own and switched from its header; a theme the file names that is not built in is refused.
   Required scenarios: theme-from-file, theme-switched, unknown-theme-refused
 
@@ -56,6 +58,7 @@ Sources:
 - [x] `view` Dashboard page from nessa_ui parts (stat tiles, meters, sparkline, pie, chart tooltip, virtual table), trace rail sharing the comments rail's chrome, full-size trace, drill-down, hover details, Source toggle.
 - [x] `gallery` Lightbox feature "Artifacts/Dashboard": every variation, themes, drill, hover, 10,000 rows, every source state.
 - [x] `eval` Story `dashboard-trace-published.ts`.
+- [x] `budget` One evaluation budget (weeks, depth, finite numbers) read by the reader and the evaluator; the evaluator works metrics out without recursion; a dash for a problem is a button that opens its trace; a trace opened from the keyboard and a held Space have no motion (#2314).
 - [ ] `runner` Scripts that run on their schedule, owned by the dashboard, with a state model and stale results dropped by version. Not in this change.
 
 ## Adversarial review
@@ -67,10 +70,20 @@ read with `Object.hasOwn`, so a field named `constructor` cannot reach a
 prototype. Round 2 found name clashes between a list and its rows in the shown
 code; one naming owner in `trace.ts` decides every name.
 
+Round 3 (#2314, after #2303 merged) found the structural cause behind
+five hardening findings: the file is untrusted and its evaluation had no work
+budget, so each size (weeks, chain depth, nesting, number range) could be
+pushed past what a synchronous render can take. One budget now bounds all of
+them. Its first draft cut chains by the depth of the path that reached a
+metric, which made the answer depend on the file's order; the depth is now
+each metric's own height, and the exhaustive test runs every graph of three
+metrics in every order.
+
 ## Verification
 
 - `src/desktop/workspace/model/dashboard/dashboard.test.ts` (DASHBOARD-001).
 - `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
 - `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
 - `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
+- `src/desktop/workspace/model/dashboard/budget.test.ts` (DASHBOARD-007: every graph of three metrics, each shape a count or a ratio of any two metrics or a missing one, under depth budgets 0 to 2, in all six file orders, against a reference definition; six planted mutants caught), `verification/eval/desktop/stories/dashboard-past-the-budget.ts` (DASHBOARD-007), Lightbox states DashOpensItsTrace, PastTheBudget, OpenedFromTheKeyboard.
 - Lightbox `Artifacts/Dashboard` states SourceScript, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).
