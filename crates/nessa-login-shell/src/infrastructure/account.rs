@@ -198,14 +198,15 @@ mod unix {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .current_dir(self.working_directory());
-            // SAFETY: setsid is async-signal-safe and runs in the child between fork and exec.
+            let parent = std::process::id();
+            // SAFETY: setsid, prctl and getppid are async-signal-safe and run in the child between fork and exec.
             let mut child = unsafe {
                 command
-                    .pre_exec(|| {
+                    .pre_exec(move || {
                         if libc::setsid() == -1 {
                             return Err(io::Error::last_os_error());
                         }
-                        Ok(())
+                        die_with_parent(parent)
                     })
                     .spawn()
             }
@@ -396,6 +397,24 @@ mod unix {
                 Err(RecvTimeoutError::Disconnected) => return Err(Waited::Disconnected),
             }
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn die_with_parent(parent: u32) -> io::Result<()> {
+        // SAFETY: prctl with PR_SET_PDEATHSIG only sets this process's parent-death signal.
+        if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: getppid has no preconditions.
+        if unsafe { libc::getppid() } as u32 != parent {
+            return Err(io::Error::from_raw_os_error(libc::ESRCH));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn die_with_parent(_: u32) -> io::Result<()> {
+        Ok(())
     }
 
     fn stop(group: i32, exited: &Receiver<io::Result<ExitStatus>>, waited: Waited) -> Failure {
