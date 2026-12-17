@@ -572,3 +572,25 @@ async fn a_source_switched_while_the_provider_answers_ends_the_page_before_any_w
     writer.close().await;
     page_client.close().await;
 }
+
+#[tokio::test]
+async fn a_call_waiting_on_the_provider_when_its_connection_closes_writes_nothing() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let mut client = fixture.connect();
+    let page = open_page(&mut client, issue.id.as_str()).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *slots.held_offers.lock().unwrap() = Some((entered.clone(), release.clone()));
+    client.send(
+        "call",
+        "issue.slotCall",
+        json!({"page": page, "call": {"tool": "provider_comment", "body": "hi"}}),
+    );
+    entered.notified().await;
+    let closing = tokio::spawn(client.close());
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    release.notify_one();
+    closing.await.unwrap();
+    assert!(slots.written.lock().unwrap().is_empty());
+}
