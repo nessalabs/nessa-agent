@@ -34,6 +34,9 @@ body {
 :root,
 [data-surface] {
   --desktop-fast: 120ms;
+  /* The one edge of a card set into a surface: a code block, a command, a widget's card, "Nothing needs you". The hairlines between surfaces take `--desktop-rim`. */
+  --desktop-card-rim: inset 0 0 0 0.5px
+    color-mix(in oklab, var(--foreground) 10%, transparent);
   /* Between fast and base: a fill or fade on something the pointer rests on. */
   --desktop-medium: 160ms;
   --desktop-radius-pill: 999px;
@@ -214,9 +217,6 @@ body {
   --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
   --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
   --desktop-rim: color-mix(in oklab, var(--foreground) 7%, transparent);
-  /* The one edge of a card set into a surface: a code block, a command, a widget's card, "Nothing needs you". The hairlines between surfaces take `--desktop-rim`. */
-  --desktop-card-rim: inset 0 0 0 0.5px
-    color-mix(in oklab, var(--foreground) 10%, transparent);
   /* What waits on the person (the kit's attention colour, its one owner), and what is running. */
   --desktop-needs: var(--nessa-attention);
   --desktop-run: var(--desktop-light-edge);
