@@ -46,9 +46,10 @@ export function ProviderSlotHere({
   )
   const gateway = useMemo(() => issues.gateway(project), [issues, project])
   const { pages } = issues
-  const fence = source !== undefined && source !== "unreadable" && source.kind === "provider"
-    ? source.version
-    : undefined
+  const fence =
+    source !== undefined && source !== "unreadable" && source.kind === "provider"
+      ? source.version
+      : undefined
   const told = useMemo(
     () => (fence === undefined ? undefined : { version, fence }),
     [version, fence],
@@ -183,7 +184,13 @@ function SlotPage({
       aria-label="From the provider"
       data-prefers-border={read.page.prefersBorder || undefined}
     >
-      <AppView plugin={plugin} id={slotTool} place="inline" host={stayPut} context={context} />
+      <AppView
+        plugin={plugin}
+        id={slotTool}
+        place="inline"
+        host={stayPut}
+        context={context}
+      />
     </section>
   )
 }

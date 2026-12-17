@@ -63,7 +63,12 @@ export function slotCallOf(tool: string, args: JsonObject): IssueSlotCall | unde
       targetKeys === "comment,kind" &&
       typeof shape["comment"] === "string"
     )
-      return { tool, target: { kind: "comment", comment: shape["comment"] }, reaction, on }
+      return {
+        tool,
+        target: { kind: "comment", comment: shape["comment"] },
+        reaction,
+        on,
+      }
     return undefined
   }
   return undefined
@@ -72,9 +77,15 @@ export function slotCallOf(tool: string, args: JsonObject): IssueSlotCall | unde
 function answerOf(error: unknown): ServerAnswer {
   switch (issueRefusal(error)) {
     case "issue_slot_closed":
-      return { kind: "refused", reason: "This page is closed: the issue's source changed." }
+      return {
+        kind: "refused",
+        reason: "This page is closed: the issue's source changed.",
+      }
     case "issue_source_stale":
-      return { kind: "refused", reason: "The issue's source changed since this page opened." }
+      return {
+        kind: "refused",
+        reason: "The issue's source changed since this page opened.",
+      }
     case "issue_not_found":
       return { kind: "refused", reason: "The issue is gone." }
     case "issue_not_permitted":
@@ -120,7 +131,10 @@ export function slotAppServer(read: SlotPageRead, deps: SlotAppDeps): McpAppServ
         }
         return {
           kind: "ok",
-          result: { content: [{ type: "text", text: done.outcome }], structuredContent: structured },
+          result: {
+            content: [{ type: "text", text: done.outcome }],
+            structuredContent: structured,
+          },
         }
       } catch (error) {
         return answerOf(error)

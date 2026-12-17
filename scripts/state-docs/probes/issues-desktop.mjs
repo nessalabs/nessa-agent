@@ -595,11 +595,7 @@ export const probes = [
     document: "desktop-provider-slot-view",
     name: "Keep the painted page when a newer issue version is told",
     expectedRules: ["PaintedIsTold"],
-    mutate: (spec) =>
-      spec.replace(
-        "ELSE IF Now.ver > slot.ver",
-        "ELSE IF FALSE",
-      ),
+    mutate: (spec) => spec.replace("ELSE IF Now.ver > slot.ver", "ELSE IF FALSE"),
   },
   {
     document: "desktop-provider-slot-view",
@@ -616,6 +612,9 @@ export const probes = [
     name: "Show a page whatever the answer said",
     expectedRules: ["PaintedMatchesOffer"],
     mutate: (spec) =>
-      spec.replace('state |-> IF m.page = "none" THEN "Plain" ELSE "Shown"', 'state |-> "Shown"'),
+      spec.replace(
+        'state |-> IF m.page = "none" THEN "Plain" ELSE "Shown"',
+        'state |-> "Shown"',
+      ),
   },
 ]

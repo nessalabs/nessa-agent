@@ -1,4 +1,3 @@
-
 export interface SlotTold {
   readonly version: number
   readonly fence: number
@@ -34,7 +33,11 @@ export type Painted<Page> =
 export type SlotEvent<Page> =
   | { readonly kind: "open"; readonly told: SlotTold }
   | { readonly kind: "told"; readonly told: SlotTold }
-  | { readonly kind: "answer"; readonly request: number; readonly answer: SlotAnswer<Page> }
+  | {
+      readonly kind: "answer"
+      readonly request: number
+      readonly answer: SlotAnswer<Page>
+    }
   | { readonly kind: "failed"; readonly request: number }
   | { readonly kind: "close" }
 
@@ -93,7 +96,9 @@ export function stepSlot<Page>(
   const { view } = machine
   switch (event.kind) {
     case "open":
-      return view.state === "closed" ? ask(machine, event.told.fence, 0, undefined) : machine
+      return view.state === "closed"
+        ? ask(machine, event.told.fence, 0, undefined)
+        : machine
     case "close":
       return view.state === "closed" ? machine : { ...machine, view: { state: "closed" } }
     case "told": {

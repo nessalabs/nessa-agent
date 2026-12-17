@@ -25,7 +25,8 @@ export async function readTransfer(
     bytes.set(part, offset)
     offset += part.length
   }
-  if ((await sha256(bytes)) !== transfer.digest) throw new Error("Invalid transfer response")
+  if ((await sha256(bytes)) !== transfer.digest)
+    throw new Error("Invalid transfer response")
   return bytes
 }
 

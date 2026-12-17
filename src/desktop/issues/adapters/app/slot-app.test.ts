@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { NessaRpcError, type IssueSlotCall } from "@nessa/client"
-import {
-  slotAppCalls,
-  slotAppServer,
-  slotCallOf,
-  type SlotPageRead,
-} from "./slot-app"
+import { slotAppCalls, slotAppServer, slotCallOf, type SlotPageRead } from "./slot-app"
 
 const read: SlotPageRead = {
   issueId: "issue-1",
@@ -49,8 +44,17 @@ describe("the calls a page may make", () => {
 
   it("takes a reaction on the issue or one comment, and nothing else", () => {
     expect(
-      slotCallOf("provider_react", { target: { kind: "issue" }, reaction: "+1", on: true }),
-    ).toEqual({ tool: "provider_react", target: { kind: "issue" }, reaction: "+1", on: true })
+      slotCallOf("provider_react", {
+        target: { kind: "issue" },
+        reaction: "+1",
+        on: true,
+      }),
+    ).toEqual({
+      tool: "provider_react",
+      target: { kind: "issue" },
+      reaction: "+1",
+      on: true,
+    })
     expect(
       slotCallOf("provider_react", {
         target: { kind: "comment", comment: "c1" },
@@ -64,7 +68,11 @@ describe("the calls a page may make", () => {
       on: false,
     })
     expect(
-      slotCallOf("provider_react", { target: { kind: "comment" }, reaction: "+1", on: true }),
+      slotCallOf("provider_react", {
+        target: { kind: "comment" },
+        reaction: "+1",
+        on: true,
+      }),
     ).toBeUndefined()
     expect(
       slotCallOf("provider_react", {
@@ -87,7 +95,11 @@ describe("the calls a page may make", () => {
 describe("the page's server", () => {
   it("reads only its own page, declaring no network", async () => {
     const { server } = recording(async () => ({ outcome: "applied" }))
-    const own = await server.readResource(address, read.page.uri, new AbortController().signal)
+    const own = await server.readResource(
+      address,
+      read.page.uri,
+      new AbortController().signal,
+    )
     expect(own).toEqual({
       kind: "ok",
       result: {
@@ -101,13 +113,22 @@ describe("the page's server", () => {
         ],
       },
     })
-    const other = await server.readResource(address, "ui://provider/other", new AbortController().signal)
+    const other = await server.readResource(
+      address,
+      "ui://provider/other",
+      new AbortController().signal,
+    )
     expect(other.kind).toBe("refused")
   })
 
   it("sends a comment as issue.slotCall from its own page instance", async () => {
-    const { server, sent } = recording(async () => ({ outcome: "applied", comment: "c9" }))
-    const answer = await server.callTool(address, "provider_comment", { body: "looks good" })
+    const { server, sent } = recording(async () => ({
+      outcome: "applied",
+      comment: "c9",
+    }))
+    const answer = await server.callTool(address, "provider_comment", {
+      body: "looks good",
+    })
     expect(sent).toEqual([
       {
         page: "6f1c2a7e-0000-4000-8000-000000000001",
@@ -142,9 +163,9 @@ describe("the page's server", () => {
       "invalid_request",
     ]) {
       const { server } = recording(() => Promise.reject(new NessaRpcError(code, code)))
-      expect((await server.callTool(address, "provider_comment", { body: "x" })).kind).toBe(
-        "refused",
-      )
+      expect(
+        (await server.callTool(address, "provider_comment", { body: "x" })).kind,
+      ).toBe("refused")
     }
     const { server } = recording(() =>
       Promise.reject(new NessaRpcError("issue_source_unreachable", "down")),
@@ -170,7 +191,10 @@ describe("the page's call", () => {
         phase: {
           kind: "done",
           arguments: { scope: "s", handle: "h", version: "v4" },
-          result: { content: [], structuredContent: { scope: "s", handle: "h", version: "v4" } },
+          result: {
+            content: [],
+            structuredContent: { scope: "s", handle: "h", version: "v4" },
+          },
         },
       },
     })

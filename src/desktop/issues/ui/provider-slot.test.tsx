@@ -6,7 +6,10 @@ import type { IssueSlotRead } from "@nessa/client"
 import type { IssuesGateway, SlotPagePorts } from "../application/ports"
 import { ProviderSlot } from "./provider-slot"
 
-const sandbox = { url: "http://127.0.0.1:9999/proxy.html", origin: "http://127.0.0.1:9999" }
+const sandbox = {
+  url: "http://127.0.0.1:9999/proxy.html",
+  origin: "http://127.0.0.1:9999",
+}
 const ports: SlotPagePorts = {
   sandbox,
   timers: { after: () => () => {} },
@@ -31,18 +34,27 @@ afterEach(async () => {
 })
 
 function waitingGateway() {
-  const reads: { resolve: (answer: IssueSlotRead) => void; reject: (e: Error) => void }[] = []
+  const reads: {
+    resolve: (answer: IssueSlotRead) => void
+    reject: (e: Error) => void
+  }[] = []
   const closed: string[] = []
   const gateway = {
     slot: () =>
-      new Promise<IssueSlotRead>((resolve, reject) => void reads.push({ resolve, reject })),
+      new Promise<IssueSlotRead>(
+        (resolve, reject) => void reads.push({ resolve, reject }),
+      ),
     slotCall: async () => ({ outcome: "applied" as const }),
     slotClose: async (pageId: string) => void closed.push(pageId),
   } as unknown as IssuesGateway
   return { gateway, reads, closed }
 }
 
-function page(version: number, fence: number, id = `page-${version}-${fence}`): IssueSlotRead {
+function page(
+  version: number,
+  fence: number,
+  id = `page-${version}-${fence}`,
+): IssueSlotRead {
   return {
     issueVersion: version,
     sourceVersion: fence,
@@ -61,7 +73,9 @@ const frame = () => container.querySelector<HTMLIFrameElement>("iframe[data-app-
 
 async function draw(gateway: IssuesGateway, told: { version: number; fence: number }) {
   await act(async () =>
-    root.render(<ProviderSlot issueId="issue-1" told={told} gateway={gateway} ports={ports} />),
+    root.render(
+      <ProviderSlot issueId="issue-1" told={told} gateway={gateway} ports={ports} />,
+    ),
   )
 }
 
@@ -99,11 +113,16 @@ describe("a provider issue's slot", () => {
     const posted: unknown[] = []
     const target = shown?.contentWindow
     if (!target) throw new Error("no frame")
-    target.postMessage = ((message: unknown) => void posted.push(message)) as typeof target.postMessage
+    target.postMessage = ((message: unknown) =>
+      void posted.push(message)) as typeof target.postMessage
     await act(async () =>
       window.dispatchEvent(
         new MessageEvent("message", {
-          data: { jsonrpc: "2.0", method: "ui/notifications/sandbox-proxy-ready", params: {} },
+          data: {
+            jsonrpc: "2.0",
+            method: "ui/notifications/sandbox-proxy-ready",
+            params: {},
+          },
           source: target,
           origin: sandbox.origin,
         }),
@@ -112,7 +131,8 @@ describe("a provider issue's slot", () => {
     await act(async () => await new Promise((done) => setTimeout(done, 0)))
     const ready = posted.find(
       (message) =>
-        (message as { method?: string }).method === "ui/notifications/sandbox-resource-ready",
+        (message as { method?: string }).method ===
+        "ui/notifications/sandbox-resource-ready",
     ) as { params: { html: string; policy: string } } | undefined
     expect(ready?.params.html).toContain("<p>v1</p>")
     expect(ready?.params.policy).toContain("connect-src 'none'")

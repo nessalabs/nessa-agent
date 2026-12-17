@@ -79,7 +79,10 @@ function run(seed: number, steps: number) {
     ]
     if (world.reads.length > 0)
       moves.push(() => {
-        const request = world.reads.splice(Math.floor(random() * world.reads.length), 1)[0]!
+        const request = world.reads.splice(
+          Math.floor(random() * world.reads.length),
+          1,
+        )[0]!
         world.answers.push({
           request,
           answer: {
@@ -95,7 +98,11 @@ function run(seed: number, steps: number) {
           Math.floor(random() * world.answers.length),
           1,
         )[0]!
-        step(random() < 0.1 ? { kind: "failed", request } : { kind: "answer", request, answer })
+        step(
+          random() < 0.1
+            ? { kind: "failed", request }
+            : { kind: "answer", request, answer },
+        )
       })
     const move = pick(moves)
     trace.push(String(moves.indexOf(move)))

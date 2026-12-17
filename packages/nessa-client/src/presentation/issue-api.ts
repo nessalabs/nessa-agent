@@ -148,7 +148,10 @@ export function createIssueApi(port: RpcRequester): IssueApi {
         await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
       ),
     slot: async (params) => {
-      const answer = (await session.request(ProductMethod.IssueSlot, params)) as IssueSlotResult
+      const answer = (await session.request(
+        ProductMethod.IssueSlot,
+        params,
+      )) as IssueSlotResult
       const { issueVersion, sourceVersion, pageId, page, transfer } = answer
       if (page && transfer) throw new Error("Invalid issue slot response")
       if ((page || transfer) && !pageId) throw new Error("Invalid issue slot response")
@@ -167,7 +170,11 @@ export function createIssueApi(port: RpcRequester): IssueApi {
         sourceVersion,
         opened: {
           pageId,
-          page: checkedShape(ProductMethod.IssueSlotRead, parsed, "IssueSlotPage") as IssueSlotPage,
+          page: checkedShape(
+            ProductMethod.IssueSlotRead,
+            parsed,
+            "IssueSlotPage",
+          ) as IssueSlotPage,
         },
       }
     },
