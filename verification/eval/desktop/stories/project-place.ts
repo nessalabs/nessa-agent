@@ -3,7 +3,7 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const SIDEBAR_NAV = ".workspace-sidebar nav"
-const CHANNEL_SETTINGS_DIALOG = '[data-slot="dialog"]:has([data-channel-settings-tabs])'
+const CHANNEL_SETTINGS_DIALOG = "[data-channel-settings]"
 
 const PROJECT_ID = "ch_placeeval2"
 const PROJECT_NAME = "Place Eval Project"

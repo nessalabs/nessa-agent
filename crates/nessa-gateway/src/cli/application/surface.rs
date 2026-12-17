@@ -247,7 +247,9 @@ fn validators() -> &'static Mutex<HashMap<String, jsonschema::Validator>> {
     VALIDATORS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn compile(schema: &Value) -> Result<jsonschema::Validator, jsonschema::ValidationError<'static>> {
+pub(crate) fn compile(
+    schema: &Value,
+) -> Result<jsonschema::Validator, jsonschema::ValidationError<'static>> {
     jsonschema::options()
         .offline()
         .with_keyword("x-utf8MaxBytes", utf8_max_bytes)

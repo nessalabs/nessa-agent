@@ -114,6 +114,8 @@ pub struct ProductRouteState {
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
     pub(crate) provider_probe: Option<Arc<Probe>>,
+    pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
+    pub(crate) slot_pages: Option<Arc<std::sync::Mutex<crate::providers::slot_pages::SlotPages>>>,
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
@@ -490,6 +492,8 @@ impl ProductRouteState {
             terminals: TerminalRoutes::default(),
             issues: None,
             provider_probe: None,
+            provider_slots: None,
+            slot_pages: None,
             preview_connections: None,
             previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,
@@ -509,6 +513,14 @@ impl ProductRouteState {
 
     pub fn with_provider_probe(mut self, probe: Probe) -> Self {
         self.provider_probe = Some(Arc::new(probe));
+        self
+    }
+
+    pub fn with_provider_slots(
+        mut self,
+        slots: Arc<dyn crate::providers::slots::ProviderSlots>,
+    ) -> Self {
+        self.provider_slots = Some(slots);
         self
     }
 

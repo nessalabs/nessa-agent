@@ -745,7 +745,7 @@
     },
     "apps.transferRead": {
       "params": "AppsTransferReadParams",
-      "grant": "credential.manage",
+      "grant": "conversation.read",
       "lane": "requests",
       "result": "AppsTransferReadResult"
     },
@@ -1541,6 +1541,24 @@
       "grant": "conversation.write",
       "lane": "requests",
       "result": "IssueReadResult"
+    },
+    "issue.slot": {
+      "params": "IssueSlotParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "IssueSlotResult"
+    },
+    "issue.slotCall": {
+      "params": "IssueSlotCallParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "IssueSlotCallResult"
+    },
+    "issue.slotClose": {
+      "params": "IssueSlotCloseParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
     },
     "issue.readText": {
       "guest": true,

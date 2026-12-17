@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
+import { loadProductShapes } from "../../src/person.ts"
 
 export type RpcResponse =
   | { readonly ok: true; readonly payload: unknown }
@@ -26,6 +27,41 @@ export type ScriptedGatewayOptions = {
   readonly remotes?: readonly { readonly url: RegExp; readonly gatewayId: string }[]
 }
 
+const AGENTS_LIST = {
+  defaultAgent: "claude",
+  nativeHooks: { claude: "off", codex: "off" },
+  launchSources: [],
+  runtimes: [],
+  catalog: { revision: 1, source: "baseline", overrideState: "none" },
+  snapshotId: 1,
+  gatewayEpoch: "0".repeat(32),
+  agents: [
+    {
+      agent: "claude",
+      launchSource: "default",
+      defaultModel: "claude-sonnet-5",
+      models: [
+        {
+          modelId: "claude-sonnet-5",
+          displayName: "Claude Sonnet 5",
+          maxContextWindowTokens: 200000,
+          reasoning: true,
+          imageInput: true,
+          effortLevels: [],
+          fastMode: false,
+          approvalModes: [
+            {
+              id: "ask",
+              name: "Provider asks",
+              description: "The provider requests approval where required.",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
 const DEFAULT_METHODS = [
   "server.health",
   "auth.session",
@@ -34,7 +70,9 @@ const DEFAULT_METHODS = [
   "conversation.unsubscribe",
   "conversation.read",
   "conversation.subscribe",
-  "conversation.answerPermission",
+  "conversation.answer",
+  "agents.subscribe",
+  "agents.unsubscribe",
   "credential.list",
   "credential.revoke",
   "channel.list",
@@ -106,6 +144,22 @@ export async function openScriptedGatewayPage(
   })
 
   let subscriptions = 0
+  const { checkedAnswer, checkedEvent, productMethodResults } = await loadProductShapes()
+  const unknown = (options.methods ?? []).filter(
+    (method) => !Object.hasOwn(productMethodResults, method),
+  )
+  if (unknown.length > 0)
+    throw new Error(
+      `the scripted gateway offers methods the product does not have: ${unknown.join(", ")}`,
+    )
+  const wireMistake = (error: unknown) => {
+    const reason = `the scripted gateway sent what the real one never would: ${
+      error instanceof Error ? error.message : String(error)
+    }`
+    pageErrors.push(reason)
+    console.error(reason)
+    void page.close({ reason })
+  }
 
   const okJson = (route: import("playwright").Route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
@@ -118,7 +172,27 @@ export async function openScriptedGatewayPage(
       let seq = 1
       const nonce = `eval-${options.now()}`
 
+      const answer = (id: string, method: string, response: RpcResponse) => {
+        try {
+          if (response.ok) checkedAnswer(method, response.payload)
+        } catch (error) {
+          wireMistake(error)
+          return
+        }
+        try {
+          socket.send(JSON.stringify({ type: "res", id, ...response }))
+        } catch {
+          return
+        }
+      }
+
       const emitEvent = (event: string, payload: unknown) => {
+        try {
+          checkedEvent(event, payload)
+        } catch (error) {
+          wireMistake(error)
+          return
+        }
         seq += 1
         socket.send(
           JSON.stringify({
@@ -169,36 +243,24 @@ export async function openScriptedGatewayPage(
           return
         }
 
-        const custom = options.handle?.(frame.method, params, socket, emitEvent)
+        const method = frame.method
+        const id = frame.id
+        const custom = options.handle?.(method, params, socket, emitEvent)
         if (custom !== undefined) {
           if (custom instanceof Promise) {
             void custom
-              .then((resolved) => {
-                try {
-                  socket.send(JSON.stringify({ type: "res", id: frame.id, ...resolved }))
-                } catch {
-                  return
-                }
-              })
-              .catch((error: unknown) => {
-                try {
-                  socket.send(
-                    JSON.stringify({
-                      type: "res",
-                      id: frame.id,
-                      ok: false,
-                      error: {
-                        code: "internal_error",
-                        message: error instanceof Error ? error.message : String(error),
-                      },
-                    }),
-                  )
-                } catch {
-                  return
-                }
-              })
+              .then((resolved) => answer(id, method, resolved))
+              .catch((error: unknown) =>
+                answer(id, method, {
+                  ok: false,
+                  error: {
+                    code: "internal_error",
+                    message: error instanceof Error ? error.message : String(error),
+                  },
+                }),
+              )
           } else {
-            socket.send(JSON.stringify({ type: "res", id: frame.id, ...custom }))
+            answer(id, method, custom)
           }
           return
         }
@@ -220,8 +282,7 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "conversation.subscribeList") {
           subscriptions += 1
           const subscriptionId = String(subscriptions)
-          result = { ok: true, payload: { subscriptionId } }
-          socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
+          answer(id, method, { ok: true, payload: { subscriptionId } })
           emitEvent("conversation.listed", {
             subscriptionId,
             replace: true,
@@ -250,42 +311,17 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "agents.describe") {
           result = { ok: true, payload: agentsDescribed }
         } else if (frame.method === "agents.list") {
+          result = { ok: true, payload: AGENTS_LIST }
+        } else if (frame.method === "agents.subscribe") {
+          subscriptions += 1
+          const subscriptionId = String(subscriptions)
+          answer(id, method, { ok: true, payload: { subscriptionId } })
+          emitEvent("agents.listed", { subscriptionId, catalog: AGENTS_LIST })
+          return
+        } else if (frame.method === "agents.unsubscribe") {
           result = {
             ok: true,
-            payload: {
-              defaultAgent: "claude",
-              nativeHooks: { claude: "off", codex: "off" },
-              launchSources: [],
-              runtimes: [],
-              catalog: { revision: 1, source: "baseline", overrideState: "none" },
-              snapshotId: 1,
-              gatewayEpoch: "0".repeat(32),
-              agents: [
-                {
-                  agent: "claude",
-                  launchSource: "default",
-                  defaultModel: "claude-sonnet-5",
-                  models: [
-                    {
-                      modelId: "claude-sonnet-5",
-                      displayName: "Claude Sonnet 5",
-                      maxContextWindowTokens: 200000,
-                      reasoning: true,
-                      imageInput: true,
-                      effortLevels: [],
-                      fastMode: false,
-                      approvalModes: [
-                        {
-                          id: "ask",
-                          name: "Provider asks",
-                          description: "The provider requests approval where required.",
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
+            payload: { subscriptionId: String(params.subscriptionId ?? "") },
           }
         } else if (frame.method === "voice.status") {
           result = { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
@@ -307,7 +343,7 @@ export async function openScriptedGatewayPage(
             error: { code: "invalid_request", message: `unhandled ${frame.method}` },
           }
         }
-        socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
+        answer(id, method, result)
       })
     }
   await page.routeWebSocket(
