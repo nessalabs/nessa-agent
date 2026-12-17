@@ -1,4 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit"
+import { useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { ClockProvider } from "../../../clock"
@@ -9,6 +10,10 @@ import type { IssuesGateway } from "../application/ports"
 import { IssuesProvider } from "../ui/issues-context"
 import { IssueSourceSetting } from "../ui/issue-source"
 import { IssuesView } from "../ui/issues-view"
+import { platformFor, readPageContext, sandboxFor } from "../../widgets"
+import { sampleSlotPageHtml } from "./slot-page"
+import { DecisionsProvider } from "../../workspace/ui/chrome/decisions-source"
+import { DecisionAnswersProvider } from "../../workspace/ui/decisions/decision-answers"
 import "@fontsource-variable/geist"
 import "../../styles.css"
 
@@ -17,8 +22,50 @@ const view = new URLSearchParams(location.search).get("view")
 const store = configureStore({
   reducer: { workspace: workspaceReducer, issues: issuesReducer },
 })
+const memory = inMemoryIssues({ now: Date.now })
+const slotIssue =
+  view === "slot"
+    ? memory.seed({
+        projectId: project,
+        title: "Verify the publishing checklist",
+        status: "review",
+        description: "Publish once the **changelog** is reviewed.",
+      })
+    : undefined
+const slotSeen = { calls: [] as string[], closes: [] as string[] }
+Object.assign(window, { slotSeen })
 const gateway: IssuesGateway = {
-  ...inMemoryIssues(),
+  ...memory,
+  slot: async (issueId) => ({
+    issueVersion: slotIssue?.version ?? 1,
+    sourceVersion: 1,
+    ...(issueId === slotIssue?.issueId
+      ? {
+          opened: {
+            pageId: crypto.randomUUID(),
+            page: {
+              uri: "ui://atlas/issue-details",
+              html: sampleSlotPageHtml,
+              inputJson: JSON.stringify({
+                key: "ATL-142",
+                state: "In review",
+                sprint: "Release 4",
+                due: "Friday",
+                reactions: 2,
+              }),
+              prefersBorder: true,
+            },
+          },
+        }
+      : {}),
+  }),
+  slotCall: async (params) => {
+    slotSeen.calls.push(params.call.tool)
+    return { outcome: "applied" }
+  },
+  slotClose: async (pageId) => {
+    slotSeen.closes.push(pageId)
+  },
   readSource: async () => ({
     projectId: project,
     availableProvider: "Atlas",
@@ -147,6 +194,19 @@ const gateway: IssuesGateway = {
     }
   },
 }
+function PreviewIssues() {
+  const [page, setPage] = useState(slotIssue?.issueId ?? null)
+  return (
+    <IssuesView
+      project={project}
+      page={page}
+      onOpenPage={setPage}
+      onClosePage={() => setPage(null)}
+      onOpenThread={() => undefined}
+    />
+  )
+}
+
 const timers = {
   now: Date.now,
   after: (ms: number, run: () => void) => {
@@ -158,7 +218,20 @@ createRoot(document.getElementById("root") as HTMLElement).render(
   <Provider store={store}>
     <ClockProvider now={Date.now} elapsed={() => 0}>
       <IssuesProvider
-        source={{ gateway: () => gateway }}
+        source={{
+          gateway: () => gateway,
+          ...(view === "slot"
+            ? {
+                pages: {
+                  timers: { after: timers.after },
+                  newId: () => crypto.randomUUID(),
+                  sandbox: sandboxFor("browser", document, false),
+                  hostInfo: { name: "Nessa", version: "preview" },
+                  page: () => readPageContext(document, platformFor("browser")),
+                },
+              }
+            : {}),
+        }}
         timers={timers}
         newId={() => crypto.randomUUID()}
       >
@@ -167,13 +240,16 @@ createRoot(document.getElementById("root") as HTMLElement).render(
             <IssueSourceSetting channelId={project} />
           </div>
         ) : (
-          <IssuesView
-            project={project}
-            page={null}
-            onOpenPage={() => undefined}
-            onClosePage={() => undefined}
-            onOpenThread={() => undefined}
-          />
+          <DecisionsProvider source={undefined}>
+            <DecisionAnswersProvider>
+              <div
+                data-surface={view === "slot" ? "window" : undefined}
+                style={{ height: "100%" }}
+              >
+                <PreviewIssues />
+              </div>
+            </DecisionAnswersProvider>
+          </DecisionsProvider>
         )}
       </IssuesProvider>
     </ClockProvider>

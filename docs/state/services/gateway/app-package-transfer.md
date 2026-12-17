@@ -68,8 +68,10 @@ stateDiagram-v2
   person's, cannot name it and hears `app_transfer_not_found`, as for an id
   that never existed. So there is no question of who may reach a transfer,
   and no policy decision to make or audit: the decisions that matter are
-  the apps methods themselves, which Cedar admits as `credential.manage`
-  for the owner's own window, and the install, which is audited.
+  the methods that make a transfer (the apps methods, admitted as
+  `credential.manage`, and `issue.slot`, admitted as `conversation.write`)
+  and the install, which is audited. Reading back a transfer the
+  connection was answered is `conversation.read`.
 - **Whole or nothing.** Parts are taken in order; a part at any other
   offset ends the transfer. The last part checks the declared size and
   SHA-256; a mismatch ends it. Only a complete transfer is read or used.

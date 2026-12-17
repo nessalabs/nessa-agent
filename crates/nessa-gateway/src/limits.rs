@@ -19,6 +19,8 @@ use crate::conversation::infrastructure::DISCOVERY_STEPS_PER_READ;
 use crate::mcp_servers::infrastructure::{MAX_BUILT_IN_CALLS, MAX_BUILT_IN_LINE_BYTES};
 use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
 use crate::product::{OperationalLimits, SessionSettings, RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
+use crate::providers::slot_pages::MAX_CONNECTION_PAGES;
+use crate::providers::slots::MAX_PAGE_BYTES;
 use nessa_attachments::application::{AttachmentLimits, HeldReads};
 use nessa_attachments::domain::Attachment;
 use nessa_peer_gateways::application::DISCOVERY_WINDOW;
@@ -540,6 +542,18 @@ fn catalogue() -> &'static [Limit] {
             owner: "built-in MCP server MAX_BUILT_IN_LINE_BYTES",
             meaning: "a message longer than this ends the stand-in's connection",
         },
+        Limit {
+            id: "issue_slots.connection_pages",
+            tier: "fixed",
+            owner: "MAX_CONNECTION_PAGES in crates/nessa-gateway/src/providers/slot_pages.rs",
+            meaning: "an `issue.slot` past this many page instances open on one connection is refused issue_slot_capacity; ending one with `issue.slotClose` makes room",
+        },
+        Limit {
+            id: "issue_slots.page_bytes",
+            tier: "fixed",
+            owner: "MAX_PAGE_BYTES in crates/nessa-gateway/src/providers/slots.rs",
+            meaning: "a provider's slot page larger than this is not shown, and the issue shows plain",
+        },
     ]
 }
 
@@ -739,6 +753,8 @@ pub fn effective_json(
         "agent_tools.source_admissions",
         count(MAX_AGENT_TOOL_ADMISSIONS),
     );
+    put("issue_slots.connection_pages", count(MAX_CONNECTION_PAGES));
+    put("issue_slots.page_bytes", count(MAX_PAGE_BYTES));
     serde_json::Value::Object(values.into_iter().collect())
 }
 
