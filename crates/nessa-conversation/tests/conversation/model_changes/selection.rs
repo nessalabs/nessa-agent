@@ -1505,3 +1505,44 @@ async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening(
     );
     c.service.shutdown().await.unwrap();
 }
+
+async fn read_refused_as(
+    refusal: ConversationError,
+) -> Result<nessa_protocol::conversation::view::ConversationView, ConversationError> {
+    let c = Case::ready().await;
+    c.service.close(c.id.clone(), caller()).await.unwrap();
+    *c.provider.resolve_refusal.lock().unwrap() = Some(refusal);
+    let read = c.service.read(c.id.clone(), caller()).await;
+    c.service.shutdown().await.unwrap();
+    read
+}
+
+#[tokio::test]
+async fn a_closed_chat_whose_agent_was_retired_is_read_without_opening() {
+    let view = read_refused_as(ConversationError::AgentUnavailable)
+        .await
+        .unwrap();
+    assert_eq!(
+        view.lifecycle.phase,
+        nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+    );
+    assert!(view
+        .messages
+        .iter()
+        .any(|message| serde_json::to_string(message).unwrap().contains("before")));
+}
+
+#[tokio::test]
+async fn a_refusal_worth_asking_again_still_refuses_the_read() {
+    let refused = read_refused_as(ConversationError::LeaseRefused(
+        nessa_sdk::domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy,
+    ))
+    .await
+    .unwrap_err();
+    assert!(matches!(
+        refused,
+        ConversationError::LeaseRefused(
+            nessa_sdk::domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy
+        )
+    ));
+}

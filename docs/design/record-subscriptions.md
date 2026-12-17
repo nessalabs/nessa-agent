@@ -143,12 +143,16 @@ S12).
 ### A follower opens nothing
 
 `conversation.read` opens a conversation whose agent is not live, so its view
-can say what the agent can do. When that opening is refused because the
-conversation cannot open in this run at all (`opens_nowhere_in_this_run` on
-`ConversationError`: an older build placed it on another machine, the catalog
-no longer lists its agent or model, its lease, profile or model account is not
-usable here), the read answers the same unopened fold described below, and a
-send is still refused with that reason. The gateway answers a view whose
+can say what the agent can do. When that opening is refused for a reason
+no retry in this run changes (`opens_nowhere_in_this_run` on
+`ConversationError`: an older build placed it on another machine; the catalog
+no longer lists its agent, its model or its approval mode for that model; the
+agent is not configured; its profile or model account is missing or unusable;
+its lease is unreadable, or was refused for its sandbox profile, its agent,
+grant, build or platform), the read answers the same unopened fold described
+below, and a send is still refused with that reason. A refusal worth asking
+again (an environment busy, unreachable or failing to install) still refuses
+the read. The gateway answers a view whose
 selection its agents listing does not describe as a passive view: no
 `runtime`, every approval mode offered, the saved selection kept. With no
 listing at all, a local read is `unavailable` and a shared transcript is still

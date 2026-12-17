@@ -953,7 +953,7 @@ fn spec_hostrt_006_vertex_by_settings() {
 
 #[cfg(unix)]
 #[test]
-fn spec_hostrt_008_account_folder_decides_provider() {
+fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
     let account = BTreeMap::from([
         (
             OsString::from("CLAUDE_CONFIG_DIR"),
@@ -978,7 +978,7 @@ fn spec_hostrt_008_account_folder_decides_provider() {
 
 #[cfg(unix)]
 #[test]
-fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() {
+fn spec_hostrt_008_account_folder_decides_provider() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path().join("home");
     let work = root.path().join("work");

@@ -386,10 +386,21 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
 #[tokio::test]
 async fn spec_runupd_002_status_starts_no_runtime_check() {
     let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
+    let catalog = serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
+        "agents": [], "defaultAgent": "claude",
+        "nativeHooks": { "claude": "off", "codex": "off" },
+        "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},
+        "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
+        "launchSources": [], "runtimes": []
+    }))
+    .unwrap();
+    let state = setup.state.clone().with_agents_catalog(catalog);
     for _ in 0..3 {
         let (ok, status) = call(&setup, "agents.runtimeStatus", json!({})).await;
         assert!(ok, "{status}");
         assert_eq!(status["agents"][0]["generation"], 1);
+        let listed = state.agents_catalog_now().unwrap();
+        assert_eq!(listed["runtimes"][0]["generation"], 1, "{listed}");
     }
     assert_eq!(setup.runtimes.admissions.load(Ordering::SeqCst), 0);
     assert_eq!(setup.runtimes.rechecks.load(Ordering::SeqCst), 0);

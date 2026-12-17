@@ -1761,6 +1761,7 @@ pub type AskedFor = (String, Option<String>, Option<String>);
 pub struct ProviderFactory {
     pub no_live_model: AtomicBool,
     pub prior_unoffered: AtomicBool,
+    pub resolve_refusal: Mutex<Option<ConversationError>>,
     pub initiators: Mutex<Vec<AskedFor>>,
     pub target_error: Mutex<Option<ConversationError>>,
     pub target_offers_full: AtomicBool,
@@ -2290,6 +2291,9 @@ impl ConversationAgentSource for ModeAgentSource {
         };
         if model == "test" && self.provider.prior_unoffered.load(Ordering::SeqCst) {
             return Box::pin(async { Err(ConversationError::ModelNotOfferedByProvider) });
+        }
+        if let Some(error) = self.provider.resolve_refusal.lock().unwrap().clone() {
+            return Box::pin(async move { Err(error) });
         }
         if model == "second-model" {
             if let Some(error) = self.provider.target_error.lock().unwrap().take() {

@@ -216,6 +216,7 @@ fn spec_catalog_001_readers_share_snapshot() {
     let held = catalog.current();
     let admitted = {
         let admission = catalog.admission();
+        assert!(std::ptr::eq(admission.snapshot(), held.as_ref()));
         admission.snapshot().id()
     };
     assert!(std::sync::Arc::ptr_eq(&held, &catalog.current()));

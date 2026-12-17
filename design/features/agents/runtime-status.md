@@ -64,12 +64,19 @@ A launch the status does not admit is refused with
   RUNUPD-005 is checked in composition with two programs on disk
   (`spec_runupd_005_pin_applies_to_next_spawn` in
   `crates/nessa-server/tests/composition/current_agent.rs`: the live chat
-  keeps its process, a new chat spawns the new program, and the parked chat
-  resumes its session on the new program).
+  keeps its process, a new chat spawns the new program, and the chat closed
+  in between resumes its own session on the new program). That test starts
+  from the status a stored pin produces (HostRuntimes answering ready at the
+  second program); the pin-to-status step is RUNUPD-003 and RUNUPD-004.
 - RUNUPD-002 `status-starts-no-runtime-check`:
   `spec_runupd_002_status_starts_no_runtime_check` in
   `crates/nessa-gateway/tests/product/socket/runtime_commands.rs` (status reads
   admit, re-check and validate nothing and start no generation).
+  Review decision (2026-12-17): RUNUPD-002 said a status read starts "no
+  process", which was never true: an `agents.runtimeStatus` read refreshes
+  readiness (HOSTRT-009) and may start a standard agent's sign-in check
+  (AGENT-038). The rule now says what it owns: no runtime check and no new
+  generation.
 - The Re-check limit (`x-recheckBudget`) is the brief's recommended
   answer; each Re-check runs the person's shell profile.
 - A `launch-sources.json` that cannot be read loses its pins as it loses its

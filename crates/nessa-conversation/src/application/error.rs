@@ -3,6 +3,7 @@ use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
+use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
 use std::{error::Error, fmt};
 
 /// Service errors retain internal SDK evidence. Each is answered by one safe
@@ -204,8 +205,13 @@ impl ConversationError {
     pub(crate) fn opens_nowhere_in_this_run(&self) -> bool {
         matches!(
             self,
-            Self::LeaseRefused(_)
-                | Self::LeaseUnreadable
+            Self::LeaseRefused(
+                LeaseRefusal::SandboxUnavailable
+                    | LeaseRefusal::AgentUnavailable
+                    | LeaseRefusal::EnvironmentNotGranted
+                    | LeaseRefusal::EnvironmentVersionMismatch
+                    | LeaseRefusal::EnvironmentPlatformUnsupported
+            ) | Self::LeaseUnreadable
                 | Self::PlacementUnreadable
                 | Self::AgentNotConfigured
                 | Self::AgentUnavailable

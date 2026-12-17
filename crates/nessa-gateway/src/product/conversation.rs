@@ -2450,6 +2450,12 @@ fn point(
     })
 }
 
+#[derive(Clone, Copy)]
+enum WithoutListing {
+    Passive,
+    Unavailable,
+}
+
 /// The authenticated catalog owns display facts and preset descriptions. The
 /// application view owns the committed selection; the wire joins them once.
 ///
@@ -2457,12 +2463,6 @@ fn point(
 /// view clock as the view is made: the timeline each deadline's `dueAtMs` was
 /// promised on, so a client measures the deadline against that rather than
 /// its own clock (`a_view_carries_the_gateways_time_from_its_clock`).
-#[derive(Clone, Copy)]
-enum WithoutListing {
-    Passive,
-    Unavailable,
-}
-
 async fn wire_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,

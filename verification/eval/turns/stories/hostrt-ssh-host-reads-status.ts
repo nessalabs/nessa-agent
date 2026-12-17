@@ -1,13 +1,8 @@
 import assert from "node:assert/strict"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { gateway, mock, story } from "../../src/index.ts"
-import {
-  OPENCODE_VERSION,
-  foundProgramsFolder,
-  removeFolder,
-  settledOpencode,
-} from "../found-programs.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { OPENCODE_VERSION, foundProgramsFolder, removeFolder } from "../found-programs.ts"
 
 const BASE = foundProgramsFolder()
 const BIN = join(BASE, "login-bin")
@@ -41,7 +36,17 @@ export default story(
       await world.server.restart({
         whileStopped: () => place(join(world.controlDir, "login-shell"), loginShell),
       })
-      const opencode = await settledOpencode(await people.owner.app(), abort)
+      const client = await people.owner.app()
+      const opencode = await waitFor(
+        async () =>
+          (await client.agents.runtimeStatus()).agents.find(
+            (each) => each.agent === "opencode",
+          ),
+        (each) => each !== undefined && each.state !== "resolving" && !each.provisional,
+        abort,
+        "OpenCode's status from the startup capture to settle",
+      )
+      assert.ok(opencode, "runtimeStatus names no OpenCode")
       assert.equal(
         opencode.path,
         join(BIN, "opencode"),
