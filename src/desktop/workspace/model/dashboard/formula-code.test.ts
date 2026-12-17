@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import sample from "../../adapters/in-memory/sample-issues.dashboard.json?raw"
-import { readDashboard, type Dashboard } from "./dashboard"
+import { inputsOf, readDashboard, type Dashboard } from "./dashboard"
 import { evaluate, formulaHelpers, type Evaluations } from "./evaluate"
 import { formulaCode, inputName, listName, type TraceTarget } from "./trace"
 
@@ -15,8 +15,7 @@ function run(
   const source = dashboard.sources.find((each) => each.id === metric?.source)
   if (!metric || !source) throw new Error(`no ${target.metric}`)
   const code = formulaCode(metric, source, target.part)
-  const inputs =
-    "ratio" in metric.formula ? [metric.formula.ratio.of, metric.formula.ratio.to] : []
+  const inputs = inputsOf(metric)
   const bound = new Map(
     inputs.map((id) => [
       id,

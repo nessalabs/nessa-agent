@@ -346,6 +346,30 @@ function blockOf(value: Json, where: string, depth = 0): Block {
   }
 }
 
+export function inputsOf(metric: Metric | undefined): readonly string[] {
+  return metric && "ratio" in metric.formula
+    ? [metric.formula.ratio.of, metric.formula.ratio.to]
+    : []
+}
+
+type Chart = Extract<Block, { readonly metric: string }>
+
+const chartFits: Readonly<Record<Chart["kind"], readonly string[]>> = {
+  trend: ["perWeek"],
+  bars: ["countBy", "perWeek"],
+  table: ["rows"],
+}
+
+function charts(blocks: readonly Block[]): readonly Chart[] {
+  return blocks.flatMap((block): readonly Chart[] =>
+    block.kind === "split"
+      ? charts(block.items)
+      : block.kind === "trend" || block.kind === "bars" || block.kind === "table"
+        ? [block]
+        : [],
+  )
+}
+
 function named(blocks: readonly Block[]): readonly string[] {
   return blocks.flatMap((block): readonly string[] => {
     switch (block.kind) {
@@ -394,13 +418,23 @@ function checkReferences(dashboard: Dashboard): void {
         `${metric.id} reads a source that is not here, ${metric.source}`,
       )
   }
-  for (const metric of dashboard.metrics) {
-    if (!("ratio" in metric.formula)) continue
-    for (const input of [metric.formula.ratio.of, metric.formula.ratio.to]) {
+  for (const metric of dashboard.metrics)
+    for (const input of inputsOf(metric)) {
       const read = metrics.get(input)
-      if (read && read.source !== metric.source)
+      if (!read)
+        throw new Unreadable(`${metric.id} divides a metric that is not here, ${input}`)
+      if (read.source !== metric.source)
         throw new Unreadable(`${metric.id} divides ${input}, which reads another source`)
     }
+  for (const chart of charts(dashboard.blocks)) {
+    const formula = metrics.get(chart.metric)?.formula
+    if (
+      formula &&
+      !chartFits[chart.kind].some((operation) => Object.hasOwn(formula, operation))
+    )
+      throw new Unreadable(
+        `A ${chart.kind} block shows ${chart.metric}, which is not ${chartFits[chart.kind].join(" or ")}`,
+      )
   }
   for (const id of named(dashboard.blocks))
     if (!metrics.has(id))

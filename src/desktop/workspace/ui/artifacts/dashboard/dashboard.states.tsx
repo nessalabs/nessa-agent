@@ -201,7 +201,7 @@ export const TracingAWeek = view(
 
 export const NoValue = view(variations, [{ metric: "loop" }], async (context) => {
   const problem = await shown(context.canvas, ".dashboard-trace-problem")
-  context.check("Says why", /worked out from itself/.test(problem.textContent ?? ""))
+  context.check("Says why", /^Worked out from itself/.test(problem.textContent ?? ""))
 })
 
 export const OpenedByClick = view(
@@ -360,7 +360,7 @@ export const DashOpensItsTrace = view(variations, [], async ({ canvas, check }) 
   check("The dash is a button", dash.tagName === "BUTTON" && dash.textContent === "–")
   dash.click()
   const problem = await shown(canvas, ".dashboard-trace-problem")
-  check("Its trace says why", /worked out from itself/.test(problem.textContent ?? ""))
+  check("Its trace says why", /^Worked out from itself/.test(problem.textContent ?? ""))
 })
 
 export const OpenedFromTheKeyboard = view(
@@ -395,6 +395,33 @@ export const OpenedByPointer = view(
       "A trace opened by a pointer fades in",
       matchMedia("(prefers-reduced-motion: reduce)").matches ||
         getComputedStyle(panel).animationName !== "none",
+    )
+  },
+)
+
+export const DonutWithoutValues = view(
+  {
+    ...variations,
+    title: "A donut with numbers that cannot be worked out",
+    summary: undefined,
+    blocks: [
+      {
+        kind: "donut",
+        title: "Closed and looped",
+        metrics: ["closed", "loop"],
+        center: "loop",
+      },
+    ],
+  },
+  [],
+  async ({ canvas, check }) => {
+    const dashes = await shown(canvas, ".dashboard-donut [data-traced='loop']")
+    const all = [...canvas.querySelectorAll(".dashboard-donut [data-traced='loop']")]
+    check(
+      "The centre and the legend each show the dash as a traced button",
+      dashes.tagName === "BUTTON" &&
+        all.length === 2 &&
+        all.every((dash) => dash.tagName === "BUTTON" && dash.textContent === "–"),
     )
   },
 )

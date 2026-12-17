@@ -46,7 +46,7 @@ Sources:
   Required scenarios: published-dashboard-traces-a-number
 - **DASHBOARD-005**: Each source names the one script that pulls it, how often the file says it runs and when it last pulled; a run state (running, or failed with the error) shows only when the one that runs the script gives it, and the page never works out a next run on its own. A source with no script says it does not refresh. The Source toggle, at the end of the page, lists every source and the chat that edits the dashboard.
   Required scenarios: source-script, source-running, source-failed, source-static
-- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`): a chart has at most 1,000 parts (weeks of a trend, or groups unless it names a top of at most 1,000), a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number, read or shown, is finite. Past the budget the number shows a dash that opens a trace naming why (or the file is refused with the reason); the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. Whether a metric has a value, and the reason when it has none, depend only on its own inputs, never on the order of the file: metrics that loop are named together, as one loop.
+- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`), which the evaluator and the helpers the shown code calls read alike: a chart has at most 1,000 parts (weeks of a trend, groups unless it names a top of at most 1,000, columns of a rows grid, the rest named as cut), a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number is finite when read and below 10^15 when shown. The reader refuses what no budget can fix: a ratio of a metric that is not there, and a chart block over a metric it cannot draw. Past the budget the number shows a dash that opens a trace naming why, and its block keeps its place with the reason; the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. A metric's value, or its reason when it has none, depends only on its own inputs, never on the order of the file: metrics that loop are named together, as one loop.
   Required scenarios: week-budget, depth-budget, finite-only, every-metric-graph, dashboard-past-the-budget-explains-its-dash
 - **DASHBOARD-006**: A dashboard shows in one of three built-in themes (Ink, Blue, Color), starting from the file's own and switched from its header; a theme the file names that is not built in is refused.
   Required scenarios: theme-from-file, theme-switched, unknown-theme-refused
@@ -58,7 +58,7 @@ Sources:
 - [x] `view` Dashboard page from nessa_ui parts (stat tiles, meters, sparkline, pie, chart tooltip, virtual table), trace rail sharing the comments rail's chrome, full-size trace, drill-down, hover details, Source toggle.
 - [x] `gallery` Lightbox feature "Artifacts/Dashboard": every variation, themes, drill, hover, 10,000 rows, every source state.
 - [x] `eval` Story `dashboard-trace-published.ts`.
-- [x] `budget` One evaluation budget (weeks, depth, finite numbers) read by the reader and the evaluator; the evaluator works metrics out without recursion; a dash for a problem is a button that opens its trace; a trace opened from the keyboard and a held Space have no motion (#2314).
+- [x] `budget` One evaluation budget (parts, depth, nesting, largest shown number) read by the reader, the evaluator and the shown-code helpers; the evaluator works metrics out without recursion; a dash for a problem is a button that opens its trace; a trace opened from the keyboard and a held Space have no motion (#2314).
 - [ ] `runner` Scripts that run on their schedule, owned by the dashboard, with a state model and stale results dropped by version. Not in this change.
 
 ## Adversarial review
@@ -83,7 +83,10 @@ change to the dash missed the donut; now a dash is always the traced button
 and every one-metric block with a problem is the same problem card. And a
 loop was named after whichever member the walk met first; metrics are now
 grouped into loops (strongly connected parts) before anything is worked
-out, and a loop is named by all its members.
+out, and a loop is named by all its members. Review round 2 found the
+reader, the evaluator and the shown-code helpers each partly deciding what
+is valid or within budget; the reader now owns every reference and
+block-kind check, and the budget is one constant with no parameter.
 
 ## Verification
 
@@ -91,5 +94,5 @@ out, and a loop is named by all its members.
 - `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
 - `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
 - `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
-- `src/desktop/workspace/model/dashboard/budget.test.ts` (DASHBOARD-007: every graph of three metrics (values and reasons compared), each shape a count or a ratio of any two metrics or a missing one, under depth budgets 0 to 2, in all six file orders, against a reference definition; six planted mutants caught), `verification/eval/desktop/stories/dashboard-past-the-budget.ts` (DASHBOARD-007), Lightbox states DashOpensItsTrace, PastTheBudget, OpenedFromTheKeyboard.
+- `src/desktop/workspace/model/dashboard/budget.test.ts` (DASHBOARD-007: every graph of three metrics, each a count, a ratio just under the depth budget, or a ratio of any two of them or a missing one, in all six file orders, values and reasons compared, against a reference definition), `verification/eval/desktop/stories/dashboard-past-the-budget.ts` (DASHBOARD-007), Lightbox states DashOpensItsTrace, PastTheBudget, DonutWithoutValues, OpenedFromTheKeyboard, OpenedByPointer.
 - Lightbox `Artifacts/Dashboard` states SourceScript, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).

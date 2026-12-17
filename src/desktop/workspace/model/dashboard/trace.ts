@@ -1,4 +1,5 @@
 import {
+  inputsOf,
   ruleOf,
   type DashboardSource,
   type Formula,
@@ -11,7 +12,6 @@ import {
   formatValue,
   formulaHelpers,
   headlineOf,
-  inputsOf,
   noValue,
   type Evaluations,
   type Part,
@@ -201,7 +201,8 @@ export function formulaCode(
       "countBy(",
       `  ${indented(filtered(source, tests), "  ")}`,
       `    .flatMap((${item}) => keysOf(${read(item, field)})),`,
-      `)${top === undefined ? "" : `\n  .slice(0, ${top})`}`,
+      ...(top === undefined ? [] : [`  ${top},`]),
+      ")",
     ].join("\n")
   }
   if ("perWeek" in formula) {
