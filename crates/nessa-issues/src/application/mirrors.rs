@@ -11,6 +11,12 @@ pub struct MirrorBinding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeSet {
+    pub rows: Vec<ScopeRow>,
+    pub withdrawn: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopeRow {
     pub scope: String,
     pub epoch: u64,
@@ -130,7 +136,7 @@ pub trait MirrorStore: Send + Sync {
         binding: MirrorBinding,
         attested: Vec<String>,
         at: i64,
-    ) -> IssueFuture<'_, Result<Vec<ScopeRow>, MirrorRefusal>>;
+    ) -> IssueFuture<'_, Result<ScopeSet, MirrorRefusal>>;
 
     fn mirror_links(
         &self,
@@ -149,6 +155,13 @@ pub trait MirrorStore: Send + Sync {
         binding: MirrorBinding,
         limit: usize,
     ) -> IssueFuture<'_, (Vec<MirrorCard>, bool)>;
+
+    fn mirror_synced(
+        &self,
+        binding: MirrorBinding,
+        outcome: super::SyncOutcome,
+        at: i64,
+    ) -> IssueFuture<'_, Result<(), MirrorRefusal>>;
 
     fn restart_scan(
         &self,

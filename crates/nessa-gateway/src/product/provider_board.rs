@@ -10,7 +10,7 @@ use crate::providers::{
 use nessa_auth::application::{
     owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
 };
-use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
+use nessa_issues::application::{provider::Binding, Making, MirrorBinding, SyncOutcome};
 use nessa_protocol::product::generated::{
     product_method, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
     ProviderCloseParams, ProviderCloseResult,
@@ -289,6 +289,9 @@ impl McpRun<'_> {
             return Err(UNAVAILABLE);
         }
         let audit = self.run(listing, operation).await?;
+        if !listing || audit.outcome == MirrorOutcome::Revoked {
+            self.record(audit.outcome).await;
+        }
         if listing {
             let revoked = audit.outcome == MirrorOutcome::Revoked;
             if !revoked && audit.outcome != MirrorOutcome::Complete {
@@ -356,6 +359,29 @@ impl McpRun<'_> {
             .await
             .map_err(|_| UNAVAILABLE)?;
         Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+    }
+
+    async fn record(&self, outcome: MirrorOutcome) {
+        let outcome = match outcome {
+            MirrorOutcome::Complete => SyncOutcome::Complete,
+            MirrorOutcome::Paging => SyncOutcome::Paging,
+            MirrorOutcome::Revoked => SyncOutcome::Unauthorized,
+            MirrorOutcome::Unavailable => SyncOutcome::Unreachable,
+            MirrorOutcome::SourceMoved => return,
+        };
+        let Some(issues) = self.state.issues.as_ref() else {
+            return;
+        };
+        let recorded = self
+            .source
+            .mirrors
+            .mirror_synced(self.mirror_binding(), outcome, issues.now_millis())
+            .await;
+        if matches!(recorded, Ok(Ok(()))) {
+            if let Some(sources) = issues.sources() {
+                sources.mirrors_changed(&self.binding.owner, &self.binding.project);
+            }
+        }
     }
 
     async fn run(

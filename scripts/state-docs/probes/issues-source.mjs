@@ -128,11 +128,11 @@ export const probes = [
   {
     document: "gateway-provider-mirror-sync",
     name: "Mint a new issue for every shareable put of a handle",
-    expectedRules: ["IdsAreStable"],
+    expectedRules: ["IdsAreStable", "KnownKeepsItsId"],
     mutate: (spec) =>
       spec.replace(
         "IF h \\in DOMAIN puts /\\ ~puts[h] /\\ ~links[h].known",
-        "IF h \\in DOMAIN puts /\\ ~puts[h]",
+        "IF h \\in DOMAIN puts /\\ ~puts[h] /\\ mints[h] < 2",
       ),
   },
 
@@ -154,6 +154,26 @@ export const probes = [
       spec.replace(
         "THEN [known |-> links[h].known \\/ ~puts[h], at |-> s, shared |-> ~puts[h]]",
         "THEN [known |-> links[h].known \\/ ~puts[h], at |-> s, shared |-> ~puts[h] \\/ links[h].shared]",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Serve nothing for a revoked scope but keep its saved mirrors",
+    expectedRules: ["RevokedKeepsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "                   IF links[h].shared /\\ links[h].at = s\n                     THEN [links[h] EXCEPT !.shared = FALSE] ELSE links[h]]",
+        "                   links[h]]",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Withdraw a revoked scope's mirrors but let its page in flight commit",
+    expectedRules: ["RevokedKeepsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "    /\\ lost' = [h \\in Handles |-> lost[h] \\/ (links[h].shared /\\ links[h].at = s)]\n    /\\ epoch' = [epoch EXCEPT ![s] = @ + 1]\n    /\\ scanning' = [scanning EXCEPT ![s] = TRUE]\n    /\\ UNCHANGED <<upstream, local, logs, cursor, mints, inflight,",
+        "    /\\ lost' = [h \\in Handles |-> lost[h] \\/ (links[h].shared /\\ links[h].at = s)]\n    /\\ UNCHANGED <<epoch, scanning>>\n    /\\ UNCHANGED <<upstream, local, logs, cursor, mints, inflight,",
       ),
   },
   {

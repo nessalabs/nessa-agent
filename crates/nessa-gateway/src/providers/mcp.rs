@@ -268,22 +268,21 @@ enum PageEnd {
 impl MirrorRun<'_, '_> {
     pub(crate) async fn run_into(&self, client: &Client, audit: &mut MirrorAudit) {
         audit.outcome = MirrorOutcome::Unavailable;
+        let mut readable = true;
+        let mut revoked = Vec::new();
         for scope in self.scopes {
             match client.open_scope(scope).await {
                 Ok(caps) if caps.iter().any(|cap| cap == "read") => {}
-                Ok(_) => {
-                    audit.outcome = MirrorOutcome::Unavailable;
-                    return;
-                }
-                Err(Failure::Revoked) => {
-                    audit.outcome = MirrorOutcome::Revoked;
-                    return;
-                }
-                Err(_) => {
-                    audit.outcome = MirrorOutcome::Unavailable;
-                    return;
-                }
+                Err(Failure::Revoked) => revoked.push(scope.clone()),
+                Ok(_) | Err(_) => readable = false,
             }
+        }
+        if !revoked.is_empty() {
+            self.release(&revoked, audit).await;
+            return;
+        }
+        if !readable {
+            return;
         }
         if self.check_only {
             audit.outcome = MirrorOutcome::Complete;
@@ -328,14 +327,43 @@ impl MirrorRun<'_, '_> {
                 }
             }
         }
-        audit.outcome = if audit.stopped.values().any(|why| why == "revoked") {
-            MirrorOutcome::Revoked
-        } else if !audit.stopped.is_empty() {
+        let revoked: Vec<String> = audit
+            .stopped
+            .iter()
+            .filter(|(_, why)| *why == "revoked")
+            .map(|(scope, _)| scope.clone())
+            .collect();
+        if !revoked.is_empty() {
+            self.release(&revoked, audit).await;
+            return;
+        }
+        audit.outcome = if !audit.stopped.is_empty() {
             MirrorOutcome::Unavailable
         } else if paging || rows.iter().any(|row| row.scanning) {
             MirrorOutcome::Paging
         } else {
             MirrorOutcome::Complete
+        };
+    }
+
+    async fn release(&self, revoked: &[String], audit: &mut MirrorAudit) {
+        let kept = self
+            .scopes
+            .iter()
+            .filter(|scope| !revoked.contains(scope))
+            .cloned()
+            .collect();
+        audit.outcome = match self
+            .store
+            .mirror_scopes(self.binding.clone(), kept, self.at)
+            .await
+        {
+            Ok(Ok(set)) => {
+                audit.withdrawn += set.withdrawn;
+                MirrorOutcome::Revoked
+            }
+            Ok(Err(_)) => MirrorOutcome::SourceMoved,
+            Err(_) => MirrorOutcome::Unavailable,
         };
     }
 
@@ -345,7 +373,10 @@ impl MirrorRun<'_, '_> {
             .mirror_scopes(self.binding.clone(), self.scopes.to_vec(), self.at)
             .await
         {
-            Ok(Ok(rows)) => Some(rows),
+            Ok(Ok(set)) => {
+                audit.withdrawn += set.withdrawn;
+                Some(set.rows)
+            }
             Ok(Err(_)) => {
                 audit.outcome = MirrorOutcome::SourceMoved;
                 None

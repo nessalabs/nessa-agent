@@ -4,7 +4,7 @@ use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::application::{
     IssueStore, ProviderWriteJournal, SourceKind, SourceStore, WriteAct,
 };
-use nessa_issues::domain::{IssueId, ProjectId, Status};
+use nessa_issues::domain::{IssueId, ProjectId, Status, WITHDRAWN_TITLE};
 use nessa_issues::infrastructure::LocalIssueStore;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -289,7 +289,7 @@ async fn spec_provider_024_moved_and_reused() {
     world.sync(&node).await;
     let link = world.link("h1").await.unwrap();
     assert!(!link.shared);
-    assert_eq!(world.issue(&first).await.title.as_str(), "First, moved");
+    assert_eq!(world.issue(&first).await.title.as_str(), WITHDRAWN_TITLE);
 
     let mut state = world.read();
     state["items"]["h3"]["gone"] = json!(true);
@@ -306,11 +306,33 @@ async fn spec_provider_024_revoked_list() {
         return;
     };
     let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    assert_eq!(world.sync(&node).await.opened, 1);
+    let id = world.link("h1").await.unwrap().issue.unwrap();
     let mut state = world.read();
     state["revoked"] = json!(["s1"]);
     world.write(state);
     let audit = world.sync(&node).await;
-    assert_eq!((audit.outcome, audit.opened), (MirrorOutcome::Revoked, 0));
+    assert_eq!(
+        (audit.outcome, audit.opened, audit.withdrawn),
+        (MirrorOutcome::Revoked, 0, 1),
+        "{audit:?}"
+    );
+    assert!(!world.link("h1").await.unwrap().shared);
+    let withdrawn = world.issue(&id).await;
+    assert_eq!(
+        (withdrawn.title.as_str(), withdrawn.status),
+        (WITHDRAWN_TITLE, Status::Canceled),
+        "a revoked scope keeps none of its saved content"
+    );
+
+    let mut state = world.read();
+    state["revoked"] = json!([]);
+    world.write(state);
+    let audit = world.sync(&node).await;
+    assert_eq!(audit.outcome, MirrorOutcome::Complete, "{audit:?}");
+    let link = world.link("h1").await.unwrap();
+    assert_eq!((link.shared, link.issue.as_ref()), (true, Some(&id)));
+    assert_eq!(world.issue(&id).await.title.as_str(), "First");
 }
 
 #[tokio::test]

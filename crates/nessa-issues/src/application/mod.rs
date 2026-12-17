@@ -17,7 +17,7 @@ pub use linked_work::{
 };
 pub use mirrors::{
     new_mirror, MirrorBinding, MirrorCard, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal,
-    MirrorStore, MirrorWrite, PageEffect, ScopeRow, Shared,
+    MirrorStore, MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared,
 };
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{

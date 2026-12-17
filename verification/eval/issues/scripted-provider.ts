@@ -26,12 +26,15 @@ type WorldFile = {
   log: Array<Record<string, unknown>>
   floor: number
   page: number
+  revoked?: string[]
 }
 
 export type ScriptedProvider = {
   put(handle: string, item: ProviderItem): void
   remove(handle: string): void
   vanishAndExpire(handle: string): void
+  revoke(scopes: readonly string[]): void
+  lastOutcome(client: PersonClient): Promise<string | undefined>
   sync(client: PersonClient): Promise<void>
   board(
     client: PersonClient,
@@ -104,6 +107,14 @@ export async function withScriptedProvider<T>(
       state.items[handle] = { ...item, gone: true }
       state.floor = state.log.length + 1
       write(state)
+    },
+    revoke(scopes) {
+      const state = read()
+      state.revoked = [...scopes]
+      write(state)
+    },
+    async lastOutcome(client) {
+      return (await client.issues.readSource("default")).sync.lastOutcome
     },
     async sync(client) {
       await client.issues.sync("default", await version(client))

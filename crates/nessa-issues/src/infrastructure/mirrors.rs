@@ -1,9 +1,9 @@
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
     IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
-    MirrorWrite, PageEffect, ScopeRow, Shared, StoreError,
+    MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared, StoreError, SyncOutcome,
 };
-use crate::domain::{Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, PersonMove};
+use crate::domain::{Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, ProviderFields};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 pub const NATIVE_MAX_BYTES: usize = 64 * 1024;
@@ -241,9 +241,10 @@ fn withdraw(
         .issue
         .ok_or_else(|| unreadable("shared link without issue"))?;
     if let Some(stored) = read_id(transaction, &binding.owner, &issue)? {
-        if let Ok(change) = stored.person_move(
+        if let Ok(change) = stored.take_from_provider(
             stored.version,
-            PersonMove::Cancel,
+            ProviderFields::withdrawn(),
+            None,
             at.max(stored.updated_at),
         ) {
             let entries = tracker_entries(&issue, &change);
@@ -665,7 +666,7 @@ fn set_scopes(
     binding: &MirrorBinding,
     attested: &[String],
     at: i64,
-) -> Result<Result<Vec<ScopeRow>, MirrorRefusal>, StoreError> {
+) -> Result<Result<ScopeSet, MirrorRefusal>, StoreError> {
     let transaction = begin(connection)?;
     if !current(&transaction, binding)? {
         return Ok(Err(MirrorRefusal::Fenced));
@@ -749,7 +750,10 @@ fn set_scopes(
     }
     let rows = scope_rows(&transaction, binding)?;
     transaction.commit().map_err(failed)?;
-    Ok(Ok(rows))
+    Ok(Ok(ScopeSet {
+        rows,
+        withdrawn: effect.withdrawn.len(),
+    }))
 }
 
 impl MirrorStore for LocalIssueStore {
@@ -758,7 +762,7 @@ impl MirrorStore for LocalIssueStore {
         binding: MirrorBinding,
         attested: Vec<String>,
         at: i64,
-    ) -> IssueFuture<'_, Result<Vec<ScopeRow>, MirrorRefusal>> {
+    ) -> IssueFuture<'_, Result<ScopeSet, MirrorRefusal>> {
         self.run(move |connection| set_scopes(connection, &binding, &attested, at))
     }
 
@@ -784,6 +788,39 @@ impl MirrorStore for LocalIssueStore {
         page: MirrorPage,
     ) -> IssueFuture<'_, Result<PageEffect, MirrorRefusal>> {
         self.run(move |connection| commit_page(connection, &binding, &page))
+    }
+
+    fn mirror_synced(
+        &self,
+        binding: MirrorBinding,
+        outcome: SyncOutcome,
+        at: i64,
+    ) -> IssueFuture<'_, Result<(), MirrorRefusal>> {
+        self.run(move |connection| {
+            let transaction = begin(connection)?;
+            if !current(&transaction, &binding)? {
+                return Ok(Err(MirrorRefusal::Fenced));
+            }
+            let [org, kind, id, project, _] = key(&binding);
+            transaction
+                .execute(
+                    "UPDATE project_sources SET outcome = ?5, attempted_at = ?6, \
+                     synced_at = CASE WHEN ?7 THEN ?6 ELSE synced_at END \
+                     WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4",
+                    params![
+                        org,
+                        kind,
+                        id,
+                        project,
+                        outcome.as_str(),
+                        at,
+                        outcome == SyncOutcome::Complete
+                    ],
+                )
+                .map_err(failed)?;
+            transaction.commit().map_err(failed)?;
+            Ok(Ok(()))
+        })
     }
 
     fn mirror_cards(

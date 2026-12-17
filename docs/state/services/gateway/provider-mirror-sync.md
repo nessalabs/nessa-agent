@@ -172,11 +172,24 @@ the final commit, and the store tests check the early puts
 ## A list
 
 The board asks the provider once whether its scopes are still readable
-(`provider_open` for each), then serves the saved mirrors. A revoked answer serves nothing and records the
-outcome, which also stops the next sync until access returns. Withdrawal of
-a single item arrives as its removal or local-only put on the next page. This
-list rule is checked by the [issue source sync](issue-source-sync.md) model,
-not here.
+(`provider_open` for each), then serves the saved mirrors. A scope that
+answers `revoked`, to a list or to a sync, is fenced: every mirror in it is
+withdrawn in one commit (keeping its issue id), its cursor and scan rows are
+dropped, and what is in flight for it is dropped by epoch. The list serves
+nothing and the source records `unauthorized`. Once access returns the scope
+is scanned in full and its items are shared again under the same ids.
+Withdrawal of a single item arrives as its removal or local-only put on the
+next page.
+
+Mirrors are ordinary issues, so the provider's content must not outlive its
+grant anywhere an issue is read. A withdrawal therefore also replaces the
+shared fields in the issue row (title, description, labels) with a fixed
+"No longer shared by its provider" title and an empty body, and cancels it;
+only Nessa's own work on the issue (threads, decisions, comments) stays.
+
+Every list and sync saves its outcome on the source (`complete`, `paging`,
+`unauthorized` or `unreachable`) under the source-version fence, so
+`issue.source.read` reports how the last sync ended.
 
 ## Model coverage
 
@@ -188,7 +201,11 @@ three log entries and one expiry or release; the [scopes page](provider-scopes.m
 checks the same model with two scopes. It checks that once caught up the open
 mirrors equal upstream's shareable items (`CaughtUpMatchesUpstream`), that a
 handle keeps one id (`IdsAreStable`), that open addresses are unique, and
-that a mirror closes only on evidence (`RemovalOnlyFromEvidence`). A restart
+that a mirror closes only on evidence (`RemovalOnlyFromEvidence`: deleted,
+local-only, moved, or its scope revoked), and that once the gateway has seen a
+scope revoked no mirror in it stays open, not even from a page that was in
+flight (`RevokedKeepsNothing`). The provider may revoke a scope and grant it
+again at any point. A restart
 is a page that never commits, which the model already allows.
 Content is outside the model: a page's identity, address and classification
 are what it applies, and a content read that fails as superseded or

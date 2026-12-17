@@ -1,6 +1,10 @@
 use super::*;
-use crate::application::{new_mirror, IssueStore, MirrorExtras, SourceKind, SourceStore};
-use crate::domain::{provider_text, tracker_title, Labels, ProjectId, ProviderFields, Status};
+use crate::application::{
+    new_mirror, IssueStore, MirrorExtras, SourceKind, SourceStore, SyncOutcome,
+};
+use crate::domain::{
+    provider_text, tracker_title, Labels, ProjectId, ProviderFields, Status, WITHDRAWN_TITLE,
+};
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 
 struct World {
@@ -70,6 +74,7 @@ impl World {
             .await
             .unwrap()
             .unwrap()
+            .rows
     }
 
     async fn scope(&self, scope: &str) -> ScopeRow {
@@ -97,6 +102,7 @@ impl World {
             .await
             .unwrap()
             .unwrap()
+            .rows
     }
 
     async fn link(&self, handle: &str) -> Option<MirrorLinkRow> {
@@ -162,6 +168,18 @@ impl World {
             .unwrap()
             .unwrap()
             .status
+    }
+
+    async fn title(&self, handle: &str) -> String {
+        let issue = self.link(handle).await.unwrap().issue.unwrap();
+        self.store
+            .read(owner(), issue)
+            .await
+            .unwrap()
+            .unwrap()
+            .title
+            .as_str()
+            .to_owned()
     }
 }
 
@@ -252,6 +270,7 @@ async fn spec_provider_024_reclassified_withdrawn() {
     assert_eq!(effect.withdrawn, vec![id.clone()]);
     assert!(!world.link("h1").await.unwrap().shared);
     assert_eq!(world.status("h1").await, Status::Canceled);
+    assert_eq!(world.title("h1").await, WITHDRAWN_TITLE);
     let back = world.share("h1", "i1", "Back").await;
     let effect = world.page("s1", "c3", false, vec![back]).await.unwrap();
     assert!(effect.opened.is_empty());
@@ -259,6 +278,7 @@ async fn spec_provider_024_reclassified_withdrawn() {
     assert!(link.shared);
     assert_eq!(link.issue, Some(id));
     assert_eq!(world.status("h1").await, Status::Todo);
+    assert_eq!(world.title("h1").await, "Back");
 }
 
 #[tokio::test]
@@ -384,6 +404,45 @@ async fn a_scope_no_longer_attested_is_released_and_its_mirrors_withdrawn() {
     assert_eq!(rows.len(), 1);
     assert!(!world.link("h1").await.unwrap().shared);
     assert_eq!(world.status("h1").await, Status::Canceled);
+}
+
+#[tokio::test]
+async fn a_mirror_sync_outcome_is_saved_on_its_source_version_only() {
+    let world = world().await;
+    world
+        .store
+        .mirror_synced(world.binding.clone(), SyncOutcome::Paging, 30)
+        .await
+        .unwrap()
+        .unwrap();
+    world
+        .store
+        .mirror_synced(world.binding.clone(), SyncOutcome::Complete, 40)
+        .await
+        .unwrap()
+        .unwrap();
+    let row = world
+        .store
+        .source(owner(), project())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (row.outcome, row.synced_at, row.attempted_at),
+        (Some(SyncOutcome::Complete), Some(40), Some(40))
+    );
+    let stale = MirrorBinding {
+        version: world.binding.version + 1,
+        ..world.binding.clone()
+    };
+    assert_eq!(
+        world
+            .store
+            .mirror_synced(stale, SyncOutcome::Unauthorized, 50)
+            .await
+            .unwrap(),
+        Err(MirrorRefusal::Fenced)
+    );
 }
 
 #[tokio::test]

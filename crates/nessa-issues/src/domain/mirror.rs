@@ -101,7 +101,18 @@ impl ProviderFields {
             labels: Labels::new(labels).ok()?,
         })
     }
+
+    pub fn withdrawn() -> Self {
+        Self {
+            title: tracker_title(WITHDRAWN_TITLE),
+            text: provider_text("", None),
+            status: Status::Canceled,
+            labels: Labels::default(),
+        }
+    }
 }
+
+pub const WITHDRAWN_TITLE: &str = "No longer shared by its provider";
 
 impl super::Issue {
     pub fn take_from_provider(

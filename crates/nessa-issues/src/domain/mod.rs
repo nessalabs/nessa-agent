@@ -21,7 +21,7 @@ pub use linked_work::{
 };
 pub use mirror::{
     provider_opening_status, provider_text, text_hash, tracker_text, tracker_title, LinkRole,
-    ProviderFields, Seen, TrackerText,
+    ProviderFields, Seen, TrackerText, WITHDRAWN_TITLE,
 };
 pub use values::{
     CommentBody, Description, Intent, Label, Labels, Priority, Status, Title, ValueError,

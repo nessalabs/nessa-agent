@@ -15,14 +15,22 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 \* (`known`): the scope it was last put in (`at`) and whether its mirror is
 \* open (`shared`). A local-only put of a known handle withdraws its mirror
 \* and records where it is; a local-only put of any other handle is skipped.
+\*
+\* The provider can revoke the caller's access to a scope (`revoked`) and
+\* grant it again. The gateway learns of it when it opens the scope
+\* (`fenced`): it then withdraws every mirror in that scope (`lost`), drops
+\* what is in flight for it by epoch, and owes the scope a full scan once
+\* access returns.
 CONSTANTS Handles, Scopes, MaxLog, MaxBumps, LoggedRemovals
 
 None == "none"
 
 VARIABLES upstream, local, logs, cursor, epoch, links, mints, inflight,
-          following, scanning, owed, gone, bumps
+          following, scanning, owed, gone, bumps, revoked, fenced, lost
 vars == <<upstream, local, logs, cursor, epoch, links, mints, inflight,
-          following, scanning, owed, gone, bumps>>
+          following, scanning, owed, gone, bumps, revoked, fenced, lost>>
+
+Access == <<revoked, fenced, lost>>
 
 LogLength == LET Sum[S \in SUBSET Scopes] ==
                    IF S = {} THEN 0
@@ -45,6 +53,9 @@ Init ==
   /\ owed = [s \in Scopes |-> FALSE]
   /\ gone = [h \in Handles |-> FALSE]
   /\ bumps = 0
+  /\ revoked = [s \in Scopes |-> FALSE]
+  /\ fenced = [s \in Scopes |-> FALSE]
+  /\ lost = [h \in Handles |-> FALSE]
 
 Sync == <<cursor, epoch, links, mints, inflight, following, scanning, bumps>>
 
@@ -62,6 +73,7 @@ Put ==
     /\ logs' = [logs EXCEPT ![s] = Append(@, [handle |-> h, at |-> s, local |-> l])]
     /\ owed' = IF upstream[h] \notin {None, s} THEN [owed EXCEPT ![upstream[h]] = TRUE] ELSE owed
     /\ UNCHANGED Sync
+    /\ UNCHANGED Access
 
 \* Upstream deletes h. With evidence it logs a removal in h's scope;
 \* without, the provider owes that scope a cursor expiry.
@@ -79,30 +91,35 @@ Remove ==
                  /\ UNCHANGED logs
        /\ UNCHANGED local
        /\ UNCHANGED Sync
+       /\ UNCHANGED Access
+    /\ UNCHANGED Access
 
 InFlight(s) == \E q \in inflight: q.scope = s
 
 FetchChange ==
   \E s \in Scopes:
-    /\ following /\ ~scanning[s] /\ ~InFlight(s)
+    /\ following /\ ~scanning[s] /\ ~InFlight(s) /\ ~revoked[s] /\ ~fenced[s]
     /\ cursor[s] < Len(logs[s])
     /\ inflight' = inflight \cup
          {[scope |-> s, kind |-> "change", epoch |-> epoch[s], base |-> cursor[s], snap |-> {}]}
     /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, following, scanning,
                    owed, gone, bumps>>
+    /\ UNCHANGED Access
 
 \* A full scan returns every item in the scope as it is now. A change page
 \* from before the scan may still be in flight: a restart lost it here, and
 \* its late answer can still arrive.
 FetchScan ==
   \E s \in Scopes:
-    /\ following /\ scanning[s] /\ ~\E q \in inflight: q.scope = s /\ q.kind = "scan"
+    /\ following /\ scanning[s] /\ ~revoked[s] /\ ~fenced[s]
+    /\ ~\E q \in inflight: q.scope = s /\ q.kind = "scan"
     /\ inflight' = inflight \cup
          {[scope |-> s, kind |-> "scan", epoch |-> epoch[s], base |-> Len(logs[s]),
            snap |-> {<<h, local[h]>> : h \in {x \in Handles: upstream[x] = s}}]}
     /\ owed' = [owed EXCEPT ![s] = FALSE]
     /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, following, scanning,
                    gone, bumps>>
+    /\ UNCHANGED Access
 
 \* puts: handle -> local flag of the puts a commit in scope s applies.
 \* clears: handles whose link sits in s and that the commit says are gone.
@@ -133,6 +150,7 @@ Apply(p, puts, clears, base) ==
      /\ epoch' = [x \in Scopes |-> IF x \in left THEN epoch[x] + 1 ELSE epoch[x]]
      /\ scanning' = [x \in Scopes |-> IF x \in left THEN TRUE
                                       ELSE IF x = s THEN FALSE ELSE scanning[x]]
+     /\ lost' = [h \in Handles |-> lost[h] /\ ~links'[h].shared]
 
 Current(p) ==
   /\ following
@@ -156,8 +174,8 @@ Commit ==
     /\ inflight' = inflight \ {p}
     /\ IF Current(p)
          THEN IF p.kind = "change" THEN CommitChange(p) ELSE CommitScan(p)
-         ELSE UNCHANGED <<cursor, epoch, links, mints, scanning>>
-    /\ UNCHANGED <<upstream, local, logs, following, owed, gone, bumps>>
+         ELSE UNCHANGED <<cursor, epoch, links, mints, scanning, lost>>
+    /\ UNCHANGED <<upstream, local, logs, following, owed, gone, bumps, revoked, fenced>>
 
 CursorExpired ==
   \E s \in Scopes:
@@ -166,6 +184,7 @@ CursorExpired ==
     /\ scanning' = [scanning EXCEPT ![s] = TRUE]
     /\ bumps' = bumps + 1
     /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, following, owed, gone>>
+    /\ UNCHANGED Access
 
 \* The provider answers cursorExpired on its own when it owes a scan.
 Owed ==
@@ -175,6 +194,7 @@ Owed ==
     /\ scanning' = [scanning EXCEPT ![s] = TRUE]
     /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, following, owed, gone,
                    bumps>>
+    /\ UNCHANGED Access
 
 Release ==
   /\ following /\ bumps < MaxBumps
@@ -183,6 +203,7 @@ Release ==
   /\ scanning' = [s \in Scopes |-> FALSE]
   /\ bumps' = bumps + 1
   /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, owed, gone>>
+  /\ UNCHANGED Access
 
 Select ==
   /\ ~following
@@ -190,6 +211,46 @@ Select ==
   /\ epoch' = [s \in Scopes |-> epoch[s] + 1]
   /\ scanning' = [s \in Scopes |-> TRUE]
   /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, owed, gone, bumps>>
+  /\ UNCHANGED Access
+
+\* The provider revokes the caller's access to scope s, or grants it again.
+Revoke ==
+  \E s \in Scopes:
+    /\ ~revoked[s] /\ bumps < MaxBumps
+    /\ revoked' = [revoked EXCEPT ![s] = TRUE]
+    /\ bumps' = bumps + 1
+    /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, inflight, following,
+                   scanning, owed, gone, fenced, lost>>
+
+Regrant ==
+  \E s \in Scopes:
+    /\ revoked[s]
+    /\ revoked' = [revoked EXCEPT ![s] = FALSE]
+    /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, inflight, following,
+                   scanning, owed, gone, bumps, fenced, lost>>
+
+\* Opening a revoked scope (before a list or a sync) fences it: every mirror
+\* in it is withdrawn, keeping its issue, and the scope will be scanned in
+\* full once access returns.
+SeeRevoked ==
+  \E s \in Scopes:
+    /\ following /\ revoked[s] /\ ~fenced[s]
+    /\ fenced' = [fenced EXCEPT ![s] = TRUE]
+    /\ links' = [h \in Handles |->
+                   IF links[h].shared /\ links[h].at = s
+                     THEN [links[h] EXCEPT !.shared = FALSE] ELSE links[h]]
+    /\ lost' = [h \in Handles |-> lost[h] \/ (links[h].shared /\ links[h].at = s)]
+    /\ epoch' = [epoch EXCEPT ![s] = @ + 1]
+    /\ scanning' = [scanning EXCEPT ![s] = TRUE]
+    /\ UNCHANGED <<upstream, local, logs, cursor, mints, inflight, following, owed, gone,
+                   bumps, revoked>>
+
+SeeGranted ==
+  \E s \in Scopes:
+    /\ fenced[s] /\ ~revoked[s]
+    /\ fenced' = [fenced EXCEPT ![s] = FALSE]
+    /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, inflight, following,
+                   scanning, owed, gone, bumps, revoked, lost>>
 
 \* A restart loses the pages in flight and keeps every saved cursor. A lost
 \* page is a page that never commits, which the model already allows: a
@@ -197,7 +258,7 @@ Select ==
 \* if it is still current.
 
 Next == Put \/ Remove \/ FetchChange \/ FetchScan \/ Commit \/ CursorExpired \/ Owed
-        \/ Release \/ Select
+        \/ Release \/ Select \/ Revoke \/ Regrant \/ SeeRevoked \/ SeeGranted
 
 Spec == Init /\ [][Next]_vars
 
@@ -215,6 +276,7 @@ TypeOK ==
 CaughtUp ==
   /\ following /\ inflight = {}
   /\ \A s \in Scopes: ~scanning[s] /\ ~owed[s] /\ cursor[s] = Len(logs[s])
+  /\ \A s \in Scopes: ~revoked[s] /\ ~fenced[s]
 
 CaughtUpMatchesUpstream ==
   CaughtUp => \A h \in Handles: (IF links[h].shared THEN links[h].at ELSE None) = Shared(h)
@@ -232,6 +294,10 @@ ActiveAddressesUnique ==
 \* local-only, or it is no longer where its mirror last showed it.
 RemovalOnlyFromEvidence ==
   \A h \in Handles:
-    (links[h].known /\ ~links[h].shared) => gone[h] \/ upstream[h] # links[h].at
+    (links[h].known /\ ~links[h].shared) => gone[h] \/ lost[h] \/ upstream[h] # links[h].at
+
+\* Once the gateway knows a scope is revoked, no mirror in it stays open.
+RevokedKeepsNothing ==
+  \A h \in Handles: links[h].shared => ~fenced[links[h].at]
 
 ====

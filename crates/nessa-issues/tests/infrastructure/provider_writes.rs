@@ -49,7 +49,8 @@ async fn world() -> World {
         .mirror_scopes(binding.clone(), vec!["s".to_owned()], 5)
         .await
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .rows;
     let fields = ProviderFields {
         title: tracker_title("One"),
         text: provider_text("body", None),
