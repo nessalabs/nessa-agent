@@ -53,7 +53,7 @@
 }
 .agent-mark-card-text {
   display: flex;
-  flex: 1 1 auto;
+  flex: 999 1 auto;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
@@ -72,11 +72,16 @@
 }
 .agent-mark-card-actions {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-inline-start: auto;
+  gap: 6px;
+}
+.agent-mark-card-actions > .agent-action-card-button {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.agent-mark-card .agent-mark-card-actions > .agent-action-card-button.is-quiet {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 .agent-mark-card-steps
   .agent-action-card-disclosure
@@ -100,7 +105,7 @@
   padding: 0 12px;
 }
 .agent-mark-card .agent-action-card-button.is-quiet {
-  padding: 0 10px;
+  padding: 0 12px;
 }
 .agent-mark-card .agent-action-card-button.is-primary {
   background: color-mix(in oklab, var(--foreground) 92%, transparent);
@@ -110,4 +115,32 @@
   .agent-mark-card .agent-action-card-button.is-primary:not(:disabled):hover {
     background: var(--foreground);
   }
+}
+@media (hover: hover) and (pointer: fine) {
+  .agent-mark-card
+    .agent-mark-card-actions
+    > .agent-action-card-button.is-quiet:not(:disabled):hover {
+    background: color-mix(in oklab, var(--foreground) 11%, transparent);
+  }
+}
+.agent-mark-card-actions > .agent-mark-card-close {
+  flex: none;
+  align-self: center;
+}
+.agent-mark-card-text .agent-action-card-disclosure {
+  margin: 0;
+}
+.agent-mark-card-text .agent-action-card-disclosure > button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted, color-mix(in oklab, var(--foreground) 56%, transparent));
+  font: inherit;
+  font-size: var(--desktop-text-footnote, 12px);
+  cursor: pointer;
+}
+.agent-mark-card-text .agent-action-card-disclosure > button:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

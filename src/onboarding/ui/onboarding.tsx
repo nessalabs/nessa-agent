@@ -277,12 +277,12 @@ function lingerCopy(shown: LingerShown): { heading: string; detail: string } {
     case "offer":
       return {
         heading: "Keep Nessa running when you log out?",
-        detail: "The gateway stops when you log out unless this account lingers.",
+        detail: "The gateway stops when you log out.",
       }
     case "enabled":
       return {
         heading: "Nessa keeps running when you log out",
-        detail: "This account lingers, so the gateway stays running after you log out.",
+        detail: "The gateway keeps running after you log out.",
       }
     case "refused":
       return {

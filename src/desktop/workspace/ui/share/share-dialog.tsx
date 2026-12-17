@@ -481,8 +481,7 @@ function DriveFields({
             />
           </label>
           <p className="share-quiet nessa-text-2">
-            Tool names, separated by commas. * matches anything, and a deny wins over an
-            allow.
+            Tool names, comma separated. * matches anything; deny wins.
           </p>
         </div>
       ) : null}

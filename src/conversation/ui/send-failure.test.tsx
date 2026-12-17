@@ -73,13 +73,13 @@ it("does not invent an error code, and reports a clipboard failure without losin
   expect(host.textContent).toContain("Send again")
 })
 
-it("keeps clipboard and retry disabled when unavailable but still permits local discard", async () => {
+it("hides copy and keeps retry disabled when unavailable but still permits local discard", async () => {
   await act(async () =>
     root.render(
       <SendFailure details="offline" pending onRetry={() => {}} onDiscard={() => {}} />,
     ),
   )
-  expect(button("Copy error details").disabled).toBe(true)
+  expect(document.querySelector('[aria-label="Copy error details"]')).toBeNull()
   expect(button("Send again").disabled).toBe(true)
   expect(button("Discard").disabled).toBe(false)
 })

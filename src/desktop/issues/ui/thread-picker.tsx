@@ -52,7 +52,7 @@ export function ThreadPicker({
       size="sm"
       className="issues-thread-dialog"
       title="Hand it to an agent"
-      description="It starts a new thread that leads the work and posts its updates here."
+      description="Starts a thread that leads the work and posts updates here."
       onOpenChange={(next) => {
         if (!next) onClose()
       }}

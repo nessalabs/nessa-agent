@@ -257,7 +257,7 @@ export function AddGateway({
       <div className="devices-heading">
         <PageHeader title="Pair a gateway" />
         <p className="devices-muted">
-          Connect another Nessa gateway to read conversations you share with it.
+          Connect another gateway to read chats you share with it.
         </p>
       </div>
       <p className="devices-muted">{sentences.linkingForGateway}</p>
@@ -282,12 +282,10 @@ export function AddGateway({
           )}
           {!recovering && (
             <p className="devices-muted">
-              This records the same person. It gives no access to conversations.
+              Records the same person. Gives no access to chats.
             </p>
           )}
-          {recovering && (
-            <p>Read existing invitations. Their person choices are already saved.</p>
-          )}
+          {recovering && <p>Read existing invitations.</p>}
           {(samePerson || recovering) && (
             <label className="devices-gateway-field">
               Owner access token
@@ -301,8 +299,7 @@ export function AddGateway({
                 onChange={(event) => setToken(event.target.value)}
               />
               <span className="devices-muted">
-                Explicit owner sign-in for pairing only. Your ordinary panel sign-in stays
-                in place. The token is not saved.
+                Owner sign-in for pairing only. The token isn’t saved.
               </span>
             </label>
           )}
@@ -439,8 +436,8 @@ export function AddGateway({
           {code ? (
             <div>
               <p>
-                In a POSIX shell on the other gateway, run this with this gateway’s native
-                IP address and port in place of GATEWAY_IP:{port}:
+                On the other gateway, run this with this gateway’s IP and port in place of
+                GATEWAY_IP:{port}:
               </p>
               <pre className="devices-gateway-command">
                 {gatewayEnrollmentCommand(port, code)}
@@ -452,37 +449,24 @@ export function AddGateway({
           ) : status.phase === "terminal" ? (
             <p>This invitation has ended. Its code can no longer be used.</p>
           ) : status.phase !== "active" ? (
-            <p>
-              The code is shown only when created. Cancel this invitation to make a
-              different choice or get a new code.
-            </p>
+            <p>The code is shown once. Cancel to get a new one.</p>
           ) : null}
           {fingerprint && (
             <p>
-              Compare this fingerprint with the other gateway before approving:{" "}
+              Check it matches the other gateway:{" "}
               <code data-gateway-fingerprint>{fingerprint}</code>
             </p>
           )}
           {activationStopped === "retryable" && (
-            <p role="status">
-              Activation needs another attempt. Person attribution is not confirmed.
-            </p>
+            <p role="status">Activation needs another try.</p>
           )}
           {activationStopped === "permanent" && (
-            <p role="status">
-              Activation cannot complete. Cancel this invitation and pair again. Person
-              attribution is not confirmed.
-            </p>
+            <p role="status">Activation can’t finish. Cancel and pair again.</p>
           )}
           {status.phase === "active" && (
-            <p>
-              Pairing is active. Reads still need a separate share. The saved choice does
-              not confirm a committed person link.
-            </p>
+            <p>Pairing is active. Reads still need a share.</p>
           )}
-          {status.cleanupPending && (
-            <p>Cleanup is still pending. Resume this invitation to finish removal.</p>
-          )}
+          {status.cleanupPending && <p>Cleanup is pending. Resume to finish.</p>}
           {signedIn && (
             <div>
               {status.claimedDeviceKey &&

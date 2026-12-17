@@ -43,7 +43,7 @@ export function VaultChangeDialog({
       container={container}
       open
       title="Change vault passphrase"
-      description="Changing your passphrase locks the vault. Unlock again afterward."
+      description="This locks the vault. Unlock it again after."
       onOpenChange={(open) => {
         if (!open && !busy) {
           setPassphrase("")
@@ -96,9 +96,8 @@ export function VaultChangeDialog({
               }}
             />
             <p id={`${id}-hint`} className="vault-hint">
-              Use {contract.minimumSetupCharacters}+ characters. Choose unique words;
-              avoid common passwords and repeated text. This does not revoke copied
-              credentials or protect older backups.
+              Use {contract.minimumSetupCharacters}+ characters. Use unique words, not
+              common passwords. Copied credentials and old backups aren’t revoked.
             </p>
             {mismatch ? <p role="alert">The passphrases don't match.</p> : null}
             {view.failure ? <p role="alert">{vaultFailureCopy[view.failure]}</p> : null}

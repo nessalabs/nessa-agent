@@ -15,6 +15,7 @@ const downloadHandlers: Array<
 > = []
 
 vi.mock("../../host/window", () => ({
+  inTauri: () => false,
   previewPane: vi.fn(),
   listenBrowserPopup: vi.fn(async () => () => {}),
   listenBrowserBlocked: vi.fn(async () => () => {}),

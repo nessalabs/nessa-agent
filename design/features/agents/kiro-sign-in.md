@@ -79,7 +79,7 @@ person can close it
   Required scenarios: own-login, no-terminal, key-only
 - **KIROSI-005**: After a refused message in the desktop window, the setup card is for the agent of the chat's next model. Switching to a ready agent removes it, and switching back brings it back.
   Required scenarios: same-agent, switched-ready, switched-back, refused-next
-- **KIROSI-006**: **Close**, to the right of **Retry**, hides the setup card. A different agent, or a new refused message, brings a card back. In the panel a refused tab keeps its model (choosing another opens a new tab), so its card stays the refused agent's.
+- **KIROSI-006**: **Close**, an icon-only ✕ to the right of **Retry**, hides the setup card. A different agent, or a new refused message, brings a card back. In the panel a refused tab keeps its model (choosing another opens a new tab), so its card stays the refused agent's.
   Required scenarios: close, other-agent, panel
 - **KIROSI-007**: A chat's agent running on its owner's own login is billed as the owner's subscription while that process runs, even once a key is saved; a teammate's use of a share is judged by that. Parked, it is judged by what its next start would read.
   Required scenarios: recorded, opened, billed

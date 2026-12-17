@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import type { Locator, Page, Route, WebSocketRoute } from "playwright"
-import type { CheckContext, Window } from "../../src/api.ts"
+import type { CheckContext, Window, WindowEngine } from "../../src/api.ts"
 import { waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../../turns/pages/chat.ts"
 import { seedConversation } from "../../turns/turns.ts"
@@ -106,6 +106,7 @@ export async function refusedClaudeSetup(
   readiness: string,
   expectedTitle: string,
   opensSignIn?: boolean,
+  engine: WindowEngine = "chromium",
 ): Promise<RefusedSetup> {
   const prompt = `message refused while claude is ${readiness}`
   const client = await people.owner.app()
@@ -116,7 +117,7 @@ export async function refusedClaudeSetup(
     `seed ${readiness} chat`,
     abort,
   )
-  const window = await people.owner.window("chromium", { host: "desktop" })
+  const window = await people.owner.window(engine, { host: "desktop" })
   const { page } = window
   const reads = await claudeReads(page, readiness)
   const refusals = await refuseSendOnce(page, prompt)

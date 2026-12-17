@@ -34,10 +34,7 @@ export function BrowserSignIn({
           disabled={busy}
           spellCheck={false}
         />
-        <p>
-          Sessions expire after 30 days of inactivity, or sooner if the access token
-          expires.
-        </p>
+        <p>Sessions end after 30 idle days, or when the access token expires.</p>
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={busy}>
           {busy ? "Connecting…" : "Connect"}

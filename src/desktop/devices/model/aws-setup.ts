@@ -55,7 +55,7 @@ export const awsParts = [
   {
     id: "gateway",
     name: "Gateway",
-    detail: "One small EC2 instance with its own role, allowed only what it needs.",
+    detail: "One small EC2 instance with only the access it needs.",
   },
   {
     id: "database",
@@ -71,8 +71,7 @@ export const awsParts = [
   {
     id: "sandboxes",
     name: "Sandboxes",
-    detail:
-      "One EC2 instance per team chat, started when needed. They hold no AWS access.",
+    detail: "One EC2 instance per team chat, started on demand, with no AWS access.",
   },
   { id: "sign-in", name: "Sign-in", detail: "An Amazon Cognito user pool. Invite only." },
   { id: "audit", name: "Audit", detail: "A CloudTrail trail and a budget alarm." },

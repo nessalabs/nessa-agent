@@ -29,7 +29,7 @@ export function MoveIntoDialog({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title={`Move ${team?.name ?? ""} into`}
       className="teams-dialog"
       onOpenChange={(open) => {
@@ -37,12 +37,19 @@ export function MoveIntoDialog({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+          <Button
+            variant="tinted"
+            size="30"
+            shape="pill"
+            disabled={sending}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
           <Button
             variant="inverse"
             size="30"
+            shape="pill"
             disabled={!changed || sending}
             onClick={onMove}
           >

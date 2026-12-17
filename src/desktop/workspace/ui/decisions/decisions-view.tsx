@@ -857,9 +857,7 @@ function AcceptAll({
       <h3 id="accept-all" className="decisions-view-question">
         Accept the suggested answers
       </h3>
-      <p className="decisions-view-ask">
-        Ones that are easy to undo are ticked. Tick the rest only if you are sure.
-      </p>
+      <p className="decisions-view-ask">Easy-to-undo ones are ticked.</p>
       <CheckboxList
         aria-labelledby="accept-all"
         value={ticked}

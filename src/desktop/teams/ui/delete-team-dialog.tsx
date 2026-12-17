@@ -44,10 +44,22 @@ export function DeleteTeamDialog({
         onOpenChange={close}
         footer={
           <>
-            <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+            <Button
+              variant="tinted"
+              size="30"
+              shape="pill"
+              disabled={sending}
+              onClick={onCancel}
+            >
               Cancel
             </Button>
-            <Button variant="inverse" size="30" disabled={sending} onClick={onDelete}>
+            <Button
+              variant="inverse"
+              size="30"
+              shape="pill"
+              disabled={sending}
+              onClick={onDelete}
+            >
               Delete
             </Button>
           </>
@@ -67,10 +79,22 @@ export function DeleteTeamDialog({
       onOpenChange={close}
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+          <Button
+            variant="tinted"
+            size="30"
+            shape="pill"
+            disabled={sending}
+            onClick={onCancel}
+          >
             Done
           </Button>
-          <Button variant="inverse" size="30" disabled={sending} onClick={onDelete}>
+          <Button
+            variant="inverse"
+            size="30"
+            shape="pill"
+            disabled={sending}
+            onClick={onDelete}
+          >
             Delete
           </Button>
         </>

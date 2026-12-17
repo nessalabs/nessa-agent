@@ -556,14 +556,13 @@ function draftFilesNotice(
           kind: "draft-files",
           title: "File can't be sent",
           description:
-            "Pasted bytes have no location, and the agent needs one. Drop the file on Nessa, or choose it with +.",
+            "Pasted files have no path. Drop the file on Nessa, or pick it with +.",
           action: { kind: "choose-files" },
         }
       : {
           kind: "draft-files",
           title: "File can't be sent",
-          description:
-            "A browser never says where a file is, and the agent needs that. Send this one from the Nessa app.",
+          description: "Browsers hide file paths. Send this one from the Nessa app.",
           action: null,
         }
   if (files.some((file) => file.image) && imageInput === false)

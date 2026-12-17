@@ -23,6 +23,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **SENDFAIL-001**: A refused send shows a compact recovery row without raw diagnostics or overflow, retrying does not duplicate the user message, and Dismiss removes the failed message cleanly.
   Required scenarios: send-failure-compact-recovery-retry-without-duplication-and-dismiss
+- **SENDFAIL-002**: The send failure card above the Agents overview's reply pill keeps one button, Send again, beside its text while both fit, and moves it under the text at the text's full width when they do not, inside the card. Copy shows by the heading on hover or focus when the host offers a clipboard, and Discard is an icon-only ✕ after Send again.
+  Required scenarios: overview-card-actions-wrap-full-width
 
 ## Plan
 
@@ -33,3 +35,6 @@ Sources, each quoted where a rule below rests on it:
 ## Verification
 
 - `verification/eval/desktop/stories/send-failure.ts`
+- SENDFAIL-002: `verification/eval/desktop/stories/send-failure-card-wrap.ts`
+  refuses a reply from the overview's peek in Chromium and WebKit and measures
+  the card wide and at 240 px.

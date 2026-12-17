@@ -176,13 +176,12 @@ export function AddSshHost({
       <div className="devices-heading">
         <PageHeader title="Add an SSH host" />
         <p className="devices-muted">
-          Nessa installs itself on a Linux machine you reach with ssh.
+          Install Nessa on a Linux machine you reach with ssh.
         </p>
       </div>
       {view?.listed && rows.length === 0 ? (
         <p className="devices-muted" data-ssh-hosts-empty>
-          No hosts left in your ~/.ssh/config. Add a Host entry there, and it shows up
-          here.
+          No hosts left in ~/.ssh/config.
         </p>
       ) : (
         <div className="devices-settings settings-surface">

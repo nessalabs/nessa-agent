@@ -235,7 +235,7 @@ describe("the screen a failed handoff leaves", () => {
     expect(host.closeSetupWindow).toHaveBeenCalledTimes(1)
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(container.querySelector('[role="status"]')?.textContent).toContain(
-      "still would not close",
+      "Still open?",
     )
     expect(document.activeElement).toBe(button("Close this window"))
     // A failed close is not a reason to hand over again.
@@ -282,7 +282,7 @@ describe("the screen a refused write leaves", () => {
     await press("Save again")
     await flush()
 
-    expect(container.textContent).toContain("Nessa is open, but setup was not saved")
+    expect(container.textContent).toContain("Setup wasn’t saved")
     // And it can be pressed again: the gate was released by the call it was
     // claimed for, so a second attempt is not held out.
     host.retrySetupRecord.mockResolvedValueOnce({ outcome: "handed-over" })

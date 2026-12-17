@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { EmptyState } from "@nessa-ui/react/empty-state"
+import { FailureState } from "@nessa-ui/react/failure-art"
 import { CopyErrorDetails } from "../ui/copy-error-details"
 import {
   idleSurface,
@@ -222,20 +222,12 @@ export class SurfaceBoundary extends Component<
         data-surface-load={loading ? "failed" : "crashed"}
         role="alert"
       >
-        <EmptyState
-          title={
-            loading
-              ? "This part of Nessa didn't load"
-              : "This part of Nessa stopped working"
-          }
-          description={
-            loading
-              ? "Check the connection to the gateway, then try again."
-              : "The rest of the window still works."
-          }
+        <FailureState
+          title={loading ? "Couldn’t load this part" : "This part stopped working"}
+          description={loading ? "Check the gateway connection." : undefined}
+          copy={<CopyErrorDetails details={failure.details} />}
           action={
             <div className="desktop-surface-failure-actions">
-              <CopyErrorDetails details={failure.details} />
               {onClose ? (
                 <Button variant="ghost" size="sm" onClick={() => this.close()}>
                   Close

@@ -138,9 +138,8 @@ describe("agent API-key entry", () => {
     const input = await enterAndSubmit(overBoundary)
     expect(save).toHaveBeenLastCalledWith("claude", overBoundary)
     expect(input.value).toBe(overBoundary)
-    expect(container.textContent).toContain("This key is not valid")
-    expect(container.textContent).toContain("was not saved")
-    expect(container.textContent).toContain("could not record")
+    expect(container.textContent).toContain("This key isn’t valid")
+    expect(container.textContent).toContain("The audit wasn’t recorded")
     expect(container.textContent).not.toContain(overBoundary)
   })
 

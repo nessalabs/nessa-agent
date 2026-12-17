@@ -69,9 +69,8 @@ export function setupRecovery(handoff: SetupHandoff | undefined): SetupRecovery 
       return null
     case "setup-close-failed":
       return {
-        heading: "Nessa is open behind this window",
-        detail:
-          "Setup finished and the panel is ready. This window would not close — try closing it again.",
+        heading: "This window wouldn’t close",
+        detail: "Setup is done and the panel is ready.",
         offer: null,
       }
     // The panel is up and usable, so this is not an outage — but nothing was
@@ -80,17 +79,15 @@ export function setupRecovery(handoff: SetupHandoff | undefined): SetupRecovery 
     // who closes this window instead has lost the choice without being told.
     case "setup-not-recorded":
       return {
-        heading: "Nessa is open, but setup was not saved",
-        detail:
-          "The panel is ready to use. This machine would not record that setup finished, so Nessa will ask again next time and this session will use its default agent. Try saving again.",
+        heading: "Setup wasn’t saved",
+        detail: "Nessa will ask again next time, with its default agent.",
         offer: "save-again",
       }
     case "panel-unavailable":
     default:
       return {
-        heading: "Nessa could not open the panel",
-        detail:
-          "Setup finished. Try again, or summon Nessa from the menu bar icon or with your summon shortcut.",
+        heading: "Couldn’t open the panel",
+        detail: "Try again, or open Nessa from the menu bar.",
         offer: "hand-over-again",
       }
   }

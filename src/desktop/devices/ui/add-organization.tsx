@@ -177,7 +177,7 @@ export function AddOrganization({
         <div className="devices-heading">
           <PageHeader title="Join an organization" />
           <p className="devices-muted">
-            Your organization decides who can use its gateway and who is an admin.
+            Your organization decides who can join and who is an admin.
           </p>
         </div>
       ) : null}

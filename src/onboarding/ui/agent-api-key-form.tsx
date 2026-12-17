@@ -125,7 +125,7 @@ export function AgentApiKeyForm({
       ) : null}
       {outcome === "audit-unavailable" ? (
         <p role="alert" className="nessa-text-2 text-destructive">
-          Nessa could not record the required security audit, so the key was not saved.
+          Couldn’t record the security audit, so the key wasn’t saved.
         </p>
       ) : null}
       {outcome === "invalid" ? (
@@ -135,8 +135,7 @@ export function AgentApiKeyForm({
       ) : null}
       {outcome === "invalid-audit-failed" ? (
         <p role="alert" className="nessa-text-2 text-destructive">
-          This key is not valid and was not saved. Nessa also could not record the
-          security audit outcome.
+          This key isn’t valid. The audit wasn’t recorded either.
         </p>
       ) : null}
       {outcome === "uncertain" ? (

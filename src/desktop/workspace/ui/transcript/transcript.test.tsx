@@ -327,10 +327,10 @@ describe("a transcript", () => {
     const failed = host.querySelector("[data-send-failure]")
     expect(failed?.querySelector("span > span")?.textContent).toBe("Error sending")
     expect(
-      [...(failed?.querySelectorAll("button") ?? [])]
-        .filter((b) => b.textContent)
-        .map((b) => b.textContent),
-    ).toEqual(["Discard", "Send again"])
+      [...(failed?.querySelectorAll("button") ?? [])].map(
+        (b) => b.textContent || b.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Copy error details", "Send again", "Discard"])
   })
 
   it("shows a failed turn's status and diagnostic apart from a message that was not sent", async () => {
@@ -978,7 +978,8 @@ describe("a transcript", () => {
     })
     const unsent = (label: string) =>
       [...host.querySelectorAll<HTMLButtonElement>("[data-send-failure] button")].find(
-        (button) => button.textContent === label,
+        (button) =>
+          button.textContent === label || button.getAttribute("aria-label") === label,
       )
     await act(async () => {
       unsent("Send again")?.click()

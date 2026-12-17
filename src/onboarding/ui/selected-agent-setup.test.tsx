@@ -55,8 +55,9 @@ async function render(
   )
 }
 function button(text: string) {
-  const found = [...container.querySelectorAll("button")].find((item) =>
-    item.textContent?.includes(text),
+  const found = [...container.querySelectorAll("button")].find(
+    (item) =>
+      item.textContent?.includes(text) || item.getAttribute("aria-label") === text,
   )
   if (!found) throw new Error(`Missing ${text}`)
   return found
@@ -70,7 +71,9 @@ it("[AGENTMISS-001|test|short-card] says a missing agent is not installed in a f
   expect(card?.querySelector(".agent-mark-card-mark svg")).not.toBeNull()
   expect(card?.querySelector(".agent-mark-card-text p")).toBeNull()
   expect(
-    [...container.querySelectorAll("button")].map((each) => each.textContent),
+    [...container.querySelectorAll("button")].map(
+      (each) => each.textContent || each.getAttribute("aria-label"),
+    ),
   ).toEqual(["Retry", "Close"])
   expect(container.textContent).not.toContain("Download")
   expect(container.textContent).not.toContain("Codex")
@@ -128,11 +131,18 @@ it("[AGENTMISS-002|test|sign-in-button] makes Sign in the one strong action on t
   const card = container.querySelector(".agent-mark-card")
   expect(card?.querySelector("h3")?.textContent).toBe("Claude isn’t signed in")
   const actions = [...(card?.querySelectorAll(".agent-mark-card-actions button") ?? [])]
-  expect(actions.map((each) => each.textContent)).toEqual(["Sign in", "Retry", "Close"])
+  expect(
+    actions.map((each) => each.textContent || each.getAttribute("aria-label")),
+  ).toEqual(["Sign in", "Retry", "Close"])
+  expect(card?.querySelector(".agent-mark-card-close")?.getAttribute("aria-label")).toBe(
+    "Close",
+  )
   expect(actions.filter((each) => each.classList.contains("is-primary"))).toEqual([
     actions[0],
   ])
-  expect(actions.slice(1).every((each) => each.classList.contains("is-quiet"))).toBe(true)
+  expect(actions.slice(1, -1).every((each) => each.classList.contains("is-quiet"))).toBe(
+    true,
+  )
 })
 
 it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card, in its own mark", async () => {
@@ -364,11 +374,11 @@ it("[KIROSI-004|test|key-only] keeps an agent that signs in only with a key on t
   expect(container.textContent).not.toContain("Sign in")
 })
 
-it("[KIROSI-006|test|close] closes the card from the Close button to the right of Retry", async () => {
+it("[KIROSI-006|test|close] closes the card from the Close icon button to the right of Retry", async () => {
   const value = source("needs-authentication")
   await render(value)
   const actions = [...container.querySelectorAll(".agent-mark-card-actions button")].map(
-    (item) => item.textContent,
+    (item) => item.textContent || item.getAttribute("aria-label"),
   )
   expect(actions.slice(-2)).toEqual(["Retry", "Close"])
   await React.act(async () => button("Close").click())
