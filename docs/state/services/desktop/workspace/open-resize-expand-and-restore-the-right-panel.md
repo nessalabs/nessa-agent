@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "e840c5eaa0343b70d65d535ecf5d712e00c46295"
+sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
 sources:
   - "src/desktop/browser/browser-forwards.ts"
   - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
